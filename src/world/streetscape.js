@@ -994,5 +994,35 @@ export function buildStreetscape(ctx) {
     group.add(bush);
   });
 
+  // Physical Sciences Building Courtyard Raised Limestone Planters & Japanese Maples (matched to Street View!)
+  [[204, -184], [204, -198], [218, -192]].forEach(([px, pz]) => {
+    const py = getHeight(px, pz);
+    const planter = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.85, 4.4), stoneMat);
+    planter.position.set(px, py + 0.42, pz);
+    planter.castShadow = true;
+    group.add(planter);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.6, 5), trunkMat);
+    trunk.position.set(px, py + 1.5, pz);
+    group.add(trunk);
+    const maple = new THREE.Mesh(shrubGeo, plumMat);
+    maple.scale.set(1.7, 1.35, 1.7);
+    maple.position.set(px, py + 2.5, pz);
+    maple.castShadow = true;
+    group.add(maple);
+  });
+
+  // Collegetown Side-Street Wooden Utility Poles along Dryden Rd & Oak Ave (matched to 117 Oak Ave Street View!)
+  const poleWoodMat = new THREE.MeshStandardMaterial({ color: '#6b5e50', roughness: 0.94 });
+  [[-42, 620], [-12, 622], [18, 616], [48, 608], [78, 598]].forEach(([ux, uz]) => {
+    const uy = getHeight(ux, uz);
+    const upole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 9.5, 6), poleWoodMat);
+    upole.position.set(ux, uy + 4.75, uz);
+    upole.castShadow = true;
+    group.add(upole);
+    const xarm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.14), poleWoodMat);
+    xarm.position.set(ux, uy + 8.9, uz);
+    group.add(xarm);
+  });
+
   return { group };
 }

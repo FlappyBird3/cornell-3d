@@ -913,10 +913,12 @@ export function buildRegion(ctx) {
     addBox(johnson, 24.0, 5.2, 34.0, mats.stoneDark, 0, -1.6, 0);
     addBox(johnson, 22.0, 1.0, 32.0, mats.concrete, 0, 1.5, 0);
 
+    const peiGlass = new THREE.MeshStandardMaterial({ color: 0x1e2833, roughness: 0.22, metalness: 0.45 });
+
     // Tall vertical south/east core tower ("sewing machine" column)
     addBox(johnson, 14.0, 26.0, 12.0, mats.concrete, 2.0, 14.5, 9.5);
-    // Recessed vertical glass stair slit on east face
-    addBox(johnson, 0.35, 22.0, 2.4, mats.warmWindow, 9.08, 14.2, 9.5, false, false);
+    // Recessed vertical glass stair slit on east face (dark bronze-gray architectural glass)
+    addBox(johnson, 0.35, 22.0, 2.4, peiGlass, 9.08, 14.2, 9.5, false, false);
 
     // Lower sculpture court base under the open sky-frame cutout
     addBox(johnson, 12.0, 4.2, 14.0, mats.concrete, 1.5, 3.8, -3.5);
@@ -928,10 +930,10 @@ export function buildRegion(ctx) {
     // (Leaves an unmistakable open sky-frame void ~14m x 13m beneath it!)
     addBox(johnson, 16.5, 7.2, 31.0, mats.concrete, -1.5, 24.2, -0.5);
 
-    // 5th-floor panoramic gallery ribbon windows overlooking Cayuga Lake
-    addBox(johnson, 0.4, 2.8, 28.0, mats.warmWindow, -9.8, 24.6, -0.5, false, false);
-    addBox(johnson, 14.2, 2.8, 0.4, mats.warmWindow, -1.5, 24.6, -16.05, false, false);
-    addBox(johnson, 0.4, 2.8, 16.0, mats.warmWindow, 6.8, 24.6, -6.5, false, false);
+    // 5th-floor panoramic gallery ribbon windows overlooking Cayuga Lake (dark architectural glass)
+    addBox(johnson, 0.4, 2.8, 28.0, peiGlass, -9.8, 24.6, -0.5, false, false);
+    addBox(johnson, 14.2, 2.8, 0.4, peiGlass, -1.5, 24.6, -16.05, false, false);
+    addBox(johnson, 0.4, 2.8, 16.0, peiGlass, 6.8, 24.6, -6.5, false, false);
 
     // Brutalist roof parapet & skylight monitor
     addBox(johnson, 17.0, 0.7, 31.6, mats.stoneDark, -1.5, 28.0, -0.5);

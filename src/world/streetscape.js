@@ -670,5 +670,68 @@ export function buildStreetscape(ctx) {
     group.add(dome);
   }
 
+  // Cascadilla Gorge Stepped Ithaca Shale Ledges & Waterfall Cascade by College Ave Bridge (matched to Street View!)
+  {
+    const gx = -56, gz = 548;
+    const gy = getHeight(gx, gz);
+    const shaleMat = new THREE.MeshStandardMaterial({ color: '#5b5850', roughness: 0.94, flatShading: true });
+    const foamMat = new THREE.MeshStandardMaterial({ color: '#d8e9f6', roughness: 0.35, transparent: true, opacity: 0.86 });
+    const cg = new THREE.Group();
+    cg.position.set(gx, gy, gz);
+    for (let s = 0; s < 4; s++) {
+      const ledge = new THREE.Mesh(new THREE.BoxGeometry(16 - s * 1.2, 1.3, 4.2), shaleMat);
+      ledge.position.set(s * 2.8, -s * 1.1, 0);
+      cg.add(ledge);
+      const waterStep = new THREE.Mesh(new THREE.BoxGeometry(11 - s * 0.8, 1.2, 0.55), foamMat);
+      waterStep.position.set(s * 2.8 - 1.5, -s * 1.1 - 0.1, 2.2);
+      cg.add(waterStep);
+    }
+    group.add(cg);
+  }
+
+  // North Campus Glacial Landscape Boulders around RPCC & Appel Commons (matched to Street View!)
+  const boulderMat = new THREE.MeshStandardMaterial({ color: '#8d8c86', roughness: 0.92, flatShading: true });
+  const boulderGeo = new THREE.DodecahedronGeometry(1.0, 0);
+  [[650, -885], [655, -882], [646, -878], [520, -760], [525, -756]].forEach(([bx, bz], i) => {
+    const by = getHeight(bx, bz);
+    const b = new THREE.Mesh(boulderGeo, boulderMat);
+    b.scale.set(1.3 + (i % 2) * 0.5, 0.65, 1.1);
+    b.position.set(bx, by + 0.3, bz);
+    b.castShadow = true;
+    group.add(b);
+  });
+
+  // Parked Campus Cars & Cornell Facilities Vehicles along Collegetown, Tower Rd & Campus Rd (matched to Street View!)
+  const carColors = ['#e8ebef', '#b31b1b', '#2b394d', '#585f69', '#8c949e', '#1e2229'];
+  const parkedCars = [
+    [-76, 608, 0], [-76, 616, 0], [-76, 624, 0],     // College Ave Collegetown
+    [162, 378, 0.4], [168, 381, 0.4],                // Engineering Quad service lot
+    [438, 224, Math.PI / 2], [446, 224, Math.PI / 2],// Garden Ave / Campus Rd
+    [872, 18, 0.2], [878, 20, 0.2], [884, 22, 0.2],  // Tower Rd / Dairy Bar lot
+  ];
+  parkedCars.forEach(([cx, cz, rot], i) => {
+    const cy = getHeight(cx, cz) + 0.15;
+    const car = new THREE.Group();
+    car.position.set(cx, cy, cz);
+    car.rotation.y = rot;
+    const bodyMat = new THREE.MeshStandardMaterial({ color: carColors[i % carColors.length], roughness: 0.35, metalness: 0.45 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 4.3), bodyMat);
+    body.position.y = 0.62;
+    body.castShadow = true;
+    car.add(body);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.58, 2.2), glassMat);
+    cabin.position.set(0, 1.22, -0.15);
+    car.add(cabin);
+    for (const wx of [-0.88, 0.88]) {
+      for (const wz of [-1.3, 1.3]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 8), ironMat);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(wx, 0.32, wz);
+        car.add(w);
+      }
+    }
+    group.add(car);
+  });
+
   return { group };
 }

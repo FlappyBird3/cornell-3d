@@ -536,38 +536,44 @@ export function buildRegion(ctx) {
     // Sunk plinth (-3.5m)
     addBox(olin, 39.0, 4.5, 27.0, mats.stoneDark, 0, -1.25, 0);
 
-    // Recessed ground-floor lobby & warm late-night Libe Cafe glow
-    addBox(olin, 33.0, 4.8, 21.0, mats.warmWindow, 0, 3.4, 0, false, true);
+    // Recessed ground-floor reading room & Libe Cafe dark reflective bronze-gray glass (matched to Central Ave Street View!)
+    const olinGlass = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.24, metalness: 0.42 });
+    addBox(olin, 33.0, 4.8, 21.0, olinGlass, 0, 3.4, 0, false, true);
     addBox(olin, 33.4, 0.45, 21.4, mats.jetBlack, 0, 3.4, 0);
 
-    // Perimeter recessed colonnade columns
+    // Perimeter recessed colonnade piers in warm Llenroc stone (matched to Street View!)
     for (let cx = -18; cx <= 18; cx += 4.5) {
-      addBox(olin, 0.75, 5.2, 0.75, mats.limestone, cx, 3.6, 12.6);
-      addBox(olin, 0.75, 5.2, 0.75, mats.limestone, cx, 3.6, -12.6);
+      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, cx, 3.6, 12.6);
+      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, cx, 3.6, -12.6);
     }
     for (let cz = -9; cz <= 9; cz += 4.5) {
-      addBox(olin, 0.75, 5.2, 0.75, mats.limestone, -18.0, 3.6, cz);
-      addBox(olin, 0.75, 5.2, 0.75, mats.limestone, 18.0, 3.6, cz);
+      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, -18.0, 3.6, cz);
+      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, 18.0, 3.6, cz);
     }
+    // Wide ground-level stone fascia overhang
+    addBox(olin, 38.6, 0.9, 26.8, mats.stoneBuff, 0, 6.2, 0);
 
-    // Main overhanging modernist limestone volume (floors 2-6)
-    addBox(olin, 38.0, 15.0, 26.2, mats.limestone, 0, 13.7, 0);
+    // Main overhanging modernist Indiana limestone volume (floors 2-6)
+    addBox(olin, 38.0, 15.0, 26.2, mats.stoneBuff, 0, 13.7, 0);
 
-    // Glowing late-night stacks ribbon windows wrapped around upper floors
+    // Authentic dark reflective bronze-gray ribbon windows wrapped around upper floors (matched to Street View!)
     for (const wy of [8.8, 12.3, 15.8, 19.0]) {
-      addBox(olin, 38.2, 1.5, 24.4, mats.warmWindow, 0, wy, 0, false, false);
-      addBox(olin, 36.2, 1.5, 26.4, mats.warmWindow, 0, wy, 0, false, false);
+      addBox(olin, 38.2, 1.65, 24.4, olinGlass, 0, wy, 0, false, false);
+      addBox(olin, 36.2, 1.65, 26.4, olinGlass, 0, wy, 0, false, false);
     }
 
     // Iconic vertical limestone sun-shade fins (brise-soleil) on all 4 facades
-    for (let fx = -17.5; fx <= 17.5; fx += 2.5) {
-      addBox(olin, 0.32, 14.8, 0.85, mats.limestone, fx, 13.7, 13.35, true, false);
-      addBox(olin, 0.32, 14.8, 0.85, mats.limestone, fx, 13.7, -13.35, true, false);
+    for (let fx = -17.5; fx <= 17.5; fx += 2.2) {
+      addBox(olin, 0.34, 14.8, 0.85, mats.stoneTrim, fx, 13.7, 13.35, true, false);
+      addBox(olin, 0.34, 14.8, 0.85, mats.stoneTrim, fx, 13.7, -13.35, true, false);
     }
-    for (let fz = -11.5; fz <= 11.5; fz += 2.5) {
-      addBox(olin, 0.85, 14.8, 0.32, mats.limestone, -19.25, 13.7, fz, true, false);
-      addBox(olin, 0.85, 14.8, 0.32, mats.limestone, 19.25, 13.7, fz, true, false);
+    for (let fz = -11.5; fz <= 11.5; fz += 2.2) {
+      addBox(olin, 0.85, 14.8, 0.34, mats.stoneTrim, -19.25, 13.7, fz, true, false);
+      addBox(olin, 0.85, 14.8, 0.34, mats.stoneTrim, 19.25, 13.7, fz, true, false);
     }
+
+    // Low Llenroc stone retaining wall along Olin's Central Ave lawn (matched to Street View!)
+    addBox(olin, 1.1, 1.25, 28.0, mats.stoneBuff, -23.5, 0.4, 0);
 
     // Roof cornice & modernist mechanical penthouse
     addBox(olin, 38.8, 0.8, 27.0, mats.stoneTrim, 0, 21.5, 0);

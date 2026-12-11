@@ -15,133 +15,506 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, W, H);
 
-  // Base facade wall color
+  // Helper: realistic sky-reflective architectural glass pane with subtle interior depth & diagonal sky sheen
+  const fillGlass = (x, y, w, h, tintTop = '#5b7ea1', tintBot = '#283d54', lit = false) => {
+    const grad = ctx.createLinearGradient(x, y, x, y + h);
+    grad.addColorStop(0, tintTop);
+    grad.addColorStop(0.55, tintBot);
+    grad.addColorStop(1, '#1d2b3a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+    // Subtle diagonal sky reflection streak
+    ctx.fillStyle = 'rgba(215, 236, 255, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.12, y);
+    ctx.lineTo(x + w * 0.42, y);
+    ctx.lineTo(x + w * 0.15, y + h);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+    ctx.fill();
+    // Recessed top shadow reveal under lintel
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.fillRect(x, y, w, Math.max(3, h * 0.1));
+    if (lit) {
+      ectx.fillStyle = '#ffe2a8';
+      ectx.fillRect(x + 2, y + 3, Math.max(2, w - 4), Math.max(2, h - 6));
+    }
+  };
+
+  // Base wall color
   ctx.fillStyle = wallHex;
   ctx.fillRect(0, 0, W, H);
 
-  // Fine architectural masonry / panel texture
-  const isModern = windowStyle === 'modern_curtain';
-  if (isModern) {
-    ctx.fillStyle = 'rgba(0,0,0,0.08)';
-    for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 3);
-    for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 2, H);
-  } else if (windowStyle === 'gothic_lancet' || windowStyle === 'roman_arched') {
-    // Authentic warm multi-tone coursed Ithaca Llenroc fieldstone ashlar blocks (matched to Stone Row, Balch & Law School Street View!)
-    const tones = ['rgba(162,152,135,0.52)', 'rgba(138,130,116,0.48)', 'rgba(178,166,144,0.46)', 'rgba(122,118,108,0.45)'];
+  // 1. Era-authentic base wall surface texture
+  if (windowStyle === 'gothic_lancet' || windowStyle === 'roman_arched') {
+    // Coursed Ithaca Llenroc fieldstone ashlar blocks
+    const tones = ['rgba(164,154,136,0.48)', 'rgba(136,128,114,0.45)', 'rgba(182,170,148,0.42)', 'rgba(116,112,102,0.44)'];
     for (let y = 0; y < H; y += 12) {
       let x = ((y / 12) % 2) * -18;
       let idx = y;
       while (x < W) {
-        const bw = 26 + ((idx * 17) % 28);
+        const bw = 24 + ((idx * 17) % 30);
         ctx.fillStyle = tones[idx % tones.length];
         ctx.fillRect(x + 1, y + 1, bw - 2, 10);
         x += bw;
         idx++;
       }
-      ctx.fillStyle = 'rgba(225,218,205,0.28)';
+      ctx.fillStyle = 'rgba(228,220,206,0.26)';
       ctx.fillRect(0, y, W, 1);
     }
+  } else if (windowStyle === 'brick_punched' || windowStyle === 'tudor_brick') {
+    // Running/Flemish bond Ithaca brick courses with subtle tonal variation
+    const bTones = ['rgba(0,0,0,0.09)', 'rgba(255,220,190,0.06)', 'rgba(60,15,10,0.10)', 'rgba(0,0,0,0.04)'];
+    for (let y = 0; y < H; y += 8) {
+      const off = ((y / 8) % 2) * 12;
+      for (let x = -12; x < W; x += 24) {
+        ctx.fillStyle = bTones[((x + y * 3) & 3)];
+        ctx.fillRect(x + off + 1, y + 1, 22, 6);
+      }
+      ctx.fillStyle = 'rgba(225,215,200,0.16)';
+      ctx.fillRect(0, y, W, 1);
+    }
+  } else if (windowStyle === 'barn_timber') {
+    // Horizontal clapboard / wood siding planks with subtle shadow bevels
+    for (let y = 0; y < H; y += 10) {
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.fillRect(0, y + 8, W, 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(0, y, W, 1);
+    }
+  } else if (windowStyle === 'brutalist_slit' || windowStyle === 'windowless') {
+    // Board-formed / bush-hammered precast concrete panels with tie-rod joints
+    for (let x = 0; x < W; x += 32) {
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(x, 0, 2, H);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(x + 2, 0, 2, H);
+    }
+    for (let y = 0; y < H; y += 64) {
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.fillRect(0, y, W, 2);
+    }
+  } else if (windowStyle === 'modern_curtain' || windowStyle === 'modern_panel' || windowStyle === 'midcentury_ribbon') {
+    // Crisp architectural metal/composite rainscreen panel seams
+    ctx.fillStyle = 'rgba(0,0,0,0.09)';
+    for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 2);
+    for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 1, H);
   } else {
-    // Subtle horizontal stone/brick courses
-    ctx.fillStyle = 'rgba(0,0,0,0.06)';
-    for (let y = 0; y < H; y += 16) ctx.fillRect(0, y, W, 1);
-    ctx.fillStyle = 'rgba(255,255,255,0.04)';
-    for (let y = 8; y < H; y += 16) ctx.fillRect(0, y, W, 1);
+    // Cut Indiana limestone ashlar courses (classical_tall, art_deco_stone, double_hung)
+    for (let y = 0; y < H; y += 16) {
+      ctx.fillStyle = 'rgba(0,0,0,0.07)';
+      ctx.fillRect(0, y, W, 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      ctx.fillRect(0, y + 1, W, 1);
+    }
   }
 
+  // 2. Style-specific real Cornell fenestration (zero generic black rectangles!)
   if (windowStyle === 'windowless') {
-    // Architectural vertical concrete/brick ribs only
-    ctx.fillStyle = 'rgba(0,0,0,0.14)';
-    for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 6, H);
+    // Vertical architectural precast ribs (Bradfield / utilities)
+    for (let x = 0; x < W; x += 28) {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(x, 0, 6, H);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(x + 6, 0, 3, H);
+    }
+  } else if (windowStyle === 'greenhouse_glass') {
+    // Plant Science / Muenscher Glasshouse: bright sky-reflective panes with white steel glazing bars
+    fillGlass(0, 0, W, H, '#9ec4df', '#6f9bbb', false);
+    ctx.fillStyle = '#edf3f7';
+    for (let x = 0; x < W; x += 24) ctx.fillRect(x, 0, 3, H);
+    for (let y = 0; y < H; y += 48) ctx.fillRect(0, y, W, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, H - 56, W, 56);
   } else if (windowStyle === 'modern_curtain') {
-    // Architectural sky-reflective glass curtain wall with crisp aluminum mullions (matched to Weill Hall & Gates Street View!)
+    // Contemporary full-height sky-reflective glass curtain wall with floor-slab shadows & horizontal louvers
     const floors = 4;
     const fH = H / floors;
     for (let r = 0; r < floors; r++) {
-      const wy = r * fH + 22;
-      const wh = fH - 34;
-      // Crisp spandrel wall band in actual building wallColor + metallic trim line
+      const y0 = r * fH;
+      // Spandrel slab band
       ctx.fillStyle = wallHex;
-      ctx.fillRect(0, r * fH, W, 22);
+      ctx.fillRect(0, y0, W, 24);
       ctx.fillStyle = trimHex;
-      ctx.fillRect(0, r * fH + 19, W, 3);
-      // Sky-reflective blue-slate curtain glass ribbon
-      const grad = ctx.createLinearGradient(0, wy, 0, wy + wh);
-      grad.addColorStop(0, '#5a7e9e');
-      grad.addColorStop(0.55, '#3b5875');
-      grad.addColorStop(1, '#2a3f56');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, wy, W, wh);
-      // Vertical mullions & subtle warm lit interior offices
+      ctx.fillRect(0, y0 + 21, W, 4);
+      // Full-width glass curtain
+      const wy = y0 + 25;
+      const wh = fH - 27;
       const panes = 8;
       const pW = W / panes;
       for (let col = 0; col < panes; col++) {
         const px = col * pW;
-        const lit = ((r * 11 + col * 7) % 6) === 0;
-        if (lit) {
-          ectx.fillStyle = '#ffe5b8';
-          ectx.fillRect(px + 4, wy + 4, pW - 8, wh - 8);
-        }
+        const lit = ((r * 11 + col * 7) % 5) === 0;
+        fillGlass(px + 3, wy, pW - 6, wh, '#6890b4', '#314c69', lit);
+        // Crisp aluminum vertical mullion & mid-transom
         ctx.fillStyle = trimHex;
-        ctx.fillRect(px, wy, 4, wh);
+        ctx.fillRect(px, wy, 3, wh);
+        ctx.fillRect(px, wy + wh * 0.68, pW, 2);
+      }
+      // Subtle exterior brise-soleil louver shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(0, wy, W, 6);
+    }
+  } else if (windowStyle === 'modern_panel') {
+    // Contemporary architectural panel cladding (Weill, Physical Sciences, Bowers CIS, Human Ecology, Upson)
+    const floors = 4;
+    const fH = H / floors;
+    for (let r = 0; r < floors; r++) {
+      const y0 = r * fH;
+      // Crisp panel band & deep reveal
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(0, y0, W, 4);
+      const wy = y0 + 28;
+      const wh = fH - 42;
+      const bays = 4;
+      const bW = W / bays;
+      for (let col = 0; col < bays; col++) {
+        const bx = col * bW + 10;
+        const bw = bW - 20;
+        const lit = ((r * 7 + col * 5) % 4) === 0;
+        // Deep recessed aluminum frame
+        ctx.fillStyle = '#2d343d';
+        ctx.fillRect(bx - 3, wy - 3, bw + 6, wh + 6);
+        fillGlass(bx, wy, bw, wh, '#7098ba', '#385573', lit);
+        // Fine asymmetric architectural mullions + sun-shade louver bar
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(bx + bw * 0.35, wy, 3, wh);
+        ctx.fillRect(bx + bw * 0.72, wy, 3, wh);
+        ctx.fillRect(bx - 4, wy + 8, bw + 8, 3);
       }
     }
-  } else {
-    // Collegiate architectural windows: proportioned, recessed, framed with sills & lintels
+  } else if (windowStyle === 'midcentury_ribbon') {
+    // 1950s-60s Cornell Engineering/Science Quad ribbon windows (Phillips, Hollister, Carpenter, Bard, Ives, Malott)
+    const floors = 4;
+    const fH = H / floors;
+    for (let r = 0; r < floors; r++) {
+      const y0 = r * fH;
+      // Continuous horizontal spandrel & concrete sill band
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(0, y0 + 26, W, 5);
+      ctx.fillRect(0, y0 + fH - 18, W, 5);
+      // Continuous ribbon glazing separated by thin silver-aluminum mullions and wide structural end-piers
+      const wy = y0 + 31;
+      const wh = fH - 49;
+      // Wide structural masonry piers every 256px
+      for (const pierX of [0, 244, 496]) {
+        ctx.fillStyle = wallHex;
+        ctx.fillRect(pierX, y0, 20, fH);
+      }
+      for (const spanStart of [20, 264]) {
+        const spanW = 224;
+        const panes = 6;
+        const pW = spanW / panes;
+        for (let p = 0; p < panes; p++) {
+          const px = spanStart + p * pW;
+          const lit = ((r * 9 + p * 5) % 5) === 0;
+          fillGlass(px + 2, wy, pW - 4, wh, '#5a809c', '#294055', lit);
+          // Teal/bronze lower spandrel panel typical of 1950s Eng Quad
+          ctx.fillStyle = '#33535b';
+          ctx.fillRect(px + 2, wy + wh * 0.74, pW - 4, wh * 0.26);
+          ctx.fillStyle = '#c4cbd2';
+          ctx.fillRect(px, wy, 2, wh);
+          ctx.fillRect(px, wy + wh * 0.72, pW, 3);
+        }
+      }
+    }
+  } else if (windowStyle === 'gothic_lancet') {
+    // Collegiate Gothic paired pointed-arch stone-mullioned casements with limestone hood molds & diamond leaded panes
+    const floors = 4;
+    const cols = 4;
+    const fH = H / floors;
+    const cW = W / cols;
+    for (let r = 0; r < floors; r++) {
+      // Limestone string course
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(0, r * fH, W, 6);
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.fillRect(0, r * fH + 6, W, 3);
+
+      for (let col = 0; col < cols; col++) {
+        const cx = col * cW + cW * 0.5;
+        const groupW = cW * 0.58;
+        const winH = fH * 0.62;
+        const gx = cx - groupW * 0.5;
+        const gy = r * fH + (fH - winH) * 0.52;
+
+        // Carved limestone Gothic surround & stepped hood mold
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(gx - 7, gy - 8, groupW + 14, 7);
+        ctx.fillRect(gx - 6, gy, 6, winH + 5);
+        ctx.fillRect(gx + groupW, gy, 6, winH + 5);
+        ctx.fillRect(gx - 8, gy + winH, groupW + 16, 7);
+
+        // Paired pointed-arch lancets separated by a stone mullion
+        const lancetW = (groupW - 6) * 0.5;
+        for (let k = 0; k < 2; k++) {
+          const lx = gx + k * (lancetW + 6);
+          const lit = ((r * 13 + col * 7 + k) % 6) === 0;
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(lx, gy + winH);
+          ctx.lineTo(lx, gy + lancetW * 0.65);
+          ctx.quadraticCurveTo(lx, gy, lx + lancetW * 0.5, gy);
+          ctx.quadraticCurveTo(lx + lancetW, gy, lx + lancetW, gy + lancetW * 0.65);
+          ctx.lineTo(lx + lancetW, gy + winH);
+          ctx.closePath();
+          ctx.clip();
+          fillGlass(lx, gy, lancetW, winH, '#516d88', '#223142', lit);
+          // Delicate leaded-glass transom & diamond muntin lines
+          ctx.strokeStyle = 'rgba(218, 212, 198, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(lx, gy + winH * 0.42);
+          ctx.lineTo(lx + lancetW, gy + winH * 0.42);
+          ctx.moveTo(lx + lancetW * 0.5, gy);
+          ctx.lineTo(lx + lancetW * 0.5, gy + winH);
+          ctx.stroke();
+          ctx.restore();
+        }
+        // Central stone mullion
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(gx + lancetW, gy, 6, winH);
+      }
+    }
+  } else if (windowStyle === 'tudor_brick') {
+    // Collegiate Tudor brick with wide limestone-framed multi-pane casement bays (Risley, West Campus Houses)
+    const floors = 4;
+    const cols = 4;
+    const fH = H / floors;
+    const cW = W / cols;
+    for (let r = 0; r < floors; r++) {
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(0, r * fH, W, 5);
+      for (let col = 0; col < cols; col++) {
+        const cx = col * cW + cW * 0.5;
+        const bw = cW * 0.62;
+        const bh = fH * 0.56;
+        const bx = cx - bw * 0.5;
+        const by = r * fH + (fH - bh) * 0.54;
+        // Limestone Tudor surround + drip molding
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(bx - 6, by - 7, bw + 12, 7);
+        ctx.fillRect(bx - 5, by, bw + 10, bh + 6);
+        const lit = ((r * 11 + col * 13) % 5) === 0;
+        fillGlass(bx, by, bw, bh, '#5a7691', '#27384a', lit);
+        // 3-light Tudor stone mullions & upper transom bar
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(bx + bw / 3 - 2, by, 4, bh);
+        ctx.fillRect(bx + (2 * bw) / 3 - 2, by, 4, bh);
+        ctx.fillRect(bx, by + bh * 0.3, bw, 3);
+      }
+    }
+  } else if (windowStyle === 'roman_arched') {
+    // Richardsonian Romanesque / Stone Row round-arched windows with heavy stone voussoirs (Morrill, McGraw, White, Sibley, Barnes)
+    const floors = 4;
+    const cols = 5;
+    const fH = H / floors;
+    const cW = W / cols;
+    for (let r = 0; r < floors; r++) {
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(0, r * fH, W, 7);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, r * fH + 7, W, 3);
+      for (let col = 0; col < cols; col++) {
+        const cx = col * cW + cW * 0.5;
+        const winW = cW * 0.48;
+        const winH = fH * 0.62;
+        const wx = cx - winW * 0.5;
+        const wy = r * fH + (fH - winH) * 0.54;
+
+        // Heavy round-arched stone voussoir hood
+        ctx.fillStyle = trimHex;
+        ctx.beginPath();
+        ctx.arc(cx, wy + winW * 0.5, winW * 0.5 + 7, Math.PI, 0);
+        ctx.lineTo(wx + winW + 7, wy + winH + 6);
+        ctx.lineTo(wx - 7, wy + winH + 6);
+        ctx.closePath();
+        ctx.fill();
+
+        const lit = ((r * 7 + col * 11) % 5) === 0;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, wy + winW * 0.5, winW * 0.5, Math.PI, 0);
+        ctx.lineTo(wx + winW, wy + winH);
+        ctx.lineTo(wx, wy + winH);
+        ctx.closePath();
+        ctx.clip();
+        fillGlass(wx, wy, winW, winH, '#587898', '#25374a', lit);
+        // Classic Romanesque arched sash bars
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(cx - 1.5, wy, 3, winH);
+        ctx.fillRect(wx, wy + winW * 0.5, winW, 3);
+        ctx.fillRect(wx, wy + winH * 0.72, winW, 2);
+        ctx.restore();
+
+        // Projecting stone sill
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(wx - 8, wy + winH, winW + 16, 7);
+      }
+    }
+  } else if (windowStyle === 'art_deco_stone') {
+    // 1930s-40s Art Deco / Stripped Classical fluted limestone piers + bronze spandrels (Day Hall, Statler Hall)
     const floors = 4;
     const cols = 6;
     const fH = H / floors;
     const cW = W / cols;
-
-    for (let r = 0; r < floors; r++) {
-      // Subtle floor belt course
-      ctx.fillStyle = 'rgba(0,0,0,0.12)';
-      ctx.fillRect(0, r * fH, W, 3);
+    // Continuous vertical limestone fluted pilasters between every window bay
+    for (let col = 0; col <= cols; col++) {
+      const px = col * cW - 8;
       ctx.fillStyle = trimHex;
-      ctx.globalAlpha = 0.35;
-      ctx.fillRect(0, r * fH + 3, W, 3);
-      ctx.globalAlpha = 1.0;
-
+      ctx.fillRect(px, 0, 16, H);
+      ctx.fillStyle = 'rgba(0,0,0,0.14)';
+      ctx.fillRect(px + 4, 0, 2, H);
+      ctx.fillRect(px + 10, 0, 2, H);
+    }
+    for (let r = 0; r < floors; r++) {
+      const y0 = r * fH;
+      for (let col = 0; col < cols; col++) {
+        const bx = col * cW + 10;
+        const bw = cW - 20;
+        // Dark bronze Art Deco spandrel relief panel
+        ctx.fillStyle = '#3a3b3c';
+        ctx.fillRect(bx, y0 + 2, bw, 28);
+        ctx.fillStyle = '#5c594f';
+        ctx.fillRect(bx + 6, y0 + 8, bw - 12, 16);
+        const wy = y0 + 32;
+        const wh = fH - 36;
+        const lit = ((r * 13 + col * 5) % 5) === 0;
+        fillGlass(bx, wy, bw, wh, '#6082a0', '#2b4054', lit);
+        ctx.fillStyle = '#45484c';
+        ctx.fillRect(bx + bw * 0.5 - 1.5, wy, 3, wh);
+        ctx.fillRect(bx, wy + wh * 0.5, bw, 3);
+      }
+    }
+  } else if (windowStyle === 'brutalist_slit') {
+    // Cornell Brutalist bush-hammered concrete with deep vertical precast fins & recessed bronze glazing (Uris Hall, Clark, Space Sciences, Rhodes)
+    const floors = 4;
+    const cols = 6;
+    const fH = H / floors;
+    const cW = W / cols;
+    for (let r = 0; r < floors; r++) {
+      const y0 = r * fH;
+      // Heavy protruding horizontal waffle-slab spandrel
+      ctx.fillStyle = wallHex;
+      ctx.fillRect(0, y0, W, 38);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(0, y0 + 38, W, 6);
+      for (let col = 0; col < cols; col++) {
+        const bx = col * cW;
+        // Deep concrete structural fin + cast shadow
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(bx, y0 + 38, 16, fH - 38);
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.fillRect(bx + 16, y0 + 38, 8, fH - 38);
+        // Deeply recessed bronze-tinted brutalist window
+        const wx = bx + 24;
+        const ww = cW - 28;
+        const wy = y0 + 44;
+        const wh = fH - 50;
+        const lit = ((r * 5 + col * 11) % 6) === 0;
+        fillGlass(wx, wy, ww, wh, '#4a5562', '#1f262e', lit);
+        ctx.fillStyle = '#2b2e33';
+        ctx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
+      }
+    }
+  } else if (windowStyle === 'barn_timber' || windowStyle === 'double_hung') {
+    // Ithaca residential / Colonial Revival / Wood-frame houses: crisp white-trimmed 6-over-6 sash windows with dark shutters
+    const floors = 3;
+    const cols = 5;
+    const fH = H / floors;
+    const cW = W / cols;
+    for (let r = 0; r < floors; r++) {
       for (let col = 0; col < cols; col++) {
         const cx = col * cW + cW * 0.5;
-        const winW = windowStyle === 'gothic_lancet' ? cW * 0.34
-          : windowStyle === 'brutalist_slit' ? cW * 0.28
-          : cW * 0.44;
-        const winH = windowStyle === 'classical_tall' ? fH * 0.62 : fH * 0.56;
+        const winW = cW * 0.38;
+        const winH = fH * 0.52;
+        const wx = cx - winW * 0.5;
+        const wy = r * fH + (fH - winH) * 0.5;
+        // Dark forest-green/charcoal louvered shutters on residential houses
+        ctx.fillStyle = '#25352c';
+        ctx.fillRect(wx - winW * 0.34 - 3, wy, winW * 0.32, winH);
+        ctx.fillRect(wx + winW + 3, wy, winW * 0.32, winH);
+        // Crisp white wooden casing
+        ctx.fillStyle = '#f2efe8';
+        ctx.fillRect(wx - 4, wy - 5, winW + 8, winH + 10);
+        const lit = ((r * 7 + col * 13) % 5) === 0;
+        fillGlass(wx, wy, winW, winH, '#6789aa', '#2d435a', lit);
+        // White 6-over-6 muntin grid
+        ctx.fillStyle = '#f2efe8';
+        ctx.fillRect(wx, wy + winH * 0.5 - 2, winW, 4);
+        ctx.fillRect(wx + winW / 3 - 1, wy, 2, winH);
+        ctx.fillRect(wx + (2 * winW) / 3 - 1, wy, 2, winH);
+        ctx.fillRect(wx, wy + winH * 0.25, winW, 1.5);
+        ctx.fillRect(wx, wy + winH * 0.75, winW, 1.5);
+      }
+    }
+  } else if (windowStyle === 'brick_punched') {
+    // Georgian / Cornell Red-Brick academic & dorms: 6-over-6 white sash windows with splayed brick lintels & limestone keystones
+    const floors = 4;
+    const cols = 5;
+    const fH = H / floors;
+    const cW = W / cols;
+    for (let r = 0; r < floors; r++) {
+      if (r === 1 || r === 3) {
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(0, r * fH, W, 5);
+      }
+      for (let col = 0; col < cols; col++) {
+        const cx = col * cW + cW * 0.5;
+        const winW = cW * 0.44;
+        const winH = fH * 0.56;
         const wx = cx - winW * 0.5;
         const wy = r * fH + (fH - winH) * 0.52;
-
-        // Window lintel & sill in trimColor
+        // Limestone splayed lintel + central keystone + projecting sill
         ctx.fillStyle = trimHex;
-        ctx.fillRect(wx - 4, wy - 6, winW + 8, 6);
-        ctx.fillRect(wx - 5, wy + winH, winW + 10, 6);
-
-        // Deep dark window frame recess
-        ctx.fillStyle = '#181c24';
-        if (windowStyle === 'roman_arched' || windowStyle === 'gothic_lancet') {
-          ctx.beginPath();
-          ctx.arc(cx, wy + winW * 0.5, winW * 0.5, Math.PI, 0);
-          ctx.lineTo(wx + winW, wy + winH);
-          ctx.lineTo(wx, wy + winH);
-          ctx.closePath();
-          ctx.fill();
-        } else {
-          ctx.fillRect(wx, wy, winW, winH);
-        }
-
-        // Subtle warm interior glow on ~30% of windows only
-        const lit = ((r * 13 + col * 17) % 10) < 3;
-        if (lit) {
-          ectx.fillStyle = '#ffdfa0';
-          ectx.fillRect(wx + 4, wy + 6, winW - 8, winH - 10);
-        }
-
-        // Fine window muntins/mullions
+        ctx.fillRect(wx - 6, wy - 9, winW + 12, 8);
+        ctx.fillRect(cx - 5, wy - 12, 10, 11);
+        ctx.fillRect(wx - 7, wy + winH, winW + 14, 7);
+        // White wood window frame
+        ctx.fillStyle = '#ede8dc';
+        ctx.fillRect(wx - 2, wy - 2, winW + 4, winH + 4);
+        const lit = ((r * 13 + col * 7) % 5) === 0;
+        fillGlass(wx, wy, winW, winH, '#6184a5', '#2a4056', lit);
+        // Crisp 6-over-6 Georgian muntins
+        ctx.fillStyle = '#ede8dc';
+        ctx.fillRect(wx, wy + winH * 0.5 - 2, winW, 4);
+        ctx.fillRect(wx + winW / 3 - 1, wy, 2, winH);
+        ctx.fillRect(wx + (2 * winW) / 3 - 1, wy, 2, winH);
+        ctx.fillRect(wx, wy + winH * 0.25, winW, 1.5);
+        ctx.fillRect(wx, wy + winH * 0.75, winW, 1.5);
+      }
+    }
+  } else {
+    // classical_tall: Beaux-Arts / Neoclassical Cornell limestone with tall multi-pane windows, pediments, keystones & fluted pilasters
+    const floors = 4;
+    const cols = 5;
+    const fH = H / floors;
+    const cW = W / cols;
+    for (let r = 0; r < floors; r++) {
+      // Limestone belt course & dentil cornice shadow
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(0, r * fH, W, 6);
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(0, r * fH + 6, W, 3);
+      for (let col = 0; col < cols; col++) {
+        const cx = col * cW + cW * 0.5;
+        const winW = cW * 0.46;
+        const winH = fH * 0.64;
+        const wx = cx - winW * 0.5;
+        const wy = r * fH + (fH - winH) * 0.52;
+        // Classical molded architrave, cornice hood & sill
         ctx.fillStyle = trimHex;
-        ctx.globalAlpha = 0.72;
-        ctx.fillRect(cx - 1, wy + 2, 2, winH - 2);
-        ctx.fillRect(wx + 2, wy + winH * 0.5, winW - 4, 2);
-        ctx.globalAlpha = 1.0;
+        ctx.fillRect(wx - 8, wy - 10, winW + 16, 7);
+        ctx.fillRect(wx - 4, wy - 3, winW + 8, winH + 6);
+        ctx.fillRect(wx - 7, wy + winH + 1, winW + 14, 7);
+        const lit = ((r * 11 + col * 17) % 5) === 0;
+        fillGlass(wx, wy, winW, winH, '#6689ab', '#2a4057', lit);
+        // Tall classical 9-pane sash muntins + upper transom
+        ctx.fillStyle = '#e8e2d5';
+        ctx.fillRect(wx, wy + winH * 0.26, winW, 3);
+        ctx.fillRect(wx, wy + winH * 0.62, winW, 3);
+        ctx.fillRect(wx + winW / 3 - 1, wy, 2, winH);
+        ctx.fillRect(wx + (2 * winW) / 3 - 1, wy, 2, winH);
       }
     }
   }
@@ -384,13 +757,14 @@ export class CampusBuilder {
     const key = `${wallHex}|${trimHex}|${windowStyle}`;
     if (this.facadeCache.has(key)) return this.facadeCache.get(key);
     const { map, emissiveMap } = createFacadeTextures(wallHex, trimHex, windowStyle);
+    const isGlassy = windowStyle === 'modern_curtain' || windowStyle === 'modern_panel' || windowStyle === 'midcentury_ribbon' || windowStyle === 'greenhouse_glass';
     const mat = new THREE.MeshStandardMaterial({
       map,
       emissive: new THREE.Color('#ffffff'),
       emissiveMap,
       emissiveIntensity: 0.55,
-      roughness: windowStyle === 'modern_curtain' ? 0.35 : 0.84,
-      metalness: windowStyle === 'modern_curtain' ? 0.42 : 0.06,
+      roughness: isGlassy ? 0.34 : 0.82,
+      metalness: isGlassy ? 0.38 : 0.06,
       side: THREE.DoubleSide,
     });
     this.facadeCache.set(key, mat);
@@ -866,9 +1240,10 @@ export class CampusBuilder {
 
     const winStyle = spec.windowStyle || 'classical_tall';
     const roofStyle = spec.roofStyle || 'hip';
-    const isGothic = winStyle === 'gothic_lancet' || roofStyle === 'gothic_steep';
-    const isModern = winStyle === 'modern_curtain' || roofStyle === 'modern_cantilever';
-    const isClassical = winStyle === 'classical_tall' || winStyle === 'roman_arched';
+    const isGothic = winStyle === 'gothic_lancet' || winStyle === 'tudor_brick' || roofStyle === 'gothic_steep' || !!spec.hasButtresses;
+    const isModern = winStyle === 'modern_curtain' || winStyle === 'modern_panel' || winStyle === 'midcentury_ribbon' || roofStyle === 'modern_cantilever';
+    const isBrutalist = winStyle === 'brutalist_slit';
+    const isClassical = winStyle === 'classical_tall' || winStyle === 'roman_arched' || winStyle === 'art_deco_stone';
 
     // Determine polygon winding for outward normals
     let area = 0;
@@ -938,6 +1313,18 @@ export class CampusBuilder {
           fin.rotation.y = angle;
           this.group.add(fin);
         }
+      } else if (isBrutalist && len >= 12) {
+        // 3D heavy projecting concrete vertical fins + waffle floor ledges (Uris Hall, Clark, Space Sciences, Rhodes)
+        const fins = Math.min(10, Math.floor(len / 5.5));
+        for (let k = 1; k <= fins; k++) {
+          const t = k / (fins + 1);
+          const fx = x0 + dx * t + nx * 0.42;
+          const fz = z0 + dz * t + nz * 0.42;
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.85, wallH * 0.96, 0.36), trimMat);
+          fin.position.set(fx, wallBaseY + wallH * 0.48, fz);
+          fin.rotation.y = angle;
+          this.group.add(fin);
+        }
       } else if (isClassical && len >= 14) {
         // 3D vertical limestone pilasters at bay intervals
         const pilCount = Math.min(6, Math.floor(len / 11));
@@ -950,6 +1337,21 @@ export class CampusBuilder {
           pil.rotation.y = angle;
           this.group.add(pil);
         }
+      }
+
+      // 3D Brick/Stone Chimneys on Tudor & historic residential buildings
+      if (spec.hasChimneys && i === 0 && len >= 10) {
+        const ch = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.6, 1.1), trimMat);
+        ch.position.set((x0 + x1) * 0.5 - nx * 1.8, eaveY + 2.4, (z0 + z1) * 0.5 - nz * 1.8);
+        this.group.add(ch);
+      }
+
+      // 3D Cantilevered Glass/Metal Entrance Canopy on contemporary buildings
+      if (spec.hasCanopy && bestEdge && bestEdge.x0 === x0 && bestEdge.z0 === z0 && len >= 14) {
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, Math.min(8.5, len * 0.35)), finMat);
+        canopy.position.set((x0 + x1) * 0.5 + nx * 1.4, wallBaseY + 3.6, (z0 + z1) * 0.5 + nz * 1.4);
+        canopy.rotation.y = angle;
+        this.group.add(canopy);
       }
 
       // 3D Roof Dormers on historic dorms & gothic/mansard halls

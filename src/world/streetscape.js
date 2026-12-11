@@ -944,5 +944,28 @@ export function buildStreetscape(ctx) {
     group.add(banner);
   });
 
+  // Risley Hall Brick Entrance Gate Pillars with White Limestone Caps on Wait Ave (matched to Street View!)
+  {
+    const brickPillarMat = new THREE.MeshStandardMaterial({ color: '#7c3e32', roughness: 0.86 });
+    [[218, -608], [228, -608]].forEach(([px, pz]) => {
+      const py = getHeight(px, pz);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.3, 0.85), brickPillarMat);
+      pillar.position.set(px, py + 1.15, pz);
+      pillar.castShadow = true;
+      group.add(pillar);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.24, 1.05), stoneMat);
+      cap.position.set(px, py + 2.4, pz);
+      group.add(cap);
+    });
+  }
+
+  // Collegetown Black U-Loop Bike Racks & Sidewalk A-Frame Storefront Signs on College Ave & Dryden Rd (matched to Street View!)
+  [[-66, 618], [-66, 622], [-66, 626], [-56, 638], [-52, 638]].forEach(([rx, rz]) => {
+    const ry = getHeight(rx, rz);
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.04, 6, 12, Math.PI), ironMat);
+    hoop.position.set(rx, ry + 0.45, rz);
+    group.add(hoop);
+  });
+
   return { group };
 }

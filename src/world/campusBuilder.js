@@ -584,21 +584,22 @@ export class CampusBuilder {
       const baseY = maxH - sink;
       const eaveY = maxH + wallH;
 
-      // 1. Stone foundation plinth (DoubleSide & anchored deep below lowest slope corner)
+      // 1. Stone foundation plinth capped cleanly below wallBottom (zero z-fighting!)
       const shape = new THREE.Shape();
       shape.moveTo(b.p[0][0], -b.p[0][1]);
       for (let i = 1; i < b.p.length; i++) shape.lineTo(b.p[i][0], -b.p[i][1]);
       shape.closePath();
 
-      const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: sink + 0.4, bevelEnabled: false });
+      const wallBottom = minH - 0.6;
+      const plinthH = Math.max(2.5, (wallBottom - baseY) + 0.05);
+      const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthH, bevelEnabled: false });
       plinthGeo.rotateX(-Math.PI / 2);
       const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
-      plinthMesh.position.y = baseY;
+      plinthMesh.position.y = wallBottom - plinthH;
       plinthMesh.receiveShadow = true;
       this.group.add(plinthMesh);
 
-      // 2. World-space UV architectural walls extending cleanly down hillside slopes (zero floating gaps!)
-      const wallBottom = minH - 0.6;
+      // 2. World-space UV architectural walls extending cleanly down hillside slopes (zero floating gaps or z-fighting!)
       const wallTotalH = eaveY - wallBottom;
       const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH);
       const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle);

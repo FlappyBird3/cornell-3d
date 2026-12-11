@@ -1,0 +1,191 @@
+export const CAMPUS_ZONES = [
+  {
+    id: 'mcgraw',
+    name: 'McGraw Tower',
+    sub: 'Built 1891 · 173 ft · 21 Cornell Chimes',
+    x: -36, z: 48, r: 55,
+  },
+  {
+    id: 'arts-quad',
+    name: 'Arts Quad',
+    sub: 'Founded 1865 · Stone Row & Ezra/A.D. White',
+    x: 10, z: -135, r: 135,
+  },
+  {
+    id: 'libe-slope',
+    name: 'Libe Slope',
+    sub: 'Slope Day Hill · Best Sunsets Over Cayuga',
+    x: -165, z: 65, r: 95,
+  },
+  {
+    id: 'ho-plaza',
+    name: 'Ho Plaza & Straight',
+    sub: 'Willard Straight Hall · Okenshields',
+    x: -75, z: 145, r: 75,
+  },
+  {
+    id: 'louies',
+    name: "Louie's Lunch",
+    sub: 'Since 1918 · Wait & Thurston · Open til 3 AM',
+    x: 248, z: -515, r: 58,
+  },
+  {
+    id: 'north-campus',
+    name: 'North Campus',
+    sub: 'Risley, Balch, Donlon, Morrison & RPCC',
+    x: 420, z: -690, r: 260,
+  },
+  {
+    id: 'fall-creek',
+    name: 'Fall Creek Gorge',
+    sub: 'Ithaca Is Gorges · Thurston & Suspension Bridge',
+    x: 90, z: -430, r: 120,
+  },
+  {
+    id: 'beebe-lake',
+    name: 'Beebe Lake',
+    sub: 'Sackett Footbridge · Cornell Botanic Trail',
+    x: 600, z: -410, r: 130,
+  },
+  {
+    id: 'gates',
+    name: 'Gates Hall · CIS',
+    sub: 'Bill & Melinda Gates Hall · Morphosis 2014',
+    x: 289, z: 335, r: 65,
+  },
+  {
+    id: 'eng-quad',
+    name: 'Engineering Quad',
+    sub: 'Duffield, Upson, Phillips & Carpenter',
+    x: 135, z: 385, r: 130,
+  },
+  {
+    id: 'schoellkopf',
+    name: 'Schoellkopf Field',
+    sub: 'Built 1915 · Home of Big Red Football',
+    x: 505, z: 431, r: 115,
+  },
+  {
+    id: 'lynah',
+    name: 'Lynah Rink',
+    sub: 'Big Red Hockey · Throw Fish at Harvard!',
+    x: 573, z: 264, r: 70,
+  },
+  {
+    id: 'bradfield',
+    name: 'Bradfield Hall',
+    sub: 'Windowless Tower · Home of the Weather Machine',
+    x: 726, z: 18, r: 70,
+  },
+  {
+    id: 'ag-quad',
+    name: 'Ag Quad',
+    sub: 'Mann Library, Bailey Hall & Dairy Bar',
+    x: 585, z: -65, r: 160,
+  },
+  {
+    id: 'west-campus',
+    name: 'West Campus',
+    sub: 'Baker Tower, War Memorial & Gothic Houses',
+    x: -295, z: -15, r: 155,
+  },
+  {
+    id: 'collegetown',
+    name: 'Collegetown',
+    sub: 'CTB, Cascadilla Gorge & Late-Night Eats',
+    x: -145, z: 640, r: 130,
+  },
+];
+
+export const TELEPORT_SPOTS = [
+  { name: 'Arts Quad & Statues', desc: 'Ezra Cornell, A.D. White & Footprints', x: 14, z: -115, yaw: 0 },
+  { name: 'McGraw Tower & Ho Plaza', desc: '173 ft Clocktower · 1997 Pumpkin Heist', x: -55, z: 95, yaw: 0.3 },
+  { name: "Louie's Lunch Food Truck", desc: 'Wait & Thurston · Cajun Fries & Shakes', x: 245, z: -495, yaw: 0 },
+  { name: 'Libe Slope & Slope Day', desc: 'Steep hill overlooking Cayuga Lake', x: -135, z: 65, yaw: Math.PI / 2 },
+  { name: 'Gates Hall & Eng Quad', desc: 'Tilted CS building & Duffield Atrium', x: 240, z: 350, yaw: -1.1 },
+  { name: 'Bradfield Weather Machine', desc: '11-story windowless conspiracy tower', x: 675, z: 22, yaw: -Math.PI / 2 },
+  { name: 'Schoellkopf Field', desc: 'Big Red stadium & Crescent stands', x: 505, z: 430, yaw: 0 },
+  { name: 'Lynah Rink', desc: 'Big Red Hockey & Harvard Fish', x: 525, z: 265, yaw: -Math.PI / 2 },
+  { name: 'Suspension Bridge & Gorge', desc: 'Fall Creek Gorge waterfalls', x: -25, z: -415, yaw: 0 },
+  { name: 'Beebe Lake', desc: 'Sackett Bridge & Lakeside Gazebo', x: 575, z: -395, yaw: -0.5 },
+  { name: 'West Campus & Baker Tower', desc: 'Gothic dorms & Hot Truck tribute', x: -255, z: -60, yaw: 1.2 },
+  { name: 'Collegetown & CTB', desc: 'Collegetown Bagels & Cascadilla Bridge', x: -135, z: 635, yaw: Math.PI },
+];
+
+export const CORNELL_EASTER_EGGS = [
+  {
+    id: 'footprints',
+    title: 'Ezra & A.D. White Footprints',
+    lore: 'Painted on Halloween 1936: legend says the statues walk across the Arts Quad to shake hands.',
+    x: 15, z: -145,
+  },
+  {
+    id: 'louies-fries',
+    title: "Louie's Lunch Cajun Fries",
+    lore: 'Serving North Campus from a red-and-white repurposed 1985 fire truck since 1918 (open til 3 AM).',
+    x: 248, z: -505,
+  },
+  {
+    id: 'weather-machine',
+    title: 'The Cornell Weather Machine',
+    lore: 'r/Cornell conspiracy: windowless Bradfield Hall hides the machine that makes Ithaca rain on prelim days.',
+    x: 726, z: 38,
+  },
+  {
+    id: 'dragon-day',
+    title: 'Dragon Day Papier-Mâché Dragon',
+    lore: 'Every March since 1901, first-year AAP architecture students parade a giant dragon across the Arts Quad.',
+    x: 15, z: -260,
+  },
+  {
+    id: 'lynah-fish',
+    title: 'Lynah Rink Harvard Fish',
+    lore: 'When Harvard skates onto Lynah ice, the Lynah Faithful rain fish onto the rink. Let\'s Go Red!',
+    x: 545, z: 264,
+  },
+  {
+    id: 'happy-dave',
+    title: 'Happy Dave at Okenshields',
+    lore: 'The friendliest swipe on campus at Willard Straight Hall — a true #161 Things legend.',
+    x: -78, z: 138,
+  },
+  {
+    id: 'ad-white-lib',
+    title: 'A.D. White "Harry Potter" Library',
+    lore: 'Iron scrollwork balconies inside Uris Library overlooking Libe Slope — ultimate quiet study nook.',
+    x: -60, z: 26,
+  },
+  {
+    id: 'duffield-3am',
+    title: '3 AM Duffield Prelim Grind',
+    lore: 'Empty Mattin\'s coffee cups, CS 2110 / ECE lab deadlines, and the endless hum of Duffield Atrium.',
+    x: 162, z: 375,
+  },
+  {
+    id: 'dairy-bar',
+    title: 'Cornell Dairy Bar Scoop',
+    lore: 'Fresh Big Red Bear Tracks ice cream made right on campus at Stocking Hall!',
+    x: 805, z: -32,
+  },
+  {
+    id: 'ctb-bagel',
+    title: 'CTB Bagel in Collegetown',
+    lore: 'An Ithaca rite of passage: grabbing a toasted bagel at Collegetown Bagels after a steep walk.',
+    x: -140, z: 660,
+  },
+];
+
+export const CAMPUS_CHAT_POOL = [
+  { user: 'ezra_27', text: 'who turned the Bradfield weather machine to snow in April again??' },
+  { user: 'cs2110_survivor', text: '3am in Duffield atrium, someone bring me Louie\'s cajun fries pls' },
+  { user: 'slope_runner', text: 'walking up Libe Slope counts as leg day for the entire week' },
+  { user: 'chimesmaster', text: 'playing the Alma Mater from McGraw Tower in 5 mins!' },
+  { user: 'tcat_30', text: 'Route 30 to Collegetown is packed, just jetpack instead' },
+  { user: 'aap_dragon', text: 'engineers can\'t stop the Dragon Day parade this year' },
+  { user: 'lynah_faithful', text: 'did someone remember the fish for the Harvard game??' },
+  { user: 'risley_hogwarts', text: 'line at Louie\'s Lunch is only 4 people rn!! go go go' },
+  { user: 'uris_stacks', text: 'secured the window seat in the A.D. White Harry Potter library' },
+  { user: 'ithaca_gorges', text: 'sunset over Cayuga Lake from the top of the Slope is unreal tonight' },
+  { user: 'okenshields_fan', text: 'Happy Dave just made my entire week at Okenshields' },
+  { user: 'pumpkin_1997', text: 'still nobody knows how they got that pumpkin on McGraw Tower in 97...' },
+];

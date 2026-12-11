@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+  <title>CORNELL SIMULATOR — Interactive 3D Campus</title>
+  <meta name="theme-color" content="#0b0b0d" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,4 94,28 94,72 50,96 6,72 6,28' fill='%23B31B1B' stroke='%23FFFFFF' stroke-width='6'/%3E%3Ctext x='50' y='66' font-family='monospace' font-size='48' font-weight='800' fill='%23FFFFFF' text-anchor='middle'%3EC%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="vignette"></div>
+
+  <!-- Boot / Loading Screen -->
+  <div id="boot">
+    <div class="boot-grid"></div>
+    <div class="boot-center">
+      <div class="boot-hex">
+        <svg viewBox="0 0 100 110">
+          <polygon points="50,5 95,30 95,80 50,105 5,80 5,30" fill="none" stroke="#B31B1B" stroke-width="3" />
+          <polygon points="50,14 87,35 87,75 50,96 13,75 13,35" fill="rgba(179,27,27,0.16)" stroke="rgba(255,255,255,0.3)" stroke-width="1.2" />
+          <text x="50" y="68" text-anchor="middle" fill="#FFFFFF" font-size="42" font-weight="800" font-family="'JetBrains Mono', monospace">C</text>
+        </svg>
+      </div>
+      <div class="boot-title">C O R N E L L &nbsp; S I M U L A T O R</div>
+      <div class="boot-sub">42.4480° N · 76.4846° W · ITHACA, NEW YORK</div>
+      <div class="boot-bar-wrap"><div class="boot-bar" id="boot-bar"></div></div>
+      <div class="boot-status" id="boot-status">Waking Touchdown the Bear... 0%</div>
+    </div>
+  </div>
+
+  <!-- Main HUD Overlay -->
+  <div id="ui">
+    <!-- Top-Left Location & Telemetry Card -->
+    <div class="hud-card" id="loc-card">
+      <div class="hud-dots"><span class="dot red"></span><span class="dot white"></span><span class="dot dim"></span></div>
+      <div class="loc-title" id="loc-title">Arts Quad</div>
+      <div class="loc-sub" id="loc-sub">Founded 1865 · Ezra Cornell &amp; A.D. White</div>
+      <div class="hud-sep"></div>
+      <div class="loc-row">
+        <span class="loc-time" id="loc-time">16:40</span>
+        <span class="mode-badge"><span class="mode-dot"></span><span id="mode-label">TOUCHDOWN</span></span>
+      </div>
+      <div class="loc-gps" id="loc-gps">42.44800° N &nbsp;76.48460° W</div>
+    </div>
+
+    <!-- Top-Center Weather & Time Bar -->
+    <div id="env-bar">
+      <button class="env-btn active" data-weather="clear" title="Clear Ithaca Sky">CLEAR</button>
+      <button class="env-btn" data-weather="rain" title="Ithaca Rain">RAIN</button>
+      <button class="env-btn" data-weather="winter" title="Ithaca Winter Snow">WINTER</button>
+      <span class="env-div"></span>
+      <button class="env-btn" data-time="day" title="Noon">DAY</button>
+      <button class="env-btn active" data-time="sunset" title="Libe Slope Sunset">SUNSET</button>
+      <button class="env-btn" data-time="night" title="Starry Night">NIGHT</button>
+      <span class="env-div"></span>
+      <button class="env-btn" id="btn-teleport" title="Fast Travel (M)">MAP</button>
+      <button class="env-btn" id="btn-sound" title="Toggle Chimes & Audio">SFX ON</button>
+      <button class="env-btn" id="btn-help" title="Controls (?)">?</button>
+    </div>
+
+    <!-- Top-Right Mission / Speedometer Card -->
+    <div class="hud-card" id="mission-card">
+      <div class="hud-dots"><span class="dot red"></span><span class="dot white"></span><span class="dot dim"></span></div>
+      <div class="mission-kicker" id="mission-kicker">BIG RED TELEMETRY</div>
+      <div class="mission-big" id="mission-big">0 mph <span class="mission-unit" id="mission-unit">· ALT 0m</span></div>
+      <div class="mission-sub" id="mission-sub">Press [2] for Jetpack · [P] Pumpkin Heist</div>
+      <div class="alert-bar-wrap" id="alert-bar-wrap" style="display:none">
+        <div class="alert-bar" id="alert-bar"></div>
+      </div>
+    </div>
+
+    <!-- Left Campus Chat -->
+    <div id="campus-chat">
+      <div class="chat-header">
+        <span class="chat-tag">CAMPUS CHAT</span>
+        <span class="chat-status"><span class="live-dot"></span>Connected · <span id="chat-online">14</span> online</span>
+      </div>
+      <div class="chat-messages" id="chat-messages"></div>
+      <form class="chat-form" id="chat-form">
+        <input type="text" id="chat-input" placeholder="Say something on r/Cornell..." maxlength="110" autocomplete="off" />
+      </form>
+    </div>
+
+    <!-- Center Zone / Mission Banner -->
+    <div id="center-banner">
+      <div class="banner-pill" id="banner-pill">ENTERING</div>
+      <div class="banner-main">
+        <span class="banner-wing"></span>
+        <span class="banner-title" id="banner-title">CORNELL UNIVERSITY</span>
+        <span class="banner-wing"></span>
+      </div>
+      <div class="banner-sub" id="banner-sub">Ithaca, New York · Far Above Cayuga's Waters</div>
+    </div>
+
+    <!-- Floating 3D Waypoint Pills Container -->
+    <div id="waypoints-layer"></div>
+
+    <!-- Interaction Prompt -->
+    <div id="interact-prompt" style="display:none">
+      <span class="key-cap">E</span> <span id="interact-text">Interact</span>
+    </div>
+
+    <!-- Bottom-Left Hexagonal Minimap -->
+    <div id="minimap-wrap">
+      <canvas id="minimap" width="184" height="184"></canvas>
+      <div class="minimap-compass" id="minimap-n">N</div>
+    </div>
+
+    <!-- Bottom-Center Mode / Vehicle Dock -->
+    <div id="dock">
+      <button class="dock-slot active" data-mode="walk" title="Walk as Touchdown the Bear (1)">
+        <span class="dock-num">1</span>
+        <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="12" cy="13" r="6.5"/><circle cx="10" cy="12" r="1" fill="#111"/><circle cx="14" cy="12" r="1" fill="#111"/><ellipse cx="12" cy="15" rx="2.2" ry="1.5" fill="#111"/></svg></span>
+        <span class="dock-lbl">BEAR</span>
+      </button>
+      <button class="dock-slot" data-mode="jetpack" title="Jetpack Bear Flight (2)">
+        <span class="dock-num">2</span>
+        <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4.5" height="11" rx="2" fill="currentColor"/><rect x="13.5" y="4" width="4.5" height="11" rx="2" fill="currentColor"/><path d="M8.2 16v5M15.8 16v5M10.5 9h3" stroke-linecap="round"/></svg></span>
+        <span class="dock-lbl">JETPACK</span>
+      </button>
+      <button class="dock-slot" data-mode="bike" title="Campus Bike (3)">
+        <span class="dock-num">3</span>
+        <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l2 7h6M14 6h3"/></svg></span>
+        <span class="dock-lbl">BIKE</span>
+      </button>
+      <button class="dock-slot" data-mode="car" title="Big Red Roadster (4)">
+        <span class="dock-num">4</span>
+        <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 14l2-5h14l2 5v4H3v-4z" fill="currentColor" fill-opacity="0.25"/><circle cx="7" cy="18" r="2" fill="currentColor"/><circle cx="17" cy="18" r="2" fill="currentColor"/></svg></span>
+        <span class="dock-lbl">BIG RED</span>
+      </button>
+      <button class="dock-slot" data-mode="tcat" title="TCAT Route 30 Bus (5)">
+        <span class="dock-num">5</span>
+        <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 11h16M7 17v3M17 17v3"/><circle cx="7.5" cy="14" r="1" fill="currentColor"/><circle cx="16.5" cy="14" r="1" fill="currentColor"/></svg></span>
+        <span class="dock-lbl">TCAT 30</span>
+      </button>
+      <button class="dock-slot" data-mode="dragon" title="Dragon Day Rocket Cycle (6)">
+        <span class="dock-num">6</span>
+        <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16l6-9 4 3 6-5-3 9-5-2-3 5-5-1z" fill="currentColor" fill-opacity="0.3"/></svg></span>
+        <span class="dock-lbl">DRAGON</span>
+      </button>
+      <button class="dock-slot dock-wide" id="btn-pumpkin" title="Start 1997 McGraw Tower Pumpkin Heist (P)">
+        <span class="dock-num">P</span>
+        <span class="dock-lbl-top">PUMPKIN</span>
+        <span class="dock-lbl-sub" id="pumpkin-status">HEIST</span>
+      </button>
+      <button class="dock-slot dock-wide" id="btn-eggs" title="Cornell Easter Eggs Discovered">
+        <span class="dock-lbl-top">LORE</span>
+        <span class="dock-lbl-sub" id="egg-counter">0/10</span>
+      </button>
+    </div>
+
+    <!-- Fast-Travel / Teleport Modal -->
+    <div class="modal-backdrop" id="teleport-modal" style="display:none">
+      <div class="modal-box">
+        <div class="modal-head">
+          <span>CORNELL FAST TRAVEL · 1:1 ITHACA CAMPUS</span>
+          <button class="modal-close" id="teleport-close">✕</button>
+        </div>
+        <div class="teleport-grid" id="teleport-grid"></div>
+      </div>
+    </div>
+
+    <!-- Lore / Easter Eggs Modal -->
+    <div class="modal-backdrop" id="eggs-modal" style="display:none">
+      <div class="modal-box">
+        <div class="modal-head">
+          <span>CORNELL EASTER EGGS &amp; r/CORNELL LORE</span>
+          <button class="modal-close" id="eggs-close">✕</button>
+        </div>
+        <div class="eggs-list" id="eggs-list"></div>
+      </div>
+    </div>
+
+    <!-- Controls Help Modal -->
+    <div class="modal-backdrop" id="help-modal" style="display:none">
+      <div class="modal-box help-box">
+        <div class="modal-head">
+          <span>CONTROLS · CORNELL SIMULATOR</span>
+          <button class="modal-close" id="help-close">✕</button>
+        </div>
+        <div class="help-grid">
+          <div><kbd>W A S D</kbd> / <kbd>Arrows</kbd></div><div>Move / Drive / Fly</div>
+          <div><kbd>Mouse Drag</kbd> / <kbd>Q E</kbd></div><div>Orbit Camera</div>
+          <div><kbd>Scroll</kbd></div><div>Zoom Camera</div>
+          <div><kbd>Space</kbd></div><div>Jump / Jetpack Ascend</div>
+          <div><kbd>Shift</kbd></div><div>Sprint / Boost / Turbo</div>
+          <div><kbd>C</kbd> / <kbd>Ctrl</kbd></div><div>Jetpack Descend</div>
+          <div><kbd>1</kbd> – <kbd>6</kbd></div><div>Switch Bear / Jetpack / Vehicles</div>
+          <div><kbd>P</kbd></div><div>Start 1997 McGraw Tower Pumpkin Heist</div>
+          <div><kbd>L</kbd></div><div>Start Louie's Lunch Midnight Run</div>
+          <div><kbd>R</kbd></div><div>Cycle Weather (Clear / Rain / Winter)</div>
+          <div><kbd>T</kbd></div><div>Cycle Time (Day / Sunset / Night)</div>
+          <div><kbd>M</kbd></div><div>Fast Travel Map</div>
+          <div><kbd>H</kbd></div><div>Horn / Chimes Bell</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="credit">© OpenStreetMap · USGS Elevation · Unofficial Cornell 3D</div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

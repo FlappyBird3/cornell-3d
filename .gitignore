@@ -1,0 +1,4 @@
+node_modules/
+dist/
+scripts/osm_raw.json
+.DS_Store

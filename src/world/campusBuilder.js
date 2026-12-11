@@ -1,48 +1,142 @@
 import * as THREE from 'three';
 
-function createWindowTextures(wallHex, winGlowHex, rows = 8, cols = 6) {
+function createFacadeTextures(wallHex, trimHex, windowStyle) {
+  const W = 512;
+  const H = 512;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = wallHex;
-  ctx.fillRect(0, 0, 256, 256);
 
   const ce = document.createElement('canvas');
-  ce.width = 256;
-  ce.height = 256;
+  ce.width = W;
+  ce.height = H;
   const ectx = ce.getContext('2d');
   ectx.fillStyle = '#000000';
-  ectx.fillRect(0, 0, 256, 256);
+  ectx.fillRect(0, 0, W, H);
 
-  // Subtle architectural horizontal ledges
-  ctx.fillStyle = 'rgba(0,0,0,0.16)';
-  const rowH = 256 / rows;
-  const colW = 256 / cols;
-  for (let r = 0; r < rows; r++) {
-    ctx.fillRect(0, r * rowH, 256, 2);
+  // Base facade wall color
+  ctx.fillStyle = wallHex;
+  ctx.fillRect(0, 0, W, H);
+
+  // Fine architectural masonry / panel texture
+  const isModern = windowStyle === 'modern_curtain';
+  if (isModern) {
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 3);
+    for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 2, H);
+  } else {
+    // Subtle horizontal stone/brick courses
+    ctx.fillStyle = 'rgba(0,0,0,0.06)';
+    for (let y = 0; y < H; y += 16) ctx.fillRect(0, y, W, 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    for (let y = 8; y < H; y += 16) ctx.fillRect(0, y, W, 1);
   }
 
-  for (let r = 0; r < rows; r++) {
-    for (let cIdx = 0; cIdx < cols; cIdx++) {
-      const lit = ((r * 7 + cIdx * 13) % 5) !== 0 && ((r + cIdx) % 3 !== 0);
-      ctx.fillStyle = lit ? '#363b47' : '#1b2028';
-      ctx.fillRect(cIdx * colW + 7, r * rowH + 6, colW - 14, rowH - 12);
-      if (lit) {
-        ectx.fillStyle = winGlowHex;
-        ectx.fillRect(cIdx * colW + 7, r * rowH + 6, colW - 14, rowH - 12);
+  if (windowStyle === 'windowless') {
+    // Architectural vertical concrete/brick ribs only
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 6, H);
+  } else if (windowStyle === 'modern_curtain') {
+    // Continuous glass curtain wall bands with crisp mullions
+    const floors = 4;
+    const fH = H / floors;
+    for (let r = 0; r < floors; r++) {
+      const wy = r * fH + 14;
+      const wh = fH - 36;
+      // Spandrel trim line
+      ctx.fillStyle = trimHex;
+      ctx.fillRect(0, r * fH, W, 6);
+      // Glass ribbon
+      ctx.fillStyle = '#1c2838';
+      ctx.fillRect(0, wy, W, wh);
+      // Vertical mullions & subtle warm lit offices
+      const panes = 8;
+      const pW = W / panes;
+      for (let col = 0; col < panes; col++) {
+        const px = col * pW;
+        const lit = ((r * 11 + col * 7) % 5) === 0 || ((r * 3 + col * 5) % 7) === 0;
+        if (lit) {
+          ctx.fillStyle = '#334861';
+          ctx.fillRect(px + 3, wy + 2, pW - 6, wh - 4);
+          ectx.fillStyle = '#ffe5b8';
+          ectx.fillRect(px + 4, wy + 4, pW - 8, wh - 8);
+        }
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(px, wy, 4, wh);
+      }
+    }
+  } else {
+    // Collegiate architectural windows: proportioned, recessed, framed with sills & lintels
+    const floors = 4;
+    const cols = 6;
+    const fH = H / floors;
+    const cW = W / cols;
+
+    for (let r = 0; r < floors; r++) {
+      // Subtle floor belt course
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, r * fH, W, 3);
+      ctx.fillStyle = trimHex;
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(0, r * fH + 3, W, 3);
+      ctx.globalAlpha = 1.0;
+
+      for (let col = 0; col < cols; col++) {
+        const cx = col * cW + cW * 0.5;
+        const winW = windowStyle === 'gothic_lancet' ? cW * 0.34
+          : windowStyle === 'brutalist_slit' ? cW * 0.28
+          : cW * 0.44;
+        const winH = windowStyle === 'classical_tall' ? fH * 0.62 : fH * 0.56;
+        const wx = cx - winW * 0.5;
+        const wy = r * fH + (fH - winH) * 0.52;
+
+        // Window lintel & sill in trimColor
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(wx - 4, wy - 6, winW + 8, 6);
+        ctx.fillRect(wx - 5, wy + winH, winW + 10, 6);
+
+        // Deep dark window frame recess
+        ctx.fillStyle = '#181c24';
+        if (windowStyle === 'roman_arched' || windowStyle === 'gothic_lancet') {
+          ctx.beginPath();
+          ctx.arc(cx, wy + winW * 0.5, winW * 0.5, Math.PI, 0);
+          ctx.lineTo(wx + winW, wy + winH);
+          ctx.lineTo(wx, wy + winH);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillRect(wx, wy, winW, winH);
+        }
+
+        // Subtle warm interior glow on ~30% of windows only
+        const lit = ((r * 13 + col * 17) % 10) < 3;
+        if (lit) {
+          ectx.fillStyle = '#ffdfa0';
+          ectx.fillRect(wx + 4, wy + 6, winW - 8, winH - 10);
+        }
+
+        // Fine window muntins/mullions
+        ctx.fillStyle = trimHex;
+        ctx.globalAlpha = 0.72;
+        ctx.fillRect(cx - 1, wy + 2, 2, winH - 2);
+        ctx.fillRect(wx + 2, wy + winH * 0.5, winW - 4, 2);
+        ctx.globalAlpha = 1.0;
       }
     }
   }
+
   const map = new THREE.CanvasTexture(c);
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
   map.colorSpace = THREE.SRGBColorSpace;
 
   const emissiveMap = new THREE.CanvasTexture(ce);
   emissiveMap.wrapS = THREE.RepeatWrapping;
   emissiveMap.wrapT = THREE.RepeatWrapping;
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
   return { map, emissiveMap };
 }
 
@@ -53,11 +147,9 @@ function createRoadTexture() {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#1e2025';
   ctx.fillRect(0, 0, 128, 128);
-  // Crisp white edge lines
   ctx.fillStyle = 'rgba(255,255,255,0.72)';
   ctx.fillRect(4, 0, 3, 128);
   ctx.fillRect(121, 0, 3, 128);
-  // Double yellow centerline (classic campus road feel like GT sim)
   ctx.fillStyle = '#e6b830';
   ctx.fillRect(60, 0, 3, 128);
   ctx.fillRect(65, 0, 3, 128);
@@ -68,12 +160,182 @@ function createRoadTexture() {
   return tex;
 }
 
+// Build a world-space UV-mapped wall mesh around a polygon footprint so windows never stretch
+function createWallRingGeometry(pts, baseY, height) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const tileW = 18.0; // 18m horizontal repeat (6 windows = 3m per bay)
+  const tileH = 14.5; // 14.5m vertical repeat (4 stories = 3.6m per story)
+
+  const n = pts.length;
+  // Determine polygon winding (shoelace area) so normals always point outward
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const [x0, z0] = pts[i];
+    const [x1, z1] = pts[(i + 1) % n];
+    area += (x0 * z1 - x1 * z0);
+  }
+  const flip = area < 0;
+
+  let uAcc = 0;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[i];
+    const p1 = pts[(i + 1) % n];
+    const [x0, z0] = flip ? p1 : p0;
+    const [x1, z1] = flip ? p0 : p1;
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const segLen = Math.hypot(dx, dz);
+    if (segLen < 0.2) continue;
+
+    // Outward normal
+    const nx = dz / segLen;
+    const nz = -dx / segLen;
+
+    const u0 = uAcc / tileW;
+    const u1 = (uAcc + segLen) / tileW;
+    const v0 = 0;
+    const v1 = height / tileH;
+    uAcc += segLen;
+
+    const y0 = baseY;
+    const y1 = baseY + height;
+
+    positions.push(
+      x0, y0, z0,
+      x1, y0, z1,
+      x1, y1, z1,
+      x0, y0, z0,
+      x1, y1, z1,
+      x0, y1, z0
+    );
+    for (let k = 0; k < 6; k++) normals.push(nx, 0, nz);
+    uvs.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+// Build a pitched hip / mansard / gable roof directly over an arbitrary polygon footprint
+function createPitchedRoofGeometry(pts, eaveY, ridgeH, roofStyle) {
+  const n = pts.length;
+  let cx = 0, cz = 0;
+  for (const [x, z] of pts) { cx += x; cz += z; }
+  cx /= n;
+  cz /= n;
+
+  // Compute principal axis for nice ridge line on rectangular buildings
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const [x, z] of pts) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  const spanX = maxX - minX;
+  const spanZ = maxZ - minZ;
+
+  // Slightly overhang eaves by 0.45m outward from centroid
+  const eavePts = pts.map(([x, z]) => {
+    const dx = x - cx;
+    const dz = z - cz;
+    const d = Math.hypot(dx, dz) || 1;
+    return [x + (dx / d) * 0.45, z + (dz / d) * 0.45];
+  });
+
+  const positions = [];
+  const topY = eaveY + ridgeH;
+
+  if (roofStyle === 'mansard') {
+    // Steep sloped skirt tapering inward 22% to a flat cap
+    const capPts = eavePts.map(([x, z]) => [cx + (x - cx) * 0.78, cz + (z - cz) * 0.78]);
+    for (let i = 0; i < n; i++) {
+      const a0 = eavePts[i];
+      const a1 = eavePts[(i + 1) % n];
+      const b0 = capPts[i];
+      const b1 = capPts[(i + 1) % n];
+      positions.push(
+        a0[0], eaveY, a0[1],
+        a1[0], eaveY, a1[1],
+        b1[0], topY, b1[1],
+        a0[0], eaveY, a0[1],
+        b1[0], topY, b1[1],
+        b0[0], topY, b0[1]
+      );
+      // Cap triangle fan
+      positions.push(cx, topY, cz, b0[0], topY, b0[1], b1[0], topY, b1[1]);
+    }
+  } else {
+    // Hip / gable / gothic_steep: ridge line along longer axis
+    const ridgeHalf = Math.max(0, Math.abs(spanX - spanZ) * 0.28);
+    const alongX = spanX >= spanZ;
+    for (let i = 0; i < n; i++) {
+      const a0 = eavePts[i];
+      const a1 = eavePts[(i + 1) % n];
+      const mx = (a0[0] + a1[0]) * 0.5;
+      const mz = (a0[1] + a1[1]) * 0.5;
+      let rx = cx, rz = cz;
+      if (alongX) rx = Math.max(cx - ridgeHalf, Math.min(cx + ridgeHalf, mx));
+      else rz = Math.max(cz - ridgeHalf, Math.min(cz + ridgeHalf, mz));
+      positions.push(
+        a0[0], eaveY, a0[1],
+        a1[0], eaveY, a1[1],
+        rx, topY, rz
+      );
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Buildings that have full bespoke custom 3D models in src/world/regions/*.js
+const CUSTOM_HERO_BUILDINGS = [
+  'mcgraw tower',
+  'uris library',
+  'olin library',
+  'bill and melinda gates hall',
+  'duffield hall',
+  'bradfield hall',
+  'schoellkopf crescent',
+  'schoellkopf pressbox',
+  'barton hall',
+  'lynah rink',
+  'risley hall',
+  'balch hall',
+  'baker tower',
+  'herbert f. johnson',
+  'johnson museum',
+  'sage chapel',
+  'willard straight hall',
+  'sibley hall',
+  'mary donlon hall',
+  'toni morrison hall',
+  'morrison dining',
+  'robert purcell community center',
+  'appel commons',
+  'bailey hall',
+  'mann library',
+  'the statler hotel',
+  'statler hall',
+  'stocking hall',
+];
+
 export class CampusBuilder {
-  constructor(campusData, terrain) {
+  constructor(campusData, terrain, buildingCatalog = {}) {
     this.data = campusData;
     this.terrain = terrain;
+    this.catalog = buildingCatalog || {};
     this.group = new THREE.Group();
     this.windowMaterials = [];
+    this.facadeCache = new Map();
     this.roadMaterial = null;
     this.foliageMesh = null;
     this.foliageMat = null;
@@ -85,6 +347,24 @@ export class CampusBuilder {
     this._buildTrees();
   }
 
+  _getFacadeMaterial(wallHex, trimHex, windowStyle) {
+    const key = `${wallHex}|${trimHex}|${windowStyle}`;
+    if (this.facadeCache.has(key)) return this.facadeCache.get(key);
+    const { map, emissiveMap } = createFacadeTextures(wallHex, trimHex, windowStyle);
+    const mat = new THREE.MeshStandardMaterial({
+      map,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveMap,
+      emissiveIntensity: 0.55,
+      roughness: windowStyle === 'modern_curtain' ? 0.35 : 0.84,
+      metalness: windowStyle === 'modern_curtain' ? 0.42 : 0.06,
+      side: THREE.DoubleSide,
+    });
+    this.facadeCache.set(key, mat);
+    this.windowMaterials.push(mat);
+    return mat;
+  }
+
   _buildGreens() {
     const quadMat = new THREE.MeshStandardMaterial({
       color: '#436e38',
@@ -92,7 +372,6 @@ export class CampusBuilder {
     });
     for (const g of this.data.greens) {
       if (!g.p || g.p.length < 3) continue;
-      // Skip Schoellkopf pitch since custom landmark builds full turf
       if ((g.n || '').toLowerCase().includes('schoellkopf')) continue;
       const shape = new THREE.Shape();
       shape.moveTo(g.p[0][0], -g.p[0][1]);
@@ -167,7 +446,6 @@ export class CampusBuilder {
     for (const r of this.data.roads) {
       if (!r.p || r.p.length < 2) continue;
       if (r.b) {
-        // Slightly elevated flat bridge ribbon
         const [x0, z0] = r.p[0];
         const [x1, z1] = r.p[r.p.length - 1];
         const yBridge = Math.max(this.terrain.getHeight(x0, z0), this.terrain.getHeight(x1, z1)) + 0.5;
@@ -211,49 +489,52 @@ export class CampusBuilder {
     }
   }
 
-  _buildBuildings() {
-    // Cornell architectural palette: stone row, Carnelian brick, limestone gothic, modern glass, academic
-    const styleDefs = {
-      stone:    { wall: '#8f8b82', glow: '#ffd996', roof: '#34363c' },
-      brick:    { wall: '#8c3730', glow: '#ffdca0', roof: '#26272b' },
-      modern:   { wall: '#b8bec7', glow: '#e8f4ff', roof: '#23262d' },
-      dorm:     { wall: '#9e5344', glow: '#ffe1a8', roof: '#2c2b2f' },
-      academic: { wall: '#a89f93', glow: '#ffdf9e', roof: '#2d3036' },
-      athletic: { wall: '#787b82', glow: '#ffffff', roof: '#222429' },
-      landmark: { wall: '#9d9589', glow: '#ffde99', roof: '#362728' },
+  _defaultSpecFor(b) {
+    const defaults = {
+      stone:    { wallColor: '#8d897f', trimColor: '#cfc9bc', roofColor: '#454a52', roofStyle: 'mansard',      windowStyle: 'roman_arched',   stories: 3.5 },
+      brick:    { wallColor: '#984438', trimColor: '#dfd8c8', roofColor: '#3f444c', roofStyle: 'hip',          windowStyle: 'brick_punched',  stories: 3.5 },
+      modern:   { wallColor: '#b7c2cd', trimColor: '#2d333b', roofColor: '#2c3138', roofStyle: 'flat_parapet', windowStyle: 'modern_curtain', stories: 4 },
+      dorm:     { wallColor: '#9f5746', trimColor: '#e4dfd2', roofColor: '#43474f', roofStyle: 'gable',        windowStyle: 'brick_punched',  stories: 3 },
+      academic: { wallColor: '#b8ae9e', trimColor: '#e0d9ca', roofColor: '#41464f', roofStyle: 'hip',          windowStyle: 'classical_tall', stories: 3.5 },
+      athletic: { wallColor: '#84888f', trimColor: '#d8d5ce', roofColor: '#30343b', roofStyle: 'flat_parapet', windowStyle: 'brutalist_slit', stories: 3 },
+      landmark: { wallColor: '#a89f91', trimColor: '#dcd6c8', roofColor: '#484d57', roofStyle: 'hip',          windowStyle: 'classical_tall', stories: 3.5 },
     };
+    return defaults[b.s] || defaults.academic;
+  }
 
-    const wallMats = {};
-    const roofMats = {};
-    for (const [k, def] of Object.entries(styleDefs)) {
-      const { map, emissiveMap } = createWindowTextures(def.wall, def.glow, 8, 6);
-      const wm = new THREE.MeshStandardMaterial({
-        map,
-        emissive: new THREE.Color('#ffffff'),
-        emissiveMap,
-        emissiveIntensity: 0.55,
-        roughness: 0.82,
-        metalness: k === 'modern' ? 0.25 : 0.05,
-      });
-      wallMats[k] = wm;
-      this.windowMaterials.push(wm);
-      roofMats[k] = new THREE.MeshStandardMaterial({
-        color: def.roof,
-        roughness: 0.88,
-      });
-    }
+  _buildBuildings() {
+    const plinthMat = new THREE.MeshStandardMaterial({ color: '#56544f', roughness: 0.92 });
+    const roofMatCache = new Map();
+    const trimMatCache = new Map();
 
-    // Skip base extrusion for hero buildings that have full custom models so they don't z-fight
-    const skipFull = ['mcgraw tower', 'bill and melinda gates hall', 'bradfield hall'];
+    const getRoofMat = (hex) => {
+      if (!roofMatCache.has(hex)) {
+        roofMatCache.set(hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.82, metalness: 0.08, side: THREE.DoubleSide }));
+      }
+      return roofMatCache.get(hex);
+    };
+    const getTrimMat = (hex) => {
+      if (!trimMatCache.has(hex)) {
+        trimMatCache.set(hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72, metalness: 0.06 }));
+      }
+      return trimMatCache.get(hex);
+    };
 
     for (const b of this.data.buildings) {
       if (!b.p || b.p.length < 3) continue;
       const nameLower = (b.n || '').toLowerCase();
-      if (skipFull.some((s) => nameLower.includes(s))) continue;
+      if (CUSTOM_HERO_BUILDINGS.some((s) => nameLower.includes(s))) continue;
 
-      // Ground to lowest footprint corner so nothing floats on Libe Slope
-      let minH = Infinity;
-      let maxH = -Infinity;
+      const spec = (b.n && this.catalog[b.n]) ? this.catalog[b.n] : this._defaultSpecFor(b);
+      const wallColor = spec.wallColor || '#b8ae9e';
+      const trimColor = spec.trimColor || '#dfd9cb';
+      const roofColor = spec.roofColor || '#444952';
+      const roofStyle = spec.roofStyle || 'hip';
+      const windowStyle = spec.windowStyle || 'classical_tall';
+      const stories = Number(spec.stories) || Math.max(2, b.h / 3.6);
+      const wallH = Math.max(5.5, Math.min(48, stories * 3.65));
+
+      let minH = Infinity, maxH = -Infinity;
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
       for (const [px, pz] of b.p) {
         const h = this.terrain.getHeight(px, pz);
@@ -265,43 +546,122 @@ export class CampusBuilder {
         if (pz > maxZ) maxZ = pz;
       }
 
-      const sink = Math.max(2.5, (maxH - minH) + 1.5);
-      const totalH = b.h + sink;
+      const sink = Math.max(2.0, (maxH - minH) + 1.2);
+      const baseY = maxH - sink;
+      const totalWallH = wallH + sink;
+      const eaveY = baseY + totalWallH;
 
+      // 1. Stone foundation plinth
       const shape = new THREE.Shape();
       shape.moveTo(b.p[0][0], -b.p[0][1]);
       for (let i = 1; i < b.p.length; i++) shape.lineTo(b.p[i][0], -b.p[i][1]);
       shape.closePath();
 
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth: totalH,
-        bevelEnabled: false,
-      });
-      geo.rotateX(-Math.PI / 2);
+      const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: sink + 1.0, bevelEnabled: false });
+      plinthGeo.rotateX(-Math.PI / 2);
+      const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
+      plinthMesh.position.y = baseY;
+      plinthMesh.receiveShadow = true;
+      this.group.add(plinthMesh);
 
-      // Normalize UVs for crisp window tiling
-      const uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) {
-        uv.setXY(i, uv.getX(i) * 0.045, uv.getY(i) * 0.045);
+      // 2. World-space UV architectural walls (zero stretched/checkerboard boxes!)
+      const wallGeo = createWallRingGeometry(b.p, baseY + sink, wallH);
+      const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle);
+      const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      this.group.add(wallMesh);
+
+      // 3. Cornice / roofline trim slab
+      const corniceGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.65, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.35, bevelSegments: 1 });
+      corniceGeo.rotateX(-Math.PI / 2);
+      const corniceMesh = new THREE.Mesh(corniceGeo, getTrimMat(trimColor));
+      corniceMesh.position.y = eaveY - 0.1;
+      corniceMesh.castShadow = true;
+      this.group.add(corniceMesh);
+
+      // 4. Authentic 3D roofline geometry
+      const span = Math.min(maxX - minX, maxZ - minZ);
+      if (roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever') {
+        const capGeo = new THREE.ShapeGeometry(shape);
+        capGeo.rotateX(-Math.PI / 2);
+        const capMesh = new THREE.Mesh(capGeo, getRoofMat(roofColor));
+        capMesh.position.y = eaveY + 0.56;
+        capMesh.receiveShadow = true;
+        this.group.add(capMesh);
+
+        // Rooftop architectural penthouse on larger flat buildings
+        if (span > 16) {
+          const pent = new THREE.Mesh(
+            new THREE.BoxGeometry(Math.min(14, (maxX - minX) * 0.35), 2.8, Math.min(12, (maxZ - minZ) * 0.35)),
+            getTrimMat(trimColor)
+          );
+          pent.position.set((minX + maxX) * 0.5, eaveY + 1.9, (minZ + maxZ) * 0.5);
+          pent.castShadow = true;
+          this.group.add(pent);
+        }
+      } else {
+        const ridgeH = roofStyle === 'gothic_steep'
+          ? Math.min(9.5, Math.max(3.8, span * 0.32))
+          : roofStyle === 'mansard'
+            ? Math.min(5.2, Math.max(2.6, span * 0.18))
+            : Math.min(7.2, Math.max(2.6, span * 0.22));
+        const roofGeo = createPitchedRoofGeometry(b.p, eaveY + 0.5, ridgeH, roofStyle);
+        const roofMesh = new THREE.Mesh(roofGeo, getRoofMat(roofColor));
+        roofMesh.castShadow = true;
+        roofMesh.receiveShadow = true;
+        this.group.add(roofMesh);
       }
 
-      const style = wallMats[b.s] ? b.s : 'academic';
-      const mesh = new THREE.Mesh(geo, [roofMats[style], wallMats[style]]);
-      mesh.position.y = maxH - sink;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
+      // 5. Classical columned portico on buildings that have one (e.g. Goldwin Smith, Lincoln, Rockefeller, etc.)
+      if (spec.hasPortico && span > 14) {
+        const cx = (minX + maxX) * 0.5;
+        const cz = (minZ + maxZ) * 0.5;
+        const portico = new THREE.Group();
+        const isWideX = (maxX - minX) >= (maxZ - minZ);
+        const px = isWideX ? cx : minX - 2.2;
+        const pz = isWideX ? maxZ + 2.2 : cz;
+        const py = this.terrain.getHeight(px, pz);
+        portico.position.set(px, py, pz);
+        if (!isWideX) portico.rotation.y = -Math.PI / 2;
+
+        const colH = Math.min(wallH * 0.78, 9.5);
+        const trimM = getTrimMat(trimColor);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(11, 1.2, 4.4), trimM);
+        step.position.y = 0.4;
+        portico.add(step);
+        for (const ox of [-4.2, -1.4, 1.4, 4.2]) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, colH, 10), trimM);
+          col.position.set(ox, colH * 0.5 + 0.8, 0.8);
+          col.castShadow = true;
+          portico.add(col);
+        }
+        const entab = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.1, 4.6), trimM);
+        entab.position.set(0, colH + 1.2, 0);
+        portico.add(entab);
+        const pedShape = new THREE.Shape();
+        pedShape.moveTo(-5.8, 0);
+        pedShape.lineTo(5.8, 0);
+        pedShape.lineTo(0, 2.4);
+        pedShape.closePath();
+        const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 4.4, bevelEnabled: false });
+        pedGeo.translate(0, 0, -2.2);
+        const ped = new THREE.Mesh(pedGeo, trimM);
+        ped.position.set(0, colH + 1.7, 0);
+        portico.add(ped);
+
+        this.group.add(portico);
+      }
 
       this.buildingColliders.push({
         minX, maxX, minZ, maxZ,
-        topY: maxH + b.h,
+        topY: eaveY + 3,
         name: b.n || '',
       });
     }
   }
 
   _buildTrees() {
-    // Place ~680 stylized low-poly trees across campus quads, slopes, and gorge rims
     const positions = [];
     let seed = 1865;
     const rand = () => {
@@ -314,7 +674,6 @@ export class CampusBuilder {
         const c = this.buildingColliders[i];
         if (x > c.minX - 4 && x < c.maxX + 4 && z > c.minZ - 4 && z < c.maxZ + 4) return true;
       }
-      // Keep Arts Quad center, Schoellkopf Field, Louie's Lunch, and McGraw Plaza open
       if (x > -24 && x < 55 && z > -240 && z < -30) return true;
       if (x > 445 && x < 560 && z > 350 && z < 515) return true;
       if (Math.hypot(x - 248, z + 515) < 22) return true;
@@ -357,7 +716,6 @@ export class CampusBuilder {
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
       foliage.setMatrixAt(i, dummy.matrix);
-      // Slight natural green variation
       col.setHSL(0.30 + (i % 7) * 0.012, 0.38, 0.24 + (i % 5) * 0.025);
       foliage.setColorAt(i, col);
     });

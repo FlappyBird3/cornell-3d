@@ -42,9 +42,13 @@ function setBootProgress(pct, msg) {
 }
 
 async function init() {
-  setBootProgress(15, 'Loading 1:1 Cornell OSM & USGS elevation...');
-  const resp = await fetch('/data/cornell_campus.json');
-  const campusData = await resp.json();
+  setBootProgress(15, 'Loading 1:1 Cornell OSM, USGS elevation & 233-building catalog...');
+  const [campusResp, catalogResp] = await Promise.all([
+    fetch('/data/cornell_campus.json'),
+    fetch('/data/building_catalog.json').catch(() => null),
+  ]);
+  const campusData = await campusResp.json();
+  const buildingCatalog = (catalogResp && catalogResp.ok) ? await catalogResp.json() : {};
 
   setBootProgress(35, 'Sculpting Libe Slope, Fall Creek & Beebe Lake...');
   const canvas = document.getElementById('c');
@@ -62,8 +66,8 @@ async function init() {
   const terrain = new CampusTerrain(campusData.terrain, campusData.waters);
   scene.add(terrain.group);
 
-  setBootProgress(58, 'Constructing 710 Cornell buildings & 1,539 roads...');
-  const campus = new CampusBuilder(campusData, terrain);
+  setBootProgress(58, 'Constructing 710 architectural Cornell buildings & 1,539 roads...');
+  const campus = new CampusBuilder(campusData, terrain, buildingCatalog);
   scene.add(campus.group);
 
   const weather = new WeatherSystem(scene, terrain, campus);

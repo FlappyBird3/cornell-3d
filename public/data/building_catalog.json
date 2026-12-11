@@ -64,12 +64,12 @@
     "hasPortico": false,
     "name": "Alice Cook House",
     "notes": "2004 West Campus residence by KieranTimberlake; contemporary Collegiate Gothic interpretation in red-brown brick, local bluestone, limestone trim, and Vermont Heathermoor slate roof.",
-    "roofColor": "#484e57",
-    "roofStyle": "gothic_steep",
+    "roofColor": "#434952",
+    "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#d4cec2",
-    "wallColor": "#8d5044",
-    "windowStyle": "brick_punched"
+    "trimColor": "#c9c0b0",
+    "wallColor": "#875c4a",
+    "windowStyle": "double_hung"
   },
   "Kennedy Hall": {
     "hasDormers": false,
@@ -772,12 +772,12 @@
     "hasPortico": false,
     "name": "Flora Rose House",
     "notes": "Contemporary West Campus residential college (2006, KieranTimberlake); muted brown-red brick, native Llenroc bluestone portal, and pitched slate-gray roof.",
-    "roofColor": "#474c54",
+    "roofColor": "#434952",
     "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#8c8a82",
-    "wallColor": "#785446",
-    "windowStyle": "brick_punched"
+    "trimColor": "#c9c0b0",
+    "wallColor": "#875c4a",
+    "windowStyle": "double_hung"
   },
   "Cornell Health": {
     "hasDormers": false,
@@ -1420,12 +1420,12 @@
     "hasPortico": false,
     "name": "Carl Becker House",
     "notes": "Contemporary Collegiate Gothic interpretation by KieranTimberlake (2005); local stone, brick, zinc trim, green roof.",
-    "roofColor": "#4e5d4c",
-    "roofStyle": "flat_parapet",
+    "roofColor": "#434952",
+    "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#3c4045",
-    "wallColor": "#8e8274",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#c9c0b0",
+    "wallColor": "#875c4a",
+    "windowStyle": "double_hung"
   },
   "Human Ecology Building": {
     "hasDormers": false,
@@ -1468,12 +1468,12 @@
     "hasPortico": true,
     "name": "Schwartz Center for the Performing Arts",
     "notes": "1988 Postmodern performing arts center by James Stirling; Vermont marble and stucco with a prominent gorge-side columned loggia.",
-    "roofColor": "#4b535c",
+    "roofColor": "#5c4a3e",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#ded8cc",
-    "wallColor": "#92493b",
-    "windowStyle": "brick_punched"
+    "trimColor": "#4a8a7a",
+    "wallColor": "#d4d2cc",
+    "windowStyle": "classical_tall"
   },
   "Just About Music (JAM)": {
     "hasDormers": false,
@@ -1768,12 +1768,12 @@
     "hasPortico": false,
     "name": "Hans Bethe House",
     "notes": "Modern West Campus House System residence (2007) in warm gray Llenroc stone, precast concrete, and expansive glazing.",
-    "roofColor": "#4e545c",
-    "roofStyle": "flat_parapet",
+    "roofColor": "#434952",
+    "roofStyle": "gable",
     "stories": 6,
-    "trimColor": "#454950",
-    "wallColor": "#a89f91",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#c9c0b0",
+    "wallColor": "#875c4a",
+    "windowStyle": "double_hung"
   },
   "Goldwin Smith Hall": {
     "hasDormers": false,
@@ -2092,12 +2092,12 @@
     "hasPortico": false,
     "name": "William T Keeton House",
     "notes": "Contemporary West Campus Residential House (2005-08, KieranTimberlake); Llenroc stone, brick, zinc upper cladding, and green dining roof.",
-    "roofColor": "#596166",
-    "roofStyle": "flat_parapet",
+    "roofColor": "#434952",
+    "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#474b52",
-    "wallColor": "#8d6b58",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#c9c0b0",
+    "wallColor": "#875c4a",
+    "windowStyle": "double_hung"
   },
   "Warren Hall": {
     "hasDormers": false,
@@ -2416,12 +2416,12 @@
     "hasPortico": false,
     "name": "Ives Hall",
     "notes": "Modernized institutional complex (1936/1998); gray fieldstone, cut limestone, and glazed bays.",
-    "roofColor": "#52565c",
+    "roofColor": "#4c5056",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#dad5ca",
-    "wallColor": "#a8a499",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#d8d1c2",
+    "wallColor": "#b8b09e",
+    "windowStyle": "classical_tall"
   },
   "Weill Hall": {
     "hasDormers": false,

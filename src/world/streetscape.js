@@ -733,5 +733,60 @@ export function buildStreetscape(ctx) {
     group.add(car);
   });
 
+  // Schwartz Center for the Performing Arts (430 College Ave): Teal-Green Steel Pavilion Loggia, Red Banners & Yellow-Umbrella Plaza (matched to Street View!)
+  {
+    const sx = -94, sz = 602;
+    const sy = getHeight(sx, sz);
+    const sg = new THREE.Group();
+    sg.position.set(sx, sy, sz);
+    const tealMat = new THREE.MeshStandardMaterial({ color: '#3b8b7c', roughness: 0.45, metalness: 0.4 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: '#e6c242', roughness: 0.72, side: THREE.DoubleSide });
+    // Iconic James Stirling open pavilion loggia on tall limestone piers
+    for (const [px, pz] of [[-4, -6], [4, -6], [-4, -12], [4, -12]]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.54, 7.6, 10), stoneMat);
+      col.position.set(px, 3.8, pz);
+      col.castShadow = true;
+      sg.add(col);
+    }
+    const loggiaRoof = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.5, 8.2), tealMat);
+    loggiaRoof.position.set(0, 7.8, -9);
+    sg.add(loggiaRoof);
+    // Two tall vertical Cornell-red theater banners on front marble gable
+    for (const bz of [3.5, -2.5]) {
+      const banner = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.6, 1.3), redMat);
+      banner.position.set(6.5, 6.2, bz);
+      sg.add(banner);
+    }
+    // Yellow-umbrella Collegetown plaza tables
+    for (const [tx, tz] of [[10, 2], [10, -2]]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.3, 6), ironMat);
+      pole.position.set(tx, 1.15, tz);
+      sg.add(pole);
+      const umb = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.55, 8), yellowMat);
+      umb.position.set(tx, 2.45, tz);
+      sg.add(umb);
+    }
+    group.add(sg);
+  }
+
+  // Klarman Hall (232 Feeney Way): Cantilevered White Steel Trellis Overhang, Glass Vestibule & Limestone Terrace Wall (matched to Street View!)
+  {
+    const kx = 148, kz = -124;
+    const ky = getHeight(kx, kz);
+    const kg = new THREE.Group();
+    kg.position.set(kx, ky, kz);
+    const trellis = new THREE.Mesh(new THREE.BoxGeometry(12, 0.35, 38), whiteMat);
+    trellis.position.set(6.5, 11.4, 0);
+    trellis.castShadow = true;
+    kg.add(trellis);
+    const vestibule = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.2, 8.5), glassMat);
+    vestibule.position.set(11.5, 2.1, 8);
+    kg.add(vestibule);
+    const terraceWall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.95, 34), stoneMat);
+    terraceWall.position.set(16.2, 0.45, -4);
+    kg.add(terraceWall);
+    group.add(kg);
+  }
+
   return { group };
 }

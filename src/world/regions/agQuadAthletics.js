@@ -831,8 +831,30 @@ export function buildRegion(ctx) {
   placeMesh(statler, new THREE.BoxGeometry(23.2, 1.2, 23.2), mats.creamStone, 3, 29.4, 0);
   placeMesh(statler, new THREE.BoxGeometry(14, 3.2, 12), mats.concrete, 3, 31.2, 0);
 
-  // Crisp recessed dark-glass hotel room window grids (matched to Street View)
-  const statlerGlassMat = new THREE.MeshStandardMaterial({ color: 0x202733, roughness: 0.28, metalness: 0.35 });
+  // Crisp recessed sky-reflective hotel room windows with architectural mullions (matched to Street View)
+  const sgCanvas = document.createElement('canvas');
+  sgCanvas.width = 128;
+  sgCanvas.height = 128;
+  const sgCtx = sgCanvas.getContext('2d');
+  const sgGrad = sgCtx.createLinearGradient(0, 0, 0, 128);
+  sgGrad.addColorStop(0, '#6b8fb0');
+  sgGrad.addColorStop(0.6, '#324a61');
+  sgGrad.addColorStop(1, '#203040');
+  sgCtx.fillStyle = sgGrad;
+  sgCtx.fillRect(0, 0, 128, 128);
+  sgCtx.fillStyle = 'rgba(220,240,255,0.22)';
+  sgCtx.beginPath();
+  sgCtx.moveTo(16, 0); sgCtx.lineTo(54, 0); sgCtx.lineTo(22, 128); sgCtx.lineTo(0, 128); sgCtx.closePath();
+  sgCtx.fill();
+  sgCtx.strokeStyle = '#dfd9cc';
+  sgCtx.lineWidth = 6;
+  sgCtx.strokeRect(3, 3, 122, 122);
+  sgCtx.fillStyle = '#dfd9cc';
+  sgCtx.fillRect(62, 0, 4, 128);
+  sgCtx.fillRect(0, 62, 128, 4);
+  const sgTex = new THREE.CanvasTexture(sgCanvas);
+  sgTex.colorSpace = THREE.SRGBColorSpace;
+  const statlerGlassMat = new THREE.MeshStandardMaterial({ map: sgTex, roughness: 0.26, metalness: 0.35 });
   makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, 3, 17.5, 11.1, 0);
   makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, 3, 17.5, -11.1, 0);
   makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, -8.1, 17.5, 0, Math.PI / 2);

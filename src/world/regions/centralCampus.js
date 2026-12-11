@@ -188,6 +188,37 @@ function makeSignMaterial(ctx, text, bg, fg, w = 512, h = 128) {
   });
 }
 
+function makeArchGlassTexture(topHex = '#6288ac', botHex = '#2a4158', mullionHex = '#cfd6de', cols = 4, rows = 2) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, topHex);
+  grad.addColorStop(0.55, botHex);
+  grad.addColorStop(1, '#1d2d3d');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  // Diagonal sky reflection sheen
+  g.fillStyle = 'rgba(218, 238, 255, 0.18)';
+  g.beginPath();
+  g.moveTo(28, 0);
+  g.lineTo(106, 0);
+  g.lineTo(44, 256);
+  g.lineTo(0, 256);
+  g.closePath();
+  g.fill();
+  // Crisp architectural mullions & transom
+  g.fillStyle = mullionHex;
+  for (let i = 0; i <= cols; i++) g.fillRect(Math.round((256 / cols) * i) - 2, 0, 4, 256);
+  for (let j = 0; j <= rows; j++) g.fillRect(0, Math.round((256 / rows) * j) - 2, 256, 4);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function buildRegion(ctx) {
   const group = new THREE.Group();
   group.name = 'centralCampus';
@@ -211,7 +242,11 @@ export function buildRegion(ctx) {
     copperPatina: new THREE.MeshStandardMaterial({ color: 0x4c8d79, roughness: 0.52, metalness: 0.35 }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x4f3e2d, roughness: 0.4, metalness: 0.72 }),
     granite: new THREE.MeshStandardMaterial({ color: 0x7e7a73, roughness: 0.84, metalness: 0.05 }),
-    glassDark: new THREE.MeshStandardMaterial({ color: 0x1c2736, roughness: 0.2, metalness: 0.35 }),
+    glassDark: new THREE.MeshStandardMaterial({
+      map: makeArchGlassTexture('#6085a8', '#2a4056', '#c8c3b6', 3, 2),
+      roughness: 0.24,
+      metalness: 0.35,
+    }),
     woodBark: new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92, metalness: 0.02 }),
     foliageMain: new THREE.MeshStandardMaterial({ color: 0x2f6b3c, roughness: 0.85, metalness: 0.02 }),
     foliageAccent: new THREE.MeshStandardMaterial({ color: 0x3f824a, roughness: 0.85, metalness: 0.02 }),
@@ -540,8 +575,10 @@ export function buildRegion(ctx) {
     addBox(olin, 18.0, 0.5, 4.2, mats.stoneTrim, -27.5, 0.45, 0);
     addBox(olin, 16.0, 0.5, 2.8, mats.stoneTrim, -26.5, 0.95, 0);
 
-    // Wide ground-floor reading room, lobby & Libe Cafe dark reflective bronze-gray glass pavilion
-    const olinGlass = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.24, metalness: 0.42 });
+    // Wide ground-floor reading room, lobby & Libe Cafe sky-reflective bronze-slate glass pavilion
+    const olinGlassTex = makeArchGlassTexture('#6a8fb0', '#2e4459', '#9ea6ae', 6, 2);
+    olinGlassTex.repeat.set(3, 1);
+    const olinGlass = new THREE.MeshStandardMaterial({ map: olinGlassTex, roughness: 0.24, metalness: 0.38 });
     addBox(olin, 46.5, 4.8, 30.5, olinGlass, 0, 4.1, 0, false, true);
     addBox(olin, 47.0, 0.45, 31.0, mats.jetBlack, 0, 4.1, 0);
 

@@ -1391,42 +1391,174 @@ export class CampusBuilder {
       }
     }
 
-    // Crisp 3D Building Name Plaque mounted on the main facade of every named Cornell hall!
-    if (b.n && bestEdge && bestEdge.len >= 12) {
-      const label = b.n.toUpperCase();
-      const sc = document.createElement('canvas');
-      sc.width = 512;
-      sc.height = 96;
-      const sctx = sc.getContext('2d');
-      sctx.fillStyle = '#15161a';
-      sctx.fillRect(0, 0, 512, 96);
-      sctx.fillStyle = '#B31B1B';
-      sctx.fillRect(0, 0, 512, 10);
-      sctx.fillRect(0, 86, 512, 10);
-      sctx.fillStyle = '#f5f2ea';
-      sctx.textAlign = 'center';
-      sctx.textBaseline = 'middle';
-      const fontSize = label.length > 26 ? 22 : label.length > 18 ? 28 : 34;
-      sctx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
-      sctx.fillText(label.slice(0, 34), 256, 50);
+    // Crisp 3D Building Name Plaque + Fine-Detail Entrance Stoop (steps, dual handrails, glass double doors,
+    // sconces, bike rack, trash/recycling bin, foundation hedges & corner pilasters) on EVERY named Cornell building!
+    if (b.n && bestEdge && bestEdge.len >= 9) {
+      // Shared lightweight materials cached on instance so optimizer batches all 230 entrances into ~6 draw calls!
+      if (!this._detailMats) {
+        this._detailMats = {
+          stepStone: new THREE.MeshLambertMaterial({ color: '#8f908a' }),
+          railMetal: new THREE.MeshStandardMaterial({ color: '#3b4048', roughness: 0.35, metalness: 0.78 }),
+          bikeSteel: new THREE.MeshStandardMaterial({ color: '#aeb5bd', roughness: 0.3, metalness: 0.82 }),
+          doorFrame: new THREE.MeshLambertMaterial({ color: '#272a30' }),
+          doorGlass: new THREE.MeshStandardMaterial({ color: '#5c82a6', roughness: 0.18, metalness: 0.55 }),
+          sconceGlow: new THREE.MeshBasicMaterial({ color: '#ffefc8' }),
+          binDark: new THREE.MeshLambertMaterial({ color: '#1b1d22' }),
+          binBlue: new THREE.MeshLambertMaterial({ color: '#1f5ea8' }),
+          hedge: new THREE.MeshLambertMaterial({ color: '#2f5c30' }),
+          hvac: new THREE.MeshLambertMaterial({ color: '#889098' }),
+        };
+      }
+      const dm = this._detailMats;
 
-      const tex = new THREE.CanvasTexture(sc);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const signW = Math.min(11.0, Math.max(5.5, bestEdge.len * 0.28));
-      const signH = signW * (96 / 512);
-      const signMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.18, signH, signW),
-        [
-          new THREE.MeshBasicMaterial({ map: tex }),
-          new THREE.MeshBasicMaterial({ map: tex }),
-          trimMat, trimMat, trimMat, trimMat,
-        ]
-      );
-      const mx = (bestEdge.x0 + bestEdge.x1) * 0.5 + bestEdge.nx * 0.45;
-      const mz = (bestEdge.z0 + bestEdge.z1) * 0.5 + bestEdge.nz * 0.45;
-      signMesh.position.set(mx, Math.min(eaveY - 0.8, wallBaseY + Math.max(4.5, wallH * 0.72)), mz);
-      signMesh.rotation.y = bestEdge.angle;
-      this.group.add(signMesh);
+      const mxBase = (bestEdge.x0 + bestEdge.x1) * 0.5;
+      const mzBase = (bestEdge.z0 + bestEdge.z1) * 0.5;
+      const tx = (bestEdge.x1 - bestEdge.x0) / bestEdge.len;
+      const tz = (bestEdge.z1 - bestEdge.z0) / bestEdge.len;
+
+      // 1. Crisp 3D Building Name Plaque
+      if (bestEdge.len >= 12) {
+        const label = b.n.toUpperCase();
+        const sc = document.createElement('canvas');
+        sc.width = 512;
+        sc.height = 96;
+        const sctx = sc.getContext('2d');
+        sctx.fillStyle = '#15161a';
+        sctx.fillRect(0, 0, 512, 96);
+        sctx.fillStyle = '#B31B1B';
+        sctx.fillRect(0, 0, 512, 10);
+        sctx.fillRect(0, 86, 512, 10);
+        sctx.fillStyle = '#f5f2ea';
+        sctx.textAlign = 'center';
+        sctx.textBaseline = 'middle';
+        const fontSize = label.length > 26 ? 22 : label.length > 18 ? 28 : 34;
+        sctx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
+        sctx.fillText(label.slice(0, 34), 256, 50);
+
+        const tex = new THREE.CanvasTexture(sc);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const signW = Math.min(11.0, Math.max(5.5, bestEdge.len * 0.28));
+        const signH = signW * (96 / 512);
+        const signMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, signH, signW),
+          [
+            new THREE.MeshBasicMaterial({ map: tex }),
+            new THREE.MeshBasicMaterial({ map: tex }),
+            trimMat, trimMat, trimMat, trimMat,
+          ]
+        );
+        signMesh.position.set(
+          mxBase + bestEdge.nx * 0.45,
+          Math.min(eaveY - 0.8, wallBaseY + Math.max(4.5, wallH * 0.72)),
+          mzBase + bestEdge.nz * 0.45
+        );
+        signMesh.rotation.y = bestEdge.angle;
+        this.group.add(signMesh);
+      }
+
+      // 2. 3D Corner Pilasters / Quoins for crisper building geometry
+      for (const [cxp, czp] of [[bestEdge.x0, bestEdge.z0], [bestEdge.x1, bestEdge.z1]]) {
+        const cornerP = new THREE.Mesh(new THREE.BoxGeometry(0.55, wallH * 0.98, 0.55), trimMat);
+        cornerP.position.set(cxp + bestEdge.nx * 0.14, wallBaseY + wallH * 0.49, czp + bestEdge.nz * 0.14);
+        cornerP.rotation.y = bestEdge.angle;
+        this.group.add(cornerP);
+      }
+
+      // 3. Detailed 3D Entrance Group: recessed double glass doors, transom, lintel/canopy, sconces,
+      //    3 Ithaca bluestone steps, dual metal handrails, U-loop bike rack, trash/recycling bin & hedges!
+      const entGroup = new THREE.Group();
+      const entGroundY = this.terrain.getHeight(mxBase + bestEdge.nx * 2.2, mzBase + bestEdge.nz * 2.2);
+      const entY = Math.max(entGroundY, wallBaseY - 0.5);
+      entGroup.position.set(mxBase, entY, mzBase);
+      // Local +X points outward along (nx, nz), Local +Z points along facade edge (tx, tz)
+      entGroup.rotation.y = bestEdge.angle;
+
+      // Recessed double-door surround & glass entry doors
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.25, 3.3), dm.doorFrame);
+      frame.position.set(0.18, 2.25, 0);
+      entGroup.add(frame);
+      const glassDoor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.75, 2.7), dm.doorGlass);
+      glassDoor.position.set(0.36, 2.15, 0);
+      entGroup.add(glassDoor);
+      const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.8, 0.14), dm.doorFrame);
+      centerMullion.position.set(0.4, 2.15, 0);
+      entGroup.add(centerMullion);
+      // Overhead entrance canopy / stone lintel
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.24, 4.1), trimMat);
+      lintel.position.set(0.82, 3.92, 0);
+      entGroup.add(lintel);
+      // Flanking wall-mounted entrance sconces
+      for (const sz of [-1.95, 1.95]) {
+        const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.22), dm.sconceGlow);
+        sconce.position.set(0.32, 2.85, sz);
+        entGroup.add(sconce);
+      }
+
+      // 3 Ithaca bluestone entrance steps + top landing
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 4.2), dm.stepStone);
+      landing.position.set(0.75, 0.36, 0);
+      entGroup.add(landing);
+      for (let st = 0; st < 3; st++) {
+        const stepH = 0.22 * (3 - st);
+        const stepM = new THREE.Mesh(new THREE.BoxGeometry(0.46, stepH, 4.2), dm.stepStone);
+        stepM.position.set(1.5 + st * 0.44 + 0.22, stepH * 0.5, 0);
+        entGroup.add(stepM);
+      }
+
+      // Dual metal handrails on both sides of the entrance steps
+      for (const rz of [-1.95, 1.95]) {
+        const railBar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 0.07), dm.railMetal);
+        railBar.position.set(1.92, 1.25, rz);
+        railBar.rotation.z = -0.34;
+        entGroup.add(railBar);
+        for (const [px, py] of [[1.15, 1.05], [1.95, 0.85], [2.72, 0.55]]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.92, 0.06), dm.railMetal);
+          post.position.set(px, py, rz);
+          entGroup.add(post);
+        }
+      }
+
+      // Galvanized steel U-loop Cornell bike rack right beside the entrance (if facade wide enough)
+      if (bestEdge.len >= 13) {
+        const rackPad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 3.2), dm.stepStone);
+        rackPad.position.set(1.55, 0.04, 4.2);
+        entGroup.add(rackPad);
+        for (let bIdx = 0; bIdx < 4; bIdx++) {
+          const bz = 3.1 + bIdx * 0.72;
+          const uTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), dm.bikeSteel);
+          uTop.position.set(1.55, 0.82, bz);
+          entGroup.add(uTop);
+          for (const bx of [1.2, 1.9]) {
+            const uLeg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.06), dm.bikeSteel);
+            uLeg.position.set(bx, 0.42, bz);
+            entGroup.add(uLeg);
+          }
+        }
+        // Cornell black trash + blue recycling station on the opposite side
+        const trash = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.98, 0.55), dm.binDark);
+        trash.position.set(1.35, 0.49, -3.5);
+        entGroup.add(trash);
+        const recycle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.98, 0.55), dm.binBlue);
+        recycle.position.set(1.35, 0.49, -4.15);
+        entGroup.add(recycle);
+        // Foundation evergreen hedges flanking the stoop
+        for (const hz of [-2.75, 2.75]) {
+          const hedge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 1.35), dm.hedge);
+          hedge.position.set(0.68, 0.41, hz);
+          entGroup.add(hedge);
+        }
+      }
+      this.group.add(entGroup);
+
+      // 4. Rooftop Mechanical Penthouse / HVAC units on flat/modern campus buildings
+      if ((roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever') && bestEdge.len >= 18) {
+        const mechX = mxBase - bestEdge.nx * 5.0;
+        const mechZ = mzBase - bestEdge.nz * 5.0;
+        const mech = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.1, 5.4), dm.hvac);
+        mech.position.set(mechX, eaveY + 1.15, mechZ);
+        mech.rotation.y = bestEdge.angle;
+        this.group.add(mech);
+      }
     }
   }
 
@@ -1515,6 +1647,109 @@ export class CampusBuilder {
       spire.position.set(cx - spanX * 0.25, eaveY + 13.5, cz - spanZ * 0.25);
       spire.rotation.y = Math.PI / 4;
       this.group.add(spire);
+    } else if (nameLower.includes('teagle')) {
+      // Teagle Hall (1954 Georgian Cornell Athletics): monumental Indiana-limestone front portico facing Campus Rd,
+      // wide 5-step granite entrance stairs with triple bronze handrails, rooftop octagonal cupola + chimneys!
+      const brickMat = new THREE.MeshLambertMaterial({ color: '#8f3b32' });
+      const graniteMat = new THREE.MeshLambertMaterial({ color: '#9c9b95' });
+      const bronzeMat = new THREE.MeshStandardMaterial({ color: '#5c4b37', roughness: 0.35, metalness: 0.72 });
+      const gy = this.terrain.getHeight(cx, cz - spanZ * 0.5);
+
+      // Rooftop Georgian octagonal cupola + slate dome + gold spire
+      const cupBase = new THREE.Mesh(new THREE.BoxGeometry(5.8, 3.2, 5.8), trimMat);
+      cupBase.position.set(cx, eaveY + 1.6, cz);
+      this.group.add(cupBase);
+      const cupDrum = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 3.6, 8), trimMat);
+      cupDrum.position.set(cx, eaveY + 4.9, cz);
+      this.group.add(cupDrum);
+      const cupDome = new THREE.Mesh(new THREE.SphereGeometry(2.35, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), roofMat);
+      cupDome.position.set(cx, eaveY + 6.7, cz);
+      this.group.add(cupDome);
+      const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 2.6, 6), bronzeMat);
+      finial.position.set(cx, eaveY + 10.1, cz);
+      this.group.add(finial);
+      // Twin Georgian red-brick end chimneys with limestone caps
+      for (const ox of [-spanX * 0.34, spanX * 0.34]) {
+        const ch = new THREE.Mesh(new THREE.BoxGeometry(2.2, 5.5, 2.2), brickMat);
+        ch.position.set(cx + ox, eaveY + 2.6, cz);
+        this.group.add(ch);
+      }
+      // Monumental Campus Rd (north) Limestone Portico with 4 fluted columns, pediment & 5 granite steps + bronze rails
+      const portZ = cz - spanZ * 0.5 - 2.6;
+      const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(16.0, 1.4, 5.6), trimMat);
+      porticoRoof.position.set(cx, gy + 9.4, portZ);
+      this.group.add(porticoRoof);
+      for (const ox of [-6.0, -2.0, 2.0, 6.0]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 8.2, 12), trimMat);
+        col.position.set(cx + ox, gy + 5.0, portZ - 1.8);
+        col.castShadow = true;
+        this.group.add(col);
+      }
+      for (let s = 0; s < 5; s++) {
+        const sh = 0.24 * (5 - s);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(15.2, sh, 0.55), graniteMat);
+        step.position.set(cx, gy + sh * 0.5, portZ - 2.6 - s * 0.5);
+        this.group.add(step);
+      }
+      for (const ox of [-6.8, 0, 6.8]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 3.0), bronzeMat);
+        rail.position.set(cx + ox, gy + 1.55, portZ - 3.6);
+        rail.rotation.x = 0.36;
+        this.group.add(rail);
+      }
+    } else if (nameLower.includes('mcclintock') || nameLower.includes('hu shih') || nameLower.includes('ruth bader')) {
+      // 2022 North Campus Residential Expansion (McClintock, Hu Shih, RBG):
+      // Crisp cantilevered dark-bronze entry canopy, 3-step bluestone terrace + ADA ramp with brushed-steel railings,
+      // covered 8-loop bike rack corral & courtyard wood-slat benches!
+      const bronzeMat = new THREE.MeshStandardMaterial({ color: '#383635', roughness: 0.35, metalness: 0.72 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: '#c4cbd2', roughness: 0.28, metalness: 0.85 });
+      const stoneMat = new THREE.MeshLambertMaterial({ color: '#9c9d96' });
+      const woodMat = new THREE.MeshLambertMaterial({ color: '#8f5f39' });
+      const gy = this.terrain.getHeight(cx, cz + spanZ * 0.5 + 2.0);
+      const ez = cz + spanZ * 0.5 + 1.6;
+
+      // Glass lobby pavilion & cantilevered dark-bronze canopy
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.38, 4.4), bronzeMat);
+      canopy.position.set(cx, gy + 4.4, ez);
+      this.group.add(canopy);
+      const vestibule = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.0, 2.2), glassMat);
+      vestibule.position.set(cx, gy + 2.2, ez - 0.8);
+      this.group.add(vestibule);
+      // 3-step bluestone terrace + dual brushed-steel handrails
+      for (let s = 0; s < 3; s++) {
+        const sh = 0.22 * (3 - s);
+        const st = new THREE.Mesh(new THREE.BoxGeometry(9.8, sh, 0.52), stoneMat);
+        st.position.set(cx, gy + sh * 0.5, ez + 1.4 + s * 0.48);
+        this.group.add(st);
+      }
+      for (const ox of [-4.6, 0, 4.6]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.1), steelMat);
+        rail.position.set(cx + ox, gy + 1.25, ez + 2.0);
+        rail.rotation.x = -0.34;
+        this.group.add(rail);
+        for (const dz of [1.2, 2.7]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 0.06), steelMat);
+          post.position.set(cx + ox, gy + 0.75, ez + dz);
+          this.group.add(post);
+        }
+      }
+      // Dedicated 8-loop stainless bike rack corral + courtyard benches
+      for (let bIdx = 0; bIdx < 8; bIdx++) {
+        const bx = cx + 7.2 + bIdx * 0.85;
+        const loopTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.82), steelMat);
+        loopTop.position.set(bx, gy + 0.85, ez + 1.8);
+        this.group.add(loopTop);
+        for (const dz of [1.4, 2.2]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.82, 0.06), steelMat);
+          leg.position.set(bx, gy + 0.42, ez + dz);
+          this.group.add(leg);
+        }
+      }
+      for (const ox of [-8.2, -11.4]) {
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.48, 0.65), woodMat);
+        bench.position.set(cx + ox, gy + 0.45, ez + 2.4);
+        this.group.add(bench);
+      }
     }
   }
 

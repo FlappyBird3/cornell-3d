@@ -298,6 +298,60 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   westSign.add(westSignFace);
   addBox(g, 0.45, 0.25, 13.5, morphosisOrangeMat, -38.4, 10.0, 0, false, false);
 
+  // Full Gates Hall West Entry Plaza & Hoy Rd / Campus Rd Streetscape:
+  // Granite plaza terrace, stepped amphitheater seating + brushed-steel handrails, 10-loop bike corral,
+  // Cornell CIS entrance totem, lighted stainless bollards, benches & Campus Rd TCAT shelter!
+  const plazaStone = new THREE.MeshLambertMaterial({ color: '#9c9e9a' });
+  const steelRail = new THREE.MeshStandardMaterial({ color: '#bfc6ce', roughness: 0.28, metalness: 0.84 });
+  const benchWood = new THREE.MeshLambertMaterial({ color: '#8f603a' });
+  const foliageM = new THREE.MeshLambertMaterial({ color: '#3b6e35' });
+  const trunkM = new THREE.MeshLambertMaterial({ color: '#5b4432' });
+  const bollardGlow = new THREE.MeshBasicMaterial({ color: '#fff3d4' });
+
+  // Granite entrance plaza pavers extending west & north of Gates Hall
+  addBox(g, 24.0, 0.25, 36.0, plazaStone, -24.0, 0.12, 0, false, true);
+  // 3 stepped granite amphitheater seating ledges + dual brushed-steel handrails along the west plaza edge
+  for (let s = 0; s < 3; s++) {
+    addBox(g, 0.72, 0.36 * (3 - s), 18.0, plazaStone, -34.2 - s * 0.72, 0.18 * (3 - s), 1.5, false, true);
+  }
+  for (const rz of [-6.8, 0, 9.8]) {
+    const rail = addBox(g, 2.4, 0.06, 0.06, steelRail, -34.9, 1.32, rz, false, false);
+    rail.rotation.z = 0.34;
+    addBox(g, 0.06, 0.96, 0.06, steelRail, -33.9, 1.0, rz, false, false);
+    addBox(g, 0.06, 0.96, 0.06, steelRail, -35.8, 0.65, rz, false, false);
+  }
+  // 10-loop stainless Cornell bike rack corral along the south-west edge of Gates Plaza
+  for (let bIdx = 0; bIdx < 10; bIdx++) {
+    const bz = -14.5 + bIdx * 0.95;
+    addBox(g, 0.82, 0.06, 0.06, steelRail, -26.5, 0.85, bz, false, false);
+    addBox(g, 0.06, 0.82, 0.06, steelRail, -26.1, 0.42, bz, false, false);
+    addBox(g, 0.06, 0.82, 0.06, steelRail, -26.9, 0.42, bz, false, false);
+  }
+  // Cornell CIS Wayfinding Totem Monolith on north-west corner of Gates Plaza
+  addBox(g, 0.45, 3.1, 1.15, shared.jetBlack, -32.0, 1.55, -13.5, true, false);
+  addBox(g, 0.48, 0.42, 1.18, shared.cornellRed, -32.0, 2.85, -13.5, false, false);
+  // Plaza wooden slat benches + stainless LED bollards
+  for (const bz of [-8.5, 7.5, 12.5]) {
+    addBox(g, 0.72, 0.48, 2.5, benchWood, -21.5, 0.45, bz, false, true);
+    addBox(g, 0.2, 0.95, 0.2, steelRail, -30.5, 0.48, bz, false, false);
+    addBox(g, 0.22, 0.18, 0.22, bollardGlow, -30.5, 0.98, bz, false, false);
+  }
+  // Ornamental plaza trees in square cast-iron grates
+  for (const [tx, tz] of [[-29.0, -10.5], [-29.0, 13.5], [-18.5, -15.5], [-18.5, 16.0]]) {
+    addBox(g, 1.6, 0.14, 1.6, shared.jetBlack, tx, 0.24, tz, false, true);
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 3.4, 7), trunkM);
+    tr.position.set(tx, 1.8, tz);
+    g.add(tr);
+    const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(2.3, 1), foliageM);
+    cr.position.set(tx, 4.4, tz);
+    cr.castShadow = true;
+    g.add(cr);
+  }
+  // Campus Rd TCAT Bus Shelter right on the north edge of Gates Hall
+  addBox(g, 4.8, 0.18, 2.0, shared.jetBlack, -6.0, 2.85, -24.5, true, false);
+  addBox(g, 4.6, 2.5, 0.12, shared.glassAtrium, -6.0, 1.45, -23.6, false, false);
+  addBox(g, 3.4, 0.48, 0.55, benchWood, -6.0, 0.46, -24.1, false, true);
+
   // Night PointLight #1: Gates Hall cantilevered entrance glow
   const gatesLight = new THREE.PointLight(0xffb478, 2.2, 38, 1.6);
   gatesLight.position.set(x - 24, y + 7.0, z);

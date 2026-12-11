@@ -521,5 +521,68 @@ export function buildStreetscape(ctx) {
     group.add(cw);
   });
 
+  // Cornell Foundation Shrubs & Hedges + Brown-Wood Double Trash/Recycling Bins (matched to Day Hall & Central Ave Street View!)
+  const shrubMat1 = new THREE.MeshStandardMaterial({ color: '#3b6434', roughness: 0.92, flatShading: true });
+  const shrubMat2 = new THREE.MeshStandardMaterial({ color: '#4c773c', roughness: 0.92, flatShading: true });
+  const shrubGeo = new THREE.IcosahedronGeometry(1.0, 1);
+  const shrubClusters = [
+    [65, 118], [72, 115], [58, 122],     // Day Hall & Sage Chapel entrance
+    [-55, 140], [-42, 145], [-68, 125],  // Willard Straight & Ho Plaza
+    [-46, -120], [-46, -60], [60, -100], // Arts Quad Stone Row & Goldwin Smith
+    [195, 185], [195, 200],              // Statler Hotel terrace
+    [255, 290], [275, 290],              // Gates & Duffield
+    [265, -515], [405, -595],            // Risley & Balch North Campus
+    [-255, 45], [-255, -25],             // West Campus Baker Tower
+  ];
+  shrubClusters.forEach(([sx, sz], idx) => {
+    const sy = getHeight(sx, sz);
+    for (let k = 0; k < 4; k++) {
+      const ox = ((k * 1.9) - 2.8) + Math.sin(idx + k) * 0.6;
+      const oz = Math.cos(idx * 2 + k) * 1.1;
+      const sc = 0.85 + ((idx + k) % 3) * 0.35;
+      const bush = new THREE.Mesh(shrubGeo, (k % 2 === 0) ? shrubMat1 : shrubMat2);
+      bush.scale.set(sc * 1.25, sc * 0.72, sc * 1.15);
+      bush.position.set(sx + ox, sy + sc * 0.35, sz + oz);
+      bush.castShadow = true;
+      bush.receiveShadow = true;
+      group.add(bush);
+    }
+  });
+
+  // Cornell Double Trash & Recycling Stations (matched to Day Hall / Ho Plaza Street View)
+  const binWoodMat = new THREE.MeshStandardMaterial({ color: '#5c4636', roughness: 0.85 });
+  const binTopMat = new THREE.MeshStandardMaterial({ color: '#2b2e33', roughness: 0.65 });
+  const binSpots = [
+    [62, 124], [-38, 152], [-18, 120], [18, -80], [192, 195], [260, 295], [420, -25], [-78, 635],
+  ];
+  binSpots.forEach(([bx, bz]) => {
+    const by = getHeight(bx, bz);
+    const bg = new THREE.Group();
+    bg.position.set(bx, by, bz);
+    for (const dx of [-0.42, 0.42]) {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.05, 0.68), binWoodMat);
+      body.position.set(dx, 0.52, 0);
+      body.castShadow = true;
+      bg.add(body);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.22, 0.74), binTopMat);
+      lid.position.set(dx, 1.12, 0);
+      bg.add(lid);
+    }
+    group.add(bg);
+  });
+
+  // Distant Cayuga Lake shimmering blue valley vista visible from Libe Slope & Johnson Museum (matched to Johnson Museum Street View!)
+  {
+    const lakeMat = new THREE.MeshStandardMaterial({
+      color: '#2e6396',
+      roughness: 0.22,
+      metalness: 0.38,
+    });
+    const cayugaLake = new THREE.Mesh(new THREE.PlaneGeometry(1800, 3200), lakeMat);
+    cayugaLake.rotation.x = -Math.PI / 2;
+    cayugaLake.position.set(-1550, -18, -1450);
+    group.add(cayugaLake);
+  }
+
   return { group };
 }

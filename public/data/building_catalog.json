@@ -196,12 +196,12 @@
     "hasPortico": false,
     "name": "George Jameson Hall",
     "notes": "1971 Modernist North Campus high-rise dormitory (High Rise 1) by Gyo Obata/HOK; deep red-brown brick tower with exposed concrete trim, recessed windows, and 6th-floor Skylounge.",
-    "roofColor": "#3d4046",
+    "roofColor": "#4c5055",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#5c5852",
-    "wallColor": "#8f4236",
-    "windowStyle": "brick_punched"
+    "trimColor": "#dcd6ca",
+    "wallColor": "#a65b45",
+    "windowStyle": "double_hung"
   },
   "Phi Gamma Delta Fraternity": {
     "hasDormers": true,
@@ -1264,12 +1264,12 @@
     "hasPortico": false,
     "name": "Space Sciences Building",
     "notes": "1966 Mid-Century Modern/Brutalist-inflected lab (2 floors added 1987); red-brown brick end towers, dark-tinted glass curtain wall, concrete bands.",
-    "roofColor": "#3d4046",
+    "roofColor": "#52565c",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#b8b4aa",
-    "wallColor": "#964a3d",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#dcd5c6",
+    "wallColor": "#c2b69c",
+    "windowStyle": "double_hung"
   },
   "Martin H. Tang Welcome Center": {
     "hasDormers": false,
@@ -1624,12 +1624,12 @@
     "hasPortico": false,
     "name": "Newman Laboratory",
     "notes": "1947 International Style nuclear physics lab by Skidmore, Owings & Merrill; buff-gray masonry, ribbon windows, flat parapet roof.",
-    "roofColor": "#3f4349",
+    "roofColor": "#52565c",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#4c5157",
-    "wallColor": "#b5aea2",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#dad3c4",
+    "wallColor": "#c0b49c",
+    "windowStyle": "double_hung"
   },
   "Founders Hall": {
     "hasDormers": true,
@@ -1804,12 +1804,12 @@
     "hasPortico": false,
     "name": "Mary Donlon Hall",
     "notes": "Mid-century modern curvilinear triangular dorm (1961) in warm tan-orange brick with concrete spandrel bands.",
-    "roofColor": "#3d4047",
+    "roofColor": "#4c5055",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#dcd7cc",
-    "wallColor": "#b47858",
-    "windowStyle": "brick_punched"
+    "trimColor": "#dcd6ca",
+    "wallColor": "#a85d46",
+    "windowStyle": "double_hung"
   },
   "Myron Taylor Hall": {
     "hasDormers": true,
@@ -1852,12 +1852,12 @@
     "hasPortico": false,
     "name": "Low Rise 6",
     "notes": "1970 modernist North Campus dorm in dark reddish-brown brick with recessed punched windows and flat roof.",
-    "roofColor": "#383b40",
+    "roofColor": "#4c5055",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#363332",
-    "wallColor": "#7d463a",
-    "windowStyle": "brick_punched"
+    "trimColor": "#dcd6ca",
+    "wallColor": "#a65b45",
+    "windowStyle": "double_hung"
   },
   "Friedman Wrestling Center": {
     "hasDormers": false,
@@ -2176,12 +2176,12 @@
     "hasPortico": false,
     "name": "Low Rise 7",
     "notes": "Mid-century Modernist North Campus residence hall (1969-70, HOK); warm reddish-brown brick with dark brown fascia and multi-pane windows.",
-    "roofColor": "#4d3e38",
+    "roofColor": "#4c5055",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#52413a",
-    "wallColor": "#9b634b",
-    "windowStyle": "brick_punched"
+    "trimColor": "#dcd6ca",
+    "wallColor": "#a65b45",
+    "windowStyle": "double_hung"
   },
   "Phi Kappa Psi": {
     "hasDormers": false,
@@ -2260,12 +2260,12 @@
     "hasPortico": false,
     "name": "High Rise 5",
     "notes": "Late Modernist North Campus dormitory tower (1972-75, HOK); deep red-brown brick, vertical concrete reveals, and top-floor glass Skylounge.",
-    "roofColor": "#4a4442",
+    "roofColor": "#4c5055",
     "roofStyle": "flat_parapet",
     "stories": 7,
-    "trimColor": "#c8c4bc",
-    "wallColor": "#8f4c3d",
-    "windowStyle": "brick_punched"
+    "trimColor": "#dcd6ca",
+    "wallColor": "#a65b45",
+    "windowStyle": "double_hung"
   },
   "Barnes Hall": {
     "hasDormers": true,

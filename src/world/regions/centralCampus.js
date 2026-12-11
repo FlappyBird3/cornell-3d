@@ -713,9 +713,11 @@ export function buildRegion(ctx) {
     // Sunk foundation (-3.5m)
     addBox(sibley, 49.0, 4.5, 19.5, mats.stoneDark, 0, -1.25, 0);
 
-    // East & West neoclassical wings + central pavilion
-    addBox(sibley, 47.0, 11.2, 17.5, mats.limestone, 0, 6.6, 0);
-    addBox(sibley, 16.5, 12.6, 19.2, mats.limestone, 0, 7.3, 0);
+    // East & West Ithaca stone wings + limestone belt courses (matched to Street View)
+    addBox(sibley, 47.0, 11.2, 17.5, mats.stoneBuff, 0, 6.6, 0);
+    addBox(sibley, 47.6, 0.55, 18.0, mats.stoneTrim, 0, 7.2, 0);
+    addBox(sibley, 47.6, 0.75, 18.2, mats.stoneTrim, 0, 12.1, 0);
+    addBox(sibley, 16.5, 12.6, 19.2, mats.stoneBuff, 0, 7.3, 0);
 
     // Wing roofs
     const wingRoofL = makeGableRoof(18.2, 16.5, 4.0, mats.roofSlate);
@@ -730,18 +732,22 @@ export function buildRegion(ctx) {
     // South-facing neoclassical columned portico & pediment
     addBox(sibley, 12.0, 1.0, 4.2, mats.stoneTrim, 0, 1.5, 11.2);
     for (const cx of [-4.5, -1.5, 1.5, 4.5]) {
-      addCyl(sibley, 0.42, 0.48, 9.2, 10, mats.crispWhite, cx, 6.6, 12.5);
+      addCyl(sibley, 0.42, 0.48, 9.2, 10, mats.stoneTrim, cx, 6.6, 12.5);
     }
-    addBox(sibley, 12.4, 1.0, 4.4, mats.crispWhite, 0, 11.6, 11.2);
-    const porticoPediment = makeGableRoof(12.6, 4.4, 2.8, mats.crispWhite);
+    addBox(sibley, 12.4, 1.0, 4.4, mats.stoneTrim, 0, 11.6, 11.2);
+    const porticoPediment = makeGableRoof(12.6, 4.4, 2.8, mats.stoneTrim);
     porticoPediment.position.set(0, 12.1, 11.2);
     sibley.add(porticoPediment);
 
-    // Warm windows along Sibley facade
+    // Authentic dark mullioned arched windows & limestone pilasters along Sibley facade (matched to Street View)
+    const sibleyGlass = new THREE.MeshStandardMaterial({ color: 0x1d232c, roughness: 0.28, metalness: 0.35 });
     for (let wx = -20; wx <= 20; wx += 4.0) {
       if (Math.abs(wx) < 6.5) continue;
-      addBox(sibley, 1.6, 2.6, 0.25, mats.warmWindow, wx, 5.2, 8.82, false, false);
-      addBox(sibley, 1.6, 2.4, 0.25, mats.warmWindow, wx, 9.2, 8.82, false, false);
+      addBox(sibley, 1.9, 2.9, 0.3, mats.stoneTrim, wx, 5.2, 8.8, false, false);
+      addBox(sibley, 1.45, 2.45, 0.34, sibleyGlass, wx, 5.2, 8.84, false, false);
+      addBox(sibley, 1.9, 2.7, 0.3, mats.stoneTrim, wx, 9.2, 8.8, false, false);
+      addBox(sibley, 1.45, 2.25, 0.34, sibleyGlass, wx, 9.2, 8.84, false, false);
+      addBox(sibley, 0.42, 11.0, 0.38, mats.stoneTrim, wx + 2.0, 6.6, 8.82);
     }
 
     // Classic white neoclassical drum & dome

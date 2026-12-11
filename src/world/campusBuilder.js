@@ -54,27 +54,31 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     ctx.fillStyle = 'rgba(0,0,0,0.14)';
     for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 6, H);
   } else if (windowStyle === 'modern_curtain') {
-    // Continuous glass curtain wall bands with crisp mullions
+    // Architectural sky-reflective glass curtain wall with crisp aluminum mullions (matched to Weill Hall & Gates Street View!)
     const floors = 4;
     const fH = H / floors;
     for (let r = 0; r < floors; r++) {
-      const wy = r * fH + 14;
-      const wh = fH - 36;
-      // Spandrel trim line
+      const wy = r * fH + 22;
+      const wh = fH - 34;
+      // Crisp spandrel wall band in actual building wallColor + metallic trim line
+      ctx.fillStyle = wallHex;
+      ctx.fillRect(0, r * fH, W, 22);
       ctx.fillStyle = trimHex;
-      ctx.fillRect(0, r * fH, W, 6);
-      // Glass ribbon
-      ctx.fillStyle = '#1c2838';
+      ctx.fillRect(0, r * fH + 19, W, 3);
+      // Sky-reflective blue-slate curtain glass ribbon
+      const grad = ctx.createLinearGradient(0, wy, 0, wy + wh);
+      grad.addColorStop(0, '#5a7e9e');
+      grad.addColorStop(0.55, '#3b5875');
+      grad.addColorStop(1, '#2a3f56');
+      ctx.fillStyle = grad;
       ctx.fillRect(0, wy, W, wh);
-      // Vertical mullions & subtle warm lit offices
+      // Vertical mullions & subtle warm lit interior offices
       const panes = 8;
       const pW = W / panes;
       for (let col = 0; col < panes; col++) {
         const px = col * pW;
-        const lit = ((r * 11 + col * 7) % 5) === 0 || ((r * 3 + col * 5) % 7) === 0;
+        const lit = ((r * 11 + col * 7) % 6) === 0;
         if (lit) {
-          ctx.fillStyle = '#334861';
-          ctx.fillRect(px + 3, wy + 2, pW - 6, wh - 4);
           ectx.fillStyle = '#ffe5b8';
           ectx.fillRect(px + 4, wy + 4, pW - 8, wh - 8);
         }

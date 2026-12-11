@@ -31,8 +31,8 @@
     "roofColor": "#3b4048",
     "roofStyle": "modern_cantilever",
     "stories": 4,
-    "trimColor": "#32363d",
-    "wallColor": "#b8bec6",
+    "trimColor": "#9ea8b3",
+    "wallColor": "#dce2e8",
     "windowStyle": "modern_curtain"
   },
   "Upson Hall": {
@@ -115,8 +115,8 @@
     "roofColor": "#4a4f57",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#363b42",
-    "wallColor": "#97a5b0",
+    "trimColor": "#b8c0ca",
+    "wallColor": "#d8dde3",
     "windowStyle": "modern_curtain"
   },
   "Snee Hall": {
@@ -763,8 +763,8 @@
     "roofColor": "#7a7d80",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#4a525c",
-    "wallColor": "#cfc9be",
+    "trimColor": "#c2c9d1",
+    "wallColor": "#d9d5c8",
     "windowStyle": "modern_curtain"
   },
   "Flora Rose House": {
@@ -1135,9 +1135,9 @@
     "roofColor": "#3c3f45",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#c9c6be",
-    "wallColor": "#9c5647",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#ded8cc",
+    "wallColor": "#92493b",
+    "windowStyle": "brick_punched"
   },
   "Water Treatment Plant": {
     "hasDormers": false,
@@ -1435,8 +1435,8 @@
     "roofColor": "#526350",
     "roofStyle": "modern_cantilever",
     "stories": 3,
-    "trimColor": "#4a4f55",
-    "wallColor": "#9eb3c2",
+    "trimColor": "#c5ccd4",
+    "wallColor": "#e5e9ee",
     "windowStyle": "modern_curtain"
   },
   "Olin Hall": {
@@ -1471,9 +1471,9 @@
     "roofColor": "#4b535c",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#8d867a",
-    "wallColor": "#e2ddd2",
-    "windowStyle": "classical_tall"
+    "trimColor": "#ded8cc",
+    "wallColor": "#92493b",
+    "windowStyle": "brick_punched"
   },
   "Just About Music (JAM)": {
     "hasDormers": false,
@@ -1891,9 +1891,9 @@
     "roofColor": "#424750",
     "roofStyle": "mansard",
     "stories": 5,
-    "trimColor": "#9c6454",
-    "wallColor": "#848078",
-    "windowStyle": "roman_arched"
+    "trimColor": "#ded8cc",
+    "wallColor": "#92493b",
+    "windowStyle": "brick_punched"
   },
   "Rand Hall": {
     "hasDormers": false,
@@ -2431,8 +2431,8 @@
     "roofColor": "#c2c6cb",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#cfd4da",
-    "wallColor": "#eef0f2",
+    "trimColor": "#cfd6de",
+    "wallColor": "#eef2f6",
     "windowStyle": "modern_curtain"
   },
   "Lynah Rink": {
@@ -2563,8 +2563,8 @@
     "roofColor": "#44464a",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#332d2a",
-    "wallColor": "#8f4236",
+    "trimColor": "#ded8cc",
+    "wallColor": "#92493b",
     "windowStyle": "brick_punched"
   },
   "Bard Hall": {

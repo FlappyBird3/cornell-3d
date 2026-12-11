@@ -457,6 +457,12 @@ export function buildStreetscape(ctx) {
     addPicnicTable(182, tz, 0, true);
   }
 
+  // Collegetown Bagels (CTB) Outdoor Patio Cafe Tables & College Ave Streetlamps (matched to 449 College Ave Street View!)
+  for (let cz = 625; cz <= 670; cz += 9) {
+    addPicnicTable(-78, cz, 0.15, cz % 18 === 0);
+    addStreetLamp(-64, cz, false);
+  }
+
   // Cornell Red Fire Hydrants at quad & road intersections (matched to Ag Quad & Campus Rd Street View)
   const hydrants = [
     [595, -75], [168, 195], [278, 330], [250, -520], [-20, 88], [52, -45], [-92, 620],

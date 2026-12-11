@@ -14,7 +14,8 @@ import { buildRegion as buildEngQuad } from './world/regions/engQuad.js';
 import { buildRegion as buildAgQuadAthletics } from './world/regions/agQuadAthletics.js';
 import { buildRegion as buildWestCollegetown } from './world/regions/westCollegetown.js';
 import { buildStreetscape } from './world/streetscape.js';
-import { buildAllSectors, getSectorBuildingOverrides } from './world/sectors/index.js';
+import { buildAllSectors, getSectorBuildingOverrides, updateSectorVisibility } from './world/sectors/index.js';
+import { optimizeStaticGroup, freezeStaticTransforms } from './world/optimizer.js';
 
 function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128) {
   const c = document.createElement('canvas');
@@ -59,21 +60,25 @@ async function init() {
   setBootProgress(35, 'Sculpting Libe Slope, Fall Creek & Beebe Lake...');
   const canvas = document.getElementById('c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 3400);
+  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 2000);
 
   const terrain = new CampusTerrain(campusData.terrain, campusData.waters);
+  freezeStaticTransforms(terrain.group);
   scene.add(terrain.group);
 
   setBootProgress(58, 'Constructing 710 architectural Cornell buildings & 1,539 roads...');
   const campus = new CampusBuilder(campusData, terrain, buildingCatalog);
+  freezeStaticTransforms(campus.group);
   scene.add(campus.group);
 
   const weather = new WeatherSystem(scene, terrain, campus);
@@ -102,7 +107,12 @@ async function init() {
   for (const fn of builders) {
     try {
       const res = fn(ctx);
-      if (res?.group && !res.group.parent) scene.add(res.group);
+      if (res?.group) {
+        if (fn === buildStreetscape) {
+          optimizeStaticGroup(res.group, { shadowRadiusThreshold: 4.0 });
+        }
+        if (!res.group.parent) scene.add(res.group);
+      }
       if (res?.anchors) Object.assign(anchors, res.anchors);
     } catch (err) {
       console.error('Region build error:', err);
@@ -143,15 +153,36 @@ async function init() {
 
   const clock = new THREE.Clock();
   let elapsed = 0;
+  let frameCount = 0;
+  let lastShadowX = Infinity;
+  let lastShadowZ = Infinity;
+  let lastTimePreset = weather.timePreset;
+  updateSectorVisibility(player.pos);
 
   function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(0.05, clock.getDelta());
     elapsed += dt;
+    frameCount++;
 
     player.update(dt, elapsed);
     weather.update(dt, player.pos, elapsed);
     minigames.update(dt, elapsed);
+
+    // Spatial distance culling on all 55 batched sector groups (throttled every 6 frames)
+    if (frameCount % 6 === 0) {
+      updateSectorVisibility(player.pos);
+    }
+
+    // Smart shadow-map updates: only re-rasterize shadows when player/sun actually moves or time changes
+    const dxS = player.pos.x - lastShadowX;
+    const dzS = player.pos.z - lastShadowZ;
+    if (dxS * dxS + dzS * dzS > 0.36 || weather.timePreset !== lastTimePreset || frameCount <= 3) {
+      renderer.shadowMap.needsUpdate = true;
+      lastShadowX = player.pos.x;
+      lastShadowZ = player.pos.z;
+      lastTimePreset = weather.timePreset;
+    }
 
     const wState = weather.getState();
     for (let i = 0; i < animatables.length; i++) {

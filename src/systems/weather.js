@@ -63,8 +63,8 @@ export class WeatherSystem {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 20;
-    this.sun.shadow.camera.far = 1400;
-    const d = 420;
+    this.sun.shadow.camera.far = 1100;
+    const d = 220;
     this.sun.shadow.camera.left = -d;
     this.sun.shadow.camera.right = d;
     this.sun.shadow.camera.top = d;
@@ -219,13 +219,16 @@ export class WeatherSystem {
 
   update(dt, playerPos, t) {
     const p = TIME_PRESETS[this.timePreset];
-    // Keep directional shadow frustum centered near player
+    // Snap directional shadow frustum to a 4m grid near player to eliminate shadow shimmer
+    const sx = Math.round(playerPos.x * 0.25) * 4;
+    const sy = Math.round(playerPos.y * 0.25) * 4;
+    const sz = Math.round(playerPos.z * 0.25) * 4;
     this.sun.position.set(
-      playerPos.x + p.sunPos[0],
-      playerPos.y + p.sunPos[1],
-      playerPos.z + p.sunPos[2]
+      sx + p.sunPos[0],
+      sy + p.sunPos[1],
+      sz + p.sunPos[2]
     );
-    this.sun.target.position.copy(playerPos);
+    this.sun.target.position.set(sx, sy, sz);
     this.stars.position.set(playerPos.x, 0, playerPos.z);
 
     if (this.weather === 'rain') {

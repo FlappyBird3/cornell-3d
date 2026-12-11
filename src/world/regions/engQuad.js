@@ -1284,6 +1284,9 @@ export function buildRegion(ctx) {
   const perimeter = buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs);
   group.add(perimeter);
 
+  const duffieldConstruction = buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animatedRefs);
+  group.add(duffieldConstruction);
+
   // Add region group to scene
   ctx.scene.add(group);
 
@@ -1329,6 +1332,11 @@ export function buildRegion(ctx) {
         );
       }
 
+      // 4b. Duffield Expansion Tower Crane gently slews in the Ithaca breeze
+      if (animatedRefs.craneJib) {
+        animatedRefs.craneJib.rotation.y = -0.55 + Math.sin(t * 0.14) * 0.45;
+      }
+
       // 5. Smooth day/night emissive intensity for windows, signs & 3 AM study tables
       const blend = Math.min(1, (dt || 0.016) * 3.5);
       for (const item of nightEmissives) {
@@ -1348,4 +1356,175 @@ export function buildRegion(ctx) {
   };
 
   return { group, anchors };
+}
+
+// ============================================================================
+// 6. DUFFIELD HALL EXPANSION CONSTRUCTION SITE (116 Hoy Rd, across from Gates)
+//    Active 4-story structural steel frame, Phillips Hall plywood/scaffolding,
+//    44m yellow tower crane, Hoy Rd closure barricades & green-scrim fencing.
+// ============================================================================
+function buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animatedRefs) {
+  // Positioned right along closed Hoy Rd corridor between Phillips/Duffield (west) & Gates Hall (east)
+  const x = 255.0;
+  const z = 336.0;
+  const y = ctx.getHeight(x, z);
+
+  const g = new THREE.Group();
+  g.name = 'DuffieldExpansionConstruction';
+  g.position.set(x, y, z);
+
+  const dirtMat = new THREE.MeshStandardMaterial({ color: 0x7a6a55, roughness: 0.96, metalness: 0.0 });
+  const gravelMat = new THREE.MeshStandardMaterial({ color: 0x8d8980, roughness: 0.94, metalness: 0.02 });
+  const steelOxideMat = new THREE.MeshStandardMaterial({ color: 0x7c3428, roughness: 0.55, metalness: 0.52 });
+  const deckMetalMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.45, metalness: 0.6 });
+  const plywoodMat = new THREE.MeshStandardMaterial({ color: 0xc9a876, roughness: 0.88, metalness: 0.0 });
+  const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xe6a817, roughness: 0.42, metalness: 0.35 });
+  const safetyOrangeMat = new THREE.MeshStandardMaterial({ color: 0xf25c19, roughness: 0.55, metalness: 0.08 });
+  const scrimGreenMat = new THREE.MeshStandardMaterial({ color: 0x1e4d34, roughness: 0.9, metalness: 0.0, side: THREE.DoubleSide });
+  const trailerWhiteMat = new THREE.MeshStandardMaterial({ color: 0xe8eaec, roughness: 0.72, metalness: 0.08 });
+  const beaconRedMat = new THREE.MeshStandardMaterial({
+    color: 0xff2222,
+    emissive: new THREE.Color(0xff1a1a),
+    emissiveIntensity: 1.4,
+    roughness: 0.25,
+  });
+  nightEmissives.push({ mat: beaconRedMat, day: 0.8, night: 2.2 });
+
+  // 1. Excavated gravel & dirt construction staging pad spanning closed Hoy Rd across from Gates Hall
+  addBox(g, 24, 3.6, 58, dirtMat, 0, -1.65, 0, false, true);
+  addBox(g, 20, 0.25, 52, gravelMat, 0, 0.2, 0, false, true);
+
+  // 2. New 4-story Duffield Hall Expansion structural steel frame (red-oxide I-beams + corrugated floor decking)
+  const frameX = -3.0;
+  const frameZ = 2.0;
+  const colXs = [-6, 0, 6];
+  const colZs = [-14, -7, 0, 7, 14];
+  const floorHeights = [0.3, 4.3, 8.3, 12.3, 16.3];
+
+  // Vertical steel H-columns
+  for (const cx of colXs) {
+    for (const cz of colZs) {
+      addBox(g, 0.48, 16.4, 0.48, steelOxideMat, frameX + cx, 8.4, frameZ + cz, true, true);
+    }
+  }
+  // Horizontal steel girders & corrugated metal floor decks on levels 1-3 (level 4 open steel skeleton!)
+  for (let f = 1; f < floorHeights.length; f++) {
+    const fy = floorHeights[f];
+    for (const cz of colZs) {
+      addBox(g, 12.6, 0.45, 0.36, steelOxideMat, frameX, fy, frameZ + cz, true, false);
+    }
+    for (const cx of colXs) {
+      addBox(g, 0.36, 0.45, 28.6, steelOxideMat, frameX + cx, fy, frameZ, true, false);
+    }
+    if (f <= 3) {
+      addBox(g, 11.8, 0.22, 27.6, deckMetalMat, frameX, fy + 0.25, frameZ, true, true);
+      addBox(g, 12.4, 1.05, 0.12, safetyOrangeMat, frameX, fy + 0.85, frameZ - 14.1, false, false);
+      addBox(g, 12.4, 1.05, 0.12, safetyOrangeMat, frameX, fy + 0.85, frameZ + 14.1, false, false);
+      addBox(g, 0.12, 1.05, 28.4, safetyOrangeMat, frameX + 6.1, fy + 0.85, frameZ, false, false);
+    }
+  }
+  // Diagonal structural cross-bracing bays on east facade facing Gates Hall
+  for (const bz of [-10.5, 3.5]) {
+    const brace = addBox(g, 0.26, 8.2, 0.26, steelOxideMat, frameX + 6.0, 6.3, frameZ + bz, false, false);
+    brace.rotation.x = 0.68;
+  }
+
+  // 3. Plywood enclosure panels & exterior scaffolding on Phillips Hall renovation side (west edge)
+  addBox(g, 0.45, 13.0, 30.0, plywoodMat, frameX - 6.8, 6.8, frameZ, true, true);
+  for (let sz = -14; sz <= 14; sz += 7) {
+    addBox(g, 0.16, 14.2, 0.16, shared.steelDark, frameX - 8.2, 7.2, frameZ + sz, false, false);
+    addBox(g, 1.4, 0.14, 0.14, shared.steelDark, frameX - 7.5, 4.2, frameZ + sz, false, false);
+    addBox(g, 1.4, 0.14, 0.14, shared.steelDark, frameX - 7.5, 8.4, frameZ + sz, false, false);
+    addBox(g, 1.4, 0.14, 0.14, shared.steelDark, frameX - 7.5, 12.6, frameZ + sz, false, false);
+  }
+  for (const sy of [4.3, 8.5, 12.7]) {
+    addBox(g, 1.3, 0.12, 29.0, plywoodMat, frameX - 7.5, sy, frameZ, false, false);
+  }
+
+  // 4. Tall 44m Yellow Lattice Tower Crane overlooking Gates Hall & Duffield
+  const craneBaseX = 6.5;
+  const craneBaseZ = -11.0;
+  addBox(g, 4.8, 1.4, 4.8, shared.concreteDark, craneBaseX, 0.7, craneBaseZ, true, true);
+  const mastH = 42.0;
+  for (const [mx, mz] of [[-0.95, -0.95], [0.95, -0.95], [-0.95, 0.95], [0.95, 0.95]]) {
+    addBox(g, 0.24, mastH, 0.24, craneYellowMat, craneBaseX + mx, mastH / 2 + 1.0, craneBaseZ + mz, true, false);
+  }
+  for (let my = 3.5; my <= mastH; my += 3.5) {
+    addBox(g, 2.0, 0.18, 0.18, craneYellowMat, craneBaseX, my, craneBaseZ - 0.95, false, false);
+    addBox(g, 2.0, 0.18, 0.18, craneYellowMat, craneBaseX, my, craneBaseZ + 0.95, false, false);
+    addBox(g, 0.18, 0.18, 2.0, craneYellowMat, craneBaseX - 0.95, my, craneBaseZ, false, false);
+    addBox(g, 0.18, 0.18, 2.0, craneYellowMat, craneBaseX + 0.95, my, craneBaseZ, false, false);
+  }
+
+  // Rotating top jib assembly
+  const jibPivot = new THREE.Group();
+  jibPivot.position.set(craneBaseX, mastH + 1.2, craneBaseZ);
+  jibPivot.userData.dynamic = true;
+  addBox(jibPivot, 2.2, 2.6, 2.0, trailerWhiteMat, 1.6, 0.2, 1.2, true, false);
+  addBox(jibPivot, 1.8, 1.4, 1.8, shared.glassCool, 1.9, 0.4, 1.35, false, false);
+  addBox(jibPivot, 0.35, 6.2, 0.35, craneYellowMat, 0, 3.4, 0, false, false);
+  addBox(jibPivot, 0.6, 0.6, 0.6, beaconRedMat, 0, 6.8, 0, false, false);
+  addBox(jibPivot, 34.0, 1.2, 1.4, craneYellowMat, 15.0, 1.2, 0, true, false);
+  addBox(jibPivot, 13.0, 1.1, 1.4, craneYellowMat, -6.5, 1.2, 0, true, false);
+  addBox(jibPivot, 3.8, 2.4, 2.0, shared.concreteDark, -11.2, 1.0, 0, true, false);
+  addBox(jibPivot, 0.12, 16.5, 0.12, shared.jetBlack, 21.0, -7.2, 0, false, false);
+  addBox(jibPivot, 1.0, 1.2, 0.6, craneYellowMat, 21.0, -15.6, 0, false, false);
+  g.add(jibPivot);
+  animatedRefs.craneJib = jibPivot;
+
+  // 5. Perimeter chain-link construction fence with dark-green privacy scrim + posts
+  const fenceH = 2.5;
+  addBox(g, 0.15, fenceH, 56.0, scrimGreenMat, 11.2, fenceH / 2 + 0.1, 0, false, true);
+  addBox(g, 22.0, fenceH, 0.15, scrimGreenMat, 0.2, fenceH / 2 + 0.1, -28.0, false, true);
+  addBox(g, 22.0, fenceH, 0.15, scrimGreenMat, 0.2, fenceH / 2 + 0.1, 28.0, false, true);
+  for (let fz = -28; fz <= 28; fz += 5.6) {
+    addBox(g, 0.12, fenceH + 0.25, 0.12, shared.steelDark, 11.2, fenceH / 2 + 0.15, fz, false, false);
+  }
+
+  // 6. Cornell Facilities Project Banner & "HOY RD CLOSED" Barricades
+  const projSignMat = createSignMaterial(ctx, 'DUFFIELD HALL EXPANSION · CORNELL', '#B31B1B', '#FFFFFF', 640, 128, 0.2);
+  const projSign = addBox(g, 0.25, 2.2, 9.6, shared.jetBlack, 11.5, 2.4, -14.0, false, false);
+  const projFace = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 1.85), projSignMat);
+  projFace.position.set(0.15, 0, 0);
+  projFace.rotation.y = Math.PI / 2;
+  projSign.add(projFace);
+
+  const closedSignMat = createSignMaterial(ctx, 'HOY RD CLOSED · CONSTRUCTION', '#f25c19', '#111111', 512, 112, 0.2);
+  const closedBoard = addBox(g, 5.2, 1.4, 0.25, shared.jetBlack, 4.5, 1.6, -29.8, false, false);
+  const closedFace = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 1.15), closedSignMat);
+  closedFace.position.set(0, 0, -0.15);
+  closedFace.rotation.y = Math.PI;
+  closedBoard.add(closedFace);
+
+  // Concrete Jersey barriers & orange safety cones along Campus Rd / Hoy Rd edge
+  for (let bx = -8; bx <= 10; bx += 4.2) {
+    addBox(g, 3.6, 0.95, 0.65, shared.concrete, bx, 0.55, -29.4, false, true);
+  }
+  const coneGeo = new THREE.ConeGeometry(0.24, 0.78, 8);
+  for (let cz = -26; cz <= 26; cz += 6.5) {
+    const cone = new THREE.Mesh(coneGeo, safetyOrangeMat);
+    cone.position.set(12.4, 0.45, cz);
+    g.add(cone);
+  }
+
+  // 7. Jobsite construction trailer, yellow excavator & stacked steel I-beams
+  addBox(g, 3.4, 3.0, 10.5, trailerWhiteMat, 7.6, 1.8, 16.5, true, true);
+  addBox(g, 3.5, 0.35, 10.6, shared.carnelian, 7.6, 3.1, 16.5, false, false);
+
+  // Yellow tracked excavator parked by the north entry
+  addBox(g, 2.6, 0.75, 4.0, shared.jetBlack, 5.8, 0.55, -21.0, true, true);
+  addBox(g, 2.3, 1.7, 3.0, craneYellowMat, 5.8, 1.75, -21.0, true, true);
+  addBox(g, 1.0, 1.4, 1.4, shared.glassCool, 6.5, 2.2, -20.2, false, false);
+  const boom1 = addBox(g, 0.42, 4.4, 0.52, craneYellowMat, 5.2, 3.5, -23.0, true, false);
+  boom1.rotation.x = -0.65;
+  const boom2 = addBox(g, 0.36, 3.4, 0.42, craneYellowMat, 5.2, 2.9, -25.4, true, false);
+  boom2.rotation.x = 0.55;
+
+  // Stacked steel I-beams & lumber bundles
+  for (let i = 0; i < 4; i++) {
+    addBox(g, 0.35, 0.35, 8.5, steelOxideMat, 5.2 + i * 0.55, 0.45, 2.0, false, true);
+  }
+  addBox(g, 2.2, 1.1, 4.8, plywoodMat, 7.2, 0.75, 7.0, false, true);
+
+  return g;
 }

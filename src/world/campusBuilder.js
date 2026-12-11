@@ -839,15 +839,23 @@ export class CampusBuilder {
           const z1 = az + (bz - az) * t1;
           const segLen = totalLen / segs;
 
-          const y0L = this.terrain.getHeight(x0 - nx, z0 - nz) + yOff;
-          const y0R = this.terrain.getHeight(x0 + nx, z0 + nz) + yOff;
-          const y1L = this.terrain.getHeight(x1 - nx, z1 - nz) + yOff;
-          const y1R = this.terrain.getHeight(x1 + nx, z1 + nz) + yOff;
+          // Level civil-engineering road cross-section: use max of (left, center, right) so roads NEVER tilt sideways
+          // on hillside slopes or get sliced by terrain triangles poking through the asphalt!
+          const y0 = Math.max(
+            this.terrain.getHeight(x0, z0),
+            this.terrain.getHeight(x0 - nx, z0 - nz),
+            this.terrain.getHeight(x0 + nx, z0 + nz)
+          ) + yOff;
+          const y1 = Math.max(
+            this.terrain.getHeight(x1, z1),
+            this.terrain.getHeight(x1 - nx, z1 - nz),
+            this.terrain.getHeight(x1 + nx, z1 + nz)
+          ) + yOff;
 
-          const v0 = [x0 - nx, y0L, z0 - nz];
-          const v1 = [x0 + nx, y0R, z0 + nz];
-          const v2 = [x1 + nx, y1R, z1 + nz];
-          const v3 = [x1 - nx, y1L, z1 - nz];
+          const v0 = [x0 - nx, y0, z0 - nz];
+          const v1 = [x0 + nx, y0, z0 + nz];
+          const v2 = [x1 + nx, y1, z1 + nz];
+          const v3 = [x1 - nx, y1, z1 - nz];
 
           if (isRoad) {
             const v0u = vAcc;
@@ -867,28 +875,34 @@ export class CampusBuilder {
     for (const r of this.data.roads) {
       if (!r.p || r.p.length < 2) continue;
       if (r.b) {
-        const [x0, z0] = r.p[0];
-        const [x1, z1] = r.p[r.p.length - 1];
-        const yBridge = Math.max(this.terrain.getHeight(x0, z0), this.terrain.getHeight(x1, z1)) + 0.5;
-        for (let i = 0; i < r.p.length - 1; i++) {
+        const [sx, sz] = r.p[0];
+        const [ex, ez] = r.p[r.p.length - 1];
+        const yStart = this.terrain.getHeight(sx, sz) + 0.35;
+        const yEnd = this.terrain.getHeight(ex, ez) + 0.35;
+        const totalSegs = Math.max(1, r.p.length - 1);
+        for (let i = 0; i < totalSegs; i++) {
           const [ax, az] = r.p[i];
           const [bx, bz] = r.p[i + 1];
           const len = Math.hypot(bx - ax, bz - az);
           if (len < 0.5) continue;
-          const bGeo = new THREE.BoxGeometry(r.w, 0.8, len + 0.6);
+          const ya = yStart + (yEnd - yStart) * (i / totalSegs);
+          const yb = yStart + (yEnd - yStart) * ((i + 1) / totalSegs);
+          const ym = (ya + yb) * 0.5;
+          const bGeo = new THREE.BoxGeometry(Math.max(2.6, r.w || 4.0), 0.9, len + 0.6);
           const bMesh = new THREE.Mesh(bGeo, bridgeMat);
-          bMesh.position.set((ax + bx) * 0.5, yBridge, (az + bz) * 0.5);
+          bMesh.position.set((ax + bx) * 0.5, ym, (az + bz) * 0.5);
           bMesh.rotation.y = Math.atan2(bx - ax, bz - az);
+          bMesh.rotation.x = -Math.atan2(yb - ya, len);
           bMesh.castShadow = true;
           bMesh.receiveShadow = true;
           this.group.add(bMesh);
         }
       } else if (r.k === 'road') {
         // Crisp 3D asphalt streets with double-yellow centerlines & white bike-lane stripes
-        addRibbon(r.p, r.w, 0.22, true);
+        addRibbon(r.p, r.w, 0.28, true);
       } else if (r.k === 'path') {
-        // Crisp 3D campus concrete walkways hugging the 256x256 USGS 3DEP LiDAR terrain
-        addRibbon(r.p, Math.max(1.8, Math.min(r.w || 2.4, 3.2)), 0.16, false);
+        // Crisp 3D campus concrete walkways hugging the 384x384 USGS 3DEP LiDAR terrain
+        addRibbon(r.p, Math.max(1.8, Math.min(r.w || 2.4, 3.2)), 0.2, false);
       }
     }
 

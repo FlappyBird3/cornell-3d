@@ -40,11 +40,11 @@
     "hasPortico": false,
     "name": "Upson Hall",
     "notes": "1956 modernist engineering hall renovated in 2017 by LTL Architects; stratified gray-brown terracotta rainscreen panels with yellow accents and corner glass cantilevers.",
-    "roofColor": "#3c4047",
+    "roofColor": "#4c525a",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#d6cfc2",
-    "wallColor": "#8e867c",
+    "trimColor": "#58606a",
+    "wallColor": "#c8ccd2",
     "windowStyle": "modern_curtain"
   },
   "Morrison Dining": {
@@ -1120,11 +1120,11 @@
     "hasPortico": false,
     "name": "Hollister Hall;DeFrees Laboratory",
     "notes": "1957 Mid-Century Modern engineering hall by Perkins & Will with 1982 DeFrees Hydraulics Lab; Indiana limestone, brick, and aluminum curtain wall.",
-    "roofColor": "#44484e",
+    "roofColor": "#4e5258",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#3a3f46",
-    "wallColor": "#cfc8b8",
+    "trimColor": "#c9bfa8",
+    "wallColor": "#a24c3e",
     "windowStyle": "modern_curtain"
   },
   "312 College Ave": {

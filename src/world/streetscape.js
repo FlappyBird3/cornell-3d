@@ -788,5 +788,53 @@ export function buildStreetscape(ctx) {
     group.add(kg);
   }
 
+  // Blue-and-White TCAT Bus Stop Signs along Campus Rd, Feeney Way, Hoy Rd & College Ave (matched to Street View!)
+  const tcatBlueMat = new THREE.MeshStandardMaterial({ color: '#1b5da8', roughness: 0.5 });
+  const tcatSignSpots = [
+    [248, 398], [-82, 345], [176, 175], [176, -120], [-74, 622], [256, -520],
+  ];
+  tcatSignSpots.forEach(([sx, sz]) => {
+    const sy = getHeight(sx, sz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), ironMat);
+    pole.position.set(sx, sy + 1.2, sz);
+    group.add(pole);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.05), tcatBlueMat);
+    plate.position.set(sx, sy + 2.25, sz);
+    group.add(plate);
+  });
+
+  // Cornell Campus Students in Hoodies & Backpacks along Ho Plaza, Arts Quad, Central Ave & Eng Quad (matched to Street View!)
+  const hoodieColors = ['#b31b1b', '#1e242e', '#d9dde3', '#2e5585', '#426b47', '#732929'];
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#d8a682', roughness: 0.78 });
+  const jeansMat = new THREE.MeshStandardMaterial({ color: '#2b3545', roughness: 0.88 });
+  const packMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.85 });
+  const studentSpots = [
+    [-26, 128, 0.4], [-24, 130, -0.3], [-32, 146, 1.2], [-14, 118, 2.1], // Ho Plaza
+    [-16, 42, 0.8], [-22, 36, -0.5], [14, -78, 1.7], [8, -110, 0.2],     // Central Ave & Arts Quad
+    [62, 120, 2.4], [190, 192, -1.1], [244, 392, 0.5], [246, 394, 0.7],  // Day Hall, Statler & Hoy Rd
+    [-82, 608, 1.4], [-80, 610, 1.2], [262, -522, -0.6],                 // Collegetown & Risley
+  ];
+  studentSpots.forEach(([px, pz, rot], i) => {
+    const py = getHeight(px, pz);
+    const st = new THREE.Group();
+    st.position.set(px, py, pz);
+    st.rotation.y = rot;
+    const hMat = new THREE.MeshStandardMaterial({ color: hoodieColors[i % hoodieColors.length], roughness: 0.85 });
+    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.82, 0.24), jeansMat);
+    legs.position.y = 0.41;
+    st.add(legs);
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.28), hMat);
+    torso.position.y = 1.12;
+    torso.castShadow = true;
+    st.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), skinMat);
+    head.position.y = 1.58;
+    st.add(head);
+    const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.16), packMat);
+    backpack.position.set(0, 1.15, -0.2);
+    st.add(backpack);
+    group.add(st);
+  });
+
   return { group };
 }

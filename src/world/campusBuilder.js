@@ -536,7 +536,7 @@ export class CampusBuilder {
   }
 
   _buildBuildings() {
-    const plinthMat = new THREE.MeshStandardMaterial({ color: '#56544f', roughness: 0.92 });
+    const plinthMat = new THREE.MeshStandardMaterial({ color: '#7d786d', roughness: 0.9, side: THREE.DoubleSide });
     const roofMatCache = new Map();
     const trimMatCache = new Map();
 
@@ -579,26 +579,28 @@ export class CampusBuilder {
         if (pz > maxZ) maxZ = pz;
       }
 
-      const sink = Math.max(2.0, (maxH - minH) + 1.2);
+      const slopeDrop = maxH - minH;
+      const sink = Math.max(3.5, slopeDrop + 3.0);
       const baseY = maxH - sink;
-      const totalWallH = wallH + sink;
-      const eaveY = baseY + totalWallH;
+      const eaveY = maxH + wallH;
 
-      // 1. Stone foundation plinth
+      // 1. Stone foundation plinth (DoubleSide & anchored deep below lowest slope corner)
       const shape = new THREE.Shape();
       shape.moveTo(b.p[0][0], -b.p[0][1]);
       for (let i = 1; i < b.p.length; i++) shape.lineTo(b.p[i][0], -b.p[i][1]);
       shape.closePath();
 
-      const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: sink + 1.0, bevelEnabled: false });
+      const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: sink + 0.4, bevelEnabled: false });
       plinthGeo.rotateX(-Math.PI / 2);
       const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
       plinthMesh.position.y = baseY;
       plinthMesh.receiveShadow = true;
       this.group.add(plinthMesh);
 
-      // 2. World-space UV architectural walls (zero stretched/checkerboard boxes!)
-      const wallGeo = createWallRingGeometry(b.p, baseY + sink, wallH);
+      // 2. World-space UV architectural walls extending cleanly down hillside slopes (zero floating gaps!)
+      const wallBottom = minH - 0.6;
+      const wallTotalH = eaveY - wallBottom;
+      const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH);
       const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle);
       const wallMesh = new THREE.Mesh(wallGeo, wallMat);
       wallMesh.castShadow = true;

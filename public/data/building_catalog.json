@@ -424,11 +424,11 @@
     "hasPortico": false,
     "name": "Sage Hall",
     "notes": "Ruskinian / High Victorian Gothic (Charles Babcock, 1875); red brick with buff stone trim, pointed Gothic windows, steep slate roof, dormers, and central spire.",
-    "roofColor": "#3f454f",
-    "roofStyle": "gothic_steep",
+    "roofColor": "#3e444e",
+    "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#cfc4b0",
-    "wallColor": "#943d32",
+    "trimColor": "#c8b99e",
+    "wallColor": "#9c4738",
     "windowStyle": "gothic_lancet"
   },
   "Willard Straight Hall": {
@@ -2128,11 +2128,11 @@
     "hasPortico": false,
     "name": "Biotechnology Building",
     "notes": "Late Modernist research facility (1986, Davis, Brody); light gray-beige limestone panels, red brick window edging, and green-tinted glass.",
-    "roofColor": "#9c968c",
+    "roofColor": "#585c62",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#7d4a3c",
-    "wallColor": "#c7c0b4",
+    "trimColor": "#4e8a82",
+    "wallColor": "#d4d6d8",
     "windowStyle": "modern_curtain"
   },
   "Robert Purcell Community Center": {

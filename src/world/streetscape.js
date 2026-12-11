@@ -879,5 +879,70 @@ export function buildStreetscape(ctx) {
     });
   }
 
+  // Tower Road Glass-Roofed Plant Science Greenhouses across from Weill Hall (matched to 253 Tower Rd Street View!)
+  {
+    const ghX = 595, ghZ = 62;
+    const ghY = getHeight(ghX, ghZ);
+    const ghGlass = new THREE.MeshStandardMaterial({ color: '#c4dce8', roughness: 0.18, metalness: 0.35, transparent: true, opacity: 0.78 });
+    const alumMat = new THREE.MeshStandardMaterial({ color: '#cfd5dc', roughness: 0.4, metalness: 0.55 });
+    const gh = new THREE.Group();
+    gh.position.set(ghX, ghY, ghZ);
+    for (let i = 0; i < 3; i++) {
+      const bay = new THREE.Group();
+      bay.position.set(i * 11.5, 0, 0);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.1, 16), stoneMat);
+      base.position.y = 0.55;
+      bay.add(base);
+      const walls = new THREE.Mesh(new THREE.BoxGeometry(10.3, 2.6, 15.8), ghGlass);
+      walls.position.y = 2.4;
+      bay.add(walls);
+      const peak = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 7.2, 2.6, 4), ghGlass);
+      peak.position.y = 4.9;
+      peak.rotation.y = Math.PI / 4;
+      peak.scale.set(1.0, 1.0, 1.5);
+      bay.add(peak);
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 16), alumMat);
+      ridge.position.y = 6.2;
+      bay.add(ridge);
+      gh.add(bay);
+    }
+    group.add(gh);
+  }
+
+  // Red Octagonal STOP Signs & Orange Cornell Road Cones at key intersections (matched to West Ave & Tower Rd Street View!)
+  const stopSpots = [
+    [-218, -145, 0.4], [176, 195, Math.PI / 2], [435, 222, 0], [-78, 595, Math.PI], [255, -518, 0.2],
+  ];
+  stopSpots.forEach(([sx, sz, rot]) => {
+    const sy = getHeight(sx, sz);
+    const sg = new THREE.Group();
+    sg.position.set(sx, sy, sz);
+    sg.rotation.y = rot;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.45, 6), ironMat);
+    pole.position.y = 1.22;
+    sg.add(pole);
+    const oct = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.05, 8), redMat);
+    oct.rotation.x = Math.PI / 2;
+    oct.position.y = 2.28;
+    sg.add(oct);
+    group.add(sg);
+  });
+
+  const coneMat = new THREE.MeshStandardMaterial({ color: '#ff5514', roughness: 0.65 });
+  [[645, 85], [648, 86], [-28, 134], [244, 388]].forEach(([cx, cz]) => {
+    const cy = getHeight(cx, cz);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.68, 8), coneMat);
+    cone.position.set(cx, cy + 0.34, cz);
+    group.add(cone);
+  });
+
+  // Vertical Carnelian-Red Cornell Streetlamp Banners along Tower Rd, Feeney Way & Campus Rd (matched to Street View!)
+  [[580, 88], [520, 88], [460, 88], [178, 40], [178, -40], [178, -110]].forEach(([bx, bz]) => {
+    const by = getHeight(bx, bz);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.35, 0.06), redMat);
+    banner.position.set(bx + 0.42, by + 3.8, bz);
+    group.add(banner);
+  });
+
   return { group };
 }

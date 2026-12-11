@@ -79,9 +79,9 @@
     "roofColor": "#6e7478",
     "roofStyle": "barrel",
     "stories": 4,
-    "trimColor": "#cfc6b8",
-    "wallColor": "#9c5947",
-    "windowStyle": "brick_punched"
+    "trimColor": "#e3dccd",
+    "wallColor": "#cdc2ae",
+    "windowStyle": "classical_tall"
   },
   "Sibley Hall": {
     "hasDormers": true,
@@ -1087,8 +1087,8 @@
     "roofColor": "#484b50",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#d2ccbe",
-    "wallColor": "#a35b49",
+    "trimColor": "#e3dccd",
+    "wallColor": "#cdc2ae",
     "windowStyle": "classical_tall"
   },
   "Statler Hall": {
@@ -1507,9 +1507,9 @@
     "roofColor": "#3e4147",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#c4bcb0",
-    "wallColor": "#9c5642",
-    "windowStyle": "brutalist_slit"
+    "trimColor": "#e3dccd",
+    "wallColor": "#cdc2ae",
+    "windowStyle": "classical_tall"
   },
   "Uris Library": {
     "hasDormers": true,
@@ -1651,8 +1651,8 @@
     "roofColor": "#4c5158",
     "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#ddd6c7",
-    "wallColor": "#bfa98b",
+    "trimColor": "#e3dccd",
+    "wallColor": "#cdc2ae",
     "windowStyle": "classical_tall"
   },
   "Delta Chi": {
@@ -2107,8 +2107,8 @@
     "roofColor": "#c4bdb0",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#d9d2c3",
-    "wallColor": "#b5a380",
+    "trimColor": "#e3dccd",
+    "wallColor": "#cdc2ae",
     "windowStyle": "classical_tall"
   },
   "Duffield Hall": {
@@ -2515,9 +2515,9 @@
     "roofColor": "#564a42",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#2e2c2a",
-    "wallColor": "#9c5e42",
-    "windowStyle": "brick_punched"
+    "trimColor": "#e3dccd",
+    "wallColor": "#cdc2ae",
+    "windowStyle": "classical_tall"
   },
   "Uris Hall": {
     "hasDormers": false,
@@ -2599,9 +2599,9 @@
     "roofColor": "#8e9396",
     "roofStyle": "barrel",
     "stories": 4,
-    "trimColor": "#7d5d46",
-    "wallColor": "#c2b299",
-    "windowStyle": "brick_punched"
+    "trimColor": "#e3dccd",
+    "wallColor": "#cdc2ae",
+    "windowStyle": "classical_tall"
   },
   "Pi Kappa Phi": {
     "hasDormers": false,

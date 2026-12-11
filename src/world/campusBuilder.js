@@ -25,6 +25,22 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     ctx.fillStyle = 'rgba(0,0,0,0.08)';
     for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 3);
     for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 2, H);
+  } else if (windowStyle === 'gothic_lancet') {
+    // Authentic multi-tone coursed Ithaca Llenroc fieldstone ashlar blocks (matched to West Campus Street View!)
+    const tones = ['rgba(95,90,78,0.45)', 'rgba(65,62,55,0.42)', 'rgba(130,118,98,0.38)', 'rgba(78,80,76,0.44)'];
+    for (let y = 0; y < H; y += 12) {
+      let x = ((y / 12) % 2) * -18;
+      let idx = y;
+      while (x < W) {
+        const bw = 26 + ((idx * 17) % 28);
+        ctx.fillStyle = tones[idx % tones.length];
+        ctx.fillRect(x + 1, y + 1, bw - 2, 10);
+        x += bw;
+        idx++;
+      }
+      ctx.fillStyle = 'rgba(210,205,192,0.22)';
+      ctx.fillRect(0, y, W, 1);
+    }
   } else {
     // Subtle horizontal stone/brick courses
     ctx.fillStyle = 'rgba(0,0,0,0.06)';
@@ -145,12 +161,15 @@ function createRoadTexture() {
   c.width = 128;
   c.height = 128;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#1e2025';
+  // Light-medium weathered Ithaca asphalt (matched to Campus Rd & Feeney Way Street View)
+  ctx.fillStyle = '#4a4d54';
   ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = 'rgba(255,255,255,0.72)';
-  ctx.fillRect(4, 0, 3, 128);
-  ctx.fillRect(121, 0, 3, 128);
-  ctx.fillStyle = '#e6b830';
+  // Crisp white bike-lane edge lines
+  ctx.fillStyle = 'rgba(240,242,245,0.85)';
+  ctx.fillRect(6, 0, 3, 128);
+  ctx.fillRect(119, 0, 3, 128);
+  // Double yellow center lines
+  ctx.fillStyle = '#e8ba32';
   ctx.fillRect(60, 0, 3, 128);
   ctx.fillRect(65, 0, 3, 128);
   const tex = new THREE.CanvasTexture(c);
@@ -461,9 +480,11 @@ export class CampusBuilder {
           bMesh.receiveShadow = true;
           this.group.add(bMesh);
         }
+      } else if (r.k === 'road') {
+        // Crisp 3D asphalt streets with double-yellow centerlines & white bike-lane stripes (matched to Street View)
+        addRibbon(r.p, r.w, 0.2, true);
       }
-      // Note: Ground-level roads, sidewalks, crosswalks & brick plazas come pixel-for-pixel
-      // from the 4096x4096 real aerial satellite ground texture on CampusTerrain!
+      // Footpaths, brick plazas & lawns remain pixel-for-pixel from the 4096x4096 aerial satellite texture!
     }
 
     if (roadPositions.length) {

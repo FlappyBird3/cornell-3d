@@ -452,5 +452,27 @@ export function buildStreetscape(ctx) {
   addWayfindingSign(260, -528, 0, ['NORTH CAMPUS', "LOUIE'S LUNCH · RISLEY", 'BALCH · MORRISON']);
   addWayfindingSign(-112, 30, Math.PI / 2, ['LIBE SLOPE', 'WEST CAMPUS HOUSES', 'BAKER TOWER']);
 
+  // Statler Terrace Red-Umbrella Cafe Tables along Feeney Way / East Ave (matched to Street View!)
+  for (let tz = 176; tz <= 204; tz += 7) {
+    addPicnicTable(182, tz, 0, true);
+  }
+
+  // Cornell Red Fire Hydrants at quad & road intersections (matched to Ag Quad & Campus Rd Street View)
+  const hydrants = [
+    [595, -75], [168, 195], [278, 330], [250, -520], [-20, 88], [52, -45], [-92, 620],
+  ];
+  hydrants.forEach(([hx, hz]) => {
+    const hy = getHeight(hx, hz);
+    const hg = new THREE.Group();
+    hg.position.set(hx, hy, hz);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.72, 8), redMat);
+    body.position.y = 0.36;
+    hg.add(body);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), whiteMat);
+    dome.position.y = 0.74;
+    hg.add(dome);
+    group.add(hg);
+  });
+
   return { group };
 }

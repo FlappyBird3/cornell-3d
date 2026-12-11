@@ -6,7 +6,7 @@ import { optimizeStaticGroup } from '../optimizer.js';
 const sectorModules = import.meta.glob('./sector_*.js', { eager: true });
 
 const sectorEntries = [];
-const CULL_DISTANCE = 300; // meters beyond sector radius — zero visible pop-in at street level
+const CULL_DISTANCE = 180; // meters beyond sector radius — zero visible pop-in at street level
 
 export function getSectorBuildingOverrides() {
   const merged = {};
@@ -35,8 +35,8 @@ export function buildAllSectors(ctx) {
     try {
       const res = mod.buildSector(ctx);
       if (res?.group) {
-        // Static batching: collapse 100+ tiny meshes per sector into a handful of draw calls
-        optimizeStaticGroup(res.group, { shadowRadiusThreshold: 4.0 });
+        // Static batching + strip per-sector point lights (eliminates 110-light PBR fragment shader loop!)
+        optimizeStaticGroup(res.group, { shadowRadiusThreshold: 5.5, stripLights: true });
 
         box.setFromObject(res.group);
         if (!box.isEmpty()) {

@@ -61,10 +61,11 @@ export class WeatherSystem {
 
     this.sun = new THREE.DirectionalLight('#ff7b47', 1.65);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    // Tighter 1024x1024 shadow frustum (±160m = 0.31m/texel, sharper than ±420m@2048 at 4x less GPU fill!)
+    this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.camera.near = 20;
-    this.sun.shadow.camera.far = 1100;
-    const d = 220;
+    this.sun.shadow.camera.far = 900;
+    const d = 160;
     this.sun.shadow.camera.left = -d;
     this.sun.shadow.camera.right = d;
     this.sun.shadow.camera.top = d;
@@ -212,13 +213,37 @@ export class WeatherSystem {
     this.terrain.setSnowBlend(this.weather === 'winter' ? 0.92 : 0.0);
     this.terrain.setRainWetness(this.weather === 'rain' ? 1.0 : 0.0);
 
+    const lightScale = p.isNight ? 1.0 : (this.timePreset === 'sunset' ? 0.55 : 0);
+    // Keep only real THREE.Light entries (some sector modules push materials into nightLights)
+    this.nightLights = this.nightLights.filter((l) => l && l.isLight && l.position);
+    let enabledCount = 0;
     for (const light of this.nightLights) {
-      light.intensity = p.isNight ? (light.userData.nightIntensity || 18) : (this.timePreset === 'sunset' ? (light.userData.nightIntensity || 18) * 0.55 : 0);
+      light.intensity = (light.userData?.nightIntensity || 18) * lightScale;
+      // Setting visible=false removes lights from Three.js fragment shader loop completely!
+      light.visible = lightScale > 0 && enabledCount < 4;
+      if (light.visible) enabledCount++;
     }
+    this._lightFrame = 0;
   }
 
   update(dt, playerPos, t) {
     const p = TIME_PRESETS[this.timePreset];
+    // At sunset/night, only keep the 4 closest real lights active so fragment shaders stay fast
+    this._lightFrame = (this._lightFrame || 0) + 1;
+    if ((p.isNight || this.timePreset === 'sunset') && this.nightLights.length > 4 && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
+      const scored = [];
+      for (let i = 0; i < this.nightLights.length; i++) {
+        const l = this.nightLights[i];
+        if (!l || !l.isLight || !l.position) continue;
+        const dx = l.position.x - playerPos.x;
+        const dz = l.position.z - playerPos.z;
+        scored.push({ l, d2: dx * dx + dz * dz });
+      }
+      scored.sort((a, b) => a.d2 - b.d2);
+      for (let i = 0; i < scored.length; i++) {
+        scored[i].l.visible = i < 4;
+      }
+    }
     // Snap directional shadow frustum to a 4m grid near player to eliminate shadow shimmer
     const sx = Math.round(playerPos.x * 0.25) * 4;
     const sy = Math.round(playerPos.y * 0.25) * 4;

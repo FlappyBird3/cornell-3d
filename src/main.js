@@ -15,7 +15,7 @@ import { buildRegion as buildAgQuadAthletics } from './world/regions/agQuadAthle
 import { buildRegion as buildWestCollegetown } from './world/regions/westCollegetown.js';
 import { buildStreetscape } from './world/streetscape.js';
 import { buildAllSectors, getSectorBuildingOverrides, updateSectorVisibility } from './world/sectors/index.js';
-import { optimizeStaticGroup, freezeStaticTransforms } from './world/optimizer.js';
+import { optimizeStaticGroup, freezeStaticTransforms, markAnimatedObjects } from './world/optimizer.js';
 
 function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128) {
   const c = document.createElement('canvas');
@@ -60,7 +60,7 @@ async function init() {
   setBootProgress(35, 'Sculpting Libe Slope, Fall Creek & Beebe Lake...');
   const canvas = document.getElementById('c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -70,14 +70,17 @@ async function init() {
   renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 2000);
+  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 1400);
 
   const terrain = new CampusTerrain(campusData.terrain, campusData.waters);
+  if (terrain.terrainMesh) terrain.terrainMesh.userData.noBatch = true;
+  optimizeStaticGroup(terrain.group, { shadowRadiusThreshold: 9999, chunkSize: 320 });
   freezeStaticTransforms(terrain.group);
   scene.add(terrain.group);
 
   setBootProgress(58, 'Constructing 710 architectural Cornell buildings & 1,539 roads...');
   const campus = new CampusBuilder(campusData, terrain, buildingCatalog);
+  optimizeStaticGroup(campus.group, { shadowRadiusThreshold: 8.5, chunkSize: 360 });
   freezeStaticTransforms(campus.group);
   scene.add(campus.group);
 
@@ -104,12 +107,15 @@ async function init() {
     buildStreetscape,
     buildAllSectors,
   ];
+  const regionGroups = [];
   for (const fn of builders) {
     try {
       const res = fn(ctx);
       if (res?.group) {
         if (fn === buildStreetscape) {
-          optimizeStaticGroup(res.group, { shadowRadiusThreshold: 4.0 });
+          optimizeStaticGroup(res.group, { shadowRadiusThreshold: 5.5, chunkSize: 240 });
+        } else if (fn !== buildAllSectors) {
+          regionGroups.push(res.group);
         }
         if (!res.group.parent) scene.add(res.group);
       }
@@ -117,6 +123,12 @@ async function init() {
     } catch (err) {
       console.error('Region build error:', err);
     }
+  }
+  // Automatically detect every animated mesh across all 5 landmark regions, then batch all static landmark geometry
+  markAnimatedObjects(regionGroups, animatables);
+  for (const rg of regionGroups) {
+    optimizeStaticGroup(rg, { shadowRadiusThreshold: 5.5 });
+    freezeStaticTransforms(rg);
   }
   weather.apply();
 
@@ -136,8 +148,8 @@ async function init() {
   minigames = new MinigameManager(scene, terrain, player, hud, audio, anchors);
   hud.setFoundEggsRef(minigames.foundEggs);
 
-  // Expose debug hook for testing/inspection
-  window.__CORNELL__ = { player, weather, minigames, hud, terrain, anchors };
+  // Expose debug & perf hook for inspection
+  window.__CORNELL__ = { player, weather, minigames, hud, terrain, anchors, renderer, scene };
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -157,6 +169,7 @@ async function init() {
   let lastShadowX = Infinity;
   let lastShadowZ = Infinity;
   let lastTimePreset = weather.timePreset;
+  let lastWeather = weather.weather;
   updateSectorVisibility(player.pos);
 
   function animate() {
@@ -174,14 +187,15 @@ async function init() {
       updateSectorVisibility(player.pos);
     }
 
-    // Smart shadow-map updates: only re-rasterize shadows when player/sun actually moves or time changes
+    // Smart shadow-map updates: only re-rasterize shadows when player/sun moves or time/weather changes
     const dxS = player.pos.x - lastShadowX;
     const dzS = player.pos.z - lastShadowZ;
-    if (dxS * dxS + dzS * dzS > 0.36 || weather.timePreset !== lastTimePreset || frameCount <= 3) {
+    if (dxS * dxS + dzS * dzS > 4.0 || weather.timePreset !== lastTimePreset || weather.weather !== lastWeather || frameCount <= 3) {
       renderer.shadowMap.needsUpdate = true;
       lastShadowX = player.pos.x;
       lastShadowZ = player.pos.z;
       lastTimePreset = weather.timePreset;
+      lastWeather = weather.weather;
     }
 
     const wState = weather.getState();

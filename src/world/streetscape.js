@@ -584,5 +584,91 @@ export function buildStreetscape(ctx) {
     group.add(cayugaLake);
   }
 
+  // Beebe Lake Dam Waterfall & Triphammer Footbridge (matched to Beebe Dam Street View!)
+  {
+    const bx = 434, bz = -432;
+    const by = getHeight(bx, bz);
+    const damGroup = new THREE.Group();
+    damGroup.position.set(bx, by, bz);
+    damGroup.rotation.y = 0.25;
+    // Concrete dam wall & cascading white-water veil
+    const damWall = new THREE.Mesh(new THREE.BoxGeometry(30, 5.5, 2.4), new THREE.MeshStandardMaterial({ color: '#787d82', roughness: 0.9 }));
+    damWall.position.set(0, -1.5, 0);
+    damGroup.add(damWall);
+    const foamMat = new THREE.MeshStandardMaterial({ color: '#dcebf7', roughness: 0.35, transparent: true, opacity: 0.88 });
+    const cascade = new THREE.Mesh(new THREE.BoxGeometry(27, 4.8, 0.8), foamMat);
+    cascade.position.set(0, -1.3, 1.35);
+    damGroup.add(cascade);
+    const splashPool = new THREE.Mesh(new THREE.BoxGeometry(29, 0.35, 6.5), foamMat);
+    splashPool.position.set(0, -3.6, 4.2);
+    damGroup.add(splashPool);
+    // Triphammer pedestrian footbridge deck & steel railings
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#aeb5bc', roughness: 0.45, metalness: 0.55 });
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 0.5, 3.6), new THREE.MeshStandardMaterial({ color: '#6b6f75', roughness: 0.88 }));
+    deck.position.set(0, 1.6, -5.0);
+    damGroup.add(deck);
+    for (const rz of [-6.6, -3.4]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(34, 0.14, 0.14), steelMat);
+      rail.position.set(0, 2.85, rz);
+      damGroup.add(rail);
+      for (let rx = -16; rx <= 16; rx += 3.2) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.25, 0.14), steelMat);
+        post.position.set(rx, 2.25, rz);
+        damGroup.add(post);
+      }
+    }
+    group.add(damGroup);
+  }
+
+  // Libe Slope Evergreen White Pine Trees (matched to Libe Slope Street View!)
+  const pineMat = new THREE.MeshStandardMaterial({ color: '#2b4d2e', roughness: 0.9, flatShading: true });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3826', roughness: 0.95 });
+  const pineSpots = [
+    [-215, 25], [-200, 58], [-185, 85], [-225, 78], [-170, 42], [-210, -15],
+    [-195, -55], [390, -455], [465, -445], [350, -420],
+  ];
+  pineSpots.forEach(([px, pz], idx) => {
+    const py = getHeight(px, pz);
+    const pg = new THREE.Group();
+    pg.position.set(px, py, pz);
+    const sc = 0.85 + (idx % 3) * 0.28;
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.26 * sc, 0.42 * sc, 3.2 * sc, 6), trunkMat);
+    tr.position.y = 1.6 * sc;
+    pg.add(tr);
+    for (let t = 0; t < 3; t++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry((2.9 - t * 0.65) * sc, (4.2 - t * 0.4) * sc, 7), pineMat);
+      cone.position.y = (4.2 + t * 2.5) * sc;
+      cone.castShadow = true;
+      pg.add(cone);
+    }
+    group.add(pg);
+  });
+
+  // White Pedestrian Safety Bollards along Bartels Hall / Campus Rd & Engineering Quad (matched to Bartels Street View!)
+  const bollardSpots = [
+    [652, 265], [656, 268], [660, 271], [664, 274], [668, 277],
+    [146, 372], [150, 375], [154, 378],
+  ];
+  bollardSpots.forEach(([bx, bz]) => {
+    const by = getHeight(bx, bz);
+    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.95, 8), whiteMat);
+    bol.position.set(bx, by + 0.48, bz);
+    bol.castShadow = true;
+    group.add(bol);
+  });
+
+  // Engineering Quad White Praxair Liquid Nitrogen Cryo Tank behind Kimball/Bard Hall (matched to Street View!)
+  {
+    const tx = 148, tz = 382;
+    const ty = getHeight(tx, tz);
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 7.6, 14), whiteMat);
+    tank.position.set(tx, ty + 3.8, tz);
+    tank.castShadow = true;
+    group.add(tank);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.5, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), whiteMat);
+    dome.position.set(tx, ty + 7.6, tz);
+    group.add(dome);
+  }
+
   return { group };
 }

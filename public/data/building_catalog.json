@@ -376,11 +376,11 @@
     "hasPortico": false,
     "name": "Bartels Hall",
     "notes": "Postmodern athletic complex (Gwathmey Siegel, 1990); red brick with precast concrete bands and signature standing-seam metal barrel-vaulted roof.",
-    "roofColor": "#7d848c",
+    "roofColor": "#585c62",
     "roofStyle": "barrel",
     "stories": 3,
-    "trimColor": "#c8c6be",
-    "wallColor": "#a24b3c",
+    "trimColor": "#e4dfd5",
+    "wallColor": "#ccc4b6",
     "windowStyle": "modern_curtain"
   },
   "Mann Library": {
@@ -547,8 +547,8 @@
     "roofColor": "#52565c",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#d2cdc2",
-    "wallColor": "#9c9689",
+    "trimColor": "#4a7068",
+    "wallColor": "#b8b4a8",
     "windowStyle": "modern_curtain"
   },
   "Phi Delta Theta Fraternity": {
@@ -1864,12 +1864,12 @@
     "hasPortico": false,
     "name": "Friedman Wrestling Center",
     "notes": "Modern athletic arena (Cannon Design, 2002) with red brick walls, large arched windows, and curved standing-seam metal barrel roof.",
-    "roofColor": "#7a828a",
+    "roofColor": "#585c62",
     "roofStyle": "barrel",
     "stories": 2,
-    "trimColor": "#d4cec2",
-    "wallColor": "#94483a",
-    "windowStyle": "roman_arched"
+    "trimColor": "#e4dfd5",
+    "wallColor": "#ccc4b6",
+    "windowStyle": "modern_curtain"
   },
   "Lyon Hall": {
     "hasDormers": true,
@@ -2452,11 +2452,11 @@
     "hasPortico": false,
     "name": "Phillips Hall",
     "notes": "Mid-century International Style (1955); buff concrete/limestone end walls with teal spandrel ribbon windows.",
-    "roofColor": "#66696d",
+    "roofColor": "#52565c",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#3a6b63",
-    "wallColor": "#b5ad9c",
+    "trimColor": "#4a7068",
+    "wallColor": "#b8b4a8",
     "windowStyle": "modern_curtain"
   },
   "Rockefeller Hall": {
@@ -2572,11 +2572,11 @@
     "hasPortico": false,
     "name": "Bard Hall",
     "notes": "Shreve, Lamb & Harmon Mid-Century Modern (1963); warm gray concrete end walls and aluminum curtain wall.",
-    "roofColor": "#7a7872",
+    "roofColor": "#52565c",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#52585e",
-    "wallColor": "#b8b3a6",
+    "trimColor": "#4a7068",
+    "wallColor": "#b8b4a8",
     "windowStyle": "modern_curtain"
   },
   "Alpha Delta Phi Fraternity": {

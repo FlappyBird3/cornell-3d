@@ -358,7 +358,6 @@ const CUSTOM_HERO_BUILDINGS = [
   'bailey hall',
   'mann library',
   'the statler hotel',
-  'statler hall',
   'stocking hall',
 ];
 

@@ -146,199 +146,161 @@ function addBox(parent, w, h, d, mat, x = 0, y = 0, z = 0, cast = true, receive 
 // 1. BILL & MELINDA GATES HALL (x = 289.1, z = 334.6)
 // ============================================================================
 function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
-  const x = 289.1;
-  const z = 334.6;
+  // Exact OSM center (305.3, 339.4) & true ~72m x 40m Morphosis footprint
+  const x = 305.3;
+  const z = 339.4;
   const y = ctx.getHeight(x, z);
 
   const g = new THREE.Group();
   g.name = 'GatesHall';
   g.position.set(x, y, z);
-  // Slight angular orientation facing Hoy Rd / Engineering Quad
-  g.rotation.y = -0.18;
+  g.rotation.y = -0.14;
 
   const perfTex = createPerforatedMetalTexture();
   const exoskeletonMat = new THREE.MeshStandardMaterial({
-    color: PALETTE.silverPanel,
+    color: 0xd8dee6,
     map: perfTex,
-    roughness: 0.32,
-    metalness: 0.68,
+    roughness: 0.30,
+    metalness: 0.70,
   });
+
+  // Morphosis signature sunset-orange metallic underside soffit & atrium frit
+  const morphosisOrangeMat = new THREE.MeshStandardMaterial({
+    color: 0xe85d1a,
+    emissive: new THREE.Color(0xc84308),
+    emissiveIntensity: 0.22,
+    roughness: 0.38,
+    metalness: 0.35,
+  });
+  nightEmissives.push({ mat: morphosisOrangeMat, day: 0.16, night: 0.85 });
 
   const coolGlassGlowMat = new THREE.MeshStandardMaterial({
     color: 0xcbe8ff,
     emissive: new THREE.Color(PALETTE.coolGlow),
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.22,
     roughness: 0.15,
     metalness: 0.2,
   });
-  nightEmissives.push({ mat: coolGlassGlowMat, day: 0.18, night: 1.15 });
+  nightEmissives.push({ mat: coolGlassGlowMat, day: 0.15, night: 1.05 });
 
-  const redAccentGlowMat = new THREE.MeshStandardMaterial({
-    color: PALETTE.carnelianBright,
-    emissive: new THREE.Color(PALETTE.carnelianBright),
-    emissiveIntensity: 0.35,
-    roughness: 0.3,
-    metalness: 0.2,
+  const precastColMat = new THREE.MeshStandardMaterial({
+    color: 0xc9c6be,
+    roughness: 0.82,
+    metalness: 0.05,
   });
-  nightEmissives.push({ mat: redAccentGlowMat, day: 0.22, night: 1.35 });
 
-  // Sunk foundation plinth (extends 4m below ground so it never floats on slopes)
-  addBox(g, 34, 4.6, 22, shared.concreteDark, 0, -1.7, 0, false, true);
-  // Crisp stone entrance plaza deck on west/front side
-  addBox(g, 14, 3.8, 16, shared.bluestone, -15, -1.75, 1.5, false, true);
+  // Sunk foundation plinth + west Campus Rd entrance plaza deck
+  addBox(g, 74, 5.2, 42, shared.concreteDark, 2, -2.2, 0, false, true);
+  addBox(g, 28, 3.8, 34, shared.bluestone, -26, -1.75, 0, false, true);
 
-  // Inner glass curtain wall building core (4 stories, ~16m tall)
-  const coreH = 15.6;
-  addBox(g, 26, coreH, 16.5, shared.glassCool, 1, coreH / 2 + 0.4, 0, true, true);
+  // Main 5-story Viracon glass curtain-wall core (east & center volume, ~20m tall)
+  // Floors 1-2 recessed on the west end to carve out the dramatic double-height entrance plaza!
+  const lowerH = 8.4;
+  const upperH = 12.2;
+  // Ground + 2nd floor glass core (recessed east of x=-12)
+  addBox(g, 46, lowerH, 32, shared.glassCool, 11, lowerH / 2 + 0.3, 0, true, true);
+  // Floors 3-5 full-length upper glass volume cantilevering dramatically west over the plaza!
+  addBox(g, 68, upperH, 34, shared.glassCool, 0, lowerH + upperH / 2 + 0.3, 0, true, true);
 
-  // Glowing interior floor slabs & CIS studio bands visible through glass
-  for (let floor = 0; floor < 4; floor++) {
-    const fy = 2.4 + floor * 3.6;
-    // Floor slab mullion
-    addBox(g, 26.4, 0.35, 16.9, shared.jetBlack, 1, fy - 1.3, 0, false, false);
-    // Alternating cool-white & Carnelian red interior light bands
-    const bandMat = floor === 1 || floor === 3 ? redAccentGlowMat : coolGlassGlowMat;
-    addBox(g, 24.4, 1.5, 15.2, bandMat, 1, fy, 0, false, false);
+  // Horizontal black floor slab bands & warm glowing interior studio levels
+  for (let floor = 0; floor < 5; floor++) {
+    const fy = 2.4 + floor * 3.9;
+    const isUpper = floor >= 2;
+    const w = isUpper ? 68.4 : 46.4;
+    const cx = isUpper ? 0 : 11;
+    const d = isUpper ? 34.4 : 32.4;
+    addBox(g, w, 0.38, d, shared.jetBlack, cx, fy - 1.5, 0, false, false);
+    const bandMat = floor === 2 ? morphosisOrangeMat : coolGlassGlowMat;
+    addBox(g, w - 2.2, 1.5, d - 1.8, bandMat, cx, fy, 0, false, false);
   }
 
-  // Vertical curtain-wall mullions along west & south facades
-  for (let i = -10; i <= 12; i += 3.2) {
-    addBox(g, 0.22, coreH, 0.28, shared.jetBlack, i, coreH / 2 + 0.4, 8.35, false, false);
-    addBox(g, 0.22, coreH, 0.28, shared.jetBlack, i, coreH / 2 + 0.4, -8.35, false, false);
+  // Faceted perforated stainless-steel Morphosis rainscreen skin wrapping North & South upper facades
+  const northSkinShape = new THREE.Shape();
+  northSkinShape.moveTo(-36, 7.6);
+  northSkinShape.lineTo(-10, 7.2);
+  northSkinShape.lineTo(35, 1.2);
+  northSkinShape.lineTo(35, 21.2);
+  northSkinShape.lineTo(-37, 22.0);
+  northSkinShape.closePath();
+
+  const skinExtrude = { depth: 0.9, bevelEnabled: false };
+  const northSkin = new THREE.Mesh(new THREE.ExtrudeGeometry(northSkinShape, skinExtrude), exoskeletonMat);
+  northSkin.position.set(0, 0, -17.9);
+  northSkin.rotation.x = 0.06;
+  enableShadows(northSkin);
+  g.add(northSkin);
+
+  const southSkinShape = new THREE.Shape();
+  southSkinShape.moveTo(-36, 8.2);
+  southSkinShape.lineTo(-8, 7.6);
+  southSkinShape.lineTo(35, 1.5);
+  southSkinShape.lineTo(35, 21.2);
+  southSkinShape.lineTo(-37, 22.2);
+  southSkinShape.closePath();
+
+  const southSkin = new THREE.Mesh(new THREE.ExtrudeGeometry(southSkinShape, skinExtrude), exoskeletonMat);
+  southSkin.position.set(0, 0, 17.0);
+  southSkin.rotation.x = -0.06;
+  enableShadows(southSkin);
+  g.add(southSkin);
+
+  // Diagonal exterior steel exoskeleton pleats along North & South faces
+  for (let i = 0; i < 9; i++) {
+    const rx = -30 + i * 7.6;
+    const ribS = addBox(g, 0.55, 14.5, 0.65, shared.steelDark, rx, 14.8, 18.0, true, false);
+    ribS.rotation.z = 0.22;
+    const ribN = addBox(g, 0.55, 14.5, 0.65, shared.steelDark, rx, 14.8, -18.0, true, false);
+    ribN.rotation.z = -0.20;
   }
 
-  // Morphosis slanted metallic perforated exoskeleton panels (extruded angular shells)
-  const northShellShape = new THREE.Shape();
-  northShellShape.moveTo(-14.5, 0);
-  northShellShape.lineTo(15.5, 0);
-  northShellShape.lineTo(13.5, 16.8);
-  northShellShape.lineTo(-10.5, 18.2);
-  northShellShape.closePath();
-
-  const shellExtrude = { depth: 0.7, bevelEnabled: false };
-  const northShellGeo = new THREE.ExtrudeGeometry(northShellShape, shellExtrude);
-
-  // North tilted carapace
-  const northShell = new THREE.Mesh(northShellGeo, exoskeletonMat);
-  northShell.position.set(0.5, 1.2, -9.2);
-  northShell.rotation.x = 0.11;
-  enableShadows(northShell);
-  g.add(northShell);
-
-  // South tilted carapace (lifted higher on west end to expose glass)
-  const southShellShape = new THREE.Shape();
-  southShellShape.moveTo(-13.0, 3.2);
-  southShellShape.lineTo(15.2, 0.5);
-  southShellShape.lineTo(14.0, 17.0);
-  southShellShape.lineTo(-15.5, 18.4);
-  southShellShape.closePath();
-
-  const southShell = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(southShellShape, shellExtrude),
-    exoskeletonMat
-  );
-  southShell.position.set(0.5, 0.4, 8.6);
-  southShell.rotation.x = -0.12;
-  enableShadows(southShell);
-  g.add(southShell);
-
-  // East angular perforated prow
-  const eastShell = addBox(g, 1.1, 16.6, 18.6, exoskeletonMat, 14.9, 9.0, 0, true, true);
-  eastShell.rotation.z = -0.14;
-
-  // Diagonal exterior steel exoskeleton ribs on south & north faces
-  for (let i = 0; i < 5; i++) {
-    const rx = -10 + i * 5.6;
-    const ribS = addBox(g, 0.4, 17.5, 0.45, shared.steelDark, rx, 9.8, 9.4, true, false);
-    ribS.rotation.z = 0.28;
-    ribS.rotation.x = -0.12;
-    const ribN = addBox(g, 0.4, 17.5, 0.45, shared.steelDark, rx, 9.8, -9.4, true, false);
-    ribN.rotation.z = -0.24;
-    ribN.rotation.x = 0.11;
-  }
-
-  // Iconic bold diagonal cantilevered entrance overhang (projecting west-southwest)
+  // Iconic deep cantilevered West entrance overhang + sculptural faceted stainless-steel prow & orange belly!
   const cantileverGroup = new THREE.Group();
-  cantileverGroup.position.set(-12.5, 7.6, 0.6);
-  cantileverGroup.rotation.z = 0.14; // Dramatic upward diagonal sweep
-
-  // Perforated silver-white upper canopy wedge
-  addBox(cantileverGroup, 11.5, 3.8, 16.4, exoskeletonMat, -3.4, 2.4, 0, true, true);
-  // Slanted nose plate
-  const nose = addBox(cantileverGroup, 1.2, 4.6, 16.6, exoskeletonMat, -9.2, 2.1, 0, true, true);
-  nose.rotation.z = -0.32;
-  // Bold Carnelian red architectural soffit strip underneath the overhang
-  addBox(cantileverGroup, 10.6, 0.35, 14.4, shared.carnelian, -3.2, 0.45, 0, false, true);
-  // Crisp white glowing LED soffit light bar
-  const soffitStrip = addBox(
-    cantileverGroup,
-    9.2,
-    0.2,
-    0.6,
-    coolGlassGlowMat,
-    -3.2,
-    0.25,
-    0,
-    false,
-    false
-  );
+  cantileverGroup.position.set(-24, 8.4, 0);
+  // Signature vibrant sunset-orange metallic underside soffit over the west plaza!
+  addBox(cantileverGroup, 26, 0.55, 34.4, morphosisOrangeMat, 0, 0, 0, false, true);
+  // Faceted angular perforated stainless-steel west prow wrapping the cantilevered upper floors
+  const westProw = addBox(cantileverGroup, 1.6, 13.8, 35.4, exoskeletonMat, -13.2, 6.8, 0, true, true);
+  westProw.rotation.z = -0.16;
+  // Sweeping sculptural upper roof canopy / folded metal hood curving across the top of Gates Hall
+  const roofHood = addBox(cantileverGroup, 72, 1.4, 36.4, exoskeletonMat, 23, 13.6, 0, true, true);
+  roofHood.rotation.z = 0.03;
+  // Glowing LED soffit strip under the orange belly
+  const soffitStrip = addBox(cantileverGroup, 20, 0.22, 0.9, coolGlassGlowMat, -1, -0.35, 0, false, false);
   animatedRefs.gatesBeacon = soffitStrip.material;
   g.add(cantileverGroup);
 
-  // V-shaped jet-black structural steel mega-columns supporting the cantilever
-  const strutGeo = new THREE.CylinderGeometry(0.32, 0.38, 8.6, 8);
-  const strutPositions = [
-    [-16.2, 3.8, 5.2, 0.24, -0.12],
-    [-16.2, 3.8, 2.2, -0.22, 0.1],
-    [-16.2, 3.8, -3.4, 0.22, 0.12],
-    [-16.2, 3.8, -6.2, -0.24, -0.1],
-  ];
-  for (const [sx, sy, sz, rz, rx] of strutPositions) {
-    const strut = new THREE.Mesh(strutGeo, shared.jetBlack);
-    strut.position.set(sx, sy, sz);
-    strut.rotation.z = rz;
-    strut.rotation.x = rx;
-    enableShadows(strut);
-    g.add(strut);
+  // Two monumental precast-concrete-clad steel columns + Morphosis angular rock-splinter forms at plaza base
+  for (const cz of [-8.8, 8.8]) {
+    const col = addBox(g, 2.2, 8.8, 2.2, precastColMat, -30.5, 4.4, cz, true, true);
+    col.rotation.z = -0.09;
+    // Sculptural angular precast rock splinters at column base (tribute to Ithaca gorges)
+    const spl1 = addBox(g, 5.2, 1.8, 3.8, precastColMat, -31.2, 0.8, cz + (cz > 0 ? 1.8 : -1.8), true, true);
+    spl1.rotation.y = cz > 0 ? 0.35 : -0.35;
+    spl1.rotation.z = 0.14;
   }
 
-  // Glass entrance vestibule & Carnelian red revolving-door portal under overhang
-  addBox(g, 4.2, 4.4, 9.2, shared.glassAtrium, -12.6, 2.6, 0.4, true, true);
-  addBox(g, 0.4, 4.6, 9.6, shared.carnelian, -14.7, 2.7, 0.4, true, false);
+  // Double-height glazed entrance vestibule & orange-fritted atrium wall under the cantilever
+  addBox(g, 4.5, 8.0, 16.5, shared.glassAtrium, -13.5, 4.2, 0, true, true);
+  addBox(g, 0.5, 7.6, 12.0, morphosisOrangeMat, -11.4, 4.2, -3.5, false, false);
 
-  // Slanted rooftop clerestory & sleek mechanical screen
-  const roofCap = addBox(g, 28.5, 1.2, 18.2, shared.steelDark, 0.6, 16.6, 0, true, true);
-  roofCap.rotation.z = 0.04;
-  addBox(g, 14, 2.4, 9.5, exoskeletonMat, 4.5, 18.1, -1.5, true, true);
-  addBox(g, 10, 1.4, 4.2, coolGlassGlowMat, -4.5, 17.9, 2.0, false, false);
+  // Rooftop skylight atrium monitor & mechanical penthouse
+  addBox(g, 26, 2.8, 14, exoskeletonMat, 10, 23.2, -2, true, true);
+  addBox(g, 18, 1.6, 7.5, morphosisOrangeMat, -10, 22.8, 2, false, false);
 
-  // Crisp "GATES HALL · CIS" facade sign on cantilevered overhang
-  const gatesSignMat = createSignMaterial(ctx, 'GATES HALL · CIS', '#111111', '#FFFFFF', 512, 128, 0.65);
+  // Crisp "BILL & MELINDA GATES HALL" fascia sign on west cantilever
+  const gatesSignMat = createSignMaterial(ctx, 'BILL & MELINDA GATES HALL', '#111111', '#FFFFFF', 640, 128, 0.65);
   nightEmissives.push({ mat: gatesSignMat, day: 0.35, night: 1.05 });
 
-  // West-facing cantilever marquee sign
-  const westSign = addBox(g, 0.35, 1.85, 8.6, shared.jetBlack, -21.2, 8.6, 0.6, true, false);
-  const westSignFace = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.5), gatesSignMat);
-  westSignFace.position.set(-0.2, 0, 0);
+  const westSign = addBox(g, 0.4, 2.1, 13.5, shared.jetBlack, -38.4, 11.2, 0, true, false);
+  const westSignFace = new THREE.Mesh(new THREE.PlaneGeometry(13.0, 1.7), gatesSignMat);
+  westSignFace.position.set(-0.22, 0, 0);
   westSignFace.rotation.y = -Math.PI / 2;
   westSign.add(westSignFace);
-  // Carnelian accent underline bar
-  addBox(g, 0.4, 0.22, 8.6, shared.carnelian, -21.2, 7.55, 0.6, false, false);
-
-  // Monument sign at plaza edge
-  const monument = new THREE.Group();
-  monument.position.set(-20.5, 0, 7.2);
-  addBox(monument, 0.9, 3.2, 4.6, shared.jetBlack, 0, -0.4, 0, true, true);
-  addBox(monument, 0.96, 0.3, 4.66, shared.carnelian, 0, 1.25, 0, false, false);
-  const monFace = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.05), gatesSignMat);
-  monFace.position.set(-0.47, 0.55, 0);
-  monFace.rotation.y = -Math.PI / 2;
-  monument.add(monFace);
-  g.add(monument);
+  addBox(g, 0.45, 0.25, 13.5, morphosisOrangeMat, -38.4, 10.0, 0, false, false);
 
   // Night PointLight #1: Gates Hall cantilevered entrance glow
-  const gatesLight = new THREE.PointLight(0xdcefff, 2.2, 34, 1.6);
-  gatesLight.position.set(x - 16, y + 6.5, z + 2);
+  const gatesLight = new THREE.PointLight(0xffb478, 2.2, 38, 1.6);
+  gatesLight.position.set(x - 24, y + 7.0, z);
   ctx.nightLights.push(gatesLight);
 
   return { group: g, light: gatesLight };

@@ -63,10 +63,10 @@ export class CampusTerrain {
     const baseColors = new Float32Array(pos.count * 3);
     const snowColors = new Float32Array(pos.count * 3);
 
-    const cGrass = new THREE.Color('#3b5e34');
-    const cHighGrass = new THREE.Color('#476b3d');
-    const cGorgeRock = new THREE.Color('#3e3d3a');
-    const cDeepGorge = new THREE.Color('#27292c');
+    const cGrass = new THREE.Color('#3f6636');
+    const cHighGrass = new THREE.Color('#4c7540');
+    const cGorgeRock = new THREE.Color('#45433e');
+    const cDeepGorge = new THREE.Color('#2c2e32');
     const cSnow = new THREE.Color('#e8eef5');
     const cSnowRock = new THREE.Color('#7d8794');
     const tmp = new THREE.Color();
@@ -77,18 +77,31 @@ export class CampusTerrain {
       const h = this.getHeight(wx, wz);
       pos.setXYZ(i, wx, h, wz);
 
-      // Neutral white base vertex color so real 1:1 satellite aerial imagery renders true-to-life
-      baseColors[i * 3] = 1.0;
-      baseColors[i * 3 + 1] = 1.0;
-      baseColors[i * 3 + 2] = 1.0;
-      colors[i * 3] = 1.0;
-      colors[i * 3 + 1] = 1.0;
-      colors[i * 3 + 2] = 1.0;
+      // Compute local slope so Fall Creek & Cascadilla gorges render as Ithaca shale rock,
+      // while quads, Libe Slope & campus grounds render as crisp manicured Cornell turf
+      const hx = this.getHeight(wx + 8, wz) - this.getHeight(wx - 8, wz);
+      const hz = this.getHeight(wx, wz + 8) - this.getHeight(wx, wz - 8);
+      const slope = Math.hypot(hx, hz) / 16;
+
+      const elevT = Math.max(0, Math.min(1, (h + 15) / 65));
+      tmp.copy(cGrass).lerp(cHighGrass, elevT);
+      if (slope > 0.34) {
+        const rockT = Math.min(1, (slope - 0.34) / 0.35);
+        tmp.lerp(h < -6 ? cDeepGorge : cGorgeRock, rockT);
+      }
+
+      baseColors[i * 3] = tmp.r;
+      baseColors[i * 3 + 1] = tmp.g;
+      baseColors[i * 3 + 2] = tmp.b;
+      colors[i * 3] = tmp.r;
+      colors[i * 3 + 1] = tmp.g;
+      colors[i * 3 + 2] = tmp.b;
 
       // Snow blend color for Ithaca Winter mode
-      snowColors[i * 3] = 0.88;
-      snowColors[i * 3 + 1] = 0.92;
-      snowColors[i * 3 + 2] = 0.96;
+      const snowCol = slope > 0.45 ? cSnowRock : cSnow;
+      snowColors[i * 3] = snowCol.r;
+      snowColors[i * 3 + 1] = snowCol.g;
+      snowColors[i * 3 + 2] = snowCol.b;
     }
 
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -97,15 +110,29 @@ export class CampusTerrain {
     this.baseColors = baseColors;
     this.snowColors = snowColors;
 
-    const satTex = new THREE.TextureLoader().load('/data/cornell_satellite.jpg');
-    satTex.colorSpace = THREE.SRGBColorSpace;
-    satTex.anisotropy = 16;
+    // Crisp tiled procedural grass/turf detail texture (zero blurry baked-in satellite cars or flat roofs!)
+    const turfCanvas = document.createElement('canvas');
+    turfCanvas.width = 256;
+    turfCanvas.height = 256;
+    const tctx = turfCanvas.getContext('2d');
+    tctx.fillStyle = '#dce8d6';
+    tctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4200; i++) {
+      const gx = (i * 73) % 256;
+      const gy = (i * 151 + ((i >> 4) * 37)) % 256;
+      const shade = 205 + ((i * 29) % 38);
+      tctx.fillStyle = `rgb(${shade - 8},${shade + 6},${shade - 12})`;
+      tctx.fillRect(gx, gy, 2, 2);
+    }
+    const turfTex = new THREE.CanvasTexture(turfCanvas);
+    turfTex.wrapS = THREE.RepeatWrapping;
+    turfTex.wrapT = THREE.RepeatWrapping;
+    turfTex.repeat.set(95, 95);
+    turfTex.colorSpace = THREE.SRGBColorSpace;
 
-    const mat = new THREE.MeshStandardMaterial({
-      map: satTex,
+    const mat = new THREE.MeshLambertMaterial({
+      map: turfTex,
       vertexColors: true,
-      roughness: 0.9,
-      metalness: 0.02,
     });
     this.terrainMesh = new THREE.Mesh(geo, mat);
     this.terrainMesh.receiveShadow = true;

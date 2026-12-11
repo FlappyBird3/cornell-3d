@@ -561,40 +561,40 @@ export function buildRegion(ctx) {
   anchors.lynahRink = new THREE.Vector3(lynahX, lynahY, lynahZ);
 
   // =========================================================================
-  // 4. BARTON HALL — x = 285.1, z = 231.4
+  // 4. BARTON HALL — OSM center (317.1, 229.2), real 127m x 76m drill hall armory
   // =========================================================================
-  const bartonX = 285.1;
-  const bartonZ = 231.4;
+  const bartonX = 317.1;
+  const bartonZ = 229.2;
   const bartonY = getH(bartonX, bartonZ);
   const barton = new THREE.Group();
   barton.name = 'bartonHall';
   barton.position.set(bartonX, bartonY, bartonZ);
   group.add(barton);
 
-  // Sunken heavy stone foundation (4m deep)
-  placeMesh(barton, new THREE.BoxGeometry(70, 4.6, 46), mats.darkConcrete, 0, -1.9, 0);
-  // Fortress-like stone perimeter walls
-  placeMesh(barton, new THREE.BoxGeometry(66, 11.0, 42), mats.warmStone, 0, 5.8, 0);
+  // Sunken heavy stone foundation (extends 5m deep for slope grounding)
+  placeMesh(barton, new THREE.BoxGeometry(118, 5.6, 70), mats.darkConcrete, 0, -2.4, 0);
+  // Fortress-like Ithaca Llenroc stone perimeter walls
+  placeMesh(barton, new THREE.BoxGeometry(114, 12.0, 66), mats.warmStone, 0, 6.2, 0);
 
   // Corner armory turrets / buttresses
-  const turretGeo = new THREE.BoxGeometry(5.6, 14.5, 5.6);
+  const turretGeo = new THREE.BoxGeometry(8.2, 16.5, 8.2);
   for (const [cx, cz] of [
-    [-31.5, -19.5],
-    [31.5, -19.5],
-    [-31.5, 19.5],
-    [31.5, 19.5],
+    [-54.0, -30.0],
+    [54.0, -30.0],
+    [-54.0, 30.0],
+    [54.0, 30.0],
   ]) {
-    placeMesh(barton, turretGeo, mats.limestone, cx, 7.5, cz);
-    placeMesh(barton, new THREE.BoxGeometry(6.1, 0.9, 6.1), mats.concrete, cx, 15.0, cz);
+    placeMesh(barton, turretGeo, mats.limestone, cx, 8.4, cz);
+    placeMesh(barton, new THREE.BoxGeometry(8.8, 1.1, 8.8), mats.concrete, cx, 17.0, cz);
   }
 
-  // Massive vaulted arched drill hall roof (spans 42m N-S, runs 64m E-W)
-  const bartonR = 25.0;
+  // Massive vaulted arched drill hall roof (spans 66m N-S, runs 110m E-W)
+  const bartonR = 39.0;
   const bartonArc = Math.PI * 0.64;
   const bartonVaultGeo = new THREE.CylinderGeometry(
     bartonR,
     bartonR,
-    63,
+    110,
     20,
     1,
     false,
@@ -602,31 +602,31 @@ export function buildRegion(ctx) {
     bartonArc
   );
   bartonVaultGeo.rotateZ(Math.PI / 2);
-  const bartonVaultY = 11.2 - Math.cos(bartonArc / 2) * bartonR;
+  const bartonVaultY = 12.2 - Math.cos(bartonArc / 2) * bartonR;
   placeMesh(barton, bartonVaultGeo, mats.slateRoof, 0, bartonVaultY, 0);
 
   // Exterior arched steel structural ribs along the vaulted roof
-  const ribArcGeo = new THREE.TorusGeometry(bartonR + 0.18, 0.28, 6, 20, bartonArc);
-  for (let i = -3; i <= 3; i++) {
+  const ribArcGeo = new THREE.TorusGeometry(bartonR + 0.22, 0.36, 6, 20, bartonArc);
+  for (let i = -4; i <= 4; i++) {
     const rib = new THREE.Mesh(ribArcGeo, mats.steel);
-    rib.position.set(i * 9.5, bartonVaultY, 0);
+    rib.position.set(i * 12.5, bartonVaultY, 0);
     rib.rotation.y = Math.PI / 2;
     rib.rotation.z = (Math.PI - bartonArc) / 2;
     barton.add(rib);
   }
 
   // Raised clerestory window monitor along the ridge of the vaulted roof
-  placeMesh(barton, new THREE.BoxGeometry(54, 2.8, 7.6), mats.slateRoof, 0, 22.8, 0);
-  placeMesh(barton, new THREE.BoxGeometry(52, 1.5, 7.9), mats.nightWindow, 0, 22.5, 0, false);
+  placeMesh(barton, new THREE.BoxGeometry(92, 3.4, 9.6), mats.slateRoof, 0, bartonVaultY + bartonR + 1.2, 0);
+  placeMesh(barton, new THREE.BoxGeometry(88, 1.8, 10.0), mats.nightWindow, 0, bartonVaultY + bartonR + 0.9, 0, false);
   // Lower arched facade windows along North & South stone walls
-  makeWindowGrid(barton, mats.nightWindow, 9, 1, 50, 0, 2.8, 4.8, 0.35, 0, 6.2, 21.1, 0);
-  makeWindowGrid(barton, mats.nightWindow, 9, 1, 50, 0, 2.8, 4.8, 0.35, 0, 6.2, -21.1, 0);
+  makeWindowGrid(barton, mats.nightWindow, 13, 1, 90, 0, 3.2, 5.2, 0.35, 0, 6.6, 33.1, 0);
+  makeWindowGrid(barton, mats.nightWindow, 13, 1, 90, 0, 3.2, 5.2, 0.35, 0, 6.6, -33.1, 0);
 
   // Grand stone entrance portal on North facade
-  placeMesh(barton, new THREE.BoxGeometry(12, 9.5, 3.2), mats.limestone, 0, 5.0, -22.2);
-  placeMesh(barton, new THREE.BoxGeometry(12.6, 0.8, 3.6), mats.carnelian, 0, 10.0, -22.2);
+  placeMesh(barton, new THREE.BoxGeometry(16, 10.5, 4.0), mats.limestone, 0, 5.4, -34.6);
+  placeMesh(barton, new THREE.BoxGeometry(16.8, 0.9, 4.4), mats.carnelian, 0, 11.0, -34.6);
   const bartonSignMat = registerSign('BARTON HALL', '#111111', '#FFFFFF', 512, 96, 0.25);
-  placeMesh(barton, new THREE.BoxGeometry(8.5, 1.4, 0.2), bartonSignMat, 0, 8.2, -23.9, false);
+  placeMesh(barton, new THREE.BoxGeometry(11.0, 1.6, 0.2), bartonSignMat, 0, 9.0, -36.7, false);
 
   anchors.bartonHall = new THREE.Vector3(bartonX, bartonY, bartonZ);
 
@@ -812,10 +812,10 @@ export function buildRegion(ctx) {
   anchors.mannLibrary = new THREE.Vector3(mannX, mannY, mannZ);
 
   // =========================================================================
-  // 8. THE STATLER HOTEL — x = 206.0, z = 192.0 (East side of Feeney Way / East Ave, matched to Street View)
+  // 8. THE STATLER HOTEL — OSM center (194.3, 183.6) (East side of Feeney Way / East Ave)
   // =========================================================================
-  const statlerX = 206.0;
-  const statlerZ = 192.0;
+  const statlerX = 194.3;
+  const statlerZ = 183.6;
   const statlerY = getH(statlerX, statlerZ);
   const statler = new THREE.Group();
   statler.name = 'statlerHotel';

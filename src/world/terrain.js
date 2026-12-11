@@ -77,32 +77,18 @@ export class CampusTerrain {
       const h = this.getHeight(wx, wz);
       pos.setXYZ(i, wx, h, wz);
 
-      // Estimate local slope for gorge cliff coloring
-      const hx = this.getHeight(wx + 12, wz) - this.getHeight(wx - 12, wz);
-      const hz = this.getHeight(wx, wz + 12) - this.getHeight(wx, wz - 12);
-      const slope = Math.sqrt(hx * hx + hz * hz) / 24;
+      // Neutral white base vertex color so real 1:1 satellite aerial imagery renders true-to-life
+      baseColors[i * 3] = 1.0;
+      baseColors[i * 3 + 1] = 1.0;
+      baseColors[i * 3 + 2] = 1.0;
+      colors[i * 3] = 1.0;
+      colors[i * 3 + 1] = 1.0;
+      colors[i * 3 + 2] = 1.0;
 
-      if (h < -14 || slope > 0.34) {
-        tmp.copy(cGorgeRock).lerp(cDeepGorge, Math.min(1, Math.max(0, (-14 - h) / 20)));
-      } else {
-        const t = Math.max(0, Math.min(1, (h + 10) / 24));
-        tmp.copy(cGrass).lerp(cHighGrass, t);
-        if (slope > 0.16) {
-          tmp.lerp(cGorgeRock, (slope - 0.16) * 2.5);
-        }
-      }
-
-      baseColors[i * 3] = tmp.r;
-      baseColors[i * 3 + 1] = tmp.g;
-      baseColors[i * 3 + 2] = tmp.b;
-      colors[i * 3] = tmp.r;
-      colors[i * 3 + 1] = tmp.g;
-      colors[i * 3 + 2] = tmp.b;
-
-      const sCol = slope > 0.32 ? cSnowRock : cSnow;
-      snowColors[i * 3] = sCol.r;
-      snowColors[i * 3 + 1] = sCol.g;
-      snowColors[i * 3 + 2] = sCol.b;
+      // Snow blend color for Ithaca Winter mode
+      snowColors[i * 3] = 0.88;
+      snowColors[i * 3 + 1] = 0.92;
+      snowColors[i * 3 + 2] = 0.96;
     }
 
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -111,9 +97,14 @@ export class CampusTerrain {
     this.baseColors = baseColors;
     this.snowColors = snowColors;
 
+    const satTex = new THREE.TextureLoader().load('/data/cornell_satellite.jpg');
+    satTex.colorSpace = THREE.SRGBColorSpace;
+    satTex.anisotropy = 16;
+
     const mat = new THREE.MeshStandardMaterial({
+      map: satTex,
       vertexColors: true,
-      roughness: 0.92,
+      roughness: 0.9,
       metalness: 0.02,
     });
     this.terrainMesh = new THREE.Mesh(geo, mat);
@@ -196,6 +187,10 @@ export class CampusTerrain {
   setSnowBlend(amount) {
     if (Math.abs(amount - this.currentSnow) < 0.005) return;
     this.currentSnow = amount;
+    const mat = this.terrainMesh.material;
+    // Gently brighten and frost over satellite imagery in Winter Snow mode
+    mat.emissive = new THREE.Color('#c8d8eb');
+    mat.emissiveIntensity = amount * 0.42;
     const colAttr = this.terrainMesh.geometry.attributes.color;
     const arr = colAttr.array;
     const base = this.baseColors;

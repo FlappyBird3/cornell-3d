@@ -13,6 +13,7 @@ import { buildRegion as buildNorthCampus } from './world/regions/northCampus.js'
 import { buildRegion as buildEngQuad } from './world/regions/engQuad.js';
 import { buildRegion as buildAgQuadAthletics } from './world/regions/agQuadAthletics.js';
 import { buildRegion as buildWestCollegetown } from './world/regions/westCollegetown.js';
+import { buildStreetscape } from './world/streetscape.js';
 
 function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128) {
   const c = document.createElement('canvas');
@@ -90,6 +91,7 @@ async function init() {
     buildEngQuad,
     buildAgQuadAthletics,
     buildWestCollegetown,
+    buildStreetscape,
   ];
   for (const fn of builders) {
     try {

@@ -341,7 +341,6 @@ export class CampusBuilder {
     this.foliageMat = null;
     this.buildingColliders = [];
 
-    this._buildGreens();
     this._buildRoads();
     this._buildBuildings();
     this._buildTrees();
@@ -462,11 +461,9 @@ export class CampusBuilder {
           bMesh.receiveShadow = true;
           this.group.add(bMesh);
         }
-      } else if (r.k === 'road') {
-        addRibbon(r.p, r.w, 0.24, true);
-      } else {
-        addRibbon(r.p, r.w, 0.19, false);
       }
+      // Note: Ground-level roads, sidewalks, crosswalks & brick plazas come pixel-for-pixel
+      // from the 4096x4096 real aerial satellite ground texture on CampusTerrain!
     }
 
     if (roadPositions.length) {
@@ -653,11 +650,166 @@ export class CampusBuilder {
         this.group.add(portico);
       }
 
+      // 6. Real 3D Era-Specific Architectural Relief (buttresses, modern fins/floor slabs, pilasters, dormers)
+      //    + Engraved 3D Building Name Plaque on every named Cornell building!
+      this._addEraReliefAndSign(b, spec, baseY + sink, wallH, eaveY, getTrimMat(trimColor), getRoofMat(roofColor));
+
       this.buildingColliders.push({
         minX, maxX, minZ, maxZ,
         topY: eaveY + 3,
         name: b.n || '',
       });
+    }
+  }
+
+  _addEraReliefAndSign(b, spec, wallBaseY, wallH, eaveY, trimMat, roofMat) {
+    const pts = b.p;
+    const n = pts.length;
+    if (n < 3) return;
+
+    const winStyle = spec.windowStyle || 'classical_tall';
+    const roofStyle = spec.roofStyle || 'hip';
+    const isGothic = winStyle === 'gothic_lancet' || roofStyle === 'gothic_steep';
+    const isModern = winStyle === 'modern_curtain' || roofStyle === 'modern_cantilever';
+    const isClassical = winStyle === 'classical_tall' || winStyle === 'roman_arched';
+
+    // Determine polygon winding for outward normals
+    let area = 0;
+    for (let i = 0; i < n; i++) {
+      const [x0, z0] = pts[i];
+      const [x1, z1] = pts[(i + 1) % n];
+      area += (x0 * z1 - x1 * z0);
+    }
+    const flip = area < 0;
+
+    let longestLen = 0;
+    let bestEdge = null;
+    const finMat = isModern
+      ? new THREE.MeshStandardMaterial({ color: spec.trimColor || '#c5ccd4', roughness: 0.35, metalness: 0.65 })
+      : trimMat;
+
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[i];
+      const p1 = pts[(i + 1) % n];
+      const [x0, z0] = flip ? p1 : p0;
+      const [x1, z1] = flip ? p0 : p1;
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      if (len < 6.0) continue;
+
+      const nx = dz / len;
+      const nz = -dx / len;
+      const angle = Math.atan2(dx, dz);
+
+      if (len > longestLen) {
+        longestLen = len;
+        bestEdge = { x0, z0, x1, z1, nx, nz, len, angle };
+      }
+
+      // Era-specific 3D wall relief along major facades
+      if (isGothic && len >= 10) {
+        // 3D projecting stone buttresses every ~8m
+        const count = Math.min(8, Math.floor(len / 8.5));
+        for (let k = 1; k <= count; k++) {
+          const t = k / (count + 1);
+          const bx = x0 + dx * t + nx * 0.38;
+          const bz = z0 + dz * t + nz * 0.38;
+          const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.75, wallH * 0.94, 0.72), trimMat);
+          buttress.position.set(bx, wallBaseY + wallH * 0.47, bz);
+          buttress.rotation.y = angle;
+          buttress.castShadow = true;
+          this.group.add(buttress);
+        }
+      } else if (isModern && len >= 12) {
+        // 3D protruding horizontal floor-slab ledges + vertical architectural sun-shade fins
+        const floors = Math.min(6, Math.max(2, Math.round(wallH / 3.8)));
+        for (let f = 1; f < floors; f++) {
+          const fy = wallBaseY + (wallH / floors) * f;
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.28, len * 0.98), finMat);
+          slab.position.set((x0 + x1) * 0.5 + nx * 0.2, fy, (z0 + z1) * 0.5 + nz * 0.2);
+          slab.rotation.y = angle;
+          this.group.add(slab);
+        }
+        const fins = Math.min(9, Math.floor(len / 6.5));
+        for (let k = 1; k <= fins; k++) {
+          const t = k / (fins + 1);
+          const fx = x0 + dx * t + nx * 0.28;
+          const fz = z0 + dz * t + nz * 0.28;
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.5, wallH * 0.96, 0.16), finMat);
+          fin.position.set(fx, wallBaseY + wallH * 0.48, fz);
+          fin.rotation.y = angle;
+          this.group.add(fin);
+        }
+      } else if (isClassical && len >= 14) {
+        // 3D vertical limestone pilasters at bay intervals
+        const pilCount = Math.min(6, Math.floor(len / 11));
+        for (let k = 1; k <= pilCount; k++) {
+          const t = k / (pilCount + 1);
+          const px = x0 + dx * t + nx * 0.22;
+          const pz = z0 + dz * t + nz * 0.22;
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.42, wallH * 0.92, 0.65), trimMat);
+          pil.position.set(px, wallBaseY + wallH * 0.46, pz);
+          pil.rotation.y = angle;
+          this.group.add(pil);
+        }
+      }
+
+      // 3D Roof Dormers on historic dorms & gothic/mansard halls
+      if (spec.hasDormers && len >= 14 && roofStyle !== 'flat_parapet' && roofStyle !== 'modern_cantilever') {
+        const dormers = Math.min(5, Math.floor(len / 10));
+        for (let k = 1; k <= dormers; k++) {
+          const t = k / (dormers + 1);
+          const dmx = x0 + dx * t - nx * 0.7;
+          const dmz = z0 + dz * t - nz * 0.7;
+          const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 1.4), trimMat);
+          dBox.position.set(dmx, eaveY + 1.35, dmz);
+          dBox.rotation.y = angle;
+          this.group.add(dBox);
+          const dCap = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.1, 4), roofMat);
+          dCap.position.set(dmx, eaveY + 2.65, dmz);
+          dCap.rotation.y = angle + Math.PI / 4;
+          this.group.add(dCap);
+        }
+      }
+    }
+
+    // Crisp 3D Building Name Plaque mounted on the main facade of every named Cornell hall!
+    if (b.n && bestEdge && bestEdge.len >= 12) {
+      const label = b.n.toUpperCase();
+      const sc = document.createElement('canvas');
+      sc.width = 512;
+      sc.height = 96;
+      const sctx = sc.getContext('2d');
+      sctx.fillStyle = '#15161a';
+      sctx.fillRect(0, 0, 512, 96);
+      sctx.fillStyle = '#B31B1B';
+      sctx.fillRect(0, 0, 512, 10);
+      sctx.fillRect(0, 86, 512, 10);
+      sctx.fillStyle = '#f5f2ea';
+      sctx.textAlign = 'center';
+      sctx.textBaseline = 'middle';
+      const fontSize = label.length > 26 ? 22 : label.length > 18 ? 28 : 34;
+      sctx.font = `bold ${fontSize}px "JetBrains Mono", monospace`;
+      sctx.fillText(label.slice(0, 34), 256, 50);
+
+      const tex = new THREE.CanvasTexture(sc);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const signW = Math.min(11.0, Math.max(5.5, bestEdge.len * 0.28));
+      const signH = signW * (96 / 512);
+      const signMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, signH, signW),
+        [
+          new THREE.MeshBasicMaterial({ map: tex }),
+          new THREE.MeshBasicMaterial({ map: tex }),
+          trimMat, trimMat, trimMat, trimMat,
+        ]
+      );
+      const mx = (bestEdge.x0 + bestEdge.x1) * 0.5 + bestEdge.nx * 0.45;
+      const mz = (bestEdge.z0 + bestEdge.z1) * 0.5 + bestEdge.nz * 0.45;
+      signMesh.position.set(mx, Math.min(eaveY - 0.8, wallBaseY + Math.max(4.5, wallH * 0.72)), mz);
+      signMesh.rotation.y = bestEdge.angle;
+      this.group.add(signMesh);
     }
   }
 
@@ -690,41 +842,56 @@ export class CampusBuilder {
       positions.push({ x, y, z, scale, rot: rand() * Math.PI * 2 });
     }
 
-    const trunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 3.2, 6);
-    trunkGeo.translate(0, 1.6, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#473628', roughness: 0.95 });
+    const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.6, 7);
+    trunkGeo.translate(0, 1.8, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3b2b', roughness: 0.94 });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, positions.length);
     trunks.castShadow = true;
 
-    const foliageGeo = new THREE.ConeGeometry(2.5, 6.2, 7);
-    foliageGeo.translate(0, 5.2, 0);
+    // Organic leafy deciduous oak/maple canopy (clustered icosahedron crown instead of pine cones!)
+    const canopyMainGeo = new THREE.IcosahedronGeometry(3.1, 1);
+    canopyMainGeo.scale(1.15, 0.88, 1.15);
+    canopyMainGeo.translate(0, 5.4, 0);
+    const canopySideGeo = new THREE.IcosahedronGeometry(2.1, 1);
+    canopySideGeo.translate(1.4, 4.9, 0.9);
+
     this.foliageMat = new THREE.MeshStandardMaterial({
-      color: '#2d572c',
-      roughness: 0.88,
+      color: '#ffffff',
+      roughness: 0.86,
+      flatShading: true,
     });
-    const foliage = new THREE.InstancedMesh(foliageGeo, this.foliageMat, positions.length);
+    const foliage = new THREE.InstancedMesh(canopyMainGeo, this.foliageMat, positions.length);
     foliage.castShadow = true;
     foliage.receiveShadow = true;
+    const foliageSide = new THREE.InstancedMesh(canopySideGeo, this.foliageMat, positions.length);
+    foliageSide.castShadow = true;
     this.foliageMesh = foliage;
 
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
     positions.forEach((p, i) => {
-      dummy.position.set(p.x, p.y - 0.3, p.z);
+      dummy.position.set(p.x, p.y - 0.25, p.z);
       dummy.rotation.set(0, p.rot, 0);
       dummy.scale.setScalar(p.scale);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
       foliage.setMatrixAt(i, dummy.matrix);
-      col.setHSL(0.30 + (i % 7) * 0.012, 0.38, 0.24 + (i % 5) * 0.025);
+      foliageSide.setMatrixAt(i, dummy.matrix);
+      // Natural Ithaca deciduous palette (rich oak green, sunlit maple green, subtle gold-amber)
+      if (i % 9 === 0) col.setHSL(0.11 + (i % 3) * 0.015, 0.55, 0.38); // early Ithaca autumn gold
+      else col.setHSL(0.27 + (i % 6) * 0.014, 0.36, 0.23 + (i % 5) * 0.025);
       foliage.setColorAt(i, col);
+      foliageSide.setColorAt(i, col.clone().multiplyScalar(0.92));
     });
     trunks.instanceMatrix.needsUpdate = true;
     foliage.instanceMatrix.needsUpdate = true;
+    foliageSide.instanceMatrix.needsUpdate = true;
     if (foliage.instanceColor) foliage.instanceColor.needsUpdate = true;
+    if (foliageSide.instanceColor) foliageSide.instanceColor.needsUpdate = true;
 
     this.group.add(trunks);
     this.group.add(foliage);
+    this.group.add(foliageSide);
   }
 
   setNightGlow(intensity) {
@@ -739,7 +906,7 @@ export class CampusBuilder {
       this.roadMaterial.metalness = weather === 'rain' ? 0.42 : 0.08;
     }
     if (this.foliageMat) {
-      this.foliageMat.color.set(weather === 'winter' ? '#cddce8' : '#2d572c');
+      this.foliageMat.color.set(weather === 'winter' ? '#d4e2ef' : '#ffffff');
     }
   }
 }

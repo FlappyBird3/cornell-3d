@@ -136,12 +136,12 @@
     "hasPortico": false,
     "name": "Bauer Hall",
     "notes": "2001 North Campus residence hall (Court-Kay-Bauer Community); modern traditional red brick with light precast trim and pitched dark gray hipped roof.",
-    "roofColor": "#444850",
-    "roofStyle": "hip",
+    "roofColor": "#3e4550",
+    "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#dcd7cc",
-    "wallColor": "#9a493c",
-    "windowStyle": "brick_punched"
+    "trimColor": "#cbc4b5",
+    "wallColor": "#94493b",
+    "windowStyle": "double_hung"
   },
   "North Baker Hall": {
     "hasDormers": true,
@@ -496,12 +496,12 @@
     "hasPortico": false,
     "name": "Court Hall",
     "notes": "Neo-Traditional residence hall (2001, Court-Kay-Bauer); four-story red brick with light stone/white trim, punched windows, and dark gray hipped roof with dormers.",
-    "roofColor": "#434850",
-    "roofStyle": "hip",
+    "roofColor": "#3e4550",
+    "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#e6e1d6",
-    "wallColor": "#9b4638",
-    "windowStyle": "brick_punched"
+    "trimColor": "#cbc4b5",
+    "wallColor": "#94493b",
+    "windowStyle": "double_hung"
   },
   "Cornell University - Cornell Information Technologies": {
     "hasDormers": false,
@@ -1528,12 +1528,12 @@
     "hasPortico": false,
     "name": "Kay Hall",
     "notes": "2001 Neo-Traditional North Campus residence hall (CKB) by The Hillier Group; red brick, precast stone bands, pitched hip roof.",
-    "roofColor": "#444952",
-    "roofStyle": "hip",
+    "roofColor": "#3e4550",
+    "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#d8d2c5",
-    "wallColor": "#9c473a",
-    "windowStyle": "brick_punched"
+    "trimColor": "#cbc4b5",
+    "wallColor": "#94493b",
+    "windowStyle": "double_hung"
   },
   "Newman Laboratory Annex": {
     "hasDormers": false,
@@ -1752,16 +1752,16 @@
     "windowStyle": "windowless"
   },
   "Toni Morrison Hall": {
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "Toni Morrison Hall",
     "notes": "Contemporary NCRE residence and dining hall (ikon.5, 2021) in reddish-orange terracotta rainscreen and glass curtain wall.",
-    "roofColor": "#4a4e54",
-    "roofStyle": "flat_parapet",
+    "roofColor": "#3e4550",
+    "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#3a3e45",
-    "wallColor": "#b5563b",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#cbc4b5",
+    "wallColor": "#94493b",
+    "windowStyle": "double_hung"
   },
   "Hans Bethe House": {
     "hasDormers": false,
@@ -1824,28 +1824,28 @@
     "windowStyle": "gothic_lancet"
   },
   "Ruth Bader Ginsburg Hall (north)": {
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "Ruth Bader Ginsburg Hall (north)",
     "notes": "Contemporary NCRE residence hall north wing (ikon.5, 2022) in terracotta and grey rainscreen panels with curtain-wall lounges.",
-    "roofColor": "#484c52",
-    "roofStyle": "flat_parapet",
+    "roofColor": "#3e4550",
+    "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#3b3f46",
-    "wallColor": "#a8553c",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#cbc4b5",
+    "wallColor": "#94493b",
+    "windowStyle": "double_hung"
   },
   "Ruth Bader Ginsburg Hall (south)": {
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "Ruth Bader Ginsburg Hall (south)",
     "notes": "Contemporary NCRE residence hall south wing (ikon.5, 2022) in terracotta and grey rainscreen panels with glazed ground floor.",
-    "roofColor": "#484c52",
-    "roofStyle": "flat_parapet",
+    "roofColor": "#3e4550",
+    "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#3b3f46",
-    "wallColor": "#a8553c",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#cbc4b5",
+    "wallColor": "#94493b",
+    "windowStyle": "double_hung"
   },
   "Low Rise 6": {
     "hasDormers": false,
@@ -2080,12 +2080,12 @@
     "hasPortico": false,
     "name": "Mews Hall",
     "notes": "Collegiate Revival (2000, Hillier Group / Dagit-Saylor); red brick with Llenroc stone gable ends and steep blue-gray slate roofs.",
-    "roofColor": "#5c6675",
-    "roofStyle": "gothic_steep",
+    "roofColor": "#3e4550",
+    "roofStyle": "gable",
     "stories": 3,
-    "trimColor": "#cfc8ba",
-    "wallColor": "#8f483b",
-    "windowStyle": "brick_punched"
+    "trimColor": "#cbc4b5",
+    "wallColor": "#94493b",
+    "windowStyle": "double_hung"
   },
   "William T Keeton House": {
     "hasDormers": false,

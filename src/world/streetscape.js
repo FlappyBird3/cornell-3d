@@ -967,5 +967,32 @@ export function buildStreetscape(ctx) {
     group.add(hoop);
   });
 
+  // North Campus Bowl Curved Pale Limestone Seating Wall (matched to Court-Kay-Bauer / Mews Street View!)
+  {
+    const cx = 610, cz = -675, radius = 38;
+    for (let i = 0; i < 16; i++) {
+      const a = -0.7 + (i / 16) * 1.6;
+      const wx = cx + Math.cos(a) * radius;
+      const wz = cz + Math.sin(a) * radius;
+      const wy = getHeight(wx, wz);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, 4.1), stoneMat);
+      seg.position.set(wx, wy + 0.36, wz);
+      seg.rotation.y = -a;
+      seg.castShadow = true;
+      group.add(seg);
+    }
+  }
+
+  // Deep Burgundy Flowering Ornamental Shrubs along Tower Rd & North Campus (matched to Tower Rd Street View!)
+  const plumMat = new THREE.MeshStandardMaterial({ color: '#5c2432', roughness: 0.9, flatShading: true });
+  [[950, 72], [935, 72], [920, 72], [620, -640], [590, -630], [-36, 158]].forEach(([px, pz]) => {
+    const py = getHeight(px, pz);
+    const bush = new THREE.Mesh(shrubGeo, plumMat);
+    bush.scale.set(1.6, 1.0, 1.5);
+    bush.position.set(px, py + 0.45, pz);
+    bush.castShadow = true;
+    group.add(bush);
+  });
+
   return { group };
 }

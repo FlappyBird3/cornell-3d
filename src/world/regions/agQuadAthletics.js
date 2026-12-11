@@ -812,29 +812,30 @@ export function buildRegion(ctx) {
   anchors.mannLibrary = new THREE.Vector3(mannX, mannY, mannZ);
 
   // =========================================================================
-  // 8. THE STATLER HOTEL — x = 187.6, z = 185.3
+  // 8. THE STATLER HOTEL — x = 206.0, z = 192.0 (East side of Feeney Way / East Ave, matched to Street View)
   // =========================================================================
-  const statlerX = 187.6;
-  const statlerZ = 185.3;
+  const statlerX = 206.0;
+  const statlerZ = 192.0;
   const statlerY = getH(statlerX, statlerZ);
   const statler = new THREE.Group();
   statler.name = 'statlerHotel';
   statler.position.set(statlerX, statlerY, statlerZ);
   group.add(statler);
 
-  // Sunken foundation & circular motor-court arrival pad
-  placeMesh(statler, new THREE.BoxGeometry(44, 4.6, 38), mats.darkConcrete, 2, -1.9, 0);
-  placeMesh(statler, new THREE.CylinderGeometry(11, 11.5, 0.35, 20), mats.asphalt, -20, 0.2, 0);
+  // Sunken limestone foundation & stepped terrace podium
+  placeMesh(statler, new THREE.BoxGeometry(36, 4.6, 38), mats.darkConcrete, 2, -2.1, 0);
+  placeMesh(statler, new THREE.BoxGeometry(28, 7.2, 34), mats.limestone, -6, 3.6, 0);
 
-  // Main 9-story hotel tower
-  placeMesh(statler, new THREE.BoxGeometry(28, 27.5, 18), mats.tanBrick, 0, 14.1, 0);
-  placeMesh(statler, new THREE.BoxGeometry(29.2, 1.2, 19.2), mats.limestone, 0, 28.2, 0);
-  placeMesh(statler, new THREE.BoxGeometry(16, 3.2, 11), mats.concrete, 0, 30.2, 0);
+  // Main 9-story cream limestone hotel tower (matched to Street View!)
+  placeMesh(statler, new THREE.BoxGeometry(22, 29.0, 22), mats.limestone, 3, 14.5, 0);
+  placeMesh(statler, new THREE.BoxGeometry(23.2, 1.2, 23.2), mats.creamStone, 3, 29.4, 0);
+  placeMesh(statler, new THREE.BoxGeometry(14, 3.2, 12), mats.concrete, 3, 31.2, 0);
 
-  // Rhythmic hotel room window grids (glow warmly at night)
-  makeWindowGrid(statler, mats.nightWindow, 7, 7, 22, 20.5, 1.8, 1.9, 0.35, 0, 15.0, 9.1, 0);
-  makeWindowGrid(statler, mats.nightWindow, 7, 7, 22, 20.5, 1.8, 1.9, 0.35, 0, 15.0, -9.1, 0);
-  makeWindowGrid(statler, mats.nightWindow, 4, 7, 12, 20.5, 1.8, 1.9, 0.35, -14.1, 15.0, 0, Math.PI / 2);
+  // Crisp recessed dark-glass hotel room window grids (matched to Street View)
+  const statlerGlassMat = new THREE.MeshStandardMaterial({ color: 0x202733, roughness: 0.28, metalness: 0.35 });
+  makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, 3, 17.5, 11.1, 0);
+  makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, 3, 17.5, -11.1, 0);
+  makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, -8.1, 17.5, 0, Math.PI / 2);
 
   // Lower 3-story Statler Hall / banquet wing to the East
   placeMesh(statler, new THREE.BoxGeometry(20, 11.2, 24), mats.limestone, 18, 5.9, 2);

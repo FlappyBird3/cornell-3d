@@ -610,13 +610,14 @@ export class CampusBuilder {
         this.group.add(roofMesh);
       }
 
-      // 5. Classical columned portico on buildings that have one (e.g. Goldwin Smith, Lincoln, Rockefeller, etc.)
+      // 5. Classical columned portico on buildings that have one (Goldwin Smith faces WEST onto Arts Quad!)
       if (spec.hasPortico && span > 14) {
         const cx = (minX + maxX) * 0.5;
         const cz = (minZ + maxZ) * 0.5;
         const portico = new THREE.Group();
-        const isWideX = (maxX - minX) >= (maxZ - minZ);
-        const px = isWideX ? cx : minX - 2.2;
+        const isGoldwin = nameLower.includes('goldwin smith');
+        const isWideX = !isGoldwin && ((maxX - minX) >= (maxZ - minZ));
+        const px = isWideX ? cx : minX - 2.4;
         const pz = isWideX ? maxZ + 2.2 : cz;
         const py = this.terrain.getHeight(px, pz);
         portico.position.set(px, py, pz);

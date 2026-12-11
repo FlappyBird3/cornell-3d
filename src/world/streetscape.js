@@ -51,23 +51,23 @@ export function buildStreetscape(ctx) {
     const hoGroup = new THREE.Group();
     const hoY = getHeight(-32, 138);
 
-    // Herringbone red-tan brick plaza apron
+    // Street View-accurate dark charcoal cobblestone Ho Plaza pavers with light concrete curb border
     const paverCanvas = document.createElement('canvas');
     paverCanvas.width = 256;
     paverCanvas.height = 256;
     const pctx = paverCanvas.getContext('2d');
-    pctx.fillStyle = '#9a6352';
+    pctx.fillStyle = '#383b40';
     pctx.fillRect(0, 0, 256, 256);
     for (let y = 0; y < 256; y += 16) {
-      for (let x = 0; x < 256; x += 32) {
-        pctx.fillStyle = ((x + y) % 64 === 0) ? '#8a5545' : '#a8705d';
-        pctx.fillRect(x + ((y / 16) % 2) * 16, y, 29, 13);
+      for (let x = 0; x < 256; x += 24) {
+        pctx.fillStyle = ((x + y) % 48 === 0) ? '#2f3237' : '#43464c';
+        pctx.fillRect(x + ((y / 16) % 2) * 12, y, 21, 13);
       }
     }
     const paverTex = new THREE.CanvasTexture(paverCanvas);
     paverTex.wrapS = THREE.RepeatWrapping;
     paverTex.wrapT = THREE.RepeatWrapping;
-    paverTex.repeat.set(16, 26);
+    paverTex.repeat.set(18, 30);
     paverTex.colorSpace = THREE.SRGBColorSpace;
     const paverMat = new THREE.MeshStandardMaterial({ map: paverTex, roughness: 0.88 });
 
@@ -83,6 +83,16 @@ export function buildStreetscape(ctx) {
     const plaza = new THREE.Mesh(plazaGeo, paverMat);
     plaza.receiveShadow = true;
     hoGroup.add(plaza);
+
+    // Low Llenroc stone retaining wall & bike rack terrace along Willard Straight (from Street View)
+    for (let rz = 122; rz <= 166; rz += 6) {
+      const rx = -52;
+      const ry = getHeight(rx, rz);
+      const wallSeg = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.35, 6.2), stoneMat);
+      wallSeg.position.set(rx, ry + 0.65, rz);
+      wallSeg.castShadow = true;
+      hoGroup.add(wallSeg);
+    }
 
     // Iconic Ho Plaza Sundial Monument
     const dialX = -26, dialZ = 128;

@@ -411,9 +411,9 @@ export function buildRegion(ctx) {
       chimesBells.push({ pivot, phase: b.phase });
     }
 
-    // Steep Carnelian-terracotta/red-tiled pyramid spire rising to y + 52.5m
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(5.65, 7.3, 4), mats.roofTerracotta);
-    spire.position.set(0, 45.2 + 7.3 / 2, 0);
+    // Steep authentic Ithaca dark-slate pyramid spire rising to y + 52.5m (matched to Street View)
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(5.65, 8.8, 4), mats.roofSlate);
+    spire.position.set(0, 45.2 + 8.8 / 2, 0);
     spire.rotation.y = Math.PI / 4;
     enableShadows(spire, true, true);
     tower.add(spire);
@@ -445,19 +445,36 @@ export function buildRegion(ctx) {
     // Deep sunk foundation (-4m) for Libe Slope edge
     addBox(uris, 20.0, 5.5, 30.0, mats.stoneDark, 0, -1.25, 0);
 
-    // Main Romanesque stone hall
+    // Main Romanesque stone hall (authentic slate-gray gabled roofs matched to Street View)
     addBox(uris, 18.0, 10.5, 28.0, mats.stoneBuff, 0, 6.75, 0);
-    const mainRoof = makeGableRoof(19.2, 29.0, 6.4, mats.roofTerracotta);
+    const mainRoof = makeGableRoof(19.2, 29.0, 6.4, mats.roofSlate);
     mainRoof.position.set(0, 12.0, 0);
     uris.add(mainRoof);
 
     // Connecting wing linking Uris south-east toward McGraw Tower (-36.35, 47.79)
     addBox(uris, 16.0, 8.8, 12.0, mats.stoneBuff, 9.5, 5.4, 14.5);
     addBox(uris, 17.0, 5.0, 13.0, mats.stoneDark, 9.5, -1.5, 14.5);
-    const wingRoof = makeGableRoof(13.2, 17.0, 4.6, mats.roofTerracotta);
+    const wingRoof = makeGableRoof(13.2, 17.0, 4.6, mats.roofSlate);
     wingRoof.rotation.y = Math.PI / 2;
     wingRoof.position.set(9.5, 9.8, 14.5);
     uris.add(wingRoof);
+
+    // Iconic curved underground Uris Cocktail Lounge built into Libe Slope hillside!
+    const cocktail = new THREE.Group();
+    cocktail.position.set(-16.5, -4.5, 16.5);
+    const cockRoof = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.8, 0.85, 20, 1, false, Math.PI * 0.75, Math.PI * 1.15), mats.stoneTrim);
+    cockRoof.position.y = 3.2;
+    cockRoof.castShadow = true;
+    cocktail.add(cockRoof);
+    const cockGlass = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 2.7, 20, 1, true, Math.PI * 0.78, Math.PI * 1.08), mats.warmWindow);
+    cockGlass.position.y = 1.6;
+    cocktail.add(cockGlass);
+    const cockRail = new THREE.Mesh(new THREE.TorusGeometry(8.4, 0.1, 6, 20, Math.PI * 1.15), mats.jetBlack);
+    cockRail.rotation.x = Math.PI / 2;
+    cockRail.rotation.z = Math.PI * 0.75;
+    cockRail.position.y = 4.0;
+    cocktail.add(cockRail);
+    uris.add(cocktail);
 
     // Arched clerestory windows & Romanesque stone pilasters on east & west facades
     for (let i = -2; i <= 2; i++) {
@@ -488,7 +505,7 @@ export function buildRegion(ctx) {
     addCyl(bay, 4.45, 4.45, 0.55, 8, mats.stoneTrim, 0, 2.6, 0);
     addCyl(bay, 4.45, 4.45, 0.55, 8, mats.stoneTrim, 0, 6.3, 0);
     addCyl(bay, 4.55, 4.55, 0.65, 8, mats.stoneTrim, 0, 10.2, 0);
-    const bayRoof = new THREE.Mesh(new THREE.ConeGeometry(4.9, 4.8, 8), mats.roofTerracotta);
+    const bayRoof = new THREE.Mesh(new THREE.ConeGeometry(4.9, 4.8, 8), mats.roofSlate);
     bayRoof.position.set(0, 12.9, 0);
     enableShadows(bayRoof, true, true);
     bay.add(bayRoof);
@@ -948,10 +965,43 @@ export function buildRegion(ctx) {
       wsh.add(gRoof);
     }
 
-    // Warm Gothic mullioned windows facing Ho Plaza
-    for (const wz of [-12.5, -6.0, 0, 6.0, 12.5]) {
-      addBox(wsh, 0.35, 4.4, 2.4, mats.warmWindow, 10.45, 7.8, wz, false, false);
+    // Street View-accurate Collegiate Gothic Mullioned Tracery Windows facing Ho Plaza (+X)
+    const darkGlassMat = new THREE.MeshStandardMaterial({ color: 0x1b212b, roughness: 0.25, metalness: 0.35 });
+    for (const wz of [-12.5, 0, 12.5]) {
+      const isMain = wz === 0;
+      const wH = isMain ? 7.6 : 4.8;
+      const wW = isMain ? 4.2 : 2.6;
+      const wY = isMain ? 9.4 : 7.6;
+      const fx = isMain ? 10.3 : 10.52;
+      // Limestone Gothic frame & stepped corner buttresses
+      addBox(wsh, 0.55, wH + 0.7, wW + 0.7, mats.stoneTrim, fx - 0.1, wY, wz);
+      addBox(wsh, 0.35, wH, wW, darkGlassMat, fx + 0.12, wY, wz, false, false);
+      // Gothic vertical stone mullions & horizontal transoms
+      for (const mo of [-wW * 0.26, 0, wW * 0.26]) {
+        addBox(wsh, 0.42, wH, 0.16, mats.stoneTrim, fx + 0.16, wY, wz + mo, false, false);
+      }
+      addBox(wsh, 0.42, 0.18, wW, mats.stoneTrim, fx + 0.16, wY + wH * 0.15, wz, false, false);
+      addBox(wsh, 0.42, 0.18, wW, mats.stoneTrim, fx + 0.16, wY - wH * 0.18, wz, false, false);
+      // Stepped stone buttresses flanking each gable
+      addBox(wsh, 1.4, 12.0, 1.1, mats.stoneBuff, fx - 0.3, 6.0, wz - wW * 0.75);
+      addBox(wsh, 1.4, 12.0, 1.1, mats.stoneBuff, fx - 0.3, 6.0, wz + wW * 0.75);
     }
+
+    // Carved Limestone Main Entrance Archway & Steps on central Ho Plaza gable (matched to Street View)
+    addBox(wsh, 1.4, 4.4, 5.2, mats.stoneTrim, 10.4, 2.2, 0);
+    addBox(wsh, 0.6, 3.2, 3.4, darkGlassMat, 10.9, 1.6, 0, false, false);
+    addBox(wsh, 2.4, 0.45, 7.2, mats.stoneTrim, 11.8, 0.25, 0);
+    addBox(wsh, 1.8, 0.45, 7.2, mats.stoneTrim, 11.4, 0.68, 0);
+
+    // Angled US Flag mounted on Willard Straight Hall Ho Plaza gable (seen in Street View)
+    const usPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), mats.jetBlack);
+    usPole.position.set(11.6, 8.2, -3.2);
+    usPole.rotation.z = -0.65;
+    wsh.add(usPole);
+    const usFlag = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.06), mats.carnelian);
+    usFlag.position.set(12.6, 8.8, -3.2);
+    usFlag.rotation.z = -0.35;
+    wsh.add(usFlag);
 
     // East-facing Collegiate Gothic stone terrace & Ho Plaza forecourt
     addBox(wsh, 13.0, 3.8, 34.0, mats.stoneTrim, 15.5, -1.1, 0);

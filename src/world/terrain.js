@@ -77,17 +77,17 @@ export class CampusTerrain {
       const h = this.getHeight(wx, wz);
       pos.setXYZ(i, wx, h, wz);
 
-      // Compute local slope so Fall Creek & Cascadilla gorges render as Ithaca shale rock,
-      // while quads, Libe Slope & campus grounds render as crisp manicured Cornell turf
-      const hx = this.getHeight(wx + 8, wz) - this.getHeight(wx - 8, wz);
-      const hz = this.getHeight(wx, wz + 8) - this.getHeight(wx, wz - 8);
-      const slope = Math.hypot(hx, hz) / 16;
+      // Compute local slope from 256x256 USGS 3DEP 1m LiDAR DEM so Fall Creek & Cascadilla gorges
+      // render as crisp Ithaca shale cliff rock while quads, Libe Slope & hills render as manicured turf
+      const hx = this.getHeight(wx + 4, wz) - this.getHeight(wx - 4, wz);
+      const hz = this.getHeight(wx, wz + 4) - this.getHeight(wx, wz - 4);
+      const slope = Math.hypot(hx, hz) / 8;
 
-      const elevT = Math.max(0, Math.min(1, (h + 15) / 65));
+      const elevT = Math.max(0, Math.min(1, (h + 30) / 70));
       tmp.copy(cGrass).lerp(cHighGrass, elevT);
-      if (slope > 0.34) {
-        const rockT = Math.min(1, (slope - 0.34) / 0.35);
-        tmp.lerp(h < -6 ? cDeepGorge : cGorgeRock, rockT);
+      if (slope > 0.38) {
+        const rockT = Math.min(1, (slope - 0.38) / 0.32);
+        tmp.lerp(h < -12 ? cDeepGorge : cGorgeRock, rockT);
       }
 
       baseColors[i * 3] = tmp.r;
@@ -146,7 +146,7 @@ export class CampusTerrain {
       roughness: 0.96,
     });
     const skirt = new THREE.Mesh(skirtGeo, skirtMat);
-    skirt.position.set(cx, -52, cz);
+    skirt.position.set(cx, -132, cz);
     this.group.add(skirt);
 
     // Cayuga Lake glowing water sheet far to the west-northwest!
@@ -158,7 +158,7 @@ export class CampusTerrain {
       metalness: 0.45,
     });
     const lake = new THREE.Mesh(lakeGeo, lakeMat);
-    lake.position.set(-2100, -48, -900);
+    lake.position.set(-2100, -126, -900);
     lake.rotation.y = 0.22;
     this.group.add(lake);
     this.waterMeshes.push(lake);

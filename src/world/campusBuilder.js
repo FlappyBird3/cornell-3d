@@ -375,6 +375,7 @@ export class CampusBuilder {
     this.buildingColliders = [];
 
     this._buildRoads();
+    this._buildSteps();
     this._buildBuildings();
     this._buildTrees();
   }
@@ -429,9 +430,8 @@ export class CampusBuilder {
       roughness: 0.85,
       metalness: 0.08,
     });
-    const pathMat = new THREE.MeshStandardMaterial({
-      color: '#73767d',
-      roughness: 0.92,
+    const pathMat = new THREE.MeshLambertMaterial({
+      color: '#9b9890',
     });
     const bridgeMat = new THREE.MeshStandardMaterial({
       color: '#32353d',
@@ -446,31 +446,46 @@ export class CampusBuilder {
 
     const addRibbon = (pts, width, yOff, isRoad) => {
       for (let i = 0; i < pts.length - 1; i++) {
-        const [x0, z0] = pts[i];
-        const [x1, z1] = pts[i + 1];
-        const dx = x1 - x0;
-        const dz = z1 - z0;
-        const len = Math.hypot(dx, dz);
-        if (len < 0.4) continue;
-        const nx = (-dz / len) * (width * 0.5);
-        const nz = (dx / len) * (width * 0.5);
+        const [ax, az] = pts[i];
+        const [bx, bz] = pts[i + 1];
+        const totalLen = Math.hypot(bx - ax, bz - az);
+        if (totalLen < 0.4) continue;
+        // Subdivide every ~6m so roads & paths hug the 256x256 USGS 3DEP LiDAR hills smoothly
+        const segs = Math.max(1, Math.ceil(totalLen / 6.0));
+        const nx = (-(bz - az) / totalLen) * (width * 0.5);
+        const nz = ((bx - ax) / totalLen) * (width * 0.5);
 
-        const y0 = this.terrain.getHeight(x0, z0) + yOff;
-        const y1 = this.terrain.getHeight(x1, z1) + yOff;
+        let vAcc = 0;
+        for (let s = 0; s < segs; s++) {
+          const t0 = s / segs;
+          const t1 = (s + 1) / segs;
+          const x0 = ax + (bx - ax) * t0;
+          const z0 = az + (bz - az) * t0;
+          const x1 = ax + (bx - ax) * t1;
+          const z1 = az + (bz - az) * t1;
+          const segLen = totalLen / segs;
 
-        const v0 = [x0 - nx, y0, z0 - nz];
-        const v1 = [x0 + nx, y0, z0 + nz];
-        const v2 = [x1 + nx, y1, z1 + nz];
-        const v3 = [x1 - nx, y1, z1 - nz];
+          const y0L = this.terrain.getHeight(x0 - nx, z0 - nz) + yOff;
+          const y0R = this.terrain.getHeight(x0 + nx, z0 + nz) + yOff;
+          const y1L = this.terrain.getHeight(x1 - nx, z1 - nz) + yOff;
+          const y1R = this.terrain.getHeight(x1 + nx, z1 + nz) + yOff;
 
-        if (isRoad) {
-          const vRep = len / 10;
-          roadPositions.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
-          for (let k = 0; k < 6; k++) roadNormals.push(0, 1, 0);
-          roadUvs.push(0, 0, 1, 0, 1, vRep, 0, 0, 1, vRep, 0, vRep);
-        } else {
-          pathPositions.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
-          for (let k = 0; k < 6; k++) pathNormals.push(0, 1, 0);
+          const v0 = [x0 - nx, y0L, z0 - nz];
+          const v1 = [x0 + nx, y0R, z0 + nz];
+          const v2 = [x1 + nx, y1R, z1 + nz];
+          const v3 = [x1 - nx, y1L, z1 - nz];
+
+          if (isRoad) {
+            const v0u = vAcc;
+            const v1u = vAcc + segLen / 10;
+            vAcc = v1u;
+            roadPositions.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
+            for (let k = 0; k < 6; k++) roadNormals.push(0, 1, 0);
+            roadUvs.push(0, v0u, 1, v0u, 1, v1u, 0, v0u, 1, v1u, 0, v1u);
+          } else {
+            pathPositions.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
+            for (let k = 0; k < 6; k++) pathNormals.push(0, 1, 0);
+          }
         }
       }
     };
@@ -495,10 +510,12 @@ export class CampusBuilder {
           this.group.add(bMesh);
         }
       } else if (r.k === 'road') {
-        // Crisp 3D asphalt streets with double-yellow centerlines & white bike-lane stripes (matched to Street View)
-        addRibbon(r.p, r.w, 0.2, true);
+        // Crisp 3D asphalt streets with double-yellow centerlines & white bike-lane stripes
+        addRibbon(r.p, r.w, 0.22, true);
+      } else if (r.k === 'path') {
+        // Crisp 3D campus concrete walkways hugging the 256x256 USGS 3DEP LiDAR terrain
+        addRibbon(r.p, Math.max(1.8, Math.min(r.w || 2.4, 3.2)), 0.16, false);
       }
-      // Footpaths, brick plazas & lawns remain pixel-for-pixel from the 4096x4096 aerial satellite texture!
     }
 
     if (roadPositions.length) {
@@ -519,6 +536,147 @@ export class CampusBuilder {
       mesh.receiveShadow = true;
       this.group.add(mesh);
     }
+  }
+
+  _buildSteps() {
+    const stepsList = this.data.steps;
+    if (!stepsList || !stepsList.length) return;
+
+    const treadPos = [];
+    const cheekPos = [];
+    const railPos = [];
+
+    const pushBox = (arr, cx, cy, cz, w, h, d, ux, uz, rx, rz) => {
+      // Oriented box with local axes: right=(rx,0,rz)*w/2, up=(0,1,0)*h/2, fwd=(ux,0,uz)*d/2
+      const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+      const p = (sx, sy, sz) => [
+        cx + sx * hw * rx + sz * hd * ux,
+        cy + sy * hh,
+        cz + sx * hw * rz + sz * hd * uz,
+      ];
+      const v000 = p(-1, -1, -1), v100 = p(1, -1, -1), v110 = p(1, 1, -1), v010 = p(-1, 1, -1);
+      const v001 = p(-1, -1, 1),  v101 = p(1, -1, 1),  v111 = p(1, 1, 1),  v011 = p(-1, 1, 1);
+      const quad = (a, b, c, e) => {
+        arr.push(...a, ...b, ...c, ...a, ...c, ...e);
+      };
+      quad(v010, v110, v111, v011); // top
+      quad(v001, v101, v111, v011); // front
+      quad(v100, v000, v010, v110); // back
+      quad(v000, v001, v011, v010); // left
+      quad(v101, v100, v110, v111); // right
+    };
+
+    const pushSlopedBeam = (arr, ax, ay, az, bx, by, bz, halfW, halfH, rx, rz) => {
+      const aL0 = [ax - rx * halfW, ay - halfH, az - rz * halfW];
+      const aR0 = [ax + rx * halfW, ay - halfH, az + rz * halfW];
+      const aR1 = [ax + rx * halfW, ay + halfH, az + rz * halfW];
+      const aL1 = [ax - rx * halfW, ay + halfH, az - rz * halfW];
+      const bL0 = [bx - rx * halfW, by - halfH, bz - rz * halfW];
+      const bR0 = [bx + rx * halfW, by - halfH, bz + rz * halfW];
+      const bR1 = [bx + rx * halfW, by + halfH, bz + rz * halfW];
+      const bL1 = [bx - rx * halfW, by + halfH, bz - rz * halfW];
+      const quad = (p0, p1, p2, p3) => arr.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+      quad(aL1, aR1, bR1, bL1); // top
+      quad(aR0, aL0, bL0, bR0); // bottom
+      quad(aL0, aL1, bL1, bL0); // left
+      quad(aR1, aR0, bR0, bR1); // right
+    };
+
+    for (const st of stepsList) {
+      if (!st.p || st.p.length < 2) continue;
+      const w = st.w || 2.6;
+      const hasRail = st.hr !== 0;
+
+      for (let i = 0; i < st.p.length - 1; i++) {
+        const [x0, z0] = st.p[i];
+        const [x1, z1] = st.p[i + 1];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.8) continue;
+
+        const ux = dx / len;
+        const uz = dz / len;
+        const rx = -uz;
+        const rz = ux;
+
+        const y0 = this.terrain.getHeight(x0, z0);
+        const y1 = this.terrain.getHeight(x1, z1);
+        const dy = y1 - y0;
+
+        // Number of individual stone steps along this flight (~0.38m tread or tagged step_count)
+        const nSteps = Math.max(3, Math.min(70, Math.round(len / 0.42)));
+        const treadD = (len / nSteps) + 0.08;
+        const riserH = Math.max(0.28, Math.abs(dy) / nSteps + 0.35);
+
+        for (let s = 0; s < nSteps; s++) {
+          const frac = (s + 0.5) / nSteps;
+          const sx = x0 + dx * frac;
+          const sz = z0 + dz * frac;
+          const sy = this.terrain.getHeight(sx, sz) + 0.22;
+          pushBox(treadPos, sx, sy - riserH * 0.5, sz, w, riserH, treadD, ux, uz, rx, rz);
+        }
+
+        // Flanking Ithaca bluestone/limestone cheek walls hugging the slope
+        for (const side of [-1, 1]) {
+          const ox = rx * side * (w * 0.5 + 0.16);
+          const oz = rz * side * (w * 0.5 + 0.16);
+          pushSlopedBeam(
+            cheekPos,
+            x0 + ox, y0 + 0.15, z0 + oz,
+            x1 + ox, y1 + 0.15, z1 + oz,
+            0.16, 0.52, rx, rz
+          );
+        }
+
+        // Dark wrought-iron handrails & stanchion posts
+        if (hasRail) {
+          const railOffsets = w >= 3.8 ? [-w * 0.5 - 0.04, 0, w * 0.5 + 0.04] : [-w * 0.5 - 0.04, w * 0.5 + 0.04];
+          for (const roff of railOffsets) {
+            const ox = rx * roff;
+            const oz = rz * roff;
+            // Top bar
+            pushSlopedBeam(
+              railPos,
+              x0 + ox, y0 + 1.12, z0 + oz,
+              x1 + ox, y1 + 1.12, z1 + oz,
+              0.035, 0.035, rx, rz
+            );
+            // Mid bar
+            pushSlopedBeam(
+              railPos,
+              x0 + ox, y0 + 0.68, z0 + oz,
+              x1 + ox, y1 + 0.68, z1 + oz,
+              0.022, 0.022, rx, rz
+            );
+            // Vertical posts every ~2.6m
+            const nPosts = Math.max(2, Math.ceil(len / 2.6) + 1);
+            for (let p = 0; p < nPosts; p++) {
+              const frac = p / (nPosts - 1);
+              const px = x0 + dx * frac + ox;
+              const pz = z0 + dz * frac + oz;
+              const py = this.terrain.getHeight(px, pz) + 0.62;
+              pushBox(railPos, px, py, pz, 0.055, 1.05, 0.055, ux, uz, rx, rz);
+            }
+          }
+        }
+      }
+    }
+
+    const addBatched = (posArr, colorHex) => {
+      if (!posArr.length) return;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshLambertMaterial({ color: colorHex });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    };
+
+    addBatched(treadPos, '#a8a49a'); // Ithaca bluestone / weathered concrete treads
+    addBatched(cheekPos, '#7a756b'); // Llenroc stone stair cheek walls
+    addBatched(railPos,  '#22252a'); // Dark wrought-iron Cornell handrails
   }
 
   _defaultSpecFor(b) {

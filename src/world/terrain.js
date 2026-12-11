@@ -165,12 +165,41 @@ export class CampusTerrain {
   }
 
   _buildWaters(watersData) {
+    // Rich sky-reflective Cornell gorge & lake water material with subtle flow texture
+    const wCanvas = document.createElement('canvas');
+    wCanvas.width = 256;
+    wCanvas.height = 256;
+    const wctx = wCanvas.getContext('2d');
+    wctx.fillStyle = '#1d6f9e';
+    wctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 420; i++) {
+      const rx = (i * 59) % 256;
+      const ry = (i * 113) % 256;
+      wctx.fillStyle = i % 3 === 0 ? 'rgba(180,230,255,0.28)' : 'rgba(20,65,102,0.24)';
+      wctx.fillRect(rx, ry, 14 + (i % 18), 2);
+    }
+    const waterTex = new THREE.CanvasTexture(wCanvas);
+    waterTex.wrapS = THREE.RepeatWrapping;
+    waterTex.wrapT = THREE.RepeatWrapping;
+    waterTex.repeat.set(3, 12);
+    waterTex.colorSpace = THREE.SRGBColorSpace;
+
     const waterMat = new THREE.MeshStandardMaterial({
-      color: '#1d5d85',
-      roughness: 0.16,
-      metalness: 0.38,
+      color: '#2c82b5',
+      map: waterTex,
+      roughness: 0.14,
+      metalness: 0.42,
+      emissive: new THREE.Color('#0c2f48'),
+      emissiveIntensity: 0.42,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+    });
+    const foamMat = new THREE.MeshBasicMaterial({
+      color: '#e6f5ff',
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
     });
 
     for (const w of watersData) {
@@ -184,30 +213,63 @@ export class CampusTerrain {
         shape.closePath();
         const geo = new THREE.ShapeGeometry(shape);
         geo.rotateX(-Math.PI / 2);
-        // Sample average perimeter height
         let avgH = 0;
-        for (const pt of w.p) avgH += this.getHeight(pt[0], pt[1]);
+        let maxH = -Infinity;
+        for (const pt of w.p) {
+          const ph = this.getHeight(pt[0], pt[1]);
+          avgH += ph;
+          if (ph > maxH) maxH = ph;
+        }
         avgH /= w.p.length;
         const mesh = new THREE.Mesh(geo, waterMat);
-        mesh.position.y = avgH + 0.35;
+        mesh.position.y = avgH + 1.1;
         this.group.add(mesh);
         this.waterMeshes.push(mesh);
       } else {
-        // Gorge stream ribbon (Fall Creek / Cascadilla Creek)
-        const pts = w.p.map(([x, z]) => new THREE.Vector3(x, this.getHeight(x, z) + 0.25, z));
+        // Wide glistening gorge river ribbon (Fall Creek / Cascadilla Creek) that follows slope + whitewater cascades!
+        const pts = w.p.map(([x, z]) => new THREE.Vector3(x, this.getHeight(x, z) + 1.8, z));
         for (let i = 0; i < pts.length - 1; i++) {
           const a = pts[i];
           const b = pts[i + 1];
-          const len = a.distanceTo(b);
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dz = b.z - a.z;
+          const horiz = Math.hypot(dx, dz);
+          const len = Math.hypot(horiz, dy);
           if (len < 0.5) continue;
-          const segGeo = new THREE.PlaneGeometry(5.5, len + 0.5);
+          const isSteep = Math.abs(dy) / Math.max(1, horiz) > 0.16;
+          const width = isSteep ? 11.5 : 14.0;
+          const segGeo = new THREE.PlaneGeometry(width, len + 1.2);
           segGeo.rotateX(-Math.PI / 2);
-          const seg = new THREE.Mesh(segGeo, waterMat);
+          const seg = new THREE.Mesh(segGeo, isSteep ? foamMat : waterMat);
           seg.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
-          seg.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+          seg.rotation.order = 'YXZ';
+          seg.rotation.y = Math.atan2(dx, dz);
+          seg.rotation.x = -Math.atan2(dy, horiz);
           this.group.add(seg);
         }
       }
+    }
+
+    // Iconic Cornell Gorge Waterfalls & Plunge Pools (Triphammer Falls, Fall Creek Gorge, Cascadilla Gorge)
+    const falls = [
+      { x: 205, z: -452, w: 18, h: 14, rot: 0.3 },   // Triphammer Falls (Beebe Dam)
+      { x: 40, z: -454, w: 15, h: 11, rot: 0.15 },   // Fall Creek Gorge below Thurston Bridge
+      { x: -135, z: -485, w: 16, h: 13, rot: -0.2 }, // Ithaca Falls upper cascade
+      { x: -125, z: 468, w: 11, h: 8, rot: -0.35 },  // Cascadilla Gorge Falls
+    ];
+    for (const f of falls) {
+      const fy = this.getHeight(f.x, f.z) + 1.5;
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), foamMat);
+      sheet.position.set(f.x, fy + f.h * 0.35, f.z);
+      sheet.rotation.y = f.rot;
+      sheet.rotation.x = -0.22;
+      this.group.add(sheet);
+
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(f.w * 0.8, 16), waterMat);
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(f.x, fy + 0.4, f.z);
+      this.group.add(pool);
     }
   }
 

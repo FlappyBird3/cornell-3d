@@ -1125,18 +1125,19 @@ export class CampusBuilder {
       }
 
       const slopeDrop = maxH - minH;
-      const sink = Math.max(3.5, slopeDrop + 3.0);
+      const sink = Math.max(3.5, slopeDrop + 4.0);
       const baseY = maxH - sink;
       const eaveY = maxH + wallH;
 
-      // 1. Stone foundation plinth capped cleanly below wallBottom (zero z-fighting!)
+      // 1. Solid Ithaca stone retaining foundation from true ground floor (maxH - 0.45) down to minH - 4m
+      //    so hillside/gorge-rim buildings NEVER stretch window textures down into a gorge!
       const shape = new THREE.Shape();
       shape.moveTo(b.p[0][0], -b.p[0][1]);
       for (let i = 1; i < b.p.length; i++) shape.lineTo(b.p[i][0], -b.p[i][1]);
       shape.closePath();
 
-      const wallBottom = minH - 0.6;
-      const plinthH = Math.max(2.5, (wallBottom - baseY) + 0.05);
+      const wallBottom = maxH - 0.45;
+      const plinthH = Math.max(3.0, (wallBottom - baseY) + 0.05);
       const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthH, bevelEnabled: false });
       plinthGeo.rotateX(-Math.PI / 2);
       const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
@@ -1144,7 +1145,7 @@ export class CampusBuilder {
       plinthMesh.receiveShadow = true;
       this.group.add(plinthMesh);
 
-      // 2. World-space UV architectural walls extending cleanly down hillside slopes (zero floating gaps or z-fighting!)
+      // 2. World-space UV architectural walls spanning ONLY the building's real story height (zero gorge stretching!)
       const wallTotalH = eaveY - wallBottom;
       const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH);
       const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle);

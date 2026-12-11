@@ -1225,6 +1225,9 @@ export class CampusBuilder {
       //    + Engraved 3D Building Name Plaque on every named Cornell building!
       this._addEraReliefAndSign(b, spec, baseY + sink, wallH, eaveY, getTrimMat(trimColor), getRoofMat(roofColor));
 
+      // 7. Bespoke 3D architectural crowns (towers, spires, cupolas, vaulted glass atriums) for iconic named halls
+      this._addBespokeBuildingFeatures(b, nameLower, (minX + maxX) * 0.5, (minZ + maxZ) * 0.5, maxX - minX, maxZ - minZ, eaveY, getTrimMat(trimColor), getRoofMat(roofColor));
+
       this.buildingColliders.push({
         minX, maxX, minZ, maxZ,
         topY: eaveY + 3,
@@ -1409,6 +1412,94 @@ export class CampusBuilder {
       signMesh.position.set(mx, Math.min(eaveY - 0.8, wallBaseY + Math.max(4.5, wallH * 0.72)), mz);
       signMesh.rotation.y = bestEdge.angle;
       this.group.add(signMesh);
+    }
+  }
+
+  _addBespokeBuildingFeatures(b, nameLower, cx, cz, spanX, spanZ, eaveY, trimMat, roofMat) {
+    if (!nameLower) return;
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: '#7da4c4',
+      roughness: 0.22,
+      metalness: 0.48,
+      transparent: true,
+      opacity: 0.86,
+    });
+
+    if (nameLower.includes('myron taylor')) {
+      // Cornell Law School: iconic crenellated Llenroc stone Gothic bell tower with 4 corner pinnacles
+      const stoneMat = new THREE.MeshLambertMaterial({ color: '#8e887b' });
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(9.5, 16.0, 9.5), stoneMat);
+      tower.position.set(cx, eaveY + 7.5, cz);
+      tower.castShadow = true;
+      this.group.add(tower);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(10.2, 1.4, 10.2), trimMat);
+      crown.position.set(cx, eaveY + 15.8, cz);
+      this.group.add(crown);
+      for (const [ox, oz] of [[-4.4, -4.4], [4.4, -4.4], [-4.4, 4.4], [4.4, 4.4]]) {
+        const pin = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.8, 4), trimMat);
+        pin.position.set(cx + ox, eaveY + 18.2, cz + oz);
+        this.group.add(pin);
+      }
+    } else if (nameLower.includes('sage hall')) {
+      // Johnson School of Management: High Victorian Gothic red-brick central spire + vaulted courtyard glass atrium
+      const brickMat = new THREE.MeshLambertMaterial({ color: '#8c3930' });
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(7.2, 11.5, 7.2), brickMat);
+      tower.position.set(cx, eaveY + 5.5, cz - spanZ * 0.22);
+      tower.castShadow = true;
+      this.group.add(tower);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(5.2, 11.0, 4), roofMat);
+      spire.position.set(cx, eaveY + 16.5, cz - spanZ * 0.22);
+      spire.rotation.y = Math.PI / 4;
+      this.group.add(spire);
+      const atrium = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 22, 12, 1, false, 0, Math.PI), glassMat);
+      atrium.rotation.z = Math.PI / 2;
+      atrium.position.set(cx, eaveY + 0.8, cz + 4);
+      this.group.add(atrium);
+    } else if (nameLower.includes('klarman')) {
+      // Klarman Hall: soaring white-steel & glass vaulted humanities atrium roof
+      const vault = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, Math.min(34, spanZ * 0.55), 14, 1, false, 0, Math.PI), glassMat);
+      vault.rotation.x = Math.PI / 2;
+      vault.position.set(cx, eaveY + 0.6, cz);
+      this.group.add(vault);
+    } else if (nameLower.includes('physical sciences')) {
+      // Physical Sciences Building: iconic curved glass atrium roof
+      const vault = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, 26, 14, 1, false, 0, Math.PI), glassMat);
+      vault.rotation.z = Math.PI / 2;
+      vault.position.set(cx, eaveY + 0.8, cz);
+      this.group.add(vault);
+    } else if (nameLower.includes('weill hall')) {
+      // Richard Meier white porcelain-enamel cantilevered brise-soleil roof pergola
+      const whiteMat = new THREE.MeshLambertMaterial({ color: '#f3f5f8' });
+      const pergola = new THREE.Mesh(new THREE.BoxGeometry(Math.min(44, spanX * 0.85), 0.7, Math.min(82, spanZ * 0.72)), whiteMat);
+      pergola.position.set(cx, eaveY + 3.2, cz);
+      this.group.add(pergola);
+    } else if (nameLower.includes('computing and information science')) {
+      // 2025-2026 Bowers CIS Building: sculptural cantilevered light-metal finned upper crown
+      const metalMat = new THREE.MeshStandardMaterial({ color: '#dce2e8', roughness: 0.35, metalness: 0.55 });
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(spanX * 0.88, 3.6, spanZ * 0.82), metalMat);
+      crown.position.set(cx, eaveY + 2.2, cz);
+      crown.castShadow = true;
+      this.group.add(crown);
+    } else if (nameLower.includes('martha van rensselaer')) {
+      // Georgian Revival white wooden octagonal cupola with copper dome
+      const whiteMat = new THREE.MeshLambertMaterial({ color: '#f2eee4' });
+      const copperMat = new THREE.MeshStandardMaterial({ color: '#4d8a76', roughness: 0.48, metalness: 0.38 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 3.8, 8), whiteMat);
+      base.position.set(cx, eaveY + 5.8, cz);
+      this.group.add(base);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.5, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), copperMat);
+      dome.position.set(cx, eaveY + 7.7, cz);
+      this.group.add(dome);
+    } else if (nameLower.includes('barnes hall')) {
+      // Richardsonian Romanesque red-brick corner bell tower with steep slate spire
+      const brickMat = new THREE.MeshLambertMaterial({ color: '#8b4037' });
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(5.6, 9.5, 5.6), brickMat);
+      tower.position.set(cx - spanX * 0.25, eaveY + 4.5, cz - spanZ * 0.25);
+      this.group.add(tower);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(4.2, 8.5, 4), roofMat);
+      spire.position.set(cx - spanX * 0.25, eaveY + 13.5, cz - spanZ * 0.25);
+      spire.rotation.y = Math.PI / 4;
+      this.group.add(spire);
     }
   }
 

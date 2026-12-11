@@ -47,7 +47,7 @@
     "stories": 3,
     "trimColor": "#3e332c",
     "wallColor": "#d9d4c7",
-    "windowStyle": "barn_timber"
+    "windowStyle": "brick_punched"
   },
   "625": {
     "hasChimneys": true,
@@ -120,9 +120,9 @@
     "roofColor": "#434952",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#c9c0b0",
-    "wallColor": "#875c4a",
-    "windowStyle": "barn_timber"
+    "trimColor": "#dcd4c4",
+    "wallColor": "#8a5a48",
+    "windowStyle": "tudor_brick"
   },
   "Alpha Chi Omega": {
     "hasChimneys": true,
@@ -339,7 +339,7 @@
     "stories": 3,
     "trimColor": "#a69c8e",
     "wallColor": "#8b4037",
-    "windowStyle": "barn_timber"
+    "windowStyle": "roman_arched"
   },
   "Bartels Hall": {
     "hasCanopy": true,
@@ -375,8 +375,8 @@
     "roofColor": "#3e4550",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#cbc4b5",
-    "wallColor": "#94493b",
+    "trimColor": "#dfd8c8",
+    "wallColor": "#9c4b3d",
     "windowStyle": "brick_punched"
   },
   "Beebe Hall": {
@@ -516,8 +516,8 @@
     "roofColor": "#4c5158",
     "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#e3dccd",
-    "wallColor": "#cdc2ae",
+    "trimColor": "#eae3d4",
+    "wallColor": "#d4cab6",
     "windowStyle": "classical_tall"
   },
   "Campus Hill Apartments": {
@@ -542,9 +542,9 @@
     "roofColor": "#434952",
     "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#c9c0b0",
-    "wallColor": "#875c4a",
-    "windowStyle": "barn_timber"
+    "trimColor": "#dcd4c4",
+    "wallColor": "#8a5a48",
+    "windowStyle": "tudor_brick"
   },
   "Carpenter Hall": {
     "hasDormers": false,
@@ -604,9 +604,9 @@
     "roofColor": "#3a3d42",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#5c5e61",
-    "wallColor": "#854238",
-    "windowStyle": "double_hung"
+    "trimColor": "#c4beb2",
+    "wallColor": "#7e3d33",
+    "windowStyle": "brick_punched"
   },
   "Chesterton House": {
     "hasChimneys": true,
@@ -655,9 +655,9 @@
     "roofColor": "#464b54",
     "roofStyle": "hip",
     "stories": 5,
-    "trimColor": "#f0ede6",
-    "wallColor": "#9a4337",
-    "windowStyle": "classical_tall"
+    "trimColor": "#e3ddd0",
+    "wallColor": "#a14e3f",
+    "windowStyle": "brick_punched"
   },
   "Clara Dickson Hall Loading Dock": {
     "hasDormers": false,
@@ -705,8 +705,8 @@
     "roofColor": "#3b4048",
     "roofStyle": "modern_cantilever",
     "stories": 4,
-    "trimColor": "#9ea8b3",
-    "wallColor": "#dce2e8",
+    "trimColor": "#8d99a6",
+    "wallColor": "#e6eaef",
     "windowStyle": "modern_panel"
   },
   "Comstock Hall": {
@@ -715,10 +715,10 @@
     "name": "Comstock Hall",
     "notes": "1985 Late Modernist 6-story entomology/biology lab by Levatich & Hoffman; red-brown brick with precast concrete bands.",
     "roofColor": "#3e4147",
-    "roofStyle": "flat_parapet",
+    "roofStyle": "hip",
     "stories": 6,
-    "trimColor": "#e3dccd",
-    "wallColor": "#cdc2ae",
+    "trimColor": "#eae3d4",
+    "wallColor": "#d4cab6",
     "windowStyle": "classical_tall"
   },
   "Cornell Center for Jewish Living": {
@@ -793,8 +793,8 @@
     "roofColor": "#3e4550",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#cbc4b5",
-    "wallColor": "#94493b",
+    "trimColor": "#dfd8c8",
+    "wallColor": "#9c4b3d",
     "windowStyle": "brick_punched"
   },
   "Dale R Corson Hall": {
@@ -884,7 +884,7 @@
     "stories": 3,
     "trimColor": "#d8cfc0",
     "wallColor": "#8b4b3c",
-    "windowStyle": "barn_timber"
+    "windowStyle": "brick_punched"
   },
   "Dolgen Hall": {
     "hasDormers": false,
@@ -1019,9 +1019,9 @@
     "roofColor": "#434952",
     "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#c9c0b0",
-    "wallColor": "#875c4a",
-    "windowStyle": "barn_timber"
+    "trimColor": "#dcd4c4",
+    "wallColor": "#8a5a48",
+    "windowStyle": "tudor_brick"
   },
   "Founders Hall": {
     "hasButtresses": true,
@@ -1044,8 +1044,8 @@
     "roofColor": "#6d7178",
     "roofStyle": "flat_parapet",
     "stories": 8,
-    "trimColor": "#c8ccd0",
-    "wallColor": "#8c8984",
+    "trimColor": "#7e7a72",
+    "wallColor": "#b8b3a8",
     "windowStyle": "brutalist_slit"
   },
   "Friedman Wrestling Center": {
@@ -1095,9 +1095,9 @@
     "roofColor": "#3b3f46",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#33373d",
-    "wallColor": "#9e5242",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#d8d2c6",
+    "wallColor": "#a85240",
+    "windowStyle": "modern_panel"
   },
   "Gan\u0119dag\u01eb: Hall (west)": {
     "hasCanopy": true,
@@ -1108,9 +1108,9 @@
     "roofColor": "#3a3e44",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#33373e",
-    "wallColor": "#b55d42",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#d8d2c6",
+    "wallColor": "#a85240",
+    "windowStyle": "modern_panel"
   },
   "George Jameson Hall": {
     "hasDormers": false,
@@ -1144,8 +1144,8 @@
     "roofColor": "#484e56",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#e6e0d2",
-    "wallColor": "#d8d1c0",
+    "trimColor": "#f0eadc",
+    "wallColor": "#ddd6c6",
     "windowStyle": "classical_tall"
   },
   "Greenhouse": {
@@ -1195,8 +1195,8 @@
     "roofColor": "#434952",
     "roofStyle": "gable",
     "stories": 6,
-    "trimColor": "#c9c0b0",
-    "wallColor": "#875c4a",
+    "trimColor": "#dcd4c4",
+    "wallColor": "#8a5a48",
     "windowStyle": "tudor_brick"
   },
   "Helen Newman Hall": {
@@ -1232,8 +1232,8 @@
     "roofColor": "#4e5258",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#c9bfa8",
-    "wallColor": "#a24c3e",
+    "trimColor": "#c8ccd0",
+    "wallColor": "#944d40",
     "windowStyle": "midcentury_ribbon"
   },
   "Hoy Road Garage": {
@@ -1244,8 +1244,8 @@
     "roofColor": "#9a9892",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#c8c4bc",
-    "wallColor": "#b4b0a8",
+    "trimColor": "#8f8c85",
+    "wallColor": "#c2bfb8",
     "windowStyle": "brutalist_slit"
   },
   "Hu Shih Hall": {
@@ -1258,8 +1258,8 @@
     "roofColor": "#4a4d52",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#2e3136",
-    "wallColor": "#b85c3e",
+    "trimColor": "#4a525c",
+    "wallColor": "#c4a892",
     "windowStyle": "modern_panel"
   },
   "Hughes Hall": {
@@ -1283,10 +1283,10 @@
     "name": "Human Ecology Building",
     "notes": "2011 LEED Platinum modernist lab/commons by Gruzen Samton; reflective glass curtain wall over local stone plinth.",
     "roofColor": "#526350",
-    "roofStyle": "modern_cantilever",
+    "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#c5ccd4",
-    "wallColor": "#e5e9ee",
+    "trimColor": "#9aa4ae",
+    "wallColor": "#dde2e6",
     "windowStyle": "modern_panel"
   },
   "Humphreys Service Building": {
@@ -1334,8 +1334,8 @@
     "roofColor": "#4c5056",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#d8d1c2",
-    "wallColor": "#b8b09e",
+    "trimColor": "#555c64",
+    "wallColor": "#cfc6b4",
     "windowStyle": "midcentury_ribbon"
   },
   "Jerome Holland International Living Center (HILC)": {
@@ -1442,8 +1442,8 @@
     "roofColor": "#3e4550",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#cbc4b5",
-    "wallColor": "#94493b",
+    "trimColor": "#dfd8c8",
+    "wallColor": "#9c4b3d",
     "windowStyle": "brick_punched"
   },
   "Kennedy Hall": {
@@ -1452,11 +1452,11 @@
     "name": "Kennedy Hall",
     "notes": "1989 Postmodern Ag Quad building by Gwathmey Siegel; earth-tone modular brick, cast-stone trim, teak windows, and signature standing-seam lead-coated copper barrel-vaulted roof.",
     "roofColor": "#6e7478",
-    "roofStyle": "barrel",
+    "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#e3dccd",
-    "wallColor": "#cdc2ae",
-    "windowStyle": "classical_tall"
+    "trimColor": "#3a4048",
+    "wallColor": "#c8c4b8",
+    "windowStyle": "modern_panel"
   },
   "Kiln Shed": {
     "hasDormers": false,
@@ -1517,8 +1517,8 @@
     "roofColor": "#7a7d80",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#c2c9d1",
-    "wallColor": "#d9d5c8",
+    "trimColor": "#c2c9d0",
+    "wallColor": "#e6e2d8",
     "windowStyle": "modern_panel"
   },
   "Koko": {
@@ -1668,8 +1668,8 @@
     "roofColor": "#494e56",
     "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#ded8ca",
-    "wallColor": "#c9b583",
+    "trimColor": "#e4decb",
+    "wallColor": "#ccb88a",
     "windowStyle": "classical_tall"
   },
   "Martin H. Tang Welcome Center": {
@@ -1720,9 +1720,9 @@
     "roofColor": "#3d4046",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#3a3d42",
-    "wallColor": "#b05a3c",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#d8d2c6",
+    "wallColor": "#b85c48",
+    "windowStyle": "modern_panel"
   },
   "McGraw Hall": {
     "hasDormers": true,
@@ -1732,8 +1732,8 @@
     "roofColor": "#454852",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
+    "trimColor": "#d6cfc0",
+    "wallColor": "#8e897e",
     "windowStyle": "roman_arched"
   },
   "McGraw Tower": {
@@ -1770,9 +1770,9 @@
     "roofColor": "#3e4550",
     "roofStyle": "gable",
     "stories": 3,
-    "trimColor": "#cbc4b5",
-    "wallColor": "#94493b",
-    "windowStyle": "gothic_lancet"
+    "trimColor": "#dfd8c8",
+    "wallColor": "#9c4b3d",
+    "windowStyle": "brick_punched"
   },
   "Milstein Hall": {
     "hasCanopy": true,
@@ -1796,8 +1796,8 @@
     "roofColor": "#4c5159",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
+    "trimColor": "#d6cfc0",
+    "wallColor": "#8e897e",
     "windowStyle": "roman_arched"
   },
   "Morrison Dining": {
@@ -1836,7 +1836,7 @@
     "roofStyle": "gothic_steep",
     "stories": 4,
     "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
+    "wallColor": "#8e887b",
     "windowStyle": "gothic_lancet"
   },
   "Newman Laboratory": {
@@ -1906,11 +1906,11 @@
     "name": "Olin Hall",
     "notes": "1941 Art Deco Chemical Engineering building by Shreve, Lamb & Harmon; red brick with Indiana limestone trim.",
     "roofColor": "#3c3f45",
-    "roofStyle": "flat_parapet",
+    "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#d5cec0",
-    "wallColor": "#944438",
-    "windowStyle": "art_deco_stone"
+    "trimColor": "#e0d9ca",
+    "wallColor": "#964639",
+    "windowStyle": "brick_punched"
   },
   "Olin Library": {
     "hasDormers": false,
@@ -2010,8 +2010,8 @@
     "roofColor": "#52565c",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#4a7068",
-    "wallColor": "#b8b4a8",
+    "trimColor": "#c8ccd0",
+    "wallColor": "#944d40",
     "windowStyle": "midcentury_ribbon"
   },
   "Physical Sciences Building": {
@@ -2024,8 +2024,8 @@
     "roofColor": "#4a4f57",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#b8c0ca",
-    "wallColor": "#d8dde3",
+    "trimColor": "#9ea8b2",
+    "wallColor": "#e4e7ea",
     "windowStyle": "modern_panel"
   },
   "Pi Kappa Alpha": {
@@ -2058,11 +2058,11 @@
     "name": "Plant Science",
     "notes": "1930 Stripped Classical/Georgian institutional hall by Sullivan Jones; rusticated stone base, Flemish-bond brick upper stories, limestone trim.",
     "roofColor": "#484b50",
-    "roofStyle": "flat_parapet",
+    "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#e3dccd",
-    "wallColor": "#cdc2ae",
-    "windowStyle": "art_deco_stone"
+    "trimColor": "#ebe4d6",
+    "wallColor": "#d6ccb8",
+    "windowStyle": "classical_tall"
   },
   "Psi Upsilon Fraternity": {
     "hasChimneys": true,
@@ -2133,11 +2133,11 @@
     "name": "Roberts Hall",
     "notes": "Gwathmey Siegel Postmodern (1990); buff earth-tone striped brick crowned by lead-coated copper barrel vault.",
     "roofColor": "#8e9396",
-    "roofStyle": "barrel",
+    "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#e3dccd",
-    "wallColor": "#cdc2ae",
-    "windowStyle": "classical_tall"
+    "trimColor": "#3a4048",
+    "wallColor": "#c8c4b8",
+    "windowStyle": "modern_panel"
   },
   "Rockefeller Hall": {
     "hasDormers": false,
@@ -2147,8 +2147,8 @@
     "roofColor": "#484c52",
     "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#d6ccb8",
-    "wallColor": "#965143",
+    "trimColor": "#e6dfd0",
+    "wallColor": "#c8b48c",
     "windowStyle": "classical_tall"
   },
   "Rockledge": {
@@ -2199,11 +2199,11 @@
     "name": "Sage Hall",
     "notes": "Ruskinian / High Victorian Gothic (Charles Babcock, 1875); red brick with buff stone trim, pointed Gothic windows, steep slate roof, dormers, and central spire.",
     "roofColor": "#3e444e",
-    "roofStyle": "gable",
+    "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#c8b99e",
-    "wallColor": "#9c4738",
-    "windowStyle": "gothic_lancet"
+    "trimColor": "#dfd6c4",
+    "wallColor": "#8c3930",
+    "windowStyle": "tudor_brick"
   },
   "Savage Hall": {
     "hasDormers": false,
@@ -2274,10 +2274,10 @@
     "name": "Schwartz Center for the Performing Arts",
     "notes": "1988 Postmodern performing arts center by James Stirling; Vermont marble and stucco with a prominent gorge-side columned loggia.",
     "roofColor": "#5c4a3e",
-    "roofStyle": "gable",
+    "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#4a8a7a",
-    "wallColor": "#d4d2cc",
+    "trimColor": "#f0ece4",
+    "wallColor": "#e2ded5",
     "windowStyle": "classical_tall"
   },
   "Seal & Serpent Society": {
@@ -2380,7 +2380,7 @@
     "stories": 3,
     "trimColor": "#d9d0be",
     "wallColor": "#82382e",
-    "windowStyle": "barn_timber"
+    "windowStyle": "brick_punched"
   },
   "Sigma Phi Society": {
     "hasChimneys": true,
@@ -2440,8 +2440,8 @@
     "roofColor": "#52565c",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#dcd5c6",
-    "wallColor": "#c2b69c",
+    "trimColor": "#7a766e",
+    "wallColor": "#b8b3a8",
     "windowStyle": "brutalist_slit"
   },
   "St. Luke Lutheran Church": {
@@ -2465,8 +2465,8 @@
     "roofColor": "#4a4d52",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#a8594e",
-    "wallColor": "#d8d0be",
+    "trimColor": "#e8e2d4",
+    "wallColor": "#d5cfc1",
     "windowStyle": "art_deco_stone"
   },
   "Stewart Little Co-op": {
@@ -2501,11 +2501,11 @@
     "name": "Teagle Hall",
     "notes": "1951 restrained Collegiate Gothic athletic hall by Rogers & Butler; local gray-brown shale stone, limestone trim, multicolored slate roof.",
     "roofColor": "#4e535c",
-    "roofStyle": "hip",
+    "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
-    "windowStyle": "gothic_lancet"
+    "trimColor": "#d8d3c8",
+    "wallColor": "#9e5344",
+    "windowStyle": "midcentury_ribbon"
   },
   "Telluride House": {
     "hasDormers": true,
@@ -2666,9 +2666,9 @@
     "roofColor": "#4c525a",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#58606a",
-    "wallColor": "#c8ccd2",
-    "windowStyle": "midcentury_ribbon"
+    "trimColor": "#6d7680",
+    "wallColor": "#cfd5dc",
+    "windowStyle": "modern_panel"
   },
   "Uris Hall": {
     "hasDormers": false,
@@ -2678,8 +2678,8 @@
     "roofColor": "#3d3532",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#292422",
-    "wallColor": "#5c3d32",
+    "trimColor": "#7b776e",
+    "wallColor": "#b5afa4",
     "windowStyle": "brutalist_slit"
   },
   "Uris Library": {
@@ -2739,10 +2739,10 @@
     "name": "Warren Hall",
     "notes": "Beaux-Arts (1933, William Haugaard); warm buff brick upper stories over rusticated limestone/granite base with coupled-column central entry.",
     "roofColor": "#c4bdb0",
-    "roofStyle": "flat_parapet",
+    "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#e3dccd",
-    "wallColor": "#cdc2ae",
+    "trimColor": "#eae3d4",
+    "wallColor": "#d4cab6",
     "windowStyle": "classical_tall"
   },
   "Water Treatment Plant": {
@@ -2778,10 +2778,10 @@
     "name": "Weill Hall",
     "notes": "Richard Meier Modernist (2008); crisp white porcelain-enamel metal panels and glass curtain walls.",
     "roofColor": "#c2c6cb",
-    "roofStyle": "flat_parapet",
+    "roofStyle": "modern_cantilever",
     "stories": 5,
-    "trimColor": "#cfd6de",
-    "wallColor": "#eef2f6",
+    "trimColor": "#c6cfd8",
+    "wallColor": "#eef1f4",
     "windowStyle": "modern_panel"
   },
   "Weinhold Chilled Water Plant 1": {
@@ -2830,8 +2830,8 @@
     "roofColor": "#464b54",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
+    "trimColor": "#d6cfc0",
+    "wallColor": "#8e897e",
     "windowStyle": "roman_arched"
   },
   "Willard Straight Hall": {
@@ -2856,9 +2856,9 @@
     "roofColor": "#434952",
     "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#c9c0b0",
-    "wallColor": "#875c4a",
-    "windowStyle": "barn_timber"
+    "trimColor": "#dcd4c4",
+    "wallColor": "#8a5a48",
+    "windowStyle": "tudor_brick"
   },
   "Zeta Beta Tau": {
     "hasChimneys": true,
@@ -2884,7 +2884,7 @@
     "stories": 3,
     "trimColor": "#4d392b",
     "wallColor": "#d5cab8",
-    "windowStyle": "barn_timber"
+    "windowStyle": "brick_punched"
   },
   "\u03a9\u03a4\u03a3": {
     "hasChimneys": true,

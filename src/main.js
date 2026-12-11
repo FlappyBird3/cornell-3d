@@ -14,6 +14,7 @@ import { buildRegion as buildEngQuad } from './world/regions/engQuad.js';
 import { buildRegion as buildAgQuadAthletics } from './world/regions/agQuadAthletics.js';
 import { buildRegion as buildWestCollegetown } from './world/regions/westCollegetown.js';
 import { buildStreetscape } from './world/streetscape.js';
+import { buildAllSectors, getSectorBuildingOverrides } from './world/sectors/index.js';
 
 function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128) {
   const c = document.createElement('canvas');
@@ -50,6 +51,10 @@ async function init() {
   ]);
   const campusData = await campusResp.json();
   const buildingCatalog = (catalogResp && catalogResp.ok) ? await catalogResp.json() : {};
+  const sectorOverrides = getSectorBuildingOverrides();
+  for (const [bName, bSpec] of Object.entries(sectorOverrides)) {
+    buildingCatalog[bName] = { ...(buildingCatalog[bName] || {}), ...bSpec };
+  }
 
   setBootProgress(35, 'Sculpting Libe Slope, Fall Creek & Beebe Lake...');
   const canvas = document.getElementById('c');
@@ -92,6 +97,7 @@ async function init() {
     buildAgQuadAthletics,
     buildWestCollegetown,
     buildStreetscape,
+    buildAllSectors,
   ];
   for (const fn of builders) {
     try {

@@ -533,43 +533,48 @@ export function buildRegion(ctx) {
     olin.name = 'OlinLibrary';
     olin.position.set(x, y, z);
 
-    // Sunk plinth (-3.5m)
-    addBox(olin, 39.0, 4.5, 27.0, mats.stoneDark, 0, -1.25, 0);
+    // Wide stepped lower podium / ground-floor base (Olin's broad 1st-floor terrace, Libe Cafe & entrance steps extend well past the upper stack block!)
+    addBox(olin, 54.0, 5.0, 38.0, mats.stoneDark, 0, -1.6, 0);
+    addBox(olin, 52.0, 1.1, 36.0, mats.stoneBuff, 0, 1.3, 0);
+    // Broad west/Central Ave granite entrance steps
+    addBox(olin, 18.0, 0.5, 4.2, mats.stoneTrim, -27.5, 0.45, 0);
+    addBox(olin, 16.0, 0.5, 2.8, mats.stoneTrim, -26.5, 0.95, 0);
 
-    // Recessed ground-floor reading room & Libe Cafe dark reflective bronze-gray glass (matched to Central Ave Street View!)
+    // Wide ground-floor reading room, lobby & Libe Cafe dark reflective bronze-gray glass pavilion
     const olinGlass = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.24, metalness: 0.42 });
-    addBox(olin, 33.0, 4.8, 21.0, olinGlass, 0, 3.4, 0, false, true);
-    addBox(olin, 33.4, 0.45, 21.4, mats.jetBlack, 0, 3.4, 0);
+    addBox(olin, 46.5, 4.8, 30.5, olinGlass, 0, 4.1, 0, false, true);
+    addBox(olin, 47.0, 0.45, 31.0, mats.jetBlack, 0, 4.1, 0);
 
-    // Perimeter recessed colonnade piers in warm Llenroc stone (matched to Street View!)
-    for (let cx = -18; cx <= 18; cx += 4.5) {
-      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, cx, 3.6, 12.6);
-      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, cx, 3.6, -12.6);
+    // Wide perimeter colonnade piers in warm Llenroc stone around the expanded base
+    for (let cx = -24; cx <= 24; cx += 4.8) {
+      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, cx, 4.3, 16.8);
+      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, cx, 4.3, -16.8);
     }
-    for (let cz = -9; cz <= 9; cz += 4.5) {
-      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, -18.0, 3.6, cz);
-      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, 18.0, 3.6, cz);
+    for (let cz = -12; cz <= 12; cz += 4.8) {
+      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, -24.5, 4.3, cz);
+      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, 24.5, 4.3, cz);
     }
-    // Wide ground-level stone fascia overhang
-    addBox(olin, 38.6, 0.9, 26.8, mats.stoneBuff, 0, 6.2, 0);
+    // Broad cantilevered 1st-floor podium roof slab & fascia overhang
+    addBox(olin, 51.4, 1.1, 35.6, mats.stoneBuff, 0, 7.1, 0);
+    addBox(olin, 52.0, 0.35, 36.2, mats.stoneTrim, 0, 7.75, 0);
 
-    // Main overhanging modernist Indiana limestone volume (floors 2-6)
-    addBox(olin, 38.0, 15.0, 26.2, mats.stoneBuff, 0, 13.7, 0);
+    // Main set-back upper modernist Indiana limestone book-stack volume (floors 2-6)
+    addBox(olin, 38.0, 15.0, 26.2, mats.stoneBuff, 0, 15.2, 0);
 
     // Authentic dark reflective bronze-gray ribbon windows wrapped around upper floors (matched to Street View!)
-    for (const wy of [8.8, 12.3, 15.8, 19.0]) {
+    for (const wy of [10.3, 13.8, 17.3, 20.5]) {
       addBox(olin, 38.2, 1.65, 24.4, olinGlass, 0, wy, 0, false, false);
       addBox(olin, 36.2, 1.65, 26.4, olinGlass, 0, wy, 0, false, false);
     }
 
     // Iconic vertical limestone sun-shade fins (brise-soleil) on all 4 facades
     for (let fx = -17.5; fx <= 17.5; fx += 2.2) {
-      addBox(olin, 0.34, 14.8, 0.85, mats.stoneTrim, fx, 13.7, 13.35, true, false);
-      addBox(olin, 0.34, 14.8, 0.85, mats.stoneTrim, fx, 13.7, -13.35, true, false);
+      addBox(olin, 0.34, 14.8, 0.85, mats.stoneTrim, fx, 15.2, 13.35, true, false);
+      addBox(olin, 0.34, 14.8, 0.85, mats.stoneTrim, fx, 15.2, -13.35, true, false);
     }
     for (let fz = -11.5; fz <= 11.5; fz += 2.2) {
-      addBox(olin, 0.85, 14.8, 0.34, mats.stoneTrim, -19.25, 13.7, fz, true, false);
-      addBox(olin, 0.85, 14.8, 0.34, mats.stoneTrim, 19.25, 13.7, fz, true, false);
+      addBox(olin, 0.85, 14.8, 0.34, mats.stoneTrim, -19.25, 15.2, fz, true, false);
+      addBox(olin, 0.85, 14.8, 0.34, mats.stoneTrim, 19.25, 15.2, fz, true, false);
     }
 
     // Low Llenroc stone retaining wall along Olin's Central Ave lawn (matched to Street View!)

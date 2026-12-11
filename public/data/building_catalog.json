@@ -520,12 +520,12 @@
     "hasPortico": true,
     "name": "Schoellkopf Memorial Hall",
     "notes": "Italian Renaissance Revival (Gibb & Waltz, 1913); yellow Flemish-bond brick with limestone trim, columned arched entrance, and red Spanish clay tile hipped roof with dormers.",
-    "roofColor": "#8c4130",
+    "roofColor": "#964638",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#dfd8c8",
-    "wallColor": "#c9ae78",
-    "windowStyle": "roman_arched"
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
+    "windowStyle": "gothic_lancet"
   },
   "Computing and Communications Center": {
     "hasDormers": false,
@@ -2548,12 +2548,12 @@
     "hasPortico": false,
     "name": "Noyes Community Recreation Center",
     "notes": "Contemporary recreation center (2007); dark gray-brown coursed Ithaca stone, bronze steel, and glass.",
-    "roofColor": "#44484f",
+    "roofColor": "#454a52",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#32363b",
-    "wallColor": "#72706b",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#c9c0b0",
+    "wallColor": "#8c624e",
+    "windowStyle": "double_hung"
   },
   "Sheldon Court": {
     "hasDormers": false,

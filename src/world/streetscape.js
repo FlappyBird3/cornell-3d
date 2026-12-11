@@ -836,5 +836,48 @@ export function buildStreetscape(ctx) {
     group.add(st);
   });
 
+  // Sage Chapel Ivy-Draped West Gable + Barnes Hall Tall Victorian Brick Bell Tower (matched to Ho Plaza Street View!)
+  {
+    const ivyMat = new THREE.MeshStandardMaterial({ color: '#2b5426', roughness: 0.94, flatShading: true });
+    const sx = 32, sz = 78;
+    const sy = getHeight(sx, sz);
+    const ivyWall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 8.8), ivyMat);
+    ivyWall.position.set(sx - 12.2, sy + 2.8, sz);
+    group.add(ivyWall);
+
+    // Barnes Hall square red-brick Victorian bell tower rising above Ho Plaza
+    const bx = 46, bz = 148;
+    const by = getHeight(bx, bz);
+    const bTower = new THREE.Group();
+    bTower.position.set(bx, by + 11.5, bz);
+    const brickMat = new THREE.MeshStandardMaterial({ color: '#8f3f32', roughness: 0.86 });
+    const slateMat = new THREE.MeshStandardMaterial({ color: '#3b424d', roughness: 0.76 });
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(5.6, 8.5, 5.6), brickMat);
+    shaft.position.y = 4.25;
+    shaft.castShadow = true;
+    bTower.add(shaft);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 5.2, 4), slateMat);
+    roof.position.y = 11.1;
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    bTower.add(roof);
+    group.add(bTower);
+  }
+
+  // Schoellkopf Field Tall Steel Stadium Floodlight Towers visible above Campus Rd (matched to Street View!)
+  {
+    const poleMat = new THREE.MeshStandardMaterial({ color: '#8e959c', roughness: 0.5, metalness: 0.6 });
+    const lampBankMat = new THREE.MeshStandardMaterial({ color: '#eef4ff', emissive: '#dbe8ff', emissiveIntensity: 0.4 });
+    [[540, 330], [540, 415], [635, 330], [635, 415]].forEach(([fx, fz]) => {
+      const fy = getHeight(fx, fz);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.45, 34, 6), poleMat);
+      pole.position.set(fx, fy + 17, fz);
+      group.add(pole);
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.6, 0.8), lampBankMat);
+      bank.position.set(fx, fy + 34.5, fz);
+      group.add(bank);
+    });
+  }
+
   return { group };
 }

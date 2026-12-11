@@ -7,8 +7,8 @@
     "roofColor": "#464b54",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#d8d2c5",
-    "wallColor": "#8b887e",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Martha Van Rensselaer Hall": {
@@ -151,8 +151,8 @@
     "roofColor": "#454a52",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#d9d3c5",
-    "wallColor": "#85837a",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Breazzano Center": {
@@ -487,8 +487,8 @@
     "roofColor": "#454852",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#c7bca6",
-    "wallColor": "#88867c",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "roman_arched"
   },
   "Court Hall": {
@@ -1111,8 +1111,8 @@
     "roofColor": "#4e535c",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#d6cfc0",
-    "wallColor": "#8b867a",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Hollister Hall;DeFrees Laboratory": {
@@ -1207,8 +1207,8 @@
     "roofColor": "#454a52",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#d6cfc0",
-    "wallColor": "#8a867b",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Seeley G Mudd Hall": {
@@ -1639,8 +1639,8 @@
     "roofColor": "#464b54",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#d6cfc2",
-    "wallColor": "#858278",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Caldwell Hall": {
@@ -1819,8 +1819,8 @@
     "roofColor": "#464b54",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#d6cfc0",
-    "wallColor": "#848076",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Ruth Bader Ginsburg Hall (north)": {
@@ -1879,8 +1879,8 @@
     "roofColor": "#464b54",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#d5cec0",
-    "wallColor": "#868278",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Cascadilla Hall": {
@@ -1939,8 +1939,8 @@
     "roofColor": "#464b54",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#d8d2c4",
-    "wallColor": "#8b887e",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "roman_arched"
   },
   "Telluride House": {
@@ -2311,8 +2311,8 @@
     "roofColor": "#525864",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#cfc6b4",
-    "wallColor": "#827968",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "660 Stewart Coop": {
@@ -2503,8 +2503,8 @@
     "roofColor": "#5e6168",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#d4cdc0",
-    "wallColor": "#8a857b",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Emerson Hall": {
@@ -2623,8 +2623,8 @@
     "roofColor": "#4c5159",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#c9c2b2",
-    "wallColor": "#7d7b74",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#948c7d",
     "windowStyle": "roman_arched"
   },
   "Savage Hall": {

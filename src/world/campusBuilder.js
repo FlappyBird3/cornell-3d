@@ -25,9 +25,9 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     ctx.fillStyle = 'rgba(0,0,0,0.08)';
     for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 3);
     for (let x = 0; x < W; x += 32) ctx.fillRect(x, 0, 2, H);
-  } else if (windowStyle === 'gothic_lancet') {
-    // Authentic multi-tone coursed Ithaca Llenroc fieldstone ashlar blocks (matched to West Campus Street View!)
-    const tones = ['rgba(95,90,78,0.45)', 'rgba(65,62,55,0.42)', 'rgba(130,118,98,0.38)', 'rgba(78,80,76,0.44)'];
+  } else if (windowStyle === 'gothic_lancet' || windowStyle === 'roman_arched') {
+    // Authentic warm multi-tone coursed Ithaca Llenroc fieldstone ashlar blocks (matched to Stone Row, Balch & Law School Street View!)
+    const tones = ['rgba(162,152,135,0.52)', 'rgba(138,130,116,0.48)', 'rgba(178,166,144,0.46)', 'rgba(122,118,108,0.45)'];
     for (let y = 0; y < H; y += 12) {
       let x = ((y / 12) % 2) * -18;
       let idx = y;
@@ -38,7 +38,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         x += bw;
         idx++;
       }
-      ctx.fillStyle = 'rgba(210,205,192,0.22)';
+      ctx.fillStyle = 'rgba(225,218,205,0.28)';
       ctx.fillRect(0, y, W, 1);
     }
   } else {
@@ -192,13 +192,18 @@ function createWallRingGeometry(pts, baseY, height) {
   const tileH = 14.5; // 14.5m vertical repeat (4 stories = 3.6m per story)
 
   const n = pts.length;
-  // Determine polygon winding (shoelace area) so normals always point outward
+  // Determine polygon centroid & winding so normals ALWAYS point outward
   let area = 0;
+  let cx = 0, cz = 0;
   for (let i = 0; i < n; i++) {
     const [x0, z0] = pts[i];
     const [x1, z1] = pts[(i + 1) % n];
     area += (x0 * z1 - x1 * z0);
+    cx += x0;
+    cz += z0;
   }
+  cx /= n;
+  cz /= n;
   const flip = area < 0;
 
   let uAcc = 0;
@@ -212,9 +217,15 @@ function createWallRingGeometry(pts, baseY, height) {
     const segLen = Math.hypot(dx, dz);
     if (segLen < 0.2) continue;
 
-    // Outward normal
-    const nx = dz / segLen;
-    const nz = -dx / segLen;
+    // Guaranteed outward normal (verified against centroid)
+    let nx = dz / segLen;
+    let nz = -dx / segLen;
+    const mx = (x0 + x1) * 0.5 - cx;
+    const mz = (z0 + z1) * 0.5 - cz;
+    if (nx * mx + nz * mz < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
 
     const u0 = uAcc / tileW;
     const u1 = (uAcc + segLen) / tileW;

@@ -480,5 +480,46 @@ export function buildStreetscape(ctx) {
     group.add(hg);
   });
 
+  // McGraw Hall's iconic French Second Empire Central Pavilion Tower on Stone Row (matched to Arts Quad Street View!)
+  {
+    const mx = -58, mz = -124;
+    const my = getHeight(mx, mz);
+    const mcgrawTower = new THREE.Group();
+    mcgrawTower.position.set(mx, my + 14.5, mz);
+    const pavBody = new THREE.Mesh(new THREE.BoxGeometry(11.5, 6.2, 11.5), stoneMat);
+    pavBody.position.y = 3.1;
+    pavBody.castShadow = true;
+    mcgrawTower.add(pavBody);
+    const pavRoof = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.2, 6.6, 8.2, 4),
+      new THREE.MeshStandardMaterial({ color: '#3b424d', roughness: 0.72 })
+    );
+    pavRoof.position.y = 10.2;
+    pavRoof.rotation.y = Math.PI / 4;
+    pavRoof.castShadow = true;
+    mcgrawTower.add(pavRoof);
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.1, 4.6), ironMat);
+    crest.position.y = 14.6;
+    mcgrawTower.add(crest);
+    group.add(mcgrawTower);
+  }
+
+  // White Zebra Crosswalk Stripes at key Cornell road intersections (matched to Garden Ave & Campus Rd Street View!)
+  const crosswalks = [
+    [432, 232, 0], [168, 200, Math.PI / 2], [285, 315, 0], [250, -525, 0], [-85, 625, Math.PI / 2],
+  ];
+  crosswalks.forEach(([cx, cz, rot]) => {
+    const cy = getHeight(cx, cz) + 0.24;
+    const cw = new THREE.Group();
+    cw.position.set(cx, cy, cz);
+    cw.rotation.y = rot;
+    for (let s = -3.2; s <= 3.2; s += 1.25) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.04, 2.6), whiteMat);
+      stripe.position.set(s, 0, 0);
+      cw.add(stripe);
+    }
+    group.add(cw);
+  });
+
   return { group };
 }

@@ -76,12 +76,30 @@ export class CampusHUD {
       if (this.onStartPumpkin) this.onStartPumpkin();
     });
 
+    // Top-right Settings drawer toggle
+    const settingsBtn = document.getElementById('btn-settings');
+    const settingsDrawer = document.getElementById('settings-drawer');
+    settingsBtn?.addEventListener('click', () => {
+      const open = settingsDrawer.style.display === 'none';
+      settingsDrawer.style.display = open ? 'block' : 'none';
+      settingsBtn.classList.toggle('open', open);
+    });
+
     // Sound toggle
     const soundBtn = document.getElementById('btn-sound');
     soundBtn?.addEventListener('click', () => {
       const on = this.audio.toggle();
-      soundBtn.textContent = on ? 'SFX ON' : 'SFX OFF';
-      soundBtn.classList.toggle('active', on);
+      soundBtn.textContent = on ? 'Sound Effects: ON' : 'Sound Effects: OFF';
+    });
+
+    // Ring McGraw Chimes & Louie's Run buttons inside Settings
+    document.getElementById('btn-ring-chimes')?.addEventListener('click', () => {
+      this.audio.playChimes();
+    });
+    document.getElementById('btn-louies-run')?.addEventListener('click', () => {
+      settingsDrawer.style.display = 'none';
+      settingsBtn.classList.remove('open');
+      if (this.onStartLouies) this.onStartLouies();
     });
 
     // Fast-travel modal
@@ -267,7 +285,7 @@ export class CampusHUD {
       big.innerHTML = `${mph} mph <span class="mission-unit">· ALT ${alt}m</span>`;
       sub.textContent = this.player.mode === 'jetpack'
         ? 'SPACE ascend · C descend · SHIFT boost'
-        : '[2] Jetpack · [P] Pumpkin Heist · [L] Louie\'s Run';
+        : 'Switch modes below or open Settings above';
       barWrap.style.display = 'none';
     }
   }

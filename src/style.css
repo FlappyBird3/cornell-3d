@@ -140,7 +140,85 @@ html, body {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
 }
 #loc-card { left: 14px; }
-#mission-card { right: 14px; text-align: left; min-width: 228px; }
+#mission-card { right: 14px; top: 56px; text-align: left; min-width: 228px; }
+
+/* Top-Right Settings Button & Drawer */
+#settings-wrap {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+#btn-settings {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--red-bright);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 7px 12px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+  transition: all 0.15s ease;
+}
+#btn-settings:hover, #btn-settings.open {
+  background: var(--red);
+  border-color: rgba(255,255,255,0.45);
+}
+#settings-drawer {
+  margin-top: 6px;
+  width: 244px;
+  background: var(--panel-solid);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-top: 2px solid var(--red-bright);
+  padding: 12px;
+  box-shadow: 0 14px 36px rgba(0,0,0,0.75);
+}
+.set-sec { margin-bottom: 12px; }
+.set-sec:last-child { margin-bottom: 0; }
+.set-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.set-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.set-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.set-action {
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.16);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 6px 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.set-action:hover {
+  background: rgba(179,27,27,0.55);
+  border-color: var(--red-bright);
+}
 
 .hud-dots {
   display: flex;

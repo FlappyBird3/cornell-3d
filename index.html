@@ -47,19 +47,40 @@
       <div class="loc-gps" id="loc-gps">42.44800° N &nbsp;76.48460° W</div>
     </div>
 
-    <!-- Top-Center Weather & Time Bar -->
-    <div id="env-bar">
-      <button class="env-btn active" data-weather="clear" title="Clear Ithaca Sky">CLEAR</button>
-      <button class="env-btn" data-weather="rain" title="Ithaca Rain">RAIN</button>
-      <button class="env-btn" data-weather="winter" title="Ithaca Winter Snow">WINTER</button>
-      <span class="env-div"></span>
-      <button class="env-btn" data-time="day" title="Noon">DAY</button>
-      <button class="env-btn active" data-time="sunset" title="Libe Slope Sunset">SUNSET</button>
-      <button class="env-btn" data-time="night" title="Starry Night">NIGHT</button>
-      <span class="env-div"></span>
-      <button class="env-btn" id="btn-teleport" title="Fast Travel (M)">MAP</button>
-      <button class="env-btn" id="btn-sound" title="Toggle Chimes & Audio">SFX ON</button>
-      <button class="env-btn" id="btn-help" title="Controls (?)">?</button>
+    <!-- Top-Right Settings Toggle & Drawer (Zero Keybinds Needed) -->
+    <div id="settings-wrap">
+      <button id="btn-settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>SETTINGS</span>
+      </button>
+      <div id="settings-drawer" style="display:none">
+        <div class="set-sec">
+          <div class="set-lbl">TIME OF DAY</div>
+          <div class="set-row">
+            <button class="env-btn" data-time="day">DAY</button>
+            <button class="env-btn active" data-time="sunset">SUNSET</button>
+            <button class="env-btn" data-time="night">NIGHT</button>
+          </div>
+        </div>
+        <div class="set-sec">
+          <div class="set-lbl">WEATHER</div>
+          <div class="set-row">
+            <button class="env-btn active" data-weather="clear">CLEAR</button>
+            <button class="env-btn" data-weather="rain">RAIN</button>
+            <button class="env-btn" data-weather="winter">SNOW</button>
+          </div>
+        </div>
+        <div class="set-sec">
+          <div class="set-lbl">CAMPUS ACTIONS</div>
+          <div class="set-col">
+            <button class="set-action" id="btn-teleport">Fast Travel Map</button>
+            <button class="set-action" id="btn-louies-run">Louie's Lunch Midnight Run</button>
+            <button class="set-action" id="btn-ring-chimes">Ring McGraw Chimes</button>
+            <button class="set-action" id="btn-sound">Sound Effects: ON</button>
+            <button class="set-action" id="btn-help">Controls Guide</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Top-Right Mission / Speedometer Card -->
@@ -67,7 +88,7 @@
       <div class="hud-dots"><span class="dot red"></span><span class="dot white"></span><span class="dot dim"></span></div>
       <div class="mission-kicker" id="mission-kicker">BIG RED TELEMETRY</div>
       <div class="mission-big" id="mission-big">0 mph <span class="mission-unit" id="mission-unit">· ALT 0m</span></div>
-      <div class="mission-sub" id="mission-sub">Press [2] for Jetpack · [P] Pumpkin Heist</div>
+      <div class="mission-sub" id="mission-sub">Use dock below to switch modes</div>
       <div class="alert-bar-wrap" id="alert-bar-wrap" style="display:none">
         <div class="alert-bar" id="alert-bar"></div>
       </div>

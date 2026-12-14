@@ -298,7 +298,8 @@ export function buildRegion(ctx) {
   function addLampPost(parent, x, y, z, height = 4.4) {
     const lp = new THREE.Group();
     lp.position.set(x, y, z);
-    addCyl(lp, 0.18, 0.24, 0.7, 8, mat.jetBlack, 0, 0.35, 0, true);
+    // Sink base plinth 0.35m below grade so it stays grounded on slopes
+    addCyl(lp, 0.18, 0.25, 1.05, 8, mat.jetBlack, 0, 0.175, 0, true);
     addCyl(lp, 0.07, 0.1, height, 8, mat.jetBlack, 0, height / 2, 0, true);
     addCyl(lp, 0.12, 0.12, 0.14, 8, mat.carnelian, 0, height - 0.55, 0, false);
     const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), mat.lampGlobe);
@@ -579,6 +580,121 @@ export function buildRegion(ctx) {
     }
     parent.add(t);
     return t;
+  }
+
+  // Terrain-following segmented walkway (each segment samples getH so walks never float on slopes)
+  function addTerrainWalkway(parent, x1, z1, x2, z2, width = 3.2, material = mat.bluestone, curbMat = null) {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.5) return;
+    const segs = Math.max(2, Math.ceil(dist / 3.4));
+    const yaw = Math.atan2(dx, dz);
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs;
+      const t1 = (i + 1) / segs;
+      const mx = x1 + dx * ((t0 + t1) / 2);
+      const mz = z1 + dz * ((t0 + t1) / 2);
+      const y0 = getH(x1 + dx * t0 + parent.position.x, z1 + dz * t0 + parent.position.z) - parent.position.y;
+      const y1 = getH(x1 + dx * t1 + parent.position.x, z1 + dz * t1 + parent.position.z) - parent.position.y;
+      const my = (y0 + y1) / 2;
+      const segLen = dist / segs + 0.14;
+      const tilt = -Math.atan2(y1 - y0, dist / segs);
+      const slab = addBox(parent, width, 0.55, segLen, material, mx, my - 0.21, mz, true);
+      slab.rotation.set(tilt, yaw, 0, 'YXZ');
+      if (curbMat) {
+        for (const side of [-1, 1]) {
+          const cx = mx + Math.cos(yaw) * side * (width / 2 + 0.12);
+          const cz = mz - Math.sin(yaw) * side * (width / 2 + 0.12);
+          const curb = addBox(parent, 0.24, 0.62, segLen, curbMat, cx, my - 0.18, cz, false);
+          curb.rotation.set(tilt, yaw, 0, 'YXZ');
+        }
+      }
+    }
+  }
+
+  // Multi-canopy deciduous campus shade tree (trunk sunk 1.6m below grade)
+  function addDeciduousTree(parent, px, pz, scale = 1.0) {
+    const tr = new THREE.Group();
+    const py = getH(px + parent.position.x, pz + parent.position.z) - parent.position.y;
+    tr.position.set(px, py, pz);
+    addCyl(tr, 0.18 * scale, 0.3 * scale, 4.4 * scale, 7, mat.timber, 0, 0.6 * scale, 0, true);
+    const puffs = [
+      { ox: 0, oy: 4.3, oz: 0, r: 2.3, m: mat.pineGreen },
+      { ox: 1.05, oy: 3.7, oz: 0.65, r: 1.65, m: mat.pineDark },
+      { ox: -1.0, oy: 3.85, oz: -0.55, r: 1.75, m: mat.pineGreen },
+      { ox: 0.2, oy: 5.2, oz: -0.35, r: 1.55, m: mat.pineDark },
+    ];
+    for (const pf of puffs) {
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(pf.r * scale, 1), pf.m);
+      crown.position.set(pf.ox * scale, pf.oy * scale, pf.oz * scale);
+      crown.castShadow = true;
+      crown.receiveShadow = true;
+      tr.add(crown);
+    }
+    parent.add(tr);
+    return tr;
+  }
+
+  // Low evergreen foundation shrub cluster (sunk 0.25m into grade)
+  function addShrubCluster(parent, px, pz, scale = 1.0) {
+    const sh = new THREE.Group();
+    const py = getH(px + parent.position.x, pz + parent.position.z) - parent.position.y;
+    sh.position.set(px, py, pz);
+    const blobs = [
+      [0, 0.42, 0, 0.72, mat.pineGreen],
+      [0.58, 0.34, 0.28, 0.56, mat.pineDark],
+      [-0.54, 0.36, -0.22, 0.58, mat.pineGreen],
+    ];
+    for (const [bx, by, bz, br, bm] of blobs) {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(br * scale, 1), bm);
+      m.position.set(bx * scale, by * scale, bz * scale);
+      m.scale.set(1.15, 0.78, 1.15);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      sh.add(m);
+    }
+    parent.add(sh);
+    return sh;
+  }
+
+  // Outdoor cafe table with 4 chairs & Cornell patio umbrella (grounded pole & chair legs)
+  function addCafeTableWithUmbrella(parent, px, pz, rotY = 0, umbrellaMat = mat.carnelian, localYOverride = null) {
+    const tb = new THREE.Group();
+    const py = localYOverride !== null
+      ? localYOverride
+      : getH(px + parent.position.x, pz + parent.position.z) - parent.position.y;
+    tb.position.set(px, py, pz);
+    tb.rotation.y = rotY;
+    // Weighted pedestal base sunk 0.25m below local surface
+    addCyl(tb, 0.32, 0.38, 0.34, 8, mat.darkBronze, 0, -0.06, 0, true);
+    addCyl(tb, 0.055, 0.06, 0.78, 8, mat.darkBronze, 0, 0.38, 0, true);
+    // Round timber tabletop
+    addCyl(tb, 0.68, 0.68, 0.07, 10, mat.timberWarm, 0, 0.77, 0, true);
+    // Center umbrella mast & octagonal fabric canopy
+    addCyl(tb, 0.032, 0.032, 2.38, 8, mat.aluminum, 0, 1.24, 0, false);
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.38, 0.56, 8), umbrellaMat);
+    canopy.position.y = 2.32;
+    canopy.castShadow = true;
+    canopy.receiveShadow = true;
+    tb.add(canopy);
+    addCyl(tb, 0.03, 0.05, 0.14, 6, mat.darkBronze, 0, 2.62, 0, false);
+    // 4 outdoor patio chairs arranged around table
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const ch = new THREE.Group();
+      ch.position.set(Math.cos(a) * 0.96, 0, Math.sin(a) * 0.96);
+      ch.rotation.y = -a + Math.PI / 2;
+      addBox(ch, 0.44, 0.06, 0.42, mat.charcoal, 0, 0.45, 0, true);
+      addBox(ch, 0.44, 0.38, 0.05, mat.charcoal, 0, 0.68, -0.19, true);
+      for (const lx of [-0.18, 0.18]) {
+        addBox(ch, 0.05, 0.62, 0.05, mat.darkBronze, lx, 0.16, 0.16, false);
+        addBox(ch, 0.05, 0.62, 0.05, mat.darkBronze, lx, 0.16, -0.16, false);
+      }
+      tb.add(ch);
+    }
+    parent.add(tb);
+    return tb;
   }
 
   // Ground-relative helper so every footprint facade bay sits on its own local terrain
@@ -864,7 +980,23 @@ export function buildRegion(ctx) {
 
     // 3 limestone steps + iron rails down from the entrance terrace to the lawn
     addStoop(risley, 0, getH(x, z + 13.2) - y, 12.0, 0, 4.4, mat.limestone, mat.jetBlack);
-    addBox(risley, 3.6, 0.3, 16, mat.bluestone, 0, getH(x, z + 21) - y - 0.1, 21.4, true);
+    // Terrain-following bluestone courtyard main walk + curving branch paths to East & West Tudor wings
+    addTerrainWalkway(risley, 0, 13.2, 0, 29.0, 3.6, mat.bluestone, mat.limestone);
+    addTerrainWalkway(risley, 0, 18.2, -13.5, 13.2, 2.2, mat.bluestone);
+    addTerrainWalkway(risley, 0, 18.2, 13.5, 13.2, 2.2, mat.bluestone);
+    // Courtyard benches, period lamps, foundation shrubs & shade trees framing Risley's front lawn
+    addBench(risley, -4.8, 22.0, Math.PI / 2);
+    addBench(risley, 4.8, 22.0, -Math.PI / 2);
+    addLampPost(risley, -3.2, getH(x - 3.2, z + 18.5) - y, 18.5, 4.1);
+    addLampPost(risley, 3.2, getH(x + 3.2, z + 18.5) - y, 18.5, 4.1);
+    for (const [sx, sz, sc] of [
+      [-6.8, 10.6, 1.0], [-9.2, 12.4, 0.9], [6.8, 10.6, 1.0], [9.2, 12.4, 0.9],
+      [-16.8, 13.2, 1.05], [16.8, 13.2, 1.05],
+    ]) {
+      addShrubCluster(risley, sx, sz, sc);
+    }
+    addDeciduousTree(risley, -11.5, 24.5, 0.95);
+    addDeciduousTree(risley, 11.5, 24.5, 0.9);
 
     // Wait Ave stone gate pillars (Llenroc piers, limestone caps, lanterns) at the front walk
     for (const sx of [-3.4, 3.4]) {
@@ -991,20 +1123,59 @@ export function buildRegion(ctx) {
       const sign = makeSignPanel(4.0, 0.7, 'BALCH HALL', '#B31B1B', '#FFFFFF', 320, 64, mat.limestone);
       sign.position.set(0, 7.9, 1.56);
       gate.add(sign);
-      // Bluestone walk, stone stoop & rails, bike rack, benches
-      addBox(gate, 4.2, 0.4, 10, mat.bluestone, 0, -0.17, 6.6, true);
+      // Terrain-following bluestone forecourt walk, stone stoop & rails, planters, bike rack, benches
       addStoop(gate, 3.9 + 3.2, 0, 1.5, 0, 3.0);
       balch.add(gate);
+      addTerrainWalkway(
+        balch,
+        front.mx + front.nx * 1.8,
+        front.mz + front.nz * 1.8,
+        front.mx + front.nx * 13.5,
+        front.mz + front.nz * 13.5,
+        4.2,
+        mat.bluestone,
+        mat.limestone
+      );
       const ex = front.mx + front.nx * 7;
       const ez = front.mz + front.nz * 7;
       addBikeRackRow(balch, ex + front.ux * 9, ez + front.uz * 9, front.rotY, 7);
       addBench(balch, ex - front.ux * 6, ez - front.uz * 6, front.rotY + Math.PI);
       addBench(balch, ex + front.ux * 5, ez + front.uz * 5, front.rotY + Math.PI);
+      addPlanter(balch, front.mx + front.nx * 3.8 - front.ux * 4.4, front.mz + front.nz * 3.8 - front.uz * 4.4, front.rotY, 1.5, 1.5);
+      addPlanter(balch, front.mx + front.nx * 3.8 + front.ux * 4.4, front.mz + front.nz * 3.8 + front.uz * 4.4, front.rotY, 1.5, 1.5);
+      addShrubCluster(balch, front.mx + front.nx * 3.2 - front.ux * 8.2, front.mz + front.nz * 3.2 - front.uz * 8.2, 1.0);
+      addShrubCluster(balch, front.mx + front.nx * 3.2 + front.ux * 8.2, front.mz + front.nz * 3.2 + front.uz * 8.2, 1.0);
       addLampPost(balch, ex - front.ux * 3.2, ground(ex - front.ux * 3.2, ez - front.uz * 3.2), ez - front.uz * 3.2);
+      addLampPost(balch, ex + front.ux * 3.2, ground(ex + front.ux * 3.2, ez + front.uz * 3.2), ez + front.uz * 3.2);
       anchors.balchHall = new THREE.Vector3(x + front.mx, y + gy + 9, z + front.mz);
     } else {
       anchors.balchHall = new THREE.Vector3(x, y + 9, z);
     }
+
+    // Balch Hall secluded inner quadrangle: bluestone cross-walkways, central patio, benches & ornamental landscaping
+    // Local coords relative to (409.9, -595.4): inner courtyard open space verified at (-12..+12, -14..+14)
+    const quadY = ground(-1.0, 0.5);
+    addCyl(balch, 4.4, 4.6, 0.7, 16, mat.bluestone, -1.0, quadY - 0.28, 0.5, true);
+    addCyl(balch, 4.75, 4.85, 0.16, 16, mat.limestone, -1.0, quadY + 0.04, 0.5, false);
+    addTerrainWalkway(balch, -1.0, -13.0, -1.0, 14.0, 2.4, mat.bluestone);
+    addTerrainWalkway(balch, -13.0, 0.5, 11.5, 0.5, 2.4, mat.bluestone);
+    for (const [bx, bz, br] of [
+      [-1.0, -5.8, 0],
+      [-1.0, 6.8, Math.PI],
+      [-7.2, 0.5, Math.PI / 2],
+      [5.2, 0.5, -Math.PI / 2],
+    ]) {
+      addBench(balch, bx, bz, br);
+    }
+    for (const [sx, sz, sc] of [
+      [-8.5, -8.5, 0.95], [6.5, -8.5, 0.9], [-8.5, 9.0, 0.95], [6.5, 9.0, 0.9],
+    ]) {
+      addShrubCluster(balch, sx, sz, sc);
+    }
+    addDeciduousTree(balch, -10.5, -9.5, 0.85);
+    addDeciduousTree(balch, 8.2, 9.8, 0.85);
+    addLampPost(balch, -4.6, ground(-4.6, -3.2), -3.2, 3.9);
+    addLampPost(balch, 2.6, ground(2.6, 4.2), 4.2, 3.9);
 
     group.add(balch);
   }
@@ -1197,6 +1368,31 @@ export function buildRegion(ctx) {
         addBox(morrison, 1.6, 1.3, 1.6, mat.concrete, px, py + 0.25, pz, true);
         addCyl(morrison, 0.7, 0.7, 0.3, 8, mat.pineGreen, px, py + 1.0, pz, false);
       }
+
+      // Morrison Dining outdoor seating plaza: grounded bluestone terrace, umbrella cafe tables & seat wall
+      const pCx = front.mx + front.nx * 14.5;
+      const pCz = front.mz + front.nz * 14.5;
+      const pCy = ground(pCx, pCz);
+      const patio = new THREE.Group();
+      patio.position.set(pCx, pCy, pCz);
+      patio.rotation.y = front.rotY;
+      addBox(patio, 16.5, 1.5, 7.2, mat.bluestone, 0, -0.68, 0, true);
+      addBox(patio, 16.8, 0.16, 7.5, mat.limestone, 0, 0.08, 0, false);
+      // Low limestone perimeter seat wall along outer edge
+      addBox(patio, 14.0, 0.52, 0.55, mat.limestone, 0, 0.34, 3.45, true);
+      morrison.add(patio);
+      for (const [uOff, nOff, umbMat] of [
+        [-5.2, 13.8, mat.carnelian],
+        [-1.8, 15.2, mat.crispWhite],
+        [1.8, 15.2, mat.carnelian],
+        [5.2, 13.8, mat.crispWhite],
+      ]) {
+        const tx = front.mx + front.nx * nOff + front.ux * uOff;
+        const tz = front.mz + front.nz * nOff + front.uz * uOff;
+        addCafeTableWithUmbrella(morrison, tx, tz, front.rotY, umbMat);
+      }
+      addLampPost(morrison, pCx - front.ux * 7.8, ground(pCx - front.ux * 7.8, pCz - front.uz * 7.8), pCz - front.uz * 7.8, 4.1);
+      addLampPost(morrison, pCx + front.ux * 7.8, ground(pCx + front.ux * 7.8, pCz + front.uz * 7.8), pCz + front.uz * 7.8, 4.1);
     }
     // Residence-hall stoop + sign on the hall's most southern open facade
     const hallFront = pickEdge(hall.pts, x, z, (e) => e.nz * 2 + e.mz * 0.03, MORRISON_DINING_FOOTPRINT);
@@ -1272,6 +1468,98 @@ export function buildRegion(ctx) {
 
     group.add(rpcc);
     anchors.rpcc = new THREE.Vector3(x, y + 8, z);
+
+    // RPCC Outdoor Seating Plaza in a sibling group (keeps patio umbrellas & finishes cleanly
+    // isolated from sector_19's RPCC brick color-threshold pass)
+    const plazaX = 592.0;
+    const plazaZ = -842.0;
+    const plazaY = getH(plazaX, plazaZ);
+    const rpccPlaza = new THREE.Group();
+    rpccPlaza.name = 'RPCCOutdoorPlaza';
+    rpccPlaza.position.set(plazaX, plazaY, plazaZ);
+    rpccPlaza.rotation.y = 0.34;
+    addBox(rpccPlaza, 15.6, 1.6, 8.6, mat.bluestone, 0, -0.74, 0, true);
+    addBox(rpccPlaza, 16.0, 0.16, 9.0, mat.precastTrim, 0, 0.08, 0, false);
+    // 4 outdoor dining tables with Cornell Carnelian Red & crisp white patio umbrellas
+    for (const [tx, tz, umb] of [
+      [-4.8, -1.6, mat.carnelian],
+      [0.0, -1.6, mat.crispWhite],
+      [4.8, -1.6, mat.carnelian],
+      [2.4, 2.0, mat.crispWhite],
+    ]) {
+      addCafeTableWithUmbrella(rpccPlaza, tx, tz, 0.15, umb, 0.16);
+    }
+    // Planters, benches, recycling/trash bins & period lamps
+    for (const sx of [-6.8, 6.8]) {
+      addBox(rpccPlaza, 1.5, 0.9, 1.5, mat.concrete, sx, 0.55, 3.2, true);
+      addCyl(rpccPlaza, 0.58, 0.62, 0.45, 8, mat.pineGreen, sx, 1.15, 3.2, false);
+      addLampPost(rpccPlaza, sx, 0.16, -3.4, 4.1);
+    }
+    for (const [bx, bm] of [[-5.6, mat.charcoal], [-4.9, mat.carnelianDark]]) {
+      addBox(rpccPlaza, 0.5, 0.86, 0.5, bm, bx, 0.58, 3.2, true);
+      addBox(rpccPlaza, 0.56, 0.09, 0.56, mat.steel, bx, 1.04, 3.2, false);
+    }
+    group.add(rpccPlaza);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4C-2. MARTIN Y. TANG WELCOME CENTER (616 Thurston Ave — Outdoor Arrival
+  //       Plaza, Monument Sign & Scenic East Beebe Lake Overlook Terrace)
+  // ---------------------------------------------------------------------------
+  function buildTangWelcomeCenterPlaza() {
+    const cx = 352.5;
+    const cz = -463.8;
+    const cy = getH(cx, cz);
+
+    const tang = new THREE.Group();
+    tang.name = 'TangWelcomeCenterPlaza';
+    tang.position.set(cx, cy, cz);
+
+    // 1. North/West Thurston Ave arrival plaza & bluestone walkway (outside footprint z=[-476.6,-446.2])
+    const arrY = getH(cx, cz - 18.2) - cy;
+    addBox(tang, 14.2, 1.6, 5.8, mat.bluestone, 0, arrY - 0.72, -18.2, true);
+    addBox(tang, 14.6, 0.16, 6.2, mat.limestone, 0, arrY + 0.08, -18.2, false);
+    addTerrainWalkway(tang, 0, -15.4, 0, -13.0, 4.2, mat.bluestone);
+    addMonumentSign(tang, -9.2, -19.5, -0.35, 'MARTIN Y. TANG WELCOME CENTER', '#B31B1B', '#FFFFFF', 4.8);
+    addPlanter(tang, -5.6, -16.8, 0, 1.6, 1.6);
+    addPlanter(tang, 5.6, -16.8, 0, 1.6, 1.6);
+    addBench(tang, -3.5, -20.2, 0);
+    addBench(tang, 3.5, -20.2, 0);
+    addBikeRackRow(tang, 10.5, -18.5, 0, 8);
+    addLampPost(tang, -6.5, getH(cx - 6.5, cz - 20.5) - cy, -20.5, 4.1);
+    addLampPost(tang, 6.5, getH(cx + 6.5, cz - 20.5) - cy, -20.5, 4.1);
+    addShrubCluster(tang, -11.5, -14.5, 1.0);
+    addShrubCluster(tang, 12.2, -14.5, 0.95);
+
+    // 2. East Beebe Lake Scenic Overlook Terrace (timber deck on grounded Llenroc stone retaining plinth)
+    const deckX = 18.5;
+    const deckZ = 2.5;
+    const deckY = getH(cx + deckX, cz + deckZ) - cy + 1.1;
+    const deck = new THREE.Group();
+    deck.position.set(deckX, deckY, deckZ);
+    deck.rotation.y = Math.PI / 2 - 0.18; // +Z faces east across Beebe Lake & Triphammer Falls
+    addBox(deck, 14.4, 4.8, 6.2, mat.llenroc, 0, -2.3, 0, true);
+    addBox(deck, 14.8, 0.26, 6.6, mat.timber, 0, 0.16, 0, true);
+    // Waterside brushed-aluminum & warm timber overlook railing (+Z edge)
+    addBox(deck, 14.4, 0.1, 0.1, mat.timberWarm, 0, 1.26, 3.12, false);
+    addBox(deck, 14.4, 0.07, 0.07, mat.aluminum, 0, 0.76, 3.12, false);
+    for (let rx = -6.8; rx <= 6.81; rx += 2.26) {
+      addBox(deck, 0.08, 1.08, 0.08, mat.darkBronze, rx, 0.72, 3.12, false);
+    }
+    // 3 outdoor patio tables with Cornell Carnelian Red & crisp white umbrellas
+    for (const [tx, umb] of [[-4.4, mat.carnelian], [0.0, mat.crispWhite], [4.4, mat.carnelian]]) {
+      addCafeTableWithUmbrella(deck, tx, -0.35, 0, umb, 0.29);
+    }
+    addLampPost(deck, -6.6, 0.29, -2.5, 3.9);
+    addLampPost(deck, 6.6, 0.29, -2.5, 3.9);
+    // Interpretive Beebe Lake overlook plaque on deck rail
+    const ovSign = makeSignPanel(3.4, 0.56, 'BEEBE LAKE OVERLOOK · TANG CENTER', '#2B2B2B', '#FFFFFF', 448, 64, mat.limestone);
+    ovSign.position.set(0, 1.38, 2.75);
+    deck.add(ovSign);
+    tang.add(deck);
+
+    group.add(tang);
+    anchors.tangWelcomeCenter = new THREE.Vector3(cx, cy + 8, cz);
   }
 
   // ---------------------------------------------------------------------------
@@ -1398,22 +1686,34 @@ export function buildRegion(ctx) {
       addBox(portico, 0.26, 0.42, 0.26, mat.lampGlobe, lx, 3.05, 0.35, false);
       addBox(portico, 0.34, 0.1, 0.34, mat.jetBlack, lx, 3.3, 0.35, false);
     }
-    // 3-step limestone stoop + wrought-iron handrails & bluestone courtyard walk
+    // 3-step limestone stoop + wrought-iron handrails & terrain-following bluestone courtyard walks
     addStoop(portico, 0, 0, 3.4, 0, 4.4, mat.limestone, mat.jetBlack);
-    addBox(portico, 4.4, 0.45, 11.5, mat.bluestone, 0, -0.2, 10.4, true);
     const plaque = makeSignPanel(4.2, 0.62, 'CLARA DICKSON HALL', '#B31B1B', '#FFFFFF', 384, 56, mat.limestone);
     plaque.position.set(0, 5.5, 3.56);
     portico.add(plaque);
     dickson.add(portico);
 
-    // Courtyard monument sign, benches, planters & bike rack (all verified outside footprint)
+    // Terrain-following main courtyard walk + branching paths to the north & south U-wings
+    const sinR = Math.sin(rotY);
+    const cosR = Math.cos(rotY);
+    addTerrainWalkway(dickson, sinR * 4.8, cosR * 4.8, sinR * 17.5, cosR * 17.5, 4.0, mat.bluestone, mat.limestone);
+    addTerrainWalkway(dickson, sinR * 11.0, cosR * 11.0, sinR * 11.0 + cosR * 11.0, cosR * 11.0 - sinR * 11.0, 2.4, mat.bluestone);
+    addTerrainWalkway(dickson, sinR * 11.0, cosR * 11.0, sinR * 11.0 - cosR * 10.0, cosR * 11.0 + sinR * 10.0, 2.4, mat.bluestone);
+
+    // Courtyard monument sign, benches, planters, foundation shrubs, ornamental trees & bike rack
     addMonumentSign(dickson, 12.2, 16.0, rotY, 'CLARA DICKSON HALL', '#B31B1B', '#FFFFFF', 3.8);
     addPlanter(dickson, 6.2, 1.5, rotY, 1.5, 1.5);
     addPlanter(dickson, 1.2, 6.5, rotY, 1.5, 1.5);
+    addShrubCluster(dickson, 8.2, -0.5, 0.95);
+    addShrubCluster(dickson, -0.5, 8.4, 0.95);
+    addShrubCluster(dickson, 14.5, 6.5, 0.9);
+    addShrubCluster(dickson, 6.5, 15.0, 0.9);
+    addDeciduousTree(dickson, 16.5, 14.5, 0.9);
     addBench(dickson, 10.5, 6.0, rotY + Math.PI / 2);
     addBench(dickson, 5.8, 11.5, rotY - Math.PI / 2);
     addBikeRackRow(dickson, 14.5, 10.5, rotY, 8);
     addLampPost(dickson, 9.2, getH(px + 9.2, pz + 13.0) - py, 13.0, 4.2);
+    addLampPost(dickson, 13.0, getH(px + 13.0, pz + 9.0) - py, 9.0, 4.2);
 
     group.add(dickson);
     anchors.claraDickson = new THREE.Vector3(px + 6, py + 8, pz + 6);
@@ -1774,61 +2074,34 @@ export function buildRegion(ctx) {
   }
 
   // ---------------------------------------------------------------------------
-  // 6. BEEBE LAKE & SACKETT FOOTBRIDGE (x = 600, z = -410)
+  // 6. BEEBE LAKE SHORELINE, OVERLOOKS, GAZEBO & SACKETT FOOTBRIDGE
+  //    Aligned 100% to real OSM BEEBE_LAKE dry shoreline (zero mid-lake water box):
+  //    - Sackett Footbridge spans the real east Beebe Lake channel (x=830, z=-402..-352)
+  //    - Lakeside Gazebo, North/South Overlook Decks & Trailhead Signs sit on dry banks
   // ---------------------------------------------------------------------------
   function buildBeebeLakeAndSackettBridge() {
-    const x = 600;
-    const z = -410;
-    const yMid = getH(x, z);
-    const yN = getH(x, z - 14);
-    const yS = getH(x, z + 14);
-    const deckY = Math.max(yN, yS, yMid + 3.2);
-    const waterY = Math.min(yMid + 0.4, deckY - 2.6);
-
     const beebe = new THREE.Group();
     beebe.name = 'BeebeLakeAndSackettBridge';
-    beebe.position.set(x, 0, z);
 
-    // Beebe Lake shimmering water plane extending east of the spillway
-    const lake = new THREE.Mesh(new THREE.BoxGeometry(52, 0.5, 42), mat.lakeWater);
-    lake.position.set(27, waterY - 0.25, 0);
-    lake.receiveShadow = true;
-    beebe.add(lake);
+    // 1. Sackett Footbridge: arched stone & timber pedestrian span across east Beebe Lake channel
+    //    North dry bank (830, -402) to Beebe Island / Botanic Gardens trail bank (830, -352)
+    const sx = 830;
+    const sz = -377;
+    const span = 50;
+    const yN = getH(sx, sz - span / 2);
+    const yS = getH(sx, sz + span / 2);
+    const deckY = Math.max(yN, yS, -1.8) + 0.6;
 
-    // Stone spillway dam wall at x = 0 (local) with animated water sheets
-    addBox(beebe, 3.2, 6.5, 22, mat.gorgeStone, 0.4, waterY - 3.0, 0, true);
-    for (let i = 0; i < 4; i++) {
-      const sz = -7.5 + i * 5.0;
-      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.4), mat.waterSheet);
-      sheet.position.set(-1.35, waterY - 1.5, sz);
-      sheet.rotation.y = -Math.PI / 2;
-      sheet.rotation.x = 0.14;
-      beebe.add(sheet);
-      waterfallSheets.push({ mesh: sheet, baseY: waterY - 1.5, phase: i * 1.1 });
-
-      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 0), mat.mistMat);
-      puff.position.set(-2.2, waterY - 2.4, sz);
-      beebe.add(puff);
-      mistPuffs.push({
-        mesh: puff,
-        baseX: -2.2,
-        baseY: waterY - 2.4,
-        baseZ: sz,
-        riseH: 2.8,
-        phase: i * 1.6,
-      });
-    }
-
-    // Sackett Footbridge: scenic arched stone & timber pedestrian bridge spanning Z (-13 to +13)
     const bridge = new THREE.Group();
-    bridge.position.set(-2.2, deckY, 0);
-    const span = 26;
-    const archH = 1.6;
-    const segs = 10;
+    bridge.position.set(sx, deckY, sz);
+    const archH = 2.4;
+    const segs = 16;
 
-    // Stone abutments sunk deep into banks
-    addBox(bridge, 4.6, 8.0, 4.0, mat.gorgeStone, 0, -4.0, -span / 2 - 0.5, true);
-    addBox(bridge, 4.6, 8.0, 4.0, mat.gorgeStone, 0, -4.0, span / 2 + 0.5, true);
+    // Stone abutments sunk deep into both dry banks + central stone channel pier
+    addBox(bridge, 5.0, 9.0, 4.4, mat.gorgeStone, 0, -4.5, -span / 2 - 0.6, true);
+    addBox(bridge, 5.0, 9.0, 4.4, mat.gorgeStone, 0, -4.5, span / 2 + 0.6, true);
+    addBox(bridge, 4.2, 8.5, 2.8, mat.gorgeStone, 0, -3.0, 0, true);
+    addBox(bridge, 4.6, 0.35, 3.2, mat.limestone, 0, 1.35, 0, true);
 
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs;
@@ -1842,143 +2115,134 @@ export function buildRegion(ctx) {
       const len = Math.hypot(dz, dy) + 0.16;
       const tilt = -Math.atan2(dy, dz);
 
-      // Timber plank deck segment
-      const plank = addBox(bridge, 3.5, 0.28, len, mat.timber, 0, (y0 + y1) / 2, (z0 + z1) / 2, true);
+      const plank = addBox(bridge, 3.6, 0.28, len, mat.timber, 0, (y0 + y1) / 2, (z0 + z1) / 2, true);
       plank.rotation.x = tilt;
-
-      // Stone arch support rib underneath
-      const rib = addBox(bridge, 2.8, 0.75, len, mat.limestone, 0, (y0 + y1) / 2 - 0.52, (z0 + z1) / 2, true);
+      const rib = addBox(bridge, 2.8, 0.78, len, mat.limestone, 0, (y0 + y1) / 2 - 0.54, (z0 + z1) / 2, true);
       rib.rotation.x = tilt;
 
-      // Timber & jet-black railing segments
-      for (const sx of [-1.62, 1.62]) {
-        const rail = addBox(bridge, 0.12, 0.14, len, mat.timberWarm, sx, (y0 + y1) / 2 + 1.05, (z0 + z1) / 2, false);
+      for (const rx of [-1.68, 1.68]) {
+        const rail = addBox(bridge, 0.12, 0.14, len, mat.timberWarm, rx, (y0 + y1) / 2 + 1.06, (z0 + z1) / 2, false);
         rail.rotation.x = tilt;
-        addBox(bridge, 0.1, 1.05, 0.1, mat.jetBlack, sx, y0 + 0.52, z0, false);
+        const midRail = addBox(bridge, 0.08, 0.08, len, mat.jetBlack, rx, (y0 + y1) / 2 + 0.58, (z0 + z1) / 2, false);
+        midRail.rotation.x = tilt;
+        addBox(bridge, 0.1, 1.08, 0.1, mat.jetBlack, rx, y0 + 0.54, z0, false);
       }
     }
-    // Bridge entrance lanterns
-    addLampPost(bridge, -1.9, 0, -span / 2 + 0.5, 3.6);
-    addLampPost(bridge, 1.9, 0, span / 2 - 0.5, 3.6);
+    // Bridge gateway stone piers & entrance lanterns
+    for (const pz of [-span / 2 + 0.6, span / 2 - 0.6]) {
+      for (const px of [-2.1, 2.1]) {
+        addBox(bridge, 0.85, 1.55, 0.85, mat.llenroc, px, 0.65, pz, true);
+        addBox(bridge, 1.02, 0.18, 1.02, mat.limestone, px, 1.52, pz, true);
+      }
+    }
+    addLampPost(bridge, -2.1, 0, -span / 2 + 0.6, 3.6);
+    addLampPost(bridge, 2.1, 0, span / 2 - 0.6, 3.6);
     beebe.add(bridge);
 
-    // Lakeside Red-Roofed Octagonal Gazebo on the south-east shore
-    const gx = 24;
-    const gz = 24;
-    const gy = Math.max(getH(x + gx, z + gz), waterY + 1.0);
+    // Sackett Footbridge trailhead signs on both dry banks (North Campus & Botanic Gardens)
+    addMonumentSign(beebe, sx - 4.8, sz - span / 2 - 3.5, 0.18, 'SACKETT FOOTBRIDGE · BEEBE LAKE TRAIL', '#2B2B2B', '#FFFFFF', 4.6);
+    addMonumentSign(beebe, sx + 4.8, sz + span / 2 + 3.5, Math.PI - 0.15, 'CORNELL BOTANIC GARDENS · SACKETT BRIDGE', '#2B2B2B', '#FFFFFF', 4.8);
+    addBench(beebe, sx + 4.5, sz - span / 2 - 4.0, -0.3);
+    addBench(beebe, sx - 4.5, sz + span / 2 + 4.0, Math.PI + 0.3);
+
+    // 2. Lakeside Red-Roofed Octagonal Gazebo grounded on the dry north shore bluff (612, -472)
+    const gx = 612;
+    const gz = -472;
+    const gy = getH(gx, gz);
     const gazebo = new THREE.Group();
     gazebo.position.set(gx, gy, gz);
 
-    // Grounded stone octagonal platform sunk 3m into shore
-    addCyl(gazebo, 4.4, 4.7, 3.4, 8, mat.limestone, 0, -1.5, 0, true);
-    addCyl(gazebo, 4.2, 4.2, 0.22, 8, mat.timber, 0, 0.28, 0, true);
-    // 8 crisp white columns + low railing segments
+    addCyl(gazebo, 4.4, 4.7, 3.6, 8, mat.limestone, 0, -1.5, 0, true);
+    addCyl(gazebo, 4.2, 4.2, 0.22, 8, mat.timber, 0, 0.38, 0, true);
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * Math.PI * 2;
       const cx = Math.cos(ang) * 3.7;
       const cz = Math.sin(ang) * 3.7;
-      addCyl(gazebo, 0.15, 0.17, 3.3, 8, mat.crispWhite, cx, 1.95, cz, true);
+      addCyl(gazebo, 0.15, 0.17, 3.3, 8, mat.crispWhite, cx, 2.05, cz, true);
     }
-    // Bold Carnelian Red octagonal roof + crisp white finial + warm pendant orb
     const gRoof = new THREE.Mesh(new THREE.ConeGeometry(4.85, 2.7, 8), mat.carnelian);
-    gRoof.position.y = 4.95;
+    gRoof.position.y = 5.05;
     gRoof.castShadow = true;
     gRoof.receiveShadow = true;
     gazebo.add(gRoof);
-    addCyl(gazebo, 0.06, 0.16, 0.75, 8, mat.crispWhite, 0, 6.55, 0, false);
+    addCyl(gazebo, 0.06, 0.16, 0.75, 8, mat.crispWhite, 0, 6.65, 0, false);
     const gOrb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), mat.lampGlobe);
-    gOrb.position.y = 3.35;
+    gOrb.position.y = 3.45;
     gazebo.add(gOrb);
     beebe.add(gazebo);
 
-    // Pine trees & boulders lining Beebe Lake shore
-    const treeOffsets = [
-      [-12, -20, 1.15],
-      [-6, -24, 0.95],
-      [8, -25, 1.25],
-      [20, -24, 1.05],
-      [34, -24, 1.3],
-      [46, -22, 1.1],
-      [-11, 20, 1.0],
-      [-4, 24, 1.2],
-      [10, 25, 0.92],
-      [36, 25, 1.18],
-      [48, 22, 1.05],
-      [54, 4, 1.25],
-    ];
-    for (const [tx, tz, sc] of treeOffsets) {
-      const ty = getH(x + tx, z + tz);
-      addPineTree(beebe, tx, ty, tz, sc);
-    }
-
-    // Shoreline boulders
-    const boulderOffsets = [
-      [-5, -15, 1.4],
-      [6, -21, 1.1],
-      [16, 21, 1.3],
-      [32, 21, 1.2],
-    ];
-    for (const [bx, bz, br] of boulderOffsets) {
-      const by = getH(x + bx, z + bz);
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 0), mat.gorgeStone);
-      rock.position.set(bx, by + br * 0.25, bz);
-      rock.scale.set(1.3, 0.75, 1.1);
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-      beebe.add(rock);
-    }
-
-    // Beebe Lake Shoreline Overlook Decks & Trail Benches (north shore + south-west shore)
+    // 3. Beebe Lake Dry-Shore Overlook Decks (north shore facing south + south shore facing north)
     const overlooks = [
-      { ox: 22, oz: -23.5, rotY: 0 },        // North shore overlook facing south across Beebe Lake
-      { ox: 8, oz: 22.5, rotY: Math.PI },    // South-west shore overlook facing north toward spillway & lake
+      { ox: 586, oz: -474, rotY: 0 },        // North shore overlook facing south across Beebe Lake
+      { ox: 590, oz: -328, rotY: Math.PI },  // South shore overlook facing north across Beebe Lake
     ];
     for (const ov of overlooks) {
-      const oy = Math.max(getH(x + ov.ox, z + ov.oz), waterY + 0.9);
+      const oy = getH(ov.ox, ov.oz);
       const deck = new THREE.Group();
       deck.position.set(ov.ox, oy, ov.oz);
       deck.rotation.y = ov.rotY;
-      // Grounded Llenroc stone retaining plinth & timber overlook platform
-      addBox(deck, 7.2, 3.6, 4.2, mat.llenroc, 0, -1.7, 0, true);
+      addBox(deck, 7.2, 3.8, 4.2, mat.llenroc, 0, -1.8, 0, true);
       addBox(deck, 7.5, 0.24, 4.5, mat.timber, 0, 0.16, 0, true);
-      // Brushed-aluminum & timber waterside safety railing (+Z edge faces water)
       addBox(deck, 7.2, 0.1, 0.1, mat.timberWarm, 0, 1.24, 2.08, false);
       addBox(deck, 7.2, 0.07, 0.07, mat.aluminum, 0, 0.74, 2.08, false);
       for (const rx of [-3.3, -1.65, 0, 1.65, 3.3]) {
         addBox(deck, 0.08, 1.06, 0.08, mat.darkBronze, rx, 0.7, 2.08, false);
       }
-      // Twin overlooking benches on deck
       for (const bx of [-1.85, 1.85]) {
         addBox(deck, 1.9, 0.08, 0.5, mat.timberWarm, bx, 0.72, -0.8, true);
         addBox(deck, 1.9, 0.38, 0.06, mat.timberWarm, bx, 1.0, -1.04, true);
-        for (const sx of [-0.78, 0.78]) addBox(deck, 0.08, 0.5, 0.52, mat.darkBronze, bx + sx, 0.48, -0.82, false);
+        for (const sxB of [-0.78, 0.78]) addBox(deck, 0.08, 0.5, 0.52, mat.darkBronze, bx + sxB, 0.48, -0.82, false);
       }
       addLampPost(deck, 3.25, 0.28, -1.65, 3.8);
       beebe.add(deck);
     }
 
-    // Interpretive Beebe Lake Trail plaque on the north-shore overlook
-    const trailPlaque = makeSignPanel(3.4, 0.58, 'BEEBE LAKE TRAIL · OVERLOOK', '#2B2B2B', '#FFFFFF', 448, 64, mat.limestone);
-    const northOvY = Math.max(getH(x + 22, z - 23.5), waterY + 0.9);
-    trailPlaque.position.set(18.6, northOvY + 1.25, -24.8);
+    // North-shore Beebe Lake Trailhead Sign & interpretive overlook plaque
+    addMonumentSign(beebe, 560, -478, 0.12, 'BEEBE LAKE TRAIL · SACKETT FOOTBRIDGE', '#2B2B2B', '#FFFFFF', 4.4);
+    const northOvY = getH(586, -474);
+    const trailPlaque = makeSignPanel(3.4, 0.58, 'BEEBE LAKE · NORTH SHORE OVERLOOK', '#2B2B2B', '#FFFFFF', 448, 64, mat.limestone);
+    trailPlaque.position.set(582.6, northOvY + 1.25, -475.5);
     beebe.add(trailPlaque);
-    for (const sx of [-1.15, 1.15]) {
-      addCyl(beebe, 0.045, 0.045, 1.15, 6, mat.darkBronze, 18.6 + sx, northOvY + 0.65, -24.8, false);
+    for (const px of [-1.15, 1.15]) {
+      addCyl(beebe, 0.045, 0.045, 1.15, 6, mat.darkBronze, 582.6 + px, northOvY + 0.65, -475.5, false);
     }
 
-    // Additional shoreline benches along the Beebe Lake Trail
+    // Pine trees & glacial boulders grounded along real dry north & south shorelines
+    const shoreTrees = [
+      [542, -478, 1.15], [552, -482, 0.98], [572, -480, 1.2], [600, -478, 1.08],
+      [626, -474, 1.25], [642, -456, 1.1], [818, -408, 1.2], [842, -406, 1.15],
+      [574, -326, 1.1], [606, -322, 1.2], [622, -310, 1.0], [820, -342, 1.05],
+    ];
+    for (const [tx, tz, sc] of shoreTrees) {
+      addPineTree(beebe, tx, getH(tx, tz), tz, sc);
+    }
+
+    const shoreBoulders = [
+      [568, -474, 1.25], [604, -470, 1.1], [624, -468, 1.2],
+      [580, -330, 1.25], [600, -326, 1.15], [824, -402, 1.2],
+    ];
+    for (const [bx, bz, br] of shoreBoulders) {
+      const by = getH(bx, bz);
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 0), mat.gorgeStone);
+      rock.position.set(bx, by + br * 0.2, bz);
+      rock.scale.set(1.3, 0.72, 1.1);
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      beebe.add(rock);
+    }
+
     for (const [bx, bz, brot] of [
-      [-5.5, -18.5, 0.35],
-      [38.0, -22.5, -0.12],
-      [41.0, 22.0, Math.PI + 0.18],
-      [-5.0, 19.0, Math.PI - 0.35],
+      [566, -476, 0.15],
+      [620, -470, -0.18],
+      [576, -330, Math.PI + 0.15],
+      [604, -326, Math.PI - 0.12],
     ]) {
       addBench(beebe, bx, bz, brot);
     }
 
     group.add(beebe);
-    anchors.sackettBridge = new THREE.Vector3(x - 2.2, deckY + 2.2, z);
-    anchors.beebeLake = new THREE.Vector3(x + gx, gy + 2.5, z + gz);
+    anchors.sackettBridge = new THREE.Vector3(sx, deckY + 2.5, sz);
+    anchors.beebeLake = new THREE.Vector3(gx, gy + 2.5, gz);
   }
 
   // ---------------------------------------------------------------------------
@@ -2542,6 +2806,85 @@ export function buildRegion(ctx) {
   }
 
   // ---------------------------------------------------------------------------
+  // 15. ECOLOGY HOUSE & NORTH CAMPUS WOODS EDGE (x = 858..880, z = -904..-822)
+  //     Woodland trailhead kiosk, timber boardwalk path, mixed pine/hardwood edge,
+  //     rustic benches, glacial boulders & Sapsucker Woods corridor markers
+  // ---------------------------------------------------------------------------
+  function buildEcologyWoodsEdge() {
+    const wx = 860.0;
+    const wz = -864.0;
+    const wy = getH(wx, wz);
+
+    const woods = new THREE.Group();
+    woods.name = 'EcologyHouseWoodsEdge';
+    woods.position.set(wx, wy, wz);
+
+    // Timber-framed trailhead kiosk at south entry of North Campus Woods (world 858, -836)
+    const kx = -2.0;
+    const kz = 28.0;
+    const ky = getH(wx + kx, wz + kz) - wy;
+    const kiosk = new THREE.Group();
+    kiosk.position.set(kx, ky, kz);
+    kiosk.rotation.y = -Math.PI / 2 + 0.15;
+    addBox(kiosk, 3.8, 0.9, 1.8, mat.bluestone, 0, -0.35, 0, true);
+    for (const px of [-1.45, 1.45]) {
+      addBox(kiosk, 0.22, 3.1, 0.22, mat.timber, px, 1.4, 0, true);
+      addBox(kiosk, 0.42, 0.65, 0.42, mat.llenroc, px, 0.22, 0, true);
+    }
+    addGableRoof(kiosk, 2.2, 0.85, 4.1, mat.slateRoof, 0, 2.9, 0, false);
+    const kioskSign = makeSignPanel(2.75, 0.82, 'NORTH CAMPUS WOODS · ECOLOGY HOUSE TRAIL', '#224D34', '#FFFFFF', 512, 96, mat.timber);
+    kioskSign.position.set(0, 1.95, 0);
+    kiosk.add(kioskSign);
+    woods.add(kiosk);
+
+    // Terrain-following timber boardwalk & woodland footpath running along the NE woods edge
+    addTerrainWalkway(woods, -2.0, 24.5, 2.5, 0.0, 2.2, mat.timber);
+    addTerrainWalkway(woods, 2.5, 0.0, 4.0, -32.0, 2.2, mat.timber);
+
+    // Secondary trailhead monument sign at the north end leading toward Ecology House / Country Club Rd
+    addMonumentSign(woods, 3.5, -34.0, -Math.PI / 2, 'ECOLOGY HOUSE · SAPSUCKER WOODS TRAIL', '#224D34', '#FFFFFF', 4.4);
+
+    // Dense mixed Eastern White Pine & deciduous hardwood woodland edge (all trunks sunk 1.6m)
+    const pineSpecs = [
+      [10, 38, 1.25], [16, 30, 1.15], [12, 20, 1.3], [18, 12, 1.1],
+      [11, 2, 1.28], [17, -6, 1.18], [12, -16, 1.32], [18, -24, 1.12],
+      [13, -34, 1.25], [19, -40, 1.08], [6, -40, 1.18], [9, 32, 0.96],
+    ];
+    for (const [px, pz, sc] of pineSpecs) {
+      addPineTree(woods, px, getH(wx + px, wz + pz) - wy, pz, sc);
+    }
+    const deciduousSpecs = [
+      [7, 25, 1.05], [15, 16, 1.12], [8, 8, 1.0], [15, -2, 1.15],
+      [8, -10, 1.08], [15, -20, 1.1], [9, -28, 1.02], [14, -36, 1.05],
+    ];
+    for (const [dx, dz, sc] of deciduousSpecs) {
+      addDeciduousTree(woods, dx, dz, sc);
+    }
+
+    // Woodland edge evergreen understory shrubs, glacial boulders & rustic trail benches
+    for (const [sx, sz, sc] of [
+      [4.5, 22, 1.05], [6.5, 10, 1.1], [6.5, -4, 1.0], [7.5, -18, 1.1], [7.0, -30, 1.0],
+    ]) {
+      addShrubCluster(woods, sx, sz, sc);
+    }
+    for (const [bx, bz, br] of [[5.2, 16.0, 1.1], [6.8, -12.0, 1.25], [7.2, -26.0, 1.05]]) {
+      const by = getH(wx + bx, wz + bz) - wy;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 0), mat.gorgeStone);
+      rock.position.set(bx, by + br * 0.2, bz);
+      rock.scale.set(1.3, 0.72, 1.1);
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      woods.add(rock);
+    }
+    addBench(woods, -0.5, 12.0, -Math.PI / 2);
+    addBench(woods, 0.5, -16.0, -Math.PI / 2);
+    addLampPost(woods, -3.8, getH(wx - 3.8, wz + 26.0) - wy, 26.0, 4.0);
+
+    group.add(woods);
+    anchors.ecologyWoods = new THREE.Vector3(wx, wy + 6, wz);
+  }
+
+  // ---------------------------------------------------------------------------
   // Assemble All Landmarks
   // ---------------------------------------------------------------------------
   buildLouiesLunch();
@@ -2550,6 +2893,7 @@ export function buildRegion(ctx) {
   buildDonlonHall();
   buildMorrisonHall();
   buildRPCC();
+  buildTangWelcomeCenterPlaza();
   buildAppelCommons();
   buildClaraDicksonPortico();
   buildNCRECourtyardAndEntrances();
@@ -2559,6 +2903,7 @@ export function buildRegion(ctx) {
   buildTownhouseCommunity();
   buildHelenNewmanHall();
   buildJessupField();
+  buildEcologyWoodsEdge();
   const thurstonInfo = buildThurstonBridge();
   const suspensionInfo = buildSuspensionBridge();
   buildFallCreekWaterfalls(thurstonInfo, suspensionInfo);

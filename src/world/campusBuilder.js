@@ -224,24 +224,32 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       ctx.lineTo(x + 128, H - 56);
     }
     ctx.stroke();
+    // Subtle botanical grow-light glow on select lower panes (strictly masked by glazing bars & knee wall!)
+    ectx.fillStyle = '#c8a66a';
+    for (let x = 0; x < W; x += 48) {
+      ectx.fillRect(x + 4, H - 240, 18, 178);
+    }
     // Crisp white steel glazing bars + subtle cast shadow
     for (let x = 0; x < W; x += 24) {
       ctx.fillStyle = 'rgba(0,0,0,0.16)';
       ctx.fillRect(x + 3, 0, 2, H);
       ctx.fillStyle = '#edf3f7';
       ctx.fillRect(x, 0, 3, H);
+      maskEmissiveRect(x - 1, 0, 6, H);
     }
     for (let y = 0; y < H; y += 48) {
       ctx.fillStyle = 'rgba(0,0,0,0.16)';
       ctx.fillRect(0, y + 4, W, 2);
       ctx.fillStyle = '#edf3f7';
       ctx.fillRect(0, y, W, 4);
+      maskEmissiveRect(0, y - 1, W, 7);
     }
     // Masonry/metal greenhouse knee wall at base
     ctx.fillStyle = '#cfd6dc';
     ctx.fillRect(0, H - 56, W, 56);
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.fillRect(0, H - 56, W, 4);
+    maskEmissiveRect(0, H - 58, W, 58);
   } else if (windowStyle === 'modern_curtain') {
     // Contemporary full-height bright sky-reflective glass curtain wall (Gates, Duffield, Tang, Fischell, Morrison Dining)
     const floors = 3;
@@ -1244,7 +1252,60 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0) 
   return geo;
 }
 
-// Build a pitched hip / mansard / gable roof directly over an arbitrary polygon footprint
+// Procedural roof surface texture (slate shingles, standing-seam metal, or flat gravel/membrane)
+function createRoofTexture(kind) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 256, 256);
+
+  if (kind === 'slate') {
+    // Coursed Ithaca slate shingles with subtle tonal variation & horizontal shadow lines
+    const shades = ['#f4f4f4', '#e6e6e6', '#ededed', '#dedede', '#f0f0f0'];
+    for (let y = 0; y < 256; y += 16) {
+      const off = ((y / 16) % 2) * 16;
+      for (let x = -16; x < 256; x += 32) {
+        ctx.fillStyle = shades[((x * 3 + y * 5) >>> 4) % shades.length];
+        ctx.fillRect(x + off + 1, y + 1, 30, 14);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y + 14, 256, 2);
+    }
+  } else if (kind === 'metal') {
+    // Standing-seam architectural metal roofing ribs
+    for (let x = 0; x < 256; x += 16) {
+      ctx.fillStyle = (x % 32 === 0) ? '#f6f6f6' : '#ebebeb';
+      ctx.fillRect(x, 0, 14, 256);
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      ctx.fillRect(x + 14, 0, 2, 256);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(x + 13, 0, 1, 256);
+    }
+  } else {
+    // Flat architectural membrane / ballast gravel seams
+    for (let y = 0; y < 256; y += 64) {
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, y, 256, 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(0, y + 2, 256, 1);
+    }
+    for (let x = 0; x < 256; x += 64) {
+      ctx.fillStyle = 'rgba(0,0,0,0.08)';
+      ctx.fillRect(x, 0, 2, 256);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Build a pitched hip / mansard / gable / barrel roof directly over an arbitrary polygon footprint
 function createPitchedRoofGeometry(pts, eaveY, ridgeH, roofStyle) {
   const n = pts.length;
   let cx = 0, cz = 0;
@@ -1272,30 +1333,59 @@ function createPitchedRoofGeometry(pts, eaveY, ridgeH, roofStyle) {
   });
 
   const positions = [];
+  const uvs = [];
+  const pushTri = (ax, ay, az, bx, by, bz, dx, dy, dz) => {
+    positions.push(ax, ay, az, bx, by, bz, dx, dy, dz);
+    uvs.push(ax / 10, az / 10, bx / 10, bz / 10, dx / 10, dz / 10);
+  };
   const topY = eaveY + ridgeH;
 
-  if (roofStyle === 'mansard') {
-    // Steep sloped skirt tapering inward 22% to a flat cap
+  if (roofStyle === 'barrel') {
+    // True curved standing-seam barrel vault spanning the shorter axis along the longer axis
+    const alongX = spanX >= spanZ;
+    const halfLen = (alongX ? spanX : spanZ) * 0.5 + 0.35;
+    const halfWid = (alongX ? spanZ : spanX) * 0.5 + 0.35;
+    const segs = 10;
+    for (let s = 0; s < segs; s++) {
+      const a0 = (s / segs) * Math.PI;
+      const a1 = ((s + 1) / segs) * Math.PI;
+      const w0 = -Math.cos(a0) * halfWid;
+      const w1 = -Math.cos(a1) * halfWid;
+      const y0 = eaveY + Math.sin(a0) * ridgeH;
+      const y1 = eaveY + Math.sin(a1) * ridgeH;
+      if (alongX) {
+        const x0 = cx - halfLen, x1 = cx + halfLen;
+        pushTri(x0, y0, cz + w0, x1, y0, cz + w0, x1, y1, cz + w1);
+        pushTri(x0, y0, cz + w0, x1, y1, cz + w1, x0, y1, cz + w1);
+        // End tympanums
+        pushTri(x0, eaveY, cz, x0, y1, cz + w1, x0, y0, cz + w0);
+        pushTri(x1, eaveY, cz, x1, y0, cz + w0, x1, y1, cz + w1);
+      } else {
+        const z0 = cz - halfLen, z1 = cz + halfLen;
+        pushTri(cx + w0, y0, z0, cx + w1, y1, z0, cx + w1, y1, z1);
+        pushTri(cx + w0, y0, z0, cx + w1, y1, z1, cx + w0, y0, z1);
+        // End tympanums
+        pushTri(cx, eaveY, z0, cx + w0, y0, z0, cx + w1, y1, z0);
+        pushTri(cx, eaveY, z1, cx + w1, y1, z1, cx + w0, y0, z1);
+      }
+    }
+  } else if (roofStyle === 'mansard') {
+    // Steep sloped slate skirt tapering inward 22% to a flat cap
     const capPts = eavePts.map(([x, z]) => [cx + (x - cx) * 0.78, cz + (z - cz) * 0.78]);
     for (let i = 0; i < n; i++) {
       const a0 = eavePts[i];
       const a1 = eavePts[(i + 1) % n];
       const b0 = capPts[i];
       const b1 = capPts[(i + 1) % n];
-      positions.push(
-        a0[0], eaveY, a0[1],
-        a1[0], eaveY, a1[1],
-        b1[0], topY, b1[1],
-        a0[0], eaveY, a0[1],
-        b1[0], topY, b1[1],
-        b0[0], topY, b0[1]
-      );
+      pushTri(a0[0], eaveY, a0[1], a1[0], eaveY, a1[1], b1[0], topY, b1[1]);
+      pushTri(a0[0], eaveY, a0[1], b1[0], topY, b1[1], b0[0], topY, b0[1]);
       // Cap triangle fan
-      positions.push(cx, topY, cz, b0[0], topY, b0[1], b1[0], topY, b1[1]);
+      pushTri(cx, topY, cz, b0[0], topY, b0[1], b1[0], topY, b1[1]);
     }
   } else {
-    // Hip / gable / gothic_steep: ridge line along longer axis
-    const ridgeHalf = Math.max(0, Math.abs(spanX - spanZ) * 0.28);
+    // Hip / gable / gothic_steep: ridge line along longer axis (gables extend ridge closer to ends)
+    const ridgeFactor = roofStyle === 'gable' ? 0.42 : 0.28;
+    const ridgeHalf = Math.max(0, Math.abs(spanX - spanZ) * ridgeFactor);
     const alongX = spanX >= spanZ;
     for (let i = 0; i < n; i++) {
       const a0 = eavePts[i];
@@ -1305,16 +1395,13 @@ function createPitchedRoofGeometry(pts, eaveY, ridgeH, roofStyle) {
       let rx = cx, rz = cz;
       if (alongX) rx = Math.max(cx - ridgeHalf, Math.min(cx + ridgeHalf, mx));
       else rz = Math.max(cz - ridgeHalf, Math.min(cz + ridgeHalf, mz));
-      positions.push(
-        a0[0], eaveY, a0[1],
-        a1[0], eaveY, a1[1],
-        rx, topY, rz
-      );
+      pushTri(a0[0], eaveY, a0[1], a1[0], eaveY, a1[1], rx, topY, rz);
     }
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.computeVertexNormals();
   return geo;
 }
@@ -1749,12 +1836,27 @@ export class CampusBuilder {
     const plinthMat = new THREE.MeshStandardMaterial({ color: '#7d786d', roughness: 0.9, side: THREE.DoubleSide });
     const roofMatCache = new Map();
     const trimMatCache = new Map();
+    const roofTextures = {
+      slate: createRoofTexture('slate'),
+      metal: createRoofTexture('metal'),
+      flat: createRoofTexture('flat'),
+    };
 
-    const getRoofMat = (hex) => {
-      if (!roofMatCache.has(hex)) {
-        roofMatCache.set(hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.82, metalness: 0.08, side: THREE.DoubleSide }));
+    const getRoofMat = (hex, roofStyle = 'hip') => {
+      const kind = (roofStyle === 'barrel' || roofStyle === 'modern_cantilever')
+        ? 'metal'
+        : (roofStyle === 'flat_parapet' ? 'flat' : 'slate');
+      const key = `${hex}|${kind}`;
+      if (!roofMatCache.has(key)) {
+        roofMatCache.set(key, new THREE.MeshStandardMaterial({
+          color: hex,
+          map: roofTextures[kind],
+          roughness: kind === 'metal' ? 0.45 : (kind === 'flat' ? 0.9 : 0.78),
+          metalness: kind === 'metal' ? 0.35 : 0.08,
+          side: THREE.DoubleSide,
+        }));
       }
-      return roofMatCache.get(hex);
+      return roofMatCache.get(key);
     };
     const getTrimMat = (hex) => {
       if (!trimMatCache.has(hex)) {
@@ -1834,23 +1936,45 @@ export class CampusBuilder {
       wallMesh.receiveShadow = true;
       this.group.add(wallMesh);
 
-      // 3. Cornice / roofline trim slab
-      const corniceGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.65, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.35, bevelSegments: 1 });
+      // 3. Cornice / roofline trim slab (wider overhang for modern cantilevers, crisp bevel for classical/historic)
+      const isCantilever = roofStyle === 'modern_cantilever';
+      const corniceGeo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.65,
+        bevelEnabled: true,
+        bevelThickness: 0.15,
+        bevelSize: isCantilever ? 0.65 : 0.38,
+        bevelSegments: 1,
+      });
       corniceGeo.rotateX(-Math.PI / 2);
       const corniceMesh = new THREE.Mesh(corniceGeo, getTrimMat(trimColor));
       corniceMesh.position.y = eaveY - 0.1;
       corniceMesh.castShadow = true;
       this.group.add(corniceMesh);
 
-      // 4. Authentic 3D roofline geometry
+      // 4. Authentic 3D roofline geometry (top of corniceMesh is at eaveY + 0.70, so roof sits cleanly above it!)
       const span = Math.min(maxX - minX, maxZ - minZ);
+      const roofMat = getRoofMat(roofColor, roofStyle);
       if (roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever') {
         const capGeo = new THREE.ShapeGeometry(shape);
         capGeo.rotateX(-Math.PI / 2);
-        const capMesh = new THREE.Mesh(capGeo, getRoofMat(roofColor));
-        capMesh.position.y = eaveY + 0.56;
+        // Normalize world-space UVs so flat membrane texture tiles cleanly
+        const capPos = capGeo.attributes.position;
+        const capUv = capGeo.attributes.uv;
+        for (let vi = 0; vi < capPos.count; vi++) {
+          capUv.setXY(vi, capPos.getX(vi) / 14, capPos.getZ(vi) / 14);
+        }
+        const capMesh = new THREE.Mesh(capGeo, roofMat);
+        capMesh.position.y = eaveY + 0.74;
         capMesh.receiveShadow = true;
         this.group.add(capMesh);
+
+        // Crisp raised perimeter parapet coping wall on flat_parapet buildings
+        if (roofStyle === 'flat_parapet') {
+          const parapetGeo = createWallRingGeometry(b.p, eaveY + 0.70, 0.55, 16, 4);
+          const parapetMesh = new THREE.Mesh(parapetGeo, getTrimMat(trimColor));
+          parapetMesh.castShadow = true;
+          this.group.add(parapetMesh);
+        }
 
         // Rooftop architectural penthouse on larger flat buildings
         if (span > 16) {
@@ -1858,7 +1982,7 @@ export class CampusBuilder {
             new THREE.BoxGeometry(Math.min(14, (maxX - minX) * 0.35), 2.8, Math.min(12, (maxZ - minZ) * 0.35)),
             getTrimMat(trimColor)
           );
-          pent.position.set((minX + maxX) * 0.5, eaveY + 1.9, (minZ + maxZ) * 0.5);
+          pent.position.set((minX + maxX) * 0.5, eaveY + 2.1, (minZ + maxZ) * 0.5);
           pent.castShadow = true;
           this.group.add(pent);
         }
@@ -1867,9 +1991,11 @@ export class CampusBuilder {
           ? Math.min(9.5, Math.max(3.8, span * 0.32))
           : roofStyle === 'mansard'
             ? Math.min(5.2, Math.max(2.6, span * 0.18))
-            : Math.min(7.2, Math.max(2.6, span * 0.22));
-        const roofGeo = createPitchedRoofGeometry(b.p, eaveY + 0.5, ridgeH, roofStyle);
-        const roofMesh = new THREE.Mesh(roofGeo, getRoofMat(roofColor));
+            : roofStyle === 'barrel'
+              ? Math.min(6.5, Math.max(2.4, span * 0.20))
+              : Math.min(7.2, Math.max(2.6, span * 0.22));
+        const roofGeo = createPitchedRoofGeometry(b.p, eaveY + 0.68, ridgeH, roofStyle);
+        const roofMesh = new THREE.Mesh(roofGeo, roofMat);
         roofMesh.castShadow = true;
         roofMesh.receiveShadow = true;
         this.group.add(roofMesh);
@@ -1918,10 +2044,10 @@ export class CampusBuilder {
 
       // 6. Real 3D Era-Specific Architectural Relief (buttresses, modern fins/floor slabs, pilasters, dormers)
       //    + Engraved 3D Building Name Plaque on every named Cornell building!
-      this._addEraReliefAndSign(b, spec, baseY + sink, wallH, eaveY, getTrimMat(trimColor), getRoofMat(roofColor));
+      this._addEraReliefAndSign(b, spec, baseY + sink, wallH, eaveY, getTrimMat(trimColor), roofMat);
 
       // 7. Bespoke 3D architectural crowns (towers, spires, cupolas, vaulted glass atriums) for iconic named halls
-      this._addBespokeBuildingFeatures(b, nameLower, (minX + maxX) * 0.5, (minZ + maxZ) * 0.5, maxX - minX, maxZ - minZ, eaveY, getTrimMat(trimColor), getRoofMat(roofColor));
+      this._addBespokeBuildingFeatures(b, nameLower, (minX + maxX) * 0.5, (minZ + maxZ) * 0.5, maxX - minX, maxZ - minZ, eaveY, getTrimMat(trimColor), roofMat);
 
       this.buildingColliders.push({
         minX, maxX, minZ, maxZ,
@@ -1954,9 +2080,15 @@ export class CampusBuilder {
 
     let longestLen = 0;
     let bestEdge = null;
-    const finMat = isModern
-      ? new THREE.MeshStandardMaterial({ color: spec.trimColor || '#c5ccd4', roughness: 0.35, metalness: 0.65 })
-      : trimMat;
+    if (!this._finMatCache) this._finMatCache = new Map();
+    const finHex = spec.trimColor || '#c5ccd4';
+    let finMat = trimMat;
+    if (isModern || spec.hasLouvers) {
+      if (!this._finMatCache.has(finHex)) {
+        this._finMatCache.set(finHex, new THREE.MeshStandardMaterial({ color: finHex, roughness: 0.35, metalness: 0.65 }));
+      }
+      finMat = this._finMatCache.get(finHex);
+    }
 
     for (let i = 0; i < n; i++) {
       const p0 = pts[i];
@@ -2010,6 +2142,16 @@ export class CampusBuilder {
           fin.position.set(fx, wallBaseY + wallH * 0.48, fz);
           fin.rotation.y = angle;
           this.group.add(fin);
+        }
+        // Horizontal architectural brise-soleil sun-louver blades on buildings tagged with hasLouvers
+        if (spec.hasLouvers && len >= 14) {
+          for (let f = 1; f < floors; f++) {
+            const ly = wallBaseY + (wallH / floors) * f + 0.55;
+            const louver = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.1, len * 0.94), finMat);
+            louver.position.set((x0 + x1) * 0.5 + nx * 0.38, ly, (z0 + z1) * 0.5 + nz * 0.38);
+            louver.rotation.y = angle;
+            this.group.add(louver);
+          }
         }
       } else if (isBrutalist && len >= 12) {
         // 3D heavy projecting concrete vertical fins + waffle floor ledges (Uris Hall, Clark, Space Sciences, Rhodes)
@@ -2148,7 +2290,7 @@ export class CampusBuilder {
       //    3 Ithaca bluestone steps, dual metal handrails, U-loop bike rack, trash/recycling bin & hedges!
       const entGroup = new THREE.Group();
       const entGroundY = this.terrain.getHeight(mxBase + bestEdge.nx * 2.2, mzBase + bestEdge.nz * 2.2);
-      const entY = Math.max(entGroundY, wallBaseY - 0.5);
+      const entY = Math.min(entGroundY, wallBaseY);
       entGroup.position.set(mxBase, entY, mzBase);
       // Local +X points outward along (nx, nz), Local +Z points along facade edge (tx, tz)
       entGroup.rotation.y = bestEdge.angle;
@@ -2174,14 +2316,15 @@ export class CampusBuilder {
         entGroup.add(sconce);
       }
 
-      // 3 Ithaca bluestone entrance steps + top landing
-      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 4.2), dm.stepStone);
-      landing.position.set(0.75, 0.36, 0);
+      // 3 Ithaca bluestone entrance steps + top landing with subsurface skirt so sloped terrain never leaves floating gaps
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.52, 4.2), dm.stepStone);
+      landing.position.set(0.75, -0.04, 0);
       entGroup.add(landing);
       for (let st = 0; st < 3; st++) {
-        const stepH = 0.22 * (3 - st);
+        const stepTop = 0.22 * (3 - st);
+        const stepH = stepTop + 0.8;
         const stepM = new THREE.Mesh(new THREE.BoxGeometry(0.46, stepH, 4.2), dm.stepStone);
-        stepM.position.set(1.5 + st * 0.44 + 0.22, stepH * 0.5, 0);
+        stepM.position.set(1.5 + st * 0.44 + 0.22, stepTop - stepH * 0.5, 0);
         entGroup.add(stepM);
       }
 
@@ -2200,8 +2343,8 @@ export class CampusBuilder {
 
       // Galvanized steel U-loop Cornell bike rack right beside the entrance (if facade wide enough)
       if (bestEdge.len >= 13) {
-        const rackPad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 3.2), dm.stepStone);
-        rackPad.position.set(1.55, 0.04, 4.2);
+        const rackPad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.68, 3.2), dm.stepStone);
+        rackPad.position.set(1.55, -0.26, 4.2);
         entGroup.add(rackPad);
         for (let bIdx = 0; bIdx < 4; bIdx++) {
           const bz = 3.1 + bIdx * 0.72;
@@ -2244,13 +2387,16 @@ export class CampusBuilder {
 
   _addBespokeBuildingFeatures(b, nameLower, cx, cz, spanX, spanZ, eaveY, trimMat, roofMat) {
     if (!nameLower) return;
-    const glassMat = new THREE.MeshStandardMaterial({
-      color: '#7da4c4',
-      roughness: 0.22,
-      metalness: 0.48,
-      transparent: true,
-      opacity: 0.86,
-    });
+    if (!this._bespokeGlassMat) {
+      this._bespokeGlassMat = new THREE.MeshStandardMaterial({
+        color: '#7da4c4',
+        roughness: 0.22,
+        metalness: 0.48,
+        transparent: true,
+        opacity: 0.86,
+      });
+    }
+    const glassMat = this._bespokeGlassMat;
 
     if (nameLower.includes('myron taylor')) {
       // Cornell Law School: iconic crenellated Llenroc stone Gothic bell tower with 4 corner pinnacles
@@ -2430,6 +2576,55 @@ export class CampusBuilder {
         bench.position.set(cx + ox, gy + 0.45, ez + 2.4);
         this.group.add(bench);
       }
+    } else if (nameLower.includes('fuertes observatory')) {
+      // Fuertes Observatory (1917): iconic silver-gray hemispherical rotating telescope dome on brick drum
+      const domeMetal = new THREE.MeshStandardMaterial({ color: '#b8c0c8', roughness: 0.34, metalness: 0.65 });
+      const slitMat = new THREE.MeshStandardMaterial({ color: '#3a4048', roughness: 0.5, metalness: 0.4 });
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.5, 2.2, 16), trimMat);
+      drum.position.set(cx, eaveY + 2.2, cz);
+      drum.castShadow = true;
+      this.group.add(drum);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(4.35, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), domeMetal);
+      dome.position.set(cx, eaveY + 3.2, cz);
+      dome.castShadow = true;
+      this.group.add(dome);
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.2, 4.5), slitMat);
+      slit.position.set(cx, eaveY + 5.1, cz + 1.5);
+      this.group.add(slit);
+    } else if (nameLower.includes('goldwin smith')) {
+      // Goldwin Smith Hall (1906, Carrere & Hastings): long central rooftop clerestory skylight monitor
+      const skyBase = new THREE.Mesh(new THREE.BoxGeometry(10.0, 2.2, Math.min(62, spanZ * 0.52)), trimMat);
+      skyBase.position.set(cx, eaveY + 5.4, cz);
+      this.group.add(skyBase);
+      const skyGlass = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.4, Math.min(58, spanZ * 0.48)), glassMat);
+      skyGlass.position.set(cx, eaveY + 6.9, cz);
+      this.group.add(skyGlass);
+    } else if (nameLower.includes('mcgraw hall') || nameLower.includes('white hall') || nameLower.includes('morrill hall')) {
+      // Stone Row Second Empire landmarks: iconic raised central mansard pavilion tower
+      const stoneMat = new THREE.MeshLambertMaterial({ color: '#8e897e' });
+      const pav = new THREE.Mesh(new THREE.BoxGeometry(11.5, 4.6, 13.5), stoneMat);
+      pav.position.set(cx, eaveY + 3.2, cz);
+      pav.castShadow = true;
+      this.group.add(pav);
+      const pavCornice = new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.7, 14.4), trimMat);
+      pavCornice.position.set(cx, eaveY + 5.6, cz);
+      this.group.add(pavCornice);
+      const pavCap = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 7.6, 3.8, 4), roofMat);
+      pavCap.rotation.y = Math.PI / 4;
+      pavCap.position.set(cx, eaveY + 7.7, cz);
+      pavCap.castShadow = true;
+      this.group.add(pavCap);
+    } else if (nameLower.includes('warren hall')) {
+      // Warren Hall (1933, Ag Quad): Beaux-Arts rooftop limestone lantern/cupola
+      const base = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.4, 5.2), trimMat);
+      base.position.set(cx, eaveY + 5.2, cz);
+      this.group.add(base);
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.2, 3.2, 8), trimMat);
+      drum.position.set(cx, eaveY + 7.8, cz);
+      this.group.add(drum);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.6, 8), roofMat);
+      cap.position.set(cx, eaveY + 10.6, cz);
+      this.group.add(cap);
     }
   }
 

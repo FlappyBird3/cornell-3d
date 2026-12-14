@@ -13,6 +13,7 @@
     "windowStyle": "double_hung"
   },
   "312 College Ave": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasPortico": false,
     "name": "312 College Ave",
@@ -20,9 +21,9 @@
     "roofColor": "#3c3f45",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#ded8cc",
-    "wallColor": "#92493b",
-    "windowStyle": "brick_punched"
+    "trimColor": "#d8d2c6",
+    "wallColor": "#964b3c",
+    "windowStyle": "modern_panel"
   },
   "614": {
     "hasDormers": true,
@@ -63,15 +64,16 @@
     "windowStyle": "barn_timber"
   },
   "660 Stewart Coop": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "660 Stewart Coop",
     "notes": "Eclectic Classical / Renaissance Revival estate (Mynderse Van Cleef House, 1902, W.H. Miller); sandstone base, buff brick, white columned portico, clay tile roof.",
-    "roofColor": "#7a4a3f",
+    "roofColor": "#7e493b",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#f0ede4",
-    "wallColor": "#c5ba9e",
+    "trimColor": "#efe9dc",
+    "wallColor": "#cec2a6",
     "windowStyle": "classical_tall"
   },
   "Academic Surge Facility A": {
@@ -79,24 +81,24 @@
     "hasPortico": false,
     "name": "Academic Surge Facility A",
     "notes": "2003 utilitarian modular swing-space office building ('Surge 1', 222 Tower Rd); single-story beige-gray prefabricated composite/metal siding with low-pitched gable roof.",
-    "roofColor": "#5a6068",
+    "roofColor": "#5c626a",
     "roofStyle": "gable",
     "stories": 1,
-    "trimColor": "#4c5057",
-    "wallColor": "#c8c4b8",
-    "windowStyle": "brick_punched"
+    "trimColor": "#4c525a",
+    "wallColor": "#c8c6be",
+    "windowStyle": "modern_panel"
   },
   "Academic Surge Facility B": {
     "hasDormers": false,
     "hasPortico": false,
     "name": "Academic Surge Facility B",
     "notes": "Utilitarian campus surge facility (220 Tower Rd); light gray-beige pre-engineered metal siding and gable roof.",
-    "roofColor": "#6e7378",
+    "roofColor": "#5e646c",
     "roofStyle": "gable",
     "stories": 2,
-    "trimColor": "#52565c",
+    "trimColor": "#4c525a",
     "wallColor": "#c4c2ba",
-    "windowStyle": "brick_punched"
+    "windowStyle": "modern_panel"
   },
   "Akwe:kon": {
     "hasChimneys": true,
@@ -112,17 +114,18 @@
     "windowStyle": "barn_timber"
   },
   "Alice Cook House": {
-    "hasChimneys": true,
-    "hasDormers": true,
+    "hasCanopy": true,
+    "hasChimneys": false,
+    "hasDormers": false,
     "hasPortico": false,
     "name": "Alice Cook House",
     "notes": "2004 West Campus residence by KieranTimberlake; contemporary Collegiate Gothic interpretation in red-brown brick, local bluestone, limestone trim, and Vermont Heathermoor slate roof.",
-    "roofColor": "#434952",
+    "roofColor": "#3e454f",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#dcd4c4",
-    "wallColor": "#8a5a48",
-    "windowStyle": "tudor_brick"
+    "trimColor": "#d6cec0",
+    "wallColor": "#915342",
+    "windowStyle": "modern_panel"
   },
   "Alpha Chi Omega": {
     "hasChimneys": true,
@@ -192,15 +195,15 @@
   "Alpha Phi Alpha": {
     "hasChimneys": true,
     "hasDormers": true,
-    "hasPortico": false,
+    "hasPortico": true,
     "name": "Alpha Phi Alpha",
     "notes": "Arts & Crafts/Shingle fraternity house (1929/2025, 105 Westbourne); gold wood shingles, stone base, slate hip roof.",
-    "roofColor": "#464a50",
+    "roofColor": "#444850",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#2b2926",
-    "wallColor": "#d4a64a",
-    "windowStyle": "barn_timber"
+    "trimColor": "#f2eee4",
+    "wallColor": "#d6ad58",
+    "windowStyle": "double_hung"
   },
   "Alpha Xi Delta Sorority": {
     "hasDormers": true,
@@ -229,28 +232,29 @@
   },
   "Anabel Taylor Hall": {
     "hasButtresses": true,
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "Anabel Taylor Hall",
     "notes": "Collegiate Gothic (1953); gray-brown Ithaca Llenroc stone, limestone trim, steep gray-purple slate roof.",
-    "roofColor": "#5e6168",
+    "roofColor": "#444a54",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#dcd5c5",
+    "trimColor": "#e0d9c8",
     "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Andrew Dickson White House": {
     "hasButtresses": true,
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Andrew Dickson White House",
     "notes": "1871-1874 High Victorian Gothic Revival presidential villa by Babcock & Miller; red brick with carved light sandstone trim, stone arched portico, and steep dark slate roof.",
-    "roofColor": "#444952",
+    "roofColor": "#3f454e",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#d6cebf",
-    "wallColor": "#943e34",
+    "trimColor": "#e4dbc8",
+    "wallColor": "#963e33",
     "windowStyle": "gothic_lancet"
   },
   "Anna Comstock Hall": {
@@ -321,11 +325,11 @@
     "hasPortico": false,
     "name": "Bard Hall",
     "notes": "Shreve, Lamb & Harmon Mid-Century Modern (1963); warm gray concrete end walls and aluminum curtain wall.",
-    "roofColor": "#52565c",
+    "roofColor": "#474b52",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#4a7068",
-    "wallColor": "#b8b4a8",
+    "trimColor": "#dcd7cc",
+    "wallColor": "#bcb6a8",
     "windowStyle": "midcentury_ribbon"
   },
   "Barnes Hall": {
@@ -372,11 +376,11 @@
     "hasPortico": false,
     "name": "Bauer Hall",
     "notes": "2001 North Campus residence hall (Court-Kay-Bauer Community); modern traditional red brick with light precast trim and pitched dark gray hipped roof.",
-    "roofColor": "#3e4550",
+    "roofColor": "#3c434e",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#dfd8c8",
-    "wallColor": "#9c4b3d",
+    "trimColor": "#e8e2d4",
+    "wallColor": "#9e4c3d",
     "windowStyle": "brick_punched"
   },
   "Beebe Hall": {
@@ -384,11 +388,11 @@
     "hasPortico": false,
     "name": "Beebe Hall",
     "notes": "Early-20th-century industrial former steam plant (1910-12); warm buff-tan brick, stepped parapet roof, and segmental-arched upper windows.",
-    "roofColor": "#46423d",
-    "roofStyle": "flat_parapet",
+    "roofColor": "#4a4642",
+    "roofStyle": "hip",
     "stories": 2,
-    "trimColor": "#3c3834",
-    "wallColor": "#b7a67d",
+    "trimColor": "#e4dcc8",
+    "wallColor": "#bfa97d",
     "windowStyle": "roman_arched"
   },
   "Bellayre Apartments": {
@@ -396,11 +400,11 @@
     "hasPortico": false,
     "name": "Bellayre Apartments",
     "notes": "Neo-Gothic apartment building (1929) in red brick with light cast-stone trim and crenellated flat parapet.",
-    "roofColor": "#484b52",
+    "roofColor": "#42464d",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#d8d2c6",
-    "wallColor": "#96463a",
+    "trimColor": "#e4ddd0",
+    "wallColor": "#98463a",
     "windowStyle": "brick_punched"
   },
   "Beta Theta Pi Fraternity": {
@@ -449,24 +453,25 @@
     "hasPortico": false,
     "name": "Biotechnology Building",
     "notes": "Late Modernist research facility (1986, Davis, Brody); light gray-beige limestone panels, red brick window edging, and green-tinted glass.",
-    "roofColor": "#585c62",
+    "roofColor": "#464a50",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#4e8a82",
-    "wallColor": "#d4d6d8",
+    "trimColor": "#454a52",
+    "wallColor": "#cfc9be",
     "windowStyle": "modern_panel"
   },
   "Boldt Hall": {
     "hasButtresses": true,
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Boldt Hall",
     "notes": "English Collegiate Gothic (1921, Charles Zeller Klauder); local gray-brown Llenroc bluestone, buff Indiana limestone trim, steep slate roof.",
-    "roofColor": "#525864",
+    "roofColor": "#424852",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
+    "trimColor": "#dfd8c8",
+    "wallColor": "#928a7b",
     "windowStyle": "gothic_lancet"
   },
   "Bradfield Hall": {
@@ -491,9 +496,9 @@
     "roofColor": "#3c4048",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#343840",
-    "wallColor": "#d5d7da",
-    "windowStyle": "modern_panel"
+    "trimColor": "#323840",
+    "wallColor": "#d8dce0",
+    "windowStyle": "modern_curtain"
   },
   "Bruckner Laboratory": {
     "hasDormers": false,
@@ -501,11 +506,11 @@
     "hasPortico": false,
     "name": "Bruckner Laboratory",
     "notes": "Mid-century utilitarian research laboratory (1966) in brick with concrete trim and flat parapet roof.",
-    "roofColor": "#4a4d54",
+    "roofColor": "#484b52",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#cbc6bc",
-    "wallColor": "#9c5646",
+    "trimColor": "#d8d1c4",
+    "wallColor": "#a6624f",
     "windowStyle": "midcentury_ribbon"
   },
   "Caldwell Hall": {
@@ -513,50 +518,53 @@
     "hasPortico": false,
     "name": "Caldwell Hall",
     "notes": "1913 Renaissance/Colonial Revival Ag Quad building by Green & Wicks; buff tapestry brick, limestone trim, high hipped roof with dormers.",
-    "roofColor": "#4c5158",
+    "roofColor": "#444c50",
     "roofStyle": "hip",
-    "stories": 4,
-    "trimColor": "#eae3d4",
-    "wallColor": "#d4cab6",
+    "stories": 3,
+    "trimColor": "#ebe4d6",
+    "wallColor": "#ccb996",
     "windowStyle": "classical_tall"
   },
   "Campus Hill Apartments": {
-    "hasChimneys": true,
+    "hasCanopy": true,
+    "hasChimneys": false,
     "hasDormers": false,
     "hasPortico": false,
     "name": "Campus Hill Apartments",
     "notes": "Contemporary student apartment complex (2015, 709 Stewart Ave); warm tan siding over brick base, white trim, balconies, gabled shingle roof.",
-    "roofColor": "#3f4249",
-    "roofStyle": "gable",
+    "roofColor": "#3e4249",
+    "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#f0ede6",
-    "wallColor": "#c9bca6",
-    "windowStyle": "barn_timber"
+    "trimColor": "#363b42",
+    "wallColor": "#c8bca8",
+    "windowStyle": "modern_panel"
   },
   "Carl Becker House": {
-    "hasChimneys": true,
+    "hasCanopy": true,
+    "hasChimneys": false,
     "hasDormers": false,
     "hasPortico": false,
     "name": "Carl Becker House",
     "notes": "Contemporary Collegiate Gothic interpretation by KieranTimberlake (2005); local stone, brick, zinc trim, green roof.",
-    "roofColor": "#434952",
+    "roofColor": "#3e454f",
     "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#dcd4c4",
-    "wallColor": "#8a5a48",
-    "windowStyle": "tudor_brick"
+    "trimColor": "#d6cec0",
+    "wallColor": "#8f5140",
+    "windowStyle": "modern_panel"
   },
   "Carpenter Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasLouvers": true,
     "hasPortico": false,
     "name": "Carpenter Hall",
     "notes": "Mid-century modern engineering library (1956, Perkins & Will); buff Indiana limestone, Llenroc stone piers, and aluminum ribbon glazing.",
-    "roofColor": "#7b7d80",
+    "roofColor": "#4a4e54",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#8c8982",
-    "wallColor": "#c8bfa9",
+    "trimColor": "#e2dcd0",
+    "wallColor": "#c9bea6",
     "windowStyle": "midcentury_ribbon"
   },
   "Cascadilla Hall": {
@@ -564,48 +572,49 @@
     "hasPortico": false,
     "name": "Cascadilla Hall",
     "notes": "Second Empire stone dorm (1866) in gray Ithaca siltstone with Medina sandstone quoins, arched windows, and double-tier mansard roof.",
-    "roofColor": "#424750",
+    "roofColor": "#3e444e",
     "roofStyle": "mansard",
     "stories": 5,
-    "trimColor": "#d4cec0",
-    "wallColor": "#8f8b81",
+    "trimColor": "#b87a62",
+    "wallColor": "#8c877c",
     "windowStyle": "roman_arched"
   },
   "Cayuga Lodge": {
     "hasChimneys": true,
     "hasDormers": true,
-    "hasPortico": false,
+    "hasPortico": true,
     "name": "Cayuga Lodge",
     "notes": "Early 20th-century residential cooperative lodge at 630 Stewart Ave; warm cream stucco/wood siding, dark trim, pitched gable roof with dormers.",
-    "roofColor": "#44474e",
+    "roofColor": "#43474e",
     "roofStyle": "gable",
     "stories": 3,
-    "trimColor": "#4a4036",
-    "wallColor": "#dfd8c8",
-    "windowStyle": "barn_timber"
+    "trimColor": "#f5f2ea",
+    "wallColor": "#e2dbc9",
+    "windowStyle": "double_hung"
   },
   "Center for Intercultural Dialogue": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Center for Intercultural Dialogue",
     "notes": "Georgian / Colonial Revival (626 Thurston Ave, formerly Alumni House); red brick with white wood trim, columned entrance portico, and dark slate hipped roof with dormers.",
-    "roofColor": "#444952",
+    "roofColor": "#424750",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#f2efe8",
-    "wallColor": "#994538",
-    "windowStyle": "double_hung"
+    "trimColor": "#f2eee4",
+    "wallColor": "#9a4638",
+    "windowStyle": "brick_punched"
   },
   "Central Heating Plant": {
     "hasDormers": false,
     "hasPortico": false,
     "name": "Central Heating Plant",
     "notes": "Industrial utility plant (1922, 651 Dryden Rd); dark red-brown brick boiler house with tall industrial sash windows, flat parapet roof, and smokestacks.",
-    "roofColor": "#3a3d42",
+    "roofColor": "#393c42",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#c4beb2",
-    "wallColor": "#7e3d33",
+    "trimColor": "#cfc6b6",
+    "wallColor": "#843e33",
     "windowStyle": "brick_punched"
   },
   "Chesterton House": {
@@ -652,11 +661,11 @@
     "hasPortico": true,
     "name": "Clara Dickson Hall",
     "notes": "Colonial Revival (1946); red brick with white limestone/wood trim, columned entrance portico, and slate roof with 5th-floor dormers.",
-    "roofColor": "#464b54",
+    "roofColor": "#404650",
     "roofStyle": "hip",
     "stories": 5,
-    "trimColor": "#e3ddd0",
-    "wallColor": "#a14e3f",
+    "trimColor": "#f0ece2",
+    "wallColor": "#9e4b3c",
     "windowStyle": "brick_punched"
   },
   "Clara Dickson Hall Loading Dock": {
@@ -667,11 +676,12 @@
     "roofColor": "#3e4147",
     "roofStyle": "flat_parapet",
     "stories": 1,
-    "trimColor": "#d8d2c5",
+    "trimColor": "#d6cec0",
     "wallColor": "#9b493c",
-    "windowStyle": "double_hung"
+    "windowStyle": "windowless"
   },
   "Coal Yard Apartments": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasPortico": false,
     "name": "Coal Yard Apartments",
@@ -679,20 +689,20 @@
     "roofColor": "#3c3f45",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#4a3c34",
-    "wallColor": "#c49a6c",
-    "windowStyle": "brick_punched"
+    "trimColor": "#383d44",
+    "wallColor": "#c49c6e",
+    "windowStyle": "modern_panel"
   },
   "Computing and Communications Center": {
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "Computing and Communications Center",
     "notes": "Renaissance Revival NRHP landmark (1911, formerly Comstock Hall); yellow-buff brick over rusticated limestone base with classical tall windows and parapet roof.",
-    "roofColor": "#52555c",
-    "roofStyle": "flat_parapet",
-    "stories": 4,
-    "trimColor": "#ded8c8",
-    "wallColor": "#c8b07e",
+    "roofColor": "#424850",
+    "roofStyle": "hip",
+    "stories": 3,
+    "trimColor": "#eae3d4",
+    "wallColor": "#cdb788",
     "windowStyle": "classical_tall"
   },
   "Computing and Information Science Building": {
@@ -724,15 +734,15 @@
   "Cornell Center for Jewish Living": {
     "hasChimneys": true,
     "hasDormers": true,
-    "hasPortico": false,
+    "hasPortico": true,
     "name": "Cornell Center for Jewish Living",
     "notes": "Historic 1890s Victorian/Queen Anne residence at 106 West Ave; warm red-brown brick and wood siding with cream trim and stained-glass windows.",
     "roofColor": "#3e4248",
     "roofStyle": "gable",
     "stories": 3,
-    "trimColor": "#e8e2d5",
-    "wallColor": "#8e4d3e",
-    "windowStyle": "barn_timber"
+    "trimColor": "#eee8dc",
+    "wallColor": "#924d3d",
+    "windowStyle": "double_hung"
   },
   "Cornell Health": {
     "hasCanopy": true,
@@ -741,12 +751,12 @@
     "hasPortico": false,
     "name": "Cornell Health",
     "notes": "Contemporary healthcare facility (2017 renovation, Chiang O'Brien); native bluestone base with gray stone/metal rainscreen and glass curtain wall.",
-    "roofColor": "#52565c",
+    "roofColor": "#4a4f56",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#32373e",
-    "wallColor": "#787b7e",
-    "windowStyle": "modern_panel"
+    "trimColor": "#333840",
+    "wallColor": "#868b90",
+    "windowStyle": "modern_curtain"
   },
   "Cornell House of Prayer": {
     "hasChimneys": true,
@@ -790,11 +800,11 @@
     "hasPortico": false,
     "name": "Court Hall",
     "notes": "Neo-Traditional residence hall (2001, Court-Kay-Bauer); four-story red brick with light stone/white trim, punched windows, and dark gray hipped roof with dormers.",
-    "roofColor": "#3e4550",
+    "roofColor": "#3c434e",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#dfd8c8",
-    "wallColor": "#9c4b3d",
+    "trimColor": "#e8e2d4",
+    "wallColor": "#9e4c3d",
     "windowStyle": "brick_punched"
   },
   "Dale R Corson Hall": {
@@ -849,15 +859,16 @@
     "windowStyle": "brick_punched"
   },
   "Delta Kappa Epsilon Fraternity": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Delta Kappa Epsilon Fraternity",
     "notes": "Richardsonian Romanesque 'Grey Stone Castle' (1893, William Henry Miller) at 13 South Ave; gray St. Lawrence marble, rounded arches, conical turret, and slate roof.",
-    "roofColor": "#464b54",
-    "roofStyle": "hip",
+    "roofColor": "#424852",
+    "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#c5c2ba",
-    "wallColor": "#9b9994",
+    "trimColor": "#ded8ca",
+    "wallColor": "#969289",
     "windowStyle": "roman_arched"
   },
   "Delta Tau Delta": {
@@ -866,11 +877,11 @@
     "hasPortico": false,
     "name": "Delta Tau Delta",
     "notes": "Mid-century modern fraternity house (1965) at 104 Mary Ann Wood Dr; warm red-brown brick with light concrete/limestone fascia and flat roof.",
-    "roofColor": "#4c4f54",
+    "roofColor": "#44484e",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#cfc8ba",
-    "wallColor": "#8f4a3b",
+    "trimColor": "#dfd8ca",
+    "wallColor": "#944c3c",
     "windowStyle": "midcentury_ribbon"
   },
   "Delta Upsilon Fraternity": {
@@ -887,15 +898,15 @@
     "windowStyle": "tudor_brick"
   },
   "Dolgen Hall": {
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "Dolgen Hall",
     "notes": "Georgian / Colonial Revival former Vet School clinic (1911-12, Green & Wicks); warm buff-tan brick, limestone trim, white sash windows, gabled slate roof.",
-    "roofColor": "#4c5058",
-    "roofStyle": "gable",
-    "stories": 4,
-    "trimColor": "#d8d1c2",
-    "wallColor": "#b8a782",
+    "roofColor": "#454a52",
+    "roofStyle": "hip",
+    "stories": 3,
+    "trimColor": "#e8e1d2",
+    "wallColor": "#c8b38c",
     "windowStyle": "classical_tall"
   },
   "Dryden Rd Garage": {
@@ -903,11 +914,11 @@
     "hasPortico": false,
     "name": "Dryden Rd Garage",
     "notes": "Five-level municipal parking structure (1986) in Collegetown; exposed gray precast/cast-in-place concrete with horizontal open-air deck slots.",
-    "roofColor": "#8a8882",
+    "roofColor": "#82807a",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#636569",
-    "wallColor": "#9e9c96",
+    "trimColor": "#7e7b74",
+    "wallColor": "#a6a39c",
     "windowStyle": "brutalist_slit"
   },
   "Duffield Hall": {
@@ -928,12 +939,12 @@
     "hasPortico": false,
     "name": "Eddygate Apartments",
     "notes": "Postmodern Collegetown mid-rise (1987); smooth warm gray-taupe concrete/stucco panels with recessed balconies.",
-    "roofColor": "#78736c",
+    "roofColor": "#52504c",
     "roofStyle": "flat_parapet",
     "stories": 7,
-    "trimColor": "#484d52",
-    "wallColor": "#b5ada3",
-    "windowStyle": "brick_punched"
+    "trimColor": "#dfd9ce",
+    "wallColor": "#b8afa4",
+    "windowStyle": "modern_panel"
   },
   "Emerson Hall": {
     "hasDormers": false,
@@ -966,11 +977,11 @@
     "hasPortico": false,
     "name": "Fairview Apartments",
     "notes": "1964 Mid-Century Modern 7-story apartment slab by Marcel Breuer; concrete piloti, projecting sun-breaks, and flat parapet roof.",
-    "roofColor": "#484b50",
+    "roofColor": "#464a50",
     "roofStyle": "flat_parapet",
     "stories": 7,
-    "trimColor": "#5a5d62",
-    "wallColor": "#c7c1b6",
+    "trimColor": "#e6e0d4",
+    "wallColor": "#cbc4b8",
     "windowStyle": "midcentury_ribbon"
   },
   "Fairview Manor": {
@@ -978,11 +989,11 @@
     "hasPortico": false,
     "name": "Fairview Manor",
     "notes": "1940s Streamline / Art Deco walk-up apartments (1940-41, Norbert Schickel); light buff fireproof reinforced concrete/stucco construction.",
-    "roofColor": "#7a7872",
+    "roofColor": "#4c4e52",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#e8e4da",
-    "wallColor": "#d6cec0",
+    "trimColor": "#eee8dc",
+    "wallColor": "#dad2c4",
     "windowStyle": "art_deco_stone"
   },
   "Fernow Hall": {
@@ -1011,42 +1022,46 @@
     "windowStyle": "modern_curtain"
   },
   "Flora Rose House": {
-    "hasChimneys": true,
+    "hasCanopy": true,
+    "hasChimneys": false,
     "hasDormers": false,
     "hasPortico": false,
     "name": "Flora Rose House",
     "notes": "Contemporary West Campus residential college (2006, KieranTimberlake); muted brown-red brick, native Llenroc bluestone portal, and pitched slate-gray roof.",
-    "roofColor": "#434952",
+    "roofColor": "#3e454f",
     "roofStyle": "gable",
     "stories": 5,
-    "trimColor": "#dcd4c4",
-    "wallColor": "#8a5a48",
-    "windowStyle": "tudor_brick"
+    "trimColor": "#d6cec0",
+    "wallColor": "#935544",
+    "windowStyle": "modern_panel"
   },
   "Founders Hall": {
     "hasButtresses": true,
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Founders Hall",
     "notes": "1914 Collegiate Gothic dormitory by Day & Klauder; local Llenroc bluestone, Indiana limestone trim, steep slate roof with dormers.",
-    "roofColor": "#464b54",
+    "roofColor": "#434953",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#dcd5c5",
+    "trimColor": "#e0d9c9",
     "wallColor": "#948c7d",
     "windowStyle": "gothic_lancet"
   },
   "Frank H T Rhodes Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Frank H T Rhodes Hall",
     "notes": "Modernist high-rise (1990, Gwathmey Siegel); gray-taupe precast cladding, silver aluminum mullions, and cylindrical glass stair tower.",
-    "roofColor": "#6d7178",
+    "roofColor": "#4e5258",
     "roofStyle": "flat_parapet",
-    "stories": 8,
-    "trimColor": "#7e7a72",
-    "wallColor": "#b8b3a8",
-    "windowStyle": "brutalist_slit"
+    "stories": 7,
+    "trimColor": "#dcd7cc",
+    "wallColor": "#bdb7ab",
+    "windowStyle": "modern_panel"
   },
   "Friedman Wrestling Center": {
     "hasCanopy": true,
@@ -1067,48 +1082,50 @@
     "hasPortico": false,
     "name": "Friends Hall",
     "notes": "Contemporary athletic annex to Schoellkopf Memorial Hall (2005, Sasaki); yellow-buff Flemish-bond brick matching Schoellkopf with zinc panels and glass.",
-    "roofColor": "#525860",
+    "roofColor": "#4c525a",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#8c9298",
-    "wallColor": "#c8b58a",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#e6dfd0",
+    "wallColor": "#cbb992",
+    "windowStyle": "modern_panel"
   },
   "Fuertes Observatory": {
     "hasDormers": false,
     "hasPortico": false,
     "name": "Fuertes Observatory",
     "notes": "Historic 1917 observatory (L. P. Burnham) in red brick and cream stucco topped by an iconic 24-foot silver-gray steel dome.",
-    "roofColor": "#8c929a",
+    "roofColor": "#8c949e",
     "roofStyle": "barrel",
     "stories": 1,
-    "trimColor": "#e4dfd2",
-    "wallColor": "#a45242",
-    "windowStyle": "classical_tall"
+    "trimColor": "#ece5d6",
+    "wallColor": "#a24e3e",
+    "windowStyle": "brick_punched"
   },
   "Ganędagǫ: Hall (east)": {
     "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Ganędagǫ: Hall (east)",
     "notes": "Contemporary residential hall (ikon.5 Architects, 2022); red and gray terracotta masonry with glazed ground floor and corner lounge curtain walls.",
-    "roofColor": "#3b3f46",
+    "roofColor": "#383d44",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#d8d2c6",
+    "trimColor": "#353a42",
     "wallColor": "#a85240",
     "windowStyle": "modern_panel"
   },
   "Ganędagǫ: Hall (west)": {
     "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Ganędagǫ: Hall (west)",
     "notes": "2021 contemporary North Campus residence hall (NCRE); reddish-orange, gray, and black terracotta cladding with extensive aluminum curtain wall.",
-    "roofColor": "#3a3e44",
+    "roofColor": "#383d44",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#d8d2c6",
+    "trimColor": "#353a42",
     "wallColor": "#a85240",
     "windowStyle": "modern_panel"
   },
@@ -1167,11 +1184,11 @@
     "hasPortico": false,
     "name": "Grumman Hall",
     "notes": "Perkins & Will International Style (1957); teal-green porcelain-enamel spandrel curtain wall with aluminum mullions.",
-    "roofColor": "#5a5e60",
+    "roofColor": "#45494e",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#c5cacd",
-    "wallColor": "#3a665f",
+    "trimColor": "#d6dce0",
+    "wallColor": "#3c6860",
     "windowStyle": "midcentury_ribbon"
   },
   "Grumman Squash Courts": {
@@ -1179,11 +1196,11 @@
     "hasPortico": false,
     "name": "Grumman Squash Courts",
     "notes": "1953 utilitarian athletic squash facility adjacent to Teagle Hall; windowless gray-brown stone/masonry walls and flat parapet roof.",
-    "roofColor": "#42464c",
+    "roofColor": "#3d4147",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#cfc8b8",
-    "wallColor": "#8e897d",
+    "trimColor": "#cfc8ba",
+    "wallColor": "#8c867a",
     "windowStyle": "windowless"
   },
   "Hans Bethe House": {
@@ -1200,16 +1217,18 @@
     "windowStyle": "tudor_brick"
   },
   "Helen Newman Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Helen Newman Hall",
     "notes": "1963 Mid-Century Modern recreation center; red brick framed by vertical precast concrete fins and flat roof.",
     "roofColor": "#43474d",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#d6d1c6",
-    "wallColor": "#964b3e",
-    "windowStyle": "brutalist_slit"
+    "trimColor": "#e0d9cc",
+    "wallColor": "#9a4b3d",
+    "windowStyle": "midcentury_ribbon"
   },
   "High Rise 5": {
     "hasDormers": false,
@@ -1241,10 +1260,10 @@
     "hasPortico": false,
     "name": "Hoy Road Garage",
     "notes": "Five-level precast concrete parking structure with horizontal open-deck spandrels and brick stair tower.",
-    "roofColor": "#9a9892",
+    "roofColor": "#888680",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#8f8c85",
+    "trimColor": "#86837c",
     "wallColor": "#c2bfb8",
     "windowStyle": "brutalist_slit"
   },
@@ -1282,22 +1301,22 @@
     "hasPortico": false,
     "name": "Human Ecology Building",
     "notes": "2011 LEED Platinum modernist lab/commons by Gruzen Samton; reflective glass curtain wall over local stone plinth.",
-    "roofColor": "#526350",
+    "roofColor": "#4e664b",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#9aa4ae",
-    "wallColor": "#dde2e6",
-    "windowStyle": "modern_panel"
+    "trimColor": "#353c45",
+    "wallColor": "#cfd8df",
+    "windowStyle": "modern_curtain"
   },
   "Humphreys Service Building": {
     "hasDormers": false,
     "hasPortico": false,
     "name": "Humphreys Service Building",
     "notes": "1940 utilitarian industrial facilities building; red-brown brick with concrete trim and flat parapet roof.",
-    "roofColor": "#3a3d42",
+    "roofColor": "#3b3e44",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#c9c3b6",
+    "trimColor": "#d2c9b8",
     "wallColor": "#944a3c",
     "windowStyle": "brick_punched"
   },
@@ -1306,11 +1325,11 @@
     "hasPortico": false,
     "name": "ILR Research Building",
     "notes": "Early-20th-century academic hall (140 Garden Ave); warm buff brick, stepped Dutch gables, dark slate roof with dormers.",
-    "roofColor": "#4e5259",
-    "roofStyle": "gable",
+    "roofColor": "#464b54",
+    "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#d8d2c5",
-    "wallColor": "#c4b292",
+    "trimColor": "#e8e1d2",
+    "wallColor": "#c9b692",
     "windowStyle": "classical_tall"
   },
   "Ithaca Fire Station #2": {
@@ -1318,48 +1337,50 @@
     "hasPortico": false,
     "name": "Ithaca Fire Station #2",
     "notes": "Contemporary civic firehouse (2025, 403 Elmwood Ave); red brick piers, cream stucco infill, dark gray gable roof.",
-    "roofColor": "#4a4e54",
+    "roofColor": "#42474e",
     "roofStyle": "gable",
     "stories": 2,
-    "trimColor": "#d9c8b4",
-    "wallColor": "#964334",
-    "windowStyle": "double_hung"
+    "trimColor": "#3c4148",
+    "wallColor": "#984435",
+    "windowStyle": "modern_panel"
   },
   "Ives Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasLouvers": true,
     "hasPortico": false,
     "name": "Ives Hall",
     "notes": "Modernized institutional complex (1936/1998); gray fieldstone, cut limestone, and glazed bays.",
-    "roofColor": "#4c5056",
+    "roofColor": "#4a4e54",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#555c64",
-    "wallColor": "#cfc6b4",
-    "windowStyle": "midcentury_ribbon"
+    "trimColor": "#e6dfd0",
+    "wallColor": "#cfc4b0",
+    "windowStyle": "modern_panel"
   },
   "Jerome Holland International Living Center (HILC)": {
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Jerome Holland International Living Center (HILC)",
     "notes": "Late Modernist / Brutalist Low Rise (1970); dark reddish-brown brick stepped massing with recessed vertical windows and flat parapet roof.",
-    "roofColor": "#383a3e",
+    "roofColor": "#3f434a",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#4c4a47",
-    "wallColor": "#7d4338",
-    "windowStyle": "brutalist_slit"
+    "trimColor": "#cfc6b6",
+    "wallColor": "#854539",
+    "windowStyle": "midcentury_ribbon"
   },
   "Judith Eissner Pavilion": {
     "hasDormers": false,
     "hasPortico": false,
     "name": "Judith Eissner Pavilion",
     "notes": "Postmodern octagonal pavilion at Schwartz Center (1988, James Stirling Michael Wilford & Associates); light Vermont marble, ground arches, oxidized copper roof.",
-    "roofColor": "#527a68",
+    "roofColor": "#4e806c",
     "roofStyle": "hip",
     "stories": 2,
-    "trimColor": "#2e7d6b",
-    "wallColor": "#cfd4d6",
+    "trimColor": "#eeeae0",
+    "wallColor": "#dcd8ce",
     "windowStyle": "roman_arched"
   },
   "Just About Music (JAM)": {
@@ -1375,27 +1396,29 @@
     "windowStyle": "modern_panel"
   },
   "Kahin Center": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Kahin Center",
     "notes": "1902 historic Treman House by William Henry Miller; brick and stone mansion with classical porch, hipped slate roof, and dormers.",
-    "roofColor": "#42474e",
+    "roofColor": "#41464e",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#e2dcd0",
-    "wallColor": "#8f4a3c",
-    "windowStyle": "classical_tall"
+    "trimColor": "#ece5d6",
+    "wallColor": "#94493b",
+    "windowStyle": "brick_punched"
   },
   "Kappa Alpha Theta Sorority": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Kappa Alpha Theta Sorority",
     "notes": "ca. 1900 Italian Renaissance Revival sorority house by William Henry Miller; buff masonry, classical portico, hipped roof.",
-    "roofColor": "#6e4135",
+    "roofColor": "#7c4636",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#e6dfd1",
-    "wallColor": "#cbb896",
+    "trimColor": "#efe8da",
+    "wallColor": "#d2c09e",
     "windowStyle": "classical_tall"
   },
   "Kappa Delta": {
@@ -1439,23 +1462,25 @@
     "hasPortico": false,
     "name": "Kay Hall",
     "notes": "2001 Neo-Traditional North Campus residence hall (CKB) by The Hillier Group; red brick, precast stone bands, pitched hip roof.",
-    "roofColor": "#3e4550",
+    "roofColor": "#3c434e",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#dfd8c8",
-    "wallColor": "#9c4b3d",
+    "trimColor": "#e8e2d4",
+    "wallColor": "#9e4c3d",
     "windowStyle": "brick_punched"
   },
   "Kennedy Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Kennedy Hall",
     "notes": "1989 Postmodern Ag Quad building by Gwathmey Siegel; earth-tone modular brick, cast-stone trim, teak windows, and signature standing-seam lead-coated copper barrel-vaulted roof.",
-    "roofColor": "#6e7478",
+    "roofColor": "#4c5056",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#3a4048",
-    "wallColor": "#c8c4b8",
+    "trimColor": "#e0d7c6",
+    "wallColor": "#c7b89e",
     "windowStyle": "modern_panel"
   },
   "Kiln Shed": {
@@ -1476,11 +1501,11 @@
     "hasPortico": false,
     "name": "Kimball Hall",
     "notes": "Mid-Century Modern engineering lab (Shreve, Lamb & Harmon, 1952); local gray-buff stone and limestone facade with aluminum ribbon windows and flat parapet roof.",
-    "roofColor": "#52565c",
+    "roofColor": "#474b52",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#4a7068",
-    "wallColor": "#b8b4a8",
+    "trimColor": "#dbd5c8",
+    "wallColor": "#bab4a6",
     "windowStyle": "midcentury_ribbon"
   },
   "King Shaw Hall": {
@@ -1497,15 +1522,16 @@
   },
   "Kinzelberg Hall": {
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Kinzelberg Hall",
     "notes": "Late Modernist lab wing (1988, King + King Architects); warm buff-tan brick matching Savage Hall with dark bronze punched windows.",
-    "roofColor": "#9e9688",
+    "roofColor": "#4f5258",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#3e3a35",
-    "wallColor": "#c2b393",
-    "windowStyle": "brick_punched"
+    "trimColor": "#e0d8c8",
+    "wallColor": "#c4b494",
+    "windowStyle": "modern_panel"
   },
   "Klarman Hall": {
     "hasCanopy": true,
@@ -1514,12 +1540,12 @@
     "hasPortico": false,
     "name": "Klarman Hall",
     "notes": "Contemporary humanities building (2016); pale Indiana limestone office blocks flanking a full-height glass curtain-wall atrium with green roof.",
-    "roofColor": "#7a7d80",
+    "roofColor": "#4e535a",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#c2c9d0",
-    "wallColor": "#e6e2d8",
-    "windowStyle": "modern_panel"
+    "trimColor": "#383e46",
+    "wallColor": "#e5e0d4",
+    "windowStyle": "modern_curtain"
   },
   "Koko": {
     "hasCanopy": true,
@@ -1552,11 +1578,11 @@
     "hasPortico": false,
     "name": "Lincoln Hall",
     "notes": "Victorian Romanesque / Renaissance Revival (1888, Charles Babcock; 2000 addition); red Medina sandstone front/sides, red brick rear, slate gables.",
-    "roofColor": "#484d56",
-    "roofStyle": "gable",
+    "roofColor": "#414750",
+    "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#a88e7d",
-    "wallColor": "#8f5446",
+    "trimColor": "#dfd6c4",
+    "wallColor": "#94493b",
     "windowStyle": "roman_arched"
   },
   "Little Rice Hall": {
@@ -1564,24 +1590,25 @@
     "hasPortico": false,
     "name": "Little Rice Hall",
     "notes": "Small historic poultry annex beside Rice Hall (c. 1912); warm gray-tan brick/stucco with gray gable roof.",
-    "roofColor": "#52565c",
+    "roofColor": "#4b5058",
     "roofStyle": "gable",
     "stories": 1,
-    "trimColor": "#dcd6c8",
-    "wallColor": "#b5a894",
-    "windowStyle": "classical_tall"
+    "trimColor": "#f0ece2",
+    "wallColor": "#d6ccb8",
+    "windowStyle": "double_hung"
   },
   "Llenroc": {
     "hasButtresses": true,
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Llenroc",
     "notes": "1869-1876 Ezra Cornell's Gothic Revival mansion by Nichols & Brown (Delta Phi); locally quarried gray Llenroc bluestone, carved limestone arches and turrets, steep slate roof.",
-    "roofColor": "#444952",
+    "roofColor": "#3e444e",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#dad4c7",
-    "wallColor": "#87857c",
+    "trimColor": "#e2dccd",
+    "wallColor": "#928e82",
     "windowStyle": "gothic_lancet"
   },
   "Low Rise 6": {
@@ -1602,11 +1629,11 @@
     "hasPortico": false,
     "name": "Low Rise 7",
     "notes": "Mid-century Modernist North Campus residence hall (1969-70, HOK); warm reddish-brown brick with dark brown fascia and multi-pane windows.",
-    "roofColor": "#4c5055",
+    "roofColor": "#44484f",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#dcd6ca",
-    "wallColor": "#a65b45",
+    "trimColor": "#d2cab9",
+    "wallColor": "#9c5240",
     "windowStyle": "midcentury_ribbon"
   },
   "Lynah Rink": {
@@ -1624,28 +1651,30 @@
   },
   "Lyon Hall": {
     "hasButtresses": true,
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Lyon Hall",
     "notes": "Collegiate Gothic West Campus residence and WWI War Memorial wing (1928) in Llenroc stone with limestone trim and slate roof.",
-    "roofColor": "#464b54",
+    "roofColor": "#424852",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
+    "trimColor": "#ded7c7",
+    "wallColor": "#91897a",
     "windowStyle": "gothic_lancet"
   },
   "Malott Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasLouvers": true,
     "hasPortico": false,
     "name": "Malott Hall",
     "notes": "Modernist academic building (1963, 1980s addition) clad in buff-gray precast concrete panels with recessed horizontal windows.",
-    "roofColor": "#4a4d52",
+    "roofColor": "#484c52",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#3b3e44",
-    "wallColor": "#c4bfb4",
+    "trimColor": "#e0d9cc",
+    "wallColor": "#c8bfae",
     "windowStyle": "midcentury_ribbon"
   },
   "Mann Library": {
@@ -1661,15 +1690,15 @@
     "windowStyle": "art_deco_stone"
   },
   "Martha Van Rensselaer Hall": {
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": true,
     "name": "Martha Van Rensselaer Hall",
     "notes": "1933 Georgian Revival academic hall by William Haugaard; yellow-buff brick facade with Indiana limestone cornice, portico, and slate hip roof.",
-    "roofColor": "#494e56",
+    "roofColor": "#3f4650",
     "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#e4decb",
-    "wallColor": "#ccb88a",
+    "trimColor": "#f0ece2",
+    "wallColor": "#cbb286",
     "windowStyle": "classical_tall"
   },
   "Martin H. Tang Welcome Center": {
@@ -1678,24 +1707,25 @@
     "hasPortico": false,
     "name": "Martin H. Tang Welcome Center",
     "notes": "Renovated Noyes Lodge (2018, JMZ Architects); Finger Lakes lodge style with local stone, warm wood accents, expansive glazing, and cantilevered roof.",
-    "roofColor": "#3f434a",
+    "roofColor": "#3c4148",
     "roofStyle": "modern_cantilever",
     "stories": 2,
-    "trimColor": "#4a3b2e",
-    "wallColor": "#8f887b",
+    "trimColor": "#5a4636",
+    "wallColor": "#8d8576",
     "windowStyle": "modern_curtain"
   },
   "Martin Y. and Margaret Lee Tang Hall": {
     "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Martin Y. and Margaret Lee Tang Hall",
     "notes": "Contemporary engineering lab addition (2024, NBBJ); alternating bands of warm-gray formed metal panels and aluminum curtain wall over a glazed lobby.",
-    "roofColor": "#5c6066",
+    "roofColor": "#42464e",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#343940",
-    "wallColor": "#8d9399",
+    "trimColor": "#30363e",
+    "wallColor": "#8c9299",
     "windowStyle": "modern_curtain"
   },
   "Mary Donlon Hall": {
@@ -1714,14 +1744,15 @@
   "McClintock Hall": {
     "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "McClintock Hall",
     "notes": "Contemporary 2022 NCRE residence hall by ikon.5; reddish-orange and charcoal terracotta with aluminum glazing.",
-    "roofColor": "#3d4046",
+    "roofColor": "#3a3e45",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#d8d2c6",
-    "wallColor": "#b85c48",
+    "trimColor": "#363b42",
+    "wallColor": "#b45944",
     "windowStyle": "modern_panel"
   },
   "McGraw Hall": {
@@ -1754,24 +1785,24 @@
     "hasPortico": false,
     "name": "Mennen Hall",
     "notes": "1931 Collegiate Gothic residence hall on West Campus by Charles Zeller Klauder; local gray bluestone, Indiana limestone trim, leaded-glass casements, and steep slate roof.",
-    "roofColor": "#464b54",
+    "roofColor": "#434953",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#d9d3c6",
-    "wallColor": "#86847b",
+    "trimColor": "#dcd5c5",
+    "wallColor": "#8d8678",
     "windowStyle": "gothic_lancet"
   },
   "Mews Hall": {
-    "hasButtresses": true,
+    "hasButtresses": false,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Mews Hall",
     "notes": "Collegiate Revival (2000, Hillier Group / Dagit-Saylor); red brick with Llenroc stone gable ends and steep blue-gray slate roofs.",
-    "roofColor": "#3e4550",
+    "roofColor": "#3c434e",
     "roofStyle": "gable",
     "stories": 3,
-    "trimColor": "#dfd8c8",
-    "wallColor": "#9c4b3d",
+    "trimColor": "#e8e2d4",
+    "wallColor": "#9e4c3d",
     "windowStyle": "brick_punched"
   },
   "Milstein Hall": {
@@ -1781,12 +1812,12 @@
     "hasPortico": false,
     "name": "Milstein Hall",
     "notes": "OMA/Rem Koolhaas Contemporary (2011); cantilevered ribbed silver-gray steel box over glass curtain wall.",
-    "roofColor": "#6d7278",
+    "roofColor": "#525860",
     "roofStyle": "modern_cantilever",
     "stories": 2,
-    "trimColor": "#2c3138",
-    "wallColor": "#b8bcc2",
-    "windowStyle": "modern_panel"
+    "trimColor": "#2f353d",
+    "wallColor": "#c2c7ce",
+    "windowStyle": "modern_curtain"
   },
   "Morrill Hall": {
     "hasDormers": true,
@@ -1856,24 +1887,25 @@
     "hasPortico": false,
     "name": "Newman Laboratory Annex",
     "notes": "Utilitarian high-bay accelerator physics annex to Newman Lab; reinforced concrete shielding walls and flat roof.",
-    "roofColor": "#464a50",
+    "roofColor": "#4a4e54",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#52565c",
-    "wallColor": "#8f8d87",
+    "trimColor": "#585c62",
+    "wallColor": "#94928c",
     "windowStyle": "brutalist_slit"
   },
   "North Baker Hall": {
     "hasButtresses": true,
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "North Baker Hall",
     "notes": "1915 Collegiate Gothic residence hall on West Campus by Day & Klauder; local gray bluestone, Indiana limestone trim, leaded-glass windows, and steep slate roof.",
-    "roofColor": "#454a52",
+    "roofColor": "#414751",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
+    "trimColor": "#dfd8c8",
+    "wallColor": "#938b7c",
     "windowStyle": "gothic_lancet"
   },
   "Noyes Community Recreation Center": {
@@ -1893,11 +1925,11 @@
     "hasPortico": false,
     "name": "Olin Chemistry Research Laboratory",
     "notes": "1967 Brutalist chemistry research tower (S.T. Olin Lab); tan-gray concrete facade with repetitive slit windows and flat roof.",
-    "roofColor": "#3e4146",
+    "roofColor": "#404348",
     "roofStyle": "flat_parapet",
     "stories": 7,
-    "trimColor": "#4b4946",
-    "wallColor": "#a99f91",
+    "trimColor": "#d4ccc0",
+    "wallColor": "#afa494",
     "windowStyle": "brutalist_slit"
   },
   "Olin Hall": {
@@ -1906,9 +1938,9 @@
     "name": "Olin Hall",
     "notes": "1941 Art Deco Chemical Engineering building by Shreve, Lamb & Harmon; red brick with Indiana limestone trim.",
     "roofColor": "#3c3f45",
-    "roofStyle": "hip",
-    "stories": 3,
-    "trimColor": "#e0d9ca",
+    "roofStyle": "flat_parapet",
+    "stories": 4,
+    "trimColor": "#e4ddd0",
     "wallColor": "#964639",
     "windowStyle": "brick_punched"
   },
@@ -1930,11 +1962,11 @@
     "hasPortico": false,
     "name": "Olive Tjaden Hall",
     "notes": "1883 Second Empire/High Victorian hall (orig. Franklin Hall) by Charles Babcock; red brick, sandstone trim, and steep slate mansard roof with dormers.",
-    "roofColor": "#424750",
+    "roofColor": "#3d424b",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#c4b29c",
-    "wallColor": "#99473b",
+    "trimColor": "#e2d9c8",
+    "wallColor": "#994639",
     "windowStyle": "roman_arched"
   },
   "Phi Delta Theta Fraternity": {
@@ -2021,12 +2053,12 @@
     "hasPortico": false,
     "name": "Physical Sciences Building",
     "notes": "2010 contemporary research facility by Koetter, Kim & Associates; expansive glass curtain wall atrium paired with gray granite, limestone, and zinc cladding.",
-    "roofColor": "#4a4f57",
+    "roofColor": "#484d55",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#9ea8b2",
-    "wallColor": "#e4e7ea",
-    "windowStyle": "modern_panel"
+    "trimColor": "#353c45",
+    "wallColor": "#dfe3e8",
+    "windowStyle": "modern_curtain"
   },
   "Pi Kappa Alpha": {
     "hasDormers": true,
@@ -2041,27 +2073,28 @@
     "windowStyle": "brick_punched"
   },
   "Pi Kappa Phi": {
+    "hasChimneys": true,
     "hasDormers": false,
     "hasPortico": false,
     "name": "Pi Kappa Phi",
     "notes": "Walter Burley Griffin Prairie School ('Greentrees', 55 Ridgewood); warm cream stucco, dark wood trim, low hip roof.",
-    "roofColor": "#4a443e",
+    "roofColor": "#4d453d",
     "roofStyle": "hip",
     "stories": 2,
-    "trimColor": "#4a3b2c",
-    "wallColor": "#d9cfb8",
-    "windowStyle": "classical_tall"
+    "trimColor": "#5e4c3c",
+    "wallColor": "#dfd4bc",
+    "windowStyle": "midcentury_ribbon"
   },
   "Plant Science": {
     "hasDormers": false,
-    "hasPortico": false,
+    "hasPortico": true,
     "name": "Plant Science",
     "notes": "1930 Stripped Classical/Georgian institutional hall by Sullivan Jones; rusticated stone base, Flemish-bond brick upper stories, limestone trim.",
-    "roofColor": "#484b50",
-    "roofStyle": "hip",
+    "roofColor": "#474b52",
+    "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#ebe4d6",
-    "wallColor": "#d6ccb8",
+    "trimColor": "#e8e2d5",
+    "wallColor": "#c9b896",
     "windowStyle": "classical_tall"
   },
   "Psi Upsilon Fraternity": {
@@ -2095,11 +2128,11 @@
     "hasPortico": false,
     "name": "Rice Hall",
     "notes": "1911-1912 NRHP-listed Renaissance/Beaux-Arts agriculture hall by Green & Wicks; buff-colored brick with rusticated first story, limestone trim, and high hipped slate roof.",
-    "roofColor": "#494e56",
+    "roofColor": "#4d4945",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#dfd9cb",
-    "wallColor": "#cbb893",
+    "trimColor": "#ebe4d4",
+    "wallColor": "#cbb488",
     "windowStyle": "classical_tall"
   },
   "Risley Hall": {
@@ -2129,14 +2162,15 @@
   },
   "Roberts Hall": {
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Roberts Hall",
     "notes": "Gwathmey Siegel Postmodern (1990); buff earth-tone striped brick crowned by lead-coated copper barrel vault.",
-    "roofColor": "#8e9396",
+    "roofColor": "#4a4e54",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#3a4048",
-    "wallColor": "#c8c4b8",
+    "trimColor": "#e2d9c8",
+    "wallColor": "#c9baa0",
     "windowStyle": "modern_panel"
   },
   "Rockefeller Hall": {
@@ -2171,11 +2205,11 @@
     "hasPortico": false,
     "name": "Ruth Bader Ginsburg Hall (north)",
     "notes": "Contemporary NCRE residence hall north wing (ikon.5, 2022) in terracotta and grey rainscreen panels with curtain-wall lounges.",
-    "roofColor": "#3e4550",
+    "roofColor": "#3c434d",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#cbc4b5",
-    "wallColor": "#94493b",
+    "trimColor": "#383e46",
+    "wallColor": "#9c4b3c",
     "windowStyle": "modern_panel"
   },
   "Ruth Bader Ginsburg Hall (south)": {
@@ -2185,11 +2219,11 @@
     "hasPortico": false,
     "name": "Ruth Bader Ginsburg Hall (south)",
     "notes": "Contemporary NCRE residence hall south wing (ikon.5, 2022) in terracotta and grey rainscreen panels with glazed ground floor.",
-    "roofColor": "#3e4550",
+    "roofColor": "#3c434d",
     "roofStyle": "gable",
     "stories": 4,
-    "trimColor": "#cbc4b5",
-    "wallColor": "#94493b",
+    "trimColor": "#383e46",
+    "wallColor": "#9c4b3c",
     "windowStyle": "modern_panel"
   },
   "Sage Hall": {
@@ -2198,24 +2232,24 @@
     "hasPortico": false,
     "name": "Sage Hall",
     "notes": "Ruskinian / High Victorian Gothic (Charles Babcock, 1875); red brick with buff stone trim, pointed Gothic windows, steep slate roof, dormers, and central spire.",
-    "roofColor": "#3e444e",
+    "roofColor": "#3d434d",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#dfd6c4",
-    "wallColor": "#8c3930",
-    "windowStyle": "tudor_brick"
+    "trimColor": "#ded5c2",
+    "wallColor": "#923a30",
+    "windowStyle": "gothic_lancet"
   },
   "Savage Hall": {
     "hasDormers": false,
     "hasPortico": false,
     "name": "Savage Hall",
     "notes": "Post-war stripped Modernist (1947/1988); warm buff/tan brick with limestone sills and flat parapet roof.",
-    "roofColor": "#6d6a64",
+    "roofColor": "#4b4d52",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#ded8ca",
-    "wallColor": "#c7ba9d",
-    "windowStyle": "classical_tall"
+    "trimColor": "#e6dfd0",
+    "wallColor": "#ccb996",
+    "windowStyle": "art_deco_stone"
   },
   "Schoellkopf Crescent": {
     "hasDormers": false,
@@ -2235,11 +2269,11 @@
     "hasPortico": false,
     "name": "Schoellkopf House",
     "notes": "1971 Modernist one-story square athletic hospitality building by J. Victor Bagnardi (east of Schoellkopf Hall); warm buff brick, exposed concrete, dark bronze glazing, flat parapet.",
-    "roofColor": "#46494f",
-    "roofStyle": "flat_parapet",
+    "roofColor": "#42464d",
+    "roofStyle": "modern_cantilever",
     "stories": 1,
-    "trimColor": "#36383d",
-    "wallColor": "#b8a58b",
+    "trimColor": "#383d44",
+    "wallColor": "#a88d74",
     "windowStyle": "modern_curtain"
   },
   "Schoellkopf Memorial Hall": {
@@ -2273,11 +2307,11 @@
     "hasPortico": true,
     "name": "Schwartz Center for the Performing Arts",
     "notes": "1988 Postmodern performing arts center by James Stirling; Vermont marble and stucco with a prominent gorge-side columned loggia.",
-    "roofColor": "#5c4a3e",
+    "roofColor": "#4c5a52",
     "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#f0ece4",
-    "wallColor": "#e2ded5",
+    "trimColor": "#f0ece2",
+    "wallColor": "#e4dfd4",
     "windowStyle": "classical_tall"
   },
   "Seal & Serpent Society": {
@@ -2296,26 +2330,27 @@
   "Seeley G Mudd Hall": {
     "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Seeley G Mudd Hall",
     "notes": "1982 Late Modern biological sciences building (Corson-Mudd) by Davis, Brody; red-brown brick with dark ribbon glazing and flat parapet roof.",
     "roofColor": "#45484e",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#3c3f45",
-    "wallColor": "#9e4c3e",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#d6cec0",
+    "wallColor": "#9a4b3d",
+    "windowStyle": "modern_panel"
   },
   "Sheldon Court": {
     "hasDormers": false,
     "hasPortico": false,
     "name": "Sheldon Court",
     "notes": "Early-20th-century Collegetown landmark (1902/1982); deep red brick with bracketed dark wood cornice.",
-    "roofColor": "#44464a",
+    "roofColor": "#3e4248",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#ded8cc",
-    "wallColor": "#92493b",
+    "trimColor": "#eae3d4",
+    "wallColor": "#96473a",
     "windowStyle": "brick_punched"
   },
   "Sibley Hall": {
@@ -2344,16 +2379,17 @@
     "windowStyle": "tudor_brick"
   },
   "Sigma Alpha Mu Fraternity": {
+    "hasChimneys": true,
     "hasDormers": false,
     "hasLouvers": true,
     "hasPortico": false,
     "name": "Sigma Alpha Mu Fraternity",
     "notes": "1957 Swiss Chalet-inspired fraternity house by Vincent Cerasi at 14 South Ave; masonry, stucco/wood, and broad gable roof.",
-    "roofColor": "#42464c",
+    "roofColor": "#3d4248",
     "roofStyle": "gable",
     "stories": 3,
-    "trimColor": "#5c4332",
-    "wallColor": "#c8bda8",
+    "trimColor": "#4a3e34",
+    "wallColor": "#c9bda6",
     "windowStyle": "midcentury_ribbon"
   },
   "Sigma Delta Tau": {
@@ -2408,28 +2444,31 @@
     "windowStyle": "brick_punched"
   },
   "Snee Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
+    "hasLouvers": true,
     "hasPortico": false,
     "name": "Snee Hall",
     "notes": "1984 Postmodern geological sciences building on Engineering Quad; warm red-brown brick with precast concrete horizontal bands and glazed atrium.",
     "roofColor": "#44484f",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#cfc9bc",
+    "trimColor": "#ded7c8",
     "wallColor": "#9b4c3d",
-    "windowStyle": "brick_punched"
+    "windowStyle": "modern_panel"
   },
   "South Baker Hall": {
     "hasButtresses": true,
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "South Baker Hall",
     "notes": "1915 Collegiate Gothic residence hall by Day & Klauder; Llenroc gray stone, Indiana limestone trim, steep slate roof with dormers.",
-    "roofColor": "#454a52",
+    "roofColor": "#414751",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
+    "trimColor": "#e0d9c9",
+    "wallColor": "#958d7e",
     "windowStyle": "gothic_lancet"
   },
   "Space Sciences Building": {
@@ -2458,15 +2497,16 @@
     "windowStyle": "gothic_lancet"
   },
   "Statler Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasPortico": false,
     "name": "Statler Hall",
     "notes": "1949 Stripped Classical/Mid-Century Modern hotel school by Holabird, Root & Burgee; creamy Indiana limestone lower stories with red-pink brick upper floors.",
-    "roofColor": "#4a4d52",
+    "roofColor": "#474a50",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#e8e2d4",
-    "wallColor": "#d5cfc1",
+    "trimColor": "#ede7da",
+    "wallColor": "#d9d2c2",
     "windowStyle": "art_deco_stone"
   },
   "Stewart Little Co-op": {
@@ -2508,39 +2548,42 @@
     "windowStyle": "gothic_lancet"
   },
   "Telluride House": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Telluride House",
     "notes": "Craftsman/Prairie School scholarship house (W. H. Lepper, 1910) in dark red brick with deep eaves and hipped roof.",
-    "roofColor": "#6b3d32",
+    "roofColor": "#693e33",
     "roofStyle": "hip",
-    "stories": 4,
-    "trimColor": "#4a3a30",
-    "wallColor": "#8a4336",
-    "windowStyle": "double_hung"
+    "stories": 3,
+    "trimColor": "#e8e0d0",
+    "wallColor": "#8f4537",
+    "windowStyle": "brick_punched"
   },
   "The Cornell Store": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasPortico": false,
     "name": "The Cornell Store",
     "notes": "1970 subterranean Brutalist/Modern bookstore by Earl R. Flansburgh; exposed concrete retaining walls, glazed entry/courtyard, and flat grass-covered green roof.",
-    "roofColor": "#5a734c",
+    "roofColor": "#4d6e42",
     "roofStyle": "flat_parapet",
     "stories": 1,
-    "trimColor": "#30343a",
-    "wallColor": "#a6a39a",
+    "trimColor": "#d6d1c6",
+    "wallColor": "#aba79d",
     "windowStyle": "brutalist_slit"
   },
   "The Dorm Hotel": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasPortico": false,
     "name": "The Dorm Hotel",
     "notes": "Renovated 1920s Hillside Inn boutique hotel in white-painted brick/stucco with dark charcoal trim and hipped roof.",
-    "roofColor": "#3e424a",
+    "roofColor": "#3a3e46",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#2f3238",
-    "wallColor": "#eae7e0",
+    "trimColor": "#343940",
+    "wallColor": "#ece8e0",
     "windowStyle": "brick_punched"
   },
   "The Foundry": {
@@ -2548,11 +2591,11 @@
     "hasPortico": false,
     "name": "The Foundry",
     "notes": "Historic 19th-century industrial workshop (renovated by nARCHITECTS, 2023); weathered red brick with dark metal insertions, industrial windows, and pitched gable roof.",
-    "roofColor": "#3e434b",
+    "roofColor": "#3c4149",
     "roofStyle": "gable",
     "stories": 2,
-    "trimColor": "#32353a",
-    "wallColor": "#9b4536",
+    "trimColor": "#dcd4c4",
+    "wallColor": "#9c4637",
     "windowStyle": "brick_punched"
   },
   "The Statler Hotel": {
@@ -2599,11 +2642,11 @@
     "hasPortico": false,
     "name": "Toboggan Lodge",
     "notes": "Rustic Park / Adirondack lodge (1930s, Beebe Lake); local rough-cut gray fieldstone and dark stained timber siding under a pitched gable roof.",
-    "roofColor": "#4d463f",
+    "roofColor": "#433c36",
     "roofStyle": "gable",
     "stories": 2,
-    "trimColor": "#4a3b2e",
-    "wallColor": "#7d786d",
+    "trimColor": "#4a3c30",
+    "wallColor": "#787064",
     "windowStyle": "barn_timber"
   },
   "Toni Morrison Hall": {
@@ -2658,17 +2701,18 @@
     "windowStyle": "double_hung"
   },
   "Upson Hall": {
+    "hasCanopy": true,
     "hasDormers": false,
     "hasLouvers": true,
     "hasPortico": false,
     "name": "Upson Hall",
     "notes": "1956 modernist engineering hall renovated in 2017 by LTL Architects; stratified gray-brown terracotta rainscreen panels with yellow accents and corner glass cantilevers.",
-    "roofColor": "#4c525a",
+    "roofColor": "#434850",
     "roofStyle": "flat_parapet",
     "stories": 5,
-    "trimColor": "#6d7680",
-    "wallColor": "#cfd5dc",
-    "windowStyle": "modern_panel"
+    "trimColor": "#3b424c",
+    "wallColor": "#c8d0d8",
+    "windowStyle": "modern_curtain"
   },
   "Uris Hall": {
     "hasDormers": false,
@@ -2726,23 +2770,23 @@
     "hasPortico": false,
     "name": "Ward Center",
     "notes": "Mid-century Modernist nuclear research lab (1963); dark gray-brown coursed Llenroc stone with continuous horizontal ribbon windows.",
-    "roofColor": "#5e5550",
+    "roofColor": "#484440",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#d8d5ce",
-    "wallColor": "#6f6a60",
-    "windowStyle": "midcentury_ribbon"
+    "trimColor": "#b8b2a6",
+    "wallColor": "#756f65",
+    "windowStyle": "brutalist_slit"
   },
   "Warren Hall": {
     "hasDormers": false,
     "hasPortico": true,
     "name": "Warren Hall",
     "notes": "Beaux-Arts (1933, William Haugaard); warm buff brick upper stories over rusticated limestone/granite base with coupled-column central entry.",
-    "roofColor": "#c4bdb0",
+    "roofColor": "#424852",
     "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#eae3d4",
-    "wallColor": "#d4cab6",
+    "trimColor": "#e6e0d2",
+    "wallColor": "#ccbba0",
     "windowStyle": "classical_tall"
   },
   "Water Treatment Plant": {
@@ -2753,8 +2797,8 @@
     "roofColor": "#3e4247",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#c8c4b8",
-    "wallColor": "#9b5244",
+    "trimColor": "#d4cbb9",
+    "wallColor": "#995042",
     "windowStyle": "brick_punched"
   },
   "Watermargin Cooperative": {
@@ -2763,12 +2807,12 @@
     "hasPortico": false,
     "name": "Watermargin Cooperative",
     "notes": "Early-1900s hillside cooperative residence at 103 McGraw Place; cream stucco and shingle exterior with dark trim, rear porch, and gabled roof with dormers.",
-    "roofColor": "#454950",
+    "roofColor": "#43474f",
     "roofStyle": "gable",
-    "stories": 4,
-    "trimColor": "#463e38",
-    "wallColor": "#dfd9cc",
-    "windowStyle": "barn_timber"
+    "stories": 3,
+    "trimColor": "#f4f1ea",
+    "wallColor": "#e2dcd0",
+    "windowStyle": "double_hung"
   },
   "Weill Hall": {
     "hasCanopy": true,
@@ -2780,9 +2824,9 @@
     "roofColor": "#c2c6cb",
     "roofStyle": "modern_cantilever",
     "stories": 5,
-    "trimColor": "#c6cfd8",
-    "wallColor": "#eef1f4",
-    "windowStyle": "modern_panel"
+    "trimColor": "#dce1e7",
+    "wallColor": "#f0f2f5",
+    "windowStyle": "modern_curtain"
   },
   "Weinhold Chilled Water Plant 1": {
     "hasDormers": false,
@@ -2794,8 +2838,8 @@
     "roofStyle": "flat_parapet",
     "stories": 2,
     "trimColor": "#52565c",
-    "wallColor": "#9c8d7c",
-    "windowStyle": "midcentury_ribbon"
+    "wallColor": "#9c9488",
+    "windowStyle": "brutalist_slit"
   },
   "Westbourne Apartment": {
     "hasDormers": false,

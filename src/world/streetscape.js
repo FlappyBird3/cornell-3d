@@ -21,29 +21,191 @@ function createSignCanvas(lines, bg = '#121316', accent = '#B31B1B', textColor =
   return tex;
 }
 
+function createWayfindingCanvas(lines) {
+  const c = document.createElement('canvas');
+  c.width = 384;
+  c.height = 640;
+  const ctx = c.getContext('2d');
+  // Dark architectural slate body
+  ctx.fillStyle = '#1c2028';
+  ctx.fillRect(0, 0, 384, 640);
+  // Carnelian Red Cornell header band
+  ctx.fillStyle = '#B31B1B';
+  ctx.fillRect(0, 0, 384, 156);
+  // Subtle limestone hairline separator
+  ctx.fillStyle = '#d4cdc0';
+  ctx.fillRect(0, 156, 384, 5);
+  // Cornell University micro-wordmark
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.textAlign = 'left';
+  ctx.font = '600 17px "JetBrains Mono", sans-serif';
+  ctx.fillText('CORNELL UNIVERSITY', 26, 46);
+  // Primary quad / district title
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px "JetBrains Mono", sans-serif';
+  ctx.fillText(lines[0] || 'CORNELL', 26, 108);
+  // Subtle compass/rule accent
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillRect(26, 128, 332, 2);
+  // Directional destination entries
+  const arrows = ['↗', '→', '↖', '↓'];
+  const entries = lines.slice(1);
+  entries.forEach((line, idx) => {
+    const y = 232 + idx * 124;
+    ctx.fillStyle = '#B31B1B';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText(arrows[idx % arrows.length], 26, y);
+    ctx.fillStyle = '#f2efe9';
+    ctx.font = '600 22px "JetBrains Mono", sans-serif';
+    // Split bullet-separated landmarks onto two clean lines if needed
+    const parts = line.split(' · ');
+    if (parts.length > 1) {
+      ctx.fillText(parts[0], 68, y - 8);
+      ctx.fillStyle = '#c9c4ba';
+      ctx.font = '500 20px "JetBrains Mono", sans-serif';
+      ctx.fillText(parts.slice(1).join(' · '), 68, y + 22);
+    } else {
+      ctx.fillText(line, 68, y);
+    }
+    ctx.fillStyle = 'rgba(212,205,192,0.22)';
+    ctx.fillRect(26, y + 48, 332, 2);
+  });
+  // Bottom Cornell Carnelian accent bar
+  ctx.fillStyle = '#B31B1B';
+  ctx.fillRect(0, 614, 384, 26);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBlueLightFaceTexture() {
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1b1e24';
+  ctx.fillRect(0, 0, 160, 512);
+  // Carnelian red emergency header
+  ctx.fillStyle = '#B31B1B';
+  ctx.fillRect(0, 16, 160, 96);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText('EMERGENCY', 80, 58);
+  ctx.font = '600 15px sans-serif';
+  ctx.fillText('CORNELL POLICE', 80, 90);
+  // Brushed stainless faceplate
+  ctx.fillStyle = '#bfc5cc';
+  ctx.fillRect(28, 152, 104, 170);
+  // Speaker grille lines
+  ctx.fillStyle = '#252930';
+  for (let y = 172; y <= 214; y += 8) {
+    ctx.fillRect(46, y, 68, 4);
+  }
+  // Red push-to-call button
+  ctx.fillStyle = '#c81e1e';
+  ctx.beginPath();
+  ctx.arc(80, 272, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText('PUSH', 80, 276);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createTcatBladeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 384;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f4f6f8';
+  ctx.fillRect(0, 0, 256, 384);
+  // TCAT royal blue header
+  ctx.fillStyle = '#14559e';
+  ctx.fillRect(0, 0, 256, 150);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 56px sans-serif';
+  ctx.fillText('TCAT', 128, 78);
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText('BUS STOP', 128, 122);
+  // Carnelian accent stripe
+  ctx.fillStyle = '#B31B1B';
+  ctx.fillRect(0, 150, 256, 16);
+  // Route numbers
+  ctx.fillStyle = '#142030';
+  ctx.font = 'bold 34px "JetBrains Mono", monospace';
+  ctx.fillText('30 · 81 · 82', 128, 240);
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 20px sans-serif';
+  ctx.fillText('CORNELL CAMPUS', 128, 296);
+  ctx.fillText('TOMPKINS TRANSIT', 128, 330);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWasteBadgeTexture(label, bg) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(6, 6, 244, 84);
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 36px sans-serif';
+  ctx.fillText(label, 128, 60);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function buildStreetscape(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
 
-  const ironMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.45, metalness: 0.72 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#7a5233', roughness: 0.85 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#1b1e24', roughness: 0.44, metalness: 0.72 });
+  const slateMat = new THREE.MeshStandardMaterial({ color: '#242830', roughness: 0.62, metalness: 0.14 });
+  const limestoneMat = new THREE.MeshStandardMaterial({ color: '#cbc4b6', roughness: 0.84 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#8a5b36', roughness: 0.82 });
   const stoneMat = new THREE.MeshStandardMaterial({ color: '#9c978d', roughness: 0.88 });
-  const brickMat = new THREE.MeshStandardMaterial({ color: '#96473b', roughness: 0.9 });
-  const redMat = new THREE.MeshStandardMaterial({ color: '#B31B1B', roughness: 0.55 });
+  const redMat = new THREE.MeshStandardMaterial({ color: '#B31B1B', roughness: 0.5 });
+  const recycleBlueMat = new THREE.MeshStandardMaterial({ color: '#1d5fa7', roughness: 0.52 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: '#edeae2', roughness: 0.7 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#8ab4d0', roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.55 });
+  const brushedSteelMat = new THREE.MeshStandardMaterial({ color: '#aeb5bc', roughness: 0.38, metalness: 0.65 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#96bdd6', roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.48 });
   const lampGlowMat = new THREE.MeshStandardMaterial({
-    color: '#fff3d6',
-    emissive: new THREE.Color('#ffcf78'),
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
+    color: '#fff4dc',
+    emissive: new THREE.Color('#ffd07b'),
+    emissiveIntensity: 1.6,
+    roughness: 0.18,
+  });
+  const shelterGlowMat = new THREE.MeshStandardMaterial({
+    color: '#fff0cc',
+    emissive: new THREE.Color('#ffc96b'),
+    emissiveIntensity: 1.1,
+    roughness: 0.25,
   });
   const blueLightMat = new THREE.MeshStandardMaterial({
-    color: '#2998ff',
+    color: '#2b9cff',
     emissive: new THREE.Color('#1488ff'),
-    emissiveIntensity: 2.2,
+    emissiveIntensity: 2.4,
     roughness: 0.15,
   });
+  const blueLightFaceMat = new THREE.MeshStandardMaterial({ map: createBlueLightFaceTexture(), roughness: 0.55 });
+  const tcatBladeMat = new THREE.MeshStandardMaterial({ map: createTcatBladeTexture(), roughness: 0.48 });
+  const tcatMapMat = new THREE.MeshStandardMaterial({
+    map: createSignCanvas(['TCAT CAMPUS ROUTES', '30 · 81 · 82 · 10', 'LIVE ARRIVALS AT TCATBUS.COM'], '#101824', '#14559e'),
+    roughness: 0.42,
+  });
+  const trashBadgeMat = new THREE.MeshStandardMaterial({ map: createWasteBadgeTexture('TRASH', '#262930'), roughness: 0.55 });
+  const recycleBadgeMat = new THREE.MeshStandardMaterial({ map: createWasteBadgeTexture('RECYCLE', '#14559e'), roughness: 0.55 });
 
   // 1. HO PLAZA (exact real-world heart of Cornell between Willard Straight, Cornell Store & Uris/Olin!)
   // Coordinates: Ho Plaza runs along x ≈ -40..-10, z ≈ 60..210
@@ -123,9 +285,9 @@ export function buildStreetscape(ctx) {
       const tz = 112 + (idx % 2) * 3.5;
       const ty = getHeight(tx, tz);
       const tGroup = new THREE.Group();
-      tGroup.position.set(tx, ty + 0.25, tz);
-      const cloth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.85, 1.0), idx % 2 === 0 ? redMat : whiteMat);
-      cloth.position.y = 0.42;
+      tGroup.position.set(tx, ty + 0.12, tz);
+      const cloth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.98, 1.0), idx % 2 === 0 ? redMat : whiteMat);
+      cloth.position.y = 0.36;
       cloth.castShadow = true;
       tGroup.add(cloth);
       // Table banner sign
@@ -139,8 +301,8 @@ export function buildStreetscape(ctx) {
       // Canopy pop-up tent on every other club table
       if (idx % 2 === 0) {
         for (const [px, pz] of [[-1.15, -0.55], [1.15, -0.55], [-1.15, 0.55], [1.15, 0.55]]) {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.5, 6), ironMat);
-          pole.position.set(px, 1.25, pz);
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.75, 6), ironMat);
+          pole.position.set(px, 1.15, pz);
           tGroup.add(pole);
         }
         const tentTop = new THREE.Mesh(new THREE.ConeGeometry(2.1, 0.75, 4), redMat);
@@ -166,31 +328,31 @@ export function buildStreetscape(ctx) {
     group.add(hoGroup);
   }
 
-  // Helper: Outdoor Picnic Table + optional Cornell Red Umbrella
+  // Helper: Outdoor Picnic Table + optional Cornell Red Umbrella (grounded cleanly on terrain)
   function addPicnicTable(x, z, rotY = 0, withUmbrella = false) {
     const y = getHeight(x, z);
     const g = new THREE.Group();
-    g.position.set(x, y + 0.08, z);
+    g.position.set(x, y, z);
     g.rotation.y = rotY;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, 1.05), woodMat);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.09, 1.05), woodMat);
     top.position.y = 0.78;
     top.castShadow = true;
     top.receiveShadow = true;
     g.add(top);
     for (const bz of [-0.82, 0.82]) {
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.34), woodMat);
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.07, 0.34), woodMat);
       bench.position.set(0, 0.45, bz);
       bench.castShadow = true;
       g.add(bench);
     }
     for (const lx of [-0.78, 0.78]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 1.7), ironMat);
-      leg.position.set(lx, 0.39, 0);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.0, 1.7), ironMat);
+      leg.position.set(lx, 0.28, 0);
       g.add(leg);
     }
     if (withUmbrella) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.5, 6), ironMat);
-      pole.position.y = 1.3;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.75, 6), ironMat);
+      pole.position.y = 1.22;
       g.add(pole);
       const umb = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.6, 8), redMat);
       umb.position.y = 2.65;
@@ -200,158 +362,346 @@ export function buildStreetscape(ctx) {
     group.add(g);
   }
 
-  // Helper: Wooden & Cast-Iron Cornell Park Bench
+  // Helper: Authentic Wooden-Slat & Cast-Iron Cornell Campus Bench (zero floating on slopes)
   function addBench(x, z, rotY = 0) {
     const y = getHeight(x, z);
     const g = new THREE.Group();
-    g.position.set(x, y + 0.08, z);
+    g.position.set(x, y, z);
     g.rotation.y = rotY;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 0.55), woodMat);
-    seat.position.y = 0.48;
-    seat.castShadow = true;
-    g.add(seat);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.45, 0.08), woodMat);
-    back.position.set(0, 0.78, -0.25);
-    back.rotation.x = -0.15;
-    back.castShadow = true;
-    g.add(back);
-    for (const lx of [-0.85, 0.85]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.55), ironMat);
-      leg.position.set(lx, 0.26, 0);
-      g.add(leg);
+    // Three individual warm cedar seat slats
+    for (const sz of [-0.17, 0.0, 0.17]) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.045, 0.135), woodMat);
+      slat.position.set(0, 0.45, sz);
+      slat.castShadow = true;
+      slat.receiveShadow = true;
+      g.add(slat);
     }
+    // Three individual angled backrest slats
+    for (let i = 0; i < 3; i++) {
+      const bSlat = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.105, 0.04), woodMat);
+      bSlat.position.set(0, 0.61 + i * 0.135, -0.25 - i * 0.025);
+      bSlat.rotation.x = -0.18;
+      bSlat.castShadow = true;
+      g.add(bSlat);
+    }
+    // Cast-iron end frames with embedded legs (-0.22 below terrain), backrest uprights & armrests
+    for (const lx of [-0.88, 0.88]) {
+      for (const fz of [-0.21, 0.21]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.68, 0.065), ironMat);
+        leg.position.set(lx, 0.12, fz);
+        g.add(leg);
+      }
+      const seatBar = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.06, 0.52), ironMat);
+      seatBar.position.set(lx, 0.43, 0);
+      g.add(seatBar);
+      const backBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.54, 0.06), ironMat);
+      backBar.position.set(lx, 0.72, -0.27);
+      backBar.rotation.x = -0.18;
+      g.add(backBar);
+      const armRest = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.045, 0.44), ironMat);
+      armRest.position.set(lx, 0.64, -0.02);
+      g.add(armRest);
+      const armFront = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.22, 0.055), ironMat);
+      armFront.position.set(lx, 0.54, 0.19);
+      g.add(armFront);
+    }
+    // Central under-seat iron support strap
+    const midStrap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.46), ironMat);
+    midStrap.position.set(0, 0.42, 0);
+    g.add(midStrap);
     group.add(g);
   }
 
-  // Helper: Black Cast-Iron Cornell Acorn Streetlamp
-  function addStreetLamp(x, z, addPointLight = false) {
+  // Helper: Ithaca Cast-Iron Carriage Street Lamp (emissive lantern globe, zero dynamic PointLights)
+  function addStreetLamp(x, z, _unused = false, withBanner = false) {
     const y = getHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.8, 8), ironMat);
-    base.position.y = 0.4;
+    // Embedded octagonal plinth so base never floats on slopes
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.27, 0.55, 8), ironMat);
+    plinth.position.y = 0.04;
+    g.add(plinth);
+    // Fluted cast-iron pedestal base + collar ring
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.21, 0.85, 8), ironMat);
+    base.position.y = 0.68;
     g.add(base);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 3.8, 8), ironMat);
-    pole.position.y = 2.4;
+    const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.08, 8), ironMat);
+    baseCollar.position.y = 1.12;
+    g.add(baseCollar);
+    // Slender tapered cast-iron shaft + capital collar
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.095, 3.15, 8), ironMat);
+    pole.position.y = 2.7;
     pole.castShadow = true;
     g.add(pole);
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), lampGlowMat);
-    globe.position.y = 4.45;
+    const capCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 0.14, 8), ironMat);
+    capCollar.position.y = 4.3;
+    g.add(capCollar);
+    // 4-sided Ithaca carriage lantern cradle + emissive frosted globe + corner ribs + pagoda hood
+    const cradle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.1, 0.14, 4), ironMat);
+    cradle.position.y = 4.42;
+    cradle.rotation.y = Math.PI / 4;
+    g.add(cradle);
+    const globe = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.42, 4), lampGlowMat);
+    globe.position.y = 4.68;
+    globe.rotation.y = Math.PI / 4;
     g.add(globe);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.25, 8), ironMat);
-    cap.position.y = 4.72;
-    g.add(cap);
-    if (addPointLight && nightLights) {
-      const pl = new THREE.PointLight('#ffd28c', 0.9, 24, 1.8);
-      pl.position.set(0, 4.4, 0);
-      g.add(pl);
-      nightLights.push(pl);
+    for (const [rx, rz] of [[-0.14, -0.14], [0.14, -0.14], [-0.14, 0.14], [0.14, 0.14]]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.46, 0.025), ironMat);
+      rib.position.set(rx, 4.69, rz);
+      g.add(rib);
+    }
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 4), ironMat);
+    hood.position.y = 5.0;
+    hood.rotation.y = Math.PI / 4;
+    g.add(hood);
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.18, 6), ironMat);
+    finial.position.y = 5.18;
+    g.add(finial);
+    if (withBanner) {
+      for (const by of [3.05, 4.15]) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.04), ironMat);
+        arm.position.set(0.36, by, 0);
+        g.add(arm);
+      }
+      const banner = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.06, 0.04), redMat);
+      banner.position.set(0.38, 3.6, 0);
+      g.add(banner);
     }
     group.add(g);
   }
 
-  // Helper: Cornell Blue Light Emergency Phone Pole
+  // Helper: Cornell Blue Light Emergency Phone Tower (grounded plinth, faceplate & emissive beacon)
   function addBlueLight(x, z) {
     const y = getHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.9, 0.32), ironMat);
-    post.position.y = 1.45;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.46, 0.5), limestoneMat);
+    plinth.position.y = 0.02;
+    g.add(plinth);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.75, 0.3), ironMat);
+    post.position.y = 1.56;
     post.castShadow = true;
     g.add(post);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.6, 0.34), redMat);
-    stripe.position.y = 2.05;
-    g.add(stripe);
-    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.32, 10), blueLightMat);
-    beacon.position.y = 3.06;
+    const redBand = new THREE.Mesh(new THREE.BoxGeometry(0.316, 0.48, 0.316), redMat);
+    redBand.position.y = 2.48;
+    g.add(redBand);
+    // Shared EMERGENCY / CORNELL POLICE faceplate on front & back
+    const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 1.15), blueLightFaceMat);
+    frontFace.position.set(0, 1.65, 0.155);
+    g.add(frontFace);
+    const backFace = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 1.15), blueLightFaceMat);
+    backFace.position.set(0, 1.65, -0.155);
+    backFace.rotation.y = Math.PI;
+    g.add(backFace);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.09, 10), brushedSteelMat);
+    collar.position.y = 2.97;
+    g.add(collar);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.135, 0.25, 10), blueLightMat);
+    beacon.position.y = 3.13;
     g.add(beacon);
+    const beaconDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.125, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
+      blueLightMat
+    );
+    beaconDome.position.y = 3.25;
+    g.add(beaconDome);
     group.add(g);
   }
 
-  // Helper: Bike Rack with Parked Bikes
+  // Helper: Bike Rack with Grounded Base Rail & Parked Bikes
   function addBikeRack(x, z, rotY = 0) {
     const y = getHeight(x, z);
     const g = new THREE.Group();
-    g.position.set(x, y + 0.05, z);
+    g.position.set(x, y, z);
     g.rotation.y = rotY;
+    const baseRail = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.22, 0.42), ironMat);
+    baseRail.position.set(0, -0.07, 0);
+    g.add(baseRail);
     for (let i = 0; i < 5; i++) {
       const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 6, 12, Math.PI), ironMat);
-      hoop.position.set(-1.6 + i * 0.8, 0.05, 0);
+      hoop.position.set(-1.6 + i * 0.8, 0.04, 0);
       hoop.rotation.y = Math.PI / 2;
       g.add(hoop);
       if (i % 2 === 0) {
-        // Simple parked bicycle silhouette
         const wheel1 = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.03, 6, 12), ironMat);
-        wheel1.position.set(-1.6 + i * 0.8 + 0.12, 0.32, 0.45);
+        wheel1.position.set(-1.6 + i * 0.8 + 0.12, 0.34, 0.45);
         wheel1.rotation.y = Math.PI / 2;
         g.add(wheel1);
         const wheel2 = wheel1.clone();
         wheel2.position.z = -0.45;
         g.add(wheel2);
         const frame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.95), i === 0 ? redMat : whiteMat);
-        frame.position.set(-1.6 + i * 0.8 + 0.12, 0.56, 0);
+        frame.position.set(-1.6 + i * 0.8 + 0.12, 0.58, 0);
         g.add(frame);
       }
     }
     group.add(g);
   }
 
-  // Helper: Cornell Red & Black Wayfinding Monolith Sign
+  // Helper: Authentic Cornell Wayfinding Monolith (dark slate + pale limestone plinth/cap + Carnelian red accents)
   function addWayfindingSign(x, z, rotY, lines) {
     const y = getHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = rotY;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.35, 0.42), stoneMat);
-    base.position.y = 0.18;
+    // Pale limestone plinth embedded -0.35m below terrain so zero floating on slopes
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.72, 0.48), limestoneMat);
+    base.position.y = 0.02;
     g.add(base);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.3, 0.28), ironMat);
-    body.position.y = 1.45;
+    // Dark architectural slate monolith body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.06, 2.26, 0.28), slateMat);
+    body.position.y = 1.5;
     body.castShadow = true;
     g.add(body);
-    const tex = createSignCanvas(lines, '#111216', '#B31B1B');
-    const faceMat = new THREE.MeshBasicMaterial({ map: tex });
-    const front = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.8), faceMat);
-    front.position.set(0, 1.55, 0.15);
+    // Carnelian red side reveal accent strips
+    for (const sx of [-0.54, 0.54]) {
+      const reveal = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.16, 0.24), redMat);
+      reveal.position.set(sx, 1.5, 0);
+      g.add(reveal);
+    }
+    // Pale limestone beveled cap
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.12, 0.38), limestoneMat);
+    cap.position.y = 2.68;
+    g.add(cap);
+    // Properly aspect-matched portrait Cornell wayfinding graphics on both faces
+    const tex = createWayfindingCanvas(lines);
+    const faceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 });
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 1.56), faceMat);
+    front.position.set(0, 1.66, 0.146);
     g.add(front);
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 1.8), faceMat);
-    back.position.set(0, 1.55, -0.15);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 1.56), faceMat);
+    back.position.set(0, 1.66, -0.146);
     back.rotation.y = Math.PI;
     g.add(back);
     group.add(g);
   }
 
-  // Helper: TCAT Bus Shelter
+  // Helper: Cornell TCAT Bus Shelter (grounded concrete pad, glass windscreens, slatted bench, route map & TCAT blade)
   function addTcatShelter(x, z, rotY = 0) {
     const y = getHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = rotY;
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.4, 0.1), glassMat);
-    backWall.position.set(0, 1.25, -0.8);
+    // Level concrete pad extending -0.38m into terrain
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.46, 2.5), limestoneMat);
+    pad.position.set(0, -0.15, 0);
+    pad.receiveShadow = true;
+    g.add(pad);
+    // Tempered glass back wall & side windscreens with steel mullions
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.36, 2.28, 0.06), glassMat);
+    backWall.position.set(0, 1.32, -0.82);
     g.add(backWall);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 2.1), ironMat);
-    roof.position.set(0, 2.52, 0);
-    roof.castShadow = true;
-    g.add(roof);
-    const redStripe = new THREE.Mesh(new THREE.BoxGeometry(4.82, 0.14, 2.12), redMat);
-    redStripe.position.set(0, 2.66, 0);
-    g.add(redStripe);
-    for (const px of [-2.1, 2.1]) {
-      for (const pz of [-0.8, 0.8]) {
-        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 6), ironMat);
-        p.position.set(px, 1.25, pz);
+    for (const sx of [-2.18, 2.18]) {
+      const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.28, 1.58), glassMat);
+      sideGlass.position.set(sx, 1.32, -0.02);
+      g.add(sideGlass);
+    }
+    // 4 steel corner posts + 2 back mullions + top/bottom glass rails
+    for (const px of [-2.18, 2.18]) {
+      for (const pz of [-0.82, 0.78]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.52, 0.09), ironMat);
+        p.position.set(px, 1.34, pz);
+        p.castShadow = true;
         g.add(p);
       }
     }
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.48), woodMat);
-    bench.position.set(0, 0.5, -0.45);
-    g.add(bench);
-    const tcatTex = createSignCanvas(['TCAT BUS STOP', 'ROUTE 30 · 81 · 82'], '#101218', '#B31B1B');
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ map: tcatTex }));
-    sign.position.set(2.15, 2.0, 0.82);
-    g.add(sign);
+    for (const mx of [-0.72, 0.72]) {
+      const mul = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.48, 0.06), ironMat);
+      mul.position.set(mx, 1.32, -0.82);
+      g.add(mul);
+    }
+    for (const ry of [0.22, 2.46]) {
+      const backRail = new THREE.Mesh(new THREE.BoxGeometry(4.42, 0.06, 0.08), ironMat);
+      backRail.position.set(0, ry, -0.82);
+      g.add(backRail);
+    }
+    // Cantilevered steel roof + Carnelian red fascia + warm emissive ceiling light strip (no PointLight)
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(5.15, 0.14, 2.35), ironMat);
+    roof.position.set(0, 2.62, 0.04);
+    roof.castShadow = true;
+    g.add(roof);
+    const redFascia = new THREE.Mesh(new THREE.BoxGeometry(5.19, 0.12, 2.39), redMat);
+    redFascia.position.set(0, 2.74, 0.04);
+    g.add(redFascia);
+    const lightStrip = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.04, 0.22), shelterGlowMat);
+    lightStrip.position.set(0, 2.53, -0.05);
+    g.add(lightStrip);
+    // Properly supported slatted wooden bench anchored to pad
+    for (const sz of [-0.56, -0.38]) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.06, 0.15), woodMat);
+      slat.position.set(0, 0.54, sz);
+      g.add(slat);
+    }
+    for (const lx of [-1.45, 0, 1.45]) {
+      const bLeg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.46, 0.42), ironMat);
+      bLeg.position.set(lx, 0.3, -0.47);
+      g.add(bLeg);
+    }
+    // Interior TCAT route map / schedule display case
+    const mapFrame = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.78, 0.07), ironMat);
+    mapFrame.position.set(0, 1.56, -0.76);
+    g.add(mapFrame);
+    const mapFace = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.68), tcatMapMat);
+    mapFace.position.set(0, 1.56, -0.72);
+    g.add(mapFace);
+    // Dedicated TCAT bus stop blade signpost beside shelter
+    const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.85, 6), ironMat);
+    signPost.position.set(2.65, 1.18, 0.88);
+    g.add(signPost);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.78, 0.05), brushedSteelMat);
+    blade.position.set(2.65, 2.25, 0.88);
+    g.add(blade);
+    const bladeFront = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.74), tcatBladeMat);
+    bladeFront.position.set(2.65, 2.25, 0.91);
+    g.add(bladeFront);
+    const bladeBack = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.74), tcatBladeMat);
+    bladeBack.position.set(2.65, 2.25, 0.85);
+    bladeBack.rotation.y = Math.PI;
+    g.add(bladeBack);
     group.add(g);
+  }
+
+  // Helper: Cornell Paired Trash & Recycling Waste Station (concrete pad + dark Trash & blue Recycle hoods)
+  function addWasteStation(x, z, rotY = 0) {
+    const y = getHeight(x, z);
+    const bg = new THREE.Group();
+    bg.position.set(x, y, z);
+    bg.rotation.y = rotY;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.36, 0.92), limestoneMat);
+    pad.position.set(0, -0.12, 0);
+    bg.add(pad);
+    const units = [
+      { dx: -0.43, hoodMat: slateMat, badgeMat: trashBadgeMat },
+      { dx: 0.43, hoodMat: recycleBlueMat, badgeMat: recycleBadgeMat },
+    ];
+    for (const u of units) {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.92, 0.66), woodMat);
+      body.position.set(u.dx, 0.52, 0);
+      body.castShadow = true;
+      bg.add(body);
+      // Dark iron corner trim collar
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.7), ironMat);
+      collar.position.set(u.dx, 0.98, 0);
+      bg.add(collar);
+      // Distinct pitched/domed hood (charcoal for Trash, royal blue for Recycle)
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.72), u.hoodMat);
+      hood.position.set(u.dx, 1.13, 0);
+      bg.add(hood);
+      const capTop = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 0.58), u.hoodMat);
+      capTop.position.set(u.dx, 1.28, 0);
+      bg.add(capTop);
+      // Recessed chute opening on front & back
+      for (const cz of [0.365, -0.365]) {
+        const chute = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.02), ironMat);
+        chute.position.set(u.dx, 1.11, cz);
+        bg.add(chute);
+      }
+      // Crisp TRASH / RECYCLE badge
+      const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.2), u.badgeMat);
+      badge.position.set(u.dx, 0.76, 0.336);
+      bg.add(badge);
+    }
+    group.add(bg);
   }
 
   // --- POPULATE REAL CORNELL QUADS & STREETS ---
@@ -382,16 +732,20 @@ export function buildStreetscape(ctx) {
     if (z % 44 === 0) addBench(-42, z + 6, Math.PI / 2);
   }
 
-  // Engineering Quad (outside Duffield, Gates, Upson, Carpenter, Hollister)
+  // Engineering Quad (outside Duffield, Gates, Upson, Carpenter, Hollister — road & building clear)
   const engTables = [
     [125, 360], [135, 360], [125, 378], [135, 378],
-    [248, 342], [258, 342], [248, 355], [95, 345],
+    [245, 345], [258, 342], [245, 355], [95, 345],
   ];
   engTables.forEach(([x, z], i) => addPicnicTable(x, z, 0, i % 2 === 0));
-  for (let x = 55; x <= 260; x += 34) {
-    addStreetLamp(x, 335, x % 68 === 0);
-    addBench(x + 8, 340, 0);
-  }
+  const engLampsBenches = [
+    [55, 335, 63, 340], [89, 335, 97, 340], [123, 335, 131, 340],
+    [155, 330, 163, 329], [188, 327, 201, 339], [225, 335, 233, 340], [259, 335, 267, 340],
+  ];
+  engLampsBenches.forEach(([lx, lz, bx, bz]) => {
+    addStreetLamp(lx, lz);
+    addBench(bx, bz, 0);
+  });
 
   // Ag Quad (between Mann Library, Warren, Plant Science, Kennedy, Bailey)
   const agTables = [
@@ -399,52 +753,54 @@ export function buildStreetscape(ctx) {
   ];
   agTables.forEach(([x, z], i) => addPicnicTable(x, z, 0.1, i % 2 === 0));
   for (let x = 470; x <= 640; x += 34) {
-    addStreetLamp(x, -95, false);
+    addStreetLamp(x, -95);
     addBench(x + 6, -90, 0);
   }
 
-  // North Campus — Louie's Lunch tables, Risley, RPCC, Appel, Balch
+  // North Campus — Louie's Lunch tables, Risley, RPCC, Appel, Balch (road & building clear)
   const northTables = [
-    [255, -506], [262, -506], [255, -514], [262, -514], // Louie's Lunch late-night tables!
-    [565, -850], [575, -850], [660, -610], [670, -610],
+    [255, -506], [262, -506], [254, -509], [262, -516], // Louie's Lunch late-night tables!
+    [565, -850], [575, -850], [660, -610], [667, -608],
   ];
   northTables.forEach(([x, z], i) => addPicnicTable(x, z, 0.2, i < 4));
-  for (let x = 230; x <= 680; x += 48) {
-    addStreetLamp(x, -560, false);
-  }
+  const northLamps = [
+    [229, -556], [278, -560], [326, -560], [374, -560], [424, -559],
+    [467, -563], [518, -560], [564, -570], [612, -570], [662, -560],
+  ];
+  northLamps.forEach(([lx, lz]) => addStreetLamp(lx, lz));
 
   // West Campus — Libe Slope overlook benches & gothic courtyards
   for (let z = -30; z <= 130; z += 28) {
     addBench(-120, z, -Math.PI / 2);
-    addStreetLamp(-116, z, false);
+    addStreetLamp(-116, z);
   }
   addPicnicTable(-340, 45, 0.3, true);
   addPicnicTable(-352, 45, -0.2, true);
 
-  // Blue Light Emergency Phones across campus
+  // Blue Light Emergency Phones across campus (road & building clear)
   const blueLights = [
     [-32, 85], [-32, 175], [14, -40], [14, -225], [60, -118],
-    [135, 335], [250, 325], [530, -82], [252, -522], [580, -760],
+    [135, 335], [255, 325], [530, -82], [252, -522], [586, -765],
     [-115, 45], [-330, 50], [-85, 580],
   ];
   blueLights.forEach(([x, z]) => addBlueLight(x, z));
 
-  // Bike Racks outside major academic & dining halls
+  // Bike Racks outside major academic & dining halls (road & building clear)
   const bikeRacks = [
     [52, -110, Math.PI / 2], [20, 48, 0], [-42, 45, 0], [-48, 140, Math.PI / 2],
-    [132, 372, Math.PI / 2], [252, 332, 0], [630, -75, Math.PI / 2], [238, -545, 0],
-    [455, -830, 0], [-300, 95, Math.PI / 2],
+    [132, 372, Math.PI / 2], [257, 332, 0], [630, -75, Math.PI / 2], [243, -543, 0],
+    [463, -839, 0], [-300, 96, Math.PI / 2],
   ];
   bikeRacks.forEach(([x, z, r]) => addBikeRack(x, z, r));
 
-  // TCAT Bus Shelters at real Cornell bus stops
+  // TCAT Bus Shelters at real Cornell bus stops (road & building clear)
   addTcatShelter(145, 195, Math.PI / 2);    // Statler Hall / East Ave
-  addTcatShelter(148, -115, Math.PI / 2);   // Goldwin Smith / East Ave
+  addTcatShelter(152, -115, Math.PI / 2);   // Goldwin Smith / East Ave
   addTcatShelter(242, -525, 0);             // Risley / Thurston Ave
   addTcatShelter(-92, 650, Math.PI / 2);    // Collegetown / College Ave
   addTcatShelter(-255, 65, 0);              // West Campus / Baker Flagpole
 
-  // Cornell Red & Black Wayfinding Monoliths
+  // Cornell Slate, Limestone & Carnelian-Red Wayfinding Monoliths
   addWayfindingSign(16, -55, 0, ['ARTS QUAD', 'GOLDWIN SMITH · MCGRAW', 'SIBLEY · OLIN LIBRARY']);
   addWayfindingSign(-28, 92, 0, ['HO PLAZA', 'WILLARD STRAIGHT HALL', 'THE CORNELL STORE']);
   addWayfindingSign(140, 332, 0, ['ENGINEERING QUAD', 'DUFFIELD · GATES HALL', 'UPSON · HOLLISTER']);
@@ -452,20 +808,20 @@ export function buildStreetscape(ctx) {
   addWayfindingSign(260, -528, 0, ['NORTH CAMPUS', "LOUIE'S LUNCH · RISLEY", 'BALCH · MORRISON']);
   addWayfindingSign(-112, 30, Math.PI / 2, ['LIBE SLOPE', 'WEST CAMPUS HOUSES', 'BAKER TOWER']);
 
-  // Statler Terrace Red-Umbrella Cafe Tables along Feeney Way / East Ave (matched to Street View!)
+  // Statler Terrace Red-Umbrella Cafe Tables along Feeney Way / East Ave (clear of Statler footprint)
   for (let tz = 176; tz <= 204; tz += 7) {
-    addPicnicTable(182, tz, 0, true);
+    addPicnicTable(171, tz, 0, true);
   }
 
-  // Collegetown Bagels (CTB) Outdoor Patio Cafe Tables & College Ave Streetlamps (matched to 449 College Ave Street View!)
-  for (let cz = 625; cz <= 670; cz += 9) {
-    addPicnicTable(-78, cz, 0.15, cz % 18 === 0);
-    addStreetLamp(-64, cz, false);
-  }
+  // Collegetown Bagels (CTB) Outdoor Patio Cafe Tables & College Ave Streetlamps (clear of Sheldon Court)
+  const ctbTables = [[-78, 625], [-76, 628], [-70, 670], [-74, 670]];
+  ctbTables.forEach(([tx, tz], i) => addPicnicTable(tx, tz, 0.15, i % 2 === 0));
+  const ctbLamps = [[-64, 625], [-64, 634], [-61, 643], [-61, 652], [-61, 661], [-64, 670]];
+  ctbLamps.forEach(([lx, lz]) => addStreetLamp(lx, lz));
 
-  // Cornell Red Fire Hydrants at quad & road intersections (matched to Ag Quad & Campus Rd Street View)
+  // Cornell Red Fire Hydrants at quad & road intersections (road & building clear)
   const hydrants = [
-    [595, -75], [168, 195], [278, 330], [250, -520], [-20, 88], [52, -45], [-92, 620],
+    [595, -75], [168, 195], [283, 322], [250, -520], [-20, 88], [52, -45], [-90, 627],
   ];
   hydrants.forEach(([hx, hz]) => {
     const hy = getHeight(hx, hz);
@@ -504,12 +860,12 @@ export function buildStreetscape(ctx) {
     group.add(mcgrawTower);
   }
 
-  // White Zebra Crosswalk Stripes at key Cornell road intersections (matched to Garden Ave & Campus Rd Street View!)
+  // White Zebra Crosswalk Stripes at key Cornell road intersections (above 0.28m road asphalt surface)
   const crosswalks = [
-    [432, 232, 0], [168, 200, Math.PI / 2], [285, 315, 0], [250, -525, 0], [-85, 625, Math.PI / 2],
+    [432, 232, 0], [158, 200, Math.PI / 2], [285, 315, 0], [250, -525, 0], [-85, 625, Math.PI / 2],
   ];
   crosswalks.forEach(([cx, cz, rot]) => {
-    const cy = getHeight(cx, cz) + 0.24;
+    const cy = getHeight(cx, cz) + 0.305;
     const cw = new THREE.Group();
     cw.position.set(cx, cy, cz);
     cw.rotation.y = rot;
@@ -549,27 +905,13 @@ export function buildStreetscape(ctx) {
     }
   });
 
-  // Cornell Double Trash & Recycling Stations (matched to Day Hall / Ho Plaza Street View)
-  const binWoodMat = new THREE.MeshStandardMaterial({ color: '#5c4636', roughness: 0.85 });
-  const binTopMat = new THREE.MeshStandardMaterial({ color: '#2b2e33', roughness: 0.65 });
+  // Cornell Paired Trash & Recycling Stations (road & building clear, matched to Ho Plaza & quads)
   const binSpots = [
-    [62, 124], [-38, 152], [-18, 120], [18, -80], [192, 195], [260, 295], [420, -25], [-78, 635],
+    [67, 124, 0], [-38, 152, Math.PI / 2], [-18, 120, -Math.PI / 2], [18, -80, 0],
+    [178, 197, -Math.PI / 2], [260, 295, 0], [417, -23, 0], [-76, 629, Math.PI / 2],
+    [145, 200, Math.PI / 2], [152, -110, Math.PI / 2], [247, -525, 0], [535, -82, 0],
   ];
-  binSpots.forEach(([bx, bz]) => {
-    const by = getHeight(bx, bz);
-    const bg = new THREE.Group();
-    bg.position.set(bx, by, bz);
-    for (const dx of [-0.42, 0.42]) {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.05, 0.68), binWoodMat);
-      body.position.set(dx, 0.52, 0);
-      body.castShadow = true;
-      bg.add(body);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.22, 0.74), binTopMat);
-      lid.position.set(dx, 1.12, 0);
-      bg.add(lid);
-    }
-    group.add(bg);
-  });
+  binSpots.forEach(([bx, bz, rot]) => addWasteStation(bx, bz, rot));
 
   // Distant Cayuga Lake shimmering blue valley vista visible from Libe Slope & Johnson Museum (matched to Johnson Museum Street View!)
   {
@@ -644,15 +986,15 @@ export function buildStreetscape(ctx) {
     group.add(pg);
   });
 
-  // White Pedestrian Safety Bollards along Bartels Hall / Campus Rd & Engineering Quad (matched to Bartels Street View!)
+  // White Pedestrian Safety Bollards along Bartels Hall / Campus Rd & Engineering Quad (building clear & grounded)
   const bollardSpots = [
-    [652, 265], [656, 268], [660, 271], [664, 274], [668, 277],
-    [146, 372], [150, 375], [154, 378],
+    [656, 290], [660, 292], [664, 294], [668, 296], [672, 298],
+    [141, 371], [141, 375], [141, 379],
   ];
   bollardSpots.forEach(([bx, bz]) => {
     const by = getHeight(bx, bz);
-    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.95, 8), whiteMat);
-    bol.position.set(bx, by + 0.48, bz);
+    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.15, 8), whiteMat);
+    bol.position.set(bx, by + 0.38, bz);
     bol.castShadow = true;
     group.add(bol);
   });
@@ -710,7 +1052,7 @@ export function buildStreetscape(ctx) {
     [872, 18, 0.2], [878, 20, 0.2], [884, 22, 0.2],  // Tower Rd / Dairy Bar lot
   ];
   parkedCars.forEach(([cx, cz, rot], i) => {
-    const cy = getHeight(cx, cz) + 0.15;
+    const cy = getHeight(cx, cz) + 0.28;
     const car = new THREE.Group();
     car.position.set(cx, cy, cz);
     car.rotation.y = rot;
@@ -788,22 +1130,33 @@ export function buildStreetscape(ctx) {
     group.add(kg);
   }
 
-  // Blue-and-White TCAT Bus Stop Signs along Campus Rd, Feeney Way, Hoy Rd & College Ave (matched to Street View!)
-  const tcatBlueMat = new THREE.MeshStandardMaterial({ color: '#1b5da8', roughness: 0.5 });
+  // Blue-and-White TCAT Bus Stop Signs along Campus Rd, Feeney Way, Hoy Rd & College Ave (building clear & grounded)
   const tcatSignSpots = [
-    [248, 398], [-82, 345], [176, 175], [176, -120], [-74, 622], [256, -520],
+    [248, 398, 0], [-84, 350, Math.PI / 2], [175, 171, Math.PI / 2],
+    [176, -120, Math.PI / 2], [-73, 624, Math.PI / 2], [256, -520, 0],
   ];
-  tcatSignSpots.forEach(([sx, sz]) => {
+  tcatSignSpots.forEach(([sx, sz, rot]) => {
     const sy = getHeight(sx, sz);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), ironMat);
-    pole.position.set(sx, sy + 1.2, sz);
-    group.add(pole);
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.05), tcatBlueMat);
-    plate.position.set(sx, sy + 2.25, sz);
-    group.add(plate);
+    const sg = new THREE.Group();
+    sg.position.set(sx, sy, sz);
+    sg.rotation.y = rot;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.75, 6), ironMat);
+    pole.position.y = 1.15;
+    sg.add(pole);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.74, 0.05), brushedSteelMat);
+    plate.position.y = 2.22;
+    sg.add(plate);
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.7), tcatBladeMat);
+    front.position.set(0, 2.22, 0.03);
+    sg.add(front);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.7), tcatBladeMat);
+    back.position.set(0, 2.22, -0.03);
+    back.rotation.y = Math.PI;
+    sg.add(back);
+    group.add(sg);
   });
 
-  // Cornell Campus Students in Hoodies & Backpacks along Ho Plaza, Arts Quad, Central Ave & Eng Quad (matched to Street View!)
+  // Cornell Campus Students in Hoodies & Backpacks along Ho Plaza, Arts Quad, Central Ave & Eng Quad (building clear)
   const hoodieColors = ['#b31b1b', '#1e242e', '#d9dde3', '#2e5585', '#426b47', '#732929'];
   const skinMat = new THREE.MeshStandardMaterial({ color: '#d8a682', roughness: 0.78 });
   const jeansMat = new THREE.MeshStandardMaterial({ color: '#2b3545', roughness: 0.88 });
@@ -811,8 +1164,8 @@ export function buildStreetscape(ctx) {
   const studentSpots = [
     [-26, 128, 0.4], [-24, 130, -0.3], [-32, 146, 1.2], [-14, 118, 2.1], // Ho Plaza
     [-16, 42, 0.8], [-22, 36, -0.5], [14, -78, 1.7], [8, -110, 0.2],     // Central Ave & Arts Quad
-    [62, 120, 2.4], [190, 192, -1.1], [244, 392, 0.5], [246, 394, 0.7],  // Day Hall, Statler & Hoy Rd
-    [-82, 608, 1.4], [-80, 610, 1.2], [262, -522, -0.6],                 // Collegetown & Risley
+    [62, 120, 2.4], [178, 194, -1.1], [244, 392, 0.5], [246, 394, 0.7],  // Day Hall, Statler & Hoy Rd
+    [-66, 608, 1.4], [-64, 610, 1.2], [262, -522, -0.6],                 // Collegetown & Risley
   ];
   studentSpots.forEach(([px, pz, rot], i) => {
     const py = getHeight(px, pz);
@@ -909,17 +1262,17 @@ export function buildStreetscape(ctx) {
     group.add(gh);
   }
 
-  // Red Octagonal STOP Signs & Orange Cornell Road Cones at key intersections (matched to West Ave & Tower Rd Street View!)
+  // Red Octagonal STOP Signs & Orange Cornell Road Cones at key intersections (building clear & grounded)
   const stopSpots = [
-    [-218, -145, 0.4], [176, 195, Math.PI / 2], [435, 222, 0], [-78, 595, Math.PI], [255, -518, 0.2],
+    [-218, -145, 0.4], [176, 195, Math.PI / 2], [433, 217, 0], [-80, 589, Math.PI], [255, -518, 0.2],
   ];
   stopSpots.forEach(([sx, sz, rot]) => {
     const sy = getHeight(sx, sz);
     const sg = new THREE.Group();
     sg.position.set(sx, sy, sz);
     sg.rotation.y = rot;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.45, 6), ironMat);
-    pole.position.y = 1.22;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.7, 6), ironMat);
+    pole.position.y = 1.15;
     sg.add(pole);
     const oct = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.05, 8), redMat);
     oct.rotation.x = Math.PI / 2;
@@ -936,12 +1289,9 @@ export function buildStreetscape(ctx) {
     group.add(cone);
   });
 
-  // Vertical Carnelian-Red Cornell Streetlamp Banners along Tower Rd, Feeney Way & Campus Rd (matched to Street View!)
-  [[580, 88], [520, 88], [460, 88], [178, 40], [178, -40], [178, -110]].forEach(([bx, bz]) => {
-    const by = getHeight(bx, bz);
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.35, 0.06), redMat);
-    banner.position.set(bx + 0.42, by + 3.8, bz);
-    group.add(banner);
+  // Vertical Carnelian-Red Cornell Streetlamp Banners mounted on cast-iron carriage lamps along Tower Rd & Feeney Way
+  [[580, 88], [522, 99], [465, 102], [178, 40], [178, -40], [178, -110]].forEach(([bx, bz]) => {
+    addStreetLamp(bx, bz, false, true);
   });
 
   // Risley Hall Brick Entrance Gate Pillars with White Limestone Caps on Wait Ave (matched to Street View!)
@@ -959,12 +1309,18 @@ export function buildStreetscape(ctx) {
     });
   }
 
-  // Collegetown Black U-Loop Bike Racks & Sidewalk A-Frame Storefront Signs on College Ave & Dryden Rd (matched to Street View!)
-  [[-66, 618], [-66, 622], [-66, 626], [-56, 638], [-52, 638]].forEach(([rx, rz]) => {
+  // Collegetown Black U-Loop Bike Racks grounded on steel base plates (road clear)
+  [[-66, 618], [-66, 622], [-66, 626], [-61, 640], [-50, 638]].forEach(([rx, rz]) => {
     const ry = getHeight(rx, rz);
+    const rg = new THREE.Group();
+    rg.position.set(rx, ry, rz);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.22), ironMat);
+    plate.position.y = -0.05;
+    rg.add(plate);
     const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.04, 6, 12, Math.PI), ironMat);
-    hoop.position.set(rx, ry + 0.45, rz);
-    group.add(hoop);
+    hoop.position.y = 0.04;
+    rg.add(hoop);
+    group.add(rg);
   });
 
   // North Campus Bowl Curved Pale Limestone Seating Wall (matched to Court-Kay-Bauer / Mews Street View!)

@@ -548,6 +548,46 @@ function makeArchGlassTexture(topHex = '#6288ac', botHex = '#2a4158', mullionHex
   return tex;
 }
 
+function makeBluestoneFlagstoneTexture(repeatX = 2, repeatY = 24) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#5d646b';
+  g.fillRect(0, 0, 256, 256);
+  const rows = 8;
+  const rowH = 256 / rows;
+  let seed = 4271;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  for (let r = 0; r < rows; r++) {
+    const y0 = r * rowH;
+    let x = -Math.floor(rand() * 40);
+    while (x < 256) {
+      const w = 52 + Math.floor(rand() * 44);
+      const tone = Math.floor((rand() - 0.5) * 26);
+      const cr = Math.max(62, Math.min(138, 102 + tone));
+      const cg = Math.max(66, Math.min(144, 110 + tone));
+      const cb = Math.max(72, Math.min(152, 119 + tone));
+      g.fillStyle = `rgb(${cr},${cg},${cb})`;
+      g.fillRect(x + 2, y0 + 2, w - 4, rowH - 4);
+      g.strokeStyle = 'rgba(42,47,52,0.45)';
+      g.lineWidth = 2;
+      g.strokeRect(x + 1, y0 + 1, w - 2, rowH - 2);
+      x += w;
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function buildRegion(ctx) {
   const group = new THREE.Group();
   group.name = 'centralCampus';
@@ -2888,6 +2928,949 @@ export function buildRegion(ctx) {
     hoRef.add(store);
     group.add(hoRef);
     anchors.cornellStore = new THREE.Vector3(sx, sy + 5.0, sz);
+  }
+
+  // =========================================================================
+  // 14. STIMSON HALL (1902-03, W.H. Miller) LLENROC STONE & NORTH ARCHED PORTAL
+  //     North facade along z = 11.0..12.3 (x = 74.9..129.6), clear of sector_sv_095 SW/W details
+  // =========================================================================
+  {
+    const sx = 102.3;
+    const sz = 11.55;
+    const sy = ctx.getHeight(sx, sz);
+    const stimson = new THREE.Group();
+    stimson.name = 'StimsonHallNorthPortal';
+    stimson.position.set(sx, sy, sz);
+    stimson.rotation.y = 0.0238;
+
+    const minCornerY = Math.min(
+      ctx.getHeight(75.4, 12.2),
+      ctx.getHeight(102.3, 11.5),
+      ctx.getHeight(129.2, 11.0)
+    ) - sy;
+    const plinthBottom = minCornerY - 2.2;
+    const plinthTop = 1.65;
+    const plinthH = plinthTop - plinthBottom;
+
+    // Continuous Llenroc rusticated north water-table, Boardman-aligned 2nd-floor stringcourse & dentiled cornice
+    addBox(stimson, 54.4, plinthH, 0.55, mats.llenrocStone, 0, plinthBottom + plinthH * 0.5, -0.18);
+    addBox(stimson, 54.8, 0.42, 0.72, mats.stoneTrim, 0, 5.15, -0.24);
+    addBox(stimson, 55.2, 0.78, 1.05, mats.stoneTrim, 0, 15.85, -0.32);
+
+    // Projecting Romanesque Llenroc-stone main entrance pavilion facing North (-Z) toward Arts Quad
+    const pavBottom = plinthBottom;
+    const pavTop = 7.4;
+    const pavH = pavTop - pavBottom;
+    addBox(stimson, 9.4, pavH, 2.5, mats.llenrocStone, 0, pavBottom + pavH * 0.5, -1.15);
+    addBox(stimson, 9.8, 0.36, 2.85, mats.stoneTrim, 0, 5.15, -1.2);
+    addBox(stimson, 10.0, 0.48, 2.95, mats.stoneTrim, 0, pavTop + 0.12, -1.2);
+
+    // Flanking rusticated stone entry piers with quoined blocks
+    for (const px of [-3.5, 3.5]) {
+      addBox(stimson, 1.65, 5.8, 0.72, mats.llenrocStone, px, 2.4, -2.28);
+      addBox(stimson, 1.85, 0.32, 0.9, mats.stoneTrim, px, 5.38, -2.32);
+    }
+
+    // Recessed double bronze doors strictly below springline + true semicircular fanlight & heavy stone voussoir arch
+    addBox(stimson, 3.6, 2.85, 0.42, mats.darkBronze, 0, 2.15, -2.35, false, false);
+    addBox(stimson, 3.0, 2.52, 0.24, mats.glassDark, 0, 2.12, -2.48, false, false);
+    addBox(stimson, 0.14, 2.6, 0.14, mats.darkBronze, 0, 2.12, -2.56, false, false);
+    const stFan = new THREE.Mesh(new THREE.CircleGeometry(1.62, 16, 0, Math.PI), mats.warmWindow);
+    stFan.position.set(0, 3.58, -2.48);
+    stFan.rotation.y = Math.PI;
+    stimson.add(stFan);
+    for (const fa of [-0.65, 0, 0.65]) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.56, 0.06), mats.darkBronze);
+      spoke.position.set(Math.sin(fa) * 0.78, 3.58 + Math.cos(fa) * 0.78, -2.54);
+      spoke.rotation.z = -fa;
+      stimson.add(spoke);
+    }
+    const stArch = new THREE.Mesh(new THREE.TorusGeometry(1.76, 0.28, 8, 18, Math.PI), mats.stoneTrim);
+    stArch.position.set(0, 3.58, -2.44);
+    stimson.add(stArch);
+    // Carved stone keystone at arch crown
+    addBox(stimson, 0.56, 0.72, 0.52, mats.limestone, 0, 5.42, -2.48);
+
+    // Engraved "STIMSON HALL" stone frieze plaque & flanking dark-bronze lanterns
+    const stimSignMat = makeSignMaterial(ctx, 'STIMSON HALL', '#5c5851', '#ebe4d5', 512, 96);
+    const stimSign = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.72, 0.16), stimSignMat);
+    stimSign.position.set(0, 6.45, -2.46);
+    stimSign.rotation.y = Math.PI;
+    stimson.add(stimSign);
+    for (const lx of [-2.55, 2.55]) {
+      addBox(stimson, 0.24, 0.5, 0.24, mats.darkBronze, lx, 3.35, -2.58, false, false);
+      addBox(stimson, 0.15, 0.28, 0.15, mats.lampGlow, lx, 3.35, -2.66, false, false);
+    }
+
+    // Broad granite entrance steps with dark-bronze handrails descending North (-Z)
+    const stStepY = ctx.getHeight(sx, sz - 4.4) - sy;
+    addStepsWithRails(stimson, mats.stoneTrim, mats.darkBronze, {
+      x: 0,
+      y: Math.min(0.15, stStepY) - 0.05,
+      z: -2.45,
+      width: 6.2,
+      run: 2.3,
+      height: Math.max(0.75, 0.9 - Math.min(0.15, stStepY)),
+      steps: 3,
+      facing: '-Z',
+    });
+
+    // Flanking stone planters & campus bench along Stimson north lawn
+    addStonePlanter(stimson, mats.stoneTrim, mats.foliageMain, -4.4, ctx.getHeight(sx - 4.4, sz - 3.6) - sy, -3.6);
+    addStonePlanter(stimson, mats.stoneTrim, mats.foliageMain, 4.4, ctx.getHeight(sx + 4.4, sz - 3.6) - sy, -3.6);
+    addCampusBench(stimson, mats.benchWood, mats.darkBronze, -9.2, ctx.getHeight(sx - 9.2, sz - 3.4) - sy, -3.4, Math.PI);
+
+    group.add(stimson);
+    anchors.stimsonHall = new THREE.Vector3(sx, sy + 16.5, sz + 10.0);
+  }
+
+  // =========================================================================
+  // 15. LINCOLN HALL (1888, Charles Babcock — Music Dept) RED BRICK & ARTS QUAD PORTICO
+  //     West facade facing Arts Quad along x = 67.8..70.0, z = -270.1..-210.2 (h = 9.1)
+  // =========================================================================
+  {
+    const lx = 68.85;
+    const lz = -240.2;
+    const ly = ctx.getHeight(lx, lz);
+    const lincoln = new THREE.Group();
+    lincoln.name = 'LincolnHallPortico';
+    lincoln.position.set(lx, ly, lz);
+    lincoln.rotation.y = 0.0367;
+
+    // Grounded Medina-sandstone & granite porch terrace sunk -2.2m into terrain
+    addBox(lincoln, 4.4, 3.4, 11.4, mats.granite, -1.9, -0.65, 0);
+    addBox(lincoln, 4.7, 0.26, 11.8, mats.stoneTrim, -1.9, 1.15, 0);
+
+    // 4 paired Romanesque sandstone portico columns with molded plinths & foliate capitals
+    const lColH = 5.6;
+    const lColX = -3.45;
+    for (const cz of [-4.2, -1.65, 1.65, 4.2]) {
+      addBox(lincoln, 0.92, 0.42, 0.92, mats.stoneTrim, lColX, 1.42, cz);
+      addCyl(lincoln, 0.32, 0.38, lColH, 12, mats.stoneBuff, lColX, 1.63 + lColH * 0.5, cz);
+      addBox(lincoln, 0.88, 0.34, 0.88, mats.stoneTrim, lColX, 1.63 + lColH + 0.16, cz);
+    }
+
+    // Sandstone entablature, "LINCOLN HALL" frieze plaque & steep Victorian red-brick/slate cross-gable roof
+    const lEntabY = 1.63 + lColH + 0.72;
+    addBox(lincoln, 4.4, 0.92, 10.8, mats.stoneTrim, -1.9, lEntabY, 0);
+    const lincSignMat = makeSignMaterial(ctx, 'LINCOLN HALL', '#6e372b', '#f2e6d0', 512, 96);
+    const lincSign = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 6.4), lincSignMat);
+    lincSign.position.set(-4.14, lEntabY + 0.02, 0);
+    lincoln.add(lincSign);
+
+    const lGable = makeGableRoof(11.4, 4.9, 3.1, mats.roofSlate);
+    lGable.rotation.y = -Math.PI / 2;
+    lGable.position.set(-1.9, lEntabY + 0.46, 0);
+    lincoln.add(lGable);
+    const lTymp = makeGableRoof(9.4, 0.2, 2.35, mats.brickRed);
+    lTymp.rotation.y = -Math.PI / 2;
+    lTymp.position.set(-4.26, lEntabY + 0.62, 0);
+    lincoln.add(lTymp);
+    // Circular sandstone Music oculus medallion in gable tympanum
+    const lOculus = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.11, 6, 16), mats.stoneTrim);
+    lOculus.rotation.y = Math.PI / 2;
+    lOculus.position.set(-4.38, lEntabY + 1.55, 0);
+    lincoln.add(lOculus);
+    const lOculusGlass = new THREE.Mesh(new THREE.CircleGeometry(0.5, 14), mats.warmWindow);
+    lOculusGlass.rotation.y = -Math.PI / 2;
+    lOculusGlass.position.set(-4.4, lEntabY + 1.55, 0);
+    lincoln.add(lOculusGlass);
+
+    // Recessed Romanesque arched doorway behind portico (zero square light cutouts!)
+    addBox(lincoln, 0.55, 4.6, 4.2, mats.stoneTrim, 0.1, 3.4, 0);
+    addBox(lincoln, 0.36, 2.65, 2.75, mats.darkBronze, -0.14, 2.55, 0, false, false);
+    addBox(lincoln, 0.22, 2.35, 2.25, mats.glassDark, -0.26, 2.52, 0, false, false);
+    const lFan = new THREE.Mesh(new THREE.CircleGeometry(1.32, 14, 0, Math.PI), mats.warmWindow);
+    lFan.position.set(-0.26, 3.88, 0);
+    lFan.rotation.y = -Math.PI / 2;
+    lincoln.add(lFan);
+    for (const fa of [-0.6, 0, 0.6]) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.26, 0.06), mats.darkBronze);
+      spoke.position.set(-0.3, 3.88 + Math.cos(fa) * 0.63, Math.sin(fa) * 0.63);
+      spoke.rotation.x = -fa;
+      lincoln.add(spoke);
+    }
+    const lArch = new THREE.Mesh(new THREE.TorusGeometry(1.44, 0.18, 6, 16, Math.PI), mats.stoneBuff);
+    lArch.position.set(-0.24, 3.88, 0);
+    lArch.rotation.y = -Math.PI / 2;
+    lincoln.add(lArch);
+
+    // Flanking Romanesque arched windows on the main west facade beside the portico
+    for (const wz of [-14.0, -9.2, 9.2, 14.0]) {
+      addArchedWindow(lincoln, {
+        x: -0.05,
+        y: 5.55,
+        z: wz,
+        rotY: -Math.PI / 2,
+        w: 1.45,
+        h: 2.9,
+        style: 'round',
+        glassMat: mats.warmWindow,
+        frameMat: mats.stoneTrim,
+        mullionMat: mats.darkBronze,
+        framePad: 0.18,
+        frameDepth: 0.16,
+      });
+    }
+
+    // 4 Victorian gabled roof dormers + central slate ridge cupola along Lincoln Hall's west roofline
+    for (const dz of [-18.5, -10.5, 10.5, 18.5]) {
+      const dm = new THREE.Group();
+      dm.position.set(2.2, 9.0, dz);
+      dm.rotation.y = -Math.PI / 2;
+      addBox(dm, 2.2, 1.7, 1.9, mats.brickRed, 0, 0.85, 0);
+      addArchedWindow(dm, {
+        x: 0,
+        y: 0.88,
+        z: 0.96,
+        rotY: 0,
+        w: 0.92,
+        h: 1.25,
+        style: 'round',
+        glassMat: mats.warmWindow,
+        frameMat: mats.stoneTrim,
+        mullionMat: mats.darkBronze,
+        framePad: 0.1,
+        frameDepth: 0.1,
+        hasTransom: false,
+      });
+      const dRoof = makeGableRoof(2.55, 2.2, 1.3, mats.roofSlate);
+      dRoof.position.set(0, 1.7, 0);
+      dm.add(dRoof);
+      lincoln.add(dm);
+    }
+    // Central roof lantern / ventilator cupola
+    addBox(lincoln, 3.2, 2.4, 3.2, mats.brickRed, 9.5, 10.6, 0);
+    addBox(lincoln, 3.5, 0.28, 3.5, mats.stoneTrim, 9.5, 11.85, 0);
+    const lCupolaRoof = new THREE.Mesh(new THREE.ConeGeometry(2.5, 2.6, 4), mats.roofSlate);
+    lCupolaRoof.position.set(9.5, 13.3, 0);
+    lCupolaRoof.rotation.y = Math.PI / 4;
+    enableShadows(lCupolaRoof, true, true);
+    lincoln.add(lCupolaRoof);
+    addCyl(lincoln, 0.04, 0.08, 1.1, 6, mats.bronze, 9.5, 15.0, 0);
+
+    // Broad granite entrance steps descending West (-X) onto the Arts Quad walkway + lamps & bench
+    const lStepY = ctx.getHeight(lx - 5.6, lz) - ly;
+    addStepsWithRails(lincoln, mats.stoneTrim, mats.darkBronze, {
+      x: -4.15,
+      y: Math.min(0.25, lStepY) - 0.05,
+      z: 0,
+      width: 7.4,
+      run: 2.2,
+      height: Math.max(0.85, 1.2 - Math.min(0.25, lStepY)),
+      steps: 4,
+      facing: '-X',
+    });
+    addCampusLamp(lincoln, mats.darkBronze, mats.lampGlow, -5.8, ctx.getHeight(lx - 5.8, lz - 5.6) - ly, -5.6);
+    addCampusLamp(lincoln, mats.darkBronze, mats.lampGlow, -5.8, ctx.getHeight(lx - 5.8, lz + 5.6) - ly, 5.6);
+    addCampusBench(lincoln, mats.benchWood, mats.darkBronze, -5.4, ctx.getHeight(lx - 5.4, lz - 9.5) - ly, -9.5, Math.PI / 2);
+
+    group.add(lincoln);
+    anchors.lincolnHall = new THREE.Vector3(lx + 10.0, ly + 13.0, lz);
+  }
+
+  // =========================================================================
+  // 16. OLIVE TJADEN HALL (1883, Charles Babcock) VICTORIAN BRICK, PORTAL & RESTORED SPIRE
+  //     OSM footprint: x = -85.4..-45.3, z = -337.2..-309.0 (h = 16.7)
+  // =========================================================================
+  {
+    // 16a. Restored Victorian Corner Spire / Steeple crowning the SW projecting bay (x = -81.4, z = -311.2)
+    const tx = -81.4;
+    const tz = -311.2;
+    const ty = ctx.getHeight(tx, tz);
+    const tjaden = new THREE.Group();
+    tjaden.name = 'OliveTjadenHallRefinements';
+    tjaden.position.set(tx, ty, tz);
+
+    // Red-brick & buff-sandstone quoined belfry stage rising cleanly above the 16.7m mansard roof
+    addBox(tjaden, 5.2, 6.4, 5.2, mats.brickRed, 0, 17.8, 0);
+    addBox(tjaden, 5.55, 0.36, 5.55, mats.stoneTrim, 0, 15.6, 0);
+    addBox(tjaden, 5.75, 0.56, 5.75, mats.stoneTrim, 0, 21.1, 0);
+    for (const qx of [-2.58, 2.58]) {
+      for (const qz of [-2.58, 2.58]) {
+        for (let qy = 16.2; qy <= 20.4; qy += 1.05) {
+          addBox(tjaden, 0.44, 0.42, 0.44, mats.stoneTrim, qx, qy, qz);
+        }
+      }
+    }
+    // Paired true Romanesque arched belfry windows on all 4 spire-tower faces
+    for (const tf of [
+      { rotY: 0, dist: 2.64 },
+      { rotY: Math.PI, dist: 2.64 },
+      { rotY: Math.PI / 2, dist: 2.64 },
+      { rotY: -Math.PI / 2, dist: 2.64 },
+    ]) {
+      const fg = new THREE.Group();
+      fg.rotation.y = tf.rotY;
+      for (const ox of [-0.95, 0.95]) {
+        addArchedWindow(fg, {
+          x: ox,
+          y: 18.7,
+          z: tf.dist,
+          rotY: 0,
+          w: 0.88,
+          h: 2.25,
+          style: 'round',
+          glassMat: mats.warmWindow,
+          frameMat: mats.stoneTrim,
+          mullionMat: mats.darkBronze,
+          framePad: 0.12,
+          frameDepth: 0.12,
+        });
+      }
+      tjaden.add(fg);
+    }
+    // Steep Victorian dark-slate pyramidal steeple + 4 lucarne dormer gablets + copper-patina finial
+    const tSpire = new THREE.Mesh(new THREE.ConeGeometry(3.95, 8.6, 4), mats.roofSlate);
+    tSpire.position.set(0, 21.4 + 4.3, 0);
+    tSpire.rotation.y = Math.PI / 4;
+    enableShadows(tSpire, true, true);
+    tjaden.add(tSpire);
+    for (const gp of [
+      { x: 0, z: 1.95, rotY: 0 },
+      { x: 0, z: -1.95, rotY: Math.PI },
+      { x: 1.95, z: 0, rotY: Math.PI / 2 },
+      { x: -1.95, z: 0, rotY: -Math.PI / 2 },
+    ]) {
+      const lg = new THREE.Group();
+      lg.position.set(gp.x, 21.45, gp.z);
+      lg.rotation.y = gp.rotY;
+      addBox(lg, 1.15, 1.0, 0.78, mats.brickRed, 0, 0.5, 0);
+      addBox(lg, 0.46, 0.62, 0.14, mats.darkBronze, 0, 0.52, 0.36, false, false);
+      const lgRoof = makeGableRoof(1.32, 0.95, 0.78, mats.roofSlate);
+      lgRoof.position.set(0, 1.0, 0);
+      lg.add(lgRoof);
+      tjaden.add(lg);
+    }
+    addCyl(tjaden, 0.04, 0.1, 1.75, 6, mats.copperPatina, 0, 30.8, 0);
+
+    // 16b. South Victorian Red-Brick & Buff-Sandstone Arched Entrance Portal (x = -61.0, z = -311.2, facing +Z)
+    const pLocX = -61.0 - tx;
+    const pLocZ = -311.2 - tz;
+    const pLocY = ctx.getHeight(-61.0, -309.5) - ty;
+    const tPorch = new THREE.Group();
+    tPorch.position.set(pLocX, pLocY, pLocZ);
+    // Rusticated sandstone & brick entrance surround sunk -2.0m into ground
+    addBox(tPorch, 6.4, 7.2, 2.4, mats.stoneBuff, 0, 2.2, 0.9);
+    addBox(tPorch, 6.7, 0.36, 2.7, mats.stoneTrim, 0, 5.85, 0.95);
+    const tpRoof = makeGableRoof(6.8, 2.9, 2.1, mats.roofSlate);
+    tpRoof.position.set(0, 6.0, 0.95);
+    tPorch.add(tpRoof);
+    // Recessed double doors strictly below springline + true semicircular fanlight & stone voussoir arch
+    addBox(tPorch, 3.0, 2.65, 0.38, mats.darkBronze, 0, 2.1, 2.02, false, false);
+    addBox(tPorch, 2.45, 2.35, 0.22, mats.glassDark, 0, 2.08, 2.14, false, false);
+    const tpFan = new THREE.Mesh(new THREE.CircleGeometry(1.42, 14, 0, Math.PI), mats.warmWindow);
+    tpFan.position.set(0, 3.42, 2.15);
+    tPorch.add(tpFan);
+    for (const fa of [-0.6, 0, 0.6]) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.36, 0.06), mats.darkBronze);
+      spoke.position.set(Math.sin(fa) * 0.68, 3.42 + Math.cos(fa) * 0.68, 2.19);
+      spoke.rotation.z = -fa;
+      tPorch.add(spoke);
+    }
+    const tpArch = new THREE.Mesh(new THREE.TorusGeometry(1.54, 0.22, 6, 16, Math.PI), mats.stoneTrim);
+    tpArch.position.set(0, 3.42, 2.12);
+    tPorch.add(tpArch);
+    const tjSignMat = makeSignMaterial(ctx, 'OLIVE TJADEN HALL', '#6e3229', '#f2e5ce', 512, 96);
+    const tjSign = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.62, 0.14), tjSignMat);
+    tjSign.position.set(0, 5.25, 2.18);
+    tPorch.add(tjSign);
+    addStepsWithRails(tPorch, mats.stoneTrim, mats.darkBronze, {
+      x: 0,
+      y: -0.05,
+      z: 2.15,
+      width: 5.2,
+      run: 2.0,
+      height: 0.78,
+      steps: 3,
+      facing: '+Z',
+    });
+    addStonePlanter(tPorch, mats.stoneTrim, mats.foliageMain, -3.5, 0, 2.6);
+    addStonePlanter(tPorch, mats.stoneTrim, mats.foliageMain, 3.5, 0, 2.6);
+    tjaden.add(tPorch);
+
+    // South mansard roof sandstone dormers along Tjaden Hall's Arts Quad roofline
+    for (const dx of [-72.0, -61.0, -51.0]) {
+      const dm = new THREE.Group();
+      dm.position.set(dx - tx, 15.8, -311.5 - tz);
+      addBox(dm, 2.0, 1.6, 1.4, mats.brickRed, 0, 0.8, 0);
+      addArchedWindow(dm, {
+        x: 0,
+        y: 0.82,
+        z: 0.72,
+        rotY: 0,
+        w: 0.86,
+        h: 1.18,
+        style: 'round',
+        glassMat: mats.warmWindow,
+        frameMat: mats.stoneTrim,
+        mullionMat: mats.darkBronze,
+        framePad: 0.1,
+        frameDepth: 0.1,
+        hasTransom: false,
+      });
+      const dRoof = makeGableRoof(2.25, 1.65, 1.15, mats.roofSlate);
+      dRoof.position.set(0, 1.6, 0);
+      dm.add(dRoof);
+      tjaden.add(dm);
+    }
+
+    group.add(tjaden);
+    anchors.tjadenHall = new THREE.Vector3(tx + 12.0, ty + 28.0, tz);
+  }
+
+  // =========================================================================
+  // 17. DAY HALL (1947 Art Deco Indiana Limestone) EAST MAIN ENTRANCE WING & PORTAL
+  //     Abuts sector_sv_095 Day Hall main block cleanly at x = 114.5 (x = 114.5..127.0, z = 63.8..81.8)
+  // =========================================================================
+  {
+    const dayEast = new THREE.Group();
+    dayEast.name = 'DayHallArtDecoEastEntrance';
+    const refY = ctx.getHeight(96.0, 72.0);
+    const minY = Math.min(
+      ctx.getHeight(114.5, 63.8),
+      ctx.getHeight(127.0, 63.8),
+      ctx.getHeight(114.5, 81.8),
+      ctx.getHeight(127.0, 81.8)
+    );
+    const sinkY = minY - 2.6;
+    const topY = refY + 15.8;
+    const wingH = topY - sinkY;
+    const wingCY = sinkY + wingH * 0.5;
+    const cx = 120.75;
+    const cz = 72.8;
+
+    // 4-story Indiana limestone east wing matching sector_sv_095 Day Hall cornice height exactly
+    addBox(dayEast, 12.5, wingH, 18.0, mats.limestone, cx, wingCY, cz);
+    // Rusticated dark-limestone ground plinth & Art Deco stepped roof parapet + setback penthouse
+    const plH = refY + 1.4 - sinkY;
+    addBox(dayEast, 12.8, plH, 18.4, mats.stoneTrim, cx, sinkY + plH * 0.5, cz);
+    addBox(dayEast, 12.9, 0.72, 18.5, mats.crispWhite, cx, topY + 0.35, cz);
+    addBox(dayEast, 9.6, 0.92, 14.2, mats.limestone, cx, topY + 1.12, cz);
+
+    // Fluted Art Deco vertical limestone piers & recessed dark-bronze spandrel window bays on N, S & E facades
+    for (let px = 115.6; px <= 126.0; px += 3.4) {
+      addBox(dayEast, 0.72, wingH - 0.8, 0.42, mats.crispWhite, px, wingCY, 63.72);
+      addBox(dayEast, 0.72, wingH - 0.8, 0.42, mats.crispWhite, px, wingCY, 81.88);
+    }
+    for (let wy = refY + 3.2; wy <= topY - 1.6; wy += 3.55) {
+      for (const px of [117.3, 120.7, 124.1]) {
+        addBox(dayEast, 2.2, 2.1, 0.16, mats.glassDark, px, wy, 63.72, false, false);
+        addBox(dayEast, 2.2, 2.1, 0.16, mats.glassDark, px, wy, 81.88, false, false);
+      }
+      for (const pz of [66.6, 79.0]) {
+        addBox(dayEast, 0.16, 2.1, 2.4, mats.glassDark, 127.06, wy, pz, false, false);
+      }
+    }
+    for (const pz of [64.4, 68.8, 76.8, 81.2]) {
+      addBox(dayEast, 0.48, wingH - 0.6, 0.82, mats.crispWhite, 127.08, wingCY, pz);
+    }
+
+    // Monumental 1947 Art Deco Indiana Limestone East Main Entrance Portal (x = 127.0, z = 71.8, facing +X toward Feeney Way)
+    const entX = 127.0;
+    const entZ = 71.8;
+    const entY = ctx.getHeight(entX + 1.8, entZ);
+    const portal = new THREE.Group();
+    portal.position.set(entX, entY, entZ);
+
+    // Stepped Art Deco limestone entrance surround & flanking fluted pylons (sunk -2.0m)
+    addBox(portal, 1.9, 9.2, 8.4, mats.limestone, 0.65, 3.3, 0);
+    addBox(portal, 2.25, 0.52, 8.9, mats.crispWhite, 0.72, 7.95, 0);
+    for (const pz of [-3.4, 3.4]) {
+      addBox(portal, 1.2, 8.0, 1.15, mats.crispWhite, 1.15, 3.7, pz);
+      // Carved Art Deco bronze/stone circular relief medallions flanking portal
+      const med = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.18, 16), mats.bronze);
+      med.rotation.z = Math.PI / 2;
+      med.position.set(1.78, 5.4, pz);
+      portal.add(med);
+    }
+
+    // Deeply recessed bronze triple entrance doors & Art Deco transom grille
+    addBox(portal, 0.55, 4.9, 5.2, mats.darkBronze, 1.48, 2.95, 0, false, false);
+    addBox(portal, 0.28, 4.35, 4.5, mats.glassDark, 1.64, 2.9, 0, false, false);
+    for (const dz of [-1.45, 0, 1.45]) {
+      addBox(portal, 0.14, 4.4, 0.12, mats.bronze, 1.78, 2.9, dz, false, false);
+    }
+    addBox(portal, 0.18, 0.2, 4.7, mats.bronze, 1.78, 3.65, 0, false, false);
+    // Warm recessed Art Deco soffit & flanking bronze torchère wall sconces
+    addBox(portal, 1.1, 0.16, 5.4, mats.crispWhite, 1.75, 5.48, 0);
+    for (const lz of [-2.9, 2.9]) {
+      addCyl(portal, 0.12, 0.08, 0.75, 8, mats.bronze, 1.82, 3.6, lz, false, false);
+      addCyl(portal, 0.14, 0.1, 0.34, 8, mats.lampGlow, 1.82, 4.12, lz, false, false);
+    }
+
+    // Carved "DAY HALL" Art Deco limestone frieze sign above entrance
+    const daySignMat = makeSignMaterial(ctx, 'DAY HALL', '#dcd5c6', '#2b2723', 512, 96);
+    const daySign = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 5.8), daySignMat);
+    daySign.position.set(1.72, 6.72, 0);
+    portal.add(daySign);
+
+    // Broad granite Art Deco entrance steps with bronze handrails descending East (+X) onto Feeney Way walkway
+    const dStepY = ctx.getHeight(entX + 4.2, entZ) - entY;
+    addStepsWithRails(portal, mats.stoneTrim, mats.bronze, {
+      x: 1.65,
+      y: Math.min(0.1, dStepY) - 0.05,
+      z: 0,
+      width: 7.2,
+      run: 2.4,
+      height: Math.max(0.75, 0.85 - Math.min(0.1, dStepY)),
+      steps: 3,
+      facing: '+X',
+    });
+    addStonePlanter(portal, mats.limestone, mats.foliageMain, 3.4, ctx.getHeight(entX + 3.4, entZ - 4.6) - entY, -4.6);
+    addStonePlanter(portal, mats.limestone, mats.foliageMain, 3.4, ctx.getHeight(entX + 3.4, entZ + 4.6) - entY, 4.6);
+    addCampusLamp(portal, mats.darkBronze, mats.lampGlow, 5.4, ctx.getHeight(entX + 5.4, entZ - 4.5) - entY, -4.5);
+    addCampusLamp(portal, mats.darkBronze, mats.lampGlow, 5.4, ctx.getHeight(entX + 5.4, entZ + 4.5) - entY, 4.5);
+
+    dayEast.add(portal);
+    group.add(dayEast);
+    anchors.dayHall = new THREE.Vector3(cx, topY + 2.0, cz);
+  }
+
+  // =========================================================================
+  // 18. BAKER LABORATORY (1921, Gibb & Waltz) NEOCLASSICAL LIMESTONE PEDIMENT & STEPS
+  //     Sits atop the East Ave slope north of Physical Sciences (x = 203..246, z = -302.4..-246.4)
+  // =========================================================================
+  {
+    const bx = 224.5;
+    const bz = -274.4;
+    const refY = ctx.getHeight(203.0, -272.4);
+    const minY = Math.min(
+      ctx.getHeight(203.0, -302.4),
+      ctx.getHeight(246.0, -302.4),
+      ctx.getHeight(203.0, -246.4),
+      ctx.getHeight(246.0, -246.4),
+      ctx.getHeight(198.0, -272.4)
+    );
+    const baker = new THREE.Group();
+    baker.name = 'BakerLaboratory';
+    baker.position.set(bx, refY, bz);
+
+    const sinkY = minY - refY - 3.2;
+    const mainTop = 16.8;
+    const mainH = mainTop - sinkY;
+    const mainCY = sinkY + mainH * 0.5;
+
+    // 4-story neoclassical Indiana limestone & buff ashlar main chemistry hall
+    addBox(baker, 43.0, mainH, 56.0, mats.stoneBuff, 0, mainCY, 0);
+    // Rusticated Llenroc-gray basement plinth sunk deep into East Ave slope
+    const baseTop = 2.1;
+    const baseH = baseTop - sinkY;
+    addBox(baker, 43.7, baseH, 56.7, mats.llenrocStone, 0, sinkY + baseH * 0.5, 0);
+    // Molded limestone water-table, intermediate belt course & classical dentiled cornice + parapet
+    addBox(baker, 44.0, 0.42, 57.0, mats.limestone, 0, baseTop + 0.15, 0);
+    addBox(baker, 44.1, 0.44, 57.1, mats.limestone, 0, 12.6, 0);
+    addBox(baker, 44.8, 0.88, 57.8, mats.limestone, 0, mainTop + 0.3, 0);
+    addBox(baker, 43.6, 1.05, 56.6, mats.stoneTrim, 0, mainTop + 1.2, 0);
+    // Low-pitched hipped dark-slate roof & central chemistry clerestory monitor
+    addBox(baker, 41.2, 0.6, 54.0, mats.roofSlate, 0, mainTop + 1.85, 0);
+    addBox(baker, 20.0, 2.2, 34.0, mats.stoneTrim, 2.0, mainTop + 3.0, 0);
+    addBox(baker, 20.8, 0.36, 34.8, mats.roofSlate, 2.0, mainTop + 4.2, 0);
+
+    // Vertically aligned neoclassical colonnade pilasters & recessed window bays on West & North/South facades
+    for (let wz = -24.0; wz <= 24.0; wz += 4.8) {
+      if (Math.abs(wz - 2.0) < 9.5) continue;
+      addBox(baker, 0.55, mainTop - baseTop - 0.6, 1.05, mats.limestone, -21.65, (baseTop + mainTop) * 0.5, wz);
+      for (const wy of [4.6, 8.4, 12.0, 14.8]) {
+        addBox(baker, 0.18, 2.35, 2.55, mats.glassDark, -21.56, wy, wz + 2.4, false, false);
+        addBox(baker, 0.28, 0.2, 2.8, mats.limestone, -21.62, wy - 1.25, wz + 2.4, false, false);
+      }
+    }
+    for (let wx = -17.0; wx <= 17.0; wx += 6.8) {
+      for (const fz of [-28.08, 28.08]) {
+        addBox(baker, 1.0, mainTop - baseTop - 0.6, 0.48, mats.limestone, wx, (baseTop + mainTop) * 0.5, fz);
+        for (const wy of [4.6, 8.4, 12.0, 14.8]) {
+          addBox(baker, 3.2, 2.3, 0.16, mats.glassDark, wx + 3.4, wy, fz, false, false);
+        }
+      }
+    }
+
+    // Monumental West Hexastyle Classical Limestone Pediment & Portico (centered at world z = -272.4 -> local z = +2.0)
+    const portZ = 2.0;
+    const portX = -21.5;
+    // Raised granite/limestone portico podium sunk -3.0m into slope
+    const podBottom = sinkY;
+    const podTop = 2.25;
+    const podH = podTop - podBottom;
+    addBox(baker, 6.2, podH, 21.8, mats.granite, portX - 2.6, podBottom + podH * 0.5, portZ);
+    addBox(baker, 6.6, 0.28, 22.2, mats.limestone, portX - 2.6, podTop + 0.1, portZ);
+
+    // 6 monumental fluted neoclassical limestone columns supporting the pediment
+    const bColH = 10.2;
+    const bColX = portX - 4.55;
+    for (const cz of [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5]) {
+      addBox(baker, 1.22, 0.44, 1.22, mats.limestone, bColX, podTop + 0.42, portZ + cz);
+      addCyl(baker, 0.42, 0.5, bColH, 14, mats.limestone, bColX, podTop + 0.64 + bColH * 0.5, portZ + cz);
+      addCyl(baker, 0.62, 0.44, 0.36, 12, mats.limestone, bColX, podTop + 0.64 + bColH + 0.16, portZ + cz);
+      addBox(baker, 1.24, 0.24, 1.24, mats.crispWhite, bColX, podTop + 0.64 + bColH + 0.42, portZ + cz);
+    }
+
+    // Classical architrave, "BAKER LABORATORY" frieze, dentiled cornice & broad triangular limestone pediment
+    const bEntabY = podTop + 0.64 + bColH + 1.08;
+    addBox(baker, 6.0, 1.25, 19.6, mats.limestone, portX - 2.55, bEntabY, portZ);
+    addBox(baker, 6.6, 0.38, 20.4, mats.crispWhite, portX - 2.55, bEntabY + 0.78, portZ);
+    const bakerSignMat = makeSignMaterial(ctx, 'BAKER LABORATORY', '#ddd6c7', '#262320', 512, 96);
+    const bakerSign = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 11.4), bakerSignMat);
+    bakerSign.position.set(portX - 5.6, bEntabY + 0.02, portZ);
+    baker.add(bakerSign);
+
+    const bPed = makeGableRoof(20.4, 6.2, 3.85, mats.limestone);
+    bPed.rotation.y = -Math.PI / 2;
+    bPed.position.set(portX - 2.55, bEntabY + 0.96, portZ);
+    baker.add(bPed);
+    const bTymp = makeGableRoof(16.8, 0.2, 2.9, mats.stoneBuff);
+    bTymp.rotation.y = -Math.PI / 2;
+    bTymp.position.set(portX - 5.66, bEntabY + 1.18, portZ);
+    baker.add(bTymp);
+
+    // Recessed classical triple bronze entrance doors & arched transom behind the hexastyle portico
+    addBox(baker, 0.55, 5.4, 7.6, mats.limestone, portX - 0.1, podTop + 2.8, portZ);
+    addBox(baker, 0.36, 3.4, 5.8, mats.darkBronze, portX - 0.35, podTop + 1.9, portZ, false, false);
+    addBox(baker, 0.22, 3.0, 5.1, mats.glassDark, portX - 0.48, podTop + 1.88, portZ, false, false);
+    for (const dz of [-1.7, 0, 1.7]) {
+      addBox(baker, 0.14, 3.1, 0.12, mats.bronze, portX - 0.58, podTop + 1.88, portZ + dz, false, false);
+    }
+    const bTransom = new THREE.Mesh(new THREE.CircleGeometry(1.65, 16, 0, Math.PI), mats.warmWindow);
+    bTransom.position.set(portX - 0.48, podTop + 3.6, portZ);
+    bTransom.rotation.y = -Math.PI / 2;
+    baker.add(bTransom);
+    const bTransomRing = new THREE.Mesh(new THREE.TorusGeometry(1.74, 0.16, 6, 16, Math.PI), mats.limestone);
+    bTransomRing.position.set(portX - 0.46, podTop + 3.6, portZ);
+    bTransomRing.rotation.y = -Math.PI / 2;
+    baker.add(bTransomRing);
+
+    // Grand tiered granite entrance steps descending West (-X) down the East Ave slope toward Lincoln Hall
+    const stepFootY = ctx.getHeight(191.5, -272.4) - refY;
+    const totalStepH = Math.max(1.8, podTop - stepFootY);
+    addStepsWithRails(baker, mats.stoneTrim, mats.darkBronze, {
+      x: portX - 5.7,
+      y: stepFootY - 0.08,
+      z: portZ,
+      width: 14.6,
+      run: 6.4,
+      height: totalStepH,
+      steps: 7,
+      facing: '-X',
+    });
+    // Flanking monumental granite cheek walls & acorn campus lamps
+    for (const cz of [-7.75, 7.75]) {
+      const cwH = totalStepH + 1.8;
+      addBox(baker, 6.8, cwH, 0.85, mats.granite, portX - 8.9, stepFootY + cwH * 0.5 - 1.2, portZ + cz);
+      addBox(baker, 7.0, 0.22, 1.0, mats.limestone, portX - 8.9, stepFootY + totalStepH * 0.55 + 0.65, portZ + cz);
+      addCampusLamp(baker, mats.darkBronze, mats.lampGlow, portX - 12.0, ctx.getHeight(bx + portX - 12.0, bz + portZ + cz) - refY, portZ + cz);
+    }
+    addStonePlanter(baker, mats.limestone, mats.foliageMain, portX - 6.4, podTop + 0.15, portZ - 9.2);
+    addStonePlanter(baker, mats.limestone, mats.foliageMain, portX - 6.4, podTop + 0.15, portZ + 9.2);
+
+    group.add(baker);
+    anchors.bakerLab = new THREE.Vector3(bx, refY + 19.0, bz);
+  }
+
+  // =========================================================================
+  // 19. ROCKEFELLER HALL (1904, Carrère & Hastings) CLASSICAL PORTICO & SKYLIGHT
+  //     West courtyard recess at x = 211.6..213.2, z = -146..-106 (h = 12.9)
+  // =========================================================================
+  {
+    const rx = 212.2;
+    const rz = -126.4;
+    const ry = ctx.getHeight(rx, rz);
+    const rock = new THREE.Group();
+    rock.name = 'RockefellerHallPortico';
+    rock.position.set(rx, ry, rz);
+    rock.rotation.y = 0.04;
+
+    // Grounded limestone & granite classical entrance terrace sunk -2.2m into terrain
+    addBox(rock, 4.6, 3.4, 12.4, mats.granite, -2.0, -0.65, 0);
+    addBox(rock, 5.0, 0.26, 12.8, mats.limestone, -2.0, 1.15, 0);
+
+    // 4 Carrère & Hastings Classical Revival limestone columns with capitals
+    const rColH = 6.8;
+    const rColX = -3.75;
+    for (const cz of [-4.4, -1.55, 1.55, 4.4]) {
+      addBox(rock, 1.0, 0.4, 1.0, mats.limestone, rColX, 1.42, cz);
+      addCyl(rock, 0.34, 0.41, rColH, 12, mats.limestone, rColX, 1.62 + rColH * 0.5, cz);
+      addBox(rock, 0.98, 0.3, 0.98, mats.crispWhite, rColX, 1.62 + rColH + 0.16, cz);
+    }
+
+    // Classical limestone entablature, "ROCKEFELLER HALL" frieze & triangular pediment
+    const rEntabY = 1.62 + rColH + 0.78;
+    addBox(rock, 4.6, 1.02, 11.4, mats.limestone, -2.0, rEntabY, 0);
+    addBox(rock, 5.1, 0.3, 12.0, mats.crispWhite, -2.0, rEntabY + 0.64, 0);
+    const rockSignMat = makeSignMaterial(ctx, 'ROCKEFELLER HALL', '#e2dacb', '#2a2622', 512, 96);
+    const rockSign = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.64, 7.6), rockSignMat);
+    rockSign.position.set(-4.34, rEntabY + 0.02, 0);
+    rock.add(rockSign);
+
+    const rPed = makeGableRoof(12.0, 4.9, 2.55, mats.limestone);
+    rPed.rotation.y = -Math.PI / 2;
+    rPed.position.set(-2.0, rEntabY + 0.78, 0);
+    rock.add(rPed);
+    const rTymp = makeGableRoof(9.6, 0.18, 1.85, mats.brickRed);
+    rTymp.rotation.y = -Math.PI / 2;
+    rTymp.position.set(-4.46, rEntabY + 0.95, 0);
+    rock.add(rTymp);
+
+    // Recessed classical arched doorway with semicircular fanlight & bronze doors (zero square cutouts)
+    addBox(rock, 0.52, 4.7, 4.2, mats.limestone, 0.12, 3.45, 0);
+    addBox(rock, 0.36, 2.75, 2.8, mats.darkBronze, -0.14, 2.58, 0, false, false);
+    addBox(rock, 0.22, 2.45, 2.3, mats.glassDark, -0.26, 2.55, 0, false, false);
+    const rFan = new THREE.Mesh(new THREE.CircleGeometry(1.36, 14, 0, Math.PI), mats.warmWindow);
+    rFan.position.set(-0.26, 3.95, 0);
+    rFan.rotation.y = -Math.PI / 2;
+    rock.add(rFan);
+    const rArch = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.16, 6, 16, Math.PI), mats.limestone);
+    rArch.position.set(-0.24, 3.95, 0);
+    rArch.rotation.y = -Math.PI / 2;
+    rock.add(rArch);
+
+    // Buff limestone belt course, projecting cornice & rooftop skylight clerestory monitor
+    addBox(rock, 0.55, 0.42, 38.6, mats.limestone, -0.15, 5.1, 0);
+    addBox(rock, 0.85, 0.65, 39.0, mats.limestone, -0.25, 12.6, 0);
+    addBox(rock, 9.5, 2.1, 24.0, mats.stoneTrim, 11.0, 14.2, 0);
+    addBox(rock, 8.8, 0.25, 23.0, mats.warmWindow, 11.0, 15.32, 0, false, false);
+
+    // Broad granite entrance steps descending West (-X) into Rockefeller forecourt + lamps & benches
+    const rStepY = ctx.getHeight(rx - 6.2, rz) - ry;
+    addStepsWithRails(rock, mats.stoneTrim, mats.darkBronze, {
+      x: -4.45,
+      y: Math.min(0.2, rStepY) - 0.05,
+      z: 0,
+      width: 8.4,
+      run: 2.3,
+      height: Math.max(0.85, 1.2 - Math.min(0.2, rStepY)),
+      steps: 4,
+      facing: '-X',
+    });
+    addCampusLamp(rock, mats.darkBronze, mats.lampGlow, -7.2, ctx.getHeight(rx - 7.2, rz - 6.2) - ry, -6.2);
+    addCampusLamp(rock, mats.darkBronze, mats.lampGlow, -7.2, ctx.getHeight(rx - 7.2, rz + 6.2) - ry, 6.2);
+    addStonePlanter(rock, mats.limestone, mats.foliageMain, -5.8, ctx.getHeight(rx - 5.8, rz - 7.8) - ry, -7.8);
+    addStonePlanter(rock, mats.limestone, mats.foliageMain, -5.8, ctx.getHeight(rx - 5.8, rz + 7.8) - ry, 7.8);
+    addCampusBench(rock, mats.benchWood, mats.darkBronze, -7.8, ctx.getHeight(rx - 7.8, rz - 11.0) - ry, -11.0, Math.PI / 2);
+
+    group.add(rock);
+    anchors.rockefellerHall = new THREE.Vector3(rx + 12.0, ry + 15.0, rz);
+  }
+
+  // =========================================================================
+  // 20. CLARK HALL (1965) MODERNIST 7-STORY PHYSICS TOWER & GLAZED ENTRANCE CANOPY
+  //     Rises cleanly above OSM podium (<unnamed_643>: x = 249.8..311.4, z = -264.3..-122.6, h = 12.5)
+  // =========================================================================
+  {
+    const cx = 285.0;
+    const cz = -181.0;
+    const cy = ctx.getHeight(cx, cz);
+    const clark = new THREE.Group();
+    clark.name = 'ClarkHallTower';
+    clark.position.set(cx, cy, cz);
+
+    // 4-story upper precast-concrete & limestone laboratory tower rising cleanly from y = 11.8 to 26.8
+    const tBase = 11.8;
+    const tH = 15.0;
+    const tW = 34.0;
+    const tD = 50.0;
+    addBox(clark, tW, tH, tD, mats.concrete, 0, tBase + tH * 0.5, 0);
+
+    // Horizontal recessed dark-bronze ribbon window bands & projecting precast concrete spandrels
+    for (let fy = tBase + 2.2; fy <= tBase + tH - 1.2; fy += 3.55) {
+      addBox(clark, tW + 0.22, 1.85, tD - 1.2, mats.glassDark, 0, fy, 0, false, false);
+      addBox(clark, tW - 1.2, 1.85, tD + 0.22, mats.glassDark, 0, fy, 0, false, false);
+      addBox(clark, tW + 0.65, 0.45, tD + 0.65, mats.limestone, 0, fy - 1.15, 0);
+    }
+    // Rhythmic vertical precast concrete sun-shading fins wrapping all 4 faces
+    for (let fz = -22.5; fz <= 22.5; fz += 4.5) {
+      addBox(clark, 0.55, tH + 0.3, 0.42, mats.limestone, -tW * 0.5 - 0.22, tBase + tH * 0.5, fz);
+      addBox(clark, 0.55, tH + 0.3, 0.42, mats.limestone, tW * 0.5 + 0.22, tBase + tH * 0.5, fz);
+    }
+    for (let fx = -14.0; fx <= 14.0; fx += 4.65) {
+      addBox(clark, 0.42, tH + 0.3, 0.55, mats.limestone, fx, tBase + tH * 0.5, -tD * 0.5 - 0.22);
+      addBox(clark, 0.42, tH + 0.3, 0.55, mats.limestone, fx, tBase + tH * 0.5, tD * 0.5 + 0.22);
+    }
+    // Cantilevered concrete roof slab & recessed rooftop mechanical penthouse
+    addBox(clark, tW + 1.4, 0.68, tD + 1.4, mats.limestone, 0, tBase + tH + 0.34, 0);
+    addBox(clark, 20.0, 3.2, 28.0, mats.stoneDark, 0, tBase + tH + 2.2, 0);
+    addBox(clark, 20.6, 0.35, 28.6, mats.concrete, 0, tBase + tH + 3.9, 0);
+
+    // Modernist South Entrance Canopy & Glazed Lobby Vestibule (world x = 278.5, z = -136.5 -> facing +Z)
+    const eLocX = 278.5 - cx;
+    const eLocZ = -136.5 - cz;
+    const eLocY = ctx.getHeight(278.5, -133.5) - cy;
+    const cEnt = new THREE.Group();
+    cEnt.position.set(eLocX, eLocY, eLocZ);
+    addBox(cEnt, 10.6, 4.2, 3.6, mats.glassDark, 0, 2.1, 1.5, false, true);
+    for (const mx of [-4.2, -1.4, 1.4, 4.2]) {
+      addBox(cEnt, 0.14, 4.15, 0.14, mats.darkBronze, mx, 2.1, 3.32, false, false);
+    }
+    // Cantilevered board-formed concrete canopy with warm soffit strip & "CLARK HALL" sign
+    addBox(cEnt, 12.2, 0.48, 5.4, mats.concrete, 0, 4.42, 2.4);
+    addBox(cEnt, 9.2, 0.08, 3.4, mats.lampGlow, 0, 4.14, 2.5, false, false);
+    for (const sx of [-5.2, 5.2]) {
+      addCyl(cEnt, 0.16, 0.18, 4.8, 8, mats.darkBronze, sx, 2.1, 4.6);
+    }
+    const clarkSignMat = makeSignMaterial(ctx, 'CLARK HALL', '#2a2e33', '#f2efe8', 512, 96);
+    const clarkSign = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.72, 0.16), clarkSignMat);
+    clarkSign.position.set(0, 4.5, 5.16);
+    cEnt.add(clarkSign);
+    addStepsWithRails(cEnt, mats.stoneTrim, mats.darkBronze, {
+      x: 0,
+      y: -0.05,
+      z: 3.45,
+      width: 8.6,
+      run: 1.9,
+      height: 0.68,
+      steps: 3,
+      facing: '+Z',
+    });
+    addBikeRack(cEnt, mats.darkBronze, 7.6, 0, 3.8, 0, 5);
+    addCampusBench(cEnt, mats.benchWood, mats.darkBronze, -7.4, 0, 4.2, 0);
+    clark.add(cEnt);
+
+    group.add(clark);
+    anchors.clarkHall = new THREE.Vector3(cx, cy + 29.0, cz);
+  }
+
+  // =========================================================================
+  // 21. ARTS QUAD DIAGONAL BLUESTONE FOOTPATHS, BENCHES, LAMPS & MATURE TREES
+  // =========================================================================
+  {
+    const quadPolish = new THREE.Group();
+    quadPolish.name = 'ArtsQuadFootpathsAndTrees';
+
+    const bluestoneMat = new THREE.MeshStandardMaterial({
+      map: makeBluestoneFlagstoneTexture(2, 26) || undefined,
+      color: 0xffffff,
+      roughness: 0.86,
+      metalness: 0.05,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+
+    // Helper: terrain-conforming Ithaca bluestone path ribbon between (x0,z0) and (x1,z1)
+    const addBluestonePath = (x0, z0, x1, z1, width = 3.2, lenSegs = 28) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      if (len < 1) return;
+      const nx = -dz / len;
+      const nz = dx / len;
+      const geo = new THREE.PlaneGeometry(width, len, 3, lenSegs);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const across = pos.getX(i);
+        const along = pos.getZ(i) + len * 0.5;
+        const u = along / len;
+        const wx = x0 + dx * u + nx * across;
+        const wz = z0 + dz * u + nz * across;
+        pos.setXYZ(i, wx, ctx.getHeight(wx, wz) + 0.16, wz);
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, bluestoneMat);
+      mesh.receiveShadow = true;
+      quadPolish.add(mesh);
+    };
+
+    // Iconic Arts Quad diagonal bluestone footpaths (parting cleanly around Ezra/A.D. White central handshake at (15,-145))
+    // 1. NW–SE diagonal: White/Tjaden (-46, -268) -> Quad Center (15, -145) -> Stimson/Olin (65, -24)
+    addBluestonePath(-46.0, -268.0, 12.2, -150.5, 3.1, 24);
+    addBluestonePath(17.8, -139.5, 65.0, -24.0, 3.1, 24);
+    // 2. SW–NE diagonal: Morrill/Uris (-42, -48) -> Quad Center (15, -145) -> Lincoln/Sibley (62, -258)
+    addBluestonePath(-42.0, -48.0, 12.0, -139.8, 3.1, 22);
+    addBluestonePath(18.0, -150.4, 62.0, -258.0, 3.1, 24);
+    // 3. Central East–West axis: McGraw Hall (-45, -158) -> Ezra (-18, -145) & A.D. White (48, -145) -> Goldwin Smith (63, -121)
+    addBluestonePath(-45.5, -158.0, -17.5, -145.5, 2.8, 10);
+    addBluestonePath(47.5, -144.5, 63.0, -121.0, 2.8, 10);
+    // 4. North–South Spine along East & West Arts Quad borders
+    addBluestonePath(-44.0, -298.0, -41.5, -36.0, 3.2, 36);
+    addBluestonePath(62.5, -298.0, 64.5, -30.0, 3.2, 36);
+
+    // Subtle bluestone circular plaza ring at the Arts Quad diagonal intersection (15, -145)
+    const centerGeo = new THREE.RingGeometry(1.4, 5.2, 24, 2);
+    centerGeo.rotateX(-Math.PI / 2);
+    const cPos = centerGeo.attributes.position;
+    for (let i = 0; i < cPos.count; i++) {
+      const wx = cPos.getX(i) + 15.0;
+      const wz = cPos.getZ(i) - 145.0;
+      cPos.setXYZ(i, wx, ctx.getHeight(wx, wz) + 0.14, wz);
+    }
+    centerGeo.computeVertexNormals();
+    const centerMesh = new THREE.Mesh(centerGeo, bluestoneMat);
+    centerMesh.receiveShadow = true;
+    quadPolish.add(centerMesh);
+
+    // Arts Quad wooden slatted benches & acorn lamps along the diagonal footpaths & perimeter walks
+    const quadBenches = [
+      [-16.0, -214.0, 0.48],
+      [38.0, -206.0, -0.46],
+      [-18.0, -92.0, -0.52],
+      [42.0, -82.0, 0.45],
+      [-40.5, -212.0, Math.PI / 2],
+      [-40.5, -108.0, Math.PI / 2],
+      [59.0, -196.0, -Math.PI / 2],
+      [59.5, -62.0, -Math.PI / 2],
+    ];
+    for (const [bx, bz, rot] of quadBenches) {
+      addCampusBench(quadPolish, mats.benchWood, mats.darkBronze, bx, ctx.getHeight(bx, bz), bz, rot);
+    }
+
+    const quadLamps = [
+      [-22.0, -220.0],
+      [34.0, -212.0],
+      [-22.0, -86.0],
+      [44.0, -76.0],
+      [-40.0, -264.0],
+      [58.5, -264.0],
+      [15.0, -225.0],
+      [15.0, -56.0],
+    ];
+    for (const [lx, lz] of quadLamps) {
+      addCampusLamp(quadPolish, mats.darkBronze, mats.lampGlow, lx, ctx.getHeight(lx, lz), lz);
+    }
+
+    // Mature Arts Quad American Elm & Red Oak shade trees (clear of statues, footprints, paths & hammock grove)
+    const addMatureQuadTree = (tx, tz, scale = 1.0, useAccent = false) => {
+      const ty = ctx.getHeight(tx, tz);
+      const tree = new THREE.Group();
+      tree.position.set(tx, ty, tz);
+      // Tapered trunk sunk -1.6m into terrain + subtle flared root collar
+      addCyl(tree, 0.28 * scale, 0.46 * scale, 7.6 * scale, 8, mats.woodBark, 0, 2.2 * scale, 0);
+      const mainMat = useAccent ? mats.foliageAccent : mats.foliageMain;
+      const altMat = useAccent ? mats.foliageMain : mats.foliageAccent;
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(3.3 * scale, 1), mainMat);
+      crown.scale.set(1.12, 0.86, 1.08);
+      crown.position.set(0, 7.2 * scale, 0);
+      enableShadows(crown, true, true);
+      tree.add(crown);
+      const lobeA = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3 * scale, 1), altMat);
+      lobeA.position.set(1.8 * scale, 6.1 * scale, 1.1 * scale);
+      enableShadows(lobeA, true, true);
+      tree.add(lobeA);
+      const lobeB = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1 * scale, 1), mainMat);
+      lobeB.position.set(-1.7 * scale, 6.4 * scale, -1.2 * scale);
+      enableShadows(lobeB, true, true);
+      tree.add(lobeB);
+      quadPolish.add(tree);
+    };
+
+    const quadTrees = [
+      [-28.0, -280.0, 1.15, false],
+      [8.0, -286.0, 1.22, true],
+      [44.0, -278.0, 1.1, false],
+      [-28.0, -206.0, 1.18, true],
+      [14.0, -204.0, 1.25, false],
+      [48.0, -196.0, 1.12, true],
+      [-28.0, -122.0, 1.08, false],
+      [-26.0, -64.0, 1.16, true],
+      [46.0, -64.0, 1.14, false],
+      [48.0, -104.0, 1.06, true],
+      [-18.0, -34.0, 1.12, false],
+      [42.0, -32.0, 1.18, true],
+    ];
+    for (const [tx, tz, sc, acc] of quadTrees) {
+      addMatureQuadTree(tx, tz, sc, acc);
+    }
+
+    group.add(quadPolish);
   }
 
   // =========================================================================

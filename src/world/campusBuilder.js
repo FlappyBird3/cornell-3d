@@ -250,17 +250,23 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         for (let k = 0; k < 2; k++) {
           const lx = gx + k * (lancetW + 10);
           const lit = ((r * 13 + col * 7 + k) % 5) === 0;
+          const traceLancet = (target) => {
+            target.beginPath();
+            target.moveTo(lx, gy + winH);
+            target.lineTo(lx, gy + lancetW * 0.7);
+            target.quadraticCurveTo(lx, gy, lx + lancetW * 0.5, gy);
+            target.quadraticCurveTo(lx + lancetW, gy, lx + lancetW, gy + lancetW * 0.7);
+            target.lineTo(lx + lancetW, gy + winH);
+            target.closePath();
+          };
           ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(lx, gy + winH);
-          ctx.lineTo(lx, gy + lancetW * 0.7);
-          ctx.quadraticCurveTo(lx, gy, lx + lancetW * 0.5, gy);
-          ctx.quadraticCurveTo(lx + lancetW, gy, lx + lancetW, gy + lancetW * 0.7);
-          ctx.lineTo(lx + lancetW, gy + winH);
-          ctx.closePath();
+          ectx.save();
+          traceLancet(ctx);
           ctx.clip();
+          traceLancet(ectx);
+          ectx.clip();
           fillGlass(lx, gy, lancetW, winH, '#394f63', '#16202b', lit);
-          // Diamond leaded muntins
+          // Diamond leaded muntins (also masked out of emissive so light never bleeds across mullions)
           ctx.strokeStyle = 'rgba(225, 218, 200, 0.7)';
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -269,6 +275,17 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           ctx.moveTo(lx + lancetW * 0.5, gy);
           ctx.lineTo(lx + lancetW * 0.5, gy + winH);
           ctx.stroke();
+          if (lit) {
+            ectx.strokeStyle = '#000000';
+            ectx.lineWidth = 3;
+            ectx.beginPath();
+            ectx.moveTo(lx, gy + winH * 0.44);
+            ectx.lineTo(lx + lancetW, gy + winH * 0.44);
+            ectx.moveTo(lx + lancetW * 0.5, gy);
+            ectx.lineTo(lx + lancetW * 0.5, gy + winH);
+            ectx.stroke();
+          }
+          ectx.restore();
           ctx.restore();
         }
       }
@@ -329,17 +346,29 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fill();
 
         const lit = ((r * 7 + col * 11) % 5) === 0;
+        const traceArch = (target) => {
+          target.beginPath();
+          target.arc(cx, wy + winW * 0.5, winW * 0.5, Math.PI, 0);
+          target.lineTo(wx + winW, wy + winH);
+          target.lineTo(wx, wy + winH);
+          target.closePath();
+        };
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, wy + winW * 0.5, winW * 0.5, Math.PI, 0);
-        ctx.lineTo(wx + winW, wy + winH);
-        ctx.lineTo(wx, wy + winH);
-        ctx.closePath();
+        ectx.save();
+        traceArch(ctx);
         ctx.clip();
+        traceArch(ectx);
+        ectx.clip();
         fillGlass(wx, wy, winW, winH, '#5b7285', '#1d2b38', lit);
         ctx.fillStyle = trimHex;
         ctx.fillRect(cx - 2.5, wy, 5, winH);
         ctx.fillRect(wx, wy + winW * 0.5, winW, 5);
+        if (lit) {
+          ectx.fillStyle = '#000000';
+          ectx.fillRect(cx - 3, wy, 6, winH);
+          ectx.fillRect(wx, wy + winW * 0.5 - 0.5, winW, 6);
+        }
+        ectx.restore();
         ctx.restore();
       }
     }

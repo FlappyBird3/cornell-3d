@@ -14,6 +14,13 @@ function makeLlenrocGothicTexture(cols = 3, rows = 4) {
   c.height = H;
   const g = c.getContext('2d');
 
+  const ec = document.createElement('canvas');
+  ec.width = W;
+  ec.height = H;
+  const eg = ec.getContext('2d');
+  eg.fillStyle = '#000000';
+  eg.fillRect(0, 0, W, H);
+
   // Coursed Ithaca Llenroc bluestone / warm sandstone masonry
   g.fillStyle = '#7e786c';
   g.fillRect(0, 0, W, H);
@@ -30,7 +37,7 @@ function makeLlenrocGothicTexture(cols = 3, rows = 4) {
     g.fillRect(0, y, W, 1);
   }
 
-  // Indiana limestone horizontal stringcourses + Collegiate Gothic leaded lancet windows
+  // Indiana limestone horizontal stringcourses + strictly clipped Collegiate Gothic lancet windows
   const cellW = W / cols;
   const cellH = H / rows;
   for (let r = 0; r < rows; r++) {
@@ -42,58 +49,99 @@ function makeLlenrocGothicTexture(cols = 3, rows = 4) {
 
     for (let col = 0; col < cols; col++) {
       const cx = (col + 0.5) * cellW;
-      const winW = cellW * 0.48;
+      const winW = cellW * 0.46;
       const winH = cellH * 0.62;
       const wx = cx - winW * 0.5;
       const wy = y0 + cellH * 0.22;
+      const springY = wy + winW * 0.42;
 
-      // Limestone pointed-arch surround
+      // Limestone pointed-arch hood-moulding surround
       g.fillStyle = '#d3cbbd';
       g.beginPath();
       g.moveTo(wx - 7, wy + winH + 6);
-      g.lineTo(wx - 7, wy + winW * 0.35);
-      g.quadraticCurveTo(wx - 7, wy - 8, cx, wy - 12);
-      g.quadraticCurveTo(wx + winW + 7, wy - 8, wx + winW + 7, wy + winW * 0.35);
+      g.lineTo(wx - 7, springY);
+      g.quadraticCurveTo(wx - 7, wy - 7, cx, wy - 11);
+      g.quadraticCurveTo(wx + winW + 7, wy - 7, wx + winW + 7, springY);
       g.lineTo(wx + winW + 7, wy + winH + 6);
       g.closePath();
       g.fill();
 
-      // Glazed lancet pane (warm interior glow on alternating rooms)
-      const warm = ((r * 5 + col * 3) % 3) !== 0;
-      const grad = g.createLinearGradient(wx, wy, wx, wy + winH);
+      // Shared pointed-arch path used to strictly clip BOTH diffuse glazing and emissive glow
+      const traceLancet = (target) => {
+        target.beginPath();
+        target.moveTo(wx, wy + winH);
+        target.lineTo(wx, springY);
+        target.quadraticCurveTo(wx, wy, cx, wy - 4);
+        target.quadraticCurveTo(wx + winW, wy, wx + winW, springY);
+        target.lineTo(wx + winW, wy + winH);
+        target.closePath();
+      };
+
+      const warm = ((r * 5 + col * 3) % 4) === 0;
+      g.save();
+      eg.save();
+      traceLancet(g);
+      g.clip();
+      traceLancet(eg);
+      eg.clip();
+
+      const grad = g.createLinearGradient(wx, wy - 4, wx, wy + winH);
       if (warm) {
-        grad.addColorStop(0, '#4c463b');
-        grad.addColorStop(0.55, '#a88a56');
-        grad.addColorStop(1, '#d8b46c');
+        grad.addColorStop(0, '#5a4a33');
+        grad.addColorStop(0.55, '#b69054');
+        grad.addColorStop(1, '#e0bc74');
       } else {
-        grad.addColorStop(0, '#233240');
-        grad.addColorStop(1, '#3b5166');
+        grad.addColorStop(0, '#1e2c39');
+        grad.addColorStop(1, '#364b5f');
       }
       g.fillStyle = grad;
-      g.beginPath();
-      g.moveTo(wx, wy + winH);
-      g.lineTo(wx, wy + winW * 0.35);
-      g.quadraticCurveTo(wx, wy, cx, wy - 5);
-      g.quadraticCurveTo(wx + winW, wy, wx + winW, wy + winW * 0.35);
-      g.lineTo(wx + winW, wy + winH);
-      g.closePath();
-      g.fill();
+      g.fillRect(wx - 2, wy - 8, winW + 4, winH + 12);
 
-      // Stone central mullion & leaded transoms
+      if (warm) {
+        const eGrad = eg.createLinearGradient(wx, wy - 4, wx, wy + winH);
+        eGrad.addColorStop(0, '#3a2d18');
+        eGrad.addColorStop(0.55, '#b08642');
+        eGrad.addColorStop(1, '#f0c878');
+        eg.fillStyle = eGrad;
+        eg.fillRect(wx - 2, wy - 8, winW + 4, winH + 12);
+      }
+
+      // Stone central mullion & leaded transoms drawn STRICTLY inside clip and masked from emissive
       g.fillStyle = '#c8bfb0';
-      g.fillRect(cx - 2, wy - 4, 4, winH + 4);
+      g.fillRect(cx - 2.5, wy - 6, 5, winH + 8);
       g.fillStyle = '#22262b';
       for (let t = 1; t <= 3; t++) {
-        g.fillRect(wx, wy + (winH * t) / 4, winW, 2);
+        g.fillRect(wx, wy + (winH * t) / 4, winW, 2.5);
       }
+
+      if (warm) {
+        eg.fillStyle = '#000000';
+        eg.fillRect(cx - 3.5, wy - 6, 7, winH + 8);
+        for (let t = 1; t <= 3; t++) {
+          eg.fillRect(wx, wy + (winH * t) / 4 - 0.5, winW, 3.5);
+        }
+      }
+
+      eg.restore();
+      g.restore();
+
+      // Limestone sill bar
+      g.fillStyle = '#cfc7b8';
+      g.fillRect(wx - 9, wy + winH + 3, winW + 18, 5);
     }
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, emissiveMap };
 }
 
 function makeBrickStorefrontTexture() {
@@ -168,6 +216,9 @@ export function buildRegion(ctx) {
     limestone: new THREE.MeshStandardMaterial({ color: '#cfc7b8', roughness: 0.78 }),
     vermontMarble: new THREE.MeshStandardMaterial({ color: '#e4e2dc', roughness: 0.56 }),
     medinaStone: new THREE.MeshStandardMaterial({ color: '#c5b296', roughness: 0.8 }),
+    sandstoneRed: new THREE.MeshStandardMaterial({ color: '#9c5240', roughness: 0.84 }),
+    forestAwning: new THREE.MeshStandardMaterial({ color: '#214d38', roughness: 0.62 }),
+    navyAwning: new THREE.MeshStandardMaterial({ color: '#1f3654', roughness: 0.62 }),
     stirlingTeal: new THREE.MeshStandardMaterial({ color: '#2e7d6b', roughness: 0.44, metalness: 0.42 }),
     warmGold: new THREE.MeshStandardMaterial({ color: '#e2b640', roughness: 0.65 }),
     bluestone: new THREE.MeshStandardMaterial({ color: '#6b7075', roughness: 0.86 }),
@@ -199,14 +250,116 @@ export function buildRegion(ctx) {
     }),
   };
 
+  const gothicTex = makeLlenrocGothicTexture(3, 5);
   const gothicFacadeMat = new THREE.MeshStandardMaterial({
-    map: makeLlenrocGothicTexture(3, 5),
+    map: gothicTex.map,
+    emissive: '#ffd280',
+    emissiveMap: gothicTex.emissiveMap,
+    emissiveIntensity: 0.72,
     roughness: 0.86,
   });
   const brickStoreMat = new THREE.MeshStandardMaterial({
     map: makeBrickStorefrontTexture(),
     roughness: 0.84,
   });
+
+  // Strictly arch-clipped 3D window & Gothic pointed-arch geometry helpers (zero square light cutouts)
+  function makeArchShape(w, h, style = 'gothic_pointed') {
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    const shape = new THREE.Shape();
+    shape.moveTo(-hw, -hh);
+    if (style === 'roman_round') {
+      const springY = hh - hw;
+      shape.lineTo(-hw, springY);
+      shape.absarc(0, springY, hw, Math.PI, 0, true);
+      shape.lineTo(hw, -hh);
+    } else {
+      const springY = hh - w * 0.48;
+      shape.lineTo(-hw, springY);
+      shape.quadraticCurveTo(-hw, hh - w * 0.06, 0, hh);
+      shape.quadraticCurveTo(hw, hh - w * 0.06, hw, springY);
+      shape.lineTo(hw, -hh);
+    }
+    shape.closePath();
+    return shape;
+  }
+
+  function makePointedArchRingGeo(innerR, outerR, depth) {
+    const shape = new THREE.Shape();
+    const outSpring = outerR * 0.35;
+    const inSpring = innerR * 0.35;
+    shape.moveTo(-outerR, 0);
+    shape.lineTo(-outerR, outSpring);
+    shape.quadraticCurveTo(-outerR, outerR * 0.96, 0, outerR * 1.18);
+    shape.quadraticCurveTo(outerR, outerR * 0.96, outerR, outSpring);
+    shape.lineTo(outerR, 0);
+    shape.lineTo(innerR, 0);
+    shape.lineTo(innerR, inSpring);
+    shape.quadraticCurveTo(innerR, innerR * 0.92, 0, innerR * 1.12);
+    shape.quadraticCurveTo(-innerR, innerR * 0.92, -innerR, inSpring);
+    shape.lineTo(-innerR, 0);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 12 });
+    geo.translate(0, 0, -depth * 0.5);
+    return geo;
+  }
+
+  function addClippedArchedWindow(parent, {
+    x = 0, y = 0, z = 0,
+    w = 1.6, h = 3.2,
+    depth = 0.26,
+    framePad = 0.22,
+    style = 'gothic_pointed',
+    frameMat = mat.limestone,
+    glassMat = mat.glassDark,
+    mullionMat = mat.limestone,
+    transoms = 2,
+    hasCenterMullion = true,
+    rotY = 0,
+  }) {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+
+    // Extruded arch surround frame
+    const outerGeo = new THREE.ExtrudeGeometry(
+      makeArchShape(w + framePad * 2, h + framePad * 1.6, style),
+      { depth, bevelEnabled: false, curveSegments: 12 }
+    );
+    const frame = new THREE.Mesh(outerGeo, frameMat);
+    frame.position.z = -depth * 0.5;
+    g.add(frame);
+
+    // Strictly arch-clipped glazing pane (ShapeGeometry matches exact arch profile — zero square corners)
+    const paneGeo = new THREE.ShapeGeometry(makeArchShape(w, h, style), 12);
+    const pane = new THREE.Mesh(paneGeo, glassMat);
+    pane.position.z = depth * 0.5 + 0.015;
+    g.add(pane);
+
+    // Non-glowing central mullion & horizontal transoms placed cleanly in front of clipped glass
+    const hh = h * 0.5;
+    const springY = style === 'roman_round' ? (hh - w * 0.5) : (hh - w * 0.48);
+    if (hasCenterMullion) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, h - 0.04, 0.08), mullionMat);
+      m.position.set(0, 0, depth * 0.5 + 0.045);
+      g.add(m);
+    }
+    for (let t = 1; t <= transoms; t++) {
+      const ty = -hh + ((springY + hh) * t) / (transoms + 1);
+      const tr = new THREE.Mesh(new THREE.BoxGeometry(w - 0.04, 0.09, 0.07), mullionMat);
+      tr.position.set(0, ty, depth * 0.5 + 0.042);
+      g.add(tr);
+    }
+
+    // Projecting stone sill
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(w + framePad * 2.5, 0.16, depth + 0.18), frameMat);
+    sill.position.set(0, -hh - framePad * 0.65, 0.06);
+    g.add(sill);
+
+    parent.add(g);
+    return g;
+  }
 
   // Reusable grounded helpers (all sink foundations/trunks into sloped terrain so zero corners float)
   function addEvergreenPine(parent, x, z, height = 11.5, radius = 2.8) {
@@ -630,12 +783,26 @@ export function buildRegion(ctx) {
     tower.receiveShadow = true;
     baker.add(tower);
 
-    // South-face crenellated Gothic parapet battlements + limestone stringcourses
+    // South-face crenellated Gothic parapet battlements + limestone stringcourses + 3D clipped lancet windows
     // (North/West/East faces are clad by sector_sv_039; south face z=+7.0 is ours to detail!)
     for (const sy of [8.5, 17.5, 26.8]) {
       const band = new THREE.Mesh(new THREE.BoxGeometry(14.3, 0.42, 0.35), mat.limestone);
       band.position.set(0, sy, 7.05);
       baker.add(band);
+    }
+    // Paired 3D Collegiate Gothic pointed-arch lancet windows on Baker Tower south face
+    for (const [wy, warmRow] of [[13.0, true], [22.2, false]]) {
+      for (const wx of [-2.4, 2.4]) {
+        addClippedArchedWindow(baker, {
+          x: wx, y: wy, z: 7.04,
+          w: 1.55, h: 4.2, depth: 0.24, framePad: 0.22,
+          style: 'gothic_pointed',
+          frameMat: mat.limestone,
+          glassMat: (warmRow && wx < 0) ? mat.warmGlow : mat.glassDark,
+          mullionMat: mat.limestone,
+          transoms: 2,
+        });
+      }
     }
     for (let mx = -6.0; mx <= 6.0; mx += 2.4) {
       const merlon = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.8, 0.85), mat.llenroc);
@@ -684,14 +851,17 @@ export function buildRegion(ctx) {
     upperWall.receiveShadow = true;
     archGroup.add(upperWall);
 
-    // Recessed limestone Gothic blind-tracery frieze panels flanking the War Memorial tablet
+    // Recessed limestone pointed-arch Gothic blind-tracery niches flanking the War Memorial tablet
     for (const fx of [-8.4, -6.2, 6.2, 8.4]) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 0.25), mat.limestone);
-      panel.position.set(fx, 11.4, 2.92);
-      archGroup.add(panel);
-      const recess = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.8, 0.12), mat.shale);
-      recess.position.set(fx, 11.4, 3.0);
-      archGroup.add(recess);
+      addClippedArchedWindow(archGroup, {
+        x: fx, y: 11.4, z: 2.94,
+        w: 1.02, h: 1.85, depth: 0.22, framePad: 0.18,
+        style: 'gothic_pointed',
+        frameMat: mat.limestone,
+        glassMat: mat.shale,
+        mullionMat: mat.limestone,
+        transoms: 1,
+      });
     }
 
     for (const cy of [9.25, 13.55]) {
@@ -743,19 +913,17 @@ export function buildRegion(ctx) {
       archGroup.add(cap);
     }
 
-    // Three Gothic limestone arch rings + hanging bronze cloister lanterns
+    // Three pointed Collegiate Gothic limestone arch voussoirs + hanging bronze cloister lanterns
     const bays = [
       { cx: -7.3, r: 2.35 },
       { cx: 0.0, r: 3.15 }, // wide central War Memorial passage
       { cx: 7.3, r: 2.35 },
     ];
     for (const bay of bays) {
-      for (const az of [-2.95, 2.95]) {
-        const archRing = new THREE.Mesh(
-          new THREE.TorusGeometry(bay.r, 0.32, 8, 16, Math.PI),
-          mat.limestone
-        );
-        archRing.position.set(bay.cx, 6.1, az);
+      const pointedArchGeo = makePointedArchRingGeo(bay.r - 0.32, bay.r + 0.32, 0.56);
+      for (const az of [-2.85, 2.85]) {
+        const archRing = new THREE.Mesh(pointedArchGeo, mat.limestone);
+        archRing.position.set(bay.cx, 5.85, az);
         archGroup.add(archRing);
       }
       // Hanging emissive Gothic bronze lantern inside each bay
@@ -850,6 +1018,78 @@ export function buildRegion(ctx) {
 
       const [lx, lz] = toWorld(3.0, -1.2);
       addCampusLamppost(group, lx, lz, 3.8, true);
+    }
+
+    // 4b. West Campus House Courtyards (Cook, Becker, Rose, Bethe, Keeton)
+    //     Grounded bluestone gathering terraces, limestone seat walls, bistro tables & specimen trees
+    //     All centers verified 14.6m-19.3m clear of surrounding building footprints
+    const houseCourtyards = [
+      { name: 'Cook', x: -363, z: -86, rotY: 0.15, accent: mat.carnelian },
+      { name: 'Becker', x: -344, z: -34, rotY: -0.1, accent: mat.forestAwning },
+      { name: 'Rose', x: -306, z: -10, rotY: 0.2, accent: mat.carnelian },
+      { name: 'Bethe', x: -318, z: 162, rotY: 0.0, accent: mat.navyAwning },
+      { name: 'Keeton', x: -360, z: 142, rotY: 0.12, accent: mat.forestAwning },
+    ];
+    for (const c of houseCourtyards) {
+      const cy = getH(c.x, c.z);
+      const court = new THREE.Group();
+      court.position.set(c.x, cy, c.z);
+      court.rotation.y = c.rotY;
+
+      // Deeply grounded bluestone courtyard patio (sunk 2.2m for West Campus hillside)
+      const patio = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.6, 8.8), mat.bluestone);
+      patio.position.y = -1.22;
+      patio.receiveShadow = true;
+      court.add(patio);
+
+      // Low Indiana limestone courtyard seat walls along north & west edges
+      const seatN = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.56, 0.62), mat.limestone);
+      seatN.position.set(0, 0.34, -3.9);
+      seatN.castShadow = true;
+      seatN.receiveShadow = true;
+      court.add(seatN);
+      const seatW = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 6.4), mat.limestone);
+      seatW.position.set(-3.9, 0.34, 0.2);
+      seatW.castShadow = true;
+      seatW.receiveShadow = true;
+      court.add(seatW);
+
+      // Central circular limestone planter bed with boxwood & specimen ornamental accent
+      const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.48, 0.62, 12), mat.limestone);
+      bed.position.set(0, 0.34, 0);
+      bed.castShadow = true;
+      bed.receiveShadow = true;
+      court.add(bed);
+      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), mat.boxwood);
+      shrub.scale.set(1.25, 0.72, 1.25);
+      shrub.position.set(0, 0.88, 0);
+      shrub.castShadow = true;
+      court.add(shrub);
+
+      // Two outdoor study/dining bistro tables with colored umbrellas
+      for (const [tx, tz] of [[2.35, -1.85], [2.35, 2.05]]) {
+        const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.08, 8), mat.darkMetal);
+        tBase.position.set(tx, 0.12, tz);
+        court.add(tBase);
+        const tTop = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.64, 0.07, 10), mat.wood);
+        tTop.position.set(tx, 0.82, tz);
+        tTop.castShadow = true;
+        court.add(tTop);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.55, 6), mat.darkMetal);
+        pole.position.set(tx, 1.4, tz);
+        court.add(pole);
+        const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.28, 0.5, 8), c.accent);
+        canopy.position.set(tx, 2.74, tz);
+        canopy.castShadow = true;
+        court.add(canopy);
+      }
+
+      group.add(court);
+
+      // Grounded courtyard bench, specimen pine & warm globe lamppost framing the terrace
+      addCampusBench(group, c.x - 1.8, c.z + 5.2, Math.PI / 2, true);
+      addCampusLamppost(group, c.x + 4.8, c.z - 4.4, 3.8, true);
+      addEvergreenPine(group, c.x - 5.6, c.z - 5.4, 10.5, 2.4);
     }
   }
 
@@ -1264,6 +1504,76 @@ export function buildRegion(ctx) {
     addBikeRack(group, -58.4, 681.5, Math.PI / 2, 3);
     addStonePlanter(group, -58.4, 675.2, 0);
 
+    // 7b. College Avenue Storefronts & Sidewalk Cafes (z = 626..696, clear of 8m roadway x = -56..-53)
+    const collegeAveCafes = [
+      // East sidewalk (x = -47.6, facing west toward College Ave)
+      { x: -47.6, z: 632.0, facing: -1, awningMat: mat.carnelian, label: 'COLLEGE AVE · CAFE ROW' },
+      { x: -47.6, z: 656.5, facing: -1, awningMat: mat.forestAwning, label: 'COLLEGETOWN · NOODLE & TEA' },
+      { x: -47.6, z: 674.5, facing: -1, awningMat: mat.navyAwning, label: 'ITHACA · BAKERY & COFFEE' },
+      { x: -47.6, z: 691.5, facing: -1, awningMat: mat.carnelian, label: 'DRYDEN CORNER · BISTRO' },
+      // West sidewalk (x = -60.6, facing east toward College Ave beside Sheldon Court)
+      { x: -60.6, z: 641.5, facing: 1, awningMat: mat.forestAwning, label: 'SHELDON COURT · ESPRESSO' },
+      { x: -60.6, z: 692.5, facing: 1, awningMat: mat.navyAwning, label: 'COLLEGE AVE · BOOKS & CAFE' },
+    ];
+    for (const cf of collegeAveCafes) {
+      const cfy = getH(cf.x, cf.z);
+      const stall = new THREE.Group();
+      stall.position.set(cf.x, cfy, cf.z);
+      stall.rotation.y = cf.facing > 0 ? Math.PI / 2 : -Math.PI / 2;
+
+      // Grounded bluestone cafe sidewalk apron
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.6, 2.8), mat.bluestone);
+      pad.position.set(0, -0.76, 0);
+      pad.receiveShadow = true;
+      stall.add(pad);
+
+      // Sloped canvas storefront awning supported on slender black iron posts
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.14, 1.85), cf.awningMat);
+      canopy.position.set(0, 3.05, 0.1);
+      canopy.rotation.x = 0.26;
+      canopy.castShadow = true;
+      stall.add(canopy);
+      const valance = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.32, 0.08), mat.darkMetal);
+      valance.position.set(0, 2.66, 0.98);
+      stall.add(valance);
+      for (const px of [-2.95, 2.95]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.85, 6), mat.darkMetal);
+        post.position.set(px, 1.42, 0.92);
+        stall.add(post);
+      }
+
+      // Warm backlit storefront fascia signboard
+      const fTex = ctx.makeSignTexture(cf.label, '#17191f', '#f6efe0', 512, 84);
+      const fascia = new THREE.Mesh(
+        new THREE.BoxGeometry(5.6, 0.68, 0.16),
+        new THREE.MeshStandardMaterial({ map: fTex, emissive: '#e8c47a', emissiveIntensity: 0.28, roughness: 0.45 })
+      );
+      fascia.position.set(0, 3.62, -0.72);
+      stall.add(fascia);
+
+      // Two sidewalk bistro tables + chairs under the awning
+      for (const tx of [-1.65, 1.65]) {
+        const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.07, 8), mat.darkMetal);
+        tBase.position.set(tx, 0.06, 0.15);
+        stall.add(tBase);
+        const tTop = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.06, 10), mat.wood);
+        tTop.position.set(tx, 0.76, 0.15);
+        tTop.castShadow = true;
+        stall.add(tTop);
+        for (const cxOff of [-0.72, 0.72]) {
+          const seat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.4), mat.darkMetal);
+          seat.position.set(tx + cxOff, 0.44, 0.15);
+          stall.add(seat);
+        }
+      }
+
+      group.add(stall);
+      addStonePlanter(group, cf.x + cf.facing * 0.6, cf.z + 4.1, 0);
+    }
+    addCampusLamppost(group, -48.6, 644.0, 3.9, true);
+    addCampusLamppost(group, -48.6, 666.0, 3.9, true);
+    addCampusLamppost(group, -48.6, 684.0, 3.9, true);
+
     anchors.collegetown = new THREE.Vector3(cx, cy + 1.5, cz - 10);
   }
 
@@ -1328,27 +1638,27 @@ export function buildRegion(ctx) {
       bellTower.add(band);
     }
 
-    // Paired recessed Gothic belfry lancet openings on all 4 faces
-    const belfryY = towerH - 3.6;
+    // Paired pointed-arch Gothic belfry lancet openings on all 4 faces (strictly arch-clipped, zero square cutouts)
+    const belfryY = towerH - 3.5;
     for (let side = 0; side < 4; side++) {
       const face = new THREE.Group();
       face.rotation.y = (side * Math.PI) / 2;
-      for (const lx of [-1.85, 1.85]) {
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 5.2, 0.32), mat.limestone);
-        frame.position.set(lx, belfryY, 5.06);
-        face.add(frame);
-
-        const louver = new THREE.Mesh(new THREE.BoxGeometry(1.55, 4.5, 0.24), mat.charcoal);
-        louver.position.set(lx, belfryY - 0.1, 5.14);
-        face.add(louver);
-
-        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.5, 0.28), mat.limestone);
-        mullion.position.set(lx, belfryY - 0.1, 5.18);
-        face.add(mullion);
-
-        const glow = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 0.12), mat.warmGlow);
-        glow.position.set(lx, belfryY + 1.25, 5.22);
-        face.add(glow);
+      for (const lx of [-1.9, 1.9]) {
+        const belfryWin = addClippedArchedWindow(face, {
+          x: lx, y: belfryY, z: 5.04,
+          w: 1.56, h: 4.55, depth: 0.28, framePad: 0.26,
+          style: 'gothic_pointed',
+          frameMat: mat.limestone,
+          glassMat: mat.charcoal,
+          mullionMat: mat.limestone,
+          transoms: 4,
+          hasCenterMullion: true,
+        });
+        // Subtle strictly pointed-arch clipped warm upper tracery glow inside the arch apex (behind stone mullion)
+        const apexGlassGeo = new THREE.ShapeGeometry(makeArchShape(1.26, 1.55, 'gothic_pointed'), 12);
+        const apexGlass = new THREE.Mesh(apexGlassGeo, mat.warmGlow);
+        apexGlass.position.set(0, 1.38, 0.162);
+        belfryWin.add(apexGlass);
       }
       bellTower.add(face);
     }
@@ -1689,39 +1999,61 @@ export function buildRegion(ctx) {
       casca.add(crest);
     }
 
-    // 10 Second Empire arched dormer windows (5 north gorge face, 5 south Collegetown face)
+    // 10 Second Empire round-arched dormer windows (5 north gorge face, 5 south Collegetown face)
+    // Strictly round-arch clipped ShapeGeometry glazing with zero square light cutouts
     for (const side of [-1, 1]) {
       for (let i = -2; i <= 2; i++) {
         const dx = i * 9.8;
         const dz = side * (D * 0.44);
-        const dormer = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.55, 1.95), mat.slateRoof);
-        dormer.position.set(dx, chWallH + 1.85, dz);
+        const dormer = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.35, 1.95), mat.slateRoof);
+        dormer.position.set(dx, chWallH + 1.75, dz);
         dormer.castShadow = true;
         casca.add(dormer);
 
-        const dTrim = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.28, 2.1), mat.medinaStone);
-        dTrim.position.set(dx, chWallH + 3.22, dz);
-        casca.add(dTrim);
+        // Curved Second Empire Medina sandstone dormer hood pediment
+        const hoodGeo = new THREE.CylinderGeometry(1.26, 1.26, 2.08, 12, 1, false, 0, Math.PI);
+        hoodGeo.rotateZ(Math.PI / 2);
+        hoodGeo.rotateY(Math.PI / 2);
+        const hood = new THREE.Mesh(hoodGeo, mat.medinaStone);
+        hood.position.set(dx, chWallH + 2.55, dz);
+        casca.add(hood);
 
-        const dGlass = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.75, 0.12), mat.warmGlow);
-        dGlass.position.set(dx, chWallH + 1.82, dz + side * 0.98);
-        casca.add(dGlass);
+        const isLit = ((i + 2 + (side > 0 ? 1 : 0)) % 3) === 0;
+        addClippedArchedWindow(casca, {
+          x: dx, y: chWallH + 1.88, z: dz + side * 0.98,
+          w: 1.42, h: 1.92, depth: 0.16, framePad: 0.18,
+          style: 'roman_round',
+          frameMat: mat.medinaStone,
+          glassMat: isLit ? mat.warmGlow : mat.glassDark,
+          mullionMat: mat.darkMetal,
+          transoms: 1,
+          hasCenterMullion: true,
+          rotY: side > 0 ? 0 : Math.PI,
+        });
       }
 
-      // Signature two-story projecting stone oriel bay window above the SOUTH entrance
-      // (historically added to Cascadilla Hall's south facade; keeps north sign 100% clear)
+      // Signature two-story projecting Medina sandstone oriel bay window above the SOUTH entrance
+      // Three paired Second Empire round-arched lancet bays (strictly arch-clipped, zero square cutout)
       if (side === 1) {
-        const oriel = new THREE.Mesh(new THREE.BoxGeometry(4.8, 6.8, 1.65), mat.medinaStone);
+        const oriel = new THREE.Mesh(new THREE.BoxGeometry(5.2, 6.8, 1.65), mat.medinaStone);
         oriel.position.set(0, chWallH * 0.62, side * (D * 0.5 + 0.68));
         oriel.castShadow = true;
         casca.add(oriel);
-        const orielGlass = new THREE.Mesh(new THREE.BoxGeometry(3.8, 5.4, 0.14), mat.warmGlow);
-        orielGlass.position.set(0, chWallH * 0.62, side * (D * 0.5 + 1.52));
-        casca.add(orielGlass);
-        const orielMullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, 5.5, 0.2), mat.medinaStone);
-        orielMullion.position.set(0, chWallH * 0.62, side * (D * 0.5 + 1.55));
-        casca.add(orielMullion);
-        const orielCap = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.45, 1.95), mat.slateRoof);
+
+        for (const ox of [-1.52, 0, 1.52]) {
+          addClippedArchedWindow(casca, {
+            x: ox, y: chWallH * 0.62, z: side * (D * 0.5 + 1.52),
+            w: 1.08, h: 4.85, depth: 0.18, framePad: 0.16,
+            style: 'roman_round',
+            frameMat: mat.medinaStone,
+            glassMat: ox === 0 ? mat.warmGlow : mat.glassDark,
+            mullionMat: mat.darkMetal,
+            transoms: 2,
+            hasCenterMullion: false,
+          });
+        }
+
+        const orielCap = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.45, 1.95), mat.slateRoof);
         orielCap.position.set(0, chWallH * 0.62 + 3.6, side * (D * 0.5 + 0.72));
         casca.add(orielCap);
       }
@@ -1790,6 +2122,229 @@ export function buildRegion(ctx) {
       addCampusBench(group, ap.x - 5.2 * dir, ap.z + 1.0 * dir, ap.rotY + Math.PI / 2, true);
       if (ap.rotY === 0) {
         addBikeRack(group, ap.x + 5.2, ap.z + 4.4, 0, 3);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 12. EDDY STREET GATE (1896 ANDREW DICKSON WHITE MEMORIAL GATE)
+  //     Architect William H. Miller — alternating reddish sandstone & Indiana
+  //     limestone courses ("chocolate layer cake") + wrought-iron Ezra Cornell arch
+  //     Located at top of Eddy St where it meets Cascadilla Place (x = -237.8, z = 631.5)
+  // =========================================================================
+  {
+    const ex = -237.8;
+    const ez = 631.5;
+    const ey = getH(ex, ez);
+    const gate = new THREE.Group();
+    gate.position.set(ex, ey, ez);
+    gate.rotation.y = 0.05; // aligned perpendicular to Eddy St roadway
+
+    // Two monumental banded masonry piers flanking Eddy Street (clear 8.2m roadway opening)
+    const courseCount = 9;
+    const courseH = 0.56;
+    for (const side of [-1, 1]) {
+      const px = side * 4.85;
+
+      // Deep grounded bluestone foundation plinth (sunk 2.2m into sloped street edge)
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.8, 2.35), mat.bluestone);
+      base.position.set(px, -0.95, 0);
+      base.receiveShadow = true;
+      gate.add(base);
+
+      // Alternating reddish Medina sandstone & pale Indiana limestone courses
+      for (let c = 0; c < courseCount; c++) {
+        const isRed = c % 2 === 0;
+        const w = isRed ? 1.88 : 1.98;
+        const block = new THREE.Mesh(
+          new THREE.BoxGeometry(w, courseH - 0.03, w),
+          isRed ? mat.sandstoneRed : mat.limestone
+        );
+        block.position.set(px, 0.72 + c * courseH, 0);
+        block.castShadow = true;
+        block.receiveShadow = true;
+        gate.add(block);
+      }
+
+      // Stepped Indiana limestone cornice cap, pyramidal stone finial & bronze lantern
+      const topY = 0.72 + courseCount * courseH;
+      const cap1 = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.34, 2.38), mat.limestone);
+      cap1.position.set(px, topY + 0.1, 0);
+      cap1.castShadow = true;
+      gate.add(cap1);
+      const cap2 = new THREE.Mesh(new THREE.ConeGeometry(1.18, 0.95, 4), mat.sandstoneRed);
+      cap2.rotation.y = Math.PI / 4;
+      cap2.position.set(px, topY + 0.72, 0);
+      gate.add(cap2);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), mat.bronze);
+      finial.position.set(px, topY + 1.28, 0);
+      gate.add(finial);
+
+      // Flanking banded stone wing walls & pedestrian outer pilasters
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.6, 0.92), mat.sandstoneRed);
+      wing.position.set(px + side * 2.1, 1.15, 0.35);
+      wing.rotation.y = -side * 0.22;
+      wing.castShadow = true;
+      gate.add(wing);
+      const wingBand = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.34, 1.02), mat.limestone);
+      wingBand.position.set(px + side * 2.1, 2.52, 0.35);
+      wingBand.rotation.y = -side * 0.22;
+      gate.add(wingBand);
+
+      const outerPier = new THREE.Mesh(new THREE.BoxGeometry(1.18, 3.6, 1.18), mat.limestone);
+      outerPier.position.set(px + side * 3.45, 1.55, 0.65);
+      outerPier.castShadow = true;
+      gate.add(outerPier);
+      const outerLamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), mat.lampGlobe);
+      outerLamp.position.set(px + side * 3.45, 3.68, 0.65);
+      gate.add(outerLamp);
+    }
+
+    // Ornate wrought-iron overhead arch spanning Eddy Street with central bronze Ezra Cornell medallion
+    const ironArchLower = new THREE.Mesh(
+      new THREE.TorusGeometry(4.65, 0.11, 8, 28, Math.PI),
+      mat.darkMetal
+    );
+    ironArchLower.position.set(0, 4.9, 0);
+    gate.add(ironArchLower);
+
+    const ironArchUpper = new THREE.Mesh(
+      new THREE.TorusGeometry(5.25, 0.09, 8, 28, Math.PI),
+      mat.darkMetal
+    );
+    ironArchUpper.position.set(0, 4.9, 0);
+    gate.add(ironArchUpper);
+
+    // Radial wrought-iron scroll spokes between lower & upper arch rings
+    for (let i = 1; i <= 9; i++) {
+      const ang = (i / 10) * Math.PI;
+      const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.62, 5), mat.darkMetal);
+      spoke.position.set(Math.cos(ang) * 4.95, 4.9 + Math.sin(ang) * 4.95, 0);
+      spoke.rotation.z = ang - Math.PI / 2;
+      gate.add(spoke);
+    }
+
+    // Central bronze Ezra Cornell medallion at the crown of the wrought-iron arch
+    const medRim = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.14, 16), mat.darkMetal);
+    medRim.rotation.x = Math.PI / 2;
+    medRim.position.set(0, 10.15, 0);
+    gate.add(medRim);
+    const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.18, 16), mat.bronze);
+    medallion.rotation.x = Math.PI / 2;
+    medallion.position.set(0, 10.15, 0);
+    gate.add(medallion);
+
+    // Carved Paduan motto bronze inscription tablet mounted on the east pier
+    const mottoTex = ctx.makeSignTexture('EDDY GATE · A.D. WHITE · 1896', '#281f16', '#e8d4a2', 512, 92);
+    const mottoPlaque = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.68, 0.12),
+      new THREE.MeshStandardMaterial({ map: mottoTex, roughness: 0.45, metalness: 0.35 })
+    );
+    mottoPlaque.position.set(4.85, 2.55, 1.02);
+    gate.add(mottoPlaque);
+
+    group.add(gate);
+    addStonePlanter(group, ex + 8.6, ez + 3.2, 0);
+    addStonePlanter(group, ex - 8.6, ez + 3.2, 0);
+    anchors.eddyGate = new THREE.Vector3(ex, ey + 1.6, ez + 6);
+  }
+
+  // =========================================================================
+  // 13. STEWART AVENUE GORGE BRIDGE APPROACHES
+  //     13a. Cascadilla Gorge Bridge North (-405.8, 487.5) & South (-416.2, 560.5)
+  //          (Cleanly outside sector_sv_016 bridge deck & brick aprons)
+  //     13b. Fall Creek Gorge Bridge South (-430.5, -452.0) & North (-425.5, -536.0)
+  // =========================================================================
+  {
+    const stewartCascadillaApproaches = [
+      { x: -405.8, z: 487.5, rotY: 0.15, label: 'STEWART AVE · CASCADILLA GORGE', isNorth: true },
+      { x: -416.2, z: 560.5, rotY: Math.PI + 0.15, label: 'CASCADILLA GORGE · OVERLOOK', isNorth: false },
+    ];
+    for (const ap of stewartCascadillaApproaches) {
+      const ay = getH(ap.x, ap.z);
+      const apGroup = new THREE.Group();
+      apGroup.position.set(ap.x, ay, ap.z);
+      apGroup.rotation.y = ap.rotY;
+
+      // Paired Llenroc stone gateway piers flanking Stewart Ave sidewalks (±7.6m keeps 8m road + sidewalks open)
+      for (const px of [-7.6, 7.6]) {
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.2, 1.65), mat.bluestone);
+        plinth.position.set(px, -0.85, 0);
+        plinth.receiveShadow = true;
+        apGroup.add(plinth);
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.65, 1.32), mat.llenroc);
+        pier.position.set(px, 1.32, 0);
+        pier.castShadow = true;
+        apGroup.add(pier);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.26, 1.56), mat.limestone);
+        cap.position.set(px, 2.74, 0);
+        apGroup.add(cap);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), mat.lampGlobe);
+        globe.position.set(px, 3.16, 0);
+        apGroup.add(globe);
+      }
+
+      // East-side bluestone gorge-rim overlook terrace looking into Cascadilla Gorge
+      const lookX = ap.isNorth ? 11.4 : -11.4;
+      const terrace = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.8, 6.2), mat.bluestone);
+      terrace.position.set(lookX, -1.25, 0.6);
+      terrace.receiveShadow = true;
+      apGroup.add(terrace);
+
+      // Black steel gorge-rim safety railing along the overlook edge
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.08, 0.08), mat.darkMetal);
+      rail.position.set(lookX, 1.12, 3.55);
+      apGroup.add(rail);
+      for (const rx of [-2.2, 0, 2.2]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.15, 6), mat.darkMetal);
+        post.position.set(lookX + rx, 0.56, 3.55);
+        apGroup.add(post);
+      }
+
+      group.add(apGroup);
+
+      // World-grounded overlook bench, monument sign & Eastern Hemlock framing
+      const eastX = ap.x + 11.2;
+      addCampusBench(group, eastX, ap.z - (ap.isNorth ? 1.4 : -1.4), Math.PI / 2, false);
+      if (ap.isNorth) {
+        addCornellSign(group, ap.x + 11.6, ap.z - 5.2, 0.15, ap.label);
+      }
+      addEvergreenPine(group, ap.x + 16.5, ap.z + (ap.isNorth ? -2.0 : 2.0), 12.2, 2.7);
+      addEvergreenPine(group, ap.x - 13.5, ap.z + (ap.isNorth ? -3.5 : 3.5), 11.6, 2.6);
+    }
+
+    // 13b. Stewart Avenue / Fall Creek Gorge Bridge South & North Approaches
+    const stewartFallCreek = [
+      { x: -430.5, z: -452.0, rotY: -0.08, withSign: true },
+      { x: -425.5, z: -536.0, rotY: Math.PI - 0.08, withSign: false },
+    ];
+    for (const ap of stewartFallCreek) {
+      const ay = getH(ap.x, ap.z);
+      const apGroup = new THREE.Group();
+      apGroup.position.set(ap.x, ay, ap.z);
+      apGroup.rotation.y = ap.rotY;
+
+      for (const px of [-7.4, 7.4]) {
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.55, 2.2, 1.55), mat.bluestone);
+        plinth.position.set(px, -0.85, 0);
+        plinth.receiveShadow = true;
+        apGroup.add(plinth);
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(1.24, 2.5, 1.24), mat.llenroc);
+        pier.position.set(px, 1.25, 0);
+        pier.castShadow = true;
+        apGroup.add(pier);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.24, 1.46), mat.limestone);
+        cap.position.set(px, 2.58, 0);
+        apGroup.add(cap);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), mat.lampGlobe);
+        globe.position.set(px, 2.96, 0);
+        apGroup.add(globe);
+      }
+
+      group.add(apGroup);
+      if (ap.withSign) {
+        addCornellSign(group, ap.x + 10.6, ap.z + 3.2, -0.08, 'STEWART AVE · FALL CREEK GORGE');
+        addCampusBench(group, ap.x + 10.2, ap.z - 1.5, Math.PI / 2, true);
       }
     }
   }

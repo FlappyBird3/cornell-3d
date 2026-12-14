@@ -519,7 +519,8 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
             target.fillStyle = strokeCol;
             target.fillRect(lx, ty - transomW * 0.5, lancetW, transomW);
           };
-          drawGothicLead(ctx, 'rgba(222, 214, 196, 0.78)', 1.8, 4.5);
+          drawGothicLead(ctx, 'rgba(12, 16, 22, 0.55)', 3.0, 6.2);
+          drawGothicLead(ctx, 'rgba(228, 220, 202, 0.88)', 1.8, 4.5);
           if (lit) {
             drawGothicLead(ectx, '#000000', 3.0, 6.0);
           }
@@ -711,7 +712,10 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.arc(cx, archCy, archR - 1, Math.PI, 0);
         ctx.stroke();
 
-        // Stone center mullion, springing-line transom & radial fanlight spokes
+        // Stone center mullion, springing-line transom & radial fanlight spokes with crisp daytime bevel shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.34)';
+        ctx.fillRect(cx - 1.5, wy, 5.5, winH);
+        ctx.fillRect(wx, archCy, winW, 5.5);
         ctx.fillStyle = trimHex;
         ctx.fillRect(cx - 2.5, wy, 5, winH);
         ctx.fillRect(wx, archCy - 2, winW, 5);
@@ -941,8 +945,12 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           sheenAlpha: 0.16,
         });
 
-        // Crisp white 6-over-6 muntin grid + meeting rail (strictly masked out of emissive!)
-        ctx.fillStyle = '#f2efe8';
+        // Crisp white 6-over-6 muntin grid + meeting rail with subtle daytime drop shadow (strictly masked out of emissive!)
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.fillRect(wx, wy + winH * 0.5 + 1.5, winW, 2);
+        ctx.fillRect(wx, wy + winH * 0.25 + 1, winW, 1.2);
+        ctx.fillRect(wx, wy + winH * 0.75 + 1, winW, 1.2);
+        ctx.fillStyle = '#f5f2eb';
         ctx.fillRect(wx, wy + winH * 0.5 - 2, winW, 4);
         ctx.fillRect(wx + winW / 3 - 1, wy, 2, winH);
         ctx.fillRect(wx + (2 * winW) / 3 - 1, wy, 2, winH);
@@ -1026,8 +1034,12 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           sheenAlpha: 0.16,
         });
 
-        // Crisp 6-over-6 Georgian muntins (strictly masked out of emissive!)
-        ctx.fillStyle = '#ede8dc';
+        // Crisp 6-over-6 Georgian muntins with daytime drop shadow (strictly masked out of emissive!)
+        ctx.fillStyle = 'rgba(0,0,0,0.32)';
+        ctx.fillRect(wx, wy + winH * 0.5 + 1.5, winW, 2);
+        ctx.fillRect(wx, wy + winH * 0.25 + 1, winW, 1.2);
+        ctx.fillRect(wx, wy + winH * 0.75 + 1, winW, 1.2);
+        ctx.fillStyle = '#f2ede2';
         ctx.fillRect(wx, wy + winH * 0.5 - 2, winW, 4);
         ctx.fillRect(wx + winW / 3 - 1, wy, 2, winH);
         ctx.fillRect(wx + (2 * winW) / 3 - 1, wy, 2, winH);
@@ -1129,8 +1141,11 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           sheenAlpha: 0.16,
         });
 
-        // Bright crisp 12-pane classical muntins (strictly masked out of emissive!)
-        ctx.fillStyle = '#f2ede1';
+        // Bright crisp 12-pane classical muntins with subtle daytime shadow (strictly masked out of emissive!)
+        ctx.fillStyle = 'rgba(0,0,0,0.30)';
+        ctx.fillRect(wx, wy + winH * 0.28 + 3, winW, 1.8);
+        ctx.fillRect(wx, wy + winH * 0.64 + 3, winW, 1.8);
+        ctx.fillStyle = '#f5f0e4';
         ctx.fillRect(wx, wy + winH * 0.28, winW, 3.5);
         ctx.fillRect(wx, wy + winH * 0.64, winW, 3.5);
         ctx.fillRect(wx + winW / 3 - 1.5, wy, 3, winH);
@@ -1178,6 +1193,41 @@ function createRoadTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Coursed Ithaca Llenroc bluestone ashlar texture for hillside retaining plinths & foundations
+function createPlinthTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#757066';
+  ctx.fillRect(0, 0, 256, 256);
+  const tones = ['#837d72', '#6d685f', '#7a756b', '#666259', '#888276'];
+  for (let y = 0; y < 256; y += 16) {
+    let x = ((y / 16) % 2) * -22;
+    let idx = y;
+    while (x < 256) {
+      const bw = 28 + ((idx * 19) % 28);
+      ctx.fillStyle = tones[idx % tones.length];
+      ctx.fillRect(x + 1, y + 1, bw - 2, 14);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(x + 1, y + 1, bw - 2, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(x + 1, y + 13, bw - 2, 2);
+      x += bw;
+      idx++;
+    }
+    ctx.fillStyle = 'rgba(215,208,196,0.22)';
+    ctx.fillRect(0, y, 256, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.14, 0.14);
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -1506,9 +1556,18 @@ export class CampusBuilder {
       map: roadTex,
       roughness: 0.85,
       metalness: 0.08,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
     const pathMat = new THREE.MeshLambertMaterial({
       color: '#9b9890',
+      polygonOffset: true,
+      polygonOffsetFactor: -0.5,
+      polygonOffsetUnits: -0.5,
+    });
+    const curbMat = new THREE.MeshLambertMaterial({
+      color: '#4b4c4a',
     });
     const bridgeMat = new THREE.MeshStandardMaterial({
       color: '#32353d',
@@ -1518,6 +1577,7 @@ export class CampusBuilder {
     const roadPositions = [];
     const roadNormals = [];
     const roadUvs = [];
+    const curbPositions = [];
     const pathPositions = [];
     const pathNormals = [];
 
@@ -1567,6 +1627,14 @@ export class CampusBuilder {
             roadPositions.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
             for (let k = 0; k < 6; k++) roadNormals.push(0, 1, 0);
             roadUvs.push(0, v0u, 1, v0u, 1, v1u, 0, v0u, 1, v1u, 0, v1u);
+            // Grounded Ithaca concrete curb / embankment skirts along both road edges so sloped streets never float
+            const skirtDrop = 0.95;
+            const l0b = [v0[0], v0[1] - skirtDrop, v0[2]];
+            const l1b = [v3[0], v3[1] - skirtDrop, v3[2]];
+            const r0b = [v1[0], v1[1] - skirtDrop, v1[2]];
+            const r1b = [v2[0], v2[1] - skirtDrop, v2[2]];
+            curbPositions.push(...v0, ...v3, ...l1b, ...v0, ...l1b, ...l0b);
+            curbPositions.push(...v2, ...v1, ...r0b, ...v2, ...r0b, ...r1b);
           } else {
             pathPositions.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
             for (let k = 0; k < 6; k++) pathNormals.push(0, 1, 0);
@@ -1617,6 +1685,15 @@ export class CampusBuilder {
       const mesh = new THREE.Mesh(geo, this.roadMaterial);
       mesh.receiveShadow = true;
       this.group.add(mesh);
+    }
+
+    if (curbPositions.length) {
+      const cGeo = new THREE.BufferGeometry();
+      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(curbPositions, 3));
+      cGeo.computeVertexNormals();
+      const cMesh = new THREE.Mesh(cGeo, curbMat);
+      cMesh.receiveShadow = true;
+      this.group.add(cMesh);
     }
 
     if (pathPositions.length) {
@@ -1679,75 +1756,90 @@ export class CampusBuilder {
       const hasRail = st.hr !== 0;
 
       for (let i = 0; i < st.p.length - 1; i++) {
-        const [x0, z0] = st.p[i];
-        const [x1, z1] = st.p[i + 1];
-        const dx = x1 - x0;
-        const dz = z1 - z0;
-        const len = Math.hypot(dx, dz);
-        if (len < 0.8) continue;
+        const [ax, az] = st.p[i];
+        const [bx, bz] = st.p[i + 1];
+        const fullDx = bx - ax;
+        const fullDz = bz - az;
+        const fullLen = Math.hypot(fullDx, fullDz);
+        if (fullLen < 0.8) continue;
 
-        const ux = dx / len;
-        const uz = dz / len;
+        const ux = fullDx / fullLen;
+        const uz = fullDz / fullLen;
         const rx = -uz;
         const rz = ux;
 
-        const y0 = this.terrain.getHeight(x0, z0);
-        const y1 = this.terrain.getHeight(x1, z1);
-        const dy = y1 - y0;
+        // Subdivide long stair flights every ~5m so cheek walls, treads & handrails hug curved hills cleanly
+        const subSegs = Math.max(1, Math.ceil(fullLen / 5.0));
+        for (let seg = 0; seg < subSegs; seg++) {
+          const x0 = ax + fullDx * (seg / subSegs);
+          const z0 = az + fullDz * (seg / subSegs);
+          const x1 = ax + fullDx * ((seg + 1) / subSegs);
+          const z1 = az + fullDz * ((seg + 1) / subSegs);
+          const dx = x1 - x0;
+          const dz = z1 - z0;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.4) continue;
 
-        // Number of individual stone steps along this flight (~0.38m tread or tagged step_count)
-        const nSteps = Math.max(3, Math.min(70, Math.round(len / 0.42)));
-        const treadD = (len / nSteps) + 0.08;
-        const riserH = Math.max(0.28, Math.abs(dy) / nSteps + 0.35);
+          const y0 = this.terrain.getHeight(x0, z0);
+          const y1 = this.terrain.getHeight(x1, z1);
+          const dy = y1 - y0;
 
-        for (let s = 0; s < nSteps; s++) {
-          const frac = (s + 0.5) / nSteps;
-          const sx = x0 + dx * frac;
-          const sz = z0 + dz * frac;
-          const sy = this.terrain.getHeight(sx, sz) + 0.22;
-          pushBox(treadPos, sx, sy - riserH * 0.5, sz, w, riserH, treadD, ux, uz, rx, rz);
-        }
+          // Number of individual stone steps along this sub-flight (~0.42m tread)
+          const nSteps = Math.max(2, Math.min(30, Math.round(len / 0.42)));
+          const treadD = (len / nSteps) + 0.08;
+          const riserH = Math.max(0.36, Math.abs(dy) / nSteps + 0.42);
 
-        // Flanking Ithaca bluestone/limestone cheek walls hugging the slope
-        for (const side of [-1, 1]) {
-          const ox = rx * side * (w * 0.5 + 0.16);
-          const oz = rz * side * (w * 0.5 + 0.16);
-          pushSlopedBeam(
-            cheekPos,
-            x0 + ox, y0 + 0.15, z0 + oz,
-            x1 + ox, y1 + 0.15, z1 + oz,
-            0.16, 0.52, rx, rz
-          );
-        }
+          for (let s = 0; s < nSteps; s++) {
+            const frac = (s + 0.5) / nSteps;
+            const sx = x0 + dx * frac;
+            const sz = z0 + dz * frac;
+            const linY = y0 + dy * frac;
+            const sy = Math.max(linY, this.terrain.getHeight(sx, sz)) + 0.22;
+            pushBox(treadPos, sx, sy - riserH * 0.5, sz, w, riserH, treadD, ux, uz, rx, rz);
+          }
 
-        // Dark wrought-iron handrails & stanchion posts
-        if (hasRail) {
-          const railOffsets = w >= 3.8 ? [-w * 0.5 - 0.04, 0, w * 0.5 + 0.04] : [-w * 0.5 - 0.04, w * 0.5 + 0.04];
-          for (const roff of railOffsets) {
-            const ox = rx * roff;
-            const oz = rz * roff;
-            // Top bar
+          // Flanking Ithaca bluestone/limestone cheek walls hugging the sub-segment slope
+          for (const side of [-1, 1]) {
+            const ox = rx * side * (w * 0.5 + 0.16);
+            const oz = rz * side * (w * 0.5 + 0.16);
             pushSlopedBeam(
-              railPos,
-              x0 + ox, y0 + 1.12, z0 + oz,
-              x1 + ox, y1 + 1.12, z1 + oz,
-              0.035, 0.035, rx, rz
+              cheekPos,
+              x0 + ox, y0 + 0.15, z0 + oz,
+              x1 + ox, y1 + 0.15, z1 + oz,
+              0.16, 0.56, rx, rz
             );
-            // Mid bar
-            pushSlopedBeam(
-              railPos,
-              x0 + ox, y0 + 0.68, z0 + oz,
-              x1 + ox, y1 + 0.68, z1 + oz,
-              0.022, 0.022, rx, rz
-            );
-            // Vertical posts every ~2.6m
-            const nPosts = Math.max(2, Math.ceil(len / 2.6) + 1);
-            for (let p = 0; p < nPosts; p++) {
-              const frac = p / (nPosts - 1);
-              const px = x0 + dx * frac + ox;
-              const pz = z0 + dz * frac + oz;
-              const py = this.terrain.getHeight(px, pz) + 0.62;
-              pushBox(railPos, px, py, pz, 0.055, 1.05, 0.055, ux, uz, rx, rz);
+          }
+
+          // Dark wrought-iron handrails & stanchion posts anchored directly to the rail height
+          if (hasRail) {
+            const railOffsets = w >= 3.8 ? [-w * 0.5 - 0.04, 0, w * 0.5 + 0.04] : [-w * 0.5 - 0.04, w * 0.5 + 0.04];
+            for (const roff of railOffsets) {
+              const ox = rx * roff;
+              const oz = rz * roff;
+              // Top bar
+              pushSlopedBeam(
+                railPos,
+                x0 + ox, y0 + 1.12, z0 + oz,
+                x1 + ox, y1 + 1.12, z1 + oz,
+                0.035, 0.035, rx, rz
+              );
+              // Mid bar
+              pushSlopedBeam(
+                railPos,
+                x0 + ox, y0 + 0.68, z0 + oz,
+                x1 + ox, y1 + 0.68, z1 + oz,
+                0.022, 0.022, rx, rz
+              );
+              // Vertical posts anchored cleanly from rail top down into cheek/tread
+              const nPosts = Math.max(2, Math.ceil(len / 2.6) + 1);
+              for (let p = 0; p < nPosts; p++) {
+                const frac = p / (nPosts - 1);
+                const px = x0 + dx * frac + ox;
+                const pz = z0 + dz * frac + oz;
+                const railTopY = y0 + dy * frac + 1.12;
+                const postH = 1.18;
+                pushBox(railPos, px, railTopY - postH * 0.5, pz, 0.055, postH, 0.055, ux, uz, rx, rz);
+              }
             }
           }
         }
@@ -1833,7 +1925,8 @@ export class CampusBuilder {
   }
 
   _buildBuildings() {
-    const plinthMat = new THREE.MeshStandardMaterial({ color: '#7d786d', roughness: 0.9, side: THREE.DoubleSide });
+    const plinthTex = createPlinthTexture();
+    const plinthMat = new THREE.MeshStandardMaterial({ map: plinthTex, roughness: 0.92, side: THREE.DoubleSide });
     const roofMatCache = new Map();
     const trimMatCache = new Map();
     const roofTextures = {
@@ -1904,11 +1997,12 @@ export class CampusBuilder {
       shape.closePath();
 
       const wallBottom = maxH - 0.45;
-      const plinthH = Math.max(3.0, (wallBottom - baseY) + 0.05);
+      const plinthTop = wallBottom - 0.02;
+      const plinthH = Math.max(3.0, plinthTop - baseY);
       const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthH, bevelEnabled: false });
       plinthGeo.rotateX(-Math.PI / 2);
       const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
-      plinthMesh.position.y = wallBottom - plinthH;
+      plinthMesh.position.y = plinthTop - plinthH;
       plinthMesh.receiveShadow = true;
       this.group.add(plinthMesh);
 
@@ -2016,8 +2110,9 @@ export class CampusBuilder {
 
         const colH = Math.min(wallH * 0.78, 9.5);
         const trimM = getTrimMat(trimColor);
-        const step = new THREE.Mesh(new THREE.BoxGeometry(11, 1.2, 4.4), trimM);
-        step.position.y = 0.4;
+        // Extended stone portico podium skirt so sloped terrain never leaves floating corners
+        const step = new THREE.Mesh(new THREE.BoxGeometry(11, 3.2, 4.4), trimM);
+        step.position.y = -0.6;
         portico.add(step);
         for (const ox of [-4.2, -1.4, 1.4, 4.2]) {
           const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, colH, 10), trimM);
@@ -2305,10 +2400,12 @@ export class CampusBuilder {
       const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.8, 0.14), dm.doorFrame);
       centerMullion.position.set(0.4, 2.15, 0);
       entGroup.add(centerMullion);
-      // Overhead entrance canopy / stone lintel
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.24, 4.1), trimMat);
-      lintel.position.set(0.82, 3.92, 0);
-      entGroup.add(lintel);
+      // Overhead entrance canopy / stone lintel (skip duplicate lintel if building already has a 3D modern canopy on this edge)
+      if (!(spec.hasCanopy && bestEdge.len >= 14)) {
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.24, 4.1), trimMat);
+        lintel.position.set(0.82, 3.92, 0);
+        entGroup.add(lintel);
+      }
       // Flanking wall-mounted entrance sconces
       for (const sz of [-1.95, 1.95]) {
         const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.22), dm.sconceGlow);
@@ -2341,33 +2438,42 @@ export class CampusBuilder {
         }
       }
 
-      // Galvanized steel U-loop Cornell bike rack right beside the entrance (if facade wide enough)
+      // Galvanized steel U-loop Cornell bike rack right beside the entrance (individually terrain-grounded on slopes!)
       if (bestEdge.len >= 13) {
-        const rackPad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.68, 3.2), dm.stepStone);
-        rackPad.position.set(1.55, -0.26, 4.2);
+        const localGroundOffset = (lx, lz) => {
+          const wx = mxBase + bestEdge.nx * lx + tx * lz;
+          const wz = mzBase + bestEdge.nz * lx + tz * lz;
+          return this.terrain.getHeight(wx, wz) - entY;
+        };
+
+        const rackY = localGroundOffset(1.55, 4.2);
+        const rackPad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.96, 3.2), dm.stepStone);
+        rackPad.position.set(1.55, rackY - 0.38, 4.2);
         entGroup.add(rackPad);
         for (let bIdx = 0; bIdx < 4; bIdx++) {
           const bz = 3.1 + bIdx * 0.72;
           const uTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), dm.bikeSteel);
-          uTop.position.set(1.55, 0.82, bz);
+          uTop.position.set(1.55, rackY + 0.82, bz);
           entGroup.add(uTop);
           for (const bx of [1.2, 1.9]) {
             const uLeg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.06), dm.bikeSteel);
-            uLeg.position.set(bx, 0.42, bz);
+            uLeg.position.set(bx, rackY + 0.42, bz);
             entGroup.add(uLeg);
           }
         }
-        // Cornell black trash + blue recycling station on the opposite side
-        const trash = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.98, 0.55), dm.binDark);
-        trash.position.set(1.35, 0.49, -3.5);
+        // Cornell black trash + blue recycling station on the opposite side (grounded to exact slope height)
+        const binY = localGroundOffset(1.35, -3.82);
+        const trash = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.18, 0.55), dm.binDark);
+        trash.position.set(1.35, binY + 0.39, -3.5);
         entGroup.add(trash);
-        const recycle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.98, 0.55), dm.binBlue);
-        recycle.position.set(1.35, 0.49, -4.15);
+        const recycle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.18, 0.55), dm.binBlue);
+        recycle.position.set(1.35, binY + 0.39, -4.15);
         entGroup.add(recycle);
-        // Foundation evergreen hedges flanking the stoop
+        // Foundation evergreen hedges flanking the stoop (grounded individually on sloped terrain)
         for (const hz of [-2.75, 2.75]) {
-          const hedge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 1.35), dm.hedge);
-          hedge.position.set(0.68, 0.41, hz);
+          const hedgeY = localGroundOffset(0.68, hz);
+          const hedge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 1.35), dm.hedge);
+          hedge.position.set(0.68, hedgeY + 0.3, hz);
           entGroup.add(hedge);
         }
       }
@@ -2512,9 +2618,10 @@ export class CampusBuilder {
         this.group.add(col);
       }
       for (let s = 0; s < 5; s++) {
-        const sh = 0.24 * (5 - s);
+        const stepTop = 0.24 * (5 - s);
+        const sh = stepTop + 0.65;
         const step = new THREE.Mesh(new THREE.BoxGeometry(15.2, sh, 0.55), graniteMat);
-        step.position.set(cx, gy + sh * 0.5, portZ - 2.6 - s * 0.5);
+        step.position.set(cx, gy + stepTop - sh * 0.5, portZ - 2.6 - s * 0.5);
         this.group.add(step);
       }
       for (const ox of [-6.8, 0, 6.8]) {
@@ -2541,11 +2648,12 @@ export class CampusBuilder {
       const vestibule = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.0, 2.2), glassMat);
       vestibule.position.set(cx, gy + 2.2, ez - 0.8);
       this.group.add(vestibule);
-      // 3-step bluestone terrace + dual brushed-steel handrails
+      // 3-step bluestone terrace + dual brushed-steel handrails with subsurface grounding skirt
       for (let s = 0; s < 3; s++) {
-        const sh = 0.22 * (3 - s);
+        const stepTop = 0.22 * (3 - s);
+        const sh = stepTop + 0.65;
         const st = new THREE.Mesh(new THREE.BoxGeometry(9.8, sh, 0.52), stoneMat);
-        st.position.set(cx, gy + sh * 0.5, ez + 1.4 + s * 0.48);
+        st.position.set(cx, gy + stepTop - sh * 0.5, ez + 1.4 + s * 0.48);
         this.group.add(st);
       }
       for (const ox of [-4.6, 0, 4.6]) {

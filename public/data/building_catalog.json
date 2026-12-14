@@ -10,7 +10,7 @@
     "stories": 3,
     "trimColor": "#f7f5f0",
     "wallColor": "#ebe7dc",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "312 College Ave": {
     "hasDormers": false,
@@ -47,7 +47,7 @@
     "stories": 3,
     "trimColor": "#3e332c",
     "wallColor": "#d9d4c7",
-    "windowStyle": "brick_punched"
+    "windowStyle": "tudor_brick"
   },
   "625": {
     "hasChimneys": true,
@@ -135,7 +135,7 @@
     "stories": 3,
     "trimColor": "#3c4248",
     "wallColor": "#e6e2d8",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Alpha Delta Phi Fraternity": {
     "hasChimneys": true,
@@ -174,7 +174,7 @@
     "stories": 3,
     "trimColor": "#edeae2",
     "wallColor": "#96463a",
-    "windowStyle": "barn_timber"
+    "windowStyle": "brick_punched"
   },
   "Alpha Phi": {
     "hasChimneys": true,
@@ -187,7 +187,7 @@
     "stories": 3,
     "trimColor": "#353d38",
     "wallColor": "#ebe8df",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Alpha Phi Alpha": {
     "hasChimneys": true,
@@ -212,7 +212,7 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#9e4c3f",
-    "windowStyle": "classical_tall"
+    "windowStyle": "brick_punched"
   },
   "Alpha Zeta": {
     "hasChimneys": true,
@@ -225,7 +225,7 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#9a5042",
-    "windowStyle": "barn_timber"
+    "windowStyle": "brick_punched"
   },
   "Anabel Taylor Hall": {
     "hasButtresses": true,
@@ -350,9 +350,9 @@
     "roofColor": "#585c62",
     "roofStyle": "barrel",
     "stories": 3,
-    "trimColor": "#e4dfd5",
-    "wallColor": "#ccc4b6",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#d8d2c6",
+    "wallColor": "#96483a",
+    "windowStyle": "modern_panel"
   },
   "Barton Hall": {
     "hasButtresses": true,
@@ -619,7 +619,7 @@
     "stories": 3,
     "trimColor": "#3b2d23",
     "wallColor": "#8c725a",
-    "windowStyle": "barn_timber"
+    "windowStyle": "tudor_brick"
   },
   "Chi Phi Fraternity": {
     "hasChimneys": true,
@@ -632,7 +632,7 @@
     "stories": 3,
     "trimColor": "#3d3028",
     "wallColor": "#8e897d",
-    "windowStyle": "barn_timber"
+    "windowStyle": "tudor_brick"
   },
   "Chi Psi Fraternity": {
     "hasChimneys": true,
@@ -715,11 +715,11 @@
     "name": "Comstock Hall",
     "notes": "1985 Late Modernist 6-story entomology/biology lab by Levatich & Hoffman; red-brown brick with precast concrete bands.",
     "roofColor": "#3e4147",
-    "roofStyle": "hip",
+    "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#eae3d4",
-    "wallColor": "#d4cab6",
-    "windowStyle": "classical_tall"
+    "trimColor": "#d0cabd",
+    "wallColor": "#964c3d",
+    "windowStyle": "modern_panel"
   },
   "Cornell Center for Jewish Living": {
     "hasChimneys": true,
@@ -759,7 +759,7 @@
     "stories": 3,
     "trimColor": "#f5f3ed",
     "wallColor": "#e5e0d5",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Cornell University - Cornell Information Technologies": {
     "hasDormers": false,
@@ -806,9 +806,9 @@
     "roofColor": "#b8d4e8",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#f2f5f8",
-    "wallColor": "#dce8f0",
-    "windowStyle": "greenhouse_glass"
+    "trimColor": "#c8c2b6",
+    "wallColor": "#9e4c3e",
+    "windowStyle": "modern_panel"
   },
   "Delta Chi": {
     "hasChimneys": true,
@@ -821,7 +821,7 @@
     "stories": 3,
     "trimColor": "#4a3728",
     "wallColor": "#d6ccb9",
-    "windowStyle": "barn_timber"
+    "windowStyle": "tudor_brick"
   },
   "Delta Delta Delta": {
     "hasDormers": true,
@@ -833,7 +833,7 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#a14d40",
-    "windowStyle": "classical_tall"
+    "windowStyle": "brick_punched"
   },
   "Delta Gamma": {
     "hasDormers": true,
@@ -846,7 +846,7 @@
     "stories": 3,
     "trimColor": "#f2efe9",
     "wallColor": "#9c4a3e",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "brick_punched"
   },
   "Delta Kappa Epsilon Fraternity": {
     "hasDormers": true,
@@ -884,7 +884,7 @@
     "stories": 3,
     "trimColor": "#d8cfc0",
     "wallColor": "#8b4b3c",
-    "windowStyle": "brick_punched"
+    "windowStyle": "tudor_brick"
   },
   "Dolgen Hall": {
     "hasDormers": false,
@@ -943,9 +943,9 @@
     "roofColor": "#564a42",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#e3dccd",
-    "wallColor": "#cdc2ae",
-    "windowStyle": "classical_tall"
+    "trimColor": "#cfc8ba",
+    "wallColor": "#964b3b",
+    "windowStyle": "midcentury_ribbon"
   },
   "Faculty Tennis Club Building": {
     "hasChimneys": true,
@@ -995,7 +995,7 @@
     "stories": 3,
     "trimColor": "#e8e4da",
     "wallColor": "#9c4639",
-    "windowStyle": "classical_tall"
+    "windowStyle": "brick_punched"
   },
   "Fischell Band Center": {
     "hasCanopy": true,
@@ -1057,9 +1057,9 @@
     "roofColor": "#585c62",
     "roofStyle": "barrel",
     "stories": 2,
-    "trimColor": "#e4dfd5",
-    "wallColor": "#ccc4b6",
-    "windowStyle": "modern_curtain"
+    "trimColor": "#e2dcd0",
+    "wallColor": "#96483a",
+    "windowStyle": "roman_arched"
   },
   "Friends Hall": {
     "hasCanopy": true,
@@ -1086,11 +1086,11 @@
     "wallColor": "#a45242",
     "windowStyle": "classical_tall"
   },
-  "Gan\u0119dag\u01eb: Hall (east)": {
+  "Ganędagǫ: Hall (east)": {
     "hasCanopy": true,
     "hasDormers": false,
     "hasPortico": false,
-    "name": "Gan\u0119dag\u01eb: Hall (east)",
+    "name": "Ganędagǫ: Hall (east)",
     "notes": "Contemporary residential hall (ikon.5 Architects, 2022); red and gray terracotta masonry with glazed ground floor and corner lounge curtain walls.",
     "roofColor": "#3b3f46",
     "roofStyle": "flat_parapet",
@@ -1099,11 +1099,11 @@
     "wallColor": "#a85240",
     "windowStyle": "modern_panel"
   },
-  "Gan\u0119dag\u01eb: Hall (west)": {
+  "Ganędagǫ: Hall (west)": {
     "hasCanopy": true,
     "hasDormers": false,
     "hasPortico": false,
-    "name": "Gan\u0119dag\u01eb: Hall (west)",
+    "name": "Ganędagǫ: Hall (west)",
     "notes": "2021 contemporary North Campus residence hall (NCRE); reddish-orange, gray, and black terracotta cladding with extensive aluminum curtain wall.",
     "roofColor": "#3a3e44",
     "roofStyle": "flat_parapet",
@@ -1122,7 +1122,7 @@
     "stories": 6,
     "trimColor": "#dcd6ca",
     "wallColor": "#a65b45",
-    "windowStyle": "brick_punched"
+    "windowStyle": "modern_panel"
   },
   "Goat House": {
     "hasDormers": false,
@@ -1196,7 +1196,7 @@
     "roofStyle": "gable",
     "stories": 6,
     "trimColor": "#dcd4c4",
-    "wallColor": "#8a5a48",
+    "wallColor": "#8d887d",
     "windowStyle": "tudor_brick"
   },
   "Helen Newman Hall": {
@@ -1221,7 +1221,7 @@
     "stories": 7,
     "trimColor": "#dcd6ca",
     "wallColor": "#a65b45",
-    "windowStyle": "brick_punched"
+    "windowStyle": "modern_panel"
   },
   "Hollister Hall;DeFrees Laboratory": {
     "hasDormers": false,
@@ -1233,7 +1233,7 @@
     "roofStyle": "flat_parapet",
     "stories": 4,
     "trimColor": "#c8ccd0",
-    "wallColor": "#944d40",
+    "wallColor": "#c9bea8",
     "windowStyle": "midcentury_ribbon"
   },
   "Hoy Road Garage": {
@@ -1259,7 +1259,7 @@
     "roofStyle": "flat_parapet",
     "stories": 4,
     "trimColor": "#4a525c",
-    "wallColor": "#c4a892",
+    "wallColor": "#a65a44",
     "windowStyle": "modern_panel"
   },
   "Hughes Hall": {
@@ -1273,7 +1273,7 @@
     "stories": 3,
     "trimColor": "#d4cec0",
     "wallColor": "#898374",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "gothic_lancet"
   },
   "Human Ecology Building": {
     "hasCanopy": true,
@@ -1372,7 +1372,7 @@
     "stories": 3,
     "trimColor": "#c8c2b6",
     "wallColor": "#8f4236",
-    "windowStyle": "brick_punched"
+    "windowStyle": "modern_panel"
   },
   "Kahin Center": {
     "hasDormers": true,
@@ -1408,7 +1408,7 @@
     "stories": 3,
     "trimColor": "#f2f0ea",
     "wallColor": "#b8b4aa",
-    "windowStyle": "classical_tall"
+    "windowStyle": "double_hung"
   },
   "Kappa Kappa Gamma": {
     "hasDormers": true,
@@ -1420,7 +1420,7 @@
     "stories": 3,
     "trimColor": "#f2efe8",
     "wallColor": "#98453a",
-    "windowStyle": "classical_tall"
+    "windowStyle": "brick_punched"
   },
   "Kappa Sigma Fraternity": {
     "hasDormers": true,
@@ -1493,7 +1493,7 @@
     "stories": 3,
     "trimColor": "#e3ded3",
     "wallColor": "#9c493b",
-    "windowStyle": "classical_tall"
+    "windowStyle": "brick_punched"
   },
   "Kinzelberg Hall": {
     "hasDormers": false,
@@ -1545,7 +1545,7 @@
     "stories": 3,
     "trimColor": "#3f3126",
     "wallColor": "#d8cfbe",
-    "windowStyle": "barn_timber"
+    "windowStyle": "tudor_brick"
   },
   "Lincoln Hall": {
     "hasDormers": true,
@@ -1594,7 +1594,7 @@
     "stories": 4,
     "trimColor": "#dcd6ca",
     "wallColor": "#a65b45",
-    "windowStyle": "brick_punched"
+    "windowStyle": "modern_panel"
   },
   "Low Rise 7": {
     "hasDormers": false,
@@ -1824,7 +1824,7 @@
     "stories": 3,
     "trimColor": "#f5f3ee",
     "wallColor": "#edeae2",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Myron Taylor Hall": {
     "hasButtresses": true,
@@ -1849,7 +1849,7 @@
     "stories": 4,
     "trimColor": "#dad3c4",
     "wallColor": "#c0b49c",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "midcentury_ribbon"
   },
   "Newman Laboratory Annex": {
     "hasDormers": false,
@@ -1884,9 +1884,9 @@
     "roofColor": "#454a52",
     "roofStyle": "flat_parapet",
     "stories": 2,
-    "trimColor": "#c9c0b0",
-    "wallColor": "#8c624e",
-    "windowStyle": "brick_punched"
+    "trimColor": "#3c3935",
+    "wallColor": "#7f7a70",
+    "windowStyle": "modern_panel"
   },
   "Olin Chemistry Research Laboratory": {
     "hasDormers": false,
@@ -1960,7 +1960,7 @@
     "stories": 3,
     "trimColor": "#4a3b32",
     "wallColor": "#9e5645",
-    "windowStyle": "barn_timber"
+    "windowStyle": "tudor_brick"
   },
   "Phi Kappa Psi": {
     "hasDormers": false,
@@ -1986,7 +1986,7 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#d6cdb8",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Phi Sigma Kappa Fraternity": {
     "hasChimneys": true,
@@ -1999,7 +1999,7 @@
     "stories": 3,
     "trimColor": "#f7f5f0",
     "wallColor": "#edeae2",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Phillips Hall": {
     "hasDormers": false,
@@ -2011,7 +2011,7 @@
     "roofStyle": "flat_parapet",
     "stories": 4,
     "trimColor": "#c8ccd0",
-    "wallColor": "#944d40",
+    "wallColor": "#cfc6b2",
     "windowStyle": "midcentury_ribbon"
   },
   "Physical Sciences Building": {
@@ -2038,7 +2038,7 @@
     "stories": 3,
     "trimColor": "#edeae2",
     "wallColor": "#944a3d",
-    "windowStyle": "classical_tall"
+    "windowStyle": "brick_punched"
   },
   "Pi Kappa Phi": {
     "hasDormers": false,
@@ -2086,9 +2086,9 @@
     "roofColor": "#4a4d52",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#dbd4c4",
+    "trimColor": "#2f343c",
     "wallColor": "#c8a86b",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_panel"
   },
   "Rice Hall": {
     "hasDormers": true,
@@ -2143,12 +2143,12 @@
     "hasDormers": false,
     "hasPortico": false,
     "name": "Rockefeller Hall",
-    "notes": "Carr\u00e8re & Hastings Classical Revival (1904); warm red brick, buff limestone belt courses, slate hip roof.",
+    "notes": "Carrère & Hastings Classical Revival (1904); warm red brick, buff limestone belt courses, slate hip roof.",
     "roofColor": "#484c52",
     "roofStyle": "hip",
     "stories": 4,
     "trimColor": "#e6dfd0",
-    "wallColor": "#c8b48c",
+    "wallColor": "#9a4638",
     "windowStyle": "classical_tall"
   },
   "Rockledge": {
@@ -2251,9 +2251,9 @@
     "roofColor": "#964638",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#dcd5c5",
-    "wallColor": "#948c7d",
-    "windowStyle": "gothic_lancet"
+    "trimColor": "#e6dfd0",
+    "wallColor": "#c9b583",
+    "windowStyle": "classical_tall"
   },
   "Schoellkopf Pressbox": {
     "hasCanopy": true,
@@ -2291,7 +2291,7 @@
     "stories": 3,
     "trimColor": "#45352b",
     "wallColor": "#dfd7c6",
-    "windowStyle": "barn_timber"
+    "windowStyle": "tudor_brick"
   },
   "Seeley G Mudd Hall": {
     "hasCanopy": true,
@@ -2341,7 +2341,7 @@
     "stories": 3,
     "trimColor": "#4a3c31",
     "wallColor": "#8f8b80",
-    "windowStyle": "barn_timber"
+    "windowStyle": "tudor_brick"
   },
   "Sigma Alpha Mu Fraternity": {
     "hasDormers": false,
@@ -2367,7 +2367,7 @@
     "stories": 3,
     "trimColor": "#f2efe8",
     "wallColor": "#e6e1d5",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Sigma Nu Fraternity": {
     "hasChimneys": true,
@@ -2380,7 +2380,7 @@
     "stories": 3,
     "trimColor": "#d9d0be",
     "wallColor": "#82382e",
-    "windowStyle": "brick_punched"
+    "windowStyle": "tudor_brick"
   },
   "Sigma Phi Society": {
     "hasChimneys": true,
@@ -2405,7 +2405,7 @@
     "stories": 3,
     "trimColor": "#f2efe8",
     "wallColor": "#9c4b3d",
-    "windowStyle": "classical_tall"
+    "windowStyle": "brick_punched"
   },
   "Snee Hall": {
     "hasDormers": false,
@@ -2440,8 +2440,8 @@
     "roofColor": "#52565c",
     "roofStyle": "flat_parapet",
     "stories": 6,
-    "trimColor": "#7a766e",
-    "wallColor": "#b8b3a8",
+    "trimColor": "#cfc9bc",
+    "wallColor": "#944a3c",
     "windowStyle": "brutalist_slit"
   },
   "St. Luke Lutheran Church": {
@@ -2480,7 +2480,7 @@
     "stories": 3,
     "trimColor": "#eeeae0",
     "wallColor": "#c9bfa9",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Stimson Hall": {
     "hasDormers": false,
@@ -2490,8 +2490,8 @@
     "roofColor": "#4d5159",
     "roofStyle": "hip",
     "stories": 4,
-    "trimColor": "#cbc5b8",
-    "wallColor": "#a8a296",
+    "trimColor": "#d8d1c2",
+    "wallColor": "#b5ae9e",
     "windowStyle": "classical_tall"
   },
   "Teagle Hall": {
@@ -2501,11 +2501,11 @@
     "name": "Teagle Hall",
     "notes": "1951 restrained Collegiate Gothic athletic hall by Rogers & Butler; local gray-brown shale stone, limestone trim, multicolored slate roof.",
     "roofColor": "#4e535c",
-    "roofStyle": "flat_parapet",
+    "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#d8d3c8",
-    "wallColor": "#9e5344",
-    "windowStyle": "midcentury_ribbon"
+    "trimColor": "#d8d2c4",
+    "wallColor": "#8d8678",
+    "windowStyle": "gothic_lancet"
   },
   "Telluride House": {
     "hasDormers": true,
@@ -2591,7 +2591,7 @@
     "stories": 3,
     "trimColor": "#4d3c2e",
     "wallColor": "#9e8e76",
-    "windowStyle": "barn_timber"
+    "windowStyle": "tudor_brick"
   },
   "Toboggan Lodge": {
     "hasChimneys": true,
@@ -2630,7 +2630,7 @@
     "stories": 3,
     "trimColor": "#f0eee9",
     "wallColor": "#6c8296",
-    "windowStyle": "classical_tall"
+    "windowStyle": "double_hung"
   },
   "Ujamaa Residential College": {
     "hasDormers": false,
@@ -2642,7 +2642,7 @@
     "stories": 3,
     "trimColor": "#dedad2",
     "wallColor": "#9c4e38",
-    "windowStyle": "brick_punched"
+    "windowStyle": "modern_panel"
   },
   "Undergraduate Admissions Office, Cornell University": {
     "hasChimneys": true,
@@ -2655,7 +2655,7 @@
     "stories": 3,
     "trimColor": "#f6f4ef",
     "wallColor": "#ebe7de",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Upson Hall": {
     "hasDormers": false,
@@ -2678,8 +2678,8 @@
     "roofColor": "#3d3532",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#7b776e",
-    "wallColor": "#b5afa4",
+    "trimColor": "#4f3429",
+    "wallColor": "#6e4737",
     "windowStyle": "brutalist_slit"
   },
   "Uris Library": {
@@ -2705,7 +2705,7 @@
     "stories": 3,
     "trimColor": "#ede8d5",
     "wallColor": "#d9c37a",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Wait Terrace": {
     "hasChimneys": true,
@@ -2718,7 +2718,7 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#d8d4c8",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "Ward Center": {
     "hasDormers": false,
@@ -2820,7 +2820,7 @@
     "stories": 3,
     "trimColor": "#5a636b",
     "wallColor": "#8fa7ba",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   },
   "White Hall": {
     "hasDormers": true,
@@ -2857,7 +2857,7 @@
     "roofStyle": "gable",
     "stories": 5,
     "trimColor": "#dcd4c4",
-    "wallColor": "#8a5a48",
+    "wallColor": "#898479",
     "windowStyle": "tudor_brick"
   },
   "Zeta Beta Tau": {
@@ -2884,19 +2884,19 @@
     "stories": 3,
     "trimColor": "#4d392b",
     "wallColor": "#d5cab8",
-    "windowStyle": "brick_punched"
+    "windowStyle": "tudor_brick"
   },
-  "\u03a9\u03a4\u03a3": {
+  "ΩΤΣ": {
     "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
-    "name": "\u03a9\u03a4\u03a3",
+    "name": "ΩΤΣ",
     "notes": "Traditional Ithaca residential fraternity house (200 Willard Way); cream clapboard siding, dark trim, gable roof.",
     "roofColor": "#4a4d52",
     "roofStyle": "gable",
     "stories": 3,
     "trimColor": "#48524b",
     "wallColor": "#e2dfd5",
-    "windowStyle": "barn_timber"
+    "windowStyle": "double_hung"
   }
 }

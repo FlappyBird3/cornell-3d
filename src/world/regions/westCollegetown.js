@@ -166,6 +166,10 @@ export function buildRegion(ctx) {
     charcoal: new THREE.MeshStandardMaterial({ color: '#262930', roughness: 0.72, metalness: 0.2 }),
     white: new THREE.MeshStandardMaterial({ color: '#f2f1ed', roughness: 0.52 }),
     limestone: new THREE.MeshStandardMaterial({ color: '#cfc7b8', roughness: 0.78 }),
+    vermontMarble: new THREE.MeshStandardMaterial({ color: '#e4e2dc', roughness: 0.56 }),
+    medinaStone: new THREE.MeshStandardMaterial({ color: '#c5b296', roughness: 0.8 }),
+    stirlingTeal: new THREE.MeshStandardMaterial({ color: '#2e7d6b', roughness: 0.44, metalness: 0.42 }),
+    warmGold: new THREE.MeshStandardMaterial({ color: '#e2b640', roughness: 0.65 }),
     bluestone: new THREE.MeshStandardMaterial({ color: '#6b7075', roughness: 0.86 }),
     llenroc: new THREE.MeshStandardMaterial({ color: '#868074', roughness: 0.88 }),
     shale: new THREE.MeshStandardMaterial({ color: '#4d5054', roughness: 0.92 }),
@@ -967,6 +971,18 @@ export function buildRegion(ctx) {
       abut.castShadow = true;
       abut.receiveShadow = true;
       gorge.add(abut);
+
+      // Stepped Llenroc stone gateway piers & limestone caps framing both bridge approaches
+      const dir = az > 0 ? 1 : -1;
+      for (const px of [-4.22, 4.22]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(1.18, 2.55, 1.18), mat.llenroc);
+        pier.position.set(px, 0.85, az + dir * 2.1);
+        pier.castShadow = true;
+        gorge.add(pier);
+        const pCap = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.24, 1.38), mat.limestone);
+        pCap.position.set(px, 2.22, az + dir * 2.1);
+        gorge.add(pCap);
+      }
     }
 
     // Open hollow stone arch ribs spanning between gorge abutments (clear sightline through arch to waterfall)
@@ -1085,6 +1101,9 @@ export function buildRegion(ctx) {
     ]) {
       addEvergreenPine(group, hx2, hz2, hh, 2.7);
     }
+    // North gorge overlook trailhead sign & viewing bench
+    addCornellSign(group, gx + 7.2, gz - 19.2, 0.15, 'CASCADILLA GORGE · FOOTBRIDGE');
+    addCampusBench(group, gx - 7.8, gz - 19.5, -Math.PI / 2, true);
   }
 
   // =========================================================================
@@ -1235,7 +1254,544 @@ export function buildRegion(ctx) {
     addCampusLamppost(group, cx - 8.4, cz - 13.8, 3.9, true);
     addCampusLamppost(group, cx + 8.4, cz - 13.8, 3.9, true);
 
+    // College Ave & Dryden Rd Collegetown sidewalk streetscape (verified clear of all footprints)
+    addCornellSign(group, -106.0, 673.6, 0, 'COLLEGETOWN · DRYDEN & COLLEGE');
+    addCampusBench(group, -95.2, 673.5, Math.PI / 2, true);
+    addBikeRack(group, -100.8, 673.6, 0, 3);
+    addCampusLamppost(group, -91.5, 673.8, 3.9, true);
+    addCampusBench(group, -58.2, 648.0, 0, true);
+    addCampusLamppost(group, -58.0, 654.5, 3.9, true);
+    addBikeRack(group, -58.4, 681.5, Math.PI / 2, 3);
+    addStonePlanter(group, -58.4, 675.2, 0);
+
     anchors.collegetown = new THREE.Vector3(cx, cy + 1.5, cz - 10);
+  }
+
+  // =========================================================================
+  // 8. MYRON TAYLOR HALL (CORNELL LAW SCHOOL) — GOTHIC BELL TOWER,
+  //    CRENELLATED PURCELL COURTYARD & HUGHES HALL ENTRANCE
+  // =========================================================================
+  {
+    const mtCorners = [
+      [-69.2, 426.0], [-66.4, 450.2], [-70.4, 491.3],
+      [-123.0, 493.6], [-127.7, 445.5], [-99.0, 450.3],
+    ];
+    let mtMaxH = -Infinity;
+    for (const [px, pz] of mtCorners) mtMaxH = Math.max(mtMaxH, getH(px, pz));
+    const mtEaveY = mtMaxH + 4 * 3.65; // matches campusBuilder 4-story Myron Taylor Hall
+
+    // 8a. Iconic Collegiate Gothic Bell Tower ("Peace Tower") rising above Myron Taylor Hall
+    const tx = -98.5;
+    const tz = 466.5;
+    const towerBaseY = mtMaxH - 2.0;
+    const towerH = (mtEaveY - towerBaseY) + 18.5; // rises ~18.5m above eave (~33m total)
+    const bellTower = new THREE.Group();
+    bellTower.position.set(tx, towerBaseY, tz);
+
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(10.0, towerH, 10.0), gothicFacadeMat);
+    shaft.position.y = towerH * 0.5;
+    shaft.castShadow = true;
+    shaft.receiveShadow = true;
+    bellTower.add(shaft);
+
+    // Four stepped Collegiate Gothic corner buttresses with Indiana limestone weatherings
+    for (const bx of [-5.05, 5.05]) {
+      for (const bz of [-5.05, 5.05]) {
+        const butt = new THREE.Mesh(new THREE.BoxGeometry(1.45, towerH - 1.2, 1.45), mat.llenroc);
+        butt.position.set(bx, (towerH - 1.2) * 0.5, bz);
+        butt.castShadow = true;
+        bellTower.add(butt);
+
+        for (const wy of [towerH - 12.5, towerH - 6.5, towerH - 1.2]) {
+          const wCap = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.34, 1.7), mat.limestone);
+          wCap.position.set(bx, wy, bz);
+          bellTower.add(wCap);
+        }
+
+        // Tall Gothic corner pinnacle spire + bronze finial
+        const pin = new THREE.Mesh(new THREE.ConeGeometry(0.72, 3.8, 4), mat.limestone);
+        pin.rotation.y = Math.PI / 4;
+        pin.position.set(bx, towerH + 2.8, bz);
+        pin.castShadow = true;
+        bellTower.add(pin);
+
+        const fin = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), mat.bronze);
+        fin.position.set(bx, towerH + 4.85, bz);
+        bellTower.add(fin);
+      }
+    }
+
+    // Horizontal Indiana limestone stringcourses & belfry cornice
+    for (const sy of [towerH - 12.2, towerH - 6.2, towerH - 0.15]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(10.7, 0.44, 10.7), mat.limestone);
+      band.position.y = sy;
+      bellTower.add(band);
+    }
+
+    // Paired recessed Gothic belfry lancet openings on all 4 faces
+    const belfryY = towerH - 3.6;
+    for (let side = 0; side < 4; side++) {
+      const face = new THREE.Group();
+      face.rotation.y = (side * Math.PI) / 2;
+      for (const lx of [-1.85, 1.85]) {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 5.2, 0.32), mat.limestone);
+        frame.position.set(lx, belfryY, 5.06);
+        face.add(frame);
+
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(1.55, 4.5, 0.24), mat.charcoal);
+        louver.position.set(lx, belfryY - 0.1, 5.14);
+        face.add(louver);
+
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.5, 0.28), mat.limestone);
+        mullion.position.set(lx, belfryY - 0.1, 5.18);
+        face.add(mullion);
+
+        const glow = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.0, 0.12), mat.warmGlow);
+        glow.position.set(lx, belfryY + 1.25, 5.22);
+        face.add(glow);
+      }
+      bellTower.add(face);
+    }
+
+    // Crenellated Gothic parapet battlements + recessed slate pyramidal cap
+    for (let side = 0; side < 4; side++) {
+      const batt = new THREE.Group();
+      batt.rotation.y = (side * Math.PI) / 2;
+      for (let mx = -3.4; mx <= 3.5; mx += 1.7) {
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.55, 0.72), mat.llenroc);
+        merlon.position.set(mx, towerH + 0.8, 4.72);
+        batt.add(merlon);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.2, 0.86), mat.limestone);
+        cap.position.set(mx, towerH + 1.65, 4.72);
+        batt.add(cap);
+      }
+      bellTower.add(batt);
+    }
+    const roofCap = new THREE.Mesh(new THREE.ConeGeometry(6.2, 4.2, 4), mat.slateRoof);
+    roofCap.rotation.y = Math.PI / 4;
+    roofCap.position.y = towerH + 2.1;
+    bellTower.add(roofCap);
+
+    group.add(bellTower);
+
+    // 8b. Crenellated Law School Courtyard & Gothic Entry Archway (x = -112, z = 499, clear of footprints)
+    const cyX = -112;
+    const cyZ = 499;
+    const cyY = getH(cyX, cyZ);
+    const courtyard = new THREE.Group();
+    courtyard.position.set(cyX, cyY, cyZ);
+
+    // Grounded bluestone terrace pad
+    const terrace = new THREE.Mesh(new THREE.BoxGeometry(22.0, 2.8, 9.6), mat.bluestone);
+    terrace.position.y = -1.25;
+    terrace.receiveShadow = true;
+    courtyard.add(terrace);
+
+    // Low crenellated Llenroc courtyard wall along south rim flanking central Gothic gateway
+    for (const wx of [-6.8, 6.8]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.45, 0.72), mat.llenroc);
+      wall.position.set(wx, 0.72, 4.35);
+      wall.castShadow = true;
+      courtyard.add(wall);
+      const cope = new THREE.Mesh(new THREE.BoxGeometry(7.85, 0.2, 0.88), mat.limestone);
+      cope.position.set(wx, 1.52, 4.35);
+      courtyard.add(cope);
+      for (const mx of [-2.4, 0, 2.4]) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.68), mat.llenroc);
+        m.position.set(wx + mx, 1.85, 4.35);
+        courtyard.add(m);
+      }
+    }
+
+    // Central Gothic limestone courtyard entry piers, arch ring & hanging lantern
+    for (const px of [-2.55, 2.55]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(1.3, 4.2, 1.3), mat.llenroc);
+      pier.position.set(px, 2.1, 4.35);
+      pier.castShadow = true;
+      courtyard.add(pier);
+      const pCap = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.26, 1.52), mat.limestone);
+      pCap.position.set(px, 4.32, 4.35);
+      courtyard.add(pCap);
+    }
+    const archRing = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.24, 8, 16, Math.PI), mat.limestone);
+    archRing.position.set(0, 3.35, 4.35);
+    courtyard.add(archRing);
+    const archLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.42, 6), mat.lampGlobe);
+    archLantern.position.set(0, 4.45, 4.35);
+    courtyard.add(archLantern);
+
+    // 3 Granite entry steps + black steel handrails leading out of courtyard south toward gorge walk
+    for (let st = 0; st < 3; st++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 0.44), mat.limestone);
+      step.position.set(0, 0.22 - st * 0.16, 4.95 + st * 0.44);
+      step.receiveShadow = true;
+      courtyard.add(step);
+    }
+    for (const rx of [-1.85, 1.85]) {
+      for (const rz of [4.85, 6.05]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.92, 6), mat.darkMetal);
+        post.position.set(rx, 0.45, rz);
+        courtyard.add(post);
+      }
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.32), mat.darkMetal);
+      rail.position.set(rx, 0.92, 5.45);
+      rail.rotation.x = 0.28;
+      courtyard.add(rail);
+    }
+
+    group.add(courtyard);
+
+    // Courtyard benches, planters, bike rack, lamps & Cornell Law monument sign
+    addCornellSign(group, cyX + 5.6, cyZ + 6.2, 0, 'CORNELL LAW · MYRON TAYLOR HALL');
+    addCampusBench(group, cyX - 5.5, cyZ + 0.5, Math.PI / 2, false);
+    addCampusBench(group, cyX + 5.5, cyZ + 0.5, Math.PI / 2, false);
+    addStonePlanter(group, cyX - 3.6, cyZ + 5.4, 0);
+    addStonePlanter(group, cyX + 3.6, cyZ + 5.4, 0);
+    addBikeRack(group, cyX - 8.2, cyZ + 4.2, 0, 3);
+    addCampusLamppost(group, cyX - 9.8, cyZ + 4.4, 3.8, true);
+    addCampusLamppost(group, cyX + 9.8, cyZ + 4.4, 3.8, true);
+
+    // 8c. Hughes Hall South-West Entrance Plaza (x = -153, z = 491.5, clear of Hughes footprint)
+    const huX = -153;
+    const huZ = 491.5;
+    const huGroup = new THREE.Group();
+    huGroup.position.set(huX, getH(huX, huZ), huZ);
+    const huPad = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.2, 3.4), mat.bluestone);
+    huPad.position.set(0, -0.9, -0.4);
+    huPad.receiveShadow = true;
+    huGroup.add(huPad);
+    for (let st = 0; st < 3; st++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 0.42), mat.limestone);
+      step.position.set(0, 0.22 - st * 0.14, 1.2 + st * 0.42);
+      huGroup.add(step);
+    }
+    for (const rx of [-1.85, 1.85]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.25), mat.darkMetal);
+      rail.position.set(rx, 0.92, 1.68);
+      rail.rotation.x = 0.24;
+      huGroup.add(rail);
+    }
+    group.add(huGroup);
+    addCornellSign(group, huX - 4.4, huZ + 2.4, 0, 'HUGHES HALL · CORNELL LAW');
+    addBikeRack(group, huX + 4.4, huZ + 2.2, 0, 3);
+    addCampusLamppost(group, huX + 3.2, huZ - 0.6, 3.8, true);
+
+    anchors.myronTaylor = new THREE.Vector3(cyX, cyY + 1.5, cyZ + 6);
+  }
+
+  // =========================================================================
+  // 9. SCHWARTZ CENTER FOR THE PERFORMING ARTS — VERMONT MARBLE PILASTERS,
+  //    TEAL-GREEN OPEN-TRUSS LOGGIA PAVILION, CORNELL-RED BANNERS & PLAZA
+  // =========================================================================
+  {
+    const swCorners = [
+      [-70.2, 589.7], [-147.2, 592.0], [-136.3, 637.5], [-102.5, 643.7],
+    ];
+    let swMaxH = -Infinity;
+    for (const [px, pz] of swCorners) swMaxH = Math.max(swMaxH, getH(px, pz));
+    const swEaveY = swMaxH + 4 * 3.65; // matches campusBuilder 4-story Schwartz Center
+
+    // Exact north facade line: (-70.2, 589.7) -> (-147.2, 592.0)
+    const wallZ = (x) => 589.7 + ((-70.2 - x) / 77.0) * 2.3;
+    const swRotY = Math.atan2(2.3, 77.0); // aligns cleanly parallel to north marble wall
+
+    // 9a. Vermont marble architectural pilasters & open-joint cornice band proud of north facade
+    const swGroup = new THREE.Group();
+    swGroup.position.set(-108.7, swMaxH, 590.85);
+    swGroup.rotation.y = swRotY;
+
+    const wallH = swEaveY - swMaxH;
+    // Upper Vermont marble cornice fascia & dark teal accent reveal
+    const marbleCornice = new THREE.Mesh(new THREE.BoxGeometry(76.4, 0.78, 0.55), mat.vermontMarble);
+    marbleCornice.position.set(0, wallH - 0.35, -0.32);
+    marbleCornice.castShadow = true;
+    swGroup.add(marbleCornice);
+
+    const tealReveal = new THREE.Mesh(new THREE.BoxGeometry(76.2, 0.24, 0.44), mat.stirlingTeal);
+    tealReveal.position.set(0, wallH - 0.92, -0.28);
+    swGroup.add(tealReveal);
+
+    // Mid-height Vermont marble stringcourse
+    const midBand = new THREE.Mesh(new THREE.BoxGeometry(76.2, 0.36, 0.42), mat.vermontMarble);
+    midBand.position.set(0, wallH * 0.52, -0.26);
+    swGroup.add(midBand);
+
+    // Classical bay pilasters along north gorge facade
+    for (let lx = -35.0; lx <= 35.1; lx += 8.75) {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.92, wallH + 1.4, 0.46), mat.vermontMarble);
+      pil.position.set(lx, wallH * 0.5 - 0.7, -0.26);
+      pil.castShadow = true;
+      swGroup.add(pil);
+    }
+
+    // 6 Tall vertical Cornell-Red Performing Arts theater banners on black steel brackets
+    for (const bx of [-30.6, -21.8, -13.1, 13.1, 21.8, 30.6]) {
+      const banner = new THREE.Mesh(new THREE.BoxGeometry(1.45, 5.6, 0.12), mat.carnelian);
+      banner.position.set(bx, wallH * 0.62, -0.78);
+      banner.castShadow = true;
+      swGroup.add(banner);
+      const goldStripe = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.26, 0.14), mat.warmGold);
+      goldStripe.position.set(bx, wallH * 0.62 - 2.35, -0.78);
+      swGroup.add(goldStripe);
+      for (const by of [wallH * 0.62 + 2.85, wallH * 0.62 - 2.85]) {
+        const bracket = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.09, 0.72), mat.darkMetal);
+        bracket.position.set(bx, by, -0.45);
+        swGroup.add(bracket);
+      }
+    }
+    group.add(swGroup);
+
+    // 9b. Stirling Teal-Green Open-Truss Loggia Pavilion on east-center gorge approach
+    //     (x = -88..-72, clear of center entry, existing west portico & Eissner Pavilion)
+    const logX = -81.0;
+    const logZ = wallZ(logX) - 3.4;
+    const logY = getH(logX, logZ);
+    const loggia = new THREE.Group();
+    loggia.position.set(logX, logY, logZ);
+    loggia.rotation.y = swRotY;
+
+    // Grounded bluestone promenade terrace under the loggia
+    const logPad = new THREE.Mesh(new THREE.BoxGeometry(15.2, 2.2, 5.8), mat.bluestone);
+    logPad.position.y = -0.95;
+    logPad.receiveShadow = true;
+    loggia.add(logPad);
+
+    // 4 Vermont marble columns supporting the teal open-truss steel canopy
+    for (let cx = -6.3; cx <= 6.4; cx += 4.2) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 6.2, 10), mat.vermontMarble);
+      col.position.set(cx, 3.1, -2.0);
+      col.castShadow = true;
+      loggia.add(col);
+      const colCap = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.92), mat.vermontMarble);
+      colCap.position.set(cx, 6.25, -2.0);
+      loggia.add(colCap);
+    }
+
+    // Teal-green steel roof fascia, open rafters & soffit downlights
+    const tealFascia = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.54, 4.8), mat.stirlingTeal);
+    tealFascia.position.set(0, 6.62, -0.2);
+    tealFascia.castShadow = true;
+    loggia.add(tealFascia);
+
+    for (let rx = -6.3; rx <= 6.4; rx += 2.1) {
+      const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 5.0), mat.stirlingTeal);
+      rafter.position.set(rx, 6.28, -0.2);
+      loggia.add(rafter);
+    }
+    for (const lx of [-4.2, 0, 4.2]) {
+      const downlight = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 8), mat.lampGlobe);
+      downlight.position.set(lx, 6.3, -0.5);
+      loggia.add(downlight);
+    }
+    group.add(loggia);
+
+    // 9c. Schwartz Gorge-Side Performing Arts Plaza: cafe tables with Cornell-red & gold umbrellas,
+    //     monument sign, benches, stone planters, bike rack & globe lamp posts
+    const plazaUmbrellas = [
+      [-131, 584.5, true],
+      [-122, 584.2, false],
+      [-84, 583.8, true],
+      [-78, 583.6, false],
+    ];
+    for (const [ux, uz, isRed] of plazaUmbrellas) {
+      const uy = getH(ux, uz);
+      const uGroup = new THREE.Group();
+      uGroup.position.set(ux, uy, uz);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.75, 1.2, 10), mat.bluestone);
+      pad.position.y = -0.56;
+      pad.receiveShadow = true;
+      uGroup.add(pad);
+      const tTop = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.07, 10), mat.wood);
+      tTop.position.y = 0.76;
+      uGroup.add(tTop);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.65, 6), mat.darkMetal);
+      pole.position.y = 1.35;
+      uGroup.add(pole);
+      const canopy = new THREE.Mesh(
+        new THREE.ConeGeometry(1.42, 0.58, 8),
+        isRed ? mat.carnelian : mat.warmGold
+      );
+      canopy.position.y = 2.78;
+      canopy.castShadow = true;
+      uGroup.add(canopy);
+      group.add(uGroup);
+    }
+
+    addCornellSign(group, -101.5, 582.5, 0.03, 'SCHWARTZ CENTER · PERFORMING ARTS');
+    addStonePlanter(group, -110.5, 583.2, 0);
+    addStonePlanter(group, -92.5, 582.8, 0);
+    addCampusBench(group, -114.5, 583.0, Math.PI / 2, true);
+    addBikeRack(group, -88.5, 583.2, 0, 3);
+    addCampusLamppost(group, -135.5, 583.8, 3.9, true);
+    addCampusLamppost(group, -75.2, 582.4, 3.9, true);
+  }
+
+  // =========================================================================
+  // 10. CASCADILLA HALL (1866 HISTORIC SECOND EMPIRE STONE RESIDENCE HALL)
+  //     Double-tier slate Mansard crown, arched dormers, Medina sandstone
+  //     corner quoins & projecting two-story oriel bay window
+  // =========================================================================
+  {
+    const chCorners = [
+      [-208.9, 630.2], [-153.1, 628.5], [-154.0, 599.5], [-209.8, 601.3],
+    ];
+    let chMaxH = -Infinity;
+    for (const [px, pz] of chCorners) chMaxH = Math.max(chMaxH, getH(px, pz));
+    const chWallH = 5 * 3.65; // matches campusBuilder 5-story Cascadilla Hall (18.25m)
+    const chEaveY = chMaxH + chWallH;
+    const chRotY = Math.atan2(1.8, 55.8); // exact OSM footprint orientation
+
+    const casca = new THREE.Group();
+    casca.position.set(-181.45, chMaxH, 614.875);
+    casca.rotation.y = chRotY;
+
+    const W = 55.8;
+    const D = 29.0;
+
+    // 10a. Projecting Medina sandstone bracketed eave cornice
+    const eaveCornice = new THREE.Mesh(new THREE.BoxGeometry(W + 1.3, 0.68, D + 1.3), mat.medinaStone);
+    eaveCornice.position.y = chWallH + 0.1;
+    eaveCornice.castShadow = true;
+    casca.add(eaveCornice);
+
+    // 10b. Medina sandstone alternating corner quoins on all 4 historic corners
+    for (const qx of [-W * 0.5, W * 0.5]) {
+      for (const qz of [-D * 0.5, D * 0.5]) {
+        const sx = qx > 0 ? 1 : -1;
+        const sz = qz > 0 ? 1 : -1;
+        for (let qy = 1.0; qy < chWallH - 0.6; qy += 1.45) {
+          const isWide = (((qy / 1.45) | 0) % 2) === 0;
+          const q = new THREE.Mesh(
+            new THREE.BoxGeometry(isWide ? 1.15 : 0.72, 0.88, isWide ? 0.72 : 1.15),
+            mat.medinaStone
+          );
+          q.position.set(qx + sx * 0.08, qy, qz + sz * 0.08);
+          casca.add(q);
+        }
+      }
+    }
+
+    // 10c. Second Empire double-tier slate Mansard crown & wrought-iron crest rail
+    //      Sits cleanly above campusBuilder's lower mansard skirt (ridgeH ~3.6m)
+    const upperMansard = new THREE.Mesh(new THREE.BoxGeometry(W * 0.79, 2.35, D * 0.79), mat.slateRoof);
+    upperMansard.position.y = chWallH + 4.05;
+    upperMansard.castShadow = true;
+    casca.add(upperMansard);
+
+    const upperCornice = new THREE.Mesh(new THREE.BoxGeometry(W * 0.81, 0.28, D * 0.81), mat.medinaStone);
+    upperCornice.position.y = chWallH + 5.32;
+    casca.add(upperCornice);
+
+    // Victorian wrought-iron roof cresting rails along north & south upper mansard edges
+    for (const cz of [-D * 0.39, D * 0.39]) {
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(W * 0.78, 0.55, 0.08), mat.darkMetal);
+      crest.position.set(0, chWallH + 5.72, cz);
+      casca.add(crest);
+    }
+
+    // 10 Second Empire arched dormer windows (5 north gorge face, 5 south Collegetown face)
+    for (const side of [-1, 1]) {
+      for (let i = -2; i <= 2; i++) {
+        const dx = i * 9.8;
+        const dz = side * (D * 0.44);
+        const dormer = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.55, 1.95), mat.slateRoof);
+        dormer.position.set(dx, chWallH + 1.85, dz);
+        dormer.castShadow = true;
+        casca.add(dormer);
+
+        const dTrim = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.28, 2.1), mat.medinaStone);
+        dTrim.position.set(dx, chWallH + 3.22, dz);
+        casca.add(dTrim);
+
+        const dGlass = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.75, 0.12), mat.warmGlow);
+        dGlass.position.set(dx, chWallH + 1.82, dz + side * 0.98);
+        casca.add(dGlass);
+      }
+
+      // Signature two-story projecting stone oriel bay window above the SOUTH entrance
+      // (historically added to Cascadilla Hall's south facade; keeps north sign 100% clear)
+      if (side === 1) {
+        const oriel = new THREE.Mesh(new THREE.BoxGeometry(4.8, 6.8, 1.65), mat.medinaStone);
+        oriel.position.set(0, chWallH * 0.62, side * (D * 0.5 + 0.68));
+        oriel.castShadow = true;
+        casca.add(oriel);
+        const orielGlass = new THREE.Mesh(new THREE.BoxGeometry(3.8, 5.4, 0.14), mat.warmGlow);
+        orielGlass.position.set(0, chWallH * 0.62, side * (D * 0.5 + 1.52));
+        casca.add(orielGlass);
+        const orielMullion = new THREE.Mesh(new THREE.BoxGeometry(0.18, 5.5, 0.2), mat.medinaStone);
+        orielMullion.position.set(0, chWallH * 0.62, side * (D * 0.5 + 1.55));
+        casca.add(orielMullion);
+        const orielCap = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.45, 1.95), mat.slateRoof);
+        orielCap.position.set(0, chWallH * 0.62 + 3.6, side * (D * 0.5 + 0.72));
+        casca.add(orielCap);
+      }
+    }
+
+    group.add(casca);
+
+    // South Collegetown approach planters, bench & lamp (north lawn handled by sector_sv_060)
+    addStonePlanter(group, -184.5, 632.2, chRotY);
+    addStonePlanter(group, -178.5, 632.0, chRotY);
+    addCampusBench(group, -172.0, 632.4, Math.PI / 2, true);
+    addCampusLamppost(group, -188.0, 632.8, 3.9, true);
+  }
+
+  // =========================================================================
+  // 11. FALL CREEK / CORNELL SUSPENSION BRIDGE APPROACH OVERLOOKS
+  //     South approach (-120.8, -404) & North approach (-119.8, -495)
+  // =========================================================================
+  {
+    const approaches = [
+      { x: -120.8, z: -404.0, rotY: 0, label: 'FALL CREEK · SUSPENSION BRIDGE' },
+      { x: -119.8, z: -495.0, rotY: Math.PI, label: 'CORNELL HEIGHTS · FALL CREEK' },
+    ];
+    for (const ap of approaches) {
+      const ay = getH(ap.x, ap.z);
+      const apGroup = new THREE.Group();
+      apGroup.position.set(ap.x, ay, ap.z);
+      apGroup.rotation.y = ap.rotY;
+
+      // Grounded bluestone overlook apron
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.2, 4.6), mat.bluestone);
+      apron.position.y = -0.95;
+      apron.receiveShadow = true;
+      apGroup.add(apron);
+
+      // Paired Llenroc stone gateway piers with Indiana limestone caps & globe lanterns
+      for (const px of [-2.85, 2.85]) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.4, 1.15), mat.llenroc);
+        pier.position.set(px, 1.2, -1.5);
+        pier.castShadow = true;
+        apGroup.add(pier);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 1.35), mat.limestone);
+        cap.position.set(px, 2.5, -1.5);
+        apGroup.add(cap);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), mat.lampGlobe);
+        globe.position.set(px, 2.86, -1.5);
+        apGroup.add(globe);
+      }
+
+      // Black steel gorge rim safety railing flanking the approach
+      for (const sx of [-3.4, 3.4]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 4.2), mat.darkMetal);
+        rail.position.set(sx, 1.12, 0.4);
+        apGroup.add(rail);
+        for (const sz of [-1.2, 0.4, 2.0]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.15, 6), mat.darkMetal);
+          post.position.set(sx, 0.56, sz);
+          apGroup.add(post);
+        }
+      }
+
+      group.add(apGroup);
+
+      const dir = ap.rotY === 0 ? 1 : -1;
+      addCornellSign(group, ap.x + 4.8 * dir, ap.z + 1.2 * dir, ap.rotY, ap.label);
+      addCampusBench(group, ap.x - 5.2 * dir, ap.z + 1.0 * dir, ap.rotY + Math.PI / 2, true);
+      if (ap.rotY === 0) {
+        addBikeRack(group, ap.x + 5.2, ap.z + 4.4, 0, 3);
+      }
+    }
   }
 
   return { group, anchors };

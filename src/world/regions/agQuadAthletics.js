@@ -30,11 +30,99 @@ function placeMesh(parent, geometry, material, x = 0, y = 0, z = 0, shadow = tru
   return mesh;
 }
 
-function makeWindowGrid(parent, mat, countX, countY, spanX, spanY, winW, winH, depth, x, y, z, rotY = 0) {
+function makeMasonryTexture(baseHex, seamHex, courseH = 16, jointW = 32, jitter = 10) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = baseHex;
+  g.fillRect(0, 0, 128, 128);
+  const baseCol = new THREE.Color(baseHex);
+  const r0 = Math.round(baseCol.r * 255);
+  const g0 = Math.round(baseCol.g * 255);
+  const b0 = Math.round(baseCol.b * 255);
+  let seed = 17;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let row = 0; row * courseH < 128; row++) {
+    const y = row * courseH;
+    const offset = (row % 2) * (jointW * 0.5);
+    for (let x = -jointW; x < 128 + jointW; x += jointW) {
+      const d = Math.round((rand() - 0.5) * jitter * 2);
+      const cr = Math.max(0, Math.min(255, r0 + d));
+      const cg = Math.max(0, Math.min(255, g0 + d));
+      const cb = Math.max(0, Math.min(255, b0 + d));
+      g.fillStyle = `rgb(${cr},${cg},${cb})`;
+      g.fillRect(x + offset + 1, y + 1, jointW - 2, courseH - 2);
+    }
+    g.fillStyle = seamHex;
+    g.fillRect(0, y, 128, 1);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
+function makeMullionWindowTexture(topHex = '#6d8fae', botHex = '#233648', frameHex = '#dcd5c7', cols = 2, rows = 2, arched = false) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = frameHex;
+  g.fillRect(0, 0, 128, 128);
+  g.save();
+  if (arched) {
+    g.beginPath();
+    g.arc(64, 42, 54, Math.PI, 0);
+    g.lineTo(118, 122);
+    g.lineTo(10, 122);
+    g.closePath();
+    g.clip();
+  }
+  const grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, topHex);
+  grad.addColorStop(0.62, '#354e66');
+  grad.addColorStop(1, botHex);
+  g.fillStyle = grad;
+  g.fillRect(6, 6, 116, 116);
+  // Subtle diagonal sky reflection sheen
+  g.fillStyle = 'rgba(225, 242, 255, 0.22)';
+  g.beginPath();
+  g.moveTo(16, 0);
+  g.lineTo(54, 0);
+  g.lineTo(22, 128);
+  g.lineTo(0, 128);
+  g.closePath();
+  g.fill();
+  // Crisp architectural mullions
+  g.fillStyle = frameHex;
+  for (let i = 1; i < cols; i++) {
+    g.fillRect(Math.round((128 * i) / cols) - 2, 0, 4, 128);
+  }
+  for (let j = 1; j < rows; j++) {
+    g.fillRect(0, Math.round((128 * j) / rows) - 2, 128, 4);
+  }
+  g.restore();
+  g.strokeStyle = frameHex;
+  g.lineWidth = 7;
+  g.strokeRect(3, 3, 122, 122);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeWindowGrid(parent, mat, countX, countY, spanX, spanY, winW, winH, depth, x, y, z, rotY = 0, trimMat = null) {
   const holder = new THREE.Group();
   holder.position.set(x, y, z);
   holder.rotation.y = rotY;
   const geo = new THREE.BoxGeometry(winW, winH, depth);
+  const sillGeo = trimMat ? new THREE.BoxGeometry(winW + 0.36, 0.22, depth + 0.28) : null;
+  const lintelGeo = trimMat ? new THREE.BoxGeometry(winW + 0.32, 0.24, depth + 0.2) : null;
   const stepX = countX > 1 ? spanX / (countX - 1) : 0;
   const stepY = countY > 1 ? spanY / (countY - 1) : 0;
   for (let ix = 0; ix < countX; ix++) {
@@ -44,10 +132,139 @@ function makeWindowGrid(parent, mat, countX, countY, spanX, spanY, winW, winH, d
       const m = new THREE.Mesh(geo, mat);
       m.position.set(ox, oy, 0);
       holder.add(m);
+      if (trimMat) {
+        const sill = new THREE.Mesh(sillGeo, trimMat);
+        sill.position.set(ox, oy - winH / 2 - 0.11, 0.08);
+        holder.add(sill);
+        const lintel = new THREE.Mesh(lintelGeo, trimMat);
+        lintel.position.set(ox, oy + winH / 2 + 0.12, 0.05);
+        holder.add(lintel);
+      }
     }
   }
   parent.add(holder);
   return holder;
+}
+
+// Reusable grounded entrance stoop: stone steps + bronze/metal handrails + recessed double doors
+function addEntranceStoop(parent, opts) {
+  const {
+    x = 0,
+    y = 0,
+    z = 0,
+    rotY = 0,
+    width = 6.4,
+    steps = 3,
+    stepRise = 0.24,
+    stepRun = 0.55,
+    doorW = 3.4,
+    doorH = 2.8,
+    stepMat,
+    railMat,
+    frameMat,
+    glassMat,
+    lampMat = null,
+    centerRail = false,
+  } = opts;
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  const topY = steps * stepRise;
+
+  // Landing & stepped granite/limestone treads (extending +Z outward from wall at z=0)
+  for (let i = 0; i < steps; i++) {
+    const h = (steps - i) * stepRise + 0.6; // sunk 0.6m into plinth/ground so no floating edge
+    const d = 1.2 + i * stepRun;
+    placeMesh(g, new THREE.BoxGeometry(width + i * 0.25, h, stepRun + 0.12), stepMat, 0, h / 2 - 0.6, d - stepRun / 2);
+  }
+  // Landing slab right outside door
+  placeMesh(g, new THREE.BoxGeometry(width + 0.2, topY + 0.6, 1.3), stepMat, 0, (topY + 0.6) / 2 - 0.6, 0.6);
+
+  // Metal / bronze handrails along left, right, and optional center
+  const railXs = centerRail ? [-width / 2 + 0.25, 0, width / 2 - 0.25] : [-width / 2 + 0.25, width / 2 - 0.25];
+  const runLen = steps * stepRun + 0.4;
+  const slopeAngle = Math.atan2(topY, runLen);
+  const railLen = Math.hypot(runLen, topY);
+  const postGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.96, 6);
+  const barGeo = new THREE.CylinderGeometry(0.04, 0.04, railLen, 6);
+  for (const rx of railXs) {
+    placeMesh(g, postGeo, railMat, rx, topY + 0.48, 0.95, false);
+    placeMesh(g, postGeo, railMat, rx, 0.48, 0.95 + runLen, false);
+    const bar = placeMesh(g, barGeo, railMat, rx, topY * 0.5 + 0.96, 0.95 + runLen * 0.5, false);
+    bar.rotation.x = Math.PI / 2 + slopeAngle;
+  }
+
+  // Recessed entrance surround + double glazed doors + transom
+  if (frameMat && glassMat) {
+    placeMesh(g, new THREE.BoxGeometry(doorW + 0.65, doorH + 0.75, 0.42), frameMat, 0, topY + (doorH + 0.75) / 2, 0.06);
+    placeMesh(g, new THREE.BoxGeometry(doorW, doorH, 0.16), glassMat, 0, topY + doorH / 2 + 0.05, 0.24, false);
+    // Center mullion & horizontal push-bar
+    placeMesh(g, new THREE.BoxGeometry(0.14, doorH, 0.22), railMat, 0, topY + doorH / 2 + 0.05, 0.28, false);
+    placeMesh(g, new THREE.BoxGeometry(doorW * 0.86, 0.1, 0.24), railMat, 0, topY + 1.05, 0.29, false);
+    // Transom bar
+    placeMesh(g, new THREE.BoxGeometry(doorW + 0.1, 0.14, 0.22), railMat, 0, topY + doorH - 0.48, 0.28, false);
+  }
+  if (lampMat) {
+    for (const sx of [-doorW / 2 - 0.55, doorW / 2 + 0.55]) {
+      placeMesh(g, new THREE.BoxGeometry(0.24, 0.52, 0.28), railMat, sx, topY + doorH - 0.4, 0.22, false);
+      placeMesh(g, new THREE.BoxGeometry(0.18, 0.36, 0.22), lampMat, sx, topY + doorH - 0.4, 0.29, false);
+    }
+  }
+  parent.add(g);
+  return g;
+}
+
+// Grounded Cornell tubular U-loop bike rack on concrete pad
+function addBikeRack(parent, x, y, z, rotY, slots, steelMat, padMat) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  const len = slots * 0.75 + 0.5;
+  placeMesh(g, new THREE.BoxGeometry(len, 0.6, 1.4), padMat, 0, -0.22, 0);
+  const legGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.78, 6);
+  const topGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.68, 6);
+  for (let i = 0; i < slots; i++) {
+    const ox = -((slots - 1) * 0.75) / 2 + i * 0.75;
+    placeMesh(g, legGeo, steelMat, ox, 0.44, -0.32, false);
+    placeMesh(g, legGeo, steelMat, ox, 0.44, 0.32, false);
+    const bar = placeMesh(g, topGeo, steelMat, ox, 0.82, 0, false);
+    bar.rotation.x = Math.PI / 2;
+  }
+  parent.add(g);
+  return g;
+}
+
+// Grounded Cornell slatted wood & cast-iron campus bench
+function addBench(parent, x, y, z, rotY, woodMat, metalMat) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  placeMesh(g, new THREE.BoxGeometry(2.1, 0.1, 0.52), woodMat, 0, 0.48, 0);
+  const back = placeMesh(g, new THREE.BoxGeometry(2.1, 0.42, 0.08), woodMat, 0, 0.78, -0.24);
+  back.rotation.x = -0.18;
+  for (const lx of [-0.82, 0.82]) {
+    placeMesh(g, new THREE.BoxGeometry(0.1, 0.55, 0.5), metalMat, lx, 0.22, 0, false);
+  }
+  parent.add(g);
+  return g;
+}
+
+// Grounded Indiana limestone planter with evergreen shrubs
+function addPlanter(parent, x, y, z, w, d, stoneMat, soilMat, foliageMat) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  placeMesh(g, new THREE.BoxGeometry(w, 1.15, d), stoneMat, 0, 0.25, 0);
+  placeMesh(g, new THREE.BoxGeometry(w + 0.18, 0.16, d + 0.18), stoneMat, 0, 0.86, 0);
+  placeMesh(g, new THREE.BoxGeometry(w - 0.24, 0.12, d - 0.24), soilMat, 0, 0.84, 0, false);
+  const count = Math.max(1, Math.round(w / 1.1));
+  const shrubGeo = new THREE.DodecahedronGeometry(Math.min(w, d) * 0.38, 0);
+  for (let i = 0; i < count; i++) {
+    const ox = count > 1 ? (-w * 0.32) + (i / (count - 1)) * (w * 0.64) : 0;
+    const s = placeMesh(g, shrubGeo, foliageMat, ox, 1.15 + (i % 2) * 0.08, 0);
+    s.scale.set(1.0, 0.82, 0.95);
+  }
+  parent.add(g);
+  return g;
 }
 
 export function buildRegion(ctx) {
@@ -57,22 +274,38 @@ export function buildRegion(ctx) {
 
   const getH = (x, z) => (ctx && typeof ctx.getHeight === 'function' ? ctx.getHeight(x, z) : 0);
 
+  // Shared procedural textures (reused across all landmarks)
+  const franzenBrickTex = makeMasonryTexture('#9c6248', 'rgba(55,34,24,0.35)', 10, 24, 10);
+  const redBrickTex = makeMasonryTexture('#8f3b2e', 'rgba(55,28,22,0.35)', 10, 24, 11);
+  const llenrocStoneTex = makeMasonryTexture('#b8ad98', 'rgba(50,46,38,0.36)', 16, 36, 13);
+  const limestoneTex = makeMasonryTexture('#d8d0c2', 'rgba(85,78,68,0.22)', 20, 42, 7);
+  const mullionWinTex = makeMullionWindowTexture('#6f93b5', '#203244', '#dfd8ca', 2, 2, false);
+  const archedWinTex = makeMullionWindowTexture('#63829e', '#1c2b3a', '#cfc6b4', 3, 3, true);
+
   // Shared palette & architectural materials
   const mats = {
     carnelian: new THREE.MeshStandardMaterial({ color: 0xb31b1b, roughness: 0.55, metalness: 0.08 }),
     jetBlack: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.45, metalness: 0.35 }),
     crispWhite: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.04 }),
-    creamStone: new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.78, metalness: 0.02 }),
-    limestone: new THREE.MeshStandardMaterial({ color: 0xd4ccbe, roughness: 0.84, metalness: 0.02 }),
-    warmStone: new THREE.MeshStandardMaterial({ color: 0xc2b7a3, roughness: 0.86, metalness: 0.02 }),
+    creamStone: new THREE.MeshStandardMaterial({ color: 0xe6dfd3, map: limestoneTex, roughness: 0.78, metalness: 0.02 }),
+    limestone: new THREE.MeshStandardMaterial({ color: 0xd8d0c2, map: limestoneTex, roughness: 0.84, metalness: 0.02 }),
+    warmStone: new THREE.MeshStandardMaterial({ color: 0xc2b7a3, map: llenrocStoneTex, roughness: 0.86, metalness: 0.02 }),
+    pinkGranite: new THREE.MeshStandardMaterial({ color: 0xc69d97, roughness: 0.72, metalness: 0.06 }),
+    graniteStep: new THREE.MeshStandardMaterial({ color: 0x9b9892, roughness: 0.82, metalness: 0.04 }),
     concrete: new THREE.MeshStandardMaterial({ color: 0xb4b0a8, roughness: 0.88, metalness: 0.03 }),
     darkConcrete: new THREE.MeshStandardMaterial({ color: 0x67645f, roughness: 0.92, metalness: 0.04 }),
-    bradfieldBrick: new THREE.MeshStandardMaterial({ color: 0x9b6e52, roughness: 0.86, metalness: 0.02 }),
-    redBrick: new THREE.MeshStandardMaterial({ color: 0x8f3a2b, roughness: 0.84, metalness: 0.02 }),
+    bradfieldBrick: new THREE.MeshStandardMaterial({ color: 0xffffff, map: franzenBrickTex, roughness: 0.86, metalness: 0.02 }),
+    redBrick: new THREE.MeshStandardMaterial({ color: 0xffffff, map: redBrickTex, roughness: 0.84, metalness: 0.02 }),
     tanBrick: new THREE.MeshStandardMaterial({ color: 0xc49c74, roughness: 0.82, metalness: 0.02 }),
     slateRoof: new THREE.MeshStandardMaterial({ color: 0x2c3239, roughness: 0.72, metalness: 0.15 }),
     barrelMetal: new THREE.MeshStandardMaterial({ color: 0x8e969e, roughness: 0.42, metalness: 0.38 }),
     steel: new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.45, metalness: 0.55 }),
+    bronze: new THREE.MeshStandardMaterial({ color: 0x5c4a36, roughness: 0.36, metalness: 0.72 }),
+    darkBronzeSpandrel: new THREE.MeshStandardMaterial({ color: 0x383a3c, roughness: 0.52, metalness: 0.48 }),
+    arcadeVoid: new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.92, metalness: 0.05 }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x7b5233, roughness: 0.82, metalness: 0.04 }),
+    soil: new THREE.MeshStandardMaterial({ color: 0x463628, roughness: 0.95, metalness: 0.0 }),
+    foliage: new THREE.MeshStandardMaterial({ color: 0x38642b, roughness: 0.88, metalness: 0.0 }),
     copper: new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.38, metalness: 0.65 }),
     turfLight: new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.92, metalness: 0.0 }),
     turfDark: new THREE.MeshStandardMaterial({ color: 0x246928, roughness: 0.92, metalness: 0.0 }),
@@ -88,6 +321,28 @@ export function buildRegion(ctx) {
       emissiveIntensity: 0.18,
       roughness: 0.2,
       metalness: 0.25,
+    }),
+    mullionGlass: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: mullionWinTex,
+      emissive: 0xffd482,
+      emissiveIntensity: 0.12,
+      roughness: 0.24,
+      metalness: 0.34,
+    }),
+    archedGlass: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: archedWinTex,
+      emissive: 0xffd482,
+      emissiveIntensity: 0.12,
+      roughness: 0.26,
+      metalness: 0.32,
+    }),
+    warmLamp: new THREE.MeshStandardMaterial({
+      color: 0xfff4d4,
+      emissive: 0xffd27a,
+      emissiveIntensity: 0.45,
+      roughness: 0.2,
     }),
     ledBank: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -121,35 +376,59 @@ export function buildRegion(ctx) {
   placeMesh(bradfield, new THREE.BoxGeometry(6, 3.8, 12), mats.concrete, -14.5, 1.9, 0);
   placeMesh(bradfield, new THREE.BoxGeometry(6.6, 0.45, 12.6), mats.carnelian, -14.5, 4.0, 0);
   const bradfieldSignMat = registerSign('BRADFIELD HALL', '#111111', '#FFFFFF', 512, 96, 0.25);
-  placeMesh(bradfield, new THREE.BoxGeometry(0.15, 1.0, 7.6), bradfieldSignMat, -17.6, 2.9, 0, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(0.15, 1.0, 7.6), bradfieldSignMat, -17.6, 3.65, 0, false);
 
-  // Main 11-story windowless warm-brick brutalist tower shaft (y + 1.2 to y + 40.5)
-  placeMesh(bradfield, new THREE.BoxGeometry(23, 39.5, 17), mats.bradfieldBrick, 0, 20.95, 0);
+  // Grounded West entrance stoop (steps, bronze handrails, recessed glazed doors, planters, bike rack)
+  addEntranceStoop(bradfield, {
+    x: -17.5,
+    y: 0.1,
+    z: 0,
+    rotY: -Math.PI / 2,
+    width: 6.4,
+    steps: 3,
+    stepRise: 0.24,
+    stepRun: 0.55,
+    doorW: 3.4,
+    doorH: 2.55,
+    stepMat: mats.graniteStep,
+    railMat: mats.bronze,
+    frameMat: mats.darkConcrete,
+    glassMat: mats.mullionGlass,
+    lampMat: mats.warmLamp,
+  });
+  addPlanter(bradfield, -18.2, 0.1, -4.6, 1.4, 2.2, mats.limestone, mats.soil, mats.foliage);
+  addPlanter(bradfield, -18.2, 0.1, 4.6, 1.4, 2.2, mats.limestone, mats.soil, mats.foliage);
+  const bradRackY = getH(bradfieldX - 21.8, bradfieldZ + 7.2) - bradfieldY;
+  addBikeRack(bradfield, -21.8, bradRackY, 7.2, Math.PI / 2, 5, mats.steel, mats.concrete);
+  const bradBenchY = getH(bradfieldX - 21.5, bradfieldZ - 6.8) - bradfieldY;
+  addBench(bradfield, -21.5, bradBenchY, -6.8, Math.PI / 2, mats.wood, mats.jetBlack);
 
-  // Subtle horizontal concrete band ledges across the windowless shaft
-  for (const bandY of [11, 21, 31, 40.3]) {
-    placeMesh(bradfield, new THREE.BoxGeometry(23.8, 0.75, 17.8), mats.concrete, 0, bandY, 0);
+  // Main 11-story windowless warm-brick brutalist tower shaft (Ulrich Franzen, 1969)
+  placeMesh(bradfield, new THREE.BoxGeometry(23, 38.0, 17), mats.bradfieldBrick, 0, 20.2, 0);
+
+  // Twin projecting sheer brick mechanical & elevator shafts on East & West facades (Franzen's signature articulated profile)
+  for (const sx of [-12.6, 12.6]) {
+    placeMesh(bradfield, new THREE.BoxGeometry(2.6, 38.4, 5.2), mats.bradfieldBrick, sx, 20.4, -4.6);
+    placeMesh(bradfield, new THREE.BoxGeometry(2.6, 38.4, 5.2), mats.bradfieldBrick, sx, 20.4, 4.6);
+  }
+  // Projecting central brick stairwell piers on North & South sheer walls
+  for (const sz of [-9.4, 9.4]) {
+    placeMesh(bradfield, new THREE.BoxGeometry(6.8, 38.4, 2.0), mats.bradfieldBrick, 0, 20.4, sz);
   }
 
-  // Vertical brutalist structural ribs along all 4 faces
-  const ribNSGeo = new THREE.BoxGeometry(0.9, 39.8, 0.7);
-  for (let i = -3; i <= 3; i++) {
-    const rx = i * 3.5;
-    placeMesh(bradfield, ribNSGeo, mats.concrete, rx, 21.0, 8.7);
-    placeMesh(bradfield, ribNSGeo, mats.concrete, rx, 21.0, -8.7);
+  // Subtle horizontal concrete relief reveals across the monolithic brick shaft
+  for (const bandY of [11.5, 21.5, 31.5]) {
+    placeMesh(bradfield, new THREE.BoxGeometry(23.5, 0.45, 17.5), mats.concrete, 0, bandY, 0);
   }
-  const ribEWGeo = new THREE.BoxGeometry(0.7, 39.8, 0.9);
-  for (let i = -2; i <= 2; i++) {
-    const rz = i * 3.8;
-    placeMesh(bradfield, ribEWGeo, mats.concrete, 11.7, 21.0, rz);
-    placeMesh(bradfield, ribEWGeo, mats.concrete, -11.7, 21.0, rz);
-  }
+
+  // Signature 11th-story continuous dark-glass ribbon window band right beneath the cantilevered parapet
+  placeMesh(bradfield, new THREE.BoxGeometry(22.4, 2.2, 16.4), mats.darkConcrete, 0, 39.8, 0);
+  placeMesh(bradfield, new THREE.BoxGeometry(22.7, 1.55, 16.7), mats.mullionGlass, 0, 39.8, 0, false);
 
   // Stark cantilevered top parapet & mechanical penthouse (up to y + 44m)
-  placeMesh(bradfield, new THREE.BoxGeometry(24.6, 1.1, 18.6), mats.concrete, 0, 41.0, 0);
-  placeMesh(bradfield, new THREE.BoxGeometry(19.0, 3.2, 13.0), mats.darkConcrete, 0, 42.4, 0);
-  // Narrow penthouse slit windows (glow at night)
-  placeMesh(bradfield, new THREE.BoxGeometry(19.2, 0.55, 13.2), mats.nightWindow, 0, 42.9, 0, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(25.2, 1.35, 19.2), mats.bradfieldBrick, 0, 41.35, 0);
+  placeMesh(bradfield, new THREE.BoxGeometry(25.6, 0.32, 19.6), mats.concrete, 0, 42.15, 0);
+  placeMesh(bradfield, new THREE.BoxGeometry(19.0, 2.1, 13.0), mats.darkConcrete, 0, 43.0, 0);
   // Roof slab cap at y + 44m
   placeMesh(bradfield, new THREE.BoxGeometry(19.8, 0.45, 13.8), mats.concrete, 0, 44.0, 0);
 
@@ -345,15 +624,16 @@ export function buildRegion(ctx) {
     segGroup.position.set(arcCenterX + Math.cos(theta) * baseRadius, 0, Math.sin(theta) * baseRadius);
     segGroup.rotation.y = -theta;
 
-    // 9 stepped concrete seating tiers rising outward (+X in local seg coords)
-    const tiers = 9;
+    // Sweeping Crescent profile: tallest at midfield (s=6..7), tapering gracefully toward N/S ends
+    const centerNorm = Math.cos((theta / (arcSpan * 0.5)) * (Math.PI * 0.42));
+    const tiers = 7 + Math.round(centerNorm * 3); // 7 tiers at ends -> 10 tiers at midfield
     for (let t = 0; t < tiers; t++) {
       const r = baseRadius + t * 2.55;
-      const chordW = r * segAngle + 0.45;
-      const tierH = 1.55 + t * 1.95;
+      const chordW = r * segAngle + 0.35;
+      const tierH = 1.55 + t * 1.92;
       placeMesh(
         segGroup,
-        new THREE.BoxGeometry(2.7, tierH, chordW),
+        new THREE.BoxGeometry(2.62, tierH, chordW),
         t % 2 === 0 ? mats.concrete : mats.limestone,
         t * 2.55,
         tierH / 2 - 0.1,
@@ -361,23 +641,29 @@ export function buildRegion(ctx) {
       );
       // Carnelian Red bench accent on alternating tiers
       if (t % 2 === 1) {
-        placeMesh(segGroup, new THREE.BoxGeometry(0.55, 0.22, chordW * 0.94), mats.carnelian, t * 2.55 - 0.8, tierH + 0.02, 0, false);
+        placeMesh(segGroup, new THREE.BoxGeometry(0.55, 0.22, chordW * 0.92), mats.carnelian, t * 2.55 - 0.8, tierH + 0.02, 0, false);
       }
     }
 
-    // Outer classical limestone arcade wall along the back of the Crescent
-    const outerR = baseRadius + tiers * 2.55;
-    const outerW = outerR * segAngle + 0.5;
-    placeMesh(segGroup, new THREE.BoxGeometry(2.2, 20.5, outerW), mats.limestone, tiers * 2.55 + 0.8, 10.1, 0);
-    // Vertical stone buttress pier
-    placeMesh(segGroup, new THREE.BoxGeometry(2.9, 21.4, 1.3), mats.warmStone, tiers * 2.55 + 1.0, 10.5, outerW / 2 - 0.4);
+    // Outer classical Roman-coliseum limestone arcade wall along the back of the Crescent
+    const outerR = baseRadius + 10 * 2.55;
+    const outerW = outerR * segAngle + 0.45;
+    const wallH = 16.8 + centerNorm * 5.2;
+    const wallX = 10 * 2.55 + 0.8;
+    placeMesh(segGroup, new THREE.BoxGeometry(2.2, wallH, outerW), mats.limestone, wallX, wallH / 2 - 0.1, 0);
+    // Recessed dark coliseum-style arched arcade opening on the East exterior face
+    placeMesh(segGroup, new THREE.BoxGeometry(0.42, wallH * 0.54, outerW * 0.56), mats.arcadeVoid, wallX + 0.98, wallH * 0.42, 0, false);
+    // Classical limestone cornice & parapet coping
+    placeMesh(segGroup, new THREE.BoxGeometry(2.8, 0.85, outerW + 0.1), mats.creamStone, wallX, wallH + 0.25, 0);
+    // Vertical stone buttress pier between arcade bays
+    placeMesh(segGroup, new THREE.BoxGeometry(3.0, wallH + 1.1, 1.35), mats.warmStone, wallX + 0.2, wallH / 2 + 0.35, outerW / 2 - 0.35);
     // Upper Carnelian Red frieze band facing the field
-    placeMesh(segGroup, new THREE.BoxGeometry(0.4, 1.5, outerW), mats.carnelian, tiers * 2.55 - 0.35, 19.3, 0, false);
+    placeMesh(segGroup, new THREE.BoxGeometry(0.4, 1.35, outerW), mats.carnelian, wallX - 1.15, wallH - 1.2, 0, false);
 
     // Waving Big Red pennants along top rim (every 3rd segment)
     if (s % 3 === 1) {
-      placeMesh(segGroup, new THREE.CylinderGeometry(0.08, 0.1, 5.2, 6), mats.crispWhite, tiers * 2.55 + 0.8, 22.8, 0, false);
-      const flag = placeMesh(segGroup, new THREE.BoxGeometry(0.1, 1.4, 2.8), mats.carnelian, tiers * 2.55 + 0.8, 24.4, 1.4, false);
+      placeMesh(segGroup, new THREE.CylinderGeometry(0.08, 0.1, 5.2, 6), mats.crispWhite, wallX, wallH + 3.0, 0, false);
+      const flag = placeMesh(segGroup, new THREE.BoxGeometry(0.1, 1.4, 2.8), mats.carnelian, wallX, wallH + 4.6, 1.4, false);
       wavingFlags.push({ mesh: flag, phase: s * 0.9 });
     }
 
@@ -387,17 +673,42 @@ export function buildRegion(ctx) {
 
   // Crescent main banner facing the field
   const crescentBannerMat = registerSign('SCHOELLKOPF CRESCENT · BIG RED', '#B31B1B', '#FFFFFF', 1024, 128, 0.3);
-  placeMesh(stadium, new THREE.BoxGeometry(0.28, 2.4, 28), crescentBannerMat, 64.25, 19.3, 0, false);
+  placeMesh(stadium, new THREE.BoxGeometry(0.28, 2.4, 28), crescentBannerMat, 66.8, 20.6, 0, false);
+
+  // Classic North Endzone Schoellkopf Scoreboard (grounded on twin piers)
+  const sbGroup = new THREE.Group();
+  sbGroup.position.set(0, 0, -58.5);
+  stadium.add(sbGroup);
+  for (const sx of [-7.5, 7.5]) {
+    placeMesh(sbGroup, new THREE.BoxGeometry(1.6, 2.4, 1.6), mats.darkConcrete, sx, 0.9, 0);
+    placeMesh(sbGroup, new THREE.CylinderGeometry(0.38, 0.46, 11.5, 8), mats.steel, sx, 6.8, 0);
+  }
+  placeMesh(sbGroup, new THREE.BoxGeometry(20.5, 7.4, 1.3), mats.jetBlack, 0, 12.6, 0);
+  placeMesh(sbGroup, new THREE.BoxGeometry(21.1, 0.55, 1.5), mats.carnelian, 0, 16.5, 0);
+  const sbHeaderMat = registerSign('CORNELL  BIG RED  ·  SCHOELLKOPF', '#B31B1B', '#FFFFFF', 1024, 128, 0.5);
+  placeMesh(sbGroup, new THREE.BoxGeometry(19.2, 1.9, 0.18), sbHeaderMat, 0, 14.9, 0.72, false);
+  placeMesh(sbGroup, new THREE.BoxGeometry(19.2, 1.9, 0.18), sbHeaderMat, 0, 14.9, -0.72, false);
+  const sbScoreMat = registerSign('HOME 24   Q4 04:18   GUEST 10', '#111111', '#FFD27D', 1024, 192, 0.65);
+  placeMesh(sbGroup, new THREE.BoxGeometry(18.6, 4.2, 0.18), sbScoreMat, 0, 11.5, 0.72, false);
+
+  // Sideline team benches on West & East aprons
+  for (const sx of [-28.5, 28.5]) {
+    for (const sz of [-14, 0, 14]) {
+      placeMesh(stadium, new THREE.BoxGeometry(0.6, 0.55, 8.2), mats.steel, sx, 0.5, sz, false);
+      placeMesh(stadium, new THREE.BoxGeometry(0.68, 0.12, 8.4), mats.carnelian, sx, 0.8, sz, false);
+    }
+  }
 
   // West Press Box & Bleachers (world x = 434, z = 436 -> local x = -71, z = +5)
   const westStand = new THREE.Group();
   westStand.position.set(-54, 0, 5);
   stadium.add(westStand);
 
-  // Lower West bleachers (4 tiers rising westward)
+  // Lower West bleachers (4 tiers rising westward with aluminum bench rows)
   for (let t = 0; t < 4; t++) {
     const h = 1.6 + t * 1.6;
     placeMesh(westStand, new THREE.BoxGeometry(2.6, h, 56), mats.concrete, -t * 2.6 + 15, h / 2, 0);
+    placeMesh(westStand, new THREE.BoxGeometry(0.55, 0.16, 54.5), mats.barrelMetal, -t * 2.6 + 15.6, h + 0.08, 0, false);
   }
   // Elevated Press Box at local x = -17 (world x = 434, z = 436)
   const pressX = -17;
@@ -406,11 +717,16 @@ export function buildRegion(ctx) {
     placeMesh(westStand, new THREE.BoxGeometry(3.2, 11.5, 2.2), mats.darkConcrete, pressX, 5.6, pz);
   }
   // Multi-level broadcast box
-  placeMesh(westStand, new THREE.BoxGeometry(11, 7.2, 40), mats.concrete, pressX, 14.5, 0);
+  placeMesh(westStand, new THREE.BoxGeometry(11, 7.2, 40), mats.limestone, pressX, 14.5, 0);
   placeMesh(westStand, new THREE.BoxGeometry(11.6, 0.9, 40.6), mats.carnelian, pressX, 18.4, 0);
   placeMesh(westStand, new THREE.BoxGeometry(10.2, 0.6, 39.2), mats.slateRoof, pressX, 19.1, 0);
-  // Panoramic broadcast windows facing East toward field
-  placeMesh(westStand, new THREE.BoxGeometry(0.3, 3.2, 35), mats.nightWindow, pressX + 5.55, 14.8, 0, false);
+  // Rooftop camera-deck safety rail
+  placeMesh(westStand, new THREE.BoxGeometry(0.12, 1.05, 36), mats.steel, pressX + 4.8, 19.9, 0, false);
+  // Panoramic mullioned broadcast windows facing East toward field
+  placeMesh(westStand, new THREE.BoxGeometry(0.3, 3.2, 35), mats.mullionGlass, pressX + 5.55, 14.8, 0, false);
+  for (let mi = -4; mi <= 4; mi++) {
+    placeMesh(westStand, new THREE.BoxGeometry(0.38, 3.3, 0.22), mats.steel, pressX + 5.62, 14.8, mi * 4.2, false);
+  }
   const pressSignMat = registerSign('SCHOELLKOPF FIELD', '#111111', '#FFFFFF', 512, 96, 0.35);
   placeMesh(westStand, new THREE.BoxGeometry(0.2, 1.5, 18), pressSignMat, pressX + 5.65, 11.8, 0, false);
 
@@ -484,21 +800,67 @@ export function buildRegion(ctx) {
     barrelArc
   );
   barrelGeo.rotateZ(Math.PI / 2);
-  const barrelRoof = placeMesh(lynah, barrelGeo, mats.barrelMetal, 0, 9.5 - Math.cos(barrelArc / 2) * barrelRadius + 0.2, 0);
+  const barrelRoofY = 9.5 - Math.cos(barrelArc / 2) * barrelRadius + 0.2;
+  const barrelRoof = placeMesh(lynah, barrelGeo, mats.barrelMetal, 0, barrelRoofY, 0);
   barrelRoof.receiveShadow = true;
+
+  // Standing-seam structural ribs along Lynah's curved barrel roof
+  const lynahRibGeo = new THREE.TorusGeometry(barrelRadius + 0.14, 0.18, 6, 18, barrelArc);
+  for (let i = -3; i <= 3; i++) {
+    const rMesh = new THREE.Mesh(lynahRibGeo, mats.steel);
+    rMesh.position.set(i * 8.0, barrelRoofY, 0);
+    rMesh.rotation.y = Math.PI / 2;
+    rMesh.rotation.z = (Math.PI - barrelArc) / 2;
+    lynah.add(rMesh);
+  }
+  // Curved gable lunette glazing on West & East arena ends
+  placeMesh(lynah, new THREE.BoxGeometry(0.35, 3.8, 22), mats.mullionGlass, -27.15, 12.2, 0, false);
+  placeMesh(lynah, new THREE.BoxGeometry(0.35, 3.8, 22), mats.mullionGlass, 27.15, 12.2, 0, false);
 
   // Carnelian Red fascia trim along roof eaves
   placeMesh(lynah, new THREE.BoxGeometry(55.2, 0.9, 0.6), mats.carnelian, 0, 9.5, 17.2);
   placeMesh(lynah, new THREE.BoxGeometry(55.2, 0.9, 0.6), mats.carnelian, 0, 9.5, -17.2);
 
-  // West entrance lobby & glass facade
-  placeMesh(lynah, new THREE.BoxGeometry(6.5, 6.6, 22), mats.concrete, -29.5, 3.6, 0);
-  placeMesh(lynah, new THREE.BoxGeometry(0.4, 4.4, 18), mats.nightWindow, -32.8, 2.8, 0, false);
-  placeMesh(lynah, new THREE.BoxGeometry(7.2, 0.65, 22.8), mats.carnelian, -29.5, 7.1, 0);
+  // Projecting West entrance lobby wing flanked by Lynah's signature twin vertical stair towers
+  placeMesh(lynah, new THREE.BoxGeometry(6.8, 6.2, 18.5), mats.limestone, -29.8, 3.4, 0);
+  // Casement window strips flanking the entrance door surround (zero overlap)
+  placeMesh(lynah, new THREE.BoxGeometry(0.35, 2.2, 4.8), mats.mullionGlass, -33.25, 4.5, -5.8, false);
+  placeMesh(lynah, new THREE.BoxGeometry(0.35, 2.2, 4.8), mats.mullionGlass, -33.25, 4.5, 5.8, false);
+  placeMesh(lynah, new THREE.BoxGeometry(7.6, 0.65, 19.6), mats.carnelian, -29.8, 6.75, 0);
+  for (const sz of [-11.4, 11.4]) {
+    placeMesh(lynah, new THREE.BoxGeometry(5.6, 11.4, 4.6), mats.redBrick, -29.6, 5.9, sz);
+    placeMesh(lynah, new THREE.BoxGeometry(6.0, 0.65, 5.0), mats.limestone, -29.6, 11.8, sz);
+    // Tall multi-paned stair tower glass strip
+    placeMesh(lynah, new THREE.BoxGeometry(0.32, 7.8, 2.2), mats.mullionGlass, -32.45, 6.0, sz, false);
+  }
+
+  // Grounded West entrance stoop (granite steps, bronze handrails, recessed glazed lobby doors, bike rack)
+  addEntranceStoop(lynah, {
+    x: -33.2,
+    y: 0.1,
+    z: 0,
+    rotY: -Math.PI / 2,
+    width: 8.4,
+    steps: 3,
+    stepRise: 0.24,
+    stepRun: 0.55,
+    doorW: 4.4,
+    doorH: 2.8,
+    stepMat: mats.graniteStep,
+    railMat: mats.bronze,
+    frameMat: mats.darkConcrete,
+    glassMat: mats.mullionGlass,
+    lampMat: mats.warmLamp,
+    centerRail: true,
+  });
+  const lynahRackY = getH(lynahX - 36.5, lynahZ - 11.5) - lynahY;
+  addBikeRack(lynah, -36.5, lynahRackY, -11.5, Math.PI / 2, 6, mats.steel, mats.concrete);
+  const lynahBenchY = getH(lynahX - 36.2, lynahZ + 11.5) - lynahY;
+  addBench(lynah, -36.2, lynahBenchY, 11.5, Math.PI / 2, mats.wood, mats.jetBlack);
 
   // Glowing "LYNAH RINK · BIG RED HOCKEY" banner on West entrance
   const lynahBannerMat = registerSign('LYNAH RINK · BIG RED HOCKEY', '#B31B1B', '#FFFFFF', 1024, 144, 0.4);
-  placeMesh(lynah, new THREE.BoxGeometry(0.25, 2.2, 18.5), lynahBannerMat, -33.0, 8.6, 0, false);
+  placeMesh(lynah, new THREE.BoxGeometry(0.25, 2.2, 18.5), lynahBannerMat, -33.3, 8.2, 0, false);
 
   // Playful GIANT GLOWING RUBBER FISH Easter Egg pedestal out front (Cornell vs. Harvard tradition!)
   const fishX = lynahX - 38;
@@ -576,8 +938,9 @@ export function buildRegion(ctx) {
   // Fortress-like Ithaca Llenroc stone perimeter walls
   placeMesh(barton, new THREE.BoxGeometry(114, 12.0, 66), mats.warmStone, 0, 6.2, 0);
 
-  // Corner armory turrets / buttresses
+  // Corner armory turrets / buttresses with authentic 1915 fortress crenellations & belt courses
   const turretGeo = new THREE.BoxGeometry(8.2, 16.5, 8.2);
+  const merlonGeo = new THREE.BoxGeometry(1.5, 1.15, 1.1);
   for (const [cx, cz] of [
     [-54.0, -30.0],
     [54.0, -30.0],
@@ -585,7 +948,31 @@ export function buildRegion(ctx) {
     [54.0, 30.0],
   ]) {
     placeMesh(barton, turretGeo, mats.limestone, cx, 8.4, cz);
-    placeMesh(barton, new THREE.BoxGeometry(8.8, 1.1, 8.8), mats.concrete, cx, 17.0, cz);
+    // Mid-height & cornice limestone belt courses
+    placeMesh(barton, new THREE.BoxGeometry(8.7, 0.55, 8.7), mats.creamStone, cx, 11.8, cz);
+    placeMesh(barton, new THREE.BoxGeometry(8.9, 0.95, 8.9), mats.creamStone, cx, 16.9, cz);
+    // Crenellated parapet merlons around each turret rim
+    for (const o of [-3.1, 0, 3.1]) {
+      placeMesh(barton, merlonGeo, mats.limestone, cx + o, 17.95, cz - 3.9, false);
+      placeMesh(barton, merlonGeo, mats.limestone, cx + o, 17.95, cz + 3.9, false);
+      const sideM1 = placeMesh(barton, merlonGeo, mats.limestone, cx - 3.9, 17.95, cz + o, false);
+      sideM1.rotation.y = Math.PI / 2;
+      const sideM2 = placeMesh(barton, merlonGeo, mats.limestone, cx + 3.9, 17.95, cz + o, false);
+      sideM2.rotation.y = Math.PI / 2;
+    }
+  }
+  // Rooftop flagpole & waving pennant atop SW armory turret
+  placeMesh(barton, new THREE.CylinderGeometry(0.08, 0.14, 9.5, 6), mats.crispWhite, -54.0, 22.0, 30.0, false);
+  const bartonFlag = placeMesh(barton, new THREE.BoxGeometry(0.1, 1.5, 2.8), mats.carnelian, -54.0, 25.5, 31.4, false);
+  wavingFlags.push({ mesh: bartonFlag, phase: 1.7 });
+
+  // Stone water-table base & projecting Llenroc buttresses between N/S drill-hall windows
+  placeMesh(barton, new THREE.BoxGeometry(115.2, 1.35, 67.2), mats.limestone, 0, 1.0, 0);
+  const buttressGeo = new THREE.BoxGeometry(1.35, 12.2, 1.1);
+  for (let i = -6; i <= 6; i++) {
+    const bx = i * 7.5;
+    placeMesh(barton, buttressGeo, mats.limestone, bx, 6.3, 33.4);
+    placeMesh(barton, buttressGeo, mats.limestone, bx, 6.3, -33.4);
   }
 
   // Massive vaulted arched drill hall roof (spans 66m N-S, runs 110m E-W)
@@ -617,16 +1004,41 @@ export function buildRegion(ctx) {
 
   // Raised clerestory window monitor along the ridge of the vaulted roof
   placeMesh(barton, new THREE.BoxGeometry(92, 3.4, 9.6), mats.slateRoof, 0, bartonVaultY + bartonR + 1.2, 0);
-  placeMesh(barton, new THREE.BoxGeometry(88, 1.8, 10.0), mats.nightWindow, 0, bartonVaultY + bartonR + 0.9, 0, false);
-  // Lower arched facade windows along North & South stone walls
-  makeWindowGrid(barton, mats.nightWindow, 13, 1, 90, 0, 3.2, 5.2, 0.35, 0, 6.6, 33.1, 0);
-  makeWindowGrid(barton, mats.nightWindow, 13, 1, 90, 0, 3.2, 5.2, 0.35, 0, 6.6, -33.1, 0);
+  placeMesh(barton, new THREE.BoxGeometry(88, 1.8, 10.0), mats.mullionGlass, 0, bartonVaultY + bartonR + 0.9, 0, false);
+  // Lower arched multi-pane drill-hall windows along North & South stone walls
+  makeWindowGrid(barton, mats.archedGlass, 12, 1, 82.5, 0, 3.2, 5.4, 0.35, 0, 6.7, 33.1, 0, mats.creamStone);
+  makeWindowGrid(barton, mats.archedGlass, 12, 1, 82.5, 0, 3.2, 5.4, 0.35, 0, 6.7, -33.1, 0, mats.creamStone);
 
-  // Grand stone entrance portal on North facade
-  placeMesh(barton, new THREE.BoxGeometry(16, 10.5, 4.0), mats.limestone, 0, 5.4, -34.6);
-  placeMesh(barton, new THREE.BoxGeometry(16.8, 0.9, 4.4), mats.carnelian, 0, 11.0, -34.6);
+  // Grand stone entrance portal on North facade (steps, triple bronze rails, recessed bronze/glass doors)
+  placeMesh(barton, new THREE.BoxGeometry(16, 10.8, 4.0), mats.limestone, 0, 5.5, -34.6);
+  placeMesh(barton, new THREE.BoxGeometry(16.8, 0.95, 4.5), mats.creamStone, 0, 11.2, -34.6);
+  placeMesh(barton, new THREE.BoxGeometry(16.6, 0.45, 4.3), mats.carnelian, 0, 10.55, -34.6);
   const bartonSignMat = registerSign('BARTON HALL', '#111111', '#FFFFFF', 512, 96, 0.25);
-  placeMesh(barton, new THREE.BoxGeometry(11.0, 1.6, 0.2), bartonSignMat, 0, 9.0, -36.7, false);
+  placeMesh(barton, new THREE.BoxGeometry(11.0, 1.6, 0.2), bartonSignMat, 0, 8.9, -36.7, false);
+  addEntranceStoop(barton, {
+    x: 0,
+    y: 0.1,
+    z: -36.6,
+    rotY: Math.PI,
+    width: 10.4,
+    steps: 4,
+    stepRise: 0.24,
+    stepRun: 0.56,
+    doorW: 5.2,
+    doorH: 3.6,
+    stepMat: mats.graniteStep,
+    railMat: mats.bronze,
+    frameMat: mats.creamStone,
+    glassMat: mats.archedGlass,
+    lampMat: mats.warmLamp,
+    centerRail: true,
+  });
+  addPlanter(barton, -6.8, 0.1, -37.8, 2.0, 1.4, mats.limestone, mats.soil, mats.foliage);
+  addPlanter(barton, 6.8, 0.1, -37.8, 2.0, 1.4, mats.limestone, mats.soil, mats.foliage);
+  const bartonRackY = getH(bartonX - 13.5, bartonZ - 39.2) - bartonY;
+  addBikeRack(barton, -13.5, bartonRackY, -39.2, 0, 6, mats.steel, mats.concrete);
+  const bartonBenchY = getH(bartonX + 12.5, bartonZ - 39.2) - bartonY;
+  addBench(barton, 12.5, bartonBenchY, -39.2, 0, mats.wood, mats.jetBlack);
 
   anchors.bartonHall = new THREE.Vector3(bartonX, bartonY, bartonZ);
 
@@ -646,17 +1058,46 @@ export function buildRegion(ctx) {
   // Main collegiate food-science building
   placeMesh(stocking, new THREE.BoxGeometry(44, 13.0, 24), mats.redBrick, 0, 6.8, 0);
   placeMesh(stocking, new THREE.BoxGeometry(45.2, 1.0, 25.2), mats.limestone, 0, 13.6, 0);
-  // Modern glass atrium facade facing West
-  placeMesh(stocking, new THREE.BoxGeometry(0.45, 9.5, 16), mats.nightWindow, -22.1, 6.2, 0, false);
-  makeWindowGrid(stocking, mats.nightWindow, 7, 2, 34, 5.2, 2.6, 2.4, 0.35, 0, 7.2, 12.1, 0);
-  makeWindowGrid(stocking, mats.nightWindow, 7, 2, 34, 5.2, 2.6, 2.4, 0.35, 0, 7.2, -12.1, 0);
+  // Modern glass atrium facade facing West & framed mullioned windows on N/S
+  placeMesh(stocking, new THREE.BoxGeometry(0.45, 9.5, 16), mats.mullionGlass, -22.1, 6.2, 0, false);
+  makeWindowGrid(stocking, mats.mullionGlass, 7, 2, 34, 5.2, 2.6, 2.4, 0.35, 0, 7.2, 12.1, 0, mats.limestone);
+  makeWindowGrid(stocking, mats.mullionGlass, 7, 2, 34, 5.2, 2.6, 2.4, 0.35, 0, 7.2, -12.1, 0, mats.limestone);
 
   // Cornell Dairy Bar Pavilion projecting on West/SW corner
   const dairyPavilion = new THREE.Group();
   dairyPavilion.position.set(-24.5, 0, 4);
   stocking.add(dairyPavilion);
   placeMesh(dairyPavilion, new THREE.BoxGeometry(8.5, 5.4, 14.5), mats.creamStone, 0, 2.9, 0);
-  placeMesh(dairyPavilion, new THREE.BoxGeometry(0.35, 3.2, 11.5), mats.nightWindow, -4.3, 2.3, 0, false);
+  placeMesh(dairyPavilion, new THREE.BoxGeometry(0.35, 3.0, 11.5), mats.mullionGlass, -4.3, 2.5, 0, false);
+  // Dairy Bar entrance steps, handrail & recessed double doors
+  addEntranceStoop(dairyPavilion, {
+    x: -4.25,
+    y: 0.1,
+    z: 0,
+    rotY: -Math.PI / 2,
+    width: 5.4,
+    steps: 2,
+    stepRise: 0.22,
+    stepRun: 0.55,
+    doorW: 3.0,
+    doorH: 2.5,
+    stepMat: mats.graniteStep,
+    railMat: mats.bronze,
+    frameMat: mats.darkConcrete,
+    glassMat: mats.mullionGlass,
+    lampMat: mats.warmLamp,
+  });
+  // Outdoor Dairy Bar patio café tables with Carnelian umbrellas (grounded on terrain)
+  for (const [ox, oz] of [[-10.2, -5.2], [-10.2, 5.2], [-14.0, -4.5]]) {
+    const ty = getH(stockingX - 24.5 + ox, stockingZ + 4 + oz) - stockingY;
+    const tbl = new THREE.Group();
+    tbl.position.set(ox, ty, oz);
+    placeMesh(tbl, new THREE.CylinderGeometry(0.08, 0.14, 0.9, 8), mats.steel, 0, 0.45, 0, false);
+    placeMesh(tbl, new THREE.CylinderGeometry(0.85, 0.85, 0.08, 12), mats.crispWhite, 0, 0.92, 0);
+    placeMesh(tbl, new THREE.CylinderGeometry(0.04, 0.04, 2.45, 6), mats.steel, 0, 1.35, 0, false);
+    placeMesh(tbl, new THREE.ConeGeometry(1.45, 0.55, 8), mats.carnelian, 0, 2.55, 0);
+    dairyPavilion.add(tbl);
+  }
 
   // Crisp red-and-white striped Dairy Bar awning (12 alternating angled slats)
   const stripeCount = 12;
@@ -732,10 +1173,25 @@ export function buildRegion(ctx) {
 
   // Paved Bailey Plaza terrace & grounded plinth
   placeMesh(bailey, new THREE.BoxGeometry(44, 4.0, 54), mats.limestone, 0, -1.7, 6);
-  // Wide neoclassical entry steps on South plaza face
+  // Wide neoclassical entry steps on South plaza face with triple bronze handrails
   for (let i = 0; i < 4; i++) {
     placeMesh(bailey, new THREE.BoxGeometry(24 + i * 1.4, 0.4, 1.5), mats.creamStone, 0, 0.4 + (3 - i) * 0.35, 19.5 + i * 1.3);
   }
+  const baileyRailLen = Math.hypot(4.2, 1.15);
+  const baileyRailSlope = Math.atan2(1.15, 4.2);
+  for (const rx of [-11.5, 0, 11.5]) {
+    placeMesh(bailey, new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), mats.bronze, rx, 2.15, 19.3, false);
+    placeMesh(bailey, new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), mats.bronze, rx, 1.05, 23.5, false);
+    const bar = placeMesh(bailey, new THREE.CylinderGeometry(0.045, 0.045, baileyRailLen, 6), mats.bronze, rx, 2.08, 21.4, false);
+    bar.rotation.x = Math.PI / 2 + baileyRailSlope;
+  }
+  // Bailey Plaza planters, benches & grounded bike rack
+  addPlanter(bailey, -14.8, 0.3, 22.0, 2.2, 2.2, mats.limestone, mats.soil, mats.foliage);
+  addPlanter(bailey, 14.8, 0.3, 22.0, 2.2, 2.2, mats.limestone, mats.soil, mats.foliage);
+  addBench(bailey, -15.5, 0.3, 26.5, 0, mats.wood, mats.jetBlack);
+  addBench(bailey, 15.5, 0.3, 26.5, 0, mats.wood, mats.jetBlack);
+  const baileyRackY = getH(baileyX + 18.5, baileyZ + 29.5) - baileyY;
+  addBikeRack(bailey, 18.5, baileyRackY, 29.5, 0, 6, mats.steel, mats.concrete);
   // Main classical auditorium body + curved rear semi-circular apse
   placeMesh(bailey, new THREE.BoxGeometry(32, 13.5, 28), mats.creamStone, 0, 7.0, 0);
   placeMesh(bailey, new THREE.CylinderGeometry(15.5, 15.5, 13.0, 18, 1, false, Math.PI / 2, Math.PI), mats.creamStone, 0, 6.8, -14);
@@ -768,10 +1224,14 @@ export function buildRegion(ctx) {
   const pedimentGeo = new THREE.ExtrudeGeometry(pedimentShape, { depth: 5.0, bevelEnabled: false });
   placeMesh(bailey, pedimentGeo, mats.crispWhite, 0, 14.6, 14.0);
 
-  // "BAILEY HALL" frieze sign & warm lobby windows behind colonnade
+  // "BAILEY HALL" frieze sign & warm mullioned auditorium lobby doors behind colonnade
   const baileySignMat = registerSign('BAILEY HALL', '#FFFFFF', '#B31B1B', 512, 96, 0.25);
   placeMesh(bailey, new THREE.BoxGeometry(11, 1.15, 0.2), baileySignMat, 0, 13.7, 19.2, false);
-  makeWindowGrid(bailey, mats.nightWindow, 5, 1, 19, 0, 2.2, 6.5, 0.35, 0, 6.5, 14.1, 0);
+  makeWindowGrid(bailey, mats.mullionGlass, 5, 1, 19, 0, 2.4, 6.4, 0.35, 0, 6.2, 14.1, 0, mats.crispWhite);
+  for (const dx of [-4.75, 0, 4.75]) {
+    placeMesh(bailey, new THREE.BoxGeometry(2.7, 3.2, 0.42), mats.bronze, dx, 3.3, 14.15);
+    placeMesh(bailey, new THREE.BoxGeometry(2.2, 2.7, 0.16), mats.mullionGlass, dx, 3.3, 14.34, false);
+  }
 
   anchors.baileyHall = new THREE.Vector3(baileyX, baileyY, baileyZ);
 
@@ -794,20 +1254,53 @@ export function buildRegion(ctx) {
   placeMesh(mann, new THREE.BoxGeometry(19, 3.8, 38), mats.nightWindow, 0, 17.3, 0);
   placeMesh(mann, new THREE.BoxGeometry(20.6, 0.8, 39.6), mats.slateRoof, 0, 19.5, 0);
 
-  // Horizontal mid-century limestone spandrel bands
+  // Horizontal mid-century Stripped Classicism spandrel bands & continuous vertical limestone piers
   for (const hy of [4.6, 9.2, 13.8]) {
-    placeMesh(mann, new THREE.BoxGeometry(24.8, 0.7, 46.8), mats.creamStone, 0, hy, 0);
+    placeMesh(mann, new THREE.BoxGeometry(24.7, 0.65, 46.7), mats.creamStone, 0, hy, 0);
+    placeMesh(mann, new THREE.BoxGeometry(24.3, 0.95, 42.5), mats.darkBronzeSpandrel, 0, hy + 0.72, 0, false);
+  }
+  const mannPierGeo = new THREE.BoxGeometry(0.65, 15.2, 1.05);
+  for (let i = -4; i <= 4; i++) {
+    const pz = i * 4.75;
+    placeMesh(mann, mannPierGeo, mats.creamStone, -12.25, 7.9, pz);
+    placeMesh(mann, mannPierGeo, mats.creamStone, 12.25, 7.9, pz);
   }
   // Tall reading-room curtain-wall windows on West (Ag Quad) & East faces
-  makeWindowGrid(mann, mats.nightWindow, 9, 3, 38, 9.0, 2.8, 2.7, 0.35, -12.1, 8.0, 0, Math.PI / 2);
-  makeWindowGrid(mann, mats.nightWindow, 9, 3, 38, 9.0, 2.8, 2.7, 0.35, 12.1, 8.0, 0, Math.PI / 2);
+  makeWindowGrid(mann, mats.mullionGlass, 8, 3, 33.25, 9.0, 2.9, 2.7, 0.35, -12.1, 8.0, 0, Math.PI / 2);
+  makeWindowGrid(mann, mats.mullionGlass, 8, 3, 33.25, 9.0, 2.9, 2.7, 0.35, 12.1, 8.0, 0, Math.PI / 2);
 
-  // West entrance canopy, steps, & "MANN LIBRARY" sign
-  placeMesh(mann, new THREE.BoxGeometry(5.5, 0.6, 16), mats.carnelian, -14.5, 4.4, 0);
-  placeMesh(mann, new THREE.CylinderGeometry(0.25, 0.25, 4.4, 8), mats.crispWhite, -16.6, 2.2, -6.5);
-  placeMesh(mann, new THREE.CylinderGeometry(0.25, 0.25, 4.4, 8), mats.crispWhite, -16.6, 2.2, 6.5);
+  // Monumental West Ag Quad entrance canopy, granite steps, bronze handrails, doors & bike rack
+  placeMesh(mann, new THREE.BoxGeometry(5.6, 0.55, 16.4), mats.creamStone, -14.6, 4.75, 0);
+  placeMesh(mann, new THREE.BoxGeometry(5.8, 0.35, 16.6), mats.carnelian, -14.6, 4.35, 0);
+  for (const cz of [-6.8, -2.6, 2.6, 6.8]) {
+    placeMesh(mann, new THREE.CylinderGeometry(0.26, 0.3, 4.4, 8), mats.crispWhite, -16.8, 2.2, cz);
+  }
   const mannSignMat = registerSign('MANN LIBRARY', '#111111', '#FFFFFF', 512, 96, 0.3);
-  placeMesh(mann, new THREE.BoxGeometry(0.2, 1.35, 10.5), mannSignMat, -17.35, 4.9, 0, false);
+  placeMesh(mann, new THREE.BoxGeometry(0.2, 1.25, 10.5), mannSignMat, -17.55, 5.15, 0, false);
+  addEntranceStoop(mann, {
+    x: -12.1,
+    y: 0.15,
+    z: 0,
+    rotY: -Math.PI / 2,
+    width: 10.2,
+    steps: 4,
+    stepRise: 0.22,
+    stepRun: 0.58,
+    doorW: 5.2,
+    doorH: 3.1,
+    stepMat: mats.graniteStep,
+    railMat: mats.bronze,
+    frameMat: mats.darkConcrete,
+    glassMat: mats.mullionGlass,
+    lampMat: mats.warmLamp,
+    centerRail: true,
+  });
+  addPlanter(mann, -16.2, 0.1, -9.2, 1.8, 2.4, mats.limestone, mats.soil, mats.foliage);
+  addPlanter(mann, -16.2, 0.1, 9.2, 1.8, 2.4, mats.limestone, mats.soil, mats.foliage);
+  const mannBenchY = getH(mannX - 19.2, mannZ - 8.5) - mannY;
+  addBench(mann, -19.2, mannBenchY, -8.5, Math.PI / 2, mats.wood, mats.jetBlack);
+  const mannRackY = getH(mannX - 19.5, mannZ + 9.5) - mannY;
+  addBikeRack(mann, -19.5, mannRackY, 9.5, Math.PI / 2, 7, mats.steel, mats.concrete);
 
   anchors.mannLibrary = new THREE.Vector3(mannX, mannY, mannZ);
 
@@ -826,68 +1319,79 @@ export function buildRegion(ctx) {
   placeMesh(statler, new THREE.BoxGeometry(36, 4.6, 38), mats.darkConcrete, 2, -2.1, 0);
   placeMesh(statler, new THREE.BoxGeometry(28, 7.2, 34), mats.limestone, -6, 3.6, 0);
 
-  // Main 9-story cream limestone hotel tower (matched to Street View!)
+  // Main 9-story cream limestone hotel tower (David Sheffield, 1987) with authentic pink granite bands
   placeMesh(statler, new THREE.BoxGeometry(22, 29.0, 22), mats.limestone, 3, 14.5, 0);
-  placeMesh(statler, new THREE.BoxGeometry(23.2, 1.2, 23.2), mats.creamStone, 3, 29.4, 0);
+  // Signature horizontal bands of pink granite at 3rd-story belt course & 9th-story frieze
+  placeMesh(statler, new THREE.BoxGeometry(22.6, 0.85, 22.6), mats.pinkGranite, 3, 7.6, 0);
+  placeMesh(statler, new THREE.BoxGeometry(22.6, 0.75, 22.6), mats.pinkGranite, 3, 26.8, 0);
+  placeMesh(statler, new THREE.BoxGeometry(23.2, 1.15, 23.2), mats.creamStone, 3, 29.4, 0);
+  placeMesh(statler, new THREE.BoxGeometry(23.5, 0.45, 23.5), mats.pinkGranite, 3, 28.65, 0);
   placeMesh(statler, new THREE.BoxGeometry(14, 3.2, 12), mats.concrete, 3, 31.2, 0);
 
-  // Crisp recessed sky-reflective hotel room windows with architectural mullions (matched to Street View)
-  const sgCanvas = document.createElement('canvas');
-  sgCanvas.width = 128;
-  sgCanvas.height = 128;
-  const sgCtx = sgCanvas.getContext('2d');
-  const sgGrad = sgCtx.createLinearGradient(0, 0, 0, 128);
-  sgGrad.addColorStop(0, '#6b8fb0');
-  sgGrad.addColorStop(0.6, '#324a61');
-  sgGrad.addColorStop(1, '#203040');
-  sgCtx.fillStyle = sgGrad;
-  sgCtx.fillRect(0, 0, 128, 128);
-  sgCtx.fillStyle = 'rgba(220,240,255,0.22)';
-  sgCtx.beginPath();
-  sgCtx.moveTo(16, 0); sgCtx.lineTo(54, 0); sgCtx.lineTo(22, 128); sgCtx.lineTo(0, 128); sgCtx.closePath();
-  sgCtx.fill();
-  sgCtx.strokeStyle = '#dfd9cc';
-  sgCtx.lineWidth = 6;
-  sgCtx.strokeRect(3, 3, 122, 122);
-  sgCtx.fillStyle = '#dfd9cc';
-  sgCtx.fillRect(62, 0, 4, 128);
-  sgCtx.fillRect(0, 62, 128, 4);
-  const sgTex = new THREE.CanvasTexture(sgCanvas);
-  sgTex.colorSpace = THREE.SRGBColorSpace;
-  const statlerGlassMat = new THREE.MeshStandardMaterial({ map: sgTex, roughness: 0.26, metalness: 0.35 });
-  makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, 3, 17.5, 11.1, 0);
-  makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, 3, 17.5, -11.1, 0);
-  makeWindowGrid(statler, statlerGlassMat, 6, 7, 17, 20.0, 1.6, 1.8, 0.3, -8.1, 17.5, 0, Math.PI / 2);
+  // Crisp recessed sky-reflective hotel room windows with architectural mullions on all 4 faces
+  makeWindowGrid(statler, mats.mullionGlass, 6, 7, 17, 18.8, 1.65, 1.8, 0.3, 3, 17.6, 11.1, 0, mats.creamStone);
+  makeWindowGrid(statler, mats.mullionGlass, 6, 7, 17, 18.8, 1.65, 1.8, 0.3, 3, 17.6, -11.1, 0, mats.creamStone);
+  makeWindowGrid(statler, mats.mullionGlass, 6, 7, 17, 18.8, 1.65, 1.8, 0.3, -8.1, 17.6, 0, Math.PI / 2, mats.creamStone);
+  makeWindowGrid(statler, mats.mullionGlass, 6, 5, 17, 13.5, 1.65, 1.8, 0.3, 14.1, 20.2, 0, Math.PI / 2, mats.creamStone);
 
-  // Lower 3-story Statler Hall / banquet wing to the East
+  // Lower 3-story Statler Hall / banquet wing to the East with Stripped Classical pilasters & bronze spandrels
   placeMesh(statler, new THREE.BoxGeometry(20, 11.2, 24), mats.limestone, 18, 5.9, 2);
-  makeWindowGrid(statler, mats.nightWindow, 5, 2, 15, 4.4, 2.0, 2.2, 0.35, 18, 6.2, 14.1, 0);
+  placeMesh(statler, new THREE.BoxGeometry(20.6, 0.75, 24.6), mats.creamStone, 18, 11.8, 2);
+  for (let i = -2; i <= 2; i++) {
+    placeMesh(statler, new THREE.BoxGeometry(0.7, 11.0, 0.5), mats.creamStone, 18 + i * 3.75, 5.8, 14.2);
+    placeMesh(statler, new THREE.BoxGeometry(0.7, 11.0, 0.5), mats.creamStone, 18 + i * 3.75, 5.8, -10.2);
+  }
+  makeWindowGrid(statler, mats.mullionGlass, 5, 2, 15, 4.4, 2.0, 2.2, 0.35, 18, 6.2, 14.1, 0, mats.darkBronzeSpandrel);
+  makeWindowGrid(statler, mats.mullionGlass, 5, 2, 15, 4.4, 2.0, 2.2, 0.35, 18, 6.2, -10.1, 0, mats.darkBronzeSpandrel);
 
-  // Red-awning hotel entrance & porte-cochère on West arrival side
+  // Modernized steel-and-glass porte-cochère & red-awning hotel entrance on West arrival side (2022 Handel Architects)
   const porte = new THREE.Group();
   porte.position.set(-18.5, 0, 0);
   statler.add(porte);
 
-  // Porte-cochère roof deck supported by 4 crisp white columns
-  placeMesh(porte, new THREE.BoxGeometry(9.5, 1.1, 13.5), mats.creamStone, 0, 5.6, 0);
+  // Sleek steel-and-glass canopy deck supported by exposed concrete arrival pylon & slender steel columns
+  placeMesh(porte, new THREE.BoxGeometry(9.8, 0.65, 14.0), mats.steel, 0, 5.55, 0);
+  placeMesh(porte, new THREE.BoxGeometry(8.8, 0.25, 12.8), mats.mullionGlass, 0, 5.9, 0, false);
+  // Sculptural exposed concrete pylon in a landscaped median island on the West side
+  placeMesh(porte, new THREE.BoxGeometry(1.6, 5.4, 3.6), mats.concrete, -3.9, 2.7, 0);
+  addPlanter(porte, -3.9, 0.1, -3.8, 1.9, 3.2, mats.graniteStep, mats.soil, mats.foliage);
+  addPlanter(porte, -3.9, 0.1, 3.8, 1.9, 3.2, mats.graniteStep, mats.soil, mats.foliage);
   for (const [px, pz] of [
-    [-3.8, -5.8],
-    [-3.8, 5.8],
-    [3.8, -5.8],
-    [3.8, 5.8],
+    [-3.8, -6.2],
+    [-3.8, 6.2],
+    [3.8, -6.2],
+    [3.8, 6.2],
   ]) {
-    placeMesh(porte, new THREE.CylinderGeometry(0.4, 0.45, 5.4, 10), mats.crispWhite, px, 2.7, pz);
+    placeMesh(porte, new THREE.CylinderGeometry(0.28, 0.34, 5.4, 10), mats.steel, px, 2.7, pz);
   }
   // Signature Carnelian Red hotel awning extending from lobby under porte-cochère
-  const awning = placeMesh(porte, new THREE.BoxGeometry(5.6, 0.35, 7.6), mats.carnelian, 1.6, 4.1, 0);
-  awning.rotation.z = 0.16;
-  placeMesh(porte, new THREE.BoxGeometry(0.22, 0.85, 7.6), mats.carnelian, -1.2, 3.4, 0, false);
+  const awning = placeMesh(porte, new THREE.BoxGeometry(5.2, 0.3, 7.6), mats.carnelian, 1.6, 4.15, 0);
+  awning.rotation.z = 0.14;
+  placeMesh(porte, new THREE.BoxGeometry(0.2, 0.75, 7.6), mats.carnelian, -1.0, 3.55, 0, false);
 
   // Glowing "THE STATLER HOTEL" fascia sign
   const statlerSignMat = registerSign('THE STATLER HOTEL', '#B31B1B', '#FFFFFF', 640, 112, 0.4);
-  placeMesh(porte, new THREE.BoxGeometry(0.22, 1.25, 10.6), statlerSignMat, -4.85, 5.6, 0, false);
-  // Warm glass revolving lobby doors
-  placeMesh(porte, new THREE.BoxGeometry(0.35, 3.2, 6.4), mats.nightWindow, 4.5, 1.8, 0, false);
+  placeMesh(porte, new THREE.BoxGeometry(0.22, 1.25, 10.6), statlerSignMat, -5.0, 5.55, 0, false);
+  // Grounded lobby steps, bronze handrails & recessed glass revolving lobby doors
+  addEntranceStoop(porte, {
+    x: 4.4,
+    y: 0.05,
+    z: 0,
+    rotY: -Math.PI / 2,
+    width: 7.4,
+    steps: 2,
+    stepRise: 0.2,
+    stepRun: 0.55,
+    doorW: 4.8,
+    doorH: 3.1,
+    stepMat: mats.graniteStep,
+    railMat: mats.bronze,
+    frameMat: mats.bronze,
+    glassMat: mats.mullionGlass,
+    lampMat: mats.warmLamp,
+  });
+  addBench(porte, 2.4, 0.1, -8.2, Math.PI / 2, mats.wood, mats.jetBlack);
+  addBench(porte, 2.4, 0.1, 8.2, Math.PI / 2, mats.wood, mats.jetBlack);
 
   anchors.statlerHotel = new THREE.Vector3(statlerX, statlerY, statlerZ);
 
@@ -944,8 +1448,11 @@ export function buildRegion(ctx) {
           f.mesh.rotation.y = Math.sin(t * 3.6 + f.phase) * 0.25;
         }
 
-        // Nighttime glow for windows, LED floodlight banks, and backlit signs
+        // Nighttime glow for windows, sconces, LED floodlight banks, and backlit signs
         mats.nightWindow.emissiveIntensity = isNight ? 1.15 : 0.14;
+        mats.mullionGlass.emissiveIntensity = isNight ? 0.82 : 0.1;
+        mats.archedGlass.emissiveIntensity = isNight ? 0.78 : 0.1;
+        mats.warmLamp.emissiveIntensity = isNight ? 2.4 : 0.35;
         mats.ledBank.emissiveIntensity = isNight ? 2.8 : 0.25;
         for (const entry of nightSignMaterials) {
           entry.mat.emissiveIntensity = isNight ? entry.night : entry.day;

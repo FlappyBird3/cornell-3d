@@ -244,6 +244,212 @@ export function buildRegion(ctx) {
     return tree;
   }
 
+
+  // ---------------------------------------------------------------------------
+  // OSM-footprint massing helpers (real Cornell building outlines, local XZ meters)
+  // ---------------------------------------------------------------------------
+  Object.assign(mat, {
+    llenroc: new THREE.MeshStandardMaterial({ color: 0x8b8173, roughness: 0.95, metalness: 0.02 }),
+    terracotta: new THREE.MeshStandardMaterial({ color: 0xb5583b, roughness: 0.8, metalness: 0.04 }),
+    terracottaDark: new THREE.MeshStandardMaterial({ color: 0x8c4330, roughness: 0.82, metalness: 0.04 }),
+    rainscreenGray: new THREE.MeshStandardMaterial({ color: 0x6d6f73, roughness: 0.7, metalness: 0.2 }),
+    darkBronze: new THREE.MeshStandardMaterial({ color: 0x3a3430, roughness: 0.38, metalness: 0.7 }),
+    bluestone: new THREE.MeshStandardMaterial({ color: 0x8e959b, roughness: 0.88, metalness: 0.03 }),
+    rpccBrick: new THREE.MeshStandardMaterial({ color: 0xb2643f, roughness: 0.86, metalness: 0.03 }),
+    exposedConcrete: new THREE.MeshStandardMaterial({ color: 0xbdb8ad, roughness: 0.9, metalness: 0.02 }),
+    darkGlass: new THREE.MeshStandardMaterial({ color: 0x2a3440, roughness: 0.18, metalness: 0.55 }),
+  });
+
+  function cleanPoly(pts) {
+    const out = [];
+    for (const p of pts) {
+      const l = out[out.length - 1];
+      if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.6) out.push(p);
+    }
+    const f = out[0];
+    const l = out[out.length - 1];
+    if (out.length > 3 && Math.hypot(f[0] - l[0], f[1] - l[1]) < 0.6) out.pop();
+    return out;
+  }
+
+  function pointInPoly(x, z, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, zi] = pts[i];
+      const [xj, zj] = pts[j];
+      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  // Converts world-space footprint to local space and samples terrain at every vertex
+  function prepFootprint(worldPts, ox, oz) {
+    const pts = cleanPoly(worldPts).map(([px, pz]) => [px - ox, pz - oz]);
+    let minH = Infinity;
+    let maxH = -Infinity;
+    for (const [px, pz] of worldPts) {
+      const h = getH(px, pz);
+      minH = Math.min(minH, h);
+      maxH = Math.max(maxH, h);
+    }
+    return { pts, minH, maxH };
+  }
+
+  // Extrudes a footprint between y0 and y0+height; offset grows (+) or shrinks (-) the outline,
+  // roofRise/roofInset turn the top into a hipped roof that rises while the outline steps inward.
+  function addFootprintMass(parent, pts, y0, height, material, { offset = 0, roofRise = 0, roofInset = 0 } = {}) {
+    const shape = new THREE.Shape(pts.map(([px, pz]) => new THREE.Vector2(px, -pz)));
+    let opts = { depth: height, steps: 1, bevelEnabled: false };
+    if (roofRise > 0) {
+      opts = {
+        depth: 0.02,
+        steps: 1,
+        bevelEnabled: true,
+        bevelSegments: 1,
+        bevelThickness: roofRise,
+        bevelSize: offset + roofInset,
+        bevelOffset: -roofInset,
+      };
+    } else if (offset !== 0) {
+      opts = { ...opts, bevelEnabled: true, bevelSegments: 1, bevelThickness: 0.001, bevelSize: 0, bevelOffset: offset };
+    }
+    const geo = new THREE.ExtrudeGeometry(shape, opts);
+    geo.rotateX(-Math.PI / 2);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.position.y = y0;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // Iterates footprint edges with unit tangent (ux,uz), outward normal (nx,nz) and facade yaw
+  function forEachEdge(pts, minLen, fn) {
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % n];
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < minLen) continue;
+      const ux = dx / len;
+      const uz = dz / len;
+      let nx = uz;
+      let nz = -ux;
+      const mx = (a[0] + b[0]) / 2;
+      const mz = (a[1] + b[1]) / 2;
+      if (pointInPoly(mx + nx * 0.6, mz + nz * 0.6, pts)) {
+        nx = -nx;
+        nz = -nz;
+      }
+      fn({ a, b, len, ux, uz, nx, nz, mx, mz, rotY: Math.atan2(nx, nz), index: i });
+    }
+  }
+
+  // Window bays + mullions + sills along every facade edge, floor by floor, grounded per edge
+  function addFootprintFacade(parent, pts, groundAt, topY, o) {
+    const {
+      floorH = 3.2,
+      firstY = 1.1,
+      winW = 1.2,
+      winH = 1.8,
+      spacing = 3.2,
+      endInset = 1.6,
+      minEdge = 5,
+      winMat = mat.warmWindow,
+      mullionMat = null,
+      sillMat = null,
+      bandMat = null,
+      bandH = 0.24,
+      topClear = 0.9,
+      skipGround = false,
+    } = o;
+    forEachEdge(pts, minEdge, (e) => {
+      const gy = Math.max(groundAt(e.a[0], e.a[1]), groundAt(e.b[0], e.b[1]), groundAt(e.mx, e.mz));
+      const count = Math.floor((e.len - endInset * 2) / spacing) + 1;
+      if (count < 1) return;
+      const start = (e.len - (count - 1) * spacing) / 2;
+      for (let f = skipGround ? 1 : 0; ; f++) {
+        const cy = gy + firstY + f * floorH + winH / 2;
+        if (cy + winH / 2 > topY - topClear) break;
+        for (let k = 0; k < count; k++) {
+          const t = start + k * spacing;
+          const px = e.a[0] + e.ux * t + e.nx * 0.05;
+          const pz = e.a[1] + e.uz * t + e.nz * 0.05;
+          const w = addBox(parent, winW, winH, 0.12, winMat, px, cy, pz, false);
+          w.rotation.y = e.rotY;
+          if (mullionMat) {
+            const m = addBox(parent, 0.09, winH + 0.06, 0.2, mullionMat, px + e.nx * 0.04, cy, pz + e.nz * 0.04, false);
+            m.rotation.y = e.rotY;
+            const tr = addBox(parent, winW, 0.08, 0.2, mullionMat, px + e.nx * 0.04, cy + winH * 0.18, pz + e.nz * 0.04, false);
+            tr.rotation.y = e.rotY;
+          }
+          if (sillMat) {
+            const s = addBox(parent, winW + 0.3, 0.14, 0.3, sillMat, px + e.nx * 0.08, cy - winH / 2 - 0.07, pz + e.nz * 0.08, false);
+            s.rotation.y = e.rotY;
+          }
+        }
+        if (bandMat && f > 0) {
+          const by = gy + firstY + f * floorH - 0.45;
+          const band = addBox(parent, e.len + 0.1, bandH, 0.22, bandMat, e.mx + e.nx * 0.1, by, e.mz + e.nz * 0.1, false);
+          band.rotation.y = e.rotY;
+        }
+      }
+    });
+  }
+
+  // 3-step bluestone stoop + brushed-steel railings, grounded at the door threshold
+  function addStoop(parent, px, py, pz, rotY, width = 4.2, stepMat = mat.bluestone, railMat = mat.steel) {
+    const st = new THREE.Group();
+    st.position.set(px, py, pz);
+    st.rotation.y = rotY;
+    for (let s = 0; s < 3; s++) {
+      const h = 0.18 * (3 - s);
+      addBox(st, width - s * 0.12, h + 0.6, 0.42, stepMat, 0, h / 2 - 0.3, 0.21 + s * 0.42, true);
+    }
+    for (const sx of [-width / 2 + 0.18, width / 2 - 0.18]) {
+      const rail = addBox(st, 0.06, 0.06, 1.1, railMat, sx, 1.26, 0.65, false);
+      rail.rotation.x = 0.345;
+      addCyl(st, 0.025, 0.025, 0.9, 6, railMat, sx, 0.99, 0.15, false);
+      addCyl(st, 0.025, 0.025, 0.9, 6, railMat, sx, 0.63, 1.15, false);
+    }
+    parent.add(st);
+    return st;
+  }
+
+  function addBikeRackRow(parent, px, pz, rotY, hoops = 6) {
+    const r = new THREE.Group();
+    r.position.set(px, getH(px + parent.position.x, pz + parent.position.z) - parent.position.y, pz);
+    r.rotation.y = rotY;
+    addBox(r, hoops * 0.75 + 0.6, 0.6, 1.8, mat.concrete, 0, -0.26, 0, true);
+    for (let i = 0; i < hoops; i++) {
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.03, 6, 12, Math.PI), mat.steel);
+      hoop.position.set((i - (hoops - 1) / 2) * 0.75, 0.04, 0);
+      hoop.rotation.y = Math.PI / 2;
+      r.add(hoop);
+    }
+    parent.add(r);
+    return r;
+  }
+
+  function addBench(parent, px, pz, rotY) {
+    const b = new THREE.Group();
+    b.position.set(px, getH(px + parent.position.x, pz + parent.position.z) - parent.position.y, pz);
+    b.rotation.y = rotY;
+    addBox(b, 1.9, 0.08, 0.5, mat.timberWarm, 0, 0.46, 0, true);
+    addBox(b, 1.9, 0.4, 0.06, mat.timberWarm, 0, 0.75, -0.24, true);
+    for (const sx of [-0.8, 0.8]) addBox(b, 0.08, 0.9, 0.55, mat.darkBronze, sx, 0.2, -0.02, false);
+    parent.add(b);
+    return b;
+  }
+
+  // Ground-relative helper so every footprint facade bay sits on its own local terrain
+  function groundFor(groupObj) {
+    return (lx, lz) => getH(lx + groupObj.position.x, lz + groupObj.position.z) - groupObj.position.y;
+  }
+
   // ---------------------------------------------------------------------------
   // 1. LOUIE'S LUNCH FOOD TRUCK (x = 248, z = -515 — Wait Ave & Thurston Ave)
   // ---------------------------------------------------------------------------
@@ -507,6 +713,30 @@ export function buildRegion(ctx) {
       addBox(risley, 1.12, 5.1, 0.3, mat.warmWindow, wx, 8.6, 5.56, false);
       addBox(risley, 1.12, 5.1, 0.3, mat.warmWindow, wx, 8.6, -10.52, false);
     }
+    // Limestone mullion + transom tracery on each Great Hall lancet
+    for (let i = -3; i <= 3; i++) {
+      if (i === 0) continue;
+      for (const fz of [5.74, -10.74]) {
+        addBox(risley, 0.12, 5.1, 0.12, mat.limestone, i * 3.4, 8.6, fz, false);
+        addBox(risley, 1.12, 0.12, 0.12, mat.limestone, i * 3.4, 9.9, fz, false);
+      }
+    }
+
+    // 3 limestone steps + iron rails down from the entrance terrace to the lawn
+    addStoop(risley, 0, getH(x, z + 13.2) - y, 12.0, 0, 4.4, mat.limestone, mat.jetBlack);
+    addBox(risley, 3.6, 0.3, 16, mat.bluestone, 0, getH(x, z + 21) - y - 0.1, 21.4, true);
+
+    // Wait Ave stone gate pillars (Llenroc piers, limestone caps, lanterns) at the front walk
+    for (const sx of [-3.4, 3.4]) {
+      const py = getH(x + sx, z + 29) - y;
+      addBox(risley, 1.3, 3.4, 1.3, mat.llenroc, sx, py + 1.2, 29, true);
+      addBox(risley, 1.6, 0.35, 1.6, mat.limestone, sx, py + 3.05, 29, true);
+      addCyl(risley, 0.22, 0.3, 0.6, 6, mat.lampGlobe, sx, py + 3.5, 29, false);
+      addBox(risley, 0.55, 0.12, 0.55, mat.jetBlack, sx, py + 3.86, 29, false);
+      const wx = sx + Math.sign(sx) * 5.6;
+      addBox(risley, 10, 1.6, 0.5, mat.llenroc, wx, getH(x + wx, z + 29) - y + 0.15, 29, true);
+    }
+
     // Wing windows
     addWindowGrid(risley, 3, 3, 6.2, 7.2, 1.1, 1.8, -13.5, 6.8, 11.35, 0, mat.warmWindow);
     addWindowGrid(risley, 3, 3, 6.2, 7.2, 1.1, 1.8, 13.5, 6.8, 11.35, 0, mat.warmWindow);
@@ -532,77 +762,111 @@ export function buildRegion(ctx) {
     anchors.risleyHall = new THREE.Vector3(x, y + 12, z);
   }
 
+  function pickEdge(pts, ox, oz, score, avoid = null) {
+    let best = null;
+    forEachEdge(pts, 8, (e) => {
+      const tx = e.mx + e.nx * 4;
+      const tz = e.mz + e.nz * 4;
+      if (avoid && pointInPoly(tx + ox, tz + oz, avoid)) return;
+      const s = score(e);
+      if (!best || s > best.s) best = { ...e, s };
+    });
+    return best;
+  }
+
+  function addEdgeWall(parent, e, y, h, material, out = 0.1, thick = 0.3, lenScale = 1) {
+    const m = addBox(parent, e.len * lenScale, h, thick, material, e.mx + e.nx * out, y, e.mz + e.nz * out, false);
+    m.rotation.y = e.rotY;
+    return m;
+  }
+
   // ---------------------------------------------------------------------------
-  // 3. BALCH HALL & BALCH ARCH (x = 409.9, z = -595.4)
+  // 3. BALCH HALL (1929 Collegiate Gothic quadrangle, Llenroc stone + limestone, slate)
+  //    Real OSM footprint; steep slate roofs, stepped stone gables, Balch Arch on the south front
   // ---------------------------------------------------------------------------
+  const BALCH_FOOTPRINT = [[379.4, -627.5], [388.1, -619.4], [403.3, -635.7], [390.6, -647.5], [388.9, -649.1], [396.9, -657.8], [406.4, -648.9], [416.1, -659.3], [424.6, -651.3], [414.7, -640.7], [423.8, -632.2], [415.6, -623.4], [414.2, -624.7], [412.1, -626.7], [393.1, -606.5], [382.0, -594.6], [383.8, -592.9], [379.4, -588.2], [389.8, -578.5], [400.6, -568.4], [402.1, -570.1], [410.2, -562.4], [442.4, -596.4], [443.4, -597.4], [432.6, -607.6], [431.0, -609.1], [439.4, -618.1], [443.3, -614.5], [457.1, -629.4], [465.4, -621.6], [450.8, -605.9], [465.9, -591.7], [463.5, -589.1], [465.6, -587.1], [459.8, -580.9], [451.1, -589.0], [447.5, -585.2], [449.1, -583.8], [447.9, -582.4], [446.5, -581.0], [445.1, -582.4], [442.0, -579.0], [445.4, -575.9], [437.9, -567.9], [433.9, -571.6], [429.6, -567.1], [418.5, -555.1], [420.0, -553.7], [412.1, -545.1], [408.2, -548.7], [401.8, -541.7], [398.7, -538.4], [390.1, -546.4], [395.9, -552.6], [390.5, -557.8], [392.1, -559.5], [369.7, -580.4], [368.3, -578.9], [362.0, -584.9], [356.3, -578.7], [342.0, -592.0], [349.5, -600.1], [347.0, -602.5], [355.2, -611.3], [365.5, -601.7], [366.3, -602.6], [369.1, -600.0], [379.2, -610.8], [371.0, -618.5]];
+
   function buildBalchHall() {
     const x = 409.9;
     const z = -595.4;
-    const y = getH(x, z);
-
+    const fp = prepFootprint(BALCH_FOOTPRINT, x, z);
+    const y = fp.minH;
     const balch = new THREE.Group();
     balch.name = 'BalchHall';
     balch.position.set(x, y, z);
+    const ground = groundFor(balch);
+    const relTop = fp.maxH - y;
+    const wallTop = relTop + 11.6;
 
-    // Sunk stone foundation under both wings (leaving central arch passageway clear)
-    addBox(balch, 19, 4.0, 14, mat.limestone, -14.2, -1.4, 0, true);
-    addBox(balch, 19, 4.0, 14, mat.limestone, 14.2, -1.4, 0, true);
-    // Courtyard stone paving through Balch Arch
-    addBox(balch, 11, 3.2, 16, mat.concrete, 0, -1.52, 0, true);
+    addFootprintMass(balch, fp.pts, -2.5, wallTop + 2.5, mat.llenroc);
+    // Limestone water table following each facade's own grade
+    forEachEdge(fp.pts, 1.5, (e) => {
+      const gy = Math.min(ground(e.a[0], e.a[1]), ground(e.b[0], e.b[1]));
+      const gt = Math.max(ground(e.a[0], e.a[1]), ground(e.b[0], e.b[1]));
+      addEdgeWall(balch, e, (gy - 0.6 + gt + 1.0) / 2, gt - gy + 1.6, mat.limestone, 0.12, 0.3, 1.0 + 0.3 / e.len);
+    });
+    addFootprintMass(balch, fp.pts, wallTop - 0.4, 0.62, mat.limestone, { offset: 0.24 });
+    addFootprintMass(balch, fp.pts, wallTop + 0.22, 0, mat.slateRoof, { offset: 0.5, roofRise: 5.4, roofInset: 4.6 });
 
-    // Central Balch Arch Gatehouse (two massive stone piers + upper bridge gallery)
-    addBox(balch, 4.2, 13.5, 11.2, mat.limestone, -5.0, 6.9, 0, true);
-    addBox(balch, 4.2, 13.5, 11.2, mat.limestone, 5.0, 6.9, 0, true);
-    // Upper arch bridge spanning z = -5.6 to +5.6 above y = 6.6
-    addBox(balch, 14.2, 7.2, 11.2, mat.limestone, 0, 10.2, 0, true);
-    // Gothic pointed arch soffit blocks (angled corbels inside arch opening)
-    for (const sx of [-2.3, 2.3]) {
-      const corbel = addBox(balch, 1.9, 2.1, 11.1, mat.limestone, sx, 6.0, 0, true);
-      corbel.rotation.z = sx < 0 ? -0.45 : 0.45;
+    addFootprintFacade(balch, fp.pts, ground, wallTop, {
+      floorH: 3.0, firstY: 1.3, winW: 1.0, winH: 1.85, spacing: 2.7, endInset: 1.8, minEdge: 6,
+      mullionMat: mat.limestone, sillMat: mat.limestone,
+    });
+
+    // Stepped Llenroc gables with limestone copings on every short wing end
+    forEachEdge(fp.pts, 8, (e) => {
+      if (e.len > 16.5) return;
+      const inA = pointInPoly(e.mx - e.nx * 4, e.mz - e.nz * 4, fp.pts);
+      const outL = !pointInPoly(e.a[0] - e.ux * 1.5 - e.nx * 4, e.a[1] - e.uz * 1.5 - e.nz * 4, fp.pts);
+      const outR = !pointInPoly(e.b[0] + e.ux * 1.5 - e.nx * 4, e.b[1] + e.uz * 1.5 - e.nz * 4, fp.pts);
+      if (!inA || !outL || !outR) return;
+      const g = addGableRoof(balch, e.len + 0.2, 5.9, 0.75, mat.llenroc, e.mx + e.nx * 0.12, wallTop - 0.4, e.mz + e.nz * 0.12);
+      g.rotation.y = e.rotY;
+      const cap = addGableRoof(balch, e.len + 0.9, 6.3, 0.95, mat.limestone, e.mx + e.nx * 0.06, wallTop - 0.55, e.mz + e.nz * 0.06);
+      cap.rotation.y = e.rotY;
+      cap.scale.set(1, 1, 0.9);
+      addBox(balch, 0.7, 1.4, 0.7, mat.limestone, e.mx + e.nx * 0.1, wallTop + 6.0, e.mz + e.nz * 0.1, true);
+      const oriel = addBox(balch, 2.4, 3.6, 0.5, mat.warmWindow, e.mx + e.nx * 0.42, wallTop + 1.4, e.mz + e.nz * 0.42, false);
+      oriel.rotation.y = e.rotY;
+      const mull = addBox(balch, 0.14, 3.7, 0.62, mat.limestone, e.mx + e.nx * 0.42, wallTop + 1.4, e.mz + e.nz * 0.42, false);
+      mull.rotation.y = e.rotY;
+    });
+
+    // Balch Arch gatehouse on the longest south-facing facade
+    const front = pickEdge(fp.pts, x, z, (e) => e.nz * 2 + e.len * 0.05 + e.mz * 0.02);
+    if (front) {
+      const gy = Math.max(ground(front.mx, front.mz), ground(front.mx + front.nx * 4, front.mz + front.nz * 4));
+      const gate = new THREE.Group();
+      gate.position.set(front.mx + front.nx * 0.2, gy, front.mz + front.nz * 0.2);
+      gate.rotation.y = front.rotY;
+      addBox(gate, 9.6, wallTop - gy + 3.5, 1.5, mat.limestone, 0, (wallTop - gy + 3.5) / 2 - 2.5, 0.75, true);
+      addGableRoof(gate, 10.2, 5.2, 1.6, mat.limestone, 0, wallTop - gy + 1.0, 0.75);
+      addBox(gate, 3.8, 5.2, 0.5, mat.darkGlass, 0, 2.6, 1.32, false);
+      addGableRoof(gate, 3.8, 1.5, 0.5, mat.darkGlass, 0, 5.2, 1.32);
+      for (const sx of [-2.25, 2.25]) addBox(gate, 0.5, 7.0, 0.5, mat.limestone, sx, 3.5, 1.55, true);
+      addWindowGrid(gate, 3, 1, 4.2, 1, 0.9, 2.2, 0, 9.4, 1.53, 0, mat.warmWindow);
+      // Hanging iron lantern in the arch (emissive only)
+      addCyl(gate, 0.04, 0.04, 1.2, 6, mat.jetBlack, 0, 6.6, 1.95, false);
+      addCyl(gate, 0.32, 0.25, 0.6, 8, mat.lampGlobe, 0, 5.7, 1.95, false);
+      const sign = makeSignPanel(4.0, 0.7, 'BALCH HALL', '#B31B1B', '#FFFFFF', 320, 64, mat.limestone);
+      sign.position.set(0, 7.9, 1.56);
+      gate.add(sign);
+      // Bluestone walk, stone stoop & rails, bike rack, benches
+      addBox(gate, 4.2, 0.4, 10, mat.bluestone, 0, -0.17, 6.6, true);
+      addStoop(gate, 3.9 + 3.2, 0, 1.5, 0, 3.0);
+      balch.add(gate);
+      const ex = front.mx + front.nx * 7;
+      const ez = front.mz + front.nz * 7;
+      addBikeRackRow(balch, ex + front.ux * 9, ez + front.uz * 9, front.rotY, 7);
+      addBench(balch, ex - front.ux * 6, ez - front.uz * 6, front.rotY + Math.PI);
+      addBench(balch, ex + front.ux * 5, ez + front.uz * 5, front.rotY + Math.PI);
+      addLampPost(balch, ex - front.ux * 3.2, ground(ex - front.ux * 3.2, ez - front.uz * 3.2), ez - front.uz * 3.2);
+      anchors.balchHall = new THREE.Vector3(x + front.mx, y + gy + 9, z + front.mz);
+    } else {
+      anchors.balchHall = new THREE.Vector3(x, y + 9, z);
     }
-    // Peaked central gatehouse gable
-    addGableRoof(balch, 14.4, 5.8, 11.4, mat.slateRoof, 0, 13.8, 0, true);
-    // Ornamental limestone front gable pediment
-    addGableRoof(balch, 10.6, 5.2, 0.8, mat.limestone, 0, 13.6, 5.4, true);
-
-    // Symmetrical East & West Collegiate Gothic Wings (red brick + limestone quoins)
-    for (const sx of [-15.2, 15.2]) {
-      addBox(balch, 16.4, 12.0, 12.6, mat.brickWarm, sx, 6.6, 0, true);
-      addBox(balch, 16.8, 0.55, 13.0, mat.limestone, sx, 12.6, 0, true);
-      addGableRoof(balch, 13.0, 4.8, 16.8, mat.slateRoof, sx, 12.85, 0, false);
-
-      // Forward-facing peaked cross-gable on each wing
-      addBox(balch, 7.2, 12.2, 2.4, mat.limestone, sx, 6.7, 6.8, true);
-      addGableRoof(balch, 7.6, 4.2, 2.8, mat.slateRoof, sx, 12.8, 6.8, true);
-
-      // Mullioned glowing windows
-      addWindowGrid(balch, 4, 3, 12.0, 7.4, 1.2, 1.9, sx, 6.8, 6.38, 0, mat.warmWindow);
-      addWindowGrid(balch, 4, 3, 12.0, 7.4, 1.2, 1.9, sx, 6.8, -6.38, Math.PI, mat.warmWindow);
-    }
-
-    // Upper gatehouse windows above the arch
-    addWindowGrid(balch, 3, 1, 5.8, 1, 1.2, 2.3, 0, 10.4, 5.65, 0, mat.warmWindow);
-    addWindowGrid(balch, 3, 1, 5.8, 1, 1.2, 2.3, 0, 10.4, -5.65, Math.PI, mat.warmWindow);
-
-    // Central hanging courtyard lantern inside Balch Arch
-    addCyl(balch, 0.05, 0.05, 1.8, 6, mat.jetBlack, 0, 5.9, 0, false);
-    addCyl(balch, 0.42, 0.32, 0.72, 8, mat.lampGlobe, 0, 4.7, 0, false);
-    addCyl(balch, 0.1, 0.52, 0.35, 8, mat.jetBlack, 0, 5.2, 0, false);
-    addCyl(balch, 0.45, 0.45, 0.1, 8, mat.jetBlack, 0, 4.3, 0, false);
-
-    // Balch Arch Courtyard Lantern PointLight (Night Light #3 of 4)
-    const balchLight = new THREE.PointLight(0xffc970, 2.6, 22, 1.5);
-    balchLight.position.set(0, 4.5, 0);
-    balch.add(balchLight);
-    nightLights.push(balchLight);
-
-    // Sign plaque
-    const sign = makeSignPanel(4.4, 0.76, 'BALCH HALL', '#B31B1B', '#FFFFFF', 320, 64, mat.limestone);
-    sign.position.set(0, 7.8, 5.72);
-    balch.add(sign);
 
     group.add(balch);
-    anchors.balchHall = new THREE.Vector3(x, y + 9, z);
   }
 
   // ---------------------------------------------------------------------------
@@ -662,89 +926,168 @@ export function buildRegion(ctx) {
   }
 
   // ---------------------------------------------------------------------------
-  // 4B. TONI MORRISON HALL & MORRISON DINING (x = 435, z = -855)
+  // 4B. TONI MORRISON HALL & MORRISON DINING (2022 NCRE — Mackey Mitchell / ikon.5)
+  //     Real footprints: 5-story reddish-orange terracotta rainscreen + charcoal bands,
+  //     two-story glass dining pavilion with bronze canopy, bluestone stoop & bike corral
   // ---------------------------------------------------------------------------
+  const TONI_MORRISON_FOOTPRINT = [[442.5, -803.3], [431.0, -791.4], [381.1, -838.5], [420.6, -879.3], [417.9, -883.9], [421.8, -885.8], [425.6, -881.4], [428.4, -883.9], [430.4, -885.6], [428.5, -888.5], [439.6, -899.8], [478.3, -863.6], [471.8, -846.4], [435.4, -880.9], [432.9, -878.4], [430.4, -875.9], [434.8, -870.3], [406.0, -838.9]];
+  const MORRISON_DINING_FOOTPRINT = [[469.6, -825.3], [446.6, -803.6], [397.1, -850.4], [422.8, -876.7], [438.2, -866.8], [462.6, -835.0]];
+
   function buildMorrisonHall() {
     const x = 435;
     const z = -855;
-    const y = getH(x, z);
-
+    const hall = prepFootprint(TONI_MORRISON_FOOTPRINT, x, z);
+    const dining = prepFootprint(MORRISON_DINING_FOOTPRINT, x, z);
+    const y = Math.min(hall.minH, dining.minH);
     const morrison = new THREE.Group();
     morrison.name = 'ToniMorrisonHall';
     morrison.position.set(x, y, z);
+    const ground = groundFor(morrison);
 
-    // Grounded concrete plaza base (sunk 3.5m below terrain)
-    addBox(morrison, 40, 4.0, 32, mat.concrete, 0, -1.5, 0, true);
+    const hTop = hall.maxH - y + 18.2;
+    addFootprintMass(morrison, hall.pts, -2.5, hTop + 2.5, mat.terracotta);
+    addFootprintMass(morrison, hall.pts, -2.5, hall.maxH - y + 4.0, mat.rainscreenGray, { offset: 0.12 });
+    addFootprintMass(morrison, hall.pts, hTop - 0.15, 0.8, mat.charcoal, { offset: 0.18 });
+    addFootprintFacade(morrison, hall.pts, ground, hTop, {
+      floorH: 3.3, firstY: 4.6, winW: 1.5, winH: 2.0, spacing: 2.9, endInset: 2.0, minEdge: 6,
+      mullionMat: mat.charcoal, bandMat: mat.terracottaDark, bandH: 0.5,
+    });
+    // Charcoal vertical rainscreen fins between bays
+    forEachEdge(hall.pts, 20, (e) => {
+      const gy = Math.max(ground(e.a[0], e.a[1]), ground(e.b[0], e.b[1]));
+      const n = Math.floor(e.len / 11.6);
+      for (let k = 1; k <= n; k++) {
+        const t = (k / (n + 1)) * e.len;
+        const fin = addBox(morrison, 0.9, hTop - gy - 4.2, 0.35, mat.charcoal,
+          e.a[0] + e.ux * t + e.nx * 0.17, (hTop + gy + 4.2) / 2, e.a[1] + e.uz * t + e.nz * 0.17, false);
+        fin.rotation.y = e.rotY;
+      }
+    });
 
-    // Modern 2-story glowing glass Morrison Dining Atrium (front/south wing)
-    addBox(morrison, 26, 8.6, 15, mat.atriumGlass, -5.5, 4.8, 6.2, true);
-    // Warm interior glowing floor & soffit slab visible through atrium glass
-    addBox(morrison, 24.4, 0.5, 13.4, mat.interiorGlow, -5.5, 4.6, 6.2, false);
-    // Jet-black structural mullions wrapping the glass atrium
-    for (let i = -3; i <= 3; i++) {
-      addBox(morrison, 0.32, 8.8, 0.32, mat.jetBlack, -5.5 + i * 4.0, 4.8, 13.75, false);
+    const dTop = dining.maxH - y + 9.0;
+    addFootprintMass(morrison, dining.pts, -2.5, dTop + 2.5, mat.atriumGlass);
+    addFootprintMass(morrison, dining.pts, dining.maxH - y + 4.4, 0.45, mat.interiorGlow, { offset: -0.8 });
+    addFootprintMass(morrison, dining.pts, dTop, 0.35, mat.timberWarm, { offset: 1.6 });
+    addFootprintMass(morrison, dining.pts, dTop + 0.35, 0.6, mat.charcoal, { offset: 1.7 });
+    forEachEdge(dining.pts, 3, (e) => {
+      const n = Math.max(1, Math.round(e.len / 3));
+      for (let k = 0; k <= n; k++) {
+        const t = (k / n) * e.len;
+        const px = e.a[0] + e.ux * t;
+        const pz = e.a[1] + e.uz * t;
+        if (pointInPoly(px + x + e.nx * 0.5, pz + z + e.nz * 0.5, TONI_MORRISON_FOOTPRINT)) continue;
+        const gy = ground(px, pz);
+        const mu = addBox(morrison, 0.18, dTop - gy + 0.6, 0.28, mat.jetBlack, px + e.nx * 0.08, (dTop + gy - 0.6) / 2, pz + e.nz * 0.08, false);
+        mu.rotation.y = e.rotY;
+      }
+      if (!pointInPoly(e.mx + x + e.nx * 0.5, e.mz + z + e.nz * 0.5, TONI_MORRISON_FOOTPRINT)) {
+        const gy = Math.max(ground(e.a[0], e.a[1]), ground(e.b[0], e.b[1]));
+        addEdgeWall(morrison, e, gy + 4.6, 0.32, mat.jetBlack, 0.1, 0.3, 0.98);
+      }
+    });
+
+    // Dining entrance: dark-bronze canopy, recessed glass doors, 3-step bluestone stoop
+    const front = pickEdge(dining.pts, x, z, (e) => e.nz * 2 + e.nx * 0.5 + e.len * 0.03, TONI_MORRISON_FOOTPRINT);
+    if (front) {
+      const gy = ground(front.mx + front.nx * 3, front.mz + front.nz * 3);
+      const ent = new THREE.Group();
+      ent.position.set(front.mx, gy, front.mz);
+      ent.rotation.y = front.rotY;
+      addBox(ent, 8.4, 0.4, 3.6, mat.darkBronze, 0, 4.4 + 0.54, 1.8, true);
+      for (const sx of [-3.9, 3.9]) addCyl(ent, 0.12, 0.12, 4.4, 8, mat.darkBronze, sx, 2.74, 3.4, true);
+      addBox(ent, 3.6, 2.8, 0.2, mat.darkGlass, 0, 1.94, 0.15, false);
+      addBox(ent, 0.12, 2.8, 0.26, mat.darkBronze, 0, 1.94, 0.2, false);
+      addBox(ent, 8.6, 0.6, 3.6, mat.bluestone, 0, 0.24, 1.8, true);
+      addStoop(ent, 0, 0, 3.6, 0, 4.6);
+      const sign = makeSignPanel(5.2, 0.7, 'MORRISON DINING', '#2B2B2B', '#FFFFFF', 384, 64, mat.darkBronze);
+      sign.position.set(0, 5.45, 3.62);
+      ent.add(sign);
+      morrison.add(ent);
+      const ex = front.mx + front.nx * 9;
+      const ez = front.mz + front.nz * 9;
+      addBikeRackRow(morrison, ex + front.ux * 9, ez + front.uz * 9, front.rotY, 8);
+      addBikeRackRow(morrison, ex - front.ux * 9, ez - front.uz * 9, front.rotY, 6);
+      addBench(morrison, ex + front.ux * 4, ez + front.uz * 4, front.rotY + Math.PI);
+      addBench(morrison, ex - front.ux * 4, ez - front.uz * 4, front.rotY + Math.PI);
+      for (const s of [-6.5, 6.5]) {
+        const px = front.mx + front.nx * 5 + front.ux * s;
+        const pz = front.mz + front.nz * 5 + front.uz * s;
+        const py = ground(px, pz);
+        addBox(morrison, 1.6, 1.3, 1.6, mat.concrete, px, py + 0.25, pz, true);
+        addCyl(morrison, 0.7, 0.7, 0.3, 8, mat.pineGreen, px, py + 1.0, pz, false);
+      }
     }
-    // Cantilevered warm timber soffit & charcoal roof canopy
-    addBox(morrison, 29.5, 0.45, 18.2, mat.timberWarm, -5.5, 9.25, 6.2, true);
-    addBox(morrison, 29.8, 0.75, 18.5, mat.charcoal, -5.5, 9.85, 6.2, true);
-    // Carnelian Red architectural fascia stripe
-    addBox(morrison, 29.9, 0.28, 0.25, mat.carnelian, -5.5, 9.6, 15.45, false);
-
-    // Connected 5-story modern brick & crisp white residential wing (rear/north & east)
-    addBox(morrison, 30, 17.5, 13.5, mat.brickWarm, 3.0, 9.2, -7.8, true);
-    addBox(morrison, 30.6, 0.75, 14.0, mat.crispWhite, 3.0, 18.1, -7.8, true);
-    addBox(morrison, 30.8, 0.38, 14.2, mat.jetBlack, 3.0, 18.65, -7.8, true);
-    addWindowGrid(morrison, 7, 4, 24.5, 11.5, 1.9, 1.8, 3.0, 10.6, -0.98, 0, mat.warmWindow);
-    addWindowGrid(morrison, 7, 4, 24.5, 11.5, 1.9, 1.8, 3.0, 10.6, -14.62, Math.PI, mat.warmWindow);
-
-    // Glowing Atrium PointLight (Night Light #4 of 4)
-    const atriumLight = new THREE.PointLight(0xffd285, 2.8, 28, 1.5);
-    atriumLight.position.set(-5.5, 5.2, 11.2);
-    morrison.add(atriumLight);
-    nightLights.push(atriumLight);
-
-    // "MORRISON DINING" sign
-    const sign = makeSignPanel(5.4, 0.9, 'MORRISON DINING', '#111111', '#FFFFFF', 384, 64, mat.carnelian);
-    sign.position.set(-5.5, 10.75, 15.1);
-    morrison.add(sign);
+    // Residence-hall stoop + sign on the hall's most southern open facade
+    const hallFront = pickEdge(hall.pts, x, z, (e) => e.nz * 2 + e.mz * 0.03, MORRISON_DINING_FOOTPRINT);
+    if (hallFront) {
+      const gy = ground(hallFront.mx + hallFront.nx * 3, hallFront.mz + hallFront.nz * 3);
+      const ent = new THREE.Group();
+      ent.position.set(hallFront.mx, gy, hallFront.mz);
+      ent.rotation.y = hallFront.rotY;
+      addBox(ent, 5.6, 0.35, 2.6, mat.darkBronze, 0, 3.6, 1.3, true);
+      addBox(ent, 2.6, 2.6, 0.2, mat.darkGlass, 0, 1.84, 0.14, false);
+      addBox(ent, 5.8, 0.6, 2.4, mat.bluestone, 0, 0.24, 1.2, true);
+      addStoop(ent, 0, 0, 2.4, 0, 3.6);
+      const sign = makeSignPanel(4.6, 0.62, 'TONI MORRISON HALL', '#2B2B2B', '#FFFFFF', 384, 56, mat.darkBronze);
+      sign.position.set(0, 4.05, 2.62);
+      ent.add(sign);
+      morrison.add(ent);
+    }
 
     group.add(morrison);
     anchors.morrisonHall = new THREE.Vector3(x, y + 10, z);
   }
 
   // ---------------------------------------------------------------------------
-  // 4C. ROBERT PURCELL COMMUNITY CENTER (RPCC) (x = 585.2, z = -879.0)
+  // 4C. ROBERT PURCELL COMMUNITY CENTER (1971 HOK late-modern)
+  //     Real footprint: red-orange brick base, exposed-concrete cantilevered upper band
+  //     with ribbon glazing, flat roof, bronze entrance canopy
   // ---------------------------------------------------------------------------
+  const RPCC_FOOTPRINT = [[580.6, -913.7], [589.1, -910.6], [589.4, -911.3], [597.7, -908.3], [596.9, -906.3], [605.6, -903.1], [606.0, -904.4], [612.7, -902.0], [609.7, -893.8], [612.6, -892.7], [611.2, -888.7], [614.0, -887.7], [613.2, -885.5], [615.5, -884.7], [613.2, -878.3], [612.3, -876.0], [611.8, -874.4], [609.9, -869.4], [607.9, -870.1], [607.2, -868.1], [608.1, -867.8], [605.2, -859.8], [606.7, -859.3], [604.6, -853.4], [596.5, -856.3], [596.7, -856.9], [594.8, -857.6], [593.2, -853.3], [589.4, -854.7], [588.6, -852.4], [587.3, -852.8], [586.6, -851.0], [577.8, -854.2], [577.3, -852.8], [568.9, -855.8], [569.4, -857.3], [564.8, -859.0], [560.7, -860.5], [560.2, -859.2], [553.8, -861.6], [556.8, -869.7], [557.4, -869.5], [558.1, -871.3], [554.0, -872.8], [555.5, -877.0], [550.8, -878.7], [554.4, -888.4], [553.7, -888.7], [556.8, -897.1], [558.2, -896.6], [561.5, -905.6], [560.1, -906.1], [562.3, -912.3], [573.0, -908.4], [573.9, -911.0], [579.0, -909.2]];
+
   function buildRPCC() {
     const x = 585.2;
     const z = -879.0;
+    const fp = prepFootprint(RPCC_FOOTPRINT, x, z);
     const y = getH(x, z);
-
     const rpcc = new THREE.Group();
     rpcc.name = 'RPCC';
     rpcc.position.set(x, y, z);
+    const ground = groundFor(rpcc);
+    const low = fp.maxH - y + 7.0;
+    const top = low + 4.2;
 
-    // Sunk stone/concrete base (extends 3.5m below terrain)
-    addBox(rpcc, 34, 4.0, 24, mat.concrete, 0, -1.5, 0, true);
+    addFootprintMass(rpcc, fp.pts, fp.minH - y - 2.5, low - (fp.minH - y) + 2.5, mat.rpccBrick);
+    addFootprintMass(rpcc, fp.pts, low, top - low, mat.exposedConcrete, { offset: 1.0 });
+    addFootprintMass(rpcc, fp.pts, top, 0.4, mat.charcoal, { offset: 1.1 });
+    addFootprintFacade(rpcc, fp.pts, ground, low, {
+      floorH: 3.5, firstY: 0.9, winW: 1.9, winH: 2.0, spacing: 3.6, endInset: 1.4, minEdge: 5,
+      mullionMat: mat.charcoal,
+    });
+    forEachEdge(fp.pts, 4, (e) => {
+      addEdgeWall(rpcc, e, low + 2.1, 1.5, mat.warmWindow, 1.05, 0.12, 0.92);
+    });
 
-    // Main multi-level brick & glass community center volume
-    addBox(rpcc, 30, 10.8, 18.5, mat.brickRed, 0, 5.8, -1.0, true);
-    addBox(rpcc, 30.5, 0.55, 19.0, mat.crispWhite, 0, 11.3, -1.0, true);
-    addGableRoof(rpcc, 19.2, 4.6, 30.6, mat.slateRoof, 0, 11.55, -1.0, false);
-
-    // Projecting glazed dining/entrance pavilion
-    addBox(rpcc, 14.5, 7.6, 6.2, mat.atriumGlass, 0, 4.2, 9.6, true);
-    addBox(rpcc, 15.2, 0.55, 6.8, mat.carnelian, 0, 8.2, 9.6, true);
-    addGableRoof(rpcc, 15.0, 3.2, 6.8, mat.slateRoof, 0, 8.48, 9.6, true);
-
-    // Upper clerestory & side windows
-    addWindowGrid(rpcc, 6, 2, 23.0, 4.8, 2.2, 1.8, 0, 6.4, 8.32, 0, mat.warmWindow);
-    addWindowGrid(rpcc, 6, 2, 23.0, 4.8, 2.2, 1.8, 0, 6.4, -10.32, Math.PI, mat.warmWindow);
-
-    // "RPCC" sign
-    const sign = makeSignPanel(3.8, 0.85, 'RPCC', '#B31B1B', '#FFFFFF', 256, 64, mat.crispWhite);
-    sign.position.set(0, 9.2, 13.05);
-    rpcc.add(sign);
+    const front = pickEdge(fp.pts, x, z, (e) => e.nz * 2 + e.len * 0.04);
+    if (front) {
+      const gy = ground(front.mx + front.nx * 3, front.mz + front.nz * 3);
+      const ent = new THREE.Group();
+      ent.position.set(front.mx, gy, front.mz);
+      ent.rotation.y = front.rotY;
+      addBox(ent, 10, 0.4, 4.2, mat.darkBronze, 0, 4.3, 2.1, true);
+      for (const sx of [-4.6, 4.6]) addCyl(ent, 0.13, 0.13, 4.3, 8, mat.darkBronze, sx, 2.1, 4.0, true);
+      addBox(ent, 6.0, 3.0, 0.2, mat.darkGlass, 0, 1.5, 0.12, false);
+      for (const sx of [-1.5, 0, 1.5]) addBox(ent, 0.1, 3.0, 0.26, mat.darkBronze, sx, 1.5, 0.16, false);
+      addBox(ent, 12, 0.5, 6, mat.concrete, 0, -0.2, 3, true);
+      const sign = makeSignPanel(7.6, 0.75, 'ROBERT PURCELL COMMUNITY CENTER', '#B31B1B', '#FFFFFF', 512, 52, mat.exposedConcrete);
+      sign.position.set(0, low - gy + 1.0, 1.06);
+      ent.add(sign);
+      rpcc.add(ent);
+      const ex = front.mx + front.nx * 8;
+      const ez = front.mz + front.nz * 8;
+      addBikeRackRow(rpcc, ex - front.ux * 10, ez - front.uz * 10, front.rotY, 8);
+      addBench(rpcc, ex + front.ux * 6, ez + front.uz * 6, front.rotY + Math.PI);
+    }
 
     group.add(rpcc);
     anchors.rpcc = new THREE.Vector3(x, y + 8, z);

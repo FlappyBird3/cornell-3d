@@ -188,6 +188,125 @@ function makeSignMaterial(ctx, text, bg, fg, w = 512, h = 128) {
   });
 }
 
+function addStepsWithRails(parent, stepMat, railMat, {
+  x = 0,
+  y = 0,
+  z = 0,
+  width = 6.0,
+  run = 2.4,
+  height = 1.05,
+  steps = 3,
+  facing = '+X',
+}) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const rotMap = { '+X': 0, '-X': Math.PI, '+Z': -Math.PI / 2, '-Z': Math.PI / 2 };
+  g.rotation.y = rotMap[facing] || 0;
+
+  // Build steps descending from local x = 0 (top/door) toward local x = +run (bottom/ground)
+  const stepH = height / steps;
+  const stepD = run / steps;
+  for (let i = 0; i < steps; i++) {
+    const curH = stepH * (steps - i);
+    const treadX = stepD * (i + 0.5);
+    // Sink bottom by 0.35m so steps never float on slight slopes
+    addBox(g, stepD + 0.06, curH + 0.35, width, stepMat, treadX, curH / 2 - 0.175, 0);
+  }
+
+  // Metal handrails flanking both sides of the steps
+  const railZ = width / 2 - 0.18;
+  const slopeAngle = Math.atan2(height, run);
+  const railLen = Math.hypot(run, height) + 0.15;
+  for (const rz of [-railZ, railZ]) {
+    // Top, mid, and bottom posts
+    addCyl(g, 0.035, 0.035, 0.95, 6, railMat, 0.08, height + 0.42, rz, false, false);
+    addCyl(g, 0.035, 0.035, 0.95, 6, railMat, run * 0.5, height * 0.5 + 0.42, rz, false, false);
+    addCyl(g, 0.035, 0.035, 0.95, 6, railMat, run - 0.08, 0.42, rz, false, false);
+    // Angled top bar
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.06, 0.06), railMat);
+    bar.position.set(run * 0.5, height * 0.5 + 0.88, rz);
+    bar.rotation.z = -slopeAngle;
+    g.add(bar);
+  }
+
+  parent.add(g);
+  return g;
+}
+
+function addCampusBench(parent, woodMat, metalMat, x, y, z, rotY = 0) {
+  const b = new THREE.Group();
+  b.position.set(x, y, z);
+  b.rotation.y = rotY;
+  // Legs sunk 0.2m into ground
+  for (const lx of [-0.72, 0.72]) {
+    addBox(b, 0.1, 0.65, 0.52, metalMat, lx, 0.22, 0, true, false);
+  }
+  // Wooden seat & backrest slats
+  addBox(b, 1.85, 0.09, 0.48, woodMat, 0, 0.5, 0.04, true, true);
+  const back = addBox(b, 1.85, 0.38, 0.08, woodMat, 0, 0.76, -0.22, true, true);
+  back.rotation.x = -0.18;
+  parent.add(b);
+  return b;
+}
+
+function addBikeRack(parent, metalMat, x, y, z, rotY = 0, hoops = 4) {
+  const r = new THREE.Group();
+  r.position.set(x, y, z);
+  r.rotation.y = rotY;
+  const spacing = 0.65;
+  const totalLen = (hoops - 1) * spacing + 0.4;
+  addBox(r, totalLen, 0.06, 0.14, metalMat, 0, 0.03, 0, false, true);
+  for (let i = 0; i < hoops; i++) {
+    const hx = (i - (hoops - 1) / 2) * spacing;
+    addCyl(r, 0.025, 0.025, 0.78, 6, metalMat, hx, 0.39, -0.24, false, false);
+    addCyl(r, 0.025, 0.025, 0.78, 6, metalMat, hx, 0.39, 0.24, false, false);
+    addBox(r, 0.05, 0.05, 0.52, metalMat, hx, 0.78, 0, false, false);
+  }
+  parent.add(r);
+  return r;
+}
+
+function addStonePlanter(parent, stoneMat, foliageMat, x, y, z) {
+  const p = new THREE.Group();
+  p.position.set(x, y, z);
+  addBox(p, 1.4, 0.75, 1.4, stoneMat, 0, 0.28, 0);
+  addBox(p, 1.52, 0.12, 1.52, stoneMat, 0, 0.68, 0);
+  const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), foliageMat);
+  shrub.scale.set(1.05, 0.78, 1.05);
+  shrub.position.set(0, 1.0, 0);
+  enableShadows(shrub, true, true);
+  p.add(shrub);
+  parent.add(p);
+  return p;
+}
+
+function makeBoardConcreteTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#beb9ae';
+  g.fillRect(0, 0, 256, 256);
+  // Subtle horizontal board-formed concrete pours & vertical tie-rod reveal seams
+  for (let y = 0; y < 256; y += 16) {
+    g.fillStyle = y % 32 === 0 ? 'rgba(92,86,78,0.12)' : 'rgba(255,252,245,0.08)';
+    g.fillRect(0, y, 256, 15);
+    g.fillStyle = 'rgba(72,68,62,0.22)';
+    g.fillRect(0, y + 15, 256, 1);
+  }
+  g.fillStyle = 'rgba(72,68,62,0.18)';
+  for (let x = 0; x < 256; x += 64) {
+    g.fillRect(x, 0, 2, 256);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makeArchGlassTexture(topHex = '#6288ac', botHex = '#2a4158', mullionHex = '#cfd6de', cols = 4, rows = 2) {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -235,10 +354,18 @@ export function buildRegion(ctx) {
     stoneTrim: new THREE.MeshStandardMaterial({ color: 0xb8b0a0, roughness: 0.82, metalness: 0.04 }),
     stoneDark: new THREE.MeshStandardMaterial({ color: 0x6c665d, roughness: 0.92, metalness: 0.05 }),
     limestone: new THREE.MeshStandardMaterial({ color: 0xd7d0c3, roughness: 0.8, metalness: 0.04 }),
-    concrete: new THREE.MeshStandardMaterial({ color: 0xb6b3aa, roughness: 0.9, metalness: 0.04 }),
-    brickRed: new THREE.MeshStandardMaterial({ color: 0x8c3128, roughness: 0.88, metalness: 0.04 }),
+    llenrocStone: new THREE.MeshStandardMaterial({ color: 0x827b6e, roughness: 0.9, metalness: 0.04 }),
+    concrete: new THREE.MeshStandardMaterial({
+      map: makeBoardConcreteTexture() || undefined,
+      color: 0xc2bdb3,
+      roughness: 0.88,
+      metalness: 0.04,
+    }),
+    brickRed: new THREE.MeshStandardMaterial({ color: 0x8d3a30, roughness: 0.86, metalness: 0.04 }),
     roofTerracotta: new THREE.MeshStandardMaterial({ color: 0x9c2820, roughness: 0.72, metalness: 0.08 }),
-    roofSlate: new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.78, metalness: 0.12 }),
+    roofSlate: new THREE.MeshStandardMaterial({ color: 0x2f353f, roughness: 0.76, metalness: 0.14 }),
+    darkBronze: new THREE.MeshStandardMaterial({ color: 0x2d2a26, roughness: 0.42, metalness: 0.58 }),
+    benchWood: new THREE.MeshStandardMaterial({ color: 0x7a5233, roughness: 0.82, metalness: 0.04 }),
     copperPatina: new THREE.MeshStandardMaterial({ color: 0x4c8d79, roughness: 0.52, metalness: 0.35 }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x4f3e2d, roughness: 0.4, metalness: 0.72 }),
     granite: new THREE.MeshStandardMaterial({ color: 0x7e7a73, roughness: 0.84, metalness: 0.05 }),
@@ -405,7 +532,7 @@ export function buildRegion(ctx) {
     ]) {
       addBox(tower, 1.35, 5.1, 1.35, mats.stoneBuff, px, belfryBaseY + 2.55, pz);
     }
-    // Central slender mullions on each belfry opening
+    // Central slender mullions & Romanesque stone arch spandrels on each belfry opening
     for (const [mx, mz] of [
       [0, 3.25],
       [0, -3.25],
@@ -413,9 +540,16 @@ export function buildRegion(ctx) {
       [-3.25, 0],
     ]) {
       addCyl(tower, 0.22, 0.25, 4.4, 8, mats.stoneTrim, mx, belfryBaseY + 2.4, mz);
+      // Capitals & upper Romanesque arch lintel beam
+      addBox(tower, 0.62, 0.28, 0.62, mats.stoneTrim, mx, belfryBaseY + 4.45, mz);
     }
-    // Belfry upper cornice ring
-    addBox(tower, 8.2, 0.9, 8.2, mats.stoneTrim, 0, 45.2, 0);
+    addBox(tower, 5.2, 0.55, 0.6, mats.stoneBuff, 0, belfryBaseY + 4.82, 3.25);
+    addBox(tower, 5.2, 0.55, 0.6, mats.stoneBuff, 0, belfryBaseY + 4.82, -3.25);
+    addBox(tower, 0.6, 0.55, 5.2, mats.stoneBuff, 3.25, belfryBaseY + 4.82, 0);
+    addBox(tower, 0.6, 0.55, 5.2, mats.stoneBuff, -3.25, belfryBaseY + 4.82, 0);
+    // Belfry upper cornice ring & corbel band
+    addBox(tower, 8.0, 0.35, 8.0, mats.stoneBuff, 0, 44.85, 0);
+    addBox(tower, 8.4, 0.75, 8.4, mats.stoneTrim, 0, 45.35, 0);
 
     // Hanging bronze Cornell Chimes bells inside open belfry
     addBox(tower, 5.4, 0.28, 0.28, mats.jetBlack, 0, 44.3, 0);
@@ -446,15 +580,35 @@ export function buildRegion(ctx) {
       chimesBells.push({ pivot, phase: b.phase });
     }
 
-    // Steep authentic Ithaca dark-slate pyramid spire rising to y + 52.5m (matched to Street View)
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(5.65, 8.8, 4), mats.roofSlate);
-    spire.position.set(0, 45.2 + 8.8 / 2, 0);
+    // Steep authentic Ithaca dark-slate pyramid spire rising cleanly to y + 54.4m
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(5.75, 8.8, 4), mats.roofSlate);
+    spire.position.set(0, 45.7 + 8.8 / 2, 0);
     spire.rotation.y = Math.PI / 4;
     enableShadows(spire, true, true);
     tower.add(spire);
 
-    // Finial tip rising to y + 53.0m
-    addCyl(tower, 0.04, 0.14, 1.1, 8, mats.jetBlack, 0, 52.45, 0);
+    // 4 signature Richardsonian Romanesque lucarne gablets at the spire base
+    const gabletPositions = [
+      { x: 0, z: 3.15, rotY: 0 },
+      { x: 0, z: -3.15, rotY: Math.PI },
+      { x: 3.15, z: 0, rotY: Math.PI / 2 },
+      { x: -3.15, z: 0, rotY: -Math.PI / 2 },
+    ];
+    for (const gp of gabletPositions) {
+      const gb = new THREE.Group();
+      gb.position.set(gp.x, 45.7, gp.z);
+      gb.rotation.y = gp.rotY;
+      addBox(gb, 1.85, 1.5, 1.1, mats.stoneBuff, 0, 0.75, 0);
+      addBox(gb, 0.7, 0.95, 0.2, mats.jetBlack, 0, 0.75, 0.52, false, false);
+      const gbRoof = makeGableRoof(2.05, 1.35, 1.15, mats.roofSlate);
+      gbRoof.position.set(0, 1.5, 0);
+      gb.add(gbRoof);
+      tower.add(gb);
+    }
+
+    // Finial tip rising cleanly above spire apex (45.7 + 8.8 = 54.5m -> tip 56.1m)
+    addCyl(tower, 0.24, 0.36, 0.5, 8, mats.stoneTrim, 0, 54.45, 0);
+    addCyl(tower, 0.04, 0.14, 1.45, 8, mats.darkBronze, 0, 55.35, 0);
 
     // PointLight #1: Belfry & clock warm night glow
     const towerLight = new THREE.PointLight(0xffcf7a, 2.2, 48, 1.5);
@@ -482,9 +636,49 @@ export function buildRegion(ctx) {
 
     // Main Romanesque stone hall (authentic slate-gray gabled roofs matched to Street View)
     addBox(uris, 18.0, 10.5, 28.0, mats.stoneBuff, 0, 6.75, 0);
+    // Romanesque stone cornice & belt course
+    addBox(uris, 18.6, 0.45, 28.6, mats.stoneTrim, 0, 2.2, 0);
+    addBox(uris, 18.7, 0.55, 28.7, mats.stoneTrim, 0, 11.95, 0);
     const mainRoof = makeGableRoof(19.2, 29.0, 6.4, mats.roofSlate);
-    mainRoof.position.set(0, 12.0, 0);
+    mainRoof.position.set(0, 12.15, 0);
     uris.add(mainRoof);
+
+    // Slate roof dormer windows on east & west roof slopes
+    for (const dz of [-7.5, 0, 7.5]) {
+      for (const side of [-1, 1]) {
+        const dormer = new THREE.Group();
+        dormer.position.set(side * 5.2, 13.8, dz);
+        dormer.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+        addBox(dormer, 2.1, 1.8, 1.8, mats.stoneBuff, 0, 0.9, 0);
+        addBox(dormer, 1.1, 1.15, 0.2, mats.warmWindow, 0, 0.95, 0.88, false, false);
+        const dRoof = makeGableRoof(2.3, 2.1, 1.15, mats.roofSlate);
+        dRoof.position.set(0, 1.8, 0);
+        dormer.add(dRoof);
+        uris.add(dormer);
+      }
+    }
+
+    // East-facing Richardsonian Romanesque main entrance porch & stone steps
+    const urisEastGround = ctx.getHeight(x + 10.5, z) - y;
+    addBox(uris, 2.6, 5.2, 6.8, mats.stoneTrim, 9.8, urisEastGround + 2.6, 0);
+    addBox(uris, 0.5, 3.5, 3.6, mats.darkBronze, 10.95, urisEastGround + 2.05, 0, false, false);
+    addBox(uris, 0.35, 3.1, 2.8, mats.glassDark, 11.12, urisEastGround + 2.0, 0, false, false);
+    const porchRoof = makeGableRoof(7.2, 3.0, 2.1, mats.roofSlate);
+    porchRoof.rotation.y = Math.PI / 2;
+    porchRoof.position.set(9.8, urisEastGround + 5.2, 0);
+    uris.add(porchRoof);
+    addStepsWithRails(uris, mats.stoneTrim, mats.darkBronze, {
+      x: 11.1,
+      y: urisEastGround - 0.1,
+      z: 0,
+      width: 5.4,
+      run: 2.1,
+      height: 0.75,
+      steps: 3,
+      facing: '+X',
+    });
+    addCampusBench(uris, mats.benchWood, mats.darkBronze, 12.6, ctx.getHeight(x + 12.6, z - 6.0) - y, -6.0, -Math.PI / 2);
+    addBikeRack(uris, mats.darkBronze, 12.4, ctx.getHeight(x + 12.4, z + 6.5) - y, 6.5, Math.PI / 2, 5);
 
     // Connecting wing linking Uris south-east toward McGraw Tower (-36.35, 47.79)
     addBox(uris, 16.0, 8.8, 12.0, mats.stoneBuff, 9.5, 5.4, 14.5);
@@ -494,21 +688,67 @@ export function buildRegion(ctx) {
     wingRoof.position.set(9.5, 9.8, 14.5);
     uris.add(wingRoof);
 
-    // Iconic curved underground Uris Cocktail Lounge built into Libe Slope hillside!
+    // Iconic curved Gunnar Birkerts (1982) Uris Cocktail Lounge built cleanly into Libe Slope hillside
+    const cockCenterX = -10.5;
+    const cockCenterZ = 14.5;
+    const cockTerrainY = ctx.getHeight(x + cockCenterX - 5.5, z + cockCenterZ + 5.5) - y;
     const cocktail = new THREE.Group();
-    cocktail.position.set(-16.5, -4.5, 16.5);
-    const cockRoof = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.8, 0.85, 20, 1, false, Math.PI * 0.75, Math.PI * 1.15), mats.stoneTrim);
-    cockRoof.position.y = 3.2;
-    cockRoof.castShadow = true;
-    cocktail.add(cockRoof);
-    const cockGlass = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 2.7, 20, 1, true, Math.PI * 0.78, Math.PI * 1.08), mats.warmWindow);
-    cockGlass.position.y = 1.6;
+    cocktail.position.set(cockCenterX, cockTerrainY, cockCenterZ);
+    // Sunk Llenroc stone retaining plinth following the curve
+    const cockBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.6, 9.1, 3.2, 24, 1, false, Math.PI * 0.72, Math.PI * 1.18),
+      mats.stoneDark
+    );
+    cockBase.position.y = -0.5;
+    enableShadows(cockBase, true, true);
+    cocktail.add(cockBase);
+    // Panoramic curved mullioned study glass overlooking Libe Slope
+    const cockGlassTex = makeArchGlassTexture('#6d92b5', '#2a4158', '#cfd6de', 8, 2);
+    cockGlassTex.repeat.set(2, 1);
+    const cockGlassMat = new THREE.MeshStandardMaterial({
+      map: cockGlassTex,
+      emissive: 0xffa845,
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+      metalness: 0.38,
+    });
+    nightEmissiveMats.push({ mat: cockGlassMat, day: 0.2, night: 1.25 });
+    const cockGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.15, 8.15, 2.75, 24, 1, false, Math.PI * 0.74, Math.PI * 1.14),
+      cockGlassMat
+    );
+    cockGlass.position.y = 2.4;
     cocktail.add(cockGlass);
-    const cockRail = new THREE.Mesh(new THREE.TorusGeometry(8.4, 0.1, 6, 20, Math.PI * 1.15), mats.jetBlack);
-    cockRail.rotation.x = Math.PI / 2;
-    cockRail.rotation.z = Math.PI * 0.75;
-    cockRail.position.y = 4.0;
-    cocktail.add(cockRail);
+    // Vertical architectural mullions around the curved window band
+    for (let i = 0; i <= 8; i++) {
+      const a = Math.PI * 0.74 + (i / 8) * Math.PI * 1.14;
+      addBox(cocktail, 0.24, 2.85, 0.24, mats.darkBronze, Math.sin(a) * 8.22, 2.4, Math.cos(a) * 8.22, false, false);
+    }
+    // Crisp curved stone roof slab & rooftop plaza terrace with dark metal safety railing
+    const cockRoof = new THREE.Mesh(
+      new THREE.CylinderGeometry(8.85, 8.95, 0.7, 24, 1, false, Math.PI * 0.72, Math.PI * 1.18),
+      mats.stoneTrim
+    );
+    cockRoof.position.y = 4.05;
+    enableShadows(cockRoof, true, true);
+    cocktail.add(cockRoof);
+    const railPts = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = Math.PI * 0.74 + (i / 8) * Math.PI * 1.14;
+      const rx = Math.sin(a) * 8.55;
+      const rz = Math.cos(a) * 8.55;
+      railPts.push([rx, rz]);
+      addCyl(cocktail, 0.04, 0.04, 0.85, 6, mats.darkBronze, rx, 4.78, rz, false, false);
+    }
+    for (let i = 0; i < railPts.length - 1; i++) {
+      const [x0, z0] = railPts[i];
+      const [x1, z1] = railPts[i + 1];
+      const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.06;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, segLen), mats.darkBronze);
+      bar.position.set((x0 + x1) / 2, 5.2, (z0 + z1) / 2);
+      bar.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+      cocktail.add(bar);
+    }
     uris.add(cocktail);
 
     // Arched clerestory windows & Romanesque stone pilasters on east & west facades
@@ -570,56 +810,90 @@ export function buildRegion(ctx) {
 
     // Wide stepped lower podium / ground-floor base (Olin's broad 1st-floor terrace, Libe Cafe & entrance steps extend well past the upper stack block!)
     addBox(olin, 54.0, 5.0, 38.0, mats.stoneDark, 0, -1.6, 0);
-    addBox(olin, 52.0, 1.1, 36.0, mats.stoneBuff, 0, 1.3, 0);
-    // Broad west/Central Ave granite entrance steps
-    addBox(olin, 18.0, 0.5, 4.2, mats.stoneTrim, -27.5, 0.45, 0);
-    addBox(olin, 16.0, 0.5, 2.8, mats.stoneTrim, -26.5, 0.95, 0);
+    addBox(olin, 52.0, 1.1, 36.0, mats.llenrocStone, 0, 1.3, 0);
+    // Broad west/Central Ave granite entrance steps running parallel to west facade (3 tiers + metal handrails)
+    const olinStepGround = ctx.getHeight(x - 27.6, z) - y;
+    addStepsWithRails(olin, mats.stoneTrim, mats.darkBronze, {
+      x: -26.0,
+      y: olinStepGround - 0.05,
+      z: 0,
+      width: 16.0,
+      run: 2.8,
+      height: 1.85 - olinStepGround,
+      steps: 3,
+      facing: '-X',
+    });
+    // Low Llenroc stone retaining walls flanking the west entrance steps along Central Ave lawn
+    addBox(olin, 1.0, 1.25, 11.2, mats.llenrocStone, -26.8, olinStepGround + 0.55, -13.6);
+    addBox(olin, 1.15, 0.16, 11.4, mats.stoneTrim, -26.8, olinStepGround + 1.24, -13.6);
+    addBox(olin, 1.0, 1.25, 11.2, mats.llenrocStone, -26.8, olinStepGround + 0.55, 13.6);
+    addBox(olin, 1.15, 0.16, 11.4, mats.stoneTrim, -26.8, olinStepGround + 1.24, 13.6);
 
     // Wide ground-floor reading room, lobby & Libe Cafe sky-reflective bronze-slate glass pavilion
     const olinGlassTex = makeArchGlassTexture('#6a8fb0', '#2e4459', '#9ea6ae', 6, 2);
     olinGlassTex.repeat.set(3, 1);
     const olinGlass = new THREE.MeshStandardMaterial({ map: olinGlassTex, roughness: 0.24, metalness: 0.38 });
-    addBox(olin, 46.5, 4.8, 30.5, olinGlass, 0, 4.1, 0, false, true);
-    addBox(olin, 47.0, 0.45, 31.0, mats.jetBlack, 0, 4.1, 0);
+    addBox(olin, 46.5, 4.8, 30.5, olinGlass, 0, 4.2, 0, false, true);
+    addBox(olin, 47.0, 0.42, 31.0, mats.darkBronze, 0, 4.2, 0);
+    // Recessed bronze-framed main west entrance vestibule doors
+    addBox(olin, 1.2, 3.6, 8.4, mats.darkBronze, -23.3, 3.65, 0);
+    addBox(olin, 0.4, 3.1, 6.8, olinGlass, -23.82, 3.45, 0, false, false);
+    addBox(olin, 0.14, 3.1, 0.14, mats.stoneTrim, -24.04, 3.45, -1.7, false, false);
+    addBox(olin, 0.14, 3.1, 0.14, mats.stoneTrim, -24.04, 3.45, 0, false, false);
+    addBox(olin, 0.14, 3.1, 0.14, mats.stoneTrim, -24.04, 3.45, 1.7, false, false);
 
-    // Wide perimeter colonnade piers in warm Llenroc stone around the expanded base
+    // Wide perimeter colonnade piers in warm rough-hewn Llenroc stone around the expanded base
     for (let cx = -24; cx <= 24; cx += 4.8) {
-      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, cx, 4.3, 16.8);
-      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, cx, 4.3, -16.8);
+      addBox(olin, 1.05, 5.2, 1.05, mats.llenrocStone, cx, 4.3, 16.8);
+      addBox(olin, 1.05, 5.2, 1.05, mats.llenrocStone, cx, 4.3, -16.8);
     }
     for (let cz = -12; cz <= 12; cz += 4.8) {
-      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, -24.5, 4.3, cz);
-      addBox(olin, 1.05, 5.2, 1.05, mats.stoneBuff, 24.5, 4.3, cz);
+      addBox(olin, 1.05, 5.2, 1.05, mats.llenrocStone, -24.5, 4.3, cz);
+      addBox(olin, 1.05, 5.2, 1.05, mats.llenrocStone, 24.5, 4.3, cz);
     }
     // Broad cantilevered 1st-floor podium roof slab & fascia overhang
     addBox(olin, 51.4, 1.1, 35.6, mats.stoneBuff, 0, 7.1, 0);
     addBox(olin, 52.0, 0.35, 36.2, mats.stoneTrim, 0, 7.75, 0);
 
-    // Main set-back upper modernist Indiana limestone book-stack volume (floors 2-6)
-    addBox(olin, 38.0, 15.0, 26.2, mats.stoneBuff, 0, 15.2, 0);
+    // Main set-back upper modernist Indiana limestone book-stack volume (floors 2-6, y=7.9..22.5)
+    addBox(olin, 38.0, 14.6, 26.2, mats.limestone, 0, 15.2, 0);
 
     // Authentic dark reflective bronze-gray ribbon windows wrapped around upper floors (matched to Street View!)
-    for (const wy of [10.3, 13.8, 17.3, 20.5]) {
-      addBox(olin, 38.2, 1.65, 24.4, olinGlass, 0, wy, 0, false, false);
-      addBox(olin, 36.2, 1.65, 26.4, olinGlass, 0, wy, 0, false, false);
+    for (const wy of [10.1, 13.5, 16.9, 20.3]) {
+      addBox(olin, 38.22, 1.65, 24.4, olinGlass, 0, wy, 0, false, false);
+      addBox(olin, 36.2, 1.65, 26.42, olinGlass, 0, wy, 0, false, false);
     }
 
-    // Iconic vertical limestone sun-shade fins (brise-soleil) on all 4 facades
+    // Iconic vertical limestone sun-shade fins (brise-soleil) flush between podium & upper cornice
     for (let fx = -17.5; fx <= 17.5; fx += 2.2) {
-      addBox(olin, 0.34, 14.8, 0.85, mats.stoneTrim, fx, 15.2, 13.35, true, false);
-      addBox(olin, 0.34, 14.8, 0.85, mats.stoneTrim, fx, 15.2, -13.35, true, false);
+      addBox(olin, 0.34, 14.2, 0.85, mats.stoneTrim, fx, 15.1, 13.35, true, false);
+      addBox(olin, 0.34, 14.2, 0.85, mats.stoneTrim, fx, 15.1, -13.35, true, false);
     }
     for (let fz = -11.5; fz <= 11.5; fz += 2.2) {
-      addBox(olin, 0.85, 14.8, 0.34, mats.stoneTrim, -19.25, 15.2, fz, true, false);
-      addBox(olin, 0.85, 14.8, 0.34, mats.stoneTrim, 19.25, 15.2, fz, true, false);
+      addBox(olin, 0.85, 14.2, 0.34, mats.stoneTrim, -19.25, 15.1, fz, true, false);
+      addBox(olin, 0.85, 14.2, 0.34, mats.stoneTrim, 19.25, 15.1, fz, true, false);
     }
 
-    // Low Llenroc stone retaining wall along Olin's Central Ave lawn (matched to Street View!)
-    addBox(olin, 1.1, 1.25, 28.0, mats.stoneBuff, -23.5, 0.4, 0);
+    // Upper cornice, signature Olin modified mansard dark-slate roof fascia & mechanical penthouse
+    addBox(olin, 39.2, 0.75, 27.4, mats.stoneTrim, 0, 22.65, 0);
+    // Tapered modified mansard cap echoing Arts Quad roofs (Warner, Burns, Toan & Lunde 1961)
+    addBox(olin, 38.6, 1.15, 26.8, mats.roofSlate, 0, 23.55, 0);
+    addBox(olin, 37.2, 0.75, 25.4, mats.roofSlate, 0, 24.45, 0);
+    addBox(olin, 22.0, 2.8, 13.0, mats.limestone, 0, 25.8, 0);
 
-    // Roof cornice & modernist mechanical penthouse
-    addBox(olin, 38.8, 0.8, 27.0, mats.stoneTrim, 0, 21.5, 0);
-    addBox(olin, 22.0, 3.2, 13.0, mats.limestone, 0, 23.4, 0);
+    // Olin Central Ave plaza benches, planters, bike rack & monument sign
+    const olinPlazaY = ctx.getHeight(x - 30.2, z) - y;
+    addStonePlanter(olin, mats.stoneTrim, mats.foliageMain, -29.2, olinPlazaY, -9.2);
+    addStonePlanter(olin, mats.stoneTrim, mats.foliageMain, -29.2, olinPlazaY, 9.2);
+    addCampusBench(olin, mats.benchWood, mats.darkBronze, -29.6, ctx.getHeight(x - 29.6, z - 12.2) - y, -12.2, Math.PI / 2);
+    addCampusBench(olin, mats.benchWood, mats.darkBronze, -29.6, ctx.getHeight(x - 29.6, z + 12.2) - y, 12.2, Math.PI / 2);
+    addBikeRack(olin, mats.darkBronze, -29.5, ctx.getHeight(x - 29.5, z + 16.0) - y, 16.0, Math.PI / 2, 5);
+    const olinSignY = ctx.getHeight(x - 30.0, z - 16.0) - y;
+    addBox(olin, 0.55, 1.35, 3.8, mats.llenrocStone, -30.0, olinSignY + 0.55, -16.0);
+    const olinSignMat = makeSignMaterial(ctx, 'OLIN LIBRARY', '#2d2a26', '#f2ece0', 512, 128);
+    const olinSign = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.82, 3.4), olinSignMat);
+    olinSign.position.set(-30.26, olinSignY + 0.72, -16.0);
+    olin.add(olinSign);
 
     // PointLight #3: Late-night Libe Cafe & entrance colonnade glow
     const olinLight = new THREE.PointLight(0xffcf82, 2.0, 34, 1.6);
@@ -777,18 +1051,46 @@ export function buildRegion(ctx) {
     wingRoofR.position.set(15.5, 12.2, 0);
     sibley.add(wingRoofR);
 
-    // South-facing neoclassical columned portico & pediment
-    addBox(sibley, 12.0, 1.0, 4.2, mats.stoneTrim, 0, 1.5, 11.2);
+    // South-facing neoclassical columned portico, steps, handrails & pediment
+    addBox(sibley, 12.2, 1.3, 4.4, mats.stoneTrim, 0, 1.15, 11.2);
     for (const cx of [-4.5, -1.5, 1.5, 4.5]) {
-      addCyl(sibley, 0.42, 0.48, 9.2, 10, mats.stoneTrim, cx, 6.6, 12.5);
+      // Column plinth base, shaft & classical capital
+      addBox(sibley, 1.12, 0.35, 1.12, mats.limestone, cx, 1.98, 12.5);
+      addCyl(sibley, 0.4, 0.47, 8.75, 12, mats.limestone, cx, 6.52, 12.5);
+      addBox(sibley, 1.16, 0.38, 1.16, mats.limestone, cx, 11.05, 12.5);
     }
-    addBox(sibley, 12.4, 1.0, 4.4, mats.stoneTrim, 0, 11.6, 11.2);
-    const porticoPediment = makeGableRoof(12.6, 4.4, 2.8, mats.stoneTrim);
-    porticoPediment.position.set(0, 12.1, 11.2);
+    // Recessed neoclassical doorway & arched fanlight behind portico
+    addBox(sibley, 3.8, 4.4, 0.5, mats.stoneTrim, 0, 3.9, 9.7);
+    addBox(sibley, 2.8, 3.6, 0.35, mats.darkBronze, 0, 3.55, 9.88, false, false);
+    addBox(sibley, 2.2, 2.9, 0.2, mats.glassDark, 0, 3.5, 10.0, false, false);
+    addBox(sibley, 12.6, 1.0, 4.6, mats.stoneTrim, 0, 11.7, 11.2);
+    const porticoPediment = makeGableRoof(12.8, 4.5, 2.85, mats.stoneTrim);
+    porticoPediment.position.set(0, 12.2, 11.2);
     sibley.add(porticoPediment);
 
+    // 3 broad granite entrance steps with dark metal handrails leading up to Sibley portico
+    const sibleyStepGround = ctx.getHeight(x, z + 14.4) - y;
+    addStepsWithRails(sibley, mats.stoneTrim, mats.darkBronze, {
+      x: 0,
+      y: sibleyStepGround - 0.05,
+      z: 13.4,
+      width: 10.6,
+      run: 2.3,
+      height: 1.8 - sibleyStepGround,
+      steps: 3,
+      facing: '+Z',
+    });
+    addStonePlanter(sibley, mats.stoneTrim, mats.foliageMain, -6.4, ctx.getHeight(x - 6.4, z + 13.8) - y, 13.8);
+    addStonePlanter(sibley, mats.stoneTrim, mats.foliageMain, 6.4, ctx.getHeight(x + 6.4, z + 13.8) - y, 13.8);
+    addCampusBench(sibley, mats.benchWood, mats.darkBronze, -11.5, ctx.getHeight(x - 11.5, z + 13.5) - y, 13.5, 0);
+    addBikeRack(sibley, mats.darkBronze, 12.0, ctx.getHeight(x + 12.0, z + 13.2) - y, 13.2, 0, 5);
+
     // Authentic dark mullioned arched windows & limestone pilasters along Sibley facade (matched to Street View)
-    const sibleyGlass = new THREE.MeshStandardMaterial({ color: 0x1d232c, roughness: 0.28, metalness: 0.35 });
+    const sibleyGlass = new THREE.MeshStandardMaterial({
+      map: makeArchGlassTexture('#516c87', '#1d2631', '#c7c1b4', 2, 3),
+      roughness: 0.26,
+      metalness: 0.35,
+    });
     for (let wx = -20; wx <= 20; wx += 4.0) {
       if (Math.abs(wx) < 6.5) continue;
       addBox(sibley, 1.9, 2.9, 0.3, mats.stoneTrim, wx, 5.2, 8.8, false, false);
@@ -798,25 +1100,36 @@ export function buildRegion(ctx) {
       addBox(sibley, 0.42, 11.0, 0.38, mats.stoneTrim, wx + 2.0, 6.6, 8.82);
     }
 
-    // Classic white neoclassical drum & dome
-    addCyl(sibley, 6.4, 6.6, 1.2, 20, mats.crispWhite, 0, 14.2, 0);
-    addCyl(sibley, 5.9, 6.1, 5.2, 20, mats.crispWhite, 0, 17.4, 0);
-    // Drum windows & pilasters
+    // Classic white neoclassical drum, cornice ring & dome (Eisenberg Family / Sibley Dome)
+    addCyl(sibley, 6.5, 6.7, 1.2, 24, mats.crispWhite, 0, 14.2, 0);
+    addCyl(sibley, 5.9, 6.1, 5.2, 24, mats.crispWhite, 0, 17.4, 0);
+    addCyl(sibley, 6.35, 6.15, 0.55, 24, mats.crispWhite, 0, 20.1, 0);
+    // Drum windows with crisp stone frames & pilasters
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      addBox(sibley, 0.45, 5.0, 0.45, mats.crispWhite, Math.cos(a) * 6.05, 17.4, Math.sin(a) * 6.05);
+      addBox(sibley, 0.45, 5.1, 0.45, mats.crispWhite, Math.cos(a) * 6.08, 17.4, Math.sin(a) * 6.08);
       const wa = a + Math.PI / 12;
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.4, 0.3), mats.warmWindow);
-      win.position.set(Math.cos(wa) * 5.95, 17.4, Math.sin(wa) * 5.95);
+      const wFrame = new THREE.Mesh(new THREE.BoxGeometry(1.22, 2.7, 0.24), mats.limestone);
+      wFrame.position.set(Math.cos(wa) * 5.92, 17.4, Math.sin(wa) * 5.92);
+      wFrame.rotation.y = -wa + Math.PI / 2;
+      sibley.add(wFrame);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.35, 0.3), mats.warmWindow);
+      win.position.set(Math.cos(wa) * 5.97, 17.4, Math.sin(wa) * 5.97);
       win.rotation.y = -wa + Math.PI / 2;
       sibley.add(win);
     }
-    // White hemispherical dome
-    const domeGeo = new THREE.SphereGeometry(5.95, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    // White hemispherical dome with subtle classical ribs
+    const domeGeo = new THREE.SphereGeometry(5.95, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2);
     const dome = new THREE.Mesh(domeGeo, mats.crispWhite);
-    dome.position.set(0, 20.0, 0);
+    dome.position.set(0, 20.3, 0);
     enableShadows(dome, true, true);
     sibley.add(dome);
+    for (let i = 0; i < 12; i++) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(5.98, 0.08, 6, 16, Math.PI / 2), mats.limestone);
+      rib.position.set(0, 20.3, 0);
+      rib.rotation.y = (i / 12) * Math.PI * 2;
+      sibley.add(rib);
+    }
 
     // Oxidized copper cupola lantern + finial
     addCyl(sibley, 1.55, 1.75, 0.7, 12, mats.copperPatina, 0, 26.0, 0);
@@ -955,15 +1268,38 @@ export function buildRegion(ctx) {
     addBox(johnson, 24.0, 5.2, 34.0, mats.stoneDark, 0, -1.6, 0);
     addBox(johnson, 22.0, 1.0, 32.0, mats.concrete, 0, 1.5, 0);
 
-    const peiGlass = new THREE.MeshStandardMaterial({ color: 0x1e2833, roughness: 0.22, metalness: 0.45 });
+    const peiGlassTex = makeArchGlassTexture('#577694', '#1d2936', '#7b8085', 6, 2);
+    peiGlassTex.repeat.set(3, 1);
+    const peiGlass = new THREE.MeshStandardMaterial({ map: peiGlassTex, roughness: 0.2, metalness: 0.48 });
 
     // Tall vertical south/east core tower ("sewing machine" column)
     addBox(johnson, 14.0, 26.0, 12.0, mats.concrete, 2.0, 14.5, 9.5);
     // Recessed vertical glass stair slit on east face (dark bronze-gray architectural glass)
     addBox(johnson, 0.35, 22.0, 2.4, peiGlass, 9.08, 14.2, 9.5, false, false);
 
-    // Lower sculpture court base under the open sky-frame cutout
+    // Lower sculpture court base & recessed glass entrance lobby under the open sky-frame cutout
     addBox(johnson, 12.0, 4.2, 14.0, mats.concrete, 1.5, 3.8, -3.5);
+    addBox(johnson, 0.45, 3.2, 6.2, peiGlass, 7.62, 3.5, -3.5, false, false);
+    addBox(johnson, 0.16, 3.2, 0.16, mats.darkBronze, 7.86, 3.5, -5.0, false, false);
+    addBox(johnson, 0.16, 3.2, 0.16, mats.darkBronze, 7.86, 3.5, -2.0, false, false);
+    const johnsonStepY = ctx.getHeight(x + 9.2, z - 3.5) - y;
+    addStepsWithRails(johnson, mats.stoneTrim, mats.darkBronze, {
+      x: 7.6,
+      y: johnsonStepY - 0.05,
+      z: -3.5,
+      width: 6.4,
+      run: 2.0,
+      height: Math.max(0.7, 1.9 - johnsonStepY),
+      steps: 3,
+      facing: '+X',
+    });
+    // Minimalist bronze sculpture on concrete plinth in the open sky-frame court
+    addBox(johnson, 2.4, 1.1, 2.4, mats.concrete, -4.5, 2.55, -6.5);
+    const sculpt = new THREE.Mesh(new THREE.TorusKnotGeometry(0.68, 0.2, 32, 8), mats.bronze);
+    sculpt.position.set(-4.5, 4.15, -6.5);
+    enableShadows(sculpt, true, true);
+    johnson.add(sculpt);
+    addCampusBench(johnson, mats.benchWood, mats.darkBronze, 10.6, ctx.getHeight(x + 10.6, z + 2.5) - y, 2.5, -Math.PI / 2);
 
     // Slender north support pier framing the open sky-frame cutout
     addBox(johnson, 4.2, 19.0, 4.2, mats.concrete, 3.5, 11.5, -12.5);
@@ -972,7 +1308,7 @@ export function buildRegion(ctx) {
     // (Leaves an unmistakable open sky-frame void ~14m x 13m beneath it!)
     addBox(johnson, 16.5, 7.2, 31.0, mats.concrete, -1.5, 24.2, -0.5);
 
-    // 5th-floor panoramic gallery ribbon windows overlooking Cayuga Lake (dark architectural glass)
+    // 5th-floor panoramic gallery ribbon windows overlooking Cayuga Lake (mullioned dark architectural glass)
     addBox(johnson, 0.4, 2.8, 28.0, peiGlass, -9.8, 24.6, -0.5, false, false);
     addBox(johnson, 14.2, 2.8, 0.4, peiGlass, -1.5, 24.6, -16.05, false, false);
     addBox(johnson, 0.4, 2.8, 16.0, peiGlass, 6.8, 24.6, -6.5, false, false);
@@ -992,45 +1328,64 @@ export function buildRegion(ctx) {
   {
     const x = -85.6;
     const z = 145.1;
-    const y = ctx.getHeight(x, z);
+    // Anchor at Ho Plaza main entrance elevation (WSH rises 4 stories down Libe Slope on west side)
+    const y = ctx.getHeight(x + 10.4, z);
     const wsh = new THREE.Group();
     wsh.name = 'WillardStraightHall';
     wsh.position.set(x, y, z);
 
-    // Deep sunk foundation (-4m for Libe Slope on west side)
-    addBox(wsh, 24.0, 6.0, 38.0, mats.stoneDark, -2.0, -2.0, 0);
+    // Deep sunk Llenroc bluestone foundation (-9.5m) for steep Libe Slope on west side
+    addBox(wsh, 24.5, 11.0, 38.0, mats.stoneDark, -2.0, -5.2, 0);
 
-    // Main Collegiate Gothic stone body
-    addBox(wsh, 20.0, 12.0, 35.0, mats.stoneDark, -2.0, 6.5, 0);
-    const mainRoof = makeGableRoof(21.0, 36.0, 6.5, mats.roofSlate);
-    mainRoof.position.set(-2.0, 12.5, 0);
+    // Main Collegiate Gothic Llenroc bluestone body (Delano & Aldrich, 1925)
+    addBox(wsh, 20.0, 12.2, 35.0, mats.llenrocStone, -2.0, 6.2, 0);
+    // Limestone water-table & eave cornice
+    addBox(wsh, 20.5, 0.4, 35.6, mats.stoneTrim, -2.0, 0.85, 0);
+    addBox(wsh, 20.6, 0.5, 35.8, mats.stoneTrim, -2.0, 12.2, 0);
+    const mainRoof = makeGableRoof(21.2, 36.0, 6.6, mats.roofSlate);
+    mainRoof.position.set(-2.0, 12.45, 0);
     wsh.add(mainRoof);
 
-    // Central Gothic crenellated tower bay facing Ho Plaza (+X)
-    addBox(wsh, 7.5, 16.5, 10.0, mats.stoneBuff, 6.5, 8.25, 0);
-    for (let mz = -4.2; mz <= 4.2; mz += 2.1) {
-      addBox(wsh, 0.9, 1.0, 1.1, mats.stoneTrim, 9.9, 17.0, mz);
+    // Collegiate Gothic stone chimney stacks rising above the slate ridge
+    for (const cz of [-10.5, 10.5]) {
+      addBox(wsh, 1.8, 4.2, 2.2, mats.llenrocStone, -2.8, 18.6, cz);
+      addBox(wsh, 2.1, 0.35, 2.5, mats.stoneTrim, -2.8, 20.7, cz);
     }
 
-    // North & South projecting Gothic gables
+    // Central Gothic crenellated tower bay facing Ho Plaza (+X)
+    addBox(wsh, 7.6, 16.5, 10.2, mats.stoneBuff, 6.5, 8.25, 0);
+    addBox(wsh, 8.0, 0.45, 10.6, mats.stoneTrim, 6.5, 16.3, 0);
+    for (let mz = -4.2; mz <= 4.2; mz += 2.1) {
+      addBox(wsh, 0.9, 1.0, 1.1, mats.stoneTrim, 9.95, 17.0, mz);
+    }
+
+    // North & South projecting Collegiate Gothic gables with stone coping
     for (const gz of [-12.5, 12.5]) {
-      addBox(wsh, 10.0, 11.5, 9.0, mats.stoneBuff, 5.5, 5.75, gz);
-      const gRoof = makeGableRoof(9.6, 10.6, 4.5, mats.roofSlate);
+      addBox(wsh, 10.0, 11.5, 9.2, mats.stoneBuff, 5.5, 5.75, gz);
+      const gRoof = makeGableRoof(9.8, 10.6, 4.8, mats.roofSlate);
       gRoof.rotation.y = Math.PI / 2;
       gRoof.position.set(5.5, 11.5, gz);
       wsh.add(gRoof);
+      // Stone gable peak finial
+      addCyl(wsh, 0.14, 0.24, 0.9, 6, mats.stoneTrim, 10.5, 16.6, gz);
     }
 
     // Street View-accurate Collegiate Gothic Mullioned Tracery Windows facing Ho Plaza (+X)
-    const darkGlassMat = new THREE.MeshStandardMaterial({ color: 0x1b212b, roughness: 0.25, metalness: 0.35 });
+    const darkGlassMat = new THREE.MeshStandardMaterial({
+      map: makeArchGlassTexture('#4d6882', '#1d2733', '#b8b0a0', 3, 4),
+      roughness: 0.25,
+      metalness: 0.35,
+    });
     for (const wz of [-12.5, 0, 12.5]) {
       const isMain = wz === 0;
       const wH = isMain ? 7.6 : 4.8;
       const wW = isMain ? 4.2 : 2.6;
-      const wY = isMain ? 9.4 : 7.6;
-      const fx = isMain ? 10.3 : 10.52;
-      // Limestone Gothic frame & stepped corner buttresses
+      const wY = isMain ? 9.6 : 7.8;
+      const fx = isMain ? 10.35 : 10.55;
+      // Limestone Gothic frame, sill & hood molding
       addBox(wsh, 0.55, wH + 0.7, wW + 0.7, mats.stoneTrim, fx - 0.1, wY, wz);
+      addBox(wsh, 0.72, 0.26, wW + 1.0, mats.stoneTrim, fx + 0.02, wY + wH / 2 + 0.36, wz);
+      addBox(wsh, 0.72, 0.24, wW + 0.9, mats.stoneTrim, fx + 0.02, wY - wH / 2 - 0.32, wz);
       addBox(wsh, 0.35, wH, wW, darkGlassMat, fx + 0.12, wY, wz, false, false);
       // Gothic vertical stone mullions & horizontal transoms
       for (const mo of [-wW * 0.26, 0, wW * 0.26]) {
@@ -1038,57 +1393,98 @@ export function buildRegion(ctx) {
       }
       addBox(wsh, 0.42, 0.18, wW, mats.stoneTrim, fx + 0.16, wY + wH * 0.15, wz, false, false);
       addBox(wsh, 0.42, 0.18, wW, mats.stoneTrim, fx + 0.16, wY - wH * 0.18, wz, false, false);
-      // Stepped stone buttresses flanking each gable
-      addBox(wsh, 1.4, 12.0, 1.1, mats.stoneBuff, fx - 0.3, 6.0, wz - wW * 0.75);
-      addBox(wsh, 1.4, 12.0, 1.1, mats.stoneBuff, fx - 0.3, 6.0, wz + wW * 0.75);
+      // Stepped stone buttresses with sloped weatherings flanking each gable
+      for (const bSign of [-1, 1]) {
+        const bz = wz + bSign * wW * 0.75;
+        addBox(wsh, 1.55, 6.2, 1.15, mats.stoneBuff, fx - 0.25, 3.1, bz);
+        addBox(wsh, 1.65, 0.22, 1.25, mats.stoneTrim, fx - 0.22, 6.25, bz);
+        addBox(wsh, 1.15, 6.0, 0.95, mats.stoneBuff, fx - 0.42, 9.2, bz);
+        addBox(wsh, 1.25, 0.22, 1.05, mats.stoneTrim, fx - 0.4, 12.25, bz);
+      }
     }
 
-    // Carved Limestone Main Entrance Archway & Steps on central Ho Plaza gable (matched to Street View)
-    addBox(wsh, 1.4, 4.4, 5.2, mats.stoneTrim, 10.4, 2.2, 0);
-    addBox(wsh, 0.6, 3.2, 3.4, darkGlassMat, 10.9, 1.6, 0, false, false);
-    addBox(wsh, 2.4, 0.45, 7.2, mats.stoneTrim, 11.8, 0.25, 0);
-    addBox(wsh, 1.8, 0.45, 7.2, mats.stoneTrim, 11.4, 0.68, 0);
+    // Carved Limestone Main Entrance Portal, Recessed Doors, 3 Granite Steps & Iron Handrails on Ho Plaza
+    addBox(wsh, 1.5, 4.7, 5.4, mats.stoneTrim, 10.4, 2.4, 0);
+    addBox(wsh, 1.75, 0.35, 5.8, mats.stoneTrim, 10.5, 4.82, 0);
+    // Recessed Collegiate Gothic double doors
+    addBox(wsh, 0.45, 3.4, 3.5, mats.darkBronze, 10.95, 1.85, 0, false, false);
+    addBox(wsh, 0.35, 2.9, 2.8, darkGlassMat, 11.12, 1.78, 0, false, false);
+    addBox(wsh, 0.12, 3.0, 0.14, mats.stoneTrim, 11.24, 1.78, 0, false, false);
+    const wshStepGround = ctx.getHeight(x + 12.8, z) - y;
+    addStepsWithRails(wsh, mats.stoneTrim, mats.darkBronze, {
+      x: 11.2,
+      y: Math.min(0, wshStepGround) - 0.05,
+      z: 0,
+      width: 6.4,
+      run: 2.2,
+      height: Math.max(0.75, 0.85 - Math.min(0, wshStepGround)),
+      steps: 3,
+      facing: '+X',
+    });
+    // Flanking stone planters & benches on Ho Plaza forecourt
+    addStonePlanter(wsh, mats.stoneTrim, mats.foliageMain, 12.6, ctx.getHeight(x + 12.6, z - 4.4) - y, -4.4);
+    addStonePlanter(wsh, mats.stoneTrim, mats.foliageMain, 12.6, ctx.getHeight(x + 12.6, z + 4.4) - y, 4.4);
 
     // Angled US Flag mounted on Willard Straight Hall Ho Plaza gable (seen in Street View)
-    const usPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), mats.jetBlack);
-    usPole.position.set(11.6, 8.2, -3.2);
+    const usPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), mats.darkBronze);
+    usPole.position.set(11.6, 8.6, -3.2);
     usPole.rotation.z = -0.65;
     wsh.add(usPole);
     const usFlag = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.06), mats.carnelian);
-    usFlag.position.set(12.6, 8.8, -3.2);
+    usFlag.position.set(12.6, 9.2, -3.2);
     usFlag.rotation.z = -0.35;
     wsh.add(usFlag);
 
-    // East-facing Collegiate Gothic stone terrace & Ho Plaza forecourt
-    addBox(wsh, 13.0, 3.8, 34.0, mats.stoneTrim, 15.5, -1.1, 0);
-    // Terrace stone balustrade
-    addBox(wsh, 0.6, 1.1, 12.0, mats.stoneTrim, 10.8, 1.35, -11.0);
-    addBox(wsh, 0.6, 1.1, 12.0, mats.stoneTrim, 10.8, 1.35, 11.0);
+    // East-facing Collegiate Gothic stone terrace apron & balustrade grounded to Ho Plaza slope
+    const terraceY = ctx.getHeight(x + 13.0, z) - y;
+    addBox(wsh, 5.4, 2.2, 34.0, mats.stoneTrim, 13.2, terraceY - 1.05, 0);
+    addBox(wsh, 0.55, 1.05, 9.5, mats.stoneTrim, 11.2, terraceY + 0.52, -9.0);
+    addBox(wsh, 0.55, 1.05, 9.5, mats.stoneTrim, 11.2, terraceY + 0.52, 9.0);
 
-    // Okenshields dining entrance archway & sign on south-east wing
-    addBox(wsh, 2.6, 4.2, 5.6, mats.stoneTrim, 10.8, 2.6, 12.5);
-    addBox(wsh, 0.4, 3.2, 3.6, mats.warmWindow, 12.15, 2.2, 12.5, false, false);
+    // Okenshields dining entrance archway, steps & sign on south-east wing (grounded to local terrain)
+    const okenGround = ctx.getHeight(x + 12.5, z + 12.5) - y;
+    addBox(wsh, 2.6, 4.2, 5.6, mats.stoneTrim, 10.8, okenGround + 2.1, 12.5);
+    addBox(wsh, 0.4, 3.1, 3.6, mats.warmWindow, 12.12, okenGround + 1.65, 12.5, false, false);
     const okenSignMat = makeSignMaterial(ctx, 'OKENSHIELDS', '#111111', '#FFFFFF', 512, 128);
-    const okenSign = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.0, 4.4), okenSignMat);
-    okenSign.position.set(12.2, 4.45, 12.5);
+    const okenSign = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 4.4), okenSignMat);
+    okenSign.position.set(12.2, okenGround + 3.9, 12.5);
     wsh.add(okenSign);
+    addStepsWithRails(wsh, mats.stoneTrim, mats.darkBronze, {
+      x: 12.1,
+      y: okenGround - 0.1,
+      z: 12.5,
+      width: 4.8,
+      run: 1.8,
+      height: 0.65,
+      steps: 2,
+      facing: '+X',
+    });
 
-    // "HO PLAZA" monument sign on the plaza forecourt
+    // "HO PLAZA" monument sign on the plaza forecourt (grounded to exact terrain!)
+    const hoSignY = ctx.getHeight(x + 18.5, z - 5.5) - y;
     const hoSignGroup = new THREE.Group();
-    hoSignGroup.position.set(18.5, 0.8, -5.5);
-    addBox(hoSignGroup, 0.7, 2.2, 5.2, mats.stoneDark, 0, 0.5, 0);
+    hoSignGroup.position.set(18.5, hoSignY, -5.5);
+    addBox(hoSignGroup, 0.7, 1.6, 5.2, mats.llenrocStone, 0, 0.55, 0);
+    addBox(hoSignGroup, 0.84, 0.16, 5.35, mats.stoneTrim, 0, 1.38, 0);
     const hoSignMat = makeSignMaterial(ctx, 'HO PLAZA', '#B31B1B', '#FFFFFF', 512, 128);
-    const hoBoard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.35, 4.8), hoSignMat);
+    const hoBoard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 4.8), hoSignMat);
     hoBoard.position.set(0, 2.1, 0);
     enableShadows(hoBoard);
     hoSignGroup.add(hoBoard);
     wsh.add(hoSignGroup);
 
-    // Tall flagpole with animated Carnelian-red banner
-    addCyl(wsh, 0.09, 0.14, 10.5, 8, mats.jetBlack, 18.5, 6.0, 4.5);
+    // Tall flagpole with animated Carnelian-red banner (grounded to exact terrain!)
+    const flagY = ctx.getHeight(x + 18.5, z + 4.5) - y;
+    addCyl(wsh, 0.28, 0.35, 0.55, 8, mats.stoneTrim, 18.5, flagY + 0.2, 4.5);
+    addCyl(wsh, 0.09, 0.14, 10.5, 8, mats.darkBronze, 18.5, flagY + 5.5, 4.5);
     hoPlazaFlag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 2.6), mats.carnelian);
-    hoPlazaFlag.position.set(18.5, 10.2, 5.85);
+    hoPlazaFlag.position.set(18.5, flagY + 9.7, 5.85);
     wsh.add(hoPlazaFlag);
+
+    // Ho Plaza forecourt benches & campus bike rack
+    addCampusBench(wsh, mats.benchWood, mats.darkBronze, 16.5, ctx.getHeight(x + 16.5, z - 10.5) - y, -10.5, -Math.PI / 2);
+    addCampusBench(wsh, mats.benchWood, mats.darkBronze, 16.5, ctx.getHeight(x + 16.5, z + 8.0) - y, 8.0, -Math.PI / 2);
+    addBikeRack(wsh, mats.darkBronze, 15.2, ctx.getHeight(x + 15.2, z - 14.5) - y, -14.5, Math.PI / 2, 5);
 
     // PointLight #4: Ho Plaza & Willard Straight Hall warm entrance glow
     const hoLight = new THREE.PointLight(0xffd088, 2.0, 34, 1.6);
@@ -1116,9 +1512,15 @@ export function buildRegion(ctx) {
     addBox(sage, 30.0, 4.5, 17.5, mats.stoneDark, 0, -1.25, 0);
     addBox(sage, 14.5, 4.5, 26.5, mats.stoneDark, 1.5, -1.25, 0);
 
-    // Red-brick Victorian Gothic nave (east-west) & transept (north-south)
+    // Red-brick High Victorian Gothic nave (east-west) & transept (north-south) with polychrome stone belt courses
     addBox(sage, 28.0, 10.5, 15.0, mats.brickRed, 0, 6.25, 0);
+    addBox(sage, 28.4, 0.36, 15.4, mats.stoneTrim, 0, 1.4, 0);
+    addBox(sage, 28.4, 0.32, 15.4, mats.stoneTrim, 0, 5.4, 0);
+    addBox(sage, 28.5, 0.42, 15.5, mats.stoneTrim, 0, 11.35, 0);
     addBox(sage, 12.5, 10.5, 24.5, mats.brickRed, 1.5, 6.25, 0);
+    addBox(sage, 12.9, 0.36, 24.9, mats.stoneTrim, 1.5, 1.4, 0);
+    addBox(sage, 12.9, 0.32, 24.9, mats.stoneTrim, 1.5, 5.4, 0);
+    addBox(sage, 13.0, 0.42, 25.0, mats.stoneTrim, 1.5, 11.35, 0);
 
     // Steep dark-slate pitched roofs
     const naveRoof = makeGableRoof(16.0, 29.0, 7.2, mats.roofSlate);
@@ -1136,11 +1538,13 @@ export function buildRegion(ctx) {
       addBox(sage, 0.9, 10.0, 1.2, mats.stoneTrim, bx, 5.8, -7.7);
     }
     for (const wx of [-8.0, 10.2]) {
-      addBox(sage, 1.5, 4.6, 0.25, mats.stainedGlass, wx, 6.5, 7.56, false, false);
-      addBox(sage, 1.5, 4.6, 0.25, mats.stainedGlass, wx, 6.5, -7.56, false, false);
+      addBox(sage, 1.85, 5.0, 0.2, mats.stoneTrim, wx, 6.5, 7.52, false, false);
+      addBox(sage, 1.45, 4.5, 0.28, mats.stainedGlass, wx, 6.5, 7.58, false, false);
+      addBox(sage, 1.85, 5.0, 0.2, mats.stoneTrim, wx, 6.5, -7.52, false, false);
+      addBox(sage, 1.45, 4.5, 0.28, mats.stainedGlass, wx, 6.5, -7.58, false, false);
     }
 
-    // Prominent west-facing stained-glass Rose Window
+    // Prominent west-facing stained-glass Rose Window with stone ring molding & flanking lancets
     const roseTex = makeRoseWindowTexture(ctx);
     const roseMat = new THREE.MeshStandardMaterial({
       map: roseTex || undefined,
@@ -1151,17 +1555,52 @@ export function buildRegion(ctx) {
       roughness: 0.3,
     });
     nightEmissiveMats.push({ mat: roseMat, day: 0.45, night: 1.4 });
-    const roseMesh = new THREE.Mesh(new THREE.CircleGeometry(3.1, 24), roseMat);
-    roseMesh.position.set(-14.12, 9.2, 0);
+    const roseRing = new THREE.Mesh(new THREE.TorusGeometry(3.22, 0.22, 8, 24), mats.stoneTrim);
+    roseRing.position.set(-14.08, 9.2, 0);
+    roseRing.rotation.y = -Math.PI / 2;
+    sage.add(roseRing);
+    const roseMesh = new THREE.Mesh(new THREE.CircleGeometry(3.08, 24), roseMat);
+    roseMesh.position.set(-14.15, 9.2, 0);
     roseMesh.rotation.y = -Math.PI / 2;
     sage.add(roseMesh);
-    // Gothic stone entrance porch below rose window
-    addBox(sage, 2.2, 4.8, 4.8, mats.stoneTrim, -14.8, 3.2, 0);
-    addBox(sage, 0.3, 3.4, 2.4, mats.jetBlack, -15.95, 2.6, 0);
+    for (const lz of [-4.8, 4.8]) {
+      addBox(sage, 0.24, 3.8, 1.25, mats.stoneTrim, -14.06, 4.8, lz, false, false);
+      addBox(sage, 0.3, 3.35, 0.85, mats.stainedGlass, -14.1, 4.8, lz, false, false);
+    }
 
-    // Slender Gothic steeple rising from the crossing
+    // Victorian Gothic stone entrance porch with pitched slate gable, recessed double doors, 3 steps & iron handrails
+    addBox(sage, 2.8, 4.6, 5.2, mats.stoneTrim, -15.2, 2.9, 0);
+    const sagePorchRoof = makeGableRoof(5.6, 3.2, 2.2, mats.roofSlate);
+    sagePorchRoof.rotation.y = Math.PI / 2;
+    sagePorchRoof.position.set(-15.2, 5.2, 0);
+    sage.add(sagePorchRoof);
+    addBox(sage, 0.38, 3.4, 2.8, mats.darkBronze, -16.52, 2.5, 0, false, false);
+    addBox(sage, 0.14, 3.3, 0.14, mats.stoneTrim, -16.68, 2.5, 0, false, false);
+    const sageStepY = ctx.getHeight(x - 17.5, z) - y;
+    addStepsWithRails(sage, mats.stoneTrim, mats.darkBronze, {
+      x: -16.6,
+      y: sageStepY - 0.05,
+      z: 0,
+      width: 4.8,
+      run: 2.0,
+      height: Math.max(0.75, 0.9 - sageStepY),
+      steps: 3,
+      facing: '-X',
+    });
+    addCampusBench(sage, mats.benchWood, mats.darkBronze, -17.5, ctx.getHeight(x - 17.5, z + 5.2) - y, 5.2, Math.PI / 2);
+
+    // Slender Gothic steeple rising from the crossing with belfry louvres & corner pinnacles
     addBox(sage, 4.6, 17.5, 4.6, mats.brickRed, -4.5, 9.5, -8.5);
-    addBox(sage, 5.0, 0.6, 5.0, mats.stoneTrim, -4.5, 18.2, -8.5);
+    addBox(sage, 4.9, 0.35, 4.9, mats.stoneTrim, -4.5, 13.5, -8.5);
+    // Belfry louvre slits on all 4 steeple faces
+    addBox(sage, 1.3, 2.8, 4.74, mats.darkBronze, -4.5, 15.8, -8.5, false, false);
+    addBox(sage, 4.74, 2.8, 1.3, mats.darkBronze, -4.5, 15.8, -8.5, false, false);
+    addBox(sage, 5.1, 0.6, 5.1, mats.stoneTrim, -4.5, 18.2, -8.5);
+    for (const [px, pz] of [[-2.1, -2.1], [2.1, -2.1], [-2.1, 2.1], [2.1, 2.1]]) {
+      const pin = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.6, 4), mats.stoneTrim);
+      pin.position.set(-4.5 + px, 19.3, -8.5 + pz);
+      sage.add(pin);
+    }
     const steeple = new THREE.Mesh(new THREE.ConeGeometry(2.65, 11.5, 8), mats.roofSlate);
     steeple.position.set(-4.5, 24.2, -8.5);
     enableShadows(steeple);

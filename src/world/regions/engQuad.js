@@ -155,6 +155,10 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   g.name = 'GatesHall';
   g.position.set(x, y, z);
   g.rotation.y = -0.14;
+  // Local terrain offset under a point of the rotated Gates group (hill rises ~2m toward Campus Rd)
+  const cosR = Math.cos(g.rotation.y);
+  const sinR = Math.sin(g.rotation.y);
+  const gy = (lx, lz) => ctx.getHeight(x + lx * cosR + lz * sinR, z - lx * sinR + lz * cosR) - y;
 
   const perfTex = createPerforatedMetalTexture();
   const exoskeletonMat = new THREE.MeshStandardMaterial({
@@ -189,9 +193,8 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     metalness: 0.05,
   });
 
-  // Sunk foundation plinth + west Campus Rd entrance plaza deck
-  addBox(g, 74, 5.2, 42, shared.concreteDark, 2, -2.2, 0, false, true);
-  addBox(g, 28, 3.8, 34, shared.bluestone, -26, -1.75, 0, false, true);
+  // Sunk foundation plinth under the enclosed building only (west plaza is draped on real terrain below)
+  addBox(g, 56, 5.2, 42, shared.concreteDark, 11, -2.2, 0, false, true);
 
   // Main 5-story Viracon glass curtain-wall core (east & center volume, ~20m tall)
   // Floors 1-2 recessed on the west end to carve out the dramatic double-height entrance plaza!
@@ -271,17 +274,18 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
 
   // Two monumental precast-concrete-clad steel columns + Morphosis angular rock-splinter forms at plaza base
   for (const cz of [-8.8, 8.8]) {
-    const col = addBox(g, 2.2, 8.8, 2.2, precastColMat, -30.5, 4.4, cz, true, true);
+    const col = addBox(g, 2.2, 10.4, 2.2, precastColMat, -30.5, 3.6, cz, true, true);
     col.rotation.z = -0.09;
     // Sculptural angular precast rock splinters at column base (tribute to Ithaca gorges)
-    const spl1 = addBox(g, 5.2, 1.8, 3.8, precastColMat, -31.2, 0.8, cz + (cz > 0 ? 1.8 : -1.8), true, true);
+    const splZ = cz + (cz > 0 ? 1.8 : -1.8);
+    const spl1 = addBox(g, 5.2, 1.8, 3.8, precastColMat, -31.2, gy(-31.2, splZ) + 0.55, splZ, true, true);
     spl1.rotation.y = cz > 0 ? 0.35 : -0.35;
     spl1.rotation.z = 0.14;
   }
 
   // Double-height glazed entrance vestibule & orange-fritted atrium wall under the cantilever
-  addBox(g, 4.5, 8.0, 16.5, shared.glassAtrium, -13.5, 4.2, 0, true, true);
-  addBox(g, 0.5, 7.6, 12.0, morphosisOrangeMat, -11.4, 4.2, -3.5, false, false);
+  addBox(g, 4.5, 9.4, 16.5, shared.glassAtrium, -13.5, 3.5, 0, true, true);
+  addBox(g, 0.5, 9.0, 12.0, morphosisOrangeMat, -11.4, 3.5, -3.5, false, false);
 
   // Rooftop skylight atrium monitor & mechanical penthouse
   addBox(g, 26, 2.8, 14, exoskeletonMat, 10, 23.2, -2, true, true);
@@ -308,49 +312,108 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   const trunkM = new THREE.MeshLambertMaterial({ color: '#5b4432' });
   const bollardGlow = new THREE.MeshBasicMaterial({ color: '#fff3d4' });
 
-  // Granite entrance plaza pavers extending west & north of Gates Hall
-  addBox(g, 24.0, 0.25, 36.0, plazaStone, -24.0, 0.12, 0, false, true);
-  // 3 stepped granite amphitheater seating ledges + dual brushed-steel handrails along the west plaza edge
+  // Granite entrance plaza draped exactly on the sloping terrain (no floating deck edges, no buried corners)
+  const plazaGeo = new THREE.PlaneGeometry(26, 38, 13, 19);
+  plazaGeo.rotateX(-Math.PI / 2);
+  const pPos = plazaGeo.attributes.position;
+  for (let i = 0; i < pPos.count; i++) {
+    const px = pPos.getX(i) - 25;
+    const pz = pPos.getZ(i);
+    pPos.setX(i, px);
+    pPos.setY(i, gy(px, pz) + 0.08);
+  }
+  plazaGeo.computeVertexNormals();
+  const plaza = new THREE.Mesh(plazaGeo, plazaStone);
+  plaza.receiveShadow = true;
+  g.add(plaza);
+  // Darker bluestone banding strips across the plaza (Cornell paving rhythm), each draped per strip
+  for (let bz = -15; bz <= 15; bz += 7.5) {
+    const strip = new THREE.PlaneGeometry(26, 0.6, 13, 1);
+    strip.rotateX(-Math.PI / 2);
+    const sPos = strip.attributes.position;
+    for (let i = 0; i < sPos.count; i++) {
+      const px = sPos.getX(i) - 25;
+      const pz = sPos.getZ(i) + bz;
+      sPos.setXYZ(i, px, gy(px, pz) + 0.11, pz);
+    }
+    strip.computeVertexNormals();
+    const stripMesh = new THREE.Mesh(strip, shared.bluestone);
+    stripMesh.receiveShadow = true;
+    g.add(stripMesh);
+  }
+
+  // 3-tier granite amphitheater seating steps, built in 6m grounded segments that follow the slope
   for (let s = 0; s < 3; s++) {
-    addBox(g, 0.72, 0.36 * (3 - s), 18.0, plazaStone, -34.2 - s * 0.72, 0.18 * (3 - s), 1.5, false, true);
+    const tierH = 0.42 * (3 - s);
+    const tx = -34.0 - s * 0.85;
+    for (let seg = -1; seg <= 1; seg++) {
+      const tz = 1.5 + seg * 6;
+      const base = gy(tx, tz);
+      addBox(g, 0.85, tierH + 0.6, 5.98, plazaStone, tx, base + (tierH - 0.6) / 2, tz, false, true);
+    }
   }
-  for (const rz of [-6.8, 0, 9.8]) {
-    const rail = addBox(g, 2.4, 0.06, 0.06, steelRail, -34.9, 1.32, rz, false, false);
-    rail.rotation.z = 0.34;
-    addBox(g, 0.06, 0.96, 0.06, steelRail, -33.9, 1.0, rz, false, false);
-    addBox(g, 0.06, 0.96, 0.06, steelRail, -35.8, 0.65, rz, false, false);
+  // Brushed-steel handrails stepping down the amphitheater
+  for (const rz of [-7.2, 1.5, 10.2]) {
+    const top = gy(-34.0, rz);
+    const bot = gy(-36.6, rz);
+    const r0 = top + 1.26 + 0.9;
+    const r1 = bot + 0.42 + 0.9;
+    const rail = addBox(g, Math.hypot(2.6, r0 - r1), 0.06, 0.06, steelRail, -35.3, (r0 + r1) / 2, rz, false, false);
+    rail.rotation.z = Math.atan2(r0 - r1, 2.6);
+    addBox(g, 0.06, 0.92, 0.06, steelRail, -34.0, r0 - 0.46, rz, false, false);
+    addBox(g, 0.06, 0.92, 0.06, steelRail, -36.6, r1 - 0.46, rz, false, false);
   }
-  // 10-loop stainless Cornell bike rack corral along the south-west edge of Gates Plaza
+  // 10-loop stainless inverted-U bike corral along the plaza edge
   for (let bIdx = 0; bIdx < 10; bIdx++) {
     const bz = -14.5 + bIdx * 0.95;
-    addBox(g, 0.82, 0.06, 0.06, steelRail, -26.5, 0.85, bz, false, false);
-    addBox(g, 0.06, 0.82, 0.06, steelRail, -26.1, 0.42, bz, false, false);
-    addBox(g, 0.06, 0.82, 0.06, steelRail, -26.9, 0.42, bz, false, false);
+    const by = gy(-26.5, bz) + 0.08;
+    addBox(g, 0.82, 0.06, 0.06, steelRail, -26.5, by + 0.85, bz, false, false);
+    addBox(g, 0.06, 0.85, 0.06, steelRail, -26.1, by + 0.42, bz, false, false);
+    addBox(g, 0.06, 0.85, 0.06, steelRail, -26.9, by + 0.42, bz, false, false);
   }
-  // Cornell CIS Wayfinding Totem Monolith on north-west corner of Gates Plaza
-  addBox(g, 0.45, 3.1, 1.15, shared.jetBlack, -32.0, 1.55, -13.5, true, false);
-  addBox(g, 0.48, 0.42, 1.18, shared.cornellRed, -32.0, 2.85, -13.5, false, false);
+  // Cornell CIS wayfinding totem monolith on the north-west plaza corner
+  const totY = gy(-32.0, -13.5) + 0.08;
+  addBox(g, 0.45, 3.4, 1.15, shared.jetBlack, -32.0, totY + 1.55, -13.5, true, false);
+  addBox(g, 0.48, 0.42, 1.18, shared.carnelian, -32.0, totY + 3.0, -13.5, false, false);
+  const totemSignMat = createSignMaterial(ctx, 'GATES · CIS', '#111111', '#FFFFFF', 256, 64, 0.4);
+  nightEmissives.push({ mat: totemSignMat, day: 0.25, night: 0.9 });
+  const totemFace = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.28), totemSignMat);
+  totemFace.position.set(-32.24, totY + 2.4, -13.5);
+  totemFace.rotation.y = -Math.PI / 2;
+  g.add(totemFace);
   // Plaza wooden slat benches + stainless LED bollards
   for (const bz of [-8.5, 7.5, 12.5]) {
-    addBox(g, 0.72, 0.48, 2.5, benchWood, -21.5, 0.45, bz, false, true);
-    addBox(g, 0.2, 0.95, 0.2, steelRail, -30.5, 0.48, bz, false, false);
-    addBox(g, 0.22, 0.18, 0.22, bollardGlow, -30.5, 0.98, bz, false, false);
+    const bby = gy(-21.5, bz) + 0.08;
+    addBox(g, 0.72, 0.1, 2.5, benchWood, -21.5, bby + 0.45, bz, false, true);
+    addBox(g, 0.6, 0.4, 0.12, shared.steelDark, -21.5, bby + 0.2, bz - 1.0, false, false);
+    addBox(g, 0.6, 0.4, 0.12, shared.steelDark, -21.5, bby + 0.2, bz + 1.0, false, false);
+    const boy = gy(-30.5, bz) + 0.08;
+    addBox(g, 0.2, 0.95, 0.2, steelRail, -30.5, boy + 0.48, bz, false, false);
+    addBox(g, 0.22, 0.18, 0.22, bollardGlow, -30.5, boy + 0.98, bz, false, false);
   }
   // Ornamental plaza trees in square cast-iron grates
   for (const [tx, tz] of [[-29.0, -10.5], [-29.0, 13.5], [-18.5, -15.5], [-18.5, 16.0]]) {
-    addBox(g, 1.6, 0.14, 1.6, shared.jetBlack, tx, 0.24, tz, false, true);
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 3.4, 7), trunkM);
-    tr.position.set(tx, 1.8, tz);
+    const ty = gy(tx, tz) + 0.08;
+    addBox(g, 1.6, 0.06, 1.6, shared.jetBlack, tx, ty + 0.03, tz, false, true);
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 3.6, 7), trunkM);
+    tr.position.set(tx, ty + 1.7, tz);
     g.add(tr);
     const cr = new THREE.Mesh(new THREE.IcosahedronGeometry(2.3, 1), foliageM);
-    cr.position.set(tx, 4.4, tz);
+    cr.position.set(tx, ty + 4.4, tz);
     cr.castShadow = true;
     g.add(cr);
   }
-  // Campus Rd TCAT Bus Shelter right on the north edge of Gates Hall
-  addBox(g, 4.8, 0.18, 2.0, shared.jetBlack, -6.0, 2.85, -24.5, true, false);
-  addBox(g, 4.6, 2.5, 0.12, shared.glassAtrium, -6.0, 1.45, -23.6, false, false);
-  addBox(g, 3.4, 0.48, 0.55, benchWood, -6.0, 0.46, -24.1, false, true);
+  // Campus Rd TCAT bus shelter on the uphill north edge, seated on its own concrete pad at real grade
+  const shY = gy(-6.0, -24.5);
+  addBox(g, 5.4, 0.5, 2.6, shared.concreteDark, -6.0, shY - 0.15, -24.3, false, true);
+  addBox(g, 4.8, 0.16, 2.0, shared.jetBlack, -6.0, shY + 2.75, -24.5, true, false);
+  addBox(g, 4.6, 2.5, 0.08, shared.glassAtrium, -6.0, shY + 1.4, -23.6, false, false);
+  for (const sx of [-8.3, -3.7]) {
+    addBox(g, 0.1, 2.65, 0.1, steelRail, sx, shY + 1.4, -25.4, false, false);
+    addBox(g, 0.1, 2.65, 0.1, steelRail, sx, shY + 1.4, -23.6, false, false);
+  }
+  addBox(g, 3.4, 0.08, 0.5, benchWood, -6.0, shY + 0.5, -24.0, false, true);
+  addBox(g, 0.08, 0.9, 1.4, shared.carnelian, -8.4, shY + 2.0, -24.5, false, false);
 
   // Night PointLight #1: Gates Hall cantilevered entrance glow
   const gatesLight = new THREE.PointLight(0xffb478, 2.2, 38, 1.6);
@@ -793,15 +856,18 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
 // 4. HOY FIELD (x = 315, z = 435)
 // ============================================================================
 function buildHoyField(ctx, shared, nightEmissives) {
-  const x = 315;
-  const z = 435;
+  // Home plate tucked in the NE pocket south of Gates (as on the real field) with the outfield fanning SW,
+  // compacted in plan (heights unscaled) so it clears the new CIS Building footprint instead of clipping it.
+  const x = 327.4;
+  const z = 381.1;
   const y = ctx.getHeight(x, z);
+  const planScale = 0.72;
 
   const g = new THREE.Group();
   g.name = 'HoyField';
   g.position.set(x, y, z);
-  // Orient home plate toward Gates Hall (NW) and outfield fanning SE
-  g.rotation.y = -Math.PI * 0.25;
+  g.rotation.y = -Math.PI / 2;
+  g.scale.set(planScale, 1, planScale);
 
   const turfMat = new THREE.MeshStandardMaterial({ color: PALETTE.turfGreen, roughness: 0.92 });
   const turfLightMat = new THREE.MeshStandardMaterial({ color: PALETTE.turfLight, roughness: 0.92 });
@@ -1003,7 +1069,7 @@ function buildHoyField(ctx, shared, nightEmissives) {
 
   // Night PointLight #4: Hoy Field / Gates promenade stadium light
   const hoyLight = new THREE.PointLight(0xeaf2ff, 1.9, 38, 1.5);
-  hoyLight.position.set(x - 12, y + 9.0, z - 12);
+  hoyLight.position.set(x + 12 * planScale, y + 9.0, z - 12 * planScale);
   ctx.nightLights.push(hoyLight);
 
   return { group: g, light: hoyLight };
@@ -1013,223 +1079,49 @@ function buildHoyField(ctx, shared, nightEmissives) {
 // 5. UPSON / PHILLIPS / CARPENTER / RHODES ACCENT ROOFTOPS (x=50..230, z=310..470)
 // ============================================================================
 function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
+  // The real Carpenter/Phillips/Upson/Rhodes/Hollister masses come from their true OSM footprints in
+  // campusBuilder; the old offset accent boxes here clipped into Duffield, Phillips, Upson, Kimball & Tang.
+  // Instead: Cornell-standard freestanding building identification signs at each true facade, on grade.
   const container = new THREE.Group();
-  container.name = 'EngQuadPerimeterBuildings';
+  container.name = 'EngQuadBuildingSigns';
 
-  const solarMat = new THREE.MeshStandardMaterial({
-    color: PALETTE.solarBlue,
-    roughness: 0.18,
-    metalness: 0.72,
-  });
-
-  const labWindowCoolMat = new THREE.MeshStandardMaterial({
-    color: 0xdff5ff,
-    emissive: new THREE.Color(PALETTE.labCyan),
-    emissiveIntensity: 0.3,
-    roughness: 0.2,
-    metalness: 0.15,
-  });
-  nightEmissives.push({ mat: labWindowCoolMat, day: 0.14, night: 1.25 });
-
-  const labWindowWarmMat = new THREE.MeshStandardMaterial({
-    color: 0xffe4b8,
-    emissive: new THREE.Color(PALETTE.warmGlow),
-    emissiveIntensity: 0.3,
-    roughness: 0.25,
-    metalness: 0.1,
-  });
-  nightEmissives.push({ mat: labWindowWarmMat, day: 0.14, night: 1.3 });
-
-  const beaconRedMat = new THREE.MeshStandardMaterial({
-    color: PALETTE.carnelianBright,
-    emissive: new THREE.Color(0xff2a2a),
-    emissiveIntensity: 0.6,
-    roughness: 0.2,
-  });
-  animatedRefs.rhodesBeaconMat = beaconRedMat;
-
-  const buildings = [
-    {
-      name: 'CarpenterHall',
-      label: 'CARPENTER',
-      x: 72,
-      z: 328,
-      w: 28,
-      h: 11.5,
-      d: 14.5,
-      rotY: 0.04,
-      wallMat: shared.limestone,
-      solarRows: 2,
-      solarCols: 5,
-      hasDish: false,
-      hasBeacon: false,
-    },
-    {
-      name: 'PhillipsHall',
-      label: 'PHILLIPS · ECE',
-      x: 186,
-      z: 338,
-      w: 30,
-      h: 12.8,
-      d: 15.0,
-      rotY: -0.05,
-      wallMat: shared.brick,
-      solarRows: 2,
-      solarCols: 6,
-      hasDish: true,
-      hasBeacon: false,
-    },
-    {
-      name: 'UpsonHall',
-      label: 'UPSON · MAE/CS',
-      x: 112,
-      z: 456,
-      w: 36,
-      h: 13.6,
-      d: 15.5,
-      rotY: 0.02,
-      wallMat: shared.steelDark,
-      solarRows: 2,
-      solarCols: 7,
-      hasDish: false,
-      hasBeacon: false,
-    },
-    {
-      name: 'RhodesHall',
-      label: 'RHODES · CS/ORIE',
-      x: 212,
-      z: 446,
-      w: 22,
-      h: 18.2,
-      d: 18.5,
-      rotY: -0.06,
-      wallMat: shared.offWhite,
-      solarRows: 2,
-      solarCols: 4,
-      hasDish: true,
-      hasBeacon: true,
-    },
+  const signs = [
+    { label: 'CARPENTER HALL', x: 40, z: 333, rotY: 0 },
+    { label: 'PHILLIPS HALL', x: 214, z: 322, rotY: 0 },
+    { label: 'UPSON HALL', x: 226, z: 470, rotY: Math.PI / 2 },
+    { label: 'RHODES HALL', x: 265, z: 470, rotY: 0 },
+    { label: 'HOLLISTER HALL', x: 30, z: 420, rotY: Math.PI / 2 },
   ];
 
-  const solarPanelGeo = new THREE.BoxGeometry(2.5, 0.1, 1.55);
-  const hvacRotors = [];
-
-  for (const b of buildings) {
-    const by = ctx.getHeight(b.x, b.z);
-    const bg = new THREE.Group();
-    bg.name = b.name;
-    bg.position.set(b.x, by, b.z);
-    bg.rotation.y = b.rotY;
-
-    // Sunk foundation plinth (4m below terrain)
-    addBox(bg, b.w + 1.2, 4.2, b.d + 1.2, shared.concreteDark, 0, -1.9, 0, false, true);
-
-    // Main architectural mass
-    addBox(bg, b.w, b.h, b.d, b.wallMat, 0, b.h / 2 + 0.1, 0, true, true);
-
-    // Roof parapet trim + Carnelian red architectural accent line
-    addBox(bg, b.w + 0.5, 0.55, b.d + 0.5, shared.jetBlack, 0, b.h + 0.25, 0, true, true);
-    addBox(bg, b.w + 0.65, 0.24, b.d + 0.65, shared.carnelian, 0, b.h - 0.25, 0, false, false);
-
-    // Glowing CS/ECE night lab windows along north & south facades
-    const floors = Math.max(2, Math.floor(b.h / 3.4));
-    const cols = Math.max(4, Math.floor(b.w / 4.2));
-    const winW = (b.w - 3.6) / cols - 0.7;
-    const winGeo = new THREE.BoxGeometry(winW, 1.45, 0.16);
-
-    for (let fl = 0; fl < floors; fl++) {
-      const wy = 2.4 + fl * 3.2;
-      for (let col = 0; col < cols; col++) {
-        const wx = -b.w / 2 + 2.2 + col * ((b.w - 3.6) / cols) + winW * 0.5;
-        // Mix of glowing cool CS/ECE night labs, warm study rooms, and dark unlit bays
-        const hash = (fl * 7 + col * 13 + b.name.length) % 5;
-        const mat =
-          hash === 0 || hash === 2
-            ? labWindowCoolMat
-            : hash === 3
-              ? labWindowWarmMat
-              : shared.glassCool;
-
-        const winS = new THREE.Mesh(winGeo, mat);
-        winS.position.set(wx, wy, b.d / 2 + 0.06);
-        bg.add(winS);
-
-        const winN = new THREE.Mesh(winGeo, mat);
-        winN.position.set(wx, wy, -b.d / 2 - 0.06);
-        bg.add(winN);
-      }
+  for (const sDef of signs) {
+    const sg = new THREE.Group();
+    sg.name = `Sign_${sDef.label.replace(/\s+/g, '')}`;
+    // Seat on the lowest corner of the 3m x 0.8m base so no corner floats on slopes
+    const c = Math.cos(sDef.rotY);
+    const sn = Math.sin(sDef.rotY);
+    let minH = Infinity;
+    for (const [lx, lz] of [[-1.5, -0.4], [1.5, -0.4], [-1.5, 0.4], [1.5, 0.4]]) {
+      minH = Math.min(minH, ctx.getHeight(sDef.x + lx * c + lz * sn, sDef.z - lx * sn + lz * c));
     }
+    sg.position.set(sDef.x, minH, sDef.z);
+    sg.rotation.y = sDef.rotY;
 
-    // Modern mechanical penthouse on rooftop
-    const phW = b.w * 0.36;
-    const phH = 2.8;
-    const phD = b.d * 0.42;
-    const phX = -b.w * 0.22;
-    const phZ = -b.d * 0.12;
-    addBox(bg, phW, phH, phD, shared.steelMid, phX, b.h + 0.5 + phH / 2, phZ, true, true);
-    // Louvered intake vents
-    addBox(bg, phW + 0.12, 1.2, phD * 0.65, shared.jetBlack, phX, b.h + 1.85, phZ, false, false);
-    // Exhaust stack & spinning HVAC fan rotor
-    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 1.8, 8), shared.silverPanel);
-    stack.position.set(phX + phW * 0.3, b.h + 0.5 + phH + 0.85, phZ);
-    enableShadows(stack);
-    bg.add(stack);
+    // Sunk Llenroc-style limestone plinth, dark bronze panel & carnelian cap band
+    addBox(sg, 3.0, 1.1, 0.8, shared.limestone, 0, 0.05, 0, true, true);
+    addBox(sg, 2.6, 1.0, 0.22, shared.jetBlack, 0, 1.1, 0, true, false);
+    addBox(sg, 2.62, 0.08, 0.24, shared.carnelian, 0, 1.64, 0, false, false);
 
-    const rotor = new THREE.Group();
-    rotor.position.set(phX - phW * 0.25, b.h + 0.5 + phH + 0.22, phZ);
-    addBox(rotor, 1.2, 0.08, 0.22, shared.jetBlack, 0, 0, 0, false, false);
-    addBox(rotor, 0.22, 0.08, 1.2, shared.jetBlack, 0, 0, 0, false, false);
-    bg.add(rotor);
-    hvacRotors.push(rotor);
-
-    // Rooftop photovoltaic solar arrays tilted south
-    const startX = b.w * 0.06;
-    const stepX = 2.95;
-    for (let r = 0; r < b.solarRows; r++) {
-      const sz = -b.d * 0.22 + r * 3.1;
-      for (let c = 0; c < b.solarCols; c++) {
-        const sx = startX + c * stepX - ((b.solarCols - 1) * stepX) * 0.25;
-        if (sx > b.w / 2 - 1.8 || sx < -b.w / 2 + 1.8) continue;
-        // Aluminum support rack
-        addBox(bg, 2.2, 0.45, 0.16, shared.silverPanel, sx, b.h + 0.72, sz - 0.35, false, false);
-        const panel = new THREE.Mesh(solarPanelGeo, solarMat);
-        panel.position.set(sx, b.h + 1.0, sz);
-        panel.rotation.x = 0.36; // Tilted toward southern sun
-        enableShadows(panel, true, true);
-        bg.add(panel);
-      }
+    const signMat = createSignMaterial(ctx, sDef.label, '#1a1a1a', '#FFFFFF', 512, 128, 0.35);
+    nightEmissives.push({ mat: signMat, day: 0.2, night: 0.85 });
+    for (const side of [1, -1]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), signMat);
+      face.position.set(0, 1.12, side * 0.115);
+      if (side < 0) face.rotation.y = Math.PI;
+      sg.add(face);
     }
-
-    // ECE/CS rooftop comms mast or aviation beacon
-    if (b.hasDish) {
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 3.6, 6), shared.silverPanel);
-      mast.position.set(phX, b.h + 0.5 + phH + 1.8, phZ - phD * 0.25);
-      bg.add(mast);
-      const dish = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.45, 10, 1, true), shared.crispWhite);
-      dish.position.set(phX, b.h + 0.5 + phH + 2.9, phZ - phD * 0.25 + 0.3);
-      dish.rotation.x = Math.PI * 0.65;
-      bg.add(dish);
-    }
-
-    if (b.hasBeacon) {
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), beaconRedMat);
-      beacon.position.set(phX, b.h + 0.5 + phH + 3.7, phZ - phD * 0.25);
-      bg.add(beacon);
-    }
-
-    // Compact building sign facing the Engineering Quad
-    const signMat = createSignMaterial(ctx, b.label, '#111111', '#FFFFFF', 256, 64, 0.45);
-    nightEmissives.push({ mat: signMat, day: 0.25, night: 0.95 });
-    const faceSignZ = b.z < 395 ? b.d / 2 + 0.18 : -b.d / 2 - 0.18;
-    const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 1.25), signMat);
-    signMesh.position.set(0, b.h - 1.3, faceSignZ);
-    if (faceSignZ < 0) signMesh.rotation.y = Math.PI;
-    bg.add(signMesh);
-
-    container.add(bg);
+    container.add(sg);
   }
 
-  animatedRefs.hvacRotors = hvacRotors;
   return container;
 }
 
@@ -1404,9 +1296,9 @@ export function buildRegion(ctx) {
     gatesHall: new THREE.Vector3(289.1, ctx.getHeight(289.1, 334.6) + 2, 334.6),
     duffieldHall: new THREE.Vector3(162.6, ctx.getHeight(162.6, 387.7) + 2, 387.7),
     engQuadSundial: new THREE.Vector3(95, ctx.getHeight(95, 395) + 1.5, 395),
-    hoyField: new THREE.Vector3(315, ctx.getHeight(315, 435) + 1.5, 435),
-    upsonHall: new THREE.Vector3(112, ctx.getHeight(112, 456) + 14, 456),
-    rhodesHall: new THREE.Vector3(212, ctx.getHeight(212, 446) + 19, 446),
+    hoyField: new THREE.Vector3(318, ctx.getHeight(318, 388) + 1.5, 388),
+    upsonHall: new THREE.Vector3(184, ctx.getHeight(184, 459) + 21, 459),
+    rhodesHall: new THREE.Vector3(265, ctx.getHeight(265, 513) + 21, 513),
   };
 
   return { group, anchors };
@@ -1419,9 +1311,11 @@ export function buildRegion(ctx) {
 // ============================================================================
 function buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animatedRefs) {
   // Positioned right along closed Hoy Rd corridor between Phillips/Duffield (west) & Gates Hall (east)
-  const x = 255.0;
-  const z = 336.0;
+  // South of Gates along Hoy Rd: clear of Phillips, Gates, the CIS Building and existing streetscape fixtures
+  const x = 265.5;
+  const z = 398.0;
   const y = ctx.getHeight(x, z);
+  const gy = (lx, lz) => ctx.getHeight(x + lx, z + lz) - y;
 
   const g = new THREE.Group();
   g.name = 'DuffieldExpansionConstruction';
@@ -1445,8 +1339,13 @@ function buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animate
   nightEmissives.push({ mat: beaconRedMat, day: 0.8, night: 2.2 });
 
   // 1. Excavated gravel & dirt construction staging pad spanning closed Hoy Rd across from Gates Hall
-  addBox(g, 24, 3.6, 58, dirtMat, 0, -1.65, 0, false, true);
+  addBox(g, 24, 5.6, 58, dirtMat, 0, -2.65, 0, false, true);
   addBox(g, 20, 0.25, 52, gravelMat, 0, 0.2, 0, false, true);
+  // Soldier-pile & timber-lagging shoring wall where the pad drops toward Hoy Rd (west face)
+  addBox(g, 0.25, 3.4, 57.6, plywoodMat, -12.1, -1.55, 0, false, true);
+  for (let pz = -27; pz <= 27; pz += 3) {
+    addBox(g, 0.32, 3.8, 0.32, shared.steelDark, -12.35, -1.6, pz, false, false);
+  }
 
   // 2. New 4-story Duffield Hall Expansion structural steel frame (red-oxide I-beams + corrugated floor decking)
   const frameX = -3.0;
@@ -1552,7 +1451,12 @@ function buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animate
 
   // Concrete Jersey barriers & orange safety cones along Campus Rd / Hoy Rd edge
   for (let bx = -8; bx <= 10; bx += 4.2) {
-    addBox(g, 3.6, 0.95, 0.65, shared.concrete, bx, 0.55, -29.4, false, true);
+    addBox(g, 3.6, 1.15, 0.65, shared.concreteDark, bx, Math.max(0.2, gy(bx, -29.4)) + 0.42, -29.4, false, true);
+  }
+  // Jersey barriers physically closing the Hoy Rd travel lanes at the north end of the site
+  for (const bx of [-16.5, -12.9]) {
+    addBox(g, 3.4, 1.15, 0.65, shared.concreteDark, bx, gy(bx, -31.0) + 0.45, -31.0, false, true);
+    addBox(g, 3.4, 0.2, 0.67, safetyOrangeMat, bx, gy(bx, -31.0) + 0.95, -31.0, false, false);
   }
   const coneGeo = new THREE.ConeGeometry(0.24, 0.78, 8);
   for (let cz = -26; cz <= 26; cz += 6.5) {

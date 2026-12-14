@@ -172,13 +172,14 @@ function addEntranceStoop(parent, opts) {
   const topY = steps * stepRise;
 
   // Landing & stepped granite/limestone treads (extending +Z outward from wall at z=0)
+  const stoopSink = 1.2;
   for (let i = 0; i < steps; i++) {
-    const h = (steps - i) * stepRise + 0.6; // sunk 0.6m into plinth/ground so no floating edge
+    const h = (steps - i) * stepRise + stoopSink; // sunk 1.2m into plinth/ground so no floating edge on slopes
     const d = 1.2 + i * stepRun;
-    placeMesh(g, new THREE.BoxGeometry(width + i * 0.25, h, stepRun + 0.12), stepMat, 0, h / 2 - 0.6, d - stepRun / 2);
+    placeMesh(g, new THREE.BoxGeometry(width + i * 0.25, h, stepRun + 0.12), stepMat, 0, h / 2 - stoopSink, d - stepRun / 2);
   }
   // Landing slab right outside door
-  placeMesh(g, new THREE.BoxGeometry(width + 0.2, topY + 0.6, 1.3), stepMat, 0, (topY + 0.6) / 2 - 0.6, 0.6);
+  placeMesh(g, new THREE.BoxGeometry(width + 0.2, topY + stoopSink, 1.3), stepMat, 0, (topY + stoopSink) / 2 - stoopSink, 0.6);
 
   // Metal / bronze handrails along left, right, and optional center
   const railXs = centerRail ? [-width / 2 + 0.25, 0, width / 2 - 0.25] : [-width / 2 + 0.25, width / 2 - 0.25];
@@ -349,6 +350,23 @@ export function buildRegion(ctx) {
       emissive: 0xfff5dc,
       emissiveIntensity: 0.35,
       roughness: 0.2,
+    }),
+    meierWhite: new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.36, metalness: 0.08 }),
+    zinc: new THREE.MeshStandardMaterial({ color: 0x8d97a2, roughness: 0.38, metalness: 0.48 }),
+    tcatBlue: new THREE.MeshStandardMaterial({ color: 0x165aa6, roughness: 0.45, metalness: 0.1 }),
+    greenhouseGlass: new THREE.MeshStandardMaterial({
+      color: 0xc4dfee,
+      roughness: 0.16,
+      metalness: 0.32,
+      transparent: true,
+      opacity: 0.72,
+    }),
+    biotechGreenGlass: new THREE.MeshStandardMaterial({
+      color: 0x4c7f78,
+      emissive: 0x9be0d4,
+      emissiveIntensity: 0.08,
+      roughness: 0.2,
+      metalness: 0.35,
     }),
   };
 
@@ -1396,6 +1414,576 @@ export function buildRegion(ctx) {
   anchors.statlerHotel = new THREE.Vector3(statlerX, statlerY, statlerZ);
 
   // =========================================================================
+  // 9. TEAGLE HALL — Campus Rd (South) Georgian Portico, 5 Granite Steps,
+  //    Triple Bronze Handrails, Arched Gym Windows & Stone Wall Clock
+  //    OSM footprint: x=[411.4, 497.2], z=[218.5, 274.8], Campus Rd at z~305
+  // =========================================================================
+  {
+    const tx = 458.6;
+    const tz = 275.05;
+    const ty = getH(tx, tz + 3.0);
+    const teagle = new THREE.Group();
+    teagle.name = 'teagleCampusRdPortico';
+    teagle.position.set(tx, ty, tz);
+    group.add(teagle);
+
+    // Grounded limestone portico plinth (sunk 1.8m for East Hill slope)
+    placeMesh(teagle, new THREE.BoxGeometry(17.4, 2.8, 5.4), mats.limestone, 0, -0.2, 2.4);
+    // 4 fluted Indiana-limestone columns with bases & capitals facing Campus Rd (+Z)
+    for (const cx of [-6.4, -2.2, 2.2, 6.4]) {
+      placeMesh(teagle, new THREE.BoxGeometry(1.35, 0.6, 1.35), mats.creamStone, cx, 1.45, 4.3);
+      placeMesh(teagle, new THREE.CylinderGeometry(0.44, 0.52, 7.6, 12), mats.creamStone, cx, 5.55, 4.3);
+      placeMesh(teagle, new THREE.BoxGeometry(1.35, 0.45, 1.35), mats.creamStone, cx, 9.55, 4.3);
+    }
+    // Portico entablature, cornice & classical triangular pediment
+    placeMesh(teagle, new THREE.BoxGeometry(17.6, 1.45, 5.6), mats.creamStone, 0, 10.45, 2.6);
+    placeMesh(teagle, new THREE.BoxGeometry(18.0, 0.35, 5.9), mats.limestone, 0, 11.3, 2.6);
+    const teaglePed = new THREE.Shape();
+    teaglePed.moveTo(-8.8, 0);
+    teaglePed.lineTo(8.8, 0);
+    teaglePed.lineTo(0, 2.75);
+    teaglePed.closePath();
+    placeMesh(teagle, new THREE.ExtrudeGeometry(teaglePed, { depth: 5.3, bevelEnabled: false }), mats.creamStone, 0, 11.45, -0.05);
+
+    // Carved "TEAGLE HALL" frieze sign & Cornell Athletics accent bar
+    const teagleSignMat = registerSign('TEAGLE HALL', '#E6DFD3', '#231F20', 512, 96, 0.22);
+    placeMesh(teagle, new THREE.BoxGeometry(8.6, 0.92, 0.16), teagleSignMat, 0, 10.45, 5.45, false);
+
+    // Wide 5-step granite entrance stairs + triple bronze handrails + recessed double doors
+    addEntranceStoop(teagle, {
+      x: 0,
+      y: 0.0,
+      z: 4.85,
+      rotY: 0,
+      width: 14.6,
+      steps: 5,
+      stepRise: 0.24,
+      stepRun: 0.54,
+      doorW: 4.8,
+      doorH: 3.4,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.creamStone,
+      glassMat: mats.archedGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+
+    // Teagle's signature exterior circular stone wall clock above the South facade (clear of buttresses)
+    const clockFace = new THREE.Group();
+    clockFace.position.set(11.4, 9.4, 0.28);
+    placeMesh(clockFace, new THREE.CylinderGeometry(1.15, 1.22, 0.28, 16), mats.creamStone, 0, 0, 0, false).rotation.x = Math.PI / 2;
+    placeMesh(clockFace, new THREE.CylinderGeometry(0.92, 0.92, 0.32, 16), mats.crispWhite, 0, 0, 0.03, false).rotation.x = Math.PI / 2;
+    placeMesh(clockFace, new THREE.BoxGeometry(0.08, 0.62, 0.06), mats.jetBlack, 0, 0.22, 0.2, false);
+    const minHand = placeMesh(clockFace, new THREE.BoxGeometry(0.07, 0.48, 0.06), mats.jetBlack, 0.18, 0.05, 0.21, false);
+    minHand.rotation.z = -1.2;
+    teagle.add(clockFace);
+
+    // Arched 2nd-story gymnasium windows flanking the South portico (cleanly outside z=274.8)
+    makeWindowGrid(teagle, mats.archedGlass, 3, 1, 15.0, 0, 2.5, 4.2, 0.28, -20.5, 7.6, 0.12, 0, mats.creamStone);
+    makeWindowGrid(teagle, mats.archedGlass, 3, 1, 15.0, 0, 2.5, 4.2, 0.28, 22.0, 7.6, 0.12, 0, mats.creamStone);
+
+    // Campus Rd arrival planters, benches & grounded 7-slot bike rack
+    addPlanter(teagle, -9.8, 0.05, 6.2, 2.2, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(teagle, 9.8, 0.05, 6.2, 2.2, 1.6, mats.limestone, mats.soil, mats.foliage);
+    const benchLY = getH(tx - 13.5, tz + 10.5) - ty;
+    const benchRY = getH(tx + 13.5, tz + 10.5) - ty;
+    addBench(teagle, -13.5, benchLY, 10.5, 0, mats.wood, mats.jetBlack);
+    addBench(teagle, 13.5, benchRY, 10.5, 0, mats.wood, mats.jetBlack);
+    const rackY = getH(tx + 18.5, tz + 9.2) - ty;
+    addBikeRack(teagle, 18.5, rackY, 9.2, 0, 7, mats.steel, mats.concrete);
+
+    anchors.teagleHall = new THREE.Vector3(tx, ty, tz + 6);
+  }
+
+  // =========================================================================
+  // 10. PLANT SCIENCE AG QUAD PORTICO & 1931 TOWER RD GLASS GREENHOUSE RANGE
+  //     Plant Science OSM: x=[556.7, 692.9], z=[-57.1, -6.2]
+  //     Greenhouse open court: x=[576..626], z=[6..34] (North of Tower Rd z=45.7)
+  // =========================================================================
+  {
+    const psX = 624.8;
+    const psZ = -57.25;
+    const psY = getH(psX, psZ - 2.0);
+    const plantSci = new THREE.Group();
+    plantSci.name = 'plantSciencePortico';
+    plantSci.position.set(psX, psY, psZ);
+    group.add(plantSci);
+
+    // Stripped-Classical limestone entrance surround facing North (-Z) onto Ag Quad
+    placeMesh(plantSci, new THREE.BoxGeometry(13.8, 10.2, 2.6), mats.limestone, 0, 4.9, -1.2);
+    placeMesh(plantSci, new THREE.BoxGeometry(14.6, 0.85, 3.1), mats.creamStone, 0, 10.25, -1.2);
+    for (const px of [-5.8, -3.4, 3.4, 5.8]) {
+      placeMesh(plantSci, new THREE.BoxGeometry(0.85, 9.6, 0.65), mats.creamStone, px, 4.9, -2.55);
+    }
+    const psSignMat = registerSign('PLANT SCIENCE', '#E6DFD3', '#231F20', 512, 96, 0.22);
+    placeMesh(plantSci, new THREE.BoxGeometry(8.8, 1.05, 0.16), psSignMat, 0, 8.65, -2.6, false);
+
+    addEntranceStoop(plantSci, {
+      x: 0,
+      y: 0.0,
+      z: -2.5,
+      rotY: Math.PI,
+      width: 9.2,
+      steps: 4,
+      stepRise: 0.23,
+      stepRun: 0.55,
+      doorW: 4.4,
+      doorH: 3.2,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.creamStone,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(plantSci, -7.8, 0.05, -3.6, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(plantSci, 7.8, 0.05, -3.6, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    const psBenchY = getH(psX - 11.5, psZ - 6.5) - psY;
+    addBench(plantSci, -11.5, psBenchY, -6.5, Math.PI, mats.wood, mats.jetBlack);
+    const psRackY = getH(psX + 12.2, psZ - 6.5) - psY;
+    addBikeRack(plantSci, 12.2, psRackY, -6.5, 0, 6, mats.steel, mats.concrete);
+
+    // 1931 Liberty Hyde Bailey Palm House & Tower Rd Glass Greenhouse Range (3 gabled bays)
+    const ghRange = new THREE.Group();
+    ghRange.name = 'towerRdGlassGreenhouses';
+    const ghCenterX = 600.0;
+    const ghCenterZ = 18.0;
+    const ghBaseY = getH(ghCenterX, ghCenterZ);
+    ghRange.position.set(ghCenterX, ghBaseY, ghCenterZ);
+    group.add(ghRange);
+
+    const bayXs = [-14.0, 0.0, 14.0];
+    const bayW = 11.6;
+    const bayD = 24.0;
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-bayW / 2, 0);
+    gableShape.lineTo(bayW / 2, 0);
+    gableShape.lineTo(0, 3.2);
+    gableShape.closePath();
+    const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: bayD, bevelEnabled: false });
+    gableGeo.translate(0, 0, -bayD / 2);
+
+    const mullionGeo = new THREE.BoxGeometry(0.14, 3.2, 0.14);
+    for (let bi = 0; bi < bayXs.length; bi++) {
+      const bx = bayXs[bi];
+      const by = getH(ghCenterX + bx, ghCenterZ) - ghBaseY;
+      const bay = new THREE.Group();
+      bay.position.set(bx, by, 0);
+      // Grounded concrete/limestone knee wall (sunk 1.4m for slope)
+      placeMesh(bay, new THREE.BoxGeometry(bayW + 0.3, 2.5, bayD + 0.3), mats.limestone, 0, -0.15, 0);
+      // Translucent sky-reflective glasshouse walls & pitched gable roof
+      placeMesh(bay, new THREE.BoxGeometry(bayW, 3.1, bayD), mats.greenhouseGlass, 0, 2.65, 0, false);
+      placeMesh(bay, gableGeo, mats.greenhouseGlass, 0, 4.2, 0, false);
+      // Crisp white steel ridge beam, eaves & structural glazing bars
+      placeMesh(bay, new THREE.BoxGeometry(0.28, 0.32, bayD + 0.4), mats.crispWhite, 0, 7.45, 0, false);
+      placeMesh(bay, new THREE.BoxGeometry(0.2, 0.2, bayD + 0.3), mats.crispWhite, -bayW / 2, 4.2, 0, false);
+      placeMesh(bay, new THREE.BoxGeometry(0.2, 0.2, bayD + 0.3), mats.crispWhite, bayW / 2, 4.2, 0, false);
+      for (let mz = -10; mz <= 10; mz += 4) {
+        placeMesh(bay, mullionGeo, mats.crispWhite, -bayW / 2 - 0.04, 2.65, mz, false);
+        placeMesh(bay, mullionGeo, mats.crispWhite, bayW / 2 + 0.04, 2.65, mz, false);
+      }
+      // Interior lush botanical plant beds visible through the glazing
+      placeMesh(bay, new THREE.BoxGeometry(3.2, 1.35, bayD - 4.0), mats.foliage, -2.8, 1.9, 0, false);
+      placeMesh(bay, new THREE.BoxGeometry(3.2, 1.55, bayD - 4.0), mats.foliage, 2.8, 2.0, 0, false);
+      ghRange.add(bay);
+    }
+    // Cross-connecting headhouse corridor linking all 3 greenhouse bays on the North side
+    placeMesh(ghRange, new THREE.BoxGeometry(42.0, 3.8, 4.2), mats.limestone, 0, 1.7, -13.5);
+    placeMesh(ghRange, new THREE.BoxGeometry(42.4, 0.45, 4.6), mats.slateRoof, 0, 3.8, -13.5);
+    // Low limestone Minns Garden / Greenhouse border wall & plaque facing Tower Rd (+Z)
+    const wallY = getH(ghCenterX, ghCenterZ + 17.0) - ghBaseY;
+    placeMesh(ghRange, new THREE.BoxGeometry(44.0, 1.6, 0.75), mats.limestone, 0, wallY + 0.1, 17.0);
+    placeMesh(ghRange, new THREE.BoxGeometry(44.4, 0.2, 0.95), mats.creamStone, 0, wallY + 0.95, 17.0);
+    const ghSignMat = registerSign('PLANT SCIENCE GREENHOUSES', '#111111', '#FFFFFF', 640, 96, 0.25);
+    placeMesh(ghRange, new THREE.BoxGeometry(7.2, 0.9, 0.16), ghSignMat, 0, wallY + 0.45, 17.46, false);
+
+    anchors.plantScienceGreenhouses = new THREE.Vector3(ghCenterX, ghBaseY, ghCenterZ);
+  }
+
+  // =========================================================================
+  // 11. AG QUAD NORTH RIM — WARREN HALL (1933 BEAUX-ARTS) & CALDWELL HALL (1913)
+  //     Warren OSM recess: x=[599.5, 622.6], z=-124.8 (facing South +Z onto Ag Quad)
+  //     Caldwell OSM South face: x=[498.0, 541.8], z=-129.4 (facing South +Z)
+  // =========================================================================
+  {
+    // Warren Hall coupled-column Beaux-Arts central limestone entry pavilion
+    const wx = 611.0;
+    const wz = -124.6;
+    const wy = getH(wx, wz + 3.0);
+    const warren = new THREE.Group();
+    warren.name = 'warrenHallPortico';
+    warren.position.set(wx, wy, wz);
+    group.add(warren);
+
+    placeMesh(warren, new THREE.BoxGeometry(15.6, 2.4, 4.4), mats.limestone, 0, -0.1, 1.9);
+    // Signature coupled (paired) Ionic columns on left & right of central bay
+    for (const cx of [-6.0, -4.4, 4.4, 6.0]) {
+      placeMesh(warren, new THREE.BoxGeometry(1.15, 0.55, 1.15), mats.creamStone, cx, 1.35, 3.5);
+      placeMesh(warren, new THREE.CylinderGeometry(0.4, 0.46, 8.2, 10), mats.creamStone, cx, 5.7, 3.5);
+      placeMesh(warren, new THREE.BoxGeometry(1.2, 0.45, 1.2), mats.creamStone, cx, 9.95, 3.5);
+    }
+    placeMesh(warren, new THREE.BoxGeometry(16.0, 1.5, 4.8), mats.creamStone, 0, 10.9, 2.0);
+    placeMesh(warren, new THREE.BoxGeometry(16.4, 0.4, 5.1), mats.limestone, 0, 11.8, 2.0);
+    const warrenSignMat = registerSign('WARREN HALL', '#E6DFD3', '#231F20', 512, 96, 0.22);
+    placeMesh(warren, new THREE.BoxGeometry(8.0, 0.95, 0.16), warrenSignMat, 0, 10.9, 4.46, false);
+
+    addEntranceStoop(warren, {
+      x: 0,
+      y: 0.0,
+      z: 3.9,
+      rotY: 0,
+      width: 11.4,
+      steps: 4,
+      stepRise: 0.24,
+      stepRun: 0.56,
+      doorW: 4.8,
+      doorH: 3.3,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.creamStone,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(warren, -8.4, 0.05, 5.4, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(warren, 8.4, 0.05, 5.4, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addBench(warren, -9.2, getH(wx - 9.2, wz + 9.2) - wy, 9.2, 0, mats.wood, mats.jetBlack);
+    addBikeRack(warren, 9.5, getH(wx + 9.5, wz + 9.2) - wy, 9.2, 0, 6, mats.steel, mats.concrete);
+    anchors.warrenHall = new THREE.Vector3(wx, wy, wz + 5);
+
+    // Caldwell Hall 1913 Colonial Revival South Entrance Portico
+    const cx = 520.0;
+    const cz = -129.3;
+    const cy = getH(cx, cz + 2.5);
+    const caldwell = new THREE.Group();
+    caldwell.name = 'caldwellHallPortico';
+    caldwell.position.set(cx, cy, cz);
+    group.add(caldwell);
+
+    placeMesh(caldwell, new THREE.BoxGeometry(9.6, 2.0, 3.6), mats.limestone, 0, -0.1, 1.5);
+    for (const px of [-3.4, -2.2, 2.2, 3.4]) {
+      placeMesh(caldwell, new THREE.CylinderGeometry(0.3, 0.35, 5.6, 10), mats.crispWhite, px, 3.6, 2.7);
+    }
+    placeMesh(caldwell, new THREE.BoxGeometry(10.0, 0.95, 3.8), mats.crispWhite, 0, 6.75, 1.6);
+    const caldPed = new THREE.Shape();
+    caldPed.moveTo(-5.0, 0);
+    caldPed.lineTo(5.0, 0);
+    caldPed.lineTo(0, 1.8);
+    caldPed.closePath();
+    placeMesh(caldwell, new THREE.ExtrudeGeometry(caldPed, { depth: 3.6, bevelEnabled: false }), mats.crispWhite, 0, 7.2, -0.2);
+    const caldwellSignMat = registerSign('CALDWELL HALL', '#FFFFFF', '#231F20', 512, 96, 0.22);
+    placeMesh(caldwell, new THREE.BoxGeometry(6.6, 0.72, 0.16), caldwellSignMat, 0, 6.75, 3.56, false);
+
+    addEntranceStoop(caldwell, {
+      x: 0,
+      y: 0.0,
+      z: 3.1,
+      rotY: 0,
+      width: 7.4,
+      steps: 3,
+      stepRise: 0.24,
+      stepRun: 0.55,
+      doorW: 3.4,
+      doorH: 2.9,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.crispWhite,
+      glassMat: mats.archedGlass,
+      lampMat: mats.warmLamp,
+    });
+    addPlanter(caldwell, -5.6, 0.05, 4.2, 1.8, 1.4, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(caldwell, 5.6, 0.05, 4.2, 1.8, 1.4, mats.limestone, mats.soil, mats.foliage);
+    addBench(caldwell, -7.8, getH(cx - 7.8, cz + 7.2) - cy, 7.2, 0, mats.wood, mats.jetBlack);
+    anchors.caldwellHall = new THREE.Vector3(cx, cy, cz + 4);
+  }
+
+  // =========================================================================
+  // 12. WEILL HALL (RICHARD MEIER, 2008) — White Porcelain-Enamel North Entry
+  //     Canopy & NW Courtyard Louvered Brise-Soleil Pergola / Synapsis Café
+  //     OSM: x=[554.2, 619.2], z=[69.8, 196.5]; open NW court at (572, 92)
+  // =========================================================================
+  {
+    // West Courtyard cantilevered white porcelain-enamel entrance canopy (clear of Tower Rd streetscape greenhouse)
+    const wnx = 589.65;
+    const wnz = 92.0;
+    const wny = getH(wnx - 2.5, wnz);
+    const weillNorth = new THREE.Group();
+    weillNorth.name = 'weillHallWestEntry';
+    weillNorth.position.set(wnx, wny, wnz);
+    weillNorth.rotation.y = Math.PI / 2;
+    group.add(weillNorth);
+
+    placeMesh(weillNorth, new THREE.BoxGeometry(16.0, 0.55, 5.0), mats.meierWhite, 0, 5.2, -2.3);
+    // Crisp white Meier louver fins across canopy
+    for (let lx = -6.8; lx <= 6.8; lx += 1.7) {
+      placeMesh(weillNorth, new THREE.BoxGeometry(0.16, 0.42, 4.4), mats.meierWhite, lx, 5.55, -2.3, false);
+    }
+    for (const cx of [-6.8, 6.8]) {
+      placeMesh(weillNorth, new THREE.CylinderGeometry(0.24, 0.24, 5.2, 12), mats.meierWhite, cx, 2.6, -4.3);
+    }
+    const weillSignMat = registerSign('WEILL HALL · LIFE SCIENCES', '#F4F7FA', '#182028', 640, 96, 0.25);
+    placeMesh(weillNorth, new THREE.BoxGeometry(9.6, 0.85, 0.16), weillSignMat, 0, 5.2, -4.86, false);
+
+    addEntranceStoop(weillNorth, {
+      x: 0,
+      y: 0.0,
+      z: -0.5,
+      rotY: Math.PI,
+      width: 10.6,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.58,
+      doorW: 5.4,
+      doorH: 3.3,
+      stepMat: mats.graniteStep,
+      railMat: mats.steel,
+      frameMat: mats.meierWhite,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addBikeRack(weillNorth, -11.2, getH(wnx - 4.5, wnz + 11.2) - wny, -4.5, 0, 7, mats.steel, mats.concrete);
+
+    // NW Courtyard Richard Meier white louvered pergola & Synapsis Café terrace
+    const wcx = 572.0;
+    const wcz = 92.0;
+    const wcy = getH(wcx, wcz);
+    const weillCourt = new THREE.Group();
+    weillCourt.name = 'weillHallMeierPergola';
+    weillCourt.position.set(wcx, wcy, wcz);
+    group.add(weillCourt);
+
+    // Crisp rectilinear concrete terrace pad (sunk 1.5m)
+    placeMesh(weillCourt, new THREE.BoxGeometry(24.0, 2.0, 26.0), mats.concrete, 0, -0.85, 0);
+    // White Meier perimeter beams + cylindrical columns + brise-soleil louvers
+    for (const [px, pz] of [[-9.5, -10.5], [9.5, -10.5], [-9.5, 0], [9.5, 0], [-9.5, 10.5], [9.5, 10.5]]) {
+      placeMesh(weillCourt, new THREE.CylinderGeometry(0.24, 0.24, 5.4, 10), mats.meierWhite, px, 2.8, pz);
+    }
+    placeMesh(weillCourt, new THREE.BoxGeometry(20.4, 0.5, 0.5), mats.meierWhite, 0, 5.55, -10.5);
+    placeMesh(weillCourt, new THREE.BoxGeometry(20.4, 0.5, 0.5), mats.meierWhite, 0, 5.55, 10.5);
+    placeMesh(weillCourt, new THREE.BoxGeometry(0.5, 0.5, 21.8), mats.meierWhite, -9.5, 5.55, 0);
+    placeMesh(weillCourt, new THREE.BoxGeometry(0.5, 0.5, 21.8), mats.meierWhite, 9.5, 5.55, 0);
+    for (let lz = -9.0; lz <= 9.0; lz += 2.25) {
+      placeMesh(weillCourt, new THREE.BoxGeometry(19.2, 0.34, 0.16), mats.meierWhite, 0, 5.65, lz, false);
+    }
+    // White rectilinear planters & Synapsis Café outdoor seating
+    addPlanter(weillCourt, -9.8, 0.15, -11.8, 4.2, 1.5, mats.meierWhite, mats.soil, mats.foliage);
+    addPlanter(weillCourt, 9.8, 0.15, -11.8, 4.2, 1.5, mats.meierWhite, mats.soil, mats.foliage);
+    for (const [bx, bz] of [[-4.5, -4.5], [4.5, -4.5], [-4.5, 4.5], [4.5, 4.5]]) {
+      placeMesh(weillCourt, new THREE.CylinderGeometry(0.07, 0.12, 0.85, 8), mats.steel, bx, 0.55, bz, false);
+      placeMesh(weillCourt, new THREE.CylinderGeometry(0.9, 0.9, 0.08, 12), mats.meierWhite, bx, 1.0, bz);
+    }
+    addBench(weillCourt, 0, 0.15, -8.0, 0, mats.wood, mats.steel);
+    addBench(weillCourt, 0, 0.15, 8.0, Math.PI, mats.wood, mats.steel);
+
+    anchors.weillHall = new THREE.Vector3(wnx, wny, wnz - 4);
+  }
+
+  // =========================================================================
+  // 13. BIOTECHNOLOGY BUILDING (SOUTH ENTRY) & PHYSICAL SCIENCES BUILDING
+  //     (WEST FEENEY WAY GLASS/ZINC ATRIUM VESTIBULE)
+  // =========================================================================
+  {
+    // Biotechnology Building (Davis, Brody 1986) South Biology Quad Entrance at (510.0, 202.35)
+    const bx = 510.0;
+    const bz = 202.35;
+    const by = getH(bx, bz + 2.5);
+    const biotech = new THREE.Group();
+    biotech.name = 'biotechnologySouthEntry';
+    biotech.position.set(bx, by, bz);
+    group.add(biotech);
+
+    // Signature green-tinted glass canopy + limestone & red-brick framed piers
+    placeMesh(biotech, new THREE.BoxGeometry(13.6, 0.55, 4.6), mats.limestone, 0, 4.85, 2.2);
+    placeMesh(biotech, new THREE.BoxGeometry(12.6, 0.2, 3.8), mats.biotechGreenGlass, 0, 5.18, 2.2, false);
+    for (const px of [-6.0, 6.0]) {
+      placeMesh(biotech, new THREE.BoxGeometry(1.1, 4.9, 1.1), mats.redBrick, px, 2.45, 3.9);
+    }
+    const bioSignMat = registerSign('BIOTECHNOLOGY BUILDING', '#1E3431', '#FFFFFF', 640, 96, 0.25);
+    placeMesh(biotech, new THREE.BoxGeometry(9.2, 0.9, 0.16), bioSignMat, 0, 4.85, 4.56, false);
+
+    addEntranceStoop(biotech, {
+      x: 0,
+      y: 0.0,
+      z: 0.6,
+      rotY: 0,
+      width: 8.6,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.56,
+      doorW: 4.4,
+      doorH: 3.1,
+      stepMat: mats.graniteStep,
+      railMat: mats.steel,
+      frameMat: mats.limestone,
+      glassMat: mats.biotechGreenGlass,
+      lampMat: mats.warmLamp,
+    });
+    addPlanter(biotech, -7.8, 0.05, 4.6, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(biotech, 7.8, 0.05, 4.6, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addBikeRack(biotech, -10.8, getH(bx - 10.8, bz + 6.5) - by, 6.5, 0, 6, mats.steel, mats.concrete);
+    anchors.biotechnology = new THREE.Vector3(bx, by, bz + 4);
+
+    // Physical Sciences Building (Koetter, Kim 2010) West Feeney Way Glass/Zinc Atrium Entry at (203.7, -209.5)
+    const px = 203.7;
+    const pz = -209.5;
+    const py = getH(px - 2.5, pz);
+    const psb = new THREE.Group();
+    psb.name = 'physicalSciencesWestEntry';
+    psb.position.set(px, py, pz);
+    group.add(psb);
+
+    // Sleek zinc-and-glass cantilevered atrium vestibule projecting West (-X)
+    placeMesh(psb, new THREE.BoxGeometry(5.0, 0.55, 14.4), mats.zinc, -2.4, 5.1, 0);
+    placeMesh(psb, new THREE.BoxGeometry(4.2, 0.22, 13.4), mats.mullionGlass, -2.4, 5.45, 0, false);
+    for (const fz of [-6.4, -2.2, 2.2, 6.4]) {
+      placeMesh(psb, new THREE.BoxGeometry(0.32, 5.1, 0.28), mats.zinc, -4.55, 2.55, fz);
+    }
+    const psbSignMat = registerSign('PHYSICAL SCIENCES BUILDING', '#2B3138', '#FFFFFF', 640, 96, 0.28);
+    placeMesh(psb, new THREE.BoxGeometry(0.16, 0.9, 10.4), psbSignMat, -4.96, 5.1, 0, false);
+
+    addEntranceStoop(psb, {
+      x: -0.5,
+      y: 0.0,
+      z: 0,
+      rotY: -Math.PI / 2,
+      width: 9.6,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.56,
+      doorW: 4.8,
+      doorH: 3.2,
+      stepMat: mats.graniteStep,
+      railMat: mats.steel,
+      frameMat: mats.zinc,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addBench(psb, -7.2, getH(px - 7.2, pz - 6.8) - py, -6.8, Math.PI / 2, mats.wood, mats.steel);
+    addBikeRack(psb, -7.4, getH(px - 7.4, pz + 6.8) - py, 6.8, Math.PI / 2, 6, mats.steel, mats.concrete);
+    anchors.physicalSciences = new THREE.Vector3(px - 4, py, pz);
+  }
+
+  // =========================================================================
+  // 14. BARTELS HALL & RAMIN ROOM (GWATHMEY SIEGEL, 1990) — Campus Rd South
+  //     Entry Arcade, Standing-Seam Barrel Canopy & Arena Plaza
+  //     OSM: x=[619.9, 746.3], z=[210.8, 288.7], Campus Rd at z~305
+  // =========================================================================
+  {
+    const bhx = 683.0;
+    const bhz = 288.65;
+    const bhy = getH(bhx, bhz + 3.0);
+    const bartels = new THREE.Group();
+    bartels.name = 'bartelsHallCampusRdEntry';
+    bartels.position.set(bhx, bhy, bhz);
+    group.add(bartels);
+
+    // Precast concrete & red-brick Postmodern entry portal piers
+    for (const px of [-9.4, -4.2, 4.2, 9.4]) {
+      placeMesh(bartels, new THREE.BoxGeometry(1.5, 6.4, 2.2), mats.redBrick, px, 3.0, 2.6);
+      placeMesh(bartels, new THREE.BoxGeometry(1.75, 0.55, 2.45), mats.creamStone, px, 6.35, 2.6);
+    }
+    // Signature standing-seam metal barrel-vaulted entry canopy arching upward (+Y)
+    const canopyGeo = new THREE.CylinderGeometry(3.2, 3.2, 20.0, 14, 1, false, -Math.PI / 2, Math.PI);
+    canopyGeo.rotateZ(Math.PI / 2);
+    placeMesh(bartels, canopyGeo, mats.barrelMetal, 0, 6.75, 2.8);
+    placeMesh(bartels, new THREE.BoxGeometry(20.6, 0.65, 6.5), mats.creamStone, 0, 6.45, 2.8);
+    placeMesh(bartels, new THREE.BoxGeometry(20.8, 0.35, 6.7), mats.carnelian, 0, 6.0, 2.8);
+
+    // "BARTELS HALL · NEWMAN ARENA · RAMIN ROOM" Carnelian & White banner clearly mounted on front fascia
+    const bartelsSignMat = registerSign('BARTELS HALL · NEWMAN ARENA · RAMIN ROOM', '#B31B1B', '#FFFFFF', 1024, 112, 0.38);
+    placeMesh(bartels, new THREE.BoxGeometry(17.4, 1.35, 0.2), bartelsSignMat, 0, 7.15, 6.22, false);
+
+    addEntranceStoop(bartels, {
+      x: 0,
+      y: 0.0,
+      z: 3.6,
+      rotY: 0,
+      width: 14.0,
+      steps: 4,
+      stepRise: 0.23,
+      stepRun: 0.56,
+      doorW: 5.8,
+      doorH: 3.4,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.darkConcrete,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(bartels, -11.4, 0.05, 5.6, 2.4, 1.8, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(bartels, 11.4, 0.05, 5.6, 2.4, 1.8, mats.limestone, mats.soil, mats.foliage);
+    addBench(bartels, -13.5, getH(bhx - 13.5, bhz + 9.2) - bhy, 9.2, 0, mats.wood, mats.jetBlack);
+    addBench(bartels, 13.5, getH(bhx + 13.5, bhz + 9.2) - bhy, 9.2, 0, mats.wood, mats.jetBlack);
+    addBikeRack(bartels, -18.5, getH(bhx - 18.5, bhz + 8.6) - bhy, 8.6, 0, 8, mats.steel, mats.concrete);
+    anchors.bartelsHall = new THREE.Vector3(bhx, bhy, bhz + 6);
+  }
+
+  // =========================================================================
+  // 15. TOWER ROAD STREETSCAPE — TCAT BUS SHELTERS, SIDEWALK BENCHES &
+  //     PEDESTRIAN CROSSWALK LINKING AG QUAD / GREENHOUSES TO WEILL HALL
+  // =========================================================================
+  function addTowerRdTcatShelter(sx, sz, rotY, label) {
+    const sy = getH(sx, sz);
+    const sh = new THREE.Group();
+    sh.position.set(sx, sy, sz);
+    sh.rotation.y = rotY;
+
+    // Grounded concrete bus-pad slab (sunk 1.2m so no floating edges on East Hill)
+    placeMesh(sh, new THREE.BoxGeometry(5.6, 1.4, 3.0), mats.concrete, 0, -0.58, 0);
+    // Dark-steel structural frame & curved roof
+    for (const [px, pz] of [[-2.2, -1.0], [2.2, -1.0], [-2.2, 1.0], [2.2, 1.0]]) {
+      placeMesh(sh, new THREE.BoxGeometry(0.14, 2.75, 0.14), mats.jetBlack, px, 1.48, pz);
+    }
+    placeMesh(sh, new THREE.BoxGeometry(5.2, 0.18, 2.65), mats.jetBlack, 0, 2.9, 0);
+    placeMesh(sh, new THREE.BoxGeometry(4.8, 0.12, 2.2), mats.greenhouseGlass, 0, 3.02, 0, false);
+    // Back & side wind-screen glass panels
+    placeMesh(sh, new THREE.BoxGeometry(4.3, 2.25, 0.08), mats.greenhouseGlass, 0, 1.5, -1.0, false);
+    placeMesh(sh, new THREE.BoxGeometry(0.08, 2.25, 1.85), mats.greenhouseGlass, -2.2, 1.5, 0, false);
+    placeMesh(sh, new THREE.BoxGeometry(0.08, 2.25, 1.85), mats.greenhouseGlass, 2.2, 1.5, 0, false);
+    // Backlit TCAT route sign & interior bench
+    const tcatSignMat = registerSign(label, '#165AA6', '#FFFFFF', 512, 96, 0.35);
+    placeMesh(sh, new THREE.BoxGeometry(3.8, 0.52, 0.12), tcatSignMat, 0, 2.62, 1.28, false);
+    addBench(sh, 0, 0.12, -0.45, 0, mats.wood, mats.jetBlack);
+    // Standing blue TCAT bus-stop sign pole beside shelter
+    placeMesh(sh, new THREE.CylinderGeometry(0.04, 0.04, 2.7, 6), mats.steel, 3.15, 1.35, 0.9, false);
+    placeMesh(sh, new THREE.BoxGeometry(0.55, 0.72, 0.06), mats.tcatBlue, 3.15, 2.38, 0.9, false);
+
+    group.add(sh);
+    return sh;
+  }
+
+  // TCAT Stop #1: Tower Rd at Weill Hall / Plant Science (South curb, facing North -Z)
+  addTowerRdTcatShelter(576.0, 53.8, Math.PI, 'TCAT · TOWER RD / WEILL · RT 10·81·82');
+  // TCAT Stop #2: Tower Rd at Bradfield / Dairy Bar (North curb, facing South +Z)
+  addTowerRdTcatShelter(758.0, 39.2, 0, 'TCAT · TOWER RD / DAIRY BAR · RT 81·82');
+
+  // Tower Rd pedestrian zebra crosswalk & curbside benches linking Greenhouses <-> Weill Hall
+  {
+    const cwX = 602.0;
+    const cwZ = 45.7;
+    const cwY = getH(cwX, cwZ);
+    const stripeGeo = new THREE.BoxGeometry(3.6, 0.06, 0.65);
+    for (let i = -3; i <= 3; i++) {
+      const sz = cwZ + i * 1.15;
+      placeMesh(group, stripeGeo, mats.crispWhite, cwX, getH(cwX, sz) + 0.06, sz, false);
+    }
+    // Tower Rd north & south sidewalk benches
+    for (const [bx, bz, rot] of [
+      [564.0, 38.6, 0],
+      [620.0, 38.6, 0],
+      [626.0, 53.4, Math.PI],
+      [685.0, 39.2, 0],
+    ]) {
+      addBench(group, bx, getH(bx, bz), bz, rot, mats.wood, mats.jetBlack);
+    }
+    anchors.towerRdCrossing = new THREE.Vector3(cwX, cwY, cwZ);
+  }
+
+  // =========================================================================
   // ANIMATIONS & WEATHER / NIGHT REACTIVITY
   // =========================================================================
   const WEATHER_COLORS = {
@@ -1452,6 +2040,7 @@ export function buildRegion(ctx) {
         mats.nightWindow.emissiveIntensity = isNight ? 1.15 : 0.14;
         mats.mullionGlass.emissiveIntensity = isNight ? 0.82 : 0.1;
         mats.archedGlass.emissiveIntensity = isNight ? 0.78 : 0.1;
+        mats.biotechGreenGlass.emissiveIntensity = isNight ? 0.55 : 0.08;
         mats.warmLamp.emissiveIntensity = isNight ? 2.4 : 0.35;
         mats.ledBank.emissiveIntensity = isNight ? 2.8 : 0.25;
         for (const entry of nightSignMaterials) {

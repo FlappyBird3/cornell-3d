@@ -1379,8 +1379,8 @@ export function buildRegion(ctx) {
   placeMesh(mann, new THREE.BoxGeometry(30, 4.2, 52), mats.darkConcrete, 0, -1.7, 0);
   // Main 4-story limestone & brick library volume (oriented N-S overlooking Ag Quad to the West)
   placeMesh(mann, new THREE.BoxGeometry(24, 15.2, 46), mats.limestone, 0, 7.9, 0);
-  // Recessed glass top reading-room penthouse
-  placeMesh(mann, new THREE.BoxGeometry(19, 3.8, 38), mats.nightWindow, 0, 17.3, 0);
+  // Recessed glass top reading-room penthouse (mullioned glazing, no solid glowing box)
+  placeMesh(mann, new THREE.BoxGeometry(19, 3.8, 38), mats.mullionGlass, 0, 17.3, 0);
   placeMesh(mann, new THREE.BoxGeometry(20.6, 0.8, 39.6), mats.slateRoof, 0, 19.5, 0);
 
   // Horizontal mid-century Stripped Classicism spandrel bands & continuous vertical limestone piers
@@ -2590,6 +2590,489 @@ export function buildRegion(ctx) {
     }
 
     anchors.agQuad = new THREE.Vector3(plX, plY + 1, plZ);
+  }
+
+  // =========================================================================
+  // 21. CORNELL COLLEGE OF VETERINARY MEDICINE — SCHURMAN HALL & TAKODA'S RUN
+  //     GLASS ATRIUM (Weiss/Manfredi 2018 Expansion) — East Tower Rd (856, 108)
+  // =========================================================================
+  {
+    const vx = 856.0;
+    const vz = 108.0;
+    const vy = getH(vx, vz);
+    const vet = new THREE.Group();
+    vet.name = 'vetSchoolSchurmanHall';
+    vet.position.set(vx, vy, vz);
+    group.add(vet);
+
+    // Deeply grounded plinth (sunk 9.5m to handle the 8.6m East Hill slope cleanly)
+    placeMesh(vet, new THREE.BoxGeometry(46.0, 10.5, 38.0), mats.darkConcrete, 0, -4.75, 0);
+
+    // Schurman Hall flanking 3-story limestone & buff-brick academic wings (East & West)
+    for (const wx of [-15.2, 15.2]) {
+      placeMesh(vet, new THREE.BoxGeometry(13.6, 12.6, 30.0), mats.buffBrick, wx, 6.5, 2.0);
+      placeMesh(vet, new THREE.BoxGeometry(14.2, 0.85, 30.6), mats.creamStone, wx, 13.0, 2.0);
+      // Horizontal limestone belt courses & crisp mullioned ribbon windows
+      for (const wy of [4.2, 8.8]) {
+        placeMesh(vet, new THREE.BoxGeometry(13.9, 0.45, 30.3), mats.limestone, wx, wy - 1.35, 2.0);
+        makeWindowGrid(vet, mats.mullionGlass, 3, 1, 8.6, 0, 2.6, 2.1, 0.28, wx, wy, -13.05, 0, mats.darkBronzeSpandrel);
+        makeWindowGrid(vet, mats.mullionGlass, 3, 1, 8.6, 0, 2.6, 2.1, 0.28, wx, wy, 17.05, 0, mats.darkBronzeSpandrel);
+      }
+      // Side elevation windows
+      const sideX = wx < 0 ? wx - 6.85 : wx + 6.85;
+      makeWindowGrid(vet, mats.mullionGlass, 6, 2, 22.0, 4.6, 2.5, 2.0, 0.28, sideX, 6.6, 2.0, Math.PI / 2, mats.darkBronzeSpandrel);
+    }
+
+    // Rear connecting Vet Education wing (south side behind atrium)
+    placeMesh(vet, new THREE.BoxGeometry(18.0, 11.4, 14.0), mats.limestone, 0, 5.9, 9.5);
+    placeMesh(vet, new THREE.BoxGeometry(18.6, 0.7, 14.6), mats.zinc, 0, 11.8, 9.5);
+
+    // Central double-height Takoda's Run Glass Atrium pavilion facing Tower Rd (-Z)
+    placeMesh(vet, new THREE.BoxGeometry(16.8, 10.6, 17.5), mats.mullionGlass, 0, 5.6, -5.8);
+    // Warm custom wood-slat atrium ceiling/soffit visible above glazing
+    placeMesh(vet, new THREE.BoxGeometry(17.8, 0.45, 20.6), mats.wood, 0, 10.85, -6.4);
+    // Cantilevered zinc-and-steel roof canopy extending over Lefty's Plaza
+    placeMesh(vet, new THREE.BoxGeometry(19.6, 0.65, 22.0), mats.zinc, 0, 11.35, -6.8);
+    // Architectural vertical steel curtain-wall fins along North atrium face
+    for (let fx = -7.2; fx <= 7.2; fx += 2.4) {
+      placeMesh(vet, new THREE.BoxGeometry(0.24, 10.8, 0.52), mats.steel, fx, 5.6, -14.6, false);
+    }
+    // Horizontal steel transom bar at second-story atrium gallery
+    placeMesh(vet, new THREE.BoxGeometry(17.2, 0.36, 0.55), mats.steel, 0, 5.4, -14.6, false);
+
+    // Grounded Lefty's Plaza stone terrace & Tower Rd entrance stoop
+    const vetEntryY = getH(vx, vz - 16.5) - vy;
+    placeMesh(vet, new THREE.BoxGeometry(24.0, 4.2, 8.0), mats.limestone, 0, vetEntryY - 2.0, -17.5);
+    // Crisp fascia signage over Takoda's Run entrance
+    const vetSignMat = registerSign('CORNELL VETERINARY MEDICINE · SCHURMAN HALL', '#1A1E22', '#FFFFFF', 768, 96, 0.28);
+    placeMesh(vet, new THREE.BoxGeometry(15.6, 0.92, 0.16), vetSignMat, 0, 11.35, -17.88, false);
+    addEntranceStoop(vet, {
+      x: 0,
+      y: vetEntryY,
+      z: -14.6,
+      rotY: Math.PI,
+      width: 11.2,
+      steps: 4,
+      stepRise: 0.22,
+      stepRun: 0.56,
+      doorW: 5.2,
+      doorH: 3.2,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.steel,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    // Lefty's Plaza stone planters, benches & bike rack
+    addPlanter(vet, -9.2, vetEntryY + 0.05, -18.2, 2.4, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(vet, 9.2, vetEntryY + 0.05, -18.2, 2.4, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addBench(vet, -6.5, getH(vx - 6.5, vz - 20.5) - vy, -20.5, 0, mats.wood, mats.jetBlack);
+    addBench(vet, 6.5, getH(vx + 6.5, vz - 20.5) - vy, -20.5, 0, mats.wood, mats.jetBlack);
+    addBikeRack(vet, -14.5, getH(vx - 14.5, vz - 18.8) - vy, -18.8, 0, 6, mats.steel, mats.concrete);
+    anchors.vetSchool = new THREE.Vector3(vx, vy, vz - 18);
+  }
+
+  // =========================================================================
+  // 22. MARTHA VAN RENSSELAER HALL (1933 GEORGIAN REVIVAL PORTICO) &
+  //     HUMAN ECOLOGY BUILDING (2011 LEED PLATINUM GLASS-AND-ZINC WING)
+  //     MVR OSM: x=[436.2, 558.3], z=[-268.7, -183.4], south forecourt z=-211.2
+  //     HEB OSM: x=[455.8, 544.2], z=[-304.1, -225.7], north face z=-304.1
+  // =========================================================================
+  {
+    // Martha Van Rensselaer Hall — 1933 Georgian Revival South Forecourt Portico
+    const mvrX = 489.5;
+    const mvrZ = -211.2;
+    const mvrY = getH(mvrX, mvrZ + 3.0);
+    const mvr = new THREE.Group();
+    mvr.name = 'mvrGeorgianPortico';
+    mvr.position.set(mvrX, mvrY, mvrZ);
+    group.add(mvr);
+
+    // Monumental 2-story Indiana limestone Georgian Revival portico projecting into South forecourt (+Z)
+    placeMesh(mvr, new THREE.BoxGeometry(16.4, 2.4, 5.2), mats.limestone, 0, -0.35, 2.4);
+    for (const cx of [-6.0, -2.2, 2.2, 6.0]) {
+      // Pedestal bases, fluted classical shafts, and capitals
+      placeMesh(mvr, new THREE.BoxGeometry(1.15, 0.85, 1.15), mats.creamStone, cx, 1.25, 4.35);
+      placeMesh(mvr, new THREE.CylinderGeometry(0.42, 0.48, 7.6, 12), mats.creamStone, cx, 5.45, 4.35);
+      placeMesh(mvr, new THREE.BoxGeometry(1.15, 0.48, 1.15), mats.creamStone, cx, 9.45, 4.35);
+    }
+    // Carved limestone entablature & triangular Georgian Revival pediment
+    placeMesh(mvr, new THREE.BoxGeometry(17.2, 1.25, 5.6), mats.creamStone, 0, 10.3, 2.5);
+    const mvrPed = new THREE.Shape();
+    mvrPed.moveTo(-8.6, 0);
+    mvrPed.lineTo(8.6, 0);
+    mvrPed.lineTo(0, 2.65);
+    mvrPed.closePath();
+    placeMesh(mvr, new THREE.ExtrudeGeometry(mvrPed, { depth: 5.2, bevelEnabled: false }), mats.creamStone, 0, 10.9, -0.1);
+    const mvrSignMat = registerSign('MARTHA VAN RENSSELAER HALL', '#E6DFD3', '#231F20', 768, 96, 0.24);
+    placeMesh(mvr, new THREE.BoxGeometry(13.2, 0.92, 0.16), mvrSignMat, 0, 10.3, 5.38, false);
+
+    // Arch-clipped Georgian Palladian & tall forecourt windows flanking the portico (no square light cutout!)
+    makeWindowGrid(mvr, mats.archedGlass, 2, 1, 9.0, 0, 2.1, 3.6, 0.28, -14.8, 6.2, 0.12, 0, mats.creamStone);
+    makeWindowGrid(mvr, mats.archedGlass, 2, 1, 9.0, 0, 2.1, 3.6, 0.28, 14.8, 6.2, 0.12, 0, mats.creamStone);
+
+    // Wide grounded granite entrance steps with triple bronze handrails & arched glazed doors
+    addEntranceStoop(mvr, {
+      x: 0,
+      y: 0.0,
+      z: 4.5,
+      rotY: 0,
+      width: 12.2,
+      steps: 4,
+      stepRise: 0.22,
+      stepRun: 0.56,
+      doorW: 4.8,
+      doorH: 3.4,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.creamStone,
+      glassMat: mats.archedGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(mvr, -8.8, 0.05, 5.6, 2.2, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(mvr, 8.8, 0.05, 5.6, 2.2, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addBench(mvr, -10.5, getH(mvrX - 10.5, mvrZ + 10.5) - mvrY, 10.5, 0, mats.wood, mats.jetBlack);
+    addBench(mvr, 10.5, getH(mvrX + 10.5, mvrZ + 10.5) - mvrY, 10.5, 0, mats.wood, mats.jetBlack);
+    anchors.mvrHall = new THREE.Vector3(mvrX, mvrY, mvrZ + 10);
+
+    // Human Ecology Building (2011 LEED Platinum Glass-and-Zinc Wing) — North facade facing Beebe Lake (-Z)
+    const hebX = 500.0;
+    const hebZ = -304.1;
+    const hebY = getH(hebX, hebZ - 2.0);
+    const heb = new THREE.Group();
+    heb.name = 'humanEcologyGlassZincWing';
+    heb.position.set(hebX, hebY, hebZ);
+    group.add(heb);
+
+    // Standing-seam zinc roof cornice & cantilevered modern overhang atop y=12.5
+    placeMesh(heb, new THREE.BoxGeometry(58.0, 0.95, 5.6), mats.zinc, 0, 12.6, 1.2);
+    // Double-height reflective glass curtain-wall bay with vertical zinc fins & solar louvers
+    placeMesh(heb, new THREE.BoxGeometry(44.0, 10.4, 0.55), mats.mullionGlass, 0, 6.4, -0.25, false);
+    for (let zx = -21.0; zx <= 21.0; zx += 3.0) {
+      placeMesh(heb, new THREE.BoxGeometry(0.26, 10.8, 0.95), mats.zinc, zx, 6.4, -0.45, false);
+    }
+    // Horizontal zinc solar brise-soleil louver bands at 2nd & 3rd floor spandrels
+    for (const ly of [4.8, 8.8]) {
+      placeMesh(heb, new THREE.BoxGeometry(44.6, 0.32, 1.45), mats.zinc, 0, ly, -0.75, false);
+    }
+    // Cantilevered zinc-and-steel North entrance canopy & grounded stone plaza
+    placeMesh(heb, new THREE.BoxGeometry(14.8, 0.48, 4.6), mats.zinc, 0, 4.65, -2.3);
+    for (const sx of [-6.4, 6.4]) {
+      placeMesh(heb, new THREE.CylinderGeometry(0.2, 0.22, 4.6, 8), mats.steel, sx, 2.35, -4.1);
+    }
+    const hebSignMat = registerSign('HUMAN ECOLOGY BUILDING', '#262E36', '#FFFFFF', 640, 96, 0.28);
+    placeMesh(heb, new THREE.BoxGeometry(11.4, 0.85, 0.16), hebSignMat, 0, 4.65, -4.68, false);
+    addEntranceStoop(heb, {
+      x: 0,
+      y: 0.0,
+      z: -0.5,
+      rotY: Math.PI,
+      width: 10.4,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.56,
+      doorW: 4.8,
+      doorH: 3.1,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.zinc,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(heb, -8.4, 0.05, -4.8, 2.2, 1.5, mats.warmStone, mats.soil, mats.foliage);
+    addPlanter(heb, 8.4, 0.05, -4.8, 2.2, 1.5, mats.warmStone, mats.soil, mats.foliage);
+    addBikeRack(heb, 14.0, getH(hebX + 14.0, hebZ - 5.2) - hebY, -5.2, 0, 6, mats.steel, mats.concrete);
+    anchors.humanEcology = new THREE.Vector3(hebX, hebY, hebZ - 6);
+  }
+
+  // =========================================================================
+  // 23. CORSON-MUDD HALL (DALE R. CORSON & SEELEY G. MUDD HALL, 1982) — TOWER RD
+  //     Mudd OSM:   x=[437.8, 486.3], z=[71.5, 101.0], h=12.9
+  //     Corson OSM: x=[486.3, 542.1], z=[67.1, 128.3], h=12.9
+  // =========================================================================
+  {
+    const cmx = 486.3;
+    const cmz = 69.0;
+    const cmy = getH(cmx, cmz - 2.0);
+    const corsonMudd = new THREE.Group();
+    corsonMudd.name = 'corsonMuddHallDetails';
+    corsonMudd.position.set(cmx, cmy, cmz);
+    group.add(corsonMudd);
+
+    // Signature glass-and-brick connecting atrium entrance linking Mudd & Corson along Tower Rd (-Z)
+    placeMesh(corsonMudd, new THREE.BoxGeometry(15.6, 11.4, 4.4), mats.mullionGlass, 0, 5.7, -1.6);
+    // Flanking red-brown brick piers & precast concrete fascia band
+    for (const px of [-7.6, 7.6]) {
+      placeMesh(corsonMudd, new THREE.BoxGeometry(1.6, 12.6, 4.8), mats.redBrick, px, 6.2, -1.6);
+    }
+    placeMesh(corsonMudd, new THREE.BoxGeometry(17.8, 0.95, 5.4), mats.creamStone, 0, 12.2, -1.6);
+    // Vertical steel atrium mullions
+    for (let mx = -4.8; mx <= 4.8; mx += 2.4) {
+      placeMesh(corsonMudd, new THREE.BoxGeometry(0.22, 11.4, 0.45), mats.steel, mx, 5.7, -3.85, false);
+    }
+    // Cantilevered precast entrance canopy over Tower Rd stoop
+    placeMesh(corsonMudd, new THREE.BoxGeometry(13.6, 0.55, 3.6), mats.creamStone, 0, 4.6, -4.6);
+    const cmSignMat = registerSign('CORSON-MUDD HALL · ECOLOGY & NEUROBIOLOGY', '#1A1E22', '#FFFFFF', 768, 96, 0.28);
+    placeMesh(corsonMudd, new THREE.BoxGeometry(12.6, 0.88, 0.16), cmSignMat, 0, 4.6, -6.48, false);
+    addEntranceStoop(corsonMudd, {
+      x: 0,
+      y: 0.0,
+      z: -3.6,
+      rotY: Math.PI,
+      width: 9.8,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.56,
+      doorW: 4.4,
+      doorH: 3.1,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.steel,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(corsonMudd, -7.8, 0.05, -5.8, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(corsonMudd, 7.8, 0.05, -5.8, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+    addBikeRack(corsonMudd, -13.5, getH(cmx - 13.5, cmz - 5.5) - cmy, -5.5, 0, 6, mats.steel, mats.concrete);
+
+    // Iconic rooftop glass research greenhouses atop Dale R. Corson Hall (h=12.9, center ~ x=514, z=84)
+    const ghRoofY = getH(514.0, 84.0) - cmy + 12.9;
+    const ghBaseX = 514.0 - cmx;
+    const ghBaseZ = 84.0 - cmz;
+    // Precast concrete parapet curb around rooftop greenhouse pad
+    placeMesh(corsonMudd, new THREE.BoxGeometry(34.0, 0.8, 22.0), mats.creamStone, ghBaseX, ghRoofY + 0.35, ghBaseZ);
+    // Two parallel gabled glasshouse bays with crisp white glazing ribs
+    const ghGable = new THREE.Shape();
+    ghGable.moveTo(-4.4, 0);
+    ghGable.lineTo(4.4, 0);
+    ghGable.lineTo(4.4, 2.4);
+    ghGable.lineTo(0, 4.4);
+    ghGable.lineTo(-4.4, 2.4);
+    ghGable.closePath();
+    const ghGeo = new THREE.ExtrudeGeometry(ghGable, { depth: 28.0, bevelEnabled: false });
+    ghGeo.rotateY(Math.PI / 2);
+    for (const goz of [-5.2, 5.2]) {
+      placeMesh(corsonMudd, ghGeo, mats.greenhouseGlass, ghBaseX - 14.0, ghRoofY + 0.7, ghBaseZ + goz, false);
+      placeMesh(corsonMudd, new THREE.BoxGeometry(28.4, 0.18, 0.22), mats.crispWhite, ghBaseX, ghRoofY + 5.12, ghBaseZ + goz, false);
+      for (let rx = -12; rx <= 12; rx += 6) {
+        placeMesh(corsonMudd, new THREE.BoxGeometry(0.16, 2.5, 8.95), mats.crispWhite, ghBaseX + rx, ghRoofY + 1.95, ghBaseZ + goz, false);
+      }
+    }
+    anchors.corsonMudd = new THREE.Vector3(cmx, cmy, cmz - 6);
+  }
+
+  // =========================================================================
+  // 24. COMSTOCK HALL (1985, LEVATICH & HOFFMAN — ENTOMOLOGY & BIOLOGY)
+  //     OSM: x=[414.5, 450.0], z=[125.2, 203.5], h=9.1 (Garden Ave West facade)
+  // =========================================================================
+  {
+    const cox = 414.5;
+    const coz = 164.0;
+    const coy = getH(cox - 2.0, coz);
+    const comstock = new THREE.Group();
+    comstock.name = 'comstockHallDetails';
+    comstock.position.set(cox, coy, coz);
+    group.add(comstock);
+
+    const coCenterY = getH(432.0, 164.0) - coy;
+    // Precast concrete roof cornice band & stepped 6-story upper mechanical/lab crown atop h=9.1
+    placeMesh(comstock, new THREE.BoxGeometry(29.5, 0.75, 76.0), mats.creamStone, 15.2, coCenterY + 9.25, 0);
+    placeMesh(comstock, new THREE.BoxGeometry(22.0, 3.2, 54.0), mats.redBrick, 15.5, coCenterY + 11.1, 0);
+    placeMesh(comstock, new THREE.BoxGeometry(22.8, 0.65, 54.8), mats.creamStone, 15.5, coCenterY + 12.9, 0);
+    // Louvered dark-bronze mechanical screens along the upper crown
+    placeMesh(comstock, new THREE.BoxGeometry(0.35, 1.8, 44.0), mats.darkBronzeSpandrel, 4.45, coCenterY + 11.1, 0, false);
+    placeMesh(comstock, new THREE.BoxGeometry(0.35, 1.8, 44.0), mats.darkBronzeSpandrel, 26.55, coCenterY + 11.1, 0, false);
+
+    // Recessed Garden Ave West entrance vestibule (-X) with cantilevered precast canopy
+    placeMesh(comstock, new THREE.BoxGeometry(4.2, 0.55, 13.4), mats.creamStone, -2.0, 4.7, 0);
+    for (const pz of [-6.0, 6.0]) {
+      placeMesh(comstock, new THREE.BoxGeometry(1.4, 8.8, 1.6), mats.redBrick, -1.8, 4.4, pz);
+    }
+    // Tall vertical glazed stair-tower accent above the West entrance
+    placeMesh(comstock, new THREE.BoxGeometry(0.42, 4.2, 9.6), mats.mullionGlass, -0.15, 7.1, 0, false);
+    const coSignMat = registerSign('COMSTOCK HALL · ENTOMOLOGY', '#1A1E22', '#FFFFFF', 640, 96, 0.28);
+    placeMesh(comstock, new THREE.BoxGeometry(0.16, 0.88, 11.0), coSignMat, -4.18, 4.7, 0, false);
+    addEntranceStoop(comstock, {
+      x: -0.2,
+      y: 0.0,
+      z: 0,
+      rotY: -Math.PI / 2,
+      width: 9.6,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.56,
+      doorW: 4.2,
+      doorH: 3.0,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.darkConcrete,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(comstock, -4.6, 0.05, -7.2, 1.6, 2.0, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(comstock, -4.6, 0.05, 7.2, 1.6, 2.0, mats.limestone, mats.soil, mats.foliage);
+    addBikeRack(comstock, -5.2, getH(cox - 5.2, coz + 12.5) - coy, 12.5, Math.PI / 2, 6, mats.steel, mats.concrete);
+    anchors.comstockHall = new THREE.Vector3(cox - 5, coy, coz);
+  }
+
+  // =========================================================================
+  // 25. EMERSON HALL (1968, ULRICH FRANZEN — PAIRED WITH BRADFIELD HALL)
+  //     OSM: x=[692.8, 745.7], z=[-54.9, -4.8], h=12.5 (Mann Dr North facade)
+  // =========================================================================
+  {
+    const emx = 711.0;
+    const emz = -54.9;
+    const emy = getH(emx, emz - 2.0);
+    const emerson = new THREE.Group();
+    emerson.name = 'emersonHallDetails';
+    emerson.position.set(emx, emy, emz);
+    group.add(emerson);
+
+    const emRoofY = getH(711.0, -42.0) - emy + 12.5;
+    // Franzen precast concrete parapet coping & continuous upper ribbon clerestory along Mann Dr (-Z)
+    placeMesh(emerson, new THREE.BoxGeometry(36.8, 0.78, 1.4), mats.creamStone, 0, emRoofY + 0.3, 0.6);
+    placeMesh(emerson, new THREE.BoxGeometry(33.0, 2.1, 0.32), mats.mullionGlass, 0, 9.2, -0.15, false);
+    placeMesh(emerson, new THREE.BoxGeometry(33.6, 0.45, 0.55), mats.darkBronzeSpandrel, 0, 10.35, -0.2, false);
+    placeMesh(emerson, new THREE.BoxGeometry(33.6, 0.45, 0.55), mats.creamStone, 0, 8.05, -0.2, false);
+
+    // Mid-century cantilevered concrete entrance canopy & Franzen brick flanking piers facing Mann Dr
+    placeMesh(emerson, new THREE.BoxGeometry(12.6, 0.55, 4.2), mats.concrete, 0, 4.75, -2.0);
+    for (const px of [-5.6, 5.6]) {
+      placeMesh(emerson, new THREE.BoxGeometry(1.3, 4.8, 1.6), mats.bradfieldBrick, px, 2.4, -3.2);
+    }
+    const emSignMat = registerSign('EMERSON HALL · PLANT BREEDING', '#1A1E22', '#FFFFFF', 640, 96, 0.28);
+    placeMesh(emerson, new THREE.BoxGeometry(10.6, 0.85, 0.16), emSignMat, 0, 4.75, -4.18, false);
+    addEntranceStoop(emerson, {
+      x: 0,
+      y: 0.0,
+      z: -0.4,
+      rotY: Math.PI,
+      width: 9.0,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.55,
+      doorW: 4.2,
+      doorH: 3.0,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.darkConcrete,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(emerson, -7.2, 0.05, -4.2, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(emerson, 7.2, 0.05, -4.2, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+    anchors.emersonHall = new THREE.Vector3(emx, emy, emz - 5);
+  }
+
+  // =========================================================================
+  // 26. CORNELL BOTANIC GARDENS — BRIAN C. NEVIN WELCOME CENTER (2011) &
+  //     FINGER LAKES STONE GARDEN WALLS (Open parcel 778..824, -142..-106)
+  // =========================================================================
+  {
+    const bgx = 801.0;
+    const bgz = -124.0;
+    const bgy = getH(bgx, bgz);
+    const botanic = new THREE.Group();
+    botanic.name = 'cornellBotanicGardensNevin';
+    botanic.position.set(bgx, bgy, bgz);
+    group.add(botanic);
+
+    // Local Finger Lakes limestone terraced base (sunk 4.0m for smooth grounding)
+    placeMesh(botanic, new THREE.BoxGeometry(24.0, 4.6, 16.0), mats.warmStone, 0, -1.9, 2.0);
+    // Nevin Welcome Center 2-story glass-and-ipe-wood pavilion (Baird Sampson Neuert, 2011)
+    placeMesh(botanic, new THREE.BoxGeometry(19.6, 6.8, 12.2), mats.mullionGlass, 0, 3.8, 2.0);
+    // Interior/rear Finger Lakes stone feature wall anchoring the pavilion into the garden slope
+    placeMesh(botanic, new THREE.BoxGeometry(20.6, 7.4, 2.4), mats.warmStone, 0, 4.1, 7.2);
+    // Vertical warm ipe-wood sun louvers wrapping the South & West/East glass facades
+    for (let lx = -9.0; lx <= 9.0; lx += 1.5) {
+      if (Math.abs(lx) < 3.2) continue; // Keep center entrance doors open
+      placeMesh(botanic, new THREE.BoxGeometry(0.18, 6.8, 0.55), mats.wood, lx, 3.8, -4.25, false);
+    }
+    for (let lz = -3.0; lz <= 6.0; lz += 1.8) {
+      placeMesh(botanic, new THREE.BoxGeometry(0.55, 6.8, 0.18), mats.wood, -9.95, 3.8, lz, false);
+      placeMesh(botanic, new THREE.BoxGeometry(0.55, 6.8, 0.18), mats.wood, 9.95, 3.8, lz, false);
+    }
+    // Cantilevered overhanging dark-steel & planted green-roof slab
+    placeMesh(botanic, new THREE.BoxGeometry(24.8, 0.65, 16.8), mats.slateRoof, 0, 7.55, 1.4);
+    placeMesh(botanic, new THREE.BoxGeometry(23.4, 0.45, 15.2), mats.foliage, 0, 8.05, 1.4);
+
+    // Entrance fascia sign & grounded terrace steps facing Forest Home Dr (-Z)
+    const bgEntryY = getH(bgx, bgz - 5.2) - bgy;
+    const bgSignMat = registerSign('CORNELL BOTANIC GARDENS · NEVIN WELCOME CENTER', '#2B3A2C', '#F4F1EA', 768, 96, 0.28);
+    placeMesh(botanic, new THREE.BoxGeometry(15.2, 0.88, 0.16), bgSignMat, 0, 7.55, -7.08, false);
+    addEntranceStoop(botanic, {
+      x: 0,
+      y: bgEntryY,
+      z: -4.2,
+      rotY: Math.PI,
+      width: 8.6,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.56,
+      doorW: 4.0,
+      doorH: 2.9,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.wood,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+    });
+
+    // Dry-laid Finger Lakes stone garden walls framing the Robison Herb Garden terrace (-Z toward Forest Home Dr)
+    const addStoneWall = (wx, wz, lenX, lenZ, h = 1.15) => {
+      const wy = getH(bgx + wx, bgz + wz) - bgy;
+      placeMesh(botanic, new THREE.BoxGeometry(lenX, h + 1.2, lenZ), mats.warmStone, wx, wy + h / 2 - 0.6, wz);
+      placeMesh(botanic, new THREE.BoxGeometry(lenX + 0.16, 0.18, lenZ + 0.16), mats.creamStone, wx, wy + h + 0.06, wz);
+    };
+    // North perimeter stone garden walls with central gateway opening
+    addStoneWall(-12.5, -15.5, 13.0, 0.85, 1.1);
+    addStoneWall(12.5, -15.5, 13.0, 0.85, 1.1);
+    // West & East flanking stone garden walls
+    addStoneWall(-18.6, -5.5, 0.85, 20.5, 1.1);
+    addStoneWall(18.6, -5.5, 0.85, 20.5, 1.1);
+    // Twin stone gateway piers framing the Botanic Gardens entrance on Forest Home Dr
+    for (const gx of [-5.8, 5.8]) {
+      const gy = getH(bgx + gx, bgz - 15.5) - bgy;
+      placeMesh(botanic, new THREE.BoxGeometry(1.35, 3.0, 1.35), mats.warmStone, gx, gy + 0.9, -15.5);
+      placeMesh(botanic, new THREE.BoxGeometry(1.55, 0.24, 1.55), mats.creamStone, gx, gy + 2.48, -15.5);
+    }
+
+    // Geometric herb garden planting beds, stone walkways, timber pergola & benches
+    const bedCoords = [
+      [-10.2, -10.2],
+      [10.2, -10.2],
+      [-11.8, -3.2],
+      [11.8, -3.2],
+    ];
+    for (const [bx, bz] of bedCoords) {
+      const by = getH(bgx + bx, bgz + bz) - bgy;
+      placeMesh(botanic, new THREE.BoxGeometry(5.6, 1.2, 3.6), mats.warmStone, bx, by - 0.3, bz);
+      placeMesh(botanic, new THREE.BoxGeometry(5.0, 0.25, 3.0), mats.soil, bx, by + 0.28, bz, false);
+      for (const ox of [-1.4, 0, 1.4]) {
+        const bush = placeMesh(botanic, new THREE.DodecahedronGeometry(0.85, 1), mats.foliage, bx + ox, by + 0.92, bz);
+        bush.scale.set(1.15, 0.72, 1.05);
+      }
+    }
+    // Timber botanical arbor pergola along the West garden walk
+    const pergY = getH(bgx - 14.5, bgz + 2.0) - bgy;
+    for (const pz of [-1.5, 5.5]) {
+      placeMesh(botanic, new THREE.BoxGeometry(0.24, 3.4, 0.24), mats.wood, -16.2, pergY + 1.4, pz);
+      placeMesh(botanic, new THREE.BoxGeometry(0.24, 3.4, 0.24), mats.wood, -12.8, pergY + 1.4, pz);
+    }
+    placeMesh(botanic, new THREE.BoxGeometry(0.22, 0.28, 7.6), mats.wood, -16.2, pergY + 3.15, 2.0);
+    placeMesh(botanic, new THREE.BoxGeometry(0.22, 0.28, 7.6), mats.wood, -12.8, pergY + 3.15, 2.0);
+    for (let rz = -1.4; rz <= 5.4; rz += 0.85) {
+      placeMesh(botanic, new THREE.BoxGeometry(4.2, 0.16, 0.14), mats.wood, -14.5, pergY + 3.35, rz, false);
+    }
+    addBench(botanic, -5.8, getH(bgx - 5.8, bgz - 10.2) - bgy, -10.2, Math.PI / 2, mats.wood, mats.jetBlack);
+    addBench(botanic, 5.8, getH(bgx + 5.8, bgz - 10.2) - bgy, -10.2, -Math.PI / 2, mats.wood, mats.jetBlack);
+    anchors.botanicGardens = new THREE.Vector3(bgx, bgy, bgz - 14);
   }
 
   // =========================================================================

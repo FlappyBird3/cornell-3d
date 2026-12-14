@@ -209,6 +209,92 @@ export function buildRegion(ctx) {
     return panelGroup;
   }
 
+  // True pointed-arch Collegiate Gothic window: arch-clipped glowing glass inside a limestone
+  // pointed-arch surround + non-glowing stone mullion/transom tracery (zero square light cutouts!)
+  function addPointedGothicWindow(parent, w, h, x, y, z, rotY, frameMat = mat.limestone, glassMat = mat.warmWindow, hasTracery = true) {
+    const win = new THREE.Group();
+    win.position.set(x, y, z);
+    win.rotation.y = rotY;
+
+    const makePointedShape = (width, height) => {
+      const hw = width / 2;
+      const hh = height / 2;
+      const springY = hh - width * 0.58;
+      const s = new THREE.Shape();
+      s.moveTo(-hw, -hh);
+      s.lineTo(hw, -hh);
+      s.lineTo(hw, springY);
+      s.quadraticCurveTo(hw, hh - width * 0.14, 0, hh);
+      s.quadraticCurveTo(-hw, hh - width * 0.14, -hw, springY);
+      s.closePath();
+      return s;
+    };
+
+    const frameGeo = new THREE.ExtrudeGeometry(makePointedShape(w + 0.3, h + 0.32), { depth: 0.16, bevelEnabled: false });
+    const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+    frameMesh.position.z = -0.02;
+    win.add(frameMesh);
+
+    const glassGeo = new THREE.ExtrudeGeometry(makePointedShape(w, h), { depth: 0.08, bevelEnabled: false });
+    const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+    glassMesh.position.z = 0.11;
+    win.add(glassMesh);
+
+    // Crisp stone sill below jambs
+    addBox(win, w + 0.44, 0.16, 0.3, frameMat, 0, -h / 2 - 0.14, 0.08, false);
+
+    if (hasTracery) {
+      const springY = h / 2 - w * 0.58;
+      const mulH = springY + h / 2;
+      // Central vertical limestone mullion (non-glowing, cleanly in front of glazing)
+      addBox(win, 0.1, mulH, 0.1, frameMat, 0, -h / 2 + mulH / 2, 0.19, false);
+      // Horizontal limestone transom bar at springline
+      addBox(win, w + 0.04, 0.1, 0.1, frameMat, 0, springY, 0.19, false);
+      if (h > 3.6) {
+        addBox(win, w + 0.04, 0.09, 0.1, frameMat, 0, 0, 0.19, false);
+      }
+    }
+
+    parent.add(win);
+    return win;
+  }
+
+  // True semicircular Georgian fanlight: arch-clipped glowing glass + crisp white radial muntin spokes
+  function addSemiCircularFanlight(parent, radius, x, y, z, rotY, frameMat = mat.crispWhite, glassMat = mat.warmWindow, spokes = 5) {
+    const fan = new THREE.Group();
+    fan.position.set(x, y, z);
+    fan.rotation.y = rotY;
+
+    const makeSemiShape = (r) => {
+      const s = new THREE.Shape();
+      s.moveTo(-r, 0);
+      s.absarc(0, 0, r, Math.PI, 0, true);
+      s.closePath();
+      return s;
+    };
+
+    const frameGeo = new THREE.ExtrudeGeometry(makeSemiShape(radius + 0.14), { depth: 0.14, bevelEnabled: false });
+    const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+    frameMesh.position.z = -0.02;
+    fan.add(frameMesh);
+
+    const glassGeo = new THREE.ExtrudeGeometry(makeSemiShape(radius), { depth: 0.08, bevelEnabled: false });
+    const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+    glassMesh.position.z = 0.09;
+    fan.add(glassMesh);
+
+    // Transom sill bar & radial non-glowing white muntin spokes
+    addBox(fan, (radius + 0.16) * 2, 0.1, 0.16, frameMat, 0, 0.02, 0.12, false);
+    for (let i = 1; i <= spokes; i++) {
+      const ang = (i / (spokes + 1)) * Math.PI;
+      const spoke = addBox(fan, 0.055, radius - 0.02, 0.08, frameMat, Math.cos(ang) * (radius * 0.5), Math.sin(ang) * (radius * 0.5), 0.16, false);
+      spoke.rotation.z = ang - Math.PI / 2;
+    }
+
+    parent.add(fan);
+    return fan;
+  }
+
   function addLampPost(parent, x, y, z, height = 4.4) {
     const lp = new THREE.Group();
     lp.position.set(x, y, z);
@@ -759,35 +845,21 @@ export function buildRegion(ctx) {
     spire.castShadow = true;
     risley.add(spire);
 
-    // Pointed-arch Gothic entrance portal (center front)
+    // Pointed-arch Gothic entrance portal (center front) with true extruded pointed arch
     const portal = new THREE.Group();
     portal.position.set(0, 0.7, 5.7);
     addBox(portal, 7.6, 8.8, 2.2, mat.limestone, 0, 4.4, 0, true);
     addGableRoof(portal, 7.8, 3.6, 2.4, mat.limestone, 0, 8.8, 0, true);
-    // Pointed Gothic door recess
-    addBox(portal, 3.4, 4.4, 0.6, mat.timber, 0, 2.2, 0.95, false);
-    const archPeak = new THREE.Mesh(new THREE.ConeGeometry(2.3, 2.3, 4), mat.timber);
-    archPeak.rotation.y = Math.PI / 4;
-    archPeak.scale.set(1, 1, 0.25);
-    archPeak.position.set(0, 5.1, 0.95);
-    portal.add(archPeak);
+    addPointedGothicWindow(portal, 3.2, 5.4, 0, 3.1, 1.02, 0, mat.limestone, mat.timber, false);
+    addBox(portal, 0.12, 4.2, 0.1, mat.jetBlack, 0, 2.5, 1.24, false);
     risley.add(portal);
 
-    // Tall warm glowing Great Hall Gothic lancet windows
+    // Tall warm glowing Great Hall Gothic lancet windows — arch-clipped pointed Gothic glazing (zero square cutouts)
     for (let i = -3; i <= 3; i++) {
       if (i === 0) continue;
       const wx = i * 3.4;
-      addBox(risley, 1.45, 5.6, 0.25, mat.limestone, wx, 8.6, 5.52, false);
-      addBox(risley, 1.12, 5.1, 0.3, mat.warmWindow, wx, 8.6, 5.56, false);
-      addBox(risley, 1.12, 5.1, 0.3, mat.warmWindow, wx, 8.6, -10.52, false);
-    }
-    // Limestone mullion + transom tracery on each Great Hall lancet
-    for (let i = -3; i <= 3; i++) {
-      if (i === 0) continue;
-      for (const fz of [5.74, -10.74]) {
-        addBox(risley, 0.12, 5.1, 0.12, mat.limestone, i * 3.4, 8.6, fz, false);
-        addBox(risley, 1.12, 0.12, 0.12, mat.limestone, i * 3.4, 9.9, fz, false);
-      }
+      addPointedGothicWindow(risley, 1.22, 5.35, wx, 8.6, 5.5, 0, mat.limestone, mat.warmWindow, true);
+      addPointedGothicWindow(risley, 1.22, 5.35, wx, 8.6, -10.5, Math.PI, mat.limestone, mat.warmWindow, true);
     }
 
     // 3 limestone steps + iron rails down from the entrance terrace to the lawn
@@ -894,10 +966,7 @@ export function buildRegion(ctx) {
       cap.rotation.y = e.rotY;
       cap.scale.set(1, 1, 0.9);
       addBox(balch, 0.7, 1.4, 0.7, mat.limestone, e.mx + e.nx * 0.1, wallTop + 6.0, e.mz + e.nz * 0.1, true);
-      const oriel = addBox(balch, 2.4, 3.6, 0.5, mat.warmWindow, e.mx + e.nx * 0.42, wallTop + 1.4, e.mz + e.nz * 0.42, false);
-      oriel.rotation.y = e.rotY;
-      const mull = addBox(balch, 0.14, 3.7, 0.62, mat.limestone, e.mx + e.nx * 0.42, wallTop + 1.4, e.mz + e.nz * 0.42, false);
-      mull.rotation.y = e.rotY;
+      addPointedGothicWindow(balch, 2.1, 3.5, e.mx + e.nx * 0.45, wallTop + 1.4, e.mz + e.nz * 0.45, e.rotY, mat.limestone, mat.warmWindow, true);
     });
 
     // Balch Arch gatehouse on the longest south-facing facade
@@ -909,10 +978,13 @@ export function buildRegion(ctx) {
       gate.rotation.y = front.rotY;
       addBox(gate, 9.6, wallTop - gy + 3.5, 1.5, mat.limestone, 0, (wallTop - gy + 3.5) / 2 - 2.5, 0.75, true);
       addGableRoof(gate, 10.2, 5.2, 1.6, mat.limestone, 0, wallTop - gy + 1.0, 0.75);
-      addBox(gate, 3.8, 5.2, 0.5, mat.darkGlass, 0, 2.6, 1.32, false);
-      addGableRoof(gate, 3.8, 1.5, 0.5, mat.darkGlass, 0, 5.2, 1.32);
-      for (const sx of [-2.25, 2.25]) addBox(gate, 0.5, 7.0, 0.5, mat.limestone, sx, 3.5, 1.55, true);
-      addWindowGrid(gate, 3, 1, 4.2, 1, 0.9, 2.2, 0, 9.4, 1.53, 0, mat.warmWindow);
+      // True pointed-arch Balch Arch passage opening + limestone surround
+      addPointedGothicWindow(gate, 3.7, 6.2, 0, 3.1, 1.42, 0, mat.limestone, mat.darkGlass, false);
+      for (const sx of [-2.3, 2.3]) addBox(gate, 0.5, 7.0, 0.5, mat.limestone, sx, 3.5, 1.55, true);
+      // 3 pointed-arch Gothic gatehouse lancets above Balch Arch (arch-clipped glazing)
+      for (const gx of [-2.1, 0, 2.1]) {
+        addPointedGothicWindow(gate, 0.92, 2.35, gx, 9.5, 1.44, 0, mat.limestone, mat.warmWindow, true);
+      }
       // Hanging iron lantern in the arch (emissive only)
       addCyl(gate, 0.04, 0.04, 1.2, 6, mat.jetBlack, 0, 6.6, 1.95, false);
       addCyl(gate, 0.32, 0.25, 0.6, 8, mat.lampGlobe, 0, 5.7, 1.95, false);
@@ -1317,10 +1389,11 @@ export function buildRegion(ctx) {
       addBox(portico, 0.68, 0.55, 0.68, mat.limestone, cx, 0.78, 3.1, true);
       addCyl(portico, 0.24, 0.28, 4.15, 10, mat.crispWhite, cx, 3.12, 3.1, true);
     }
-    // Recessed paneled Georgian double door with white fanlight & carriage lanterns
+    // Recessed paneled Georgian double door with true semicircular arch-clipped fanlight & carriage lanterns
     addBox(portico, 3.2, 3.3, 0.24, mat.limestone, 0, 2.2, 0.12, false);
     addBox(portico, 2.5, 2.7, 0.28, mat.timber, 0, 1.9, 0.16, false);
-    addCyl(portico, 1.1, 1.1, 0.22, 10, mat.warmWindow, 0, 3.3, 0.18, false);
+    addBox(portico, 0.08, 2.7, 0.32, mat.crispWhite, 0, 1.9, 0.18, false);
+    addSemiCircularFanlight(portico, 1.15, 0, 3.26, 0.18, 0, mat.crispWhite, mat.warmWindow, 5);
     for (const lx of [-1.85, 1.85]) {
       addBox(portico, 0.26, 0.42, 0.26, mat.lampGlobe, lx, 3.05, 0.35, false);
       addBox(portico, 0.34, 0.1, 0.34, mat.jetBlack, lx, 3.3, 0.35, false);
@@ -1855,6 +1928,54 @@ export function buildRegion(ctx) {
       beebe.add(rock);
     }
 
+    // Beebe Lake Shoreline Overlook Decks & Trail Benches (north shore + south-west shore)
+    const overlooks = [
+      { ox: 22, oz: -23.5, rotY: 0 },        // North shore overlook facing south across Beebe Lake
+      { ox: 8, oz: 22.5, rotY: Math.PI },    // South-west shore overlook facing north toward spillway & lake
+    ];
+    for (const ov of overlooks) {
+      const oy = Math.max(getH(x + ov.ox, z + ov.oz), waterY + 0.9);
+      const deck = new THREE.Group();
+      deck.position.set(ov.ox, oy, ov.oz);
+      deck.rotation.y = ov.rotY;
+      // Grounded Llenroc stone retaining plinth & timber overlook platform
+      addBox(deck, 7.2, 3.6, 4.2, mat.llenroc, 0, -1.7, 0, true);
+      addBox(deck, 7.5, 0.24, 4.5, mat.timber, 0, 0.16, 0, true);
+      // Brushed-aluminum & timber waterside safety railing (+Z edge faces water)
+      addBox(deck, 7.2, 0.1, 0.1, mat.timberWarm, 0, 1.24, 2.08, false);
+      addBox(deck, 7.2, 0.07, 0.07, mat.aluminum, 0, 0.74, 2.08, false);
+      for (const rx of [-3.3, -1.65, 0, 1.65, 3.3]) {
+        addBox(deck, 0.08, 1.06, 0.08, mat.darkBronze, rx, 0.7, 2.08, false);
+      }
+      // Twin overlooking benches on deck
+      for (const bx of [-1.85, 1.85]) {
+        addBox(deck, 1.9, 0.08, 0.5, mat.timberWarm, bx, 0.72, -0.8, true);
+        addBox(deck, 1.9, 0.38, 0.06, mat.timberWarm, bx, 1.0, -1.04, true);
+        for (const sx of [-0.78, 0.78]) addBox(deck, 0.08, 0.5, 0.52, mat.darkBronze, bx + sx, 0.48, -0.82, false);
+      }
+      addLampPost(deck, 3.25, 0.28, -1.65, 3.8);
+      beebe.add(deck);
+    }
+
+    // Interpretive Beebe Lake Trail plaque on the north-shore overlook
+    const trailPlaque = makeSignPanel(3.4, 0.58, 'BEEBE LAKE TRAIL · OVERLOOK', '#2B2B2B', '#FFFFFF', 448, 64, mat.limestone);
+    const northOvY = Math.max(getH(x + 22, z - 23.5), waterY + 0.9);
+    trailPlaque.position.set(18.6, northOvY + 1.25, -24.8);
+    beebe.add(trailPlaque);
+    for (const sx of [-1.15, 1.15]) {
+      addCyl(beebe, 0.045, 0.045, 1.15, 6, mat.darkBronze, 18.6 + sx, northOvY + 0.65, -24.8, false);
+    }
+
+    // Additional shoreline benches along the Beebe Lake Trail
+    for (const [bx, bz, brot] of [
+      [-5.5, -18.5, 0.35],
+      [38.0, -22.5, -0.12],
+      [41.0, 22.0, Math.PI + 0.18],
+      [-5.0, 19.0, Math.PI - 0.35],
+    ]) {
+      addBench(beebe, bx, bz, brot);
+    }
+
     group.add(beebe);
     anchors.sackettBridge = new THREE.Vector3(x - 2.2, deckY + 2.2, z);
     anchors.beebeLake = new THREE.Vector3(x + gx, gy + 2.5, z + gz);
@@ -1975,6 +2096,452 @@ export function buildRegion(ctx) {
   }
 
   // ---------------------------------------------------------------------------
+  // 9. GANEDAGO HALL (2022 NCRE — West & East Wings Courtyard & Entrances)
+  // ---------------------------------------------------------------------------
+  function buildGanedagoHall() {
+    const cx = 442.0;
+    const cz = -912.0;
+    const cy = getH(cx, cz);
+
+    const ganedago = new THREE.Group();
+    ganedago.name = 'GanedagoHallDetails';
+    ganedago.position.set(cx, cy, cz);
+
+    function addCanopyEntry(wx, wz, rotY, label, width = 7.4) {
+      const lx = wx - cx;
+      const lz = wz - cz;
+      const ey = getH(wx, wz) - cy;
+      const ent = new THREE.Group();
+      ent.position.set(lx, ey, lz);
+      ent.rotation.y = rotY;
+      addBox(ent, width, 0.34, 3.2, mat.darkBronze, 0, 3.85, 1.6, true);
+      addBox(ent, width - 0.3, 0.14, 3.0, mat.terracotta, 0, 3.64, 1.6, false);
+      for (const sx of [-width / 2 + 0.45, width / 2 - 0.45]) {
+        addCyl(ent, 0.11, 0.11, 3.85, 8, mat.darkBronze, sx, 1.9, 3.0, true);
+      }
+      addBox(ent, 3.4, 2.75, 0.22, mat.darkGlass, 0, 1.88, 0.14, false);
+      for (const dx of [-0.85, 0, 0.85]) {
+        addBox(ent, 0.08, 2.8, 0.28, mat.darkBronze, dx, 1.88, 0.18, false);
+      }
+      addBox(ent, width + 0.3, 0.72, 3.1, mat.bluestone, 0, 0.16, 1.55, true);
+      addStoop(ent, 0, 0, 3.1, 0, 4.2, mat.bluestone, mat.steel);
+      const sign = makeSignPanel(4.8, 0.6, label, '#2B2B2B', '#FFFFFF', 448, 56, mat.darkBronze);
+      sign.position.set(0, 4.35, 3.24);
+      ent.add(sign);
+      ganedago.add(ent);
+    }
+
+    // West Wing east-facing courtyard entrance + East Wing south & west courtyard entrances
+    addCanopyEntry(401.4, -891.0, 1.55, 'GANEDAGO HALL · WEST', 7.2);
+    addCanopyEntry(456.2, -925.1, -0.04, 'GANEDAGO HALL · EAST', 7.6);
+    addCanopyEntry(478.2, -906.0, -Math.PI / 2, 'GANEDAGO HALL', 6.4);
+
+    // Central bluestone courtyard gathering terrace, monument sign, planters, benches, bike racks & lamps
+    addBox(ganedago, 11.5, 1.2, 11.5, mat.bluestone, 0, -0.52, 0, true);
+    addBox(ganedago, 12.1, 0.2, 12.1, mat.limestone, 0, -0.02, 0, false);
+    addMonumentSign(ganedago, -16.0, -2.0, 0.2, 'GANEDAGO HALL', '#2B2B2B', '#FFFFFF', 4.0);
+    addBikeRackRow(ganedago, -24.0, 10.0, Math.PI / 2, 8);
+    addBikeRackRow(ganedago, 24.0, -4.0, 0, 8);
+    for (const [px, pz] of [[-5.6, -5.6], [5.6, -5.6], [-5.6, 5.6], [5.6, 5.6]]) {
+      addPlanter(ganedago, px, pz, 0, 1.6, 1.6);
+    }
+    addBench(ganedago, 0, -6.8, 0);
+    addBench(ganedago, 0, 6.8, Math.PI);
+    addBench(ganedago, -6.8, 0, Math.PI / 2);
+    addLampPost(ganedago, -7.4, getH(cx - 7.4, cz - 7.4) - cy, -7.4, 4.2);
+    addLampPost(ganedago, 7.4, getH(cx + 7.4, cz + 7.4) - cy, 7.4, 4.2);
+
+    group.add(ganedago);
+    anchors.ganedagoHall = new THREE.Vector3(cx, cy + 10, cz);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 10. HIGH RISE 5 & GEORGE JAMESON HALL (1972 HOK Towers — Entrances & Plazas)
+  // ---------------------------------------------------------------------------
+  function buildHighRise5AndJameson() {
+    const hrGroup = new THREE.Group();
+    hrGroup.name = 'HighRise5AndJamesonDetails';
+
+    function addTowerEntry(wx, wz, rotY, label, signX, signZ, signRot) {
+      const ty = getH(wx, wz);
+      const ent = new THREE.Group();
+      ent.position.set(wx, ty, wz);
+      ent.rotation.y = rotY;
+      // 1970s HOK precast-concrete & dark-bronze cantilevered entrance canopy
+      addBox(ent, 8.0, 0.44, 3.5, mat.exposedConcrete, 0, 4.05, 1.75, true);
+      addBox(ent, 8.15, 0.16, 3.65, mat.darkBronze, 0, 4.32, 1.75, false);
+      for (const sx of [-3.5, 3.5]) {
+        addBox(ent, 0.34, 4.0, 0.34, mat.exposedConcrete, sx, 2.0, 3.25, true);
+      }
+      // Recessed double glass lobby doors
+      addBox(ent, 4.0, 2.9, 0.24, mat.darkGlass, 0, 1.95, 0.15, false);
+      for (const dx of [-1.0, 0, 1.0]) {
+        addBox(ent, 0.09, 2.95, 0.3, mat.darkBronze, dx, 1.95, 0.19, false);
+      }
+      addBox(ent, 8.2, 0.72, 3.4, mat.concrete, 0, 0.16, 1.7, true);
+      addStoop(ent, 0, 0, 3.4, 0, 4.4, mat.bluestone, mat.steel);
+      const fascia = makeSignPanel(5.0, 0.65, label, '#B31B1B', '#FFFFFF', 448, 56, mat.exposedConcrete);
+      fascia.position.set(0, 4.78, 3.6);
+      ent.add(fascia);
+      hrGroup.add(ent);
+
+      addMonumentSign(hrGroup, signX, signZ, signRot, label, '#B31B1B', '#FFFFFF', 3.8);
+    }
+
+    // High Rise 5 — south main lobby entrance (cleanly clear of sector_19 SE pergola at 661.8,-894.5)
+    addTowerEntry(646.2, -889.3, 0.28, 'HIGH RISE 5', 639.0, -878.5, 0.25);
+    addBikeRackRow(hrGroup, 634.5, -884.5, 0.28, 8);
+    addBench(hrGroup, 645.0, -880.5, Math.PI + 0.28);
+    addPlanter(hrGroup, 641.5, -884.5, 0.28, 1.6, 1.6);
+
+    // George Jameson Hall — east main lobby entrance facing RPCC across Northcross Rd
+    addTowerEntry(539.2, -856.2, 1.92, 'GEORGE JAMESON HALL', 546.5, -846.5, 1.55);
+    addBikeRackRow(hrGroup, 544.5, -864.5, 1.92, 8);
+    addBench(hrGroup, 545.5, -854.5, -1.22);
+    addPlanter(hrGroup, 543.2, -851.2, 1.92, 1.6, 1.6);
+    addLampPost(hrGroup, 547.2, getH(547.2, -858.0), -858.0, 4.2);
+
+    group.add(hrGroup);
+    anchors.highRise5 = new THREE.Vector3(641.9, getH(641.9, -903.8) + 16, -903.8);
+    anchors.jamesonHall = new THREE.Vector3(524.7, getH(524.7, -853.0) + 14, -853.0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 11. LOW RISES 6, 7, 9 (JAM) & 10 (UJAMAA) — Courtyard Entrances & Signage
+  // ---------------------------------------------------------------------------
+  function buildLowRisesRefinements() {
+    const lrGroup = new THREE.Group();
+    lrGroup.name = 'LowRisesDetails';
+
+    const specs = [
+      { wx: 679.9, wz: -908.4, rotY: -0.35, label: 'LOW RISE 6', sx: 674.5, sz: -901.5, srot: -0.35 },
+      { wx: 776.1, wz: -888.6, rotY: 1.23, label: 'LOW RISE 7', sx: 782.5, sz: -885.0, srot: 1.23 },
+      { wx: 685.2, wz: -761.0, rotY: -0.35, label: 'JUST ABOUT MUSIC · LOW RISE 9', sx: 680.0, sz: -754.2, srot: -0.35 },
+      { wx: 637.3, wz: -794.9, rotY: -0.35, label: 'UJAMAA · LOW RISE 10', sx: 632.0, sz: -788.0, srot: -0.35 },
+    ];
+
+    for (const sp of specs) {
+      const ey = getH(sp.wx, sp.wz);
+      const ent = new THREE.Group();
+      ent.position.set(sp.wx, ey, sp.wz);
+      ent.rotation.y = sp.rotY;
+      // 1975 Low Rise precast concrete & dark-bronze entry canopy + double glass doors + stoop
+      addBox(ent, 6.4, 0.36, 2.9, mat.exposedConcrete, 0, 3.65, 1.45, true);
+      addBox(ent, 6.52, 0.14, 3.02, mat.darkBronze, 0, 3.88, 1.45, false);
+      for (const px of [-2.8, 2.8]) {
+        addBox(ent, 0.28, 3.6, 0.28, mat.exposedConcrete, px, 1.8, 2.7, true);
+      }
+      addBox(ent, 3.2, 2.65, 0.22, mat.darkGlass, 0, 1.82, 0.14, false);
+      for (const dx of [-0.8, 0, 0.8]) {
+        addBox(ent, 0.08, 2.7, 0.28, mat.darkBronze, dx, 1.82, 0.18, false);
+      }
+      addBox(ent, 6.6, 0.68, 2.8, mat.concrete, 0, 0.14, 1.4, true);
+      addStoop(ent, 0, 0, 2.8, 0, 3.8, mat.bluestone, mat.steel);
+      lrGroup.add(ent);
+
+      addMonumentSign(lrGroup, sp.sx, sp.sz, sp.srot, sp.label, '#B31B1B', '#FFFFFF', 4.0);
+      const bx = sp.wx + Math.sin(sp.rotY) * 5.8 + Math.cos(sp.rotY) * 4.5;
+      const bz = sp.wz + Math.cos(sp.rotY) * 5.8 - Math.sin(sp.rotY) * 4.5;
+      addBikeRackRow(lrGroup, bx, bz, sp.rotY, 6);
+      const benchX = sp.wx + Math.sin(sp.rotY) * 6.2 - Math.cos(sp.rotY) * 4.2;
+      const benchZ = sp.wz + Math.cos(sp.rotY) * 6.2 + Math.sin(sp.rotY) * 4.2;
+      addBench(lrGroup, benchX, benchZ, sp.rotY + Math.PI);
+    }
+
+    group.add(lrGroup);
+    anchors.lowRises = new THREE.Vector3(700.6, getH(700.6, -924.1) + 10, -924.1);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 12. TOWNHOUSE COMMUNITY (224 Jessup Rd — Paired 2-Story Gabled Apartments
+  //     & Community Center north of RPCC / High Rise 5)
+  // ---------------------------------------------------------------------------
+  function buildTownhouseCommunity() {
+    const cx = 590.0;
+    const cz = -962.0;
+    const cy = getH(cx, cz);
+
+    const th = new THREE.Group();
+    th.name = 'TownhouseCommunity';
+    th.position.set(cx, cy, cz);
+
+    function addTownhouseRow(lx, lz, rotY, units = 4) {
+      const row = new THREE.Group();
+      const ry = getH(cx + lx, cz + lz) - cy;
+      row.position.set(lx, ry, lz);
+      row.rotation.y = rotY;
+      const unitW = 6.2;
+      const totalW = units * unitW;
+      const depth = 9.2;
+      // Sunk concrete foundation + warm brick lower story + off-white clapboard upper story
+      addBox(row, totalW + 0.4, 3.0, depth + 0.4, mat.concrete, 0, -1.2, 0, true);
+      addBox(row, totalW, 3.2, depth, mat.brickWarm, 0, 1.9, 0, true);
+      addBox(row, totalW + 0.16, 0.22, depth + 0.16, mat.precastTrim, 0, 3.55, 0, false);
+      addBox(row, totalW, 2.8, depth, mat.offWhite, 0, 5.05, 0, true);
+      // Pitched slate gable roof
+      addGableRoof(row, depth + 0.9, 2.8, totalW + 0.8, mat.slateRoof, 0, 6.45, 0, false);
+      // Individual townhouse unit doors, pitched entry canopies & 6-over-6 windows
+      for (let u = 0; u < units; u++) {
+        const ux = -totalW / 2 + (u + 0.5) * unitW;
+        // Front (+Z) door + small timber porch canopy + concrete step
+        addBox(row, 1.15, 2.2, 0.16, mat.timber, ux - 1.35, 1.4, depth / 2 + 0.05, false);
+        addBox(row, 1.9, 0.16, 1.15, mat.slateRoof, ux - 1.35, 2.72, depth / 2 + 0.55, true);
+        addBox(row, 1.8, 0.5, 1.1, mat.concrete, ux - 1.35, 0.08, depth / 2 + 0.55, true);
+        // Front ground & upper windows
+        addBox(row, 1.4, 1.35, 0.14, mat.warmWindow, ux + 1.1, 1.9, depth / 2 + 0.06, false);
+        addBox(row, 0.08, 1.4, 0.18, mat.crispWhite, ux + 1.1, 1.9, depth / 2 + 0.09, false);
+        for (const wx of [-1.25, 1.25]) {
+          addBox(row, 1.25, 1.35, 0.14, mat.warmWindow, ux + wx, 5.05, depth / 2 + 0.06, false);
+          addBox(row, 0.08, 1.4, 0.18, mat.crispWhite, ux + wx, 5.05, depth / 2 + 0.09, false);
+          addBox(row, 1.25, 1.35, 0.14, mat.warmWindow, ux + wx, 5.05, -depth / 2 - 0.06, false);
+        }
+      }
+      th.add(row);
+    }
+
+    // Grounded grassy quad lawn pad for the Townhouse Community (extends cleanly north of terrain z_min)
+    addBox(th, 82.0, 1.2, 54.0, mat.pineGreen, 0, -0.68, 2.0, true);
+
+    // Two paired townhouse clusters (Units A–D west quad, Units E–H east quad)
+    addTownhouseRow(-24.0, -10.0, 0, 4);
+    addTownhouseRow(-24.0, 8.5, Math.PI, 4);
+    addTownhouseRow(24.0, -10.0, 0, 4);
+    addTownhouseRow(24.0, 8.5, Math.PI, 4);
+
+    // Townhouse Community Center pavilion between the quads facing south toward Jessup Rd
+    const ccY = getH(cx, cz + 18.0) - cy;
+    const cc = new THREE.Group();
+    cc.position.set(0, ccY, 18.0);
+    addBox(cc, 14.4, 3.0, 9.6, mat.concrete, 0, -1.2, 0, true);
+    addBox(cc, 14.0, 4.0, 9.2, mat.brickRed, 0, 2.3, 0, true);
+    addGableRoof(cc, 10.0, 2.6, 14.6, mat.slateRoof, 0, 4.3, 0, false);
+    addBox(cc, 4.6, 2.7, 0.22, mat.atriumGlass, 0, 1.75, 4.62, false);
+    addBox(cc, 5.6, 0.28, 2.2, mat.darkBronze, 0, 3.35, 5.5, true);
+    addStoop(cc, 0, 0, 5.0, 0, 3.6, mat.bluestone, mat.steel);
+    th.add(cc);
+
+    addMonumentSign(th, 0, 26.0, 0, 'TOWNHOUSE COMMUNITY', '#B31B1B', '#FFFFFF', 4.4);
+    addPicnicTable(th, -24.0, -0.8, 0);
+    addPicnicTable(th, 24.0, -0.8, 0);
+    addBench(th, -9.5, 22.0, 0);
+    addBench(th, 9.5, 22.0, 0);
+    addLampPost(th, -10.5, getH(cx - 10.5, cz + 15.0) - cy, 15.0, 4.2);
+    addLampPost(th, 10.5, getH(cx + 10.5, cz + 15.0) - cy, 15.0, 4.2);
+
+    group.add(th);
+    anchors.townhouseCommunity = new THREE.Vector3(cx, cy + 8, cz);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 13. HELEN NEWMAN HALL (1963 Gym, 25-Yard Pool & Fitness Center —
+  //     North Main Entrance Canopy, Grand Wide Steps, Ramp & Pool Clerestory)
+  // ---------------------------------------------------------------------------
+  function buildHelenNewmanHall() {
+    const wx = 595.1;
+    const wz = -568.6; // North facade facing Rawlings Green & Cradit Farm Dr
+    const wy = getH(wx, wz);
+
+    const hn = new THREE.Group();
+    hn.name = 'HelenNewmanHallDetails';
+    hn.position.set(wx, wy, wz);
+
+    // North-facing main gym & pool entrance (local -Z is outward north)
+    const ent = new THREE.Group();
+    ent.rotation.y = Math.PI;
+    // Wide mid-century cantilevered precast-concrete & dark-bronze entrance canopy
+    addBox(ent, 13.6, 0.52, 4.6, mat.precastTrim, 0, 4.65, 2.3, true);
+    addBox(ent, 13.8, 0.18, 4.75, mat.darkBronze, 0, 4.96, 2.3, false);
+    for (const cx of [-6.0, -2.0, 2.0, 6.0]) {
+      addCyl(ent, 0.16, 0.16, 4.6, 8, mat.darkBronze, cx, 2.35, 4.2, true);
+    }
+    // Wide glazed lobby vestibule & triple double-door entry bays
+    addBox(ent, 9.8, 3.6, 0.28, mat.atriumGlass, 0, 2.35, 0.16, false);
+    for (const dx of [-4.8, -2.4, 0, 2.4, 4.8]) {
+      addBox(ent, 0.12, 3.65, 0.34, mat.darkBronze, dx, 2.35, 0.2, false);
+    }
+    addBox(ent, 9.8, 0.14, 0.34, mat.darkBronze, 0, 3.15, 0.2, false);
+
+    // Elevated bluestone entry terrace + grand 5-step wide concrete/bluestone steps + brushed-steel railings
+    addBox(ent, 15.2, 1.6, 4.8, mat.concrete, 0, -0.05, 2.4, true);
+    addBox(ent, 15.4, 0.2, 5.0, mat.bluestone, 0, 0.78, 2.4, true);
+    for (let s = 0; s < 5; s++) {
+      const stepH = 0.16 * (5 - s);
+      addBox(ent, 11.4 - s * 0.15, stepH + 0.9, 0.44, mat.bluestone, 0, stepH / 2 - 0.45, 5.05 + s * 0.44, true);
+    }
+    for (const rx of [-5.4, 0, 5.4]) {
+      const rail = addBox(ent, 0.06, 0.06, 2.35, mat.steel, rx, 1.38, 6.0, false);
+      rail.rotation.x = 0.33;
+      addCyl(ent, 0.028, 0.028, 0.95, 6, mat.steel, rx, 1.25, 4.9, false);
+      addCyl(ent, 0.028, 0.028, 0.95, 6, mat.steel, rx, 0.55, 7.1, false);
+    }
+    // Accessible side concrete ramp walk with metal handrail on east flank
+    const ramp = addBox(ent, 7.2, 0.35, 1.8, mat.concrete, 10.6, 0.32, 3.5, true);
+    ramp.rotation.z = -0.11;
+    const rampRail = addBox(ent, 7.2, 0.06, 0.06, mat.steel, 10.6, 1.28, 4.35, false);
+    rampRail.rotation.z = -0.11;
+
+    const sign = makeSignPanel(6.0, 0.78, 'HELEN NEWMAN HALL · GYM & POOL', '#B31B1B', '#FFFFFF', 512, 64, mat.precastTrim);
+    sign.position.set(0, 5.48, 4.7);
+    ent.add(sign);
+    hn.add(ent);
+
+    // Glazed pool-wing clerestory ribbon nestled cleanly below Helen Newman's roof cornice
+    for (let k = -2; k <= 2; k++) {
+      if (k === 0) continue;
+      addBox(hn, 4.2, 1.8, 0.18, mat.atriumGlass, k * 12.0, 6.2, -0.14, false);
+      addBox(hn, 4.4, 0.14, 0.24, mat.precastTrim, k * 12.0, 5.25, -0.16, false);
+    }
+
+    // Monument sign, planters, bike racks, benches & period lamps along the north entry plaza
+    addMonumentSign(hn, -11.5, -10.5, Math.PI, 'HELEN NEWMAN HALL', '#B31B1B', '#FFFFFF', 4.0);
+    addPlanter(hn, -8.8, -4.8, 0, 1.8, 1.8);
+    addPlanter(hn, 8.8, -4.8, 0, 1.8, 1.8);
+    addBikeRackRow(hn, -18.0, -7.5, 0, 10);
+    addBikeRackRow(hn, 18.5, -7.5, 0, 8);
+    addBench(hn, -12.5, -6.5, Math.PI);
+    addBench(hn, 12.5, -6.5, Math.PI);
+    addLampPost(hn, -9.2, getH(wx - 9.2, wz - 9.5) - wy, -9.5, 4.2);
+    addLampPost(hn, 9.2, getH(wx + 9.2, wz - 9.5) - wy, -9.5, 4.2);
+
+    group.add(hn);
+    anchors.helenNewmanHall = new THREE.Vector3(wx, wy + 10, wz + 14);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 14. JESSUP FIELD (x = 835.7, z = -902.9 — Regulation Soccer Goals,
+  //     Chalk Pitch Markings, Aluminum Bleachers & Team Benches)
+  // ---------------------------------------------------------------------------
+  function buildJessupField() {
+    const fx = 835.7;
+    const fz = -880.0;
+    const fy = getH(fx, fz);
+
+    const field = new THREE.Group();
+    field.name = 'JessupField';
+    field.position.set(fx, fy, fz);
+
+    const halfW = 28.0; // 56m wide E-W
+    const halfL = 30.0; // 60m long N-S (100% within green campus terrain z_min = -911.3)
+
+    // Ground-hugging white chalk line helper
+    function addChalkSeg(x1, z1, x2, z2, steps = 8) {
+      for (let i = 0; i < steps; i++) {
+        const t0 = i / steps;
+        const t1 = (i + 1) / steps;
+        const ax = x1 + (x2 - x1) * t0;
+        const az = z1 + (z2 - z1) * t0;
+        const bx = x1 + (x2 - x1) * t1;
+        const bz = z1 + (z2 - z1) * t1;
+        const mx = (ax + bx) / 2;
+        const mz = (az + bz) / 2;
+        const my = getH(fx + mx, fz + mz) - fy + 0.08;
+        const len = Math.hypot(bx - ax, bz - az) + 0.05;
+        const seg = addBox(field, 0.24, 0.05, len, mat.crispWhite, mx, my, mz, false);
+        seg.rotation.y = Math.atan2(bx - ax, bz - az);
+      }
+    }
+
+    // Perimeter touchlines, goal lines, halfway line & penalty boxes
+    addChalkSeg(-halfW, -halfL, halfW, -halfL, 6);
+    addChalkSeg(-halfW, halfL, halfW, halfL, 6);
+    addChalkSeg(-halfW, -halfL, -halfW, halfL, 10);
+    addChalkSeg(halfW, -halfL, halfW, halfL, 10);
+    addChalkSeg(-halfW, 0, halfW, 0, 6);
+    for (const s of [-1, 1]) {
+      const gz = s * halfL;
+      const pz = s * (halfL - 14.5);
+      addChalkSeg(-16.5, pz, 16.5, pz, 4);
+      addChalkSeg(-16.5, gz, -16.5, pz, 3);
+      addChalkSeg(16.5, gz, 16.5, pz, 3);
+    }
+    // Center circle (16 segments)
+    const circleR = 9.15;
+    for (let i = 0; i < 16; i++) {
+      const a0 = (i / 16) * Math.PI * 2;
+      const a1 = ((i + 1) / 16) * Math.PI * 2;
+      addChalkSeg(Math.cos(a0) * circleR, Math.sin(a0) * circleR, Math.cos(a1) * circleR, Math.sin(a1) * circleR, 1);
+    }
+
+    // Regulation soccer goals at north (-halfL) & south (+halfL) ends
+    const netMat = mat.mistMat;
+    for (const side of [-1, 1]) {
+      const gz = side * halfL;
+      const gy = getH(fx, fz + gz) - fy;
+      const goal = new THREE.Group();
+      goal.position.set(0, gy, gz);
+      if (side === -1) goal.rotation.y = Math.PI; // back net extends outward from field
+      const gw = 7.32;
+      const gh = 2.44;
+      const gd = 2.1;
+      // White aluminum goalposts, crossbar & rear ground bar
+      for (const px of [-gw / 2, gw / 2]) {
+        addCyl(goal, 0.075, 0.075, gh + 0.5, 8, mat.crispWhite, px, gh / 2 - 0.2, 0, true);
+        addCyl(goal, 0.055, 0.055, gd, 6, mat.crispWhite, px, 0.06, gd / 2, false).rotation.x = Math.PI / 2;
+        const stay = addCyl(goal, 0.05, 0.05, Math.hypot(gh, gd), 6, mat.crispWhite, px, gh / 2, gd / 2, false);
+        stay.rotation.x = -Math.atan2(gd, gh);
+      }
+      addCyl(goal, 0.075, 0.075, gw + 0.14, 8, mat.crispWhite, 0, gh, 0, true).rotation.z = Math.PI / 2;
+      addCyl(goal, 0.055, 0.055, gw, 6, mat.crispWhite, 0, 0.06, gd, false).rotation.z = Math.PI / 2;
+      // Semi-transparent goal netting (back, top, and both side panels)
+      const backNet = new THREE.Mesh(new THREE.PlaneGeometry(gw, Math.hypot(gh, gd)), netMat);
+      backNet.position.set(0, gh / 2, gd / 2);
+      backNet.rotation.x = -Math.atan2(gd, gh);
+      backNet.material.side = THREE.DoubleSide;
+      goal.add(backNet);
+      for (const px of [-gw / 2, gw / 2]) {
+        const sideNet = new THREE.Mesh(new THREE.PlaneGeometry(gd, gh), netMat);
+        sideNet.position.set(px, gh / 2, gd / 2);
+        sideNet.rotation.y = Math.PI / 2;
+        goal.add(sideNet);
+      }
+      field.add(goal);
+    }
+
+    // Two 4-tier aluminum spectator bleachers along the west sideline (facing east onto Jessup Field)
+    for (const bz of [-16.0, 16.0]) {
+      const bx = -40.5;
+      const by = getH(fx + bx, fz + bz) - fy;
+      const bl = new THREE.Group();
+      bl.position.set(bx, by, bz);
+      bl.rotation.y = Math.PI / 2; // faces +X (east onto field)
+      const bLen = 14.0;
+      // Concrete grounding pad sunk 1.2m
+      addBox(bl, bLen + 0.8, 1.3, 4.2, mat.concrete, 0, -0.6, -0.8, true);
+      // 4 tiered aluminum seat & footboard planks + dark-bronze frame A-legs
+      for (let tier = 0; tier < 4; tier++) {
+        const ty = 0.52 + tier * 0.44;
+        const tz = 0.85 - tier * 0.72;
+        addBox(bl, bLen, 0.09, 0.34, mat.aluminum, 0, ty, tz, true);
+        addBox(bl, bLen, 0.07, 0.28, mat.steel, 0, ty - 0.24, tz + 0.32, false);
+      }
+      for (const lx of [-bLen / 2 + 0.8, -bLen / 6, bLen / 6, bLen / 2 - 0.8]) {
+        for (let tier = 0; tier < 4; tier++) {
+          const ty = 0.52 + tier * 0.44;
+          const tz = 0.85 - tier * 0.72;
+          addBox(bl, 0.1, ty + 0.3, 0.1, mat.darkBronze, lx, (ty - 0.3) / 2, tz, false);
+        }
+      }
+      // Rear safety guardrail on top tier
+      addBox(bl, bLen, 0.08, 0.08, mat.aluminum, 0, 2.75, -1.65, false);
+      addBox(bl, bLen, 0.06, 0.06, mat.aluminum, 0, 2.25, -1.65, false);
+      for (const lx of [-bLen / 2 + 0.5, 0, bLen / 2 - 0.5]) {
+        addBox(bl, 0.08, 1.1, 0.08, mat.darkBronze, lx, 2.25, -1.65, false);
+      }
+      field.add(bl);
+    }
+
+    // Team benches along the east sideline & monument sign + corner path lamps
+    addBench(field, 33.5, -10.0, -Math.PI / 2);
+    addBench(field, 33.5, 10.0, -Math.PI / 2);
+    addMonumentSign(field, -38.5, 36.0, -Math.PI / 4, 'JESSUP FIELD', '#B31B1B', '#FFFFFF', 3.8);
+    addLampPost(field, -36.5, getH(fx - 36.5, fz - 34.0) - fy, -34.0, 4.5);
+    addLampPost(field, -36.5, getH(fx - 36.5, fz + 34.0) - fy, 34.0, 4.5);
+
+    group.add(field);
+    anchors.jessupField = new THREE.Vector3(fx, fy + 6, fz);
+  }
+
+  // ---------------------------------------------------------------------------
   // Assemble All Landmarks
   // ---------------------------------------------------------------------------
   buildLouiesLunch();
@@ -1986,6 +2553,12 @@ export function buildRegion(ctx) {
   buildAppelCommons();
   buildClaraDicksonPortico();
   buildNCRECourtyardAndEntrances();
+  buildGanedagoHall();
+  buildHighRise5AndJameson();
+  buildLowRisesRefinements();
+  buildTownhouseCommunity();
+  buildHelenNewmanHall();
+  buildJessupField();
   const thurstonInfo = buildThurstonBridge();
   const suspensionInfo = buildSuspensionBridge();
   buildFallCreekWaterfalls(thurstonInfo, suspensionInfo);

@@ -73,23 +73,53 @@ function makeMullionWindowTexture(topHex = '#6d8fae', botHex = '#233648', frameH
   c.width = 128;
   c.height = 128;
   const g = c.getContext('2d');
+
+  // Matching emissive mask canvas: pure black outside glass & over all mullions/frames
+  // so arched and mullioned windows NEVER produce square light cutouts or glowing mullions.
+  const ec = document.createElement('canvas');
+  ec.width = 128;
+  ec.height = 128;
+  const eg = ec.getContext('2d');
+  eg.fillStyle = '#000000';
+  eg.fillRect(0, 0, 128, 128);
+
   g.fillStyle = frameHex;
   g.fillRect(0, 0, 128, 128);
+
+  const tracePane = (ctx2d) => {
+    ctx2d.beginPath();
+    if (arched) {
+      ctx2d.arc(64, 48, 52, Math.PI, 0);
+      ctx2d.lineTo(116, 120);
+      ctx2d.lineTo(12, 120);
+    } else {
+      ctx2d.rect(8, 8, 112, 112);
+    }
+    ctx2d.closePath();
+  };
+
   g.save();
-  if (arched) {
-    g.beginPath();
-    g.arc(64, 42, 54, Math.PI, 0);
-    g.lineTo(118, 122);
-    g.lineTo(10, 122);
-    g.closePath();
-    g.clip();
-  }
+  eg.save();
+  tracePane(g);
+  g.clip();
+  tracePane(eg);
+  eg.clip();
+
   const grad = g.createLinearGradient(0, 0, 0, 128);
   grad.addColorStop(0, topHex);
   grad.addColorStop(0.62, '#354e66');
   grad.addColorStop(1, botHex);
   g.fillStyle = grad;
-  g.fillRect(6, 6, 116, 116);
+  g.fillRect(0, 0, 128, 128);
+
+  // Warm interior glow strictly clipped to the glass pane (arched or rectangular)
+  const eGrad = eg.createLinearGradient(0, 0, 0, 128);
+  eGrad.addColorStop(0, '#ffe3a3');
+  eGrad.addColorStop(0.65, '#f0be6a');
+  eGrad.addColorStop(1, '#c98e3e');
+  eg.fillStyle = eGrad;
+  eg.fillRect(0, 0, 128, 128);
+
   // Subtle diagonal sky reflection sheen
   g.fillStyle = 'rgba(225, 242, 255, 0.22)';
   g.beginPath();
@@ -99,21 +129,53 @@ function makeMullionWindowTexture(topHex = '#6d8fae', botHex = '#233648', frameH
   g.lineTo(0, 128);
   g.closePath();
   g.fill();
-  // Crisp architectural mullions
+
+  // Crisp architectural mullions (and mask them out of emissive with extra 2px margin)
   g.fillStyle = frameHex;
+  eg.fillStyle = '#000000';
   for (let i = 1; i < cols; i++) {
-    g.fillRect(Math.round((128 * i) / cols) - 2, 0, 4, 128);
+    const mx = Math.round((128 * i) / cols);
+    g.fillRect(mx - 2, 0, 4, 128);
+    eg.fillRect(mx - 3, 0, 6, 128);
   }
   for (let j = 1; j < rows; j++) {
-    g.fillRect(0, Math.round((128 * j) / rows) - 2, 128, 4);
+    const my = Math.round((128 * j) / rows);
+    g.fillRect(0, my - 2, 128, 4);
+    eg.fillRect(0, my - 3, 128, 6);
   }
+  if (arched) {
+    // Arch springline transom bar
+    g.fillRect(0, 46, 128, 4);
+    eg.fillRect(0, 45, 128, 6);
+  }
+
+  eg.restore();
   g.restore();
-  g.strokeStyle = frameHex;
-  g.lineWidth = 7;
-  g.strokeRect(3, 3, 122, 122);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+
+  if (arched) {
+    // Stone arch surround ring around semicircular crown (non-emissive)
+    g.strokeStyle = frameHex;
+    g.lineWidth = 6;
+    tracePane(g);
+    g.stroke();
+    eg.strokeStyle = '#000000';
+    eg.lineWidth = 8;
+    tracePane(eg);
+    eg.stroke();
+  } else {
+    g.strokeStyle = frameHex;
+    g.lineWidth = 7;
+    g.strokeRect(3, 3, 122, 122);
+    eg.strokeStyle = '#000000';
+    eg.lineWidth = 9;
+    eg.strokeRect(3, 3, 122, 122);
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
 }
 
 function makeWindowGrid(parent, mat, countX, countY, spanX, spanY, winW, winH, depth, x, y, z, rotY = 0, trimMat = null) {
@@ -121,6 +183,7 @@ function makeWindowGrid(parent, mat, countX, countY, spanX, spanY, winW, winH, d
   holder.position.set(x, y, z);
   holder.rotation.y = rotY;
   const geo = new THREE.BoxGeometry(winW, winH, depth);
+  const winMat = trimMat ? [trimMat, trimMat, trimMat, trimMat, mat, mat] : mat;
   const sillGeo = trimMat ? new THREE.BoxGeometry(winW + 0.36, 0.22, depth + 0.28) : null;
   const lintelGeo = trimMat ? new THREE.BoxGeometry(winW + 0.32, 0.24, depth + 0.2) : null;
   const stepX = countX > 1 ? spanX / (countX - 1) : 0;
@@ -129,7 +192,7 @@ function makeWindowGrid(parent, mat, countX, countY, spanX, spanY, winW, winH, d
     const ox = countX > 1 ? -spanX / 2 + ix * stepX : 0;
     for (let iy = 0; iy < countY; iy++) {
       const oy = countY > 1 ? -spanY / 2 + iy * stepY : 0;
-      const m = new THREE.Mesh(geo, mat);
+      const m = new THREE.Mesh(geo, winMat);
       m.position.set(ox, oy, 0);
       holder.add(m);
       if (trimMat) {
@@ -278,10 +341,11 @@ export function buildRegion(ctx) {
   // Shared procedural textures (reused across all landmarks)
   const franzenBrickTex = makeMasonryTexture('#9c6248', 'rgba(55,34,24,0.35)', 10, 24, 10);
   const redBrickTex = makeMasonryTexture('#8f3b2e', 'rgba(55,28,22,0.35)', 10, 24, 11);
+  const buffBrickTex = makeMasonryTexture('#cbb694', 'rgba(72,60,44,0.3)', 10, 24, 9);
   const llenrocStoneTex = makeMasonryTexture('#b8ad98', 'rgba(50,46,38,0.36)', 16, 36, 13);
   const limestoneTex = makeMasonryTexture('#d8d0c2', 'rgba(85,78,68,0.22)', 20, 42, 7);
-  const mullionWinTex = makeMullionWindowTexture('#6f93b5', '#203244', '#dfd8ca', 2, 2, false);
-  const archedWinTex = makeMullionWindowTexture('#63829e', '#1c2b3a', '#cfc6b4', 3, 3, true);
+  const mullionWin = makeMullionWindowTexture('#6f93b5', '#203244', '#dfd8ca', 2, 2, false);
+  const archedWin = makeMullionWindowTexture('#63829e', '#1c2b3a', '#cfc6b4', 3, 3, true);
 
   // Shared palette & architectural materials
   const mats = {
@@ -297,7 +361,9 @@ export function buildRegion(ctx) {
     darkConcrete: new THREE.MeshStandardMaterial({ color: 0x67645f, roughness: 0.92, metalness: 0.04 }),
     bradfieldBrick: new THREE.MeshStandardMaterial({ color: 0xffffff, map: franzenBrickTex, roughness: 0.86, metalness: 0.02 }),
     redBrick: new THREE.MeshStandardMaterial({ color: 0xffffff, map: redBrickTex, roughness: 0.84, metalness: 0.02 }),
+    buffBrick: new THREE.MeshStandardMaterial({ color: 0xffffff, map: buffBrickTex, roughness: 0.84, metalness: 0.02 }),
     tanBrick: new THREE.MeshStandardMaterial({ color: 0xc49c74, roughness: 0.82, metalness: 0.02 }),
+    spanishTile: new THREE.MeshStandardMaterial({ color: 0xb6523a, roughness: 0.72, metalness: 0.06 }),
     slateRoof: new THREE.MeshStandardMaterial({ color: 0x2c3239, roughness: 0.72, metalness: 0.15 }),
     barrelMetal: new THREE.MeshStandardMaterial({ color: 0x8e969e, roughness: 0.42, metalness: 0.38 }),
     steel: new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.45, metalness: 0.55 }),
@@ -325,16 +391,18 @@ export function buildRegion(ctx) {
     }),
     mullionGlass: new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: mullionWinTex,
-      emissive: 0xffd482,
+      map: mullionWin.map,
+      emissive: 0xffffff,
+      emissiveMap: mullionWin.emissiveMap,
       emissiveIntensity: 0.12,
       roughness: 0.24,
       metalness: 0.34,
     }),
     archedGlass: new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      map: archedWinTex,
-      emissive: 0xffd482,
+      map: archedWin.map,
+      emissive: 0xffffff,
+      emissiveMap: archedWin.emissiveMap,
       emissiveIntensity: 0.12,
       roughness: 0.26,
       metalness: 0.32,
@@ -669,8 +737,26 @@ export function buildRegion(ctx) {
     const wallH = 16.8 + centerNorm * 5.2;
     const wallX = 10 * 2.55 + 0.8;
     placeMesh(segGroup, new THREE.BoxGeometry(2.2, wallH, outerW), mats.limestone, wallX, wallH / 2 - 0.1, 0);
-    // Recessed dark coliseum-style arched arcade opening on the East exterior face
-    placeMesh(segGroup, new THREE.BoxGeometry(0.42, wallH * 0.54, outerW * 0.56), mats.arcadeVoid, wallX + 0.98, wallH * 0.42, 0, false);
+    // Recessed dark Roman-coliseum arched arcade opening on the East exterior face (true semicircular arch)
+    const archW = outerW * 0.56;
+    const archR = archW * 0.5;
+    const archRectH = Math.max(3.2, wallH * 0.42);
+    const archBaseY = wallH * 0.14;
+    placeMesh(segGroup, new THREE.BoxGeometry(0.42, archRectH, archW), mats.arcadeVoid, wallX + 0.98, archBaseY + archRectH * 0.5, 0, false);
+    const archCrown = placeMesh(
+      segGroup,
+      new THREE.CylinderGeometry(archR, archR, 0.42, 12, 1, false, 0, Math.PI),
+      mats.arcadeVoid,
+      wallX + 0.98,
+      archBaseY + archRectH,
+      0,
+      false
+    );
+    archCrown.rotation.z = Math.PI / 2;
+    // Limestone arch impost blocks on left/right jambs & central keystone (clear of dark arch opening)
+    placeMesh(segGroup, new THREE.BoxGeometry(0.65, 0.42, 0.55), mats.creamStone, wallX + 1.02, archBaseY + archRectH, -(archW * 0.5 + 0.22), false);
+    placeMesh(segGroup, new THREE.BoxGeometry(0.65, 0.42, 0.55), mats.creamStone, wallX + 1.02, archBaseY + archRectH, archW * 0.5 + 0.22, false);
+    placeMesh(segGroup, new THREE.BoxGeometry(0.7, 0.85, 0.72), mats.creamStone, wallX + 1.04, archBaseY + archRectH + archR + 0.12, 0, false);
     // Classical limestone cornice & parapet coping
     placeMesh(segGroup, new THREE.BoxGeometry(2.8, 0.85, outerW + 0.1), mats.creamStone, wallX, wallH + 0.25, 0);
     // Vertical stone buttress pier between arcade bays
@@ -1061,9 +1147,9 @@ export function buildRegion(ctx) {
   anchors.bartonHall = new THREE.Vector3(bartonX, bartonY, bartonZ);
 
   // =========================================================================
-  // 5. STOCKING HALL & CORNELL DAIRY BAR — x = 815, z = -35
+  // 5. STOCKING HALL & CORNELL DAIRY BAR — x = 808, z = -35 (cleanly West of OSM annex at x=825)
   // =========================================================================
-  const stockingX = 815;
+  const stockingX = 808;
   const stockingZ = -35;
   const stockingY = getH(stockingX, stockingZ);
   const stocking = new THREE.Group();
@@ -1072,18 +1158,43 @@ export function buildRegion(ctx) {
   group.add(stocking);
 
   // Sunken foundation
-  placeMesh(stocking, new THREE.BoxGeometry(48, 4.2, 28), mats.darkConcrete, 0, -1.7, 0);
-  // Main collegiate food-science building
-  placeMesh(stocking, new THREE.BoxGeometry(44, 13.0, 24), mats.redBrick, 0, 6.8, 0);
-  placeMesh(stocking, new THREE.BoxGeometry(45.2, 1.0, 25.2), mats.limestone, 0, 13.6, 0);
-  // Modern glass atrium facade facing West & framed mullioned windows on N/S
-  placeMesh(stocking, new THREE.BoxGeometry(0.45, 9.5, 16), mats.mullionGlass, -22.1, 6.2, 0, false);
-  makeWindowGrid(stocking, mats.mullionGlass, 7, 2, 34, 5.2, 2.6, 2.4, 0.35, 0, 7.2, 12.1, 0, mats.limestone);
-  makeWindowGrid(stocking, mats.mullionGlass, 7, 2, 34, 5.2, 2.6, 2.4, 0.35, 0, 7.2, -12.1, 0, mats.limestone);
+  placeMesh(stocking, new THREE.BoxGeometry(36, 4.2, 28), mats.darkConcrete, 0, -1.7, 0);
+  // Main collegiate food-science building (1923 Beaux-Arts brick + 2013 Mitchell Giurgola glass addition)
+  placeMesh(stocking, new THREE.BoxGeometry(32, 13.0, 24), mats.redBrick, 0, 6.8, 0);
+  placeMesh(stocking, new THREE.BoxGeometry(33.2, 1.0, 25.2), mats.limestone, 0, 13.6, 0);
+  // Rooftop glazed clerestory monitor & zinc mechanical screen
+  placeMesh(stocking, new THREE.BoxGeometry(22, 2.4, 11.5), mats.zinc, 1, 15.1, -1.5);
+  placeMesh(stocking, new THREE.BoxGeometry(18, 1.4, 11.8), mats.mullionGlass, 1, 15.1, -1.5, false);
+  // Vertical limestone pilasters articulating the Food Science laboratory bays
+  for (let i = -2; i <= 2; i++) {
+    placeMesh(stocking, new THREE.BoxGeometry(0.85, 13.0, 0.55), mats.limestone, i * 6.4, 6.8, -12.15);
+  }
+  // Double-height illuminated glass-fronted Dairy Processing Plant showcase wall facing Tower Rd (+Z)
+  placeMesh(stocking, new THREE.BoxGeometry(27.5, 6.4, 1.3), mats.arcadeVoid, 0, 3.6, 11.5, false);
+  // Warm interior showcase soffit light strip & stainless-steel dairy pasteurization vats
+  placeMesh(stocking, new THREE.BoxGeometry(26.2, 0.25, 0.5), mats.warmLamp, 0, 6.45, 11.75, false);
+  for (const vx of [-9.6, -4.8, 0, 4.8, 9.6]) {
+    placeMesh(stocking, new THREE.CylinderGeometry(1.05, 1.05, 3.4, 12), mats.barrelMetal, vx, 2.3, 11.55, false);
+    placeMesh(stocking, new THREE.CylinderGeometry(1.12, 1.12, 0.22, 12), mats.steel, vx, 4.05, 11.55, false);
+  }
+  // Crisp glazed showcase curtain wall panels + zinc structural mullions & cantilevered sunshade
+  makeWindowGrid(stocking, mats.mullionGlass, 6, 1, 23.0, 0, 4.2, 6.2, 0.22, 0, 3.6, 12.18, 0, mats.zinc);
+  placeMesh(stocking, new THREE.BoxGeometry(28.4, 0.28, 1.65), mats.zinc, 0, 7.05, 12.85);
+  // Upper-story Food Science laboratory windows above Dairy Plant showcase (South) & full N grid
+  makeWindowGrid(stocking, mats.mullionGlass, 5, 1, 24.0, 0, 2.8, 2.8, 0.35, 0, 10.0, 12.1, 0, mats.limestone);
+  makeWindowGrid(stocking, mats.mullionGlass, 5, 2, 24.0, 5.2, 2.6, 2.4, 0.35, 0, 7.2, -12.1, 0, mats.limestone);
+  // Modern double-height glass atrium facade facing West (-X) with zinc framing
+  placeMesh(stocking, new THREE.BoxGeometry(0.45, 9.8, 16.5), mats.mullionGlass, -16.1, 6.4, 0, false);
+  for (const mz of [-8.2, -4.1, 0, 4.1, 8.2]) {
+    placeMesh(stocking, new THREE.BoxGeometry(0.55, 10.0, 0.26), mats.zinc, -16.15, 6.4, mz, false);
+  }
+  // "STOCKING HALL · FOOD SCIENCE" architectural frieze sign facing Tower Rd
+  const stockingSignMat = registerSign('STOCKING HALL · FOOD SCIENCE', '#1A1E22', '#FFFFFF', 768, 96, 0.28);
+  placeMesh(stocking, new THREE.BoxGeometry(14.5, 1.05, 0.18), stockingSignMat, 0, 12.45, 12.28, false);
 
-  // Cornell Dairy Bar Pavilion projecting on West/SW corner
+  // Cornell Dairy Bar Pavilion projecting on West/SW corner (shifted +0.6m South for clean clearance from Fernow Hall)
   const dairyPavilion = new THREE.Group();
-  dairyPavilion.position.set(-24.5, 0, 4);
+  dairyPavilion.position.set(-18.5, 0, 4.6);
   stocking.add(dairyPavilion);
   placeMesh(dairyPavilion, new THREE.BoxGeometry(8.5, 5.4, 14.5), mats.creamStone, 0, 2.9, 0);
   placeMesh(dairyPavilion, new THREE.BoxGeometry(0.35, 3.0, 11.5), mats.mullionGlass, -4.3, 2.5, 0, false);
@@ -1107,7 +1218,7 @@ export function buildRegion(ctx) {
   });
   // Outdoor Dairy Bar patio café tables with Carnelian umbrellas (grounded on terrain)
   for (const [ox, oz] of [[-10.2, -5.2], [-10.2, 5.2], [-14.0, -4.5]]) {
-    const ty = getH(stockingX - 24.5 + ox, stockingZ + 4 + oz) - stockingY;
+    const ty = getH(stockingX - 18.5 + ox, stockingZ + 4.6 + oz) - stockingY;
     const tbl = new THREE.Group();
     tbl.position.set(ox, ty, oz);
     placeMesh(tbl, new THREE.CylinderGeometry(0.08, 0.14, 0.9, 8), mats.steel, 0, 0.45, 0, false);
@@ -1135,8 +1246,8 @@ export function buildRegion(ctx) {
   placeMesh(dairyPavilion, new THREE.BoxGeometry(0.35, 1.75, 12.2), dairySignMat, -4.45, 5.95, 0, false);
 
   // Whimsical GIANT 3D SWIRL ICE CREAM CONE sculpture out front
-  const coneX = stockingX - 36;
-  const coneZ = stockingZ + 4;
+  const coneX = stockingX - 29;
+  const coneZ = stockingZ + 4.6;
   const coneY = getH(coneX, coneZ);
   const coneMonument = new THREE.Group();
   coneMonument.name = 'dairyBarIceCreamCone';
@@ -1981,6 +2092,504 @@ export function buildRegion(ctx) {
       addBench(group, bx, getH(bx, bz), bz, rot, mats.wood, mats.jetBlack);
     }
     anchors.towerRdCrossing = new THREE.Vector3(cwX, cwY, cwZ);
+  }
+
+  // =========================================================================
+  // 16. KENNEDY HALL & ROBERTS HALL (GWATHMEY SIEGEL, 1990) — AG QUAD WEST RIM
+  //     Roberts OSM: x=[415.1, 434.7], z=[-114.6, -58.5], h=12.5
+  //     Kennedy OSM: x=[415.3, 464.1], z=[-58.5, 20.7], h=12.5
+  // =========================================================================
+  {
+    // Roberts Hall crowning standing-seam barrel-vaulted rooftop studio & East Ag Quad portal
+    const rx = 425.0;
+    const rz = -86.5;
+    const ry = getH(rx, rz);
+    const roberts = new THREE.Group();
+    roberts.name = 'robertsHallDetails';
+    roberts.position.set(rx, ry, rz);
+    group.add(roberts);
+
+    // Signature Gwathmey Siegel barrel-vaulted Landscape Architecture studio atop Roberts Hall
+    const robVaultR = 6.6;
+    const robVaultGeo = new THREE.CylinderGeometry(robVaultR, robVaultR, 52.0, 14, 1, false, -Math.PI * 0.36, Math.PI * 0.72);
+    robVaultGeo.rotateX(Math.PI / 2);
+    const robVaultY = 12.6 - Math.cos(Math.PI * 0.36) * robVaultR;
+    placeMesh(roberts, robVaultGeo, mats.barrelMetal, 0, robVaultY, 0);
+    // Double-height studio ribbon glazing along the Ag Quad (+X) roof edge
+    placeMesh(roberts, new THREE.BoxGeometry(0.35, 2.4, 46.0), mats.mullionGlass, 9.55, 13.5, 0, false);
+    placeMesh(roberts, new THREE.BoxGeometry(1.1, 0.45, 53.0), mats.creamStone, 9.65, 12.45, 0);
+
+    // Roberts Hall East entrance surround facing Ag Quad (+X)
+    const robEntryY = getH(435.0, -86.5) - ry;
+    placeMesh(roberts, new THREE.BoxGeometry(2.6, 8.6, 12.2), mats.limestone, 10.2, robEntryY + 4.3, 0);
+    placeMesh(roberts, new THREE.BoxGeometry(3.0, 0.75, 12.8), mats.creamStone, 10.2, robEntryY + 8.85, 0);
+    const robertsSignMat = registerSign('ROBERTS HALL', '#E6DFD3', '#231F20', 512, 96, 0.22);
+    placeMesh(roberts, new THREE.BoxGeometry(0.16, 0.95, 7.6), robertsSignMat, 11.58, robEntryY + 7.55, 0, false);
+    addEntranceStoop(roberts, {
+      x: 11.5,
+      y: robEntryY,
+      z: 0,
+      rotY: Math.PI / 2,
+      width: 8.6,
+      steps: 3,
+      stepRise: 0.23,
+      stepRun: 0.56,
+      doorW: 4.4,
+      doorH: 3.1,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.creamStone,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(roberts, 12.4, robEntryY + 0.05, -6.8, 1.6, 2.0, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(roberts, 12.4, robEntryY + 0.05, 6.8, 1.6, 2.0, mats.limestone, mats.soil, mats.foliage);
+    addBikeRack(roberts, 15.2, getH(440.2, -76.5) - ry, 10.0, Math.PI / 2, 6, mats.steel, mats.concrete);
+    anchors.robertsHall = new THREE.Vector3(436.0, ry, rz);
+
+    // Kennedy–Roberts 3-story Ag Quad Gateway & Kennedy Hall curved galleria entrance
+    const kx = 449.6;
+    const kz = -40.8;
+    const ky = getH(kx, kz - 2.0);
+    const kennedy = new THREE.Group();
+    kennedy.name = 'kennedyHallDetails';
+    kennedy.position.set(kx, ky, kz);
+    group.add(kennedy);
+
+    // Framed cast-stone & warm-brick North Ag Quad galleria entrance at Kennedy's curved OSM bay
+    placeMesh(kennedy, new THREE.BoxGeometry(14.8, 0.55, 4.4), mats.creamStone, 0, 5.1, -2.0);
+    placeMesh(kennedy, new THREE.BoxGeometry(15.2, 0.3, 4.6), mats.carnelian, 0, 4.72, -2.0);
+    for (const px of [-6.4, -3.2, 3.2, 6.4]) {
+      placeMesh(kennedy, new THREE.BoxGeometry(0.85, 5.1, 0.85), mats.limestone, px, 2.55, -3.85);
+    }
+    const kennedySignMat = registerSign('KENNEDY HALL · TRILLIUM', '#1A1E22', '#FFFFFF', 640, 96, 0.28);
+    placeMesh(kennedy, new THREE.BoxGeometry(10.6, 0.95, 0.16), kennedySignMat, 0, 5.1, -4.3, false);
+    addEntranceStoop(kennedy, {
+      x: 0,
+      y: 0.0,
+      z: -1.4,
+      rotY: Math.PI,
+      width: 9.8,
+      steps: 3,
+      stepRise: 0.23,
+      stepRun: 0.56,
+      doorW: 5.0,
+      doorH: 3.2,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.creamStone,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(kennedy, -8.2, 0.05, -4.4, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(kennedy, 8.2, 0.05, -4.4, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addBench(kennedy, -9.8, getH(kx - 9.8, kz - 7.8) - ky, -7.8, Math.PI, mats.wood, mats.jetBlack);
+    addBench(kennedy, 9.8, getH(kx + 9.8, kz - 7.8) - ky, -7.8, Math.PI, mats.wood, mats.jetBlack);
+    anchors.kennedyHall = new THREE.Vector3(kx, ky, kz - 4);
+  }
+
+  // =========================================================================
+  // 17. FERNOW HALL (1912–15) & RICE HALL (1912) — GREEN & WICKS PRAIRIE /
+  //     COLONIAL REVIVAL EAST AG QUAD & TOWER RD
+  //     Fernow OSM: x=[744.7, 791.3], z=[-59.7, -38.1], h=12.5
+  //     Rice OSM:   x=[842.8, 885.1], z=[5.4, 24.9], h=12.5
+  // =========================================================================
+  {
+    // Fernow Hall (Natural Resources) — deep overhanging hipped roof & South Mann Dr portico
+    const fx = 767.7;
+    const fz = -48.8;
+    const fy = getH(fx, fz);
+    const fernow = new THREE.Group();
+    fernow.name = 'fernowHallDetails';
+    fernow.position.set(fx, fy, fz);
+    group.add(fernow);
+
+    // Overhanging Prairie-style limestone cornice & hipped slate roof crown atop y=12.5
+    placeMesh(fernow, new THREE.BoxGeometry(48.2, 0.65, 21.8), mats.creamStone, 0, 12.6, 0);
+    const fernRoof = placeMesh(fernow, new THREE.ConeGeometry(16.5, 4.2, 4), mats.slateRoof, 0, 15.0, 0);
+    fernRoof.rotation.y = Math.PI / 4;
+    fernRoof.scale.set(2.15, 1.0, 0.96);
+
+    // South Mann Dr classical limestone entrance portico (z = +10.6 -> world z = -38.2)
+    const fernEntryY = getH(fx, -36.5) - fy;
+    placeMesh(fernow, new THREE.BoxGeometry(10.8, 1.8, 3.6), mats.limestone, 0, fernEntryY - 0.1, 11.6);
+    for (const px of [-4.0, -2.4, 2.4, 4.0]) {
+      placeMesh(fernow, new THREE.CylinderGeometry(0.3, 0.35, 5.4, 10), mats.creamStone, px, fernEntryY + 3.4, 12.9);
+    }
+    placeMesh(fernow, new THREE.BoxGeometry(11.4, 1.0, 3.9), mats.creamStone, 0, fernEntryY + 6.45, 11.7);
+    const fernSignMat = registerSign('FERNOW HALL', '#E6DFD3', '#231F20', 512, 96, 0.22);
+    placeMesh(fernow, new THREE.BoxGeometry(7.0, 0.78, 0.16), fernSignMat, 0, fernEntryY + 6.45, 13.72, false);
+    addEntranceStoop(fernow, {
+      x: 0,
+      y: fernEntryY,
+      z: 13.1,
+      rotY: 0,
+      width: 7.8,
+      steps: 3,
+      stepRise: 0.23,
+      stepRun: 0.55,
+      doorW: 3.6,
+      doorH: 2.9,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.creamStone,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+    });
+    addPlanter(fernow, -6.2, fernEntryY + 0.05, 13.8, 1.8, 1.4, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(fernow, 6.2, fernEntryY + 0.05, 13.8, 1.8, 1.4, mats.limestone, mats.soil, mats.foliage);
+    anchors.fernowHall = new THREE.Vector3(fx, fy, fz + 14);
+
+    // Rice Hall (1912) — hipped slate roof & South Tower Rd Colonial Revival portico
+    const rix = 863.9;
+    const riz = 15.6;
+    const riy = getH(rix, riz);
+    const rice = new THREE.Group();
+    rice.name = 'riceHallDetails';
+    rice.position.set(rix, riy, riz);
+    group.add(rice);
+
+    placeMesh(rice, new THREE.BoxGeometry(44.2, 0.65, 20.6), mats.creamStone, 0, 12.6, 0);
+    const riceRoof = placeMesh(rice, new THREE.ConeGeometry(15.2, 4.0, 4), mats.slateRoof, 0, 14.9, 0);
+    riceRoof.rotation.y = Math.PI / 4;
+    riceRoof.scale.set(2.1, 1.0, 0.96);
+
+    const riceEntryY = getH(rix, 26.5) - riy;
+    placeMesh(rice, new THREE.BoxGeometry(10.0, 1.8, 3.6), mats.limestone, 0, riceEntryY - 0.1, 10.6);
+    for (const px of [-3.6, -2.2, 2.2, 3.6]) {
+      placeMesh(rice, new THREE.CylinderGeometry(0.28, 0.34, 5.2, 10), mats.crispWhite, px, riceEntryY + 3.3, 11.9);
+    }
+    placeMesh(rice, new THREE.BoxGeometry(10.6, 0.95, 3.8), mats.crispWhite, 0, riceEntryY + 6.25, 10.7);
+    const ricePed = new THREE.Shape();
+    ricePed.moveTo(-5.3, 0);
+    ricePed.lineTo(5.3, 0);
+    ricePed.lineTo(0, 1.75);
+    ricePed.closePath();
+    placeMesh(rice, new THREE.ExtrudeGeometry(ricePed, { depth: 3.6, bevelEnabled: false }), mats.crispWhite, 0, riceEntryY + 6.7, 8.9);
+    const riceSignMat = registerSign('RICE HALL', '#FFFFFF', '#231F20', 512, 96, 0.22);
+    placeMesh(rice, new THREE.BoxGeometry(6.2, 0.72, 0.16), riceSignMat, 0, riceEntryY + 6.25, 12.68, false);
+    addEntranceStoop(rice, {
+      x: 0,
+      y: riceEntryY,
+      z: 12.0,
+      rotY: 0,
+      width: 7.4,
+      steps: 3,
+      stepRise: 0.23,
+      stepRun: 0.55,
+      doorW: 3.4,
+      doorH: 2.85,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.crispWhite,
+      glassMat: mats.archedGlass,
+      lampMat: mats.warmLamp,
+    });
+    addPlanter(rice, -5.8, riceEntryY + 0.05, 12.8, 1.8, 1.4, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(rice, 5.8, riceEntryY + 0.05, 12.8, 1.8, 1.4, mats.limestone, mats.soil, mats.foliage);
+    anchors.riceHall = new THREE.Vector3(rix, riy, riz + 13);
+  }
+
+  // =========================================================================
+  // 18. SCHOELLKOPF MEMORIAL HALL (1913 GIBB & WALTZ, ITALIAN RENAISSANCE) &
+  //     GRUMMAN SQUASH COURTS (1953) — CAMPUS RD ATHLETICS ROW
+  //     Schoellkopf Memorial OSM: x=[460.1, 519.5], z=[320.0, 344.9], h=12.5
+  //     Grumman Squash OSM:       x=[354.7, 420.5], z=[320.3, 362.8], h=12.5
+  // =========================================================================
+  {
+    const smx = 489.5;
+    const smz = 332.5;
+    const smy = getH(smx, smz);
+    const smHall = new THREE.Group();
+    smHall.name = 'schoellkopfMemorialHall';
+    smHall.position.set(smx, smy, smz);
+    group.add(smHall);
+
+    // Authentic 1913 Italian Renaissance overhanging bracketed eaves & red Spanish tile hipped roof
+    placeMesh(smHall, new THREE.BoxGeometry(61.4, 0.75, 26.8), mats.creamStone, 0, 12.6, 0);
+    // Decorative timber/stone eaves brackets along North & South cornices
+    for (let bx = -28.0; bx <= 28.0; bx += 4.0) {
+      placeMesh(smHall, new THREE.BoxGeometry(0.42, 0.65, 0.85), mats.wood, bx, 12.0, -13.1, false);
+      placeMesh(smHall, new THREE.BoxGeometry(0.42, 0.65, 0.85), mats.wood, bx, 12.0, 13.1, false);
+    }
+    const smRoof = placeMesh(smHall, new THREE.ConeGeometry(20.5, 5.2, 4), mats.spanishTile, 0, 15.5, 0);
+    smRoof.rotation.y = Math.PI / 4;
+    smRoof.scale.set(2.18, 1.0, 0.94);
+    // Roof dormers punctuating the Spanish tile hipped roof
+    for (const dx of [-14.0, 0, 14.0]) {
+      placeMesh(smHall, new THREE.BoxGeometry(2.8, 1.9, 2.6), mats.buffBrick, dx, 14.35, -9.6);
+      placeMesh(smHall, new THREE.BoxGeometry(3.2, 0.35, 3.0), mats.spanishTile, dx, 15.45, -9.6);
+      placeMesh(smHall, new THREE.BoxGeometry(1.6, 1.2, 0.18), mats.archedGlass, dx, 14.35, -10.92, false);
+    }
+
+    // North Campus Rd projecting 2-story classical arched entrance wing (world z ~ 320.0)
+    const smNorthY = getH(smx, 318.0) - smy;
+    placeMesh(smHall, new THREE.BoxGeometry(13.8, 9.8, 3.8), mats.buffBrick, 0, smNorthY + 4.9, -13.6);
+    placeMesh(smHall, new THREE.BoxGeometry(14.6, 0.85, 4.3), mats.creamStone, 0, smNorthY + 10.0, -13.6);
+    for (const cx of [-4.6, -2.6, 2.6, 4.6]) {
+      placeMesh(smHall, new THREE.CylinderGeometry(0.32, 0.38, 6.2, 10), mats.creamStone, cx, smNorthY + 3.6, -15.4);
+    }
+    const smSignMat = registerSign('SCHOELLKOPF MEMORIAL HALL', '#E6DFD3', '#231F20', 768, 96, 0.24);
+    placeMesh(smHall, new THREE.BoxGeometry(11.6, 0.95, 0.16), smSignMat, 0, smNorthY + 8.6, -15.58, false);
+    addEntranceStoop(smHall, {
+      x: 0,
+      y: smNorthY,
+      z: -15.4,
+      rotY: Math.PI,
+      width: 9.8,
+      steps: 4,
+      stepRise: 0.23,
+      stepRun: 0.56,
+      doorW: 4.4,
+      doorH: 3.3,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.creamStone,
+      glassMat: mats.archedGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(smHall, -7.8, smNorthY + 0.05, -16.4, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(smHall, 7.8, smNorthY + 0.05, -16.4, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+
+    // South field-facing Trophy Room arched windows (zero square light cutout!) & concrete balustrade terrace
+    makeWindowGrid(smHall, mats.archedGlass, 5, 1, 32.0, 0, 2.6, 4.2, 0.3, 0, 7.4, 12.6, 0, mats.creamStone);
+    const smSouthY = getH(smx, 347.5) - smy;
+    placeMesh(smHall, new THREE.BoxGeometry(36.0, 2.6, 4.4), mats.concrete, 0, smSouthY - 0.4, 14.5);
+    placeMesh(smHall, new THREE.BoxGeometry(36.4, 0.26, 0.45), mats.creamStone, 0, smSouthY + 1.95, 16.5);
+    for (let bx = -17.0; bx <= 17.0; bx += 2.0) {
+      placeMesh(smHall, new THREE.BoxGeometry(0.24, 1.05, 0.24), mats.creamStone, bx, smSouthY + 1.35, 16.5, false);
+    }
+    anchors.schoellkopfMemorial = new THREE.Vector3(smx, smy, smz - 16);
+
+    // Grumman Squash Courts (1953) — Campus Rd North entrance vestibule & clerestory glazing
+    const gsx = 381.0;
+    const gsz = 329.5;
+    const gsy = getH(gsx, gsz - 2.0);
+    const grumman = new THREE.Group();
+    grumman.name = 'grummanSquashCourts';
+    grumman.position.set(gsx, gsy, gsz);
+    group.add(grumman);
+
+    // Mid-century cantilevered concrete canopy & brick entrance piers facing Campus Rd (-Z)
+    placeMesh(grumman, new THREE.BoxGeometry(12.4, 0.55, 4.2), mats.concrete, 0, 4.85, -2.0);
+    placeMesh(grumman, new THREE.BoxGeometry(12.6, 0.28, 4.4), mats.carnelian, 0, 4.48, -2.0);
+    for (const px of [-5.4, 5.4]) {
+      placeMesh(grumman, new THREE.BoxGeometry(0.95, 4.8, 1.1), mats.redBrick, px, 2.4, -3.5);
+    }
+    // Upper squash-court clerestory glass strip along North facade
+    placeMesh(grumman, new THREE.BoxGeometry(42.0, 1.8, 0.3), mats.mullionGlass, 0, 10.4, -0.1, false);
+    const grumSignMat = registerSign('GRUMMAN SQUASH COURTS', '#1A1E22', '#FFFFFF', 640, 96, 0.28);
+    placeMesh(grumman, new THREE.BoxGeometry(9.8, 0.88, 0.16), grumSignMat, 0, 4.85, -4.18, false);
+    addEntranceStoop(grumman, {
+      x: 0,
+      y: 0.0,
+      z: -1.0,
+      rotY: Math.PI,
+      width: 8.2,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.55,
+      doorW: 4.0,
+      doorH: 3.0,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.darkConcrete,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+    });
+    addBikeRack(grumman, -9.8, getH(gsx - 9.8, gsz - 5.2) - gsy, -5.2, 0, 6, mats.steel, mats.concrete);
+    anchors.grummanSquash = new THREE.Vector3(gsx, gsy, gsz - 4);
+  }
+
+  // =========================================================================
+  // 19. RILEY-ROBB HALL (1956, BIOLOGICAL & ENVIRONMENTAL ENGINEERING) &
+  //     OXLEY EQUESTRIAN EAST EDGE
+  //     Clear open parcel South of Tower Rd: Riley-Robb at (796, 112)
+  //     Oxley Equestrian eastern trailhead edge at (856, 178)
+  // =========================================================================
+  {
+    const rrx = 796.0;
+    const rrz = 112.0;
+    const rry = getH(rrx, rrz);
+    const rileyRobb = new THREE.Group();
+    rileyRobb.name = 'rileyRobbHall';
+    rileyRobb.position.set(rrx, rry, rrz);
+    group.add(rileyRobb);
+
+    // Sunken foundation plinth (4.5m deep for East Hill slope)
+    placeMesh(rileyRobb, new THREE.BoxGeometry(54, 4.8, 30), mats.darkConcrete, 0, -2.1, 0);
+    // 3-story mid-century buff-brick & limestone academic volume (Coffin & Coffin, 1956)
+    placeMesh(rileyRobb, new THREE.BoxGeometry(50, 12.2, 26), mats.buffBrick, 0, 6.4, 0);
+    placeMesh(rileyRobb, new THREE.BoxGeometry(51.0, 0.85, 27.0), mats.limestone, 0, 12.75, 0);
+    // Mechanical penthouse on flat roof
+    placeMesh(rileyRobb, new THREE.BoxGeometry(18, 2.6, 10), mats.concrete, 4, 14.3, 0);
+    // Signature horizontal continuous ribbon windows & limestone spandrel bands on N/S faces
+    for (const ryBand of [4.2, 8.6]) {
+      placeMesh(rileyRobb, new THREE.BoxGeometry(50.4, 0.55, 26.4), mats.creamStone, 0, ryBand - 1.35, 0);
+      makeWindowGrid(rileyRobb, mats.mullionGlass, 10, 1, 41.0, 0, 3.9, 2.05, 0.3, 0, ryBand, -13.08, 0, mats.darkBronzeSpandrel);
+      makeWindowGrid(rileyRobb, mats.mullionGlass, 10, 1, 41.0, 0, 3.9, 2.05, 0.3, 0, ryBand, 13.08, 0, mats.darkBronzeSpandrel);
+    }
+    // Cantilevered North entrance canopy facing Tower Rd (-Z)
+    const rrEntryY = getH(rrx, rrz - 15.0) - rry;
+    placeMesh(rileyRobb, new THREE.BoxGeometry(13.2, 0.55, 4.4), mats.creamStone, 0, rrEntryY + 4.9, -15.0);
+    for (const px of [-5.8, 5.8]) {
+      placeMesh(rileyRobb, new THREE.CylinderGeometry(0.24, 0.28, 4.8, 8), mats.steel, px, rrEntryY + 2.45, -16.8);
+    }
+    const rrSignMat = registerSign('RILEY-ROBB HALL · BEE', '#1A1E22', '#FFFFFF', 640, 96, 0.28);
+    placeMesh(rileyRobb, new THREE.BoxGeometry(10.2, 0.9, 0.16), rrSignMat, 0, rrEntryY + 4.9, -17.28, false);
+    addEntranceStoop(rileyRobb, {
+      x: 0,
+      y: rrEntryY,
+      z: -13.1,
+      rotY: Math.PI,
+      width: 9.2,
+      steps: 3,
+      stepRise: 0.22,
+      stepRun: 0.55,
+      doorW: 4.4,
+      doorH: 3.1,
+      stepMat: mats.graniteStep,
+      railMat: mats.bronze,
+      frameMat: mats.darkConcrete,
+      glassMat: mats.mullionGlass,
+      lampMat: mats.warmLamp,
+      centerRail: true,
+    });
+    addPlanter(rileyRobb, -7.2, rrEntryY + 0.05, -15.8, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(rileyRobb, 7.2, rrEntryY + 0.05, -15.8, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+    addBikeRack(rileyRobb, 12.5, getH(rrx + 12.5, rrz - 17.5) - rry, -17.5, 0, 6, mats.steel, mats.concrete);
+    anchors.rileyRobb = new THREE.Vector3(rrx, rry, rrz - 16);
+
+    // Oxley Equestrian Center East Edge — white 3-rail timber paddock fence & stone trailhead pier
+    const oxGroup = new THREE.Group();
+    oxGroup.name = 'oxleyEquestrianEdge';
+    group.add(oxGroup);
+    const fenceXs = [854, 854, 854, 854, 854, 854, 854, 854, 860, 866, 872, 878];
+    const fenceZs = [160, 166, 172, 178, 184, 190, 196, 202, 202, 202, 202, 202];
+    const postGeo = new THREE.BoxGeometry(0.18, 1.85, 0.18);
+    for (let i = 0; i < fenceXs.length; i++) {
+      const fx0 = fenceXs[i];
+      const fz0 = fenceZs[i];
+      const fy0 = getH(fx0, fz0);
+      placeMesh(oxGroup, postGeo, mats.crispWhite, fx0, fy0 + 0.55, fz0, false);
+      if (i < fenceXs.length - 1) {
+        const fx1 = fenceXs[i + 1];
+        const fz1 = fenceZs[i + 1];
+        const fy1 = getH(fx1, fz1);
+        const mx = (fx0 + fx1) * 0.5;
+        const mz = (fz0 + fz1) * 0.5;
+        const my = (fy0 + fy1) * 0.5;
+        const dx = fx1 - fx0;
+        const dz = fz1 - fz0;
+        const segLen = Math.hypot(dx, dz);
+        const ang = Math.atan2(dx, dz);
+        for (const rh of [0.45, 0.85, 1.25]) {
+          const rail = placeMesh(oxGroup, new THREE.BoxGeometry(0.08, 0.12, segLen), mats.crispWhite, mx, my + rh, mz, false);
+          rail.rotation.y = ang;
+        }
+      }
+    }
+    // Stone gateway pier & directional sign toward Oxley Equestrian Center
+    const pierX = 853.2;
+    const pierZ = 158.2;
+    const pierY = getH(pierX, pierZ);
+    placeMesh(oxGroup, new THREE.BoxGeometry(1.3, 3.0, 1.3), mats.warmStone, pierX, pierY + 0.85, pierZ);
+    placeMesh(oxGroup, new THREE.BoxGeometry(1.5, 0.25, 1.5), mats.creamStone, pierX, pierY + 2.45, pierZ);
+    const oxSignMat = registerSign('OXLEY EQUESTRIAN CENTER →', '#B31B1B', '#FFFFFF', 640, 96, 0.3);
+    placeMesh(oxGroup, new THREE.BoxGeometry(0.18, 0.85, 4.6), oxSignMat, pierX - 0.72, pierY + 1.55, pierZ + 3.0, false);
+    anchors.oxleyEdge = new THREE.Vector3(pierX, pierY, pierZ);
+  }
+
+  // =========================================================================
+  // 20. AG QUAD CENTRAL LAWN — WALKWAYS, COMPASS PLAZA, BENCHES, SIGNAGE & TREES
+  //     Threads cleanly around streetscape.js props (lamps z=-95, benches z=-90)
+  // =========================================================================
+  {
+    const agLawn = new THREE.Group();
+    agLawn.name = 'agQuadCentralLawn';
+    group.add(agLawn);
+
+    const addWalkwaySegment = (x0, z0, x1, z1, width = 3.2, steps = 8) => {
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const totalLen = Math.hypot(dx, dz);
+      const segLen = totalLen / steps + 0.25;
+      const yaw = Math.atan2(dx, dz);
+      const slabGeo = new THREE.BoxGeometry(width, 0.36, segLen);
+      for (let i = 0; i < steps; i++) {
+        const u = (i + 0.5) / steps;
+        const sx = x0 + dx * u;
+        const sz = z0 + dz * u;
+        const sy = getH(sx, sz);
+        const slab = placeMesh(agLawn, slabGeo, mats.concrete, sx, sy - 0.1, sz, false);
+        slab.rotation.y = yaw;
+      }
+    };
+
+    // Main East-West Ag Quad promenade (Roberts Hall <-> Mann Library) along z=-92
+    addWalkwaySegment(440, -92, 664, -92, 3.4, 24);
+    // North-South & diagonal links to Caldwell, Warren, Plant Science, and Kennedy
+    addWalkwaySegment(520, -122, 520, -92, 2.8, 5);
+    addWalkwaySegment(611, -116, 611, -92, 3.0, 4);
+    addWalkwaySegment(625, -62, 625, -92, 3.0, 5);
+    addWalkwaySegment(450, -48, 450, -92, 2.8, 7);
+
+    // Central circular stone gathering plaza at (558, -92) with Carnelian compass medallion & 4 benches
+    const plX = 558;
+    const plZ = -92;
+    const plY = getH(plX, plZ);
+    placeMesh(agLawn, new THREE.CylinderGeometry(5.8, 6.1, 0.75, 24), mats.limestone, plX, plY - 0.24, plZ, false);
+    placeMesh(agLawn, new THREE.CylinderGeometry(4.9, 4.9, 0.12, 24), mats.creamStone, plX, plY + 0.14, plZ, false);
+    placeMesh(agLawn, new THREE.CylinderGeometry(1.5, 1.5, 0.14, 16), mats.carnelian, plX, plY + 0.16, plZ, false);
+    for (let bi = 0; bi < 4; bi++) {
+      const ang = Math.PI / 4 + bi * (Math.PI / 2);
+      const bx = plX + Math.cos(ang) * 4.55;
+      const bz = plZ + Math.sin(ang) * 4.55;
+      addBench(agLawn, bx, getH(bx, bz), bz, -ang - Math.PI / 2, mats.wood, mats.jetBlack);
+    }
+
+    // Heritage "AGRICULTURE QUAD · CALS" stone-base signage monument at West entry of Ag Quad
+    const signX = 472;
+    const signZ = -84;
+    const signY = getH(signX, signZ);
+    placeMesh(agLawn, new THREE.BoxGeometry(3.8, 1.0, 0.9), mats.limestone, signX, signY + 0.15, signZ);
+    placeMesh(agLawn, new THREE.BoxGeometry(3.4, 1.55, 0.45), mats.jetBlack, signX, signY + 1.38, signZ);
+    placeMesh(agLawn, new THREE.BoxGeometry(3.55, 0.22, 0.55), mats.carnelian, signX, signY + 2.22, signZ);
+    const agSignMat = registerSign('AGRICULTURE QUAD · CALS', '#111111', '#FFFFFF', 640, 128, 0.32);
+    placeMesh(agLawn, new THREE.BoxGeometry(3.15, 1.25, 0.08), agSignMat, signX, signY + 1.4, signZ + 0.26, false);
+    placeMesh(agLawn, new THREE.BoxGeometry(3.15, 1.25, 0.08), agSignMat, signX, signY + 1.4, signZ - 0.26, false);
+
+    // Stately grounded Ag Quad shade trees (elms & maples) in open lawn quadrants
+    const trunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 4.4, 7);
+    const canopyLowGeo = new THREE.DodecahedronGeometry(3.4, 1);
+    const canopyTopGeo = new THREE.DodecahedronGeometry(2.5, 1);
+    const agTrees = [
+      [474, -72, 1.05],
+      [486, -112, 1.15],
+      [556, -114, 1.1],
+      [594, -68, 1.0],
+      [642, -108, 1.12],
+      [512, -68, 0.96],
+      [648, -70, 1.04],
+      [584, -112, 1.02],
+    ];
+    for (const [tx, tz, sc] of agTrees) {
+      const ty = getH(tx, tz);
+      const tr = new THREE.Group();
+      tr.position.set(tx, ty, tz);
+      tr.scale.setScalar(sc);
+      placeMesh(tr, trunkGeo, mats.wood, 0, 1.8, 0);
+      const c1 = placeMesh(tr, canopyLowGeo, mats.foliage, 0, 5.4, 0);
+      c1.scale.set(1.12, 0.82, 1.08);
+      const c2 = placeMesh(tr, canopyTopGeo, mats.foliage, 0.55, 7.2, -0.35);
+      c2.scale.set(1.05, 0.85, 1.0);
+      agLawn.add(tr);
+    }
+
+    anchors.agQuad = new THREE.Vector3(plX, plY + 1, plZ);
   }
 
   // =========================================================================

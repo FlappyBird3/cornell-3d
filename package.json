@@ -2,10 +2,17 @@
   "name": "cornell-3d",
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 4173"
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "verify:data": "node scripts/verify_ci.mjs --data-only",
+    "verify:build": "node scripts/verify_ci.mjs --build-only",
+    "verify": "node scripts/verify_ci.mjs",
+    "ci": "npm run verify:data && npm run build && npm run verify:build"
   },
   "dependencies": {
     "three": "^0.183.2"

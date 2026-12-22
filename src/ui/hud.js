@@ -17,8 +17,51 @@ export class CampusHUD {
     this.onStartLouies = onStartLouies;
 
     this.currentZoneId = null;
+    this.currentZoneName = 'Cornell University';
     this.bannerTimeout = null;
     this.chatIdx = 0;
+    this.showWaypoints = true;
+    this.photoMode = false;
+    this.postcardFrame = true;
+    this._lastCamera = null;
+    this._photoToastTimer = null;
+    this._lastZoneChatAt = 0;
+    this._lastEnvPill = '';
+
+    // Pre-index all named OSM buildings for zero-raycast look-at nameplate
+    const catLabels = {
+      landmark: 'LANDMARK',
+      academic: 'ACADEMIC',
+      dorm: 'RESIDENCE',
+      stone: 'HISTORIC',
+      brick: 'HALL',
+      modern: 'MODERN',
+    };
+    this.namedBuildings = [];
+    for (const b of (this.data.buildings || [])) {
+      if (!b || !b.n || !b.c) continue;
+      const primary = b.n.split(';')[0].trim();
+      if (!primary) continue;
+      this.namedBuildings.push({
+        name: primary,
+        cx: b.c[0],
+        cz: b.c[1],
+        h: b.h || 12,
+        category: catLabels[b.s] || (b.s ? String(b.s).toUpperCase() : 'CAMPUS'),
+      });
+    }
+    this._camPos = new THREE.Vector3();
+    this._camDir = new THREE.Vector3();
+    this._toBldg = new THREE.Vector3();
+    this._wpScratch = new THREE.Vector3();
+    this._lookAtFrame = 0;
+    this.currentLookAtBuilding = null;
+    this._lastLookAtName = '';
+    this._lastLookAtMeta = '';
+    this._lookAtLostAt = 0;
+    this._lookAtPill = document.getElementById('lookat-pill');
+    this._lookAtNameEl = document.getElementById('lookat-name');
+    this._lookAtMetaEl = document.getElementById('lookat-meta');
 
     // Waypoint DOM elements
     this.waypointsLayer = document.getElementById('waypoints-layer');
@@ -34,6 +77,7 @@ export class CampusHUD {
 
     this._initMinimap();
     this._bindUI();
+    this._updateEnvPill();
     this._startAmbientChat();
     this.updateEggCount(0, CORNELL_EASTER_EGGS.length);
   }
@@ -46,6 +90,7 @@ export class CampusHUD {
         this.weather.setWeather(w);
         this.audio.setRainLevel(w === 'rain' ? 1 : 0);
         document.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('active', b === btn));
+        this._updateEnvPill();
         const msg = w === 'rain' ? 'Bradfield Weather Machine set to ITHACA RAIN'
           : w === 'winter' ? 'Bradfield Weather Machine set to ITHACA WINTER SNOW'
           : 'Clear skies over Cayuga Lake';
@@ -59,6 +104,7 @@ export class CampusHUD {
         const tm = btn.dataset.time;
         this.weather.setTimePreset(tm);
         document.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('active', b === btn));
+        this._updateEnvPill();
       });
     });
 
@@ -90,6 +136,45 @@ export class CampusHUD {
     soundBtn?.addEventListener('click', () => {
       const on = this.audio.toggle();
       soundBtn.textContent = on ? 'Sound Effects: ON' : 'Sound Effects: OFF';
+    });
+
+    // Waypoints toggle
+    const wpBtn = document.getElementById('btn-waypoints');
+    wpBtn?.addEventListener('click', () => {
+      this.showWaypoints = !this.showWaypoints;
+      wpBtn.textContent = this.showWaypoints ? 'Waypoints: ON' : 'Waypoints: OFF';
+      if (this.waypointsLayer) {
+        this.waypointsLayer.style.display = this.showWaypoints ? '' : 'none';
+      }
+    });
+
+    // Campus Chat collapse/expand toggle
+    const chatBox = document.getElementById('campus-chat');
+    const chatToggle = document.getElementById('btn-chat-toggle');
+    chatToggle?.addEventListener('click', () => {
+      const collapsed = chatBox.classList.toggle('collapsed');
+      chatToggle.textContent = collapsed ? '▸' : '▾';
+    });
+
+    // Photo Mode buttons
+    document.getElementById('btn-photo')?.addEventListener('click', () => {
+      this.togglePhotoMode();
+    });
+    document.getElementById('btn-photo-menu')?.addEventListener('click', () => {
+      settingsDrawer.style.display = 'none';
+      settingsBtn.classList.remove('open');
+      this.togglePhotoMode(true);
+    });
+    document.getElementById('btn-snap-photo')?.addEventListener('click', () => {
+      this.capturePostcard();
+    });
+    const photoFrameBtn = document.getElementById('btn-photo-frame');
+    photoFrameBtn?.addEventListener('click', () => {
+      this.postcardFrame = !this.postcardFrame;
+      photoFrameBtn.textContent = this.postcardFrame ? 'POSTCARD: ON' : 'POSTCARD: OFF';
+    });
+    document.getElementById('btn-exit-photo')?.addEventListener('click', () => {
+      this.togglePhotoMode(false);
     });
 
     // Ring McGraw Chimes & Louie's Run buttons inside Settings
@@ -161,10 +246,19 @@ export class CampusHUD {
     // Global hotkeys
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      if (this.photoMode && (e.code === 'Enter' || e.code === 'Space')) {
+        if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
+        e.preventDefault();
+        this.capturePostcard();
+        return;
+      }
       const modeKeys = { Digit1: 'walk', Digit2: 'jetpack', Digit3: 'bike', Digit4: 'car', Digit5: 'tcat', Digit6: 'dragon' };
       if (modeKeys[e.code]) {
         this.player.setMode(modeKeys[e.code]);
         this.syncModeUI(modeKeys[e.code]);
+      } else if (e.code === 'KeyF' || (e.code === 'KeyP' && e.shiftKey)) {
+        e.preventDefault();
+        this.togglePhotoMode();
       } else if (e.code === 'KeyP') {
         if (this.onStartPumpkin) this.onStartPumpkin();
       } else if (e.code === 'KeyL') {
@@ -183,6 +277,9 @@ export class CampusHUD {
         if (this.player.mode === 'car' || this.player.mode === 'tcat') this.audio.playHorn();
         else this.audio.playChimes();
       } else if (e.code === 'Escape') {
+        if (this.photoMode) {
+          this.togglePhotoMode(false);
+        }
         tpModal.style.display = 'none';
         eggsModal.style.display = 'none';
         helpModal.style.display = 'none';
@@ -410,7 +507,213 @@ export class CampusHUD {
     ctx.stroke();
   }
 
+  _updateEnvPill() {
+    const el = document.getElementById('loc-env-pill');
+    if (!el) return;
+    const tLabel = (this.weather.timePreset || 'sunset').toUpperCase();
+    const wRaw = this.weather.weather || 'clear';
+    const wLabel = wRaw === 'winter' ? 'SNOW' : wRaw.toUpperCase();
+    const text = `${tLabel} · ${wLabel}`;
+    if (text !== this._lastEnvPill) {
+      this._lastEnvPill = text;
+      el.textContent = text;
+    }
+  }
+
+  togglePhotoMode(force) {
+    const next = typeof force === 'boolean' ? force : !this.photoMode;
+    this.photoMode = next;
+    document.body.classList.toggle('photo-mode', next);
+    const bar = document.getElementById('photo-bar');
+    if (bar) bar.style.display = next ? 'flex' : 'none';
+    if (next) {
+      const drawer = document.getElementById('settings-drawer');
+      const settingsBtn = document.getElementById('btn-settings');
+      if (drawer) drawer.style.display = 'none';
+      if (settingsBtn) settingsBtn.classList.remove('open');
+    }
+  }
+
+  capturePostcard() {
+    const cornell = window.__CORNELL__;
+    const renderer = cornell?.renderer;
+    const scene = cornell?.scene;
+    const camera = this._lastCamera;
+    if (!renderer || !scene || !camera) return;
+
+    // Synchronously render a fresh frame immediately before reading the WebGL buffer
+    renderer.render(scene, camera);
+    const srcCanvas = renderer.domElement;
+    const w = srcCanvas.width;
+    const h = srcCanvas.height;
+    if (!w || !h) return;
+
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const ctx = out.getContext('2d');
+    ctx.drawImage(srcCanvas, 0, 0);
+
+    if (this.postcardFrame) {
+      const barH = Math.max(72, Math.min(128, Math.round(h * 0.11)));
+      const y0 = h - barH;
+      const grad = ctx.createLinearGradient(0, y0, 0, h);
+      grad.addColorStop(0, 'rgba(9, 9, 11, 0)');
+      grad.addColorStop(0.32, 'rgba(9, 9, 11, 0.72)');
+      grad.addColorStop(1, 'rgba(9, 9, 11, 0.92)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, y0, w, barH);
+
+      // 2px Cornell Carnelian accent line
+      const padX = Math.max(20, Math.round(w * 0.025));
+      const lineY = y0 + Math.round(barH * 0.34);
+      ctx.fillStyle = '#E5252B';
+      ctx.fillRect(padX, lineY, w - padX * 2, 2);
+
+      const fontSize = Math.max(13, Math.min(22, Math.round(w * 0.0135)));
+      const textY = lineY + Math.round((h - lineY) * 0.56);
+      ctx.font = `700 ${fontSize}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.textBaseline = 'middle';
+
+      let leftCaption = `CORNELL UNIVERSITY · ${this.currentZoneName}`;
+      if (this.currentLookAtBuilding?.name) {
+        leftCaption += ` · ${this.currentLookAtBuilding.name}`;
+      }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'left';
+      ctx.fillText(leftCaption, padX, textY);
+
+      const gpsText = document.getElementById('loc-gps')?.textContent?.replace(/\s+/g, ' ').trim() || '42.44800° N 76.48460° W';
+      const clockText = document.getElementById('loc-time')?.textContent?.trim() || this.weather.getState().clock;
+      ctx.font = `500 ${Math.max(11, Math.round(fontSize * 0.86))}px "JetBrains Mono", ui-monospace, monospace`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${gpsText} · ${clockText}`, w - padX, textY);
+    }
+
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+    const zoneSlug = (this.currentZoneId || 'campus').toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+    const filename = `cornell-3d-${zoneSlug}-${stamp}.png`;
+
+    const dataUrl = out.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    // Shutter flash & toast confirmation
+    const flash = document.getElementById('photo-flash');
+    if (flash) {
+      flash.classList.remove('flash');
+      void flash.offsetWidth;
+      flash.classList.add('flash');
+    }
+    const toast = document.getElementById('photo-toast');
+    if (toast) {
+      toast.textContent = `SAVED ${filename}`;
+      toast.classList.add('show');
+      clearTimeout(this._photoToastTimer);
+      this._photoToastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
+    }
+  }
+
+  _updateLookAt(camera) {
+    if (!this._lookAtPill || !this.namedBuildings.length) return;
+    camera.getWorldPosition(this._camPos);
+    camera.getWorldDirection(this._camDir);
+
+    const cx0 = this._camPos.x;
+    const cy0 = this._camPos.y;
+    const cz0 = this._camPos.z;
+    const dx0 = this._camDir.x;
+    const dy0 = this._camDir.y;
+    const dz0 = this._camDir.z;
+
+    let best = null;
+    let bestDist = 0;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < this.namedBuildings.length; i++) {
+      const b = this.namedBuildings[i];
+      const dx = b.cx - cx0;
+      const dz = b.cz - cz0;
+      const hDistSq = dx * dx + dz * dz;
+      if (hDistSq < 100 || hDistSq > 67600) continue;
+
+      const targetY = cy0 * 0.25 + b.h * 0.45;
+      const dy = targetY - cy0;
+      this._toBldg.set(dx, dy, dz).normalize();
+      const dot = this._toBldg.x * dx0 + this._toBldg.y * dy0 + this._toBldg.z * dz0;
+      if (dot < 0.90) continue;
+
+      const dist = Math.sqrt(hDistSq);
+      const score = (1 - dot) * 180 + dist * 0.35;
+      if (score < bestScore) {
+        bestScore = score;
+        best = b;
+        bestDist = dist;
+      }
+    }
+
+    const now = performance.now();
+    if (best) {
+      this._lookAtLostAt = 0;
+      this.currentLookAtBuilding = best;
+      const roundedDist = Math.round(bestDist);
+      const meta = `${roundedDist} m · ${best.category}`;
+      if (best.name !== this._lastLookAtName) {
+        this._lastLookAtName = best.name;
+        this._lookAtNameEl.textContent = best.name;
+      }
+      if (meta !== this._lastLookAtMeta) {
+        this._lastLookAtMeta = meta;
+        this._lookAtMetaEl.textContent = meta;
+      }
+      if (!this._lookAtPill.classList.contains('visible')) {
+        this._lookAtPill.classList.add('visible');
+      }
+    } else if (this.currentLookAtBuilding) {
+      if (!this._lookAtLostAt) {
+        this._lookAtLostAt = now;
+      } else if (now - this._lookAtLostAt >= 350) {
+        this.currentLookAtBuilding = null;
+        this._lookAtLostAt = 0;
+        this._lookAtPill.classList.remove('visible');
+      }
+    }
+  }
+
+  _postZoneChat(zoneId) {
+    const now = Date.now();
+    if (now - this._lastZoneChatAt < 25000) return;
+    const zoneChatMap = {
+      bradfield: [0],
+      'eng-quad': [1],
+      gates: [1],
+      'libe-slope': [2, 9],
+      mcgraw: [3, 11],
+      collegetown: [4],
+      'arts-quad': [5, 8],
+      lynah: [6],
+      louies: [7],
+      'north-campus': [7],
+      'ho-plaza': [10],
+    };
+    const indices = zoneChatMap[zoneId];
+    if (!indices || !indices.length) return;
+    const idx = indices[Math.floor(Math.random() * indices.length)];
+    const m = CAMPUS_CHAT_POOL[idx];
+    if (!m) return;
+    this._lastZoneChatAt = now;
+    this.addChat(m.user, m.text);
+  }
+
   _updateWaypoints(camera, activeMissionWp) {
+    if (!this.showWaypoints) return;
     const list = activeMissionWp
       ? [activeMissionWp, ...this.staticWaypoints.slice(0, 3)]
       : this.staticWaypoints.slice(0, 4);
@@ -424,7 +727,7 @@ export class CampusHUD {
 
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const tmp = new THREE.Vector3();
+    const tmp = this._wpScratch;
 
     this.wpPills.forEach((pill, i) => {
       const item = list[i];
@@ -457,6 +760,7 @@ export class CampusHUD {
   }
 
   update(camera, activeMissionWp) {
+    this._lastCamera = camera;
     const pos = this.player.pos;
     const orig = this.data.origin;
 
@@ -465,6 +769,7 @@ export class CampusHUD {
     const lon = orig.lon + pos.x / orig.mPerLon;
     document.getElementById('loc-gps').textContent = `${lat.toFixed(5)}° N  ${Math.abs(lon).toFixed(5)}° W`;
     document.getElementById('loc-time').textContent = this.weather.getState().clock;
+    this._updateEnvPill();
 
     // Zone detection
     let bestZone = null;
@@ -478,10 +783,19 @@ export class CampusHUD {
     }
     const zone = bestZone || { id: 'cornell', name: 'Cornell University', sub: 'Ithaca, New York · East Hill' };
     if (zone.id !== this.currentZoneId) {
+      const prevZoneId = this.currentZoneId;
       this.currentZoneId = zone.id;
+      this.currentZoneName = zone.name;
       document.getElementById('loc-title').textContent = zone.name;
       document.getElementById('loc-sub').textContent = zone.sub;
       this.showBanner('ENTERING', zone.name.toUpperCase(), zone.sub, 3000);
+      if (prevZoneId !== null) {
+        this._postZoneChat(zone.id);
+      }
+    }
+
+    if ((this._lookAtFrame++ % 3) === 0) {
+      this._updateLookAt(camera);
     }
 
     this._drawMinimap(activeMissionWp);

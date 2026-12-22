@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function createSignCanvas(lines, bg = '#121316', accent = '#B31B1B', textColor = '#ffffff') {
   const c = document.createElement('canvas');
@@ -1640,6 +1641,779 @@ export function buildStreetscape(ctx) {
     xarm.position.set(ux, uy + 8.9, uz);
     group.add(xarm);
   });
+
+  // =========================================================================
+  // Animated TCAT Route 30 / 81 Gillig Buses on Feeney Way -> Campus Rd -> Garden Ave -> Tower Rd Loop
+  // =========================================================================
+  {
+    const BUS_LOOP = [
+      [151, 47], [152, 58], [154, 104], [155, 121], [159, 229], [162, 304],
+      [163, 315], [171, 314], [212, 311], [240, 309], [248, 309], [256, 308],
+      [319, 306], [384, 305], [393, 305], [394, 300], [394, 278], [395, 273],
+      [395, 270], [396, 262], [395, 212], [396, 193], [396, 172], [396, 54],
+      [397, 44], [387, 44], [232, 47], [161, 48],
+    ];
+
+    const nPts = BUS_LOOP.length;
+    const segs = [];
+    let totalLen = 0;
+    for (let i = 0; i < nPts; i++) {
+      const [x0, z0] = BUS_LOOP[i];
+      const [x1, z1] = BUS_LOOP[(i + 1) % nPts];
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz) || 1;
+      segs.push({ x0, z0, dx, dz, ux: dx / len, uz: dz / len, len, start: totalLen });
+      totalLen += len;
+    }
+
+    const sampleCount = Math.max(1, Math.round(totalLen / 2.0));
+    const sx = new Float32Array(sampleCount);
+    const sy = new Float32Array(sampleCount);
+    const sz = new Float32Array(sampleCount);
+    for (let k = 0; k < sampleCount; k++) {
+      const d = (k / sampleCount) * totalLen;
+      let seg = segs[segs.length - 1];
+      for (let s = 0; s < segs.length; s++) {
+        if (d < segs[s].start + segs[s].len) {
+          seg = segs[s];
+          break;
+        }
+      }
+      const localD = d - seg.start;
+      const x = seg.x0 + seg.ux * localD;
+      const z = seg.z0 + seg.uz * localD;
+      const nx = -seg.uz * 4.0;
+      const nz = seg.ux * 4.0;
+      const roadY = Math.max(
+        getHeight(x, z),
+        getHeight(x - nx, z - nz),
+        getHeight(x + nx, z + nz)
+      ) + 0.28 + 0.04;
+      sx[k] = x;
+      sy[k] = roadY;
+      sz[k] = z;
+    }
+
+    const sample = (d, out) => {
+      let w = d % totalLen;
+      if (w < 0) w += totalLen;
+      const f = (w / totalLen) * sampleCount;
+      const i0 = Math.floor(f) % sampleCount;
+      const i1 = (i0 + 1) % sampleCount;
+      const frac = f - Math.floor(f);
+      out.x = sx[i0] + (sx[i1] - sx[i0]) * frac;
+      out.y = sy[i0] + (sy[i1] - sy[i0]) * frac;
+      out.z = sz[i0] + (sz[i1] - sz[i0]) * frac;
+    };
+
+    const projectStop = (px, pz) => {
+      let bestK = 0;
+      let bestDist2 = Infinity;
+      for (let k = 0; k < sampleCount; k++) {
+        const dx = sx[k] - px;
+        const dz = sz[k] - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDist2) {
+          bestDist2 = d2;
+          bestK = k;
+        }
+      }
+      return (bestK / sampleCount) * totalLen;
+    };
+
+    // Shelter-side stops: Statler/Feeney (157.7, 195) and Gates/Eng Quad Campus Rd (192, 312.6)
+    const stopArcs = [projectStop(157.7, 195), projectStop(192, 312.6)];
+
+    const makeLiveryTexture = () => {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 160;
+      const g = c.getContext('2d');
+      const grad = g.createLinearGradient(0, 0, 1024, 0);
+      grad.addColorStop(0, '#14559e');
+      grad.addColorStop(1, '#3d8fd6');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 1024, 160);
+
+      // Lighter blue sweeping wave
+      g.fillStyle = 'rgba(180, 224, 255, 0.28)';
+      g.beginPath();
+      g.moveTo(0, 118);
+      g.bezierCurveTo(260, 44, 580, 152, 1024, 66);
+      g.lineTo(1024, 160);
+      g.lineTo(0, 160);
+      g.closePath();
+      g.fill();
+
+      // White accent stripe
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 142, 1024, 8);
+
+      // Large white cat silhouette (ellipse body, head, two triangle ears, curled tail)
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.ellipse(270, 96, 54, 30, -0.1, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.arc(328, 70, 24, 0, Math.PI * 2);
+      g.fill();
+      // Left & right triangle ears
+      g.beginPath();
+      g.moveTo(312, 54);
+      g.lineTo(318, 28);
+      g.lineTo(330, 50);
+      g.closePath();
+      g.fill();
+      g.beginPath();
+      g.moveTo(332, 50);
+      g.lineTo(344, 28);
+      g.lineTo(348, 56);
+      g.closePath();
+      g.fill();
+      // Curled tail
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 10;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(218, 92);
+      g.bezierCurveTo(176, 86, 174, 38, 208, 42);
+      g.stroke();
+
+      // Bold white TCAT wordmark
+      g.fillStyle = '#ffffff';
+      g.font = 'bold 92px sans-serif';
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillText('TCAT', 400, 82);
+      g.font = '600 22px sans-serif';
+      g.fillStyle = 'rgba(255,255,255,0.88)';
+      g.fillText('TOMPKINS CONSOLIDATED AREA TRANSIT', 655, 84);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const makeHeadsignTexture = (label) => {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 80;
+      const g = c.getContext('2d');
+      g.fillStyle = '#08090c';
+      g.fillRect(0, 0, 512, 80);
+      g.fillStyle = '#ffb000';
+      g.font = 'bold 34px "JetBrains Mono", monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(label, 256, 42);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const busGroup = new THREE.Group();
+    busGroup.name = 'TcatBuses';
+    busGroup.userData.dynamic = true;
+
+    const BUS_COUNT = 4;
+
+    const bodyGeo = new THREE.BoxGeometry(2.55, 2.7, 12.2);
+    bodyGeo.translate(0, 1.8, 0);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: '#1f5fa8', roughness: 0.45, metalness: 0.25 });
+
+    const roofMain = new THREE.BoxGeometry(2.45, 0.22, 11.6);
+    roofMain.translate(0, 3.26, 0);
+    const hvacPod = new THREE.BoxGeometry(1.9, 0.32, 3.2);
+    hvacPod.translate(0, 3.5, -2.0);
+    const roofGeo = mergeGeometries([roofMain, hvacPod]);
+    roofMain.dispose();
+    hvacPod.dispose();
+    const roofMat = new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.52, metalness: 0.1 });
+
+    const glassGeo = new THREE.BoxGeometry(2.59, 0.95, 12.24);
+    glassGeo.translate(0, 2.15, 0);
+    const busGlassMat = new THREE.MeshStandardMaterial({ color: '#1a2430', roughness: 0.12, metalness: 0.6 });
+
+    const liveryR = new THREE.PlaneGeometry(11.4, 1.3);
+    liveryR.rotateY(Math.PI / 2);
+    liveryR.translate(1.285, 1.05, 0);
+    const liveryL = new THREE.PlaneGeometry(11.4, 1.3);
+    liveryL.rotateY(-Math.PI / 2);
+    liveryL.translate(-1.285, 1.05, 0);
+    const liveryGeo = mergeGeometries([liveryR, liveryL]);
+    liveryR.dispose();
+    liveryL.dispose();
+    const liveryTex = makeLiveryTexture();
+    const liveryMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      map: liveryTex || undefined,
+      roughness: 0.45,
+      metalness: 0.15,
+    });
+
+    const bumperF = new THREE.BoxGeometry(2.6, 0.35, 0.25);
+    bumperF.translate(0, 0.55, 6.15);
+    const bumperB = new THREE.BoxGeometry(2.6, 0.35, 0.25);
+    bumperB.translate(0, 0.55, -6.15);
+    const bumperGeo = mergeGeometries([bumperF, bumperB]);
+    bumperF.dispose();
+    bumperB.dispose();
+    const bumperMat = new THREE.MeshStandardMaterial({ color: '#15181d', roughness: 0.68, metalness: 0.22 });
+
+    const wheelParts = [
+      [1.15, 0.5, 3.6], [-1.15, 0.5, 3.6],
+      [1.15, 0.5, -3.5], [-1.15, 0.5, -3.5],
+    ].map(([wx, wy, wz]) => {
+      const wg = new THREE.CylinderGeometry(0.5, 0.5, 0.32, 10);
+      wg.rotateZ(Math.PI / 2);
+      wg.translate(wx, wy, wz);
+      return wg;
+    });
+    const wheelGeo = mergeGeometries(wheelParts);
+    wheelParts.forEach((wg) => wg.dispose());
+    const wheelMat = new THREE.MeshStandardMaterial({ color: '#111317', roughness: 0.85, metalness: 0.1 });
+
+    const hlL = new THREE.BoxGeometry(0.42, 0.18, 0.05);
+    hlL.translate(-0.85, 0.95, 6.11);
+    const hlR = new THREE.BoxGeometry(0.42, 0.18, 0.05);
+    hlR.translate(0.85, 0.95, 6.11);
+    const headlightGeo = mergeGeometries([hlL, hlR]);
+    hlL.dispose();
+    hlR.dispose();
+    const headlightMat = new THREE.MeshStandardMaterial({
+      color: '#fff6dc',
+      emissive: new THREE.Color('#ffe8b8'),
+      emissiveIntensity: 1.6,
+      roughness: 0.2,
+    });
+
+    const tlL = new THREE.BoxGeometry(0.42, 0.18, 0.05);
+    tlL.translate(-0.95, 1.0, -6.11);
+    const tlR = new THREE.BoxGeometry(0.42, 0.18, 0.05);
+    tlR.translate(0.95, 1.0, -6.11);
+    const taillightGeo = mergeGeometries([tlL, tlR]);
+    tlL.dispose();
+    tlR.dispose();
+    const taillightMat = new THREE.MeshStandardMaterial({
+      color: '#ff3b2a',
+      emissive: new THREE.Color('#ff2a1a'),
+      emissiveIntensity: 1.8,
+      roughness: 0.25,
+    });
+
+    const headsignGeo = new THREE.PlaneGeometry(1.9, 0.3);
+    headsignGeo.translate(0, 2.92, 6.125);
+    const headsign30Tex = makeHeadsignTexture('30 SHOPS @ ITHACA MALL');
+    const headsign81Tex = makeHeadsignTexture('81 CORNELL CAMPUS');
+    const headsign30Mat = new THREE.MeshStandardMaterial({
+      color: '#111111',
+      emissive: new THREE.Color('#ffffff'),
+      emissiveMap: headsign30Tex || undefined,
+      emissiveIntensity: 1.4,
+      roughness: 0.3,
+    });
+    const headsign81Mat = new THREE.MeshStandardMaterial({
+      color: '#111111',
+      emissive: new THREE.Color('#ffffff'),
+      emissiveMap: headsign81Tex || undefined,
+      emissiveIntensity: 1.4,
+      roughness: 0.3,
+    });
+
+    const busPartMeshes = [
+      new THREE.InstancedMesh(bodyGeo, bodyMat, BUS_COUNT),
+      new THREE.InstancedMesh(roofGeo, roofMat, BUS_COUNT),
+      new THREE.InstancedMesh(glassGeo, busGlassMat, BUS_COUNT),
+      new THREE.InstancedMesh(liveryGeo, liveryMat, BUS_COUNT),
+      new THREE.InstancedMesh(bumperGeo, bumperMat, BUS_COUNT),
+      new THREE.InstancedMesh(wheelGeo, wheelMat, BUS_COUNT),
+      new THREE.InstancedMesh(headlightGeo, headlightMat, BUS_COUNT),
+      new THREE.InstancedMesh(taillightGeo, taillightMat, BUS_COUNT),
+    ];
+    const headsign30Mesh = new THREE.InstancedMesh(headsignGeo, headsign30Mat, 2);
+    const headsign81Mesh = new THREE.InstancedMesh(headsignGeo, headsign81Mat, 2);
+
+    [...busPartMeshes, headsign30Mesh, headsign81Mesh].forEach((m) => {
+      m.frustumCulled = false;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      busGroup.add(m);
+    });
+
+    const buses = [
+      { d: 0, dir: 1, dwell: 0, servedStop: -1 },
+      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1 },
+      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1 },
+      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1 },
+    ];
+
+    const ptA = { x: 0, y: 0, z: 0 };
+    const ptB = { x: 0, y: 0, z: 0 };
+    const busDummy = new THREE.Object3D();
+    busDummy.rotation.order = 'YXZ';
+
+    const updateBuses = (_elapsed, dt, state) => {
+      const stepDt = Math.min(dt || 0, 0.1);
+      const weather = state && state.weather ? String(state.weather).toLowerCase() : '';
+      const isRain = weather.includes('rain') || weather.includes('storm');
+      const cruiseSpeed = isRain ? 8.5 * 0.8 : 8.5;
+
+      for (let i = 0; i < BUS_COUNT; i++) {
+        const b = buses[i];
+
+        // Clear served stop once bus has traveled at least 3 m past it
+        if (b.servedStop >= 0) {
+          let past = (b.d - stopArcs[b.servedStop]) * b.dir;
+          past = ((past % totalLen) + totalLen) % totalLen;
+          if (past >= 3.0 && past < totalLen * 0.5) {
+            b.servedStop = -1;
+          }
+        }
+
+        let v = cruiseSpeed;
+        if (b.dwell > 0) {
+          b.dwell = Math.max(0, b.dwell - stepDt);
+          v = 0;
+        } else {
+          let minAhead = totalLen;
+          let nearestStop = -1;
+          for (let s = 0; s < stopArcs.length; s++) {
+            if (s === b.servedStop) continue;
+            let ahead = (stopArcs[s] - b.d) * b.dir;
+            ahead = ((ahead % totalLen) + totalLen) % totalLen;
+            if (ahead < minAhead) {
+              minAhead = ahead;
+              nearestStop = s;
+            }
+          }
+          if (minAhead < 0.5 && nearestStop >= 0) {
+            b.dwell = 6.0;
+            b.servedStop = nearestStop;
+            v = 0;
+          } else {
+            v = Math.min(cruiseSpeed, Math.max(1.0, Math.sqrt(2 * 1.8 * minAhead)));
+          }
+        }
+
+        b.d = ((b.d + b.dir * v * stepDt) % totalLen + totalLen) % totalLen;
+
+        sample(b.d - 3.0 * b.dir, ptA);
+        sample(b.d + 3.0 * b.dir, ptB);
+
+        const dx = ptB.x - ptA.x;
+        const dz = ptB.z - ptA.z;
+        const horiz = Math.hypot(dx, dz) || 1;
+        const ux = dx / horiz;
+        const uz = dz / horiz;
+        const yaw = Math.atan2(ux, uz);
+        const pitch = Math.atan2(ptB.y - ptA.y, 6.0);
+
+        const cx = (ptA.x + ptB.x) * 0.5 - uz * 2.0;
+        const cy = (ptA.y + ptB.y) * 0.5;
+        const cz = (ptA.z + ptB.z) * 0.5 + ux * 2.0;
+
+        busDummy.position.set(cx, cy, cz);
+        busDummy.rotation.set(-pitch, yaw, 0);
+        busDummy.updateMatrix();
+
+        for (let p = 0; p < busPartMeshes.length; p++) {
+          busPartMeshes[p].setMatrixAt(i, busDummy.matrix);
+        }
+        if (i < 2) {
+          headsign30Mesh.setMatrixAt(i, busDummy.matrix);
+        } else {
+          headsign81Mesh.setMatrixAt(i - 2, busDummy.matrix);
+        }
+      }
+
+      for (let p = 0; p < busPartMeshes.length; p++) {
+        busPartMeshes[p].instanceMatrix.needsUpdate = true;
+      }
+      headsign30Mesh.instanceMatrix.needsUpdate = true;
+      headsign81Mesh.instanceMatrix.needsUpdate = true;
+
+      // Smoothly ramp headlight intensity by time of day
+      const preset = state && state.timePreset
+        ? String(state.timePreset).toLowerCase()
+        : (state && state.isNight ? 'night' : 'sunset');
+      const hlTarget = preset === 'night' ? 2.6 : (preset === 'day' ? 0.6 : 1.6);
+      const hlAlpha = Math.min(1, stepDt * 3.0);
+      headlightMat.emissiveIntensity += (hlTarget - headlightMat.emissiveIntensity) * hlAlpha;
+    };
+
+    updateBuses(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateBuses });
+    }
+    group.add(busGroup);
+  }
+
+  // =========================================================================
+  // Cornell Wildlife: Eastern Gray Squirrels (Arts & Ag Quads) & Beebe Lake Mallards
+  // =========================================================================
+  const wildlifeGroup = new THREE.Group();
+  wildlifeGroup.name = 'CampusWildlife';
+  wildlifeGroup.userData.dynamic = true;
+  group.add(wildlifeGroup);
+
+  // 1) 16 Instanced Eastern Gray Squirrels (1 draw call)
+  {
+    const sqBody = new THREE.SphereGeometry(0.1, 6, 4);
+    sqBody.scale(0.85, 0.75, 1.5);
+    sqBody.translate(0, 0.1, 0);
+    const sqHead = new THREE.SphereGeometry(0.06, 6, 4);
+    sqHead.translate(0, 0.16, 0.15);
+    const sqEarL = new THREE.ConeGeometry(0.018, 0.04, 4);
+    sqEarL.translate(-0.03, 0.22, 0.15);
+    const sqEarR = new THREE.ConeGeometry(0.018, 0.04, 4);
+    sqEarR.translate(0.03, 0.22, 0.15);
+    const sqTail = new THREE.CylinderGeometry(0.035, 0.075, 0.3, 5);
+    sqTail.rotateX(-0.45);
+    sqTail.translate(0, 0.24, -0.17);
+    const squirrelGeo = mergeGeometries([sqBody, sqHead, sqEarL, sqEarR, sqTail]);
+    sqBody.dispose();
+    sqHead.dispose();
+    sqEarL.dispose();
+    sqEarR.dispose();
+    sqTail.dispose();
+
+    const squirrelMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    const homeAnchors = [
+      // Arts Quad (10)
+      [-28, -280, 'arts'], [8, -286, 'arts'], [44, -278, 'arts'], [-28, -206, 'arts'],
+      [14, -204, 'arts'], [48, -196, 'arts'], [-28, -122, 'arts'], [-26, -64, 'arts'],
+      [46, -64, 'arts'], [48, -104, 'arts'],
+      // Ag Quad (6)
+      [465, -108, 'ag'], [515, -108, 'ag'], [575, -110, 'ag'], [625, -108, 'ag'],
+      [490, -70, 'ag'], [610, -66, 'ag'],
+    ];
+    const SQ_COUNT = homeAnchors.length;
+    const squirrelMesh = new THREE.InstancedMesh(squirrelGeo, squirrelMat, SQ_COUNT);
+    squirrelMesh.frustumCulled = false;
+    squirrelMesh.castShadow = false;
+    squirrelMesh.receiveShadow = false;
+    squirrelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+    const sqPalette = ['#8a8178', '#7b746c', '#958b80'];
+    const sqColor = new THREE.Color();
+    for (let i = 0; i < SQ_COUNT; i++) {
+      // One melanistic dark variant among the eastern grays
+      const hex = i === 5 ? '#3a3633' : sqPalette[i % sqPalette.length];
+      squirrelMesh.setColorAt(i, sqColor.set(hex));
+    }
+    squirrelMesh.instanceColor.needsUpdate = true;
+    wildlifeGroup.add(squirrelMesh);
+
+    let sqSeed = 1865;
+    const sqRand = () => {
+      sqSeed = (sqSeed * 1664525 + 1013904223) >>> 0;
+      return sqSeed / 4294967296;
+    };
+
+    const pickTarget = (s) => {
+      const minX = s.quad === 'arts' ? -40 : 450;
+      const maxX = s.quad === 'arts' ? 62 : 638;
+      const minZ = s.quad === 'arts' ? -300 : -115;
+      const maxZ = s.quad === 'arts' ? -30 : -60;
+      for (let tries = 0; tries < 10; tries++) {
+        const ang = sqRand() * Math.PI * 2;
+        const rad = 2.0 + sqRand() * 6.0;
+        const cx = Math.min(maxX, Math.max(minX, s.hx + Math.cos(ang) * rad));
+        const cz = Math.min(maxZ, Math.max(minZ, s.hz + Math.sin(ang) * rad));
+        if (s.quad === 'arts' && Math.hypot(cx - 15, cz + 145) < 7.0) continue;
+        s.tx = cx;
+        s.tz = cz;
+        s.speed = 3.5 + sqRand() * 1.5;
+        return;
+      }
+      s.tx = s.hx;
+      s.tz = s.hz;
+      s.speed = 4.0;
+    };
+
+    const squirrels = homeAnchors.map(([hx, hz, quad]) => {
+      const s = {
+        hx,
+        hz,
+        x: hx + (sqRand() - 0.5) * 3.0,
+        z: hz + (sqRand() - 0.5) * 3.0,
+        tx: hx,
+        tz: hz,
+        quad,
+        mode: 'pause',
+        timer: 0.5 + sqRand() * 2.5,
+        yaw: sqRand() * Math.PI * 2,
+        phase: sqRand() * Math.PI * 2,
+        speed: 4.0,
+      };
+      return s;
+    });
+
+    const sqDummy = new THREE.Object3D();
+    sqDummy.rotation.order = 'YXZ';
+
+    const updateSquirrels = (elapsed, dt) => {
+      const stepDt = Math.min(dt || 0, 0.1);
+      const t = elapsed || 0;
+      for (let i = 0; i < SQ_COUNT; i++) {
+        const s = squirrels[i];
+        let pitch = 0;
+        let yOff = 0;
+
+        if (s.mode === 'pause') {
+          s.timer -= stepDt;
+          pitch = 0.25 * Math.max(0, Math.sin(t * 9.0 + s.phase));
+          if (s.timer <= 0) {
+            if (sqRand() < 0.2) {
+              s.mode = 'alert';
+              s.timer = 1.0;
+            } else {
+              pickTarget(s);
+              s.mode = 'dash';
+            }
+          }
+        } else if (s.mode === 'alert') {
+          s.timer -= stepDt;
+          pitch = -0.7;
+          yOff = 0.06;
+          if (s.timer <= 0) {
+            pickTarget(s);
+            s.mode = 'dash';
+          }
+        } else {
+          const dx = s.tx - s.x;
+          const dz = s.tz - s.z;
+          const dist = Math.hypot(dx, dz);
+          const step = s.speed * stepDt;
+          if (dist <= step || dist < 0.15) {
+            s.x = s.tx;
+            s.z = s.tz;
+            s.mode = 'pause';
+            s.timer = 1.2 + sqRand() * 2.3;
+          } else {
+            s.x += (dx / dist) * step;
+            s.z += (dz / dist) * step;
+            s.yaw = Math.atan2(dx, dz);
+            s.phase += stepDt * 14.0;
+            yOff = Math.abs(Math.sin(s.phase)) * 0.12;
+            pitch = 0.08;
+          }
+        }
+
+        const y = getHeight(s.x, s.z) + 0.02 + yOff;
+        sqDummy.position.set(s.x, y, s.z);
+        sqDummy.rotation.set(pitch, s.yaw, 0);
+        sqDummy.updateMatrix();
+        squirrelMesh.setMatrixAt(i, sqDummy.matrix);
+      }
+      squirrelMesh.instanceMatrix.needsUpdate = true;
+    };
+
+    updateSquirrels(0, 0);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateSquirrels });
+    }
+  }
+
+  // 2) 12 Mallard Ducks Gliding with Soft V-Wakes on Beebe Lake (4 InstancedMeshes)
+  {
+    const beebeSamples = [
+      [500, -430], [560, -420], [620, -400], [660, -360], [700, -330],
+      [600, -380], [540, -440], [680, -400], [720, -300], [760, -260],
+    ].map(([bx, bz]) => getHeight(bx, bz)).sort((a, b) => a - b);
+    const lakeY = (beebeSamples[4] + beebeSamples[5]) * 0.5 + 0.36;
+
+    const flocks = [
+      { cx: 560, cz: -425, rx: 24, rz: 11, rot: 0.35, omega: 0.05, count: 5, theta0: 0.0 },
+      { cx: 720, cz: -322, rx: 20, rz: 13, rot: -0.6, omega: -0.06, count: 4, theta0: 2.1 },
+      { cx: 640, cz: -392, rx: 16, rz: 9, rot: 0.2, omega: 0.07, count: 3, theta0: 4.2 },
+    ];
+    const duckList = [];
+    for (const fl of flocks) {
+      const cosR = Math.cos(fl.rot);
+      const sinR = Math.sin(fl.rot);
+      const sign = Math.sign(fl.omega);
+      for (let k = 0; k < fl.count; k++) {
+        duckList.push({ fl, k, cosR, sinR, sign });
+      }
+    }
+    const DUCK_COUNT = duckList.length; // 12
+
+    const dBodySphere = new THREE.SphereGeometry(0.17, 7, 5);
+    dBodySphere.scale(0.85, 0.5, 1.45);
+    const dTail = new THREE.ConeGeometry(0.06, 0.14, 4);
+    dTail.rotateX(-Math.PI / 2);
+    dTail.translate(0, 0.02, -0.24);
+    const duckBodyGeo = mergeGeometries([dBodySphere, dTail]);
+    dBodySphere.dispose();
+    dTail.dispose();
+
+    const duckHeadGeo = new THREE.SphereGeometry(0.075, 6, 5);
+    duckHeadGeo.translate(0, 0.19, 0.21);
+
+    const duckBillGeo = new THREE.BoxGeometry(0.05, 0.02, 0.09);
+    duckBillGeo.translate(0, 0.17, 0.3);
+
+    const wakeGeo = new THREE.PlaneGeometry(1.1, 1.8);
+    wakeGeo.rotateX(-Math.PI / 2);
+    wakeGeo.translate(0, 0, -0.9);
+
+    const makeWakeAlphaMap = () => {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#000000';
+      g.fillRect(0, 0, 128, 256);
+
+      // Diverging soft V-wake: apex at bottom (+Z near duck), widening toward top (-Z trailing)
+      const grad = g.createLinearGradient(0, 248, 0, 16);
+      grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+      grad.addColorStop(0.55, 'rgba(255,255,255,0.45)');
+      grad.addColorStop(1, 'rgba(255,255,255,0.0)');
+      g.strokeStyle = grad;
+      g.lineCap = 'round';
+
+      g.lineWidth = 10;
+      g.beginPath();
+      g.moveTo(64, 244);
+      g.lineTo(14, 22);
+      g.moveTo(64, 244);
+      g.lineTo(114, 22);
+      g.stroke();
+
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(64, 240);
+      g.lineTo(36, 54);
+      g.moveTo(64, 240);
+      g.lineTo(92, 54);
+      g.stroke();
+
+      return new THREE.CanvasTexture(c);
+    };
+
+    const duckBodyMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    const duckHeadMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    const duckBillMat = new THREE.MeshLambertMaterial({ color: '#e0a020' });
+    const wakeMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      alphaMap: makeWakeAlphaMap() || undefined,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+
+    const duckBodyMesh = new THREE.InstancedMesh(duckBodyGeo, duckBodyMat, DUCK_COUNT);
+    const duckHeadMesh = new THREE.InstancedMesh(duckHeadGeo, duckHeadMat, DUCK_COUNT);
+    const duckBillMesh = new THREE.InstancedMesh(duckBillGeo, duckBillMat, DUCK_COUNT);
+    const duckWakeMesh = new THREE.InstancedMesh(wakeGeo, wakeMat, DUCK_COUNT);
+
+    const dCol = new THREE.Color();
+    for (let i = 0; i < DUCK_COUNT; i++) {
+      const isDrake = i % 2 === 0;
+      duckBodyMesh.setColorAt(i, dCol.set(isDrake ? '#a4a29a' : '#8b6a48'));
+      duckHeadMesh.setColorAt(i, dCol.set(isDrake ? '#1f5a2e' : '#7a5a3c'));
+    }
+    duckBodyMesh.instanceColor.needsUpdate = true;
+    duckHeadMesh.instanceColor.needsUpdate = true;
+
+    [duckBodyMesh, duckHeadMesh, duckBillMesh, duckWakeMesh].forEach((m) => {
+      m.frustumCulled = false;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      wildlifeGroup.add(m);
+    });
+
+    const duckDummy = new THREE.Object3D();
+    duckDummy.rotation.order = 'YXZ';
+
+    const updateDucks = (elapsed) => {
+      const t = elapsed || 0;
+      for (let i = 0; i < DUCK_COUNT; i++) {
+        const d = duckList[i];
+        const fl = d.fl;
+        const theta = fl.theta0 + fl.omega * t - d.sign * d.k * 0.09;
+        const cosT = Math.cos(theta);
+        const sinT = Math.sin(theta);
+
+        const lx = fl.rx * cosT;
+        const lz = fl.rz * sinT;
+        const tx = -fl.rx * sinT * d.sign;
+        const tz = fl.rz * cosT * d.sign;
+
+        const wtx = tx * d.cosR - tz * d.sinR;
+        const wtz = tx * d.sinR + tz * d.cosR;
+        const tLen = Math.hypot(wtx, wtz) || 1;
+        const wobble = 0.25 * Math.sin(t * 0.8 + d.k);
+        const wx = fl.cx + lx * d.cosR - lz * d.sinR + (-wtz / tLen) * wobble;
+        const wz = fl.cz + lx * d.sinR + lz * d.cosR + (wtx / tLen) * wobble;
+
+        const yaw = Math.atan2(wtx, wtz);
+        const bob = 0.015 * Math.sin(t * 1.6 + d.k);
+        const roll = 0.04 * Math.sin(t * 1.3 + d.k);
+
+        duckDummy.position.set(wx, lakeY + 0.03 + bob, wz);
+        duckDummy.rotation.set(0, yaw, roll);
+        duckDummy.updateMatrix();
+        duckBodyMesh.setMatrixAt(i, duckDummy.matrix);
+        duckHeadMesh.setMatrixAt(i, duckDummy.matrix);
+        duckBillMesh.setMatrixAt(i, duckDummy.matrix);
+
+        duckDummy.position.set(wx, lakeY + 0.012, wz);
+        duckDummy.rotation.set(0, yaw, 0);
+        duckDummy.updateMatrix();
+        duckWakeMesh.setMatrixAt(i, duckDummy.matrix);
+      }
+      duckBodyMesh.instanceMatrix.needsUpdate = true;
+      duckHeadMesh.instanceMatrix.needsUpdate = true;
+      duckBillMesh.instanceMatrix.needsUpdate = true;
+      duckWakeMesh.instanceMatrix.needsUpdate = true;
+    };
+
+    updateDucks(0);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateDucks });
+    }
+  }
+
+  // =========================================================================
+  // Time-of-Day Glow Ramp for Carriage Lamps, TCAT Shelters & Blue Light Phones
+  // =========================================================================
+  {
+    const lampDayCol = new THREE.Color('#ffe2a8');
+    const lampWarmCol = new THREE.Color('#ffb45a');
+    const updateStreetscapeGlow = (_elapsed, dt, state) => {
+      const preset = state && state.timePreset
+        ? String(state.timePreset).toLowerCase()
+        : (state && state.isNight ? 'night' : 'day');
+      const weather = state && state.weather ? String(state.weather).toLowerCase() : '';
+      const rainMult = (weather.includes('rain') || weather.includes('storm')) ? 1.15 : 1.0;
+      const alpha = Math.min(1, (dt || 0.016) * 3.0);
+
+      const lampTarget = (preset === 'night' ? 2.1 : (preset === 'sunset' ? 1.45 : 0.35)) * rainMult;
+      const shelterTarget = (preset === 'night' ? 1.55 : (preset === 'sunset' ? 1.0 : 0.3)) * rainMult;
+      const blueTarget = (preset === 'night' ? 2.7 : (preset === 'sunset' ? 2.0 : 1.2)) * rainMult;
+
+      lampGlowMat.emissiveIntensity += (lampTarget - lampGlowMat.emissiveIntensity) * alpha;
+      shelterGlowMat.emissiveIntensity += (shelterTarget - shelterGlowMat.emissiveIntensity) * alpha;
+      blueLightMat.emissiveIntensity += (blueTarget - blueLightMat.emissiveIntensity) * alpha;
+      lampGlowMat.emissive.lerp(preset === 'day' ? lampDayCol : lampWarmCol, alpha);
+    };
+
+    updateStreetscapeGlow(0, 1, { timePreset: 'sunset' });
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateStreetscapeGlow });
+    }
+  }
 
   return { group };
 }

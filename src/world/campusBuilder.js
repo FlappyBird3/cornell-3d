@@ -1,5 +1,89 @@
 import * as THREE from 'three';
 
+function isPointInPolygon(pts, x, z) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], zi = pts[i][1];
+    const xj = pts[j][0], zj = pts[j][1];
+    const intersect = ((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / ((zj - zi) || 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function isBoxInPolygon(pts, cx, cz, hx, hz) {
+  return isPointInPolygon(pts, cx, cz)
+    && isPointInPolygon(pts, cx - hx, cz - hz)
+    && isPointInPolygon(pts, cx + hx, cz - hz)
+    && isPointInPolygon(pts, cx + hx, cz + hz)
+    && isPointInPolygon(pts, cx - hx, cz + hz);
+}
+
+function findInteriorRoofPoint(pts, hx, hz) {
+  if (!pts || pts.length < 3) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  let vx = 0, vz = 0;
+  let area = 0;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [x0, z0] = pts[i];
+    const [x1, z1] = pts[(i + 1) % n];
+    if (x0 < minX) minX = x0;
+    if (x0 > maxX) maxX = x0;
+    if (z0 < minZ) minZ = z0;
+    if (z0 > maxZ) maxZ = z0;
+    vx += x0;
+    vz += z0;
+    area += (x0 * z1 - x1 * z0);
+  }
+  vx /= n;
+  vz /= n;
+  const candidates = [
+    [(minX + maxX) * 0.5, (minZ + maxZ) * 0.5],
+    [vx, vz],
+  ];
+
+  // Inward-offset midpoints of the 3 longest edges
+  const flip = area < 0;
+  const edges = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[i];
+    const p1 = pts[(i + 1) % n];
+    const [x0, z0] = flip ? p1 : p0;
+    const [x1, z1] = flip ? p0 : p1;
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    if (len < 1.0) continue;
+    // Outward normal for CCW polygon is (dz/len, -dx/len); inward normal is (-dz/len, dx/len)
+    edges.push({ len, mx: (x0 + x1) * 0.5, mz: (z0 + z1) * 0.5, inx: -dz / len, inz: dx / len });
+  }
+  edges.sort((a, b) => b.len - a.len);
+  const padA = Math.max(hx, hz) + 1.2;
+  const padB = Math.max(hx, hz) + 3.6;
+  for (let ei = 0; ei < Math.min(3, edges.length); ei++) {
+    const e = edges[ei];
+    candidates.push([e.mx + e.inx * padA, e.mz + e.inz * padA]);
+    candidates.push([e.mx + e.inx * padB, e.mz + e.inz * padB]);
+  }
+
+  // 5x5 grid across bbox
+  for (let gx = 0; gx < 5; gx++) {
+    const fx = 0.14 + gx * 0.18;
+    const x = minX + (maxX - minX) * fx;
+    for (let gz = 0; gz < 5; gz++) {
+      const fz = 0.14 + gz * 0.18;
+      const z = minZ + (maxZ - minZ) * fz;
+      candidates.push([x, z]);
+    }
+  }
+
+  for (const [cx, cz] of candidates) {
+    if (isBoxInPolygon(pts, cx, cz, hx, hz)) return [cx, cz];
+  }
+  return null;
+}
+
 function createFacadeTextures(wallHex, trimHex, windowStyle) {
   const W = 512;
   const H = 512;
@@ -132,28 +216,38 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       bctx.fillRect(x, y, w, bh);
     }
 
-    if (lit) {
+    const litStrength = typeof lit === 'number' ? lit : (lit ? 1.0 : 0);
+    if (litStrength > 0) {
       const ex = x + inset;
       const ey = y + inset + 1;
       const ew = Math.max(2, w - inset * 2);
       const eh = Math.max(2, h - inset * 2 - 1);
       const eGrad = ectx.createLinearGradient(ex, ey, ex, ey + eh);
-      eGrad.addColorStop(0, '#c9a66b');
+      eGrad.addColorStop(0, '#c98c44');
       eGrad.addColorStop(0.35, emissiveColor);
       eGrad.addColorStop(1, emissiveColor);
+      ectx.save();
+      ectx.globalAlpha = litStrength;
       ectx.fillStyle = eGrad;
       ectx.fillRect(ex, ey, ew, eh);
       // Dim the upper zone if interior blinds are partially lowered
       if (blindFrac > 0.05) {
-        ectx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+        ectx.fillStyle = 'rgba(0, 0, 0, 0.52)';
         ectx.fillRect(ex, ey, ew, eh * blindFrac);
       }
+      ectx.restore();
     }
   };
 
-  // Warm/neutral interior lamp palette so lit campus windows look organic rather than uniform yellow
-  const lampColors = ['#ffdfa0', '#ffd285', '#ffebc2', '#ffe3ac', '#fff1d4'];
-  const modernLampColors = ['#ffebc4', '#ffe0a8', '#e6f0ff', '#fff3da', '#ffd996'];
+  // Warm golden-amber dusk interior lamp palette + deterministic 2-tier room occupancy (~38-42% lit)
+  const lampColors = ['#ffca6e', '#ffd98a', '#ffb95c', '#ffe4ad', '#fff0cc'];
+  const modernLampColors = ['#ffd98a', '#ffca6e', '#ffe4ad', '#ffb95c', '#fff0cc'];
+  const litLevel = (hash) => {
+    const m = ((hash % 12) + 12) % 12;
+    if (m === 0 || m === 4 || m === 8) return 1.0;
+    if (m === 2 || m === 7) return 0.45;
+    return 0;
+  };
 
   // Base wall color
   ctx.fillStyle = wallHex;
@@ -374,7 +468,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       const pW = W / panes;
       for (let col = 0; col < panes; col++) {
         const px = col * pW;
-        const lit = ((r * 11 + col * 7) % 6) === 0;
+        const lit = litLevel(r * 11 + col * 7);
         const blindFrac = ((r * 5 + col * 3) % 4 === 0) ? 0.34 : (((r + col) % 3 === 0) ? 0.16 : 0);
         const lamp = modernLampColors[(r * 3 + col) % modernLampColors.length];
         fillGlass(px + 2.5, wy, pW - 5, wh, '#96cdf2', '#4778a1', lit, {
@@ -422,7 +516,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       for (let col = 0; col < bays; col++) {
         const bx = col * bW + 22;
         const bw = bW - 44;
-        const lit = ((r * 7 + col * 5) % 4) === 0;
+        const lit = litLevel(r * 7 + col * 5);
         const blindFrac = ((r * 3 + col) % 3 === 0) ? 0.28 : 0;
         const lamp = modernLampColors[(r * 2 + col * 3) % modernLampColors.length];
         // Deep recessed dark-anodized surround + drop shadow under sill
@@ -499,7 +593,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillStyle = 'rgba(200,220,225,0.24)';
         ctx.fillRect(px, y0 + fH - 34, 1.5, 30);
         paintPBR(px, y0 + fH - 34, 1.5, 30, 110, 165);
-        const lit = ((r * 9 + p * 5) % 5) === 0;
+        const lit = litLevel(r * 9 + p * 5);
         const blindFrac = ((r * 3 + p) % 3 === 0) ? 0.36 : 0.14;
         const lamp = modernLampColors[(r + p * 2) % modernLampColors.length];
         fillGlass(px + 3, wy, pW - 5, wh, '#6b9db9', '#29485e', lit, {
@@ -594,7 +688,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         const lancetW = (groupW - 10) * 0.5;
         for (let k = 0; k < 2; k++) {
           const lx = gx + k * (lancetW + 10);
-          const lit = ((r * 13 + col * 7 + k) % 5) === 0;
+          const lit = litLevel(r * 13 + col * 7 + k * 3);
           const lamp = lampColors[(r * 3 + col + k) % lampColors.length];
           const traceLancet = (target, pad = 0) => {
             const x0 = lx + pad;
@@ -706,7 +800,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillStyle = '#1f2328';
         ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
 
-        const lit = ((r * 11 + col * 13) % 4) === 0;
+        const lit = litLevel(r * 11 + col * 13);
         const lamp = lampColors[(r * 2 + col * 3) % lampColors.length];
         fillGlass(bx, by, bw, bh, '#445c70', '#1a2734', lit, {
           emissiveColor: lamp,
@@ -846,7 +940,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillRect(wx - 13, wy + winH + 10, winW + 26, 5);
         paintPBR(wx - 13, wy + winH + 2, winW + 26, 8, 242, 215);
 
-        const lit = ((r * 7 + col * 11) % 5) === 0;
+        const lit = litLevel(r * 7 + col * 11);
         const lamp = lampColors[(r * 3 + col * 2) % lampColors.length];
         const traceArch = (target, pad = 0) => {
           const rIn = Math.max(2, archR - pad);
@@ -983,7 +1077,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
 
         const wy = y0 + 33;
         const wh = fH - 37;
-        const lit = ((r * 13 + col * 5) % 5) === 0;
+        const lit = litLevel(r * 13 + col * 5);
         const blindFrac = ((r + col) % 3 === 0) ? 0.30 : 0;
         const lamp = lampColors[(r * 2 + col) % lampColors.length];
         fillGlass(bx, wy, bw, wh, '#567692', '#24374a', lit, {
@@ -1038,7 +1132,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         const ww = cW - 29;
         const wy = y0 + 45;
         const wh = fH - 51;
-        const lit = ((r * 5 + col * 11) % 6) === 0;
+        const lit = litLevel(r * 5 + col * 11);
         const blindFrac = ((r * 3 + col) % 4 === 0) ? 0.35 : 0;
         const lamp = modernLampColors[(r + col) % modernLampColors.length];
         fillGlass(wx, wy, ww, wh, '#4a4f54', '#1d2024', lit, {
@@ -1088,7 +1182,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         paintPBR(wx - 5, wy - 2, winW + 10, winH + 8, 230, 214);
         paintPBR(wx - 7, wy + winH + 2, winW + 14, 5, 240, 214);
 
-        const lit = ((r * 7 + col * 11) % 5) === 0;
+        const lit = litLevel(r * 7 + col * 11 + 3);
         const lamp = lampColors[(r + col) % lampColors.length];
         fillGlass(wx, wy, winW, winH, '#58728a', '#243545', lit, {
           emissiveColor: lamp,
@@ -1151,7 +1245,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         paintPBR(wx - 6, wy - 8, winW + 12, 5, 238, 186);
         paintPBR(wx - 4, wy - 4, winW + 8, winH + 10, 232, 186);
 
-        const lit = ((r * 7 + col * 13) % 5) === 0;
+        const lit = litLevel(r * 7 + col * 13);
         const blindFrac = ((r * 2 + col) % 3 === 0) ? 0.28 : 0;
         const lamp = lampColors[(r * 3 + col) % lampColors.length];
         fillGlass(wx, wy, winW, winH, '#6486a8', '#2b4158', lit, {
@@ -1258,7 +1352,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillRect(wx - 2, wy - 2, winW + 4, winH + 4);
         paintPBR(wx - 2, wy - 2, winW + 4, winH + 4, 186, 170);
 
-        const lit = ((r * 13 + col * 7) % 5) === 0;
+        const lit = litLevel(r * 13 + col * 7);
         const blindFrac = ((r * 3 + col * 2) % 4 === 0) ? 0.30 : 0;
         const lamp = lampColors[(r * 2 + col) % lampColors.length];
         fillGlass(wx, wy, winW, winH, '#5e81a3', '#283d52', lit, {
@@ -1395,7 +1489,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         paintPBR(wx - 7, wy + winH + 11, 7, 7, 236, 218);
         paintPBR(wx + winW, wy + winH + 11, 7, 7, 236, 218);
 
-        const lit = ((r * 11 + col * 17) % 5) === 0;
+        const lit = litLevel(r * 11 + col * 17);
         const blindFrac = ((r * 2 + col) % 3 === 0) ? 0.25 : 0;
         const lamp = lampColors[(r * 3 + col) % lampColors.length];
         fillGlass(wx, wy, winW, winH, '#5a7fa4', '#24384c', lit, {
@@ -1456,24 +1550,95 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
 }
 
 function createRoadTexture() {
+  const S = 256;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = S;
+  c.height = S;
   const ctx = c.getContext('2d');
-  // Light-medium weathered Ithaca asphalt (matched to Campus Rd & Feeney Way Street View)
+  // Weathered Ithaca asphalt base (matched to Campus Rd & Feeney Way Street View)
   ctx.fillStyle = '#4a4d54';
-  ctx.fillRect(0, 0, 128, 128);
-  // Crisp white bike-lane edge lines
-  ctx.fillStyle = 'rgba(240,242,245,0.85)';
-  ctx.fillRect(6, 0, 3, 128);
-  ctx.fillRect(119, 0, 3, 128);
-  // Double yellow center lines
+  ctx.fillRect(0, 0, S, S);
+  // Deterministic fine mineral aggregate grain
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 3600; i++) {
+    const gx = Math.floor(rand() * S);
+    const gy = Math.floor(rand() * S);
+    const bright = rand() > 0.5;
+    ctx.fillStyle = bright ? 'rgba(220,224,230,0.08)' : 'rgba(18,20,24,0.12)';
+    ctx.fillRect(gx, gy, rand() > 0.7 ? 2 : 1, rand() > 0.7 ? 2 : 1);
+  }
+  // Subtle darkened tire-track wheel paths in both travel lanes
+  for (const wx of [50, 84, 172, 206]) {
+    const g = ctx.createLinearGradient(wx - 14, 0, wx + 14, 0);
+    g.addColorStop(0, 'rgba(22,24,28,0)');
+    g.addColorStop(0.5, 'rgba(22,24,28,0.18)');
+    g.addColorStop(1, 'rgba(22,24,28,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(wx - 14, 0, 28, S);
+  }
+  // Crisp white exclusive bike-lane edge stripes
+  ctx.fillStyle = 'rgba(242,244,248,0.88)';
+  ctx.fillRect(12, 0, 5, S);
+  ctx.fillRect(S - 17, 0, 5, S);
+  // Double yellow centerlines
   ctx.fillStyle = '#e8ba32';
-  ctx.fillRect(60, 0, 3, 128);
-  ctx.fillRect(65, 0, 3, 128);
+  ctx.fillRect(120, 0, 5, S);
+  ctx.fillRect(131, 0, 5, S);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSidewalkTexture() {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+  // Brushed Ithaca campus concrete base
+  ctx.fillStyle = '#aba89f';
+  ctx.fillRect(0, 0, S, S);
+  // Deterministic fine brushed concrete grain
+  let seed = 9187;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 2400; i++) {
+    const gx = Math.floor(rand() * S);
+    const gy = Math.floor(rand() * S);
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,252,244,0.07)' : 'rgba(42,40,36,0.08)';
+    ctx.fillRect(gx, gy, 2, 1);
+  }
+  // Subtle bluestone / weathered edge shading along outer walkway margins
+  const leftGrad = ctx.createLinearGradient(0, 0, 22, 0);
+  leftGrad.addColorStop(0, 'rgba(66,70,74,0.28)');
+  leftGrad.addColorStop(1, 'rgba(66,70,74,0)');
+  ctx.fillStyle = leftGrad;
+  ctx.fillRect(0, 0, 22, S);
+  const rightGrad = ctx.createLinearGradient(S - 22, 0, S, 0);
+  rightGrad.addColorStop(0, 'rgba(66,70,74,0)');
+  rightGrad.addColorStop(1, 'rgba(66,70,74,0.28)');
+  ctx.fillStyle = rightGrad;
+  ctx.fillRect(S - 22, 0, 22, S);
+  // Crisp transverse concrete expansion joints every 64px
+  for (let y = 0; y < S; y += 64) {
+    ctx.fillStyle = 'rgba(48,46,42,0.38)';
+    ctx.fillRect(0, y, S, 2);
+    ctx.fillStyle = 'rgba(245,242,235,0.22)';
+    ctx.fillRect(0, y + 2, S, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -1704,14 +1869,9 @@ function createPitchedRoofGeometry(pts, eaveY, ridgeH, roofStyle) {
   }
   const spanX = maxX - minX;
   const spanZ = maxZ - minZ;
-
-  // Slightly overhang eaves by 0.45m outward from centroid
-  const eavePts = pts.map(([x, z]) => {
-    const dx = x - cx;
-    const dz = z - cz;
-    const d = Math.hypot(dx, dz) || 1;
-    return [x + (dx / d) * 0.45, z + (dz / d) * 0.45];
-  });
+  const bcx = (minX + maxX) * 0.5;
+  const bcz = (minZ + maxZ) * 0.5;
+  const isConcave = !isPointInPolygon(pts, cx, cz) || !isPointInPolygon(pts, bcx, bcz);
 
   const positions = [];
   const uvs = [];
@@ -1720,6 +1880,79 @@ function createPitchedRoofGeometry(pts, eaveY, ridgeH, roofStyle) {
     uvs.push(ax / 10, az / 10, bx / 10, bz / 10, dx / 10, dz / 10);
   };
   const topY = eaveY + ridgeH;
+
+  if (isConcave && roofStyle !== 'barrel') {
+    // Polygon-conformal stepped slate roof for concave L/U/C buildings (MVR, Anabel Taylor, Clara Dickson, Mews, Lyon)
+    // so zero roof triangles ever span across an open courtyard!
+    let area = 0;
+    for (let i = 0; i < n; i++) {
+      const [x0, z0] = pts[i];
+      const [x1, z1] = pts[(i + 1) % n];
+      area += (x0 * z1 - x1 * z0);
+    }
+    const flip = area < 0;
+    const vNormals = pts.map(() => [0, 0]);
+    for (let i = 0; i < n; i++) {
+      const i0 = i;
+      const i1 = (i + 1) % n;
+      const [x0, z0] = flip ? pts[i1] : pts[i0];
+      const [x1, z1] = flip ? pts[i0] : pts[i1];
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = dz / len;
+      const nz = -dx / len;
+      vNormals[i0][0] += nx; vNormals[i0][1] += nz;
+      vNormals[i1][0] += nx; vNormals[i1][1] += nz;
+    }
+    const eavePts = pts.map(([x, z], i) => {
+      const nl = Math.hypot(vNormals[i][0], vNormals[i][1]) || 1;
+      return [x + (vNormals[i][0] / nl) * 0.48, z + (vNormals[i][1] / nl) * 0.48];
+    });
+    const deckY = eaveY + Math.min(2.6, ridgeH * 0.48);
+    // Perimeter sloped slate mansard/fascia ring connecting eavePts at eaveY up to pts at deckY
+    for (let i = 0; i < n; i++) {
+      const iNext = (i + 1) % n;
+      const a0 = eavePts[i];
+      const a1 = eavePts[iNext];
+      const b0 = pts[i];
+      const b1 = pts[iNext];
+      pushTri(a0[0], eaveY, a0[1], a1[0], eaveY, a1[1], b1[0], deckY, b1[1]);
+      pushTri(a0[0], eaveY, a0[1], b1[0], deckY, b1[1], b0[0], deckY, b0[1]);
+    }
+    // Conformal top deck via ShapeGeometry(shape) at deckY with world-space UVs
+    const deckShape = new THREE.Shape();
+    deckShape.moveTo(pts[0][0], -pts[0][1]);
+    for (let i = 1; i < n; i++) deckShape.lineTo(pts[i][0], -pts[i][1]);
+    deckShape.closePath();
+    const deckGeo = new THREE.ShapeGeometry(deckShape);
+    deckGeo.rotateX(-Math.PI / 2);
+    const nonIdx = deckGeo.index ? deckGeo.toNonIndexed() : deckGeo;
+    const dPos = nonIdx.attributes.position;
+    for (let i = 0; i + 2 < dPos.count; i += 3) {
+      pushTri(
+        dPos.getX(i), deckY, dPos.getZ(i),
+        dPos.getX(i + 1), deckY, dPos.getZ(i + 1),
+        dPos.getX(i + 2), deckY, dPos.getZ(i + 2)
+      );
+    }
+    deckGeo.dispose();
+    if (nonIdx !== deckGeo) nonIdx.dispose();
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // Slightly overhang eaves by 0.45m outward from centroid
+  const eavePts = pts.map(([x, z]) => {
+    const dx = x - cx;
+    const dz = z - cz;
+    const d = Math.hypot(dx, dz) || 1;
+    return [x + (dx / d) * 0.45, z + (dz / d) * 0.45];
+  });
 
   if (roofStyle === 'barrel') {
     // True curved standing-seam barrel vault spanning the shorter axis along the longer axis
@@ -1848,9 +2081,9 @@ export class CampusBuilder {
       bumpScale: isGlassy ? 0.04 : 0.08,
       roughnessMap,
       roughness: 1.0,
-      emissive: new THREE.Color('#ffffff'),
+      emissive: new THREE.Color('#ffbd63'),
       emissiveMap,
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0,
       metalness: isGlassy ? 0.32 : 0.08,
       side: THREE.DoubleSide,
     });
@@ -1886,6 +2119,7 @@ export class CampusBuilder {
 
   _buildRoads() {
     const roadTex = createRoadTexture();
+    const sidewalkTex = createSidewalkTexture();
     this.roadMaterial = new THREE.MeshStandardMaterial({
       map: roadTex,
       roughness: 0.85,
@@ -1894,14 +2128,29 @@ export class CampusBuilder {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    const pathMat = new THREE.MeshLambertMaterial({
-      color: '#9b9890',
+    const pathMat = new THREE.MeshStandardMaterial({
+      map: sidewalkTex,
+      roughness: 0.90,
+      metalness: 0.04,
       polygonOffset: true,
       polygonOffsetFactor: -0.5,
       polygonOffsetUnits: -0.5,
     });
     const curbMat = new THREE.MeshLambertMaterial({
       color: '#4b4c4a',
+    });
+    const curbTopMat = new THREE.MeshStandardMaterial({
+      color: '#b8b5ad',
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const crosswalkMat = new THREE.MeshStandardMaterial({
+      color: '#eceef2',
+      roughness: 0.65,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
     const bridgeMat = new THREE.MeshStandardMaterial({
       color: '#32353d',
@@ -1912,8 +2161,10 @@ export class CampusBuilder {
     const roadNormals = [];
     const roadUvs = [];
     const curbPositions = [];
+    const curbTopPositions = [];
     const pathPositions = [];
     const pathNormals = [];
+    const pathUvs = [];
 
     const addRibbon = (pts, width, yOff, isRoad) => {
       for (let i = 0; i < pts.length - 1; i++) {
@@ -1923,8 +2174,10 @@ export class CampusBuilder {
         if (totalLen < 0.4) continue;
         // Subdivide every ~6m so roads & paths hug the 256x256 USGS 3DEP LiDAR hills smoothly
         const segs = Math.max(1, Math.ceil(totalLen / 6.0));
-        const nx = (-(bz - az) / totalLen) * (width * 0.5);
-        const nz = ((bx - ax) / totalLen) * (width * 0.5);
+        const ux = -(bz - az) / totalLen;
+        const uz = (bx - ax) / totalLen;
+        const nx = ux * (width * 0.5);
+        const nz = uz * (width * 0.5);
 
         let vAcc = 0;
         for (let s = 0; s < segs; s++) {
@@ -1969,14 +2222,42 @@ export class CampusBuilder {
             const r1b = [v2[0], v2[1] - skirtDrop, v2[2]];
             curbPositions.push(...v0, ...v3, ...l1b, ...v0, ...l1b, ...l0b);
             curbPositions.push(...v2, ...v1, ...r0b, ...v2, ...r0b, ...r1b);
+            // Raised 0.26m-wide light-granite/concrete top curb lips along both outer road edges at y + 0.065m
+            const cW = 0.26;
+            const cH = 0.065;
+            // Left curb (-u outward)
+            const li0 = [v0[0], v0[1] + cH, v0[2]];
+            const li1 = [v3[0], v3[1] + cH, v3[2]];
+            const lo0 = [v0[0] - ux * cW, v0[1] + cH, v0[2] - uz * cW];
+            const lo1 = [v3[0] - ux * cW, v3[1] + cH, v3[2] - uz * cW];
+            const lob0 = [v0[0] - ux * cW, v0[1] - 0.06, v0[2] - uz * cW];
+            const lob1 = [v3[0] - ux * cW, v3[1] - 0.06, v3[2] - uz * cW];
+            curbTopPositions.push(...lo0, ...li0, ...li1, ...lo0, ...li1, ...lo1); // top
+            curbTopPositions.push(...v0, ...li0, ...li1, ...v0, ...li1, ...v3);    // inner face
+            curbTopPositions.push(...lo1, ...lob1, ...lob0, ...lo1, ...lob0, ...lo0); // outer face
+            // Right curb (+u outward)
+            const ri0 = [v1[0], v1[1] + cH, v1[2]];
+            const ri1 = [v2[0], v2[1] + cH, v2[2]];
+            const ro0 = [v1[0] + ux * cW, v1[1] + cH, v1[2] + uz * cW];
+            const ro1 = [v2[0] + ux * cW, v2[1] + cH, v2[2] + uz * cW];
+            const rob0 = [v1[0] + ux * cW, v1[1] - 0.06, v1[2] + uz * cW];
+            const rob1 = [v2[0] + ux * cW, v2[1] - 0.06, v2[2] + uz * cW];
+            curbTopPositions.push(...ri0, ...ro0, ...ro1, ...ri0, ...ro1, ...ri1); // top
+            curbTopPositions.push(...ri1, ...v2, ...v1, ...ri1, ...v1, ...ri0);    // inner face
+            curbTopPositions.push(...ro0, ...rob0, ...rob1, ...ro0, ...rob1, ...ro1); // outer face
           } else {
+            const v0u = vAcc;
+            const v1u = vAcc + segLen / 4.5;
+            vAcc = v1u;
             pathPositions.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
             for (let k = 0; k < 6; k++) pathNormals.push(0, 1, 0);
+            pathUvs.push(0, v0u, 1, v0u, 1, v1u, 0, v0u, 1, v1u, 0, v1u);
           }
         }
       }
     };
 
+    const namedRoadSegs = [];
     for (const r of this.data.roads) {
       if (!r.p || r.p.length < 2) continue;
       if (r.b) {
@@ -2005,9 +2286,122 @@ export class CampusBuilder {
       } else if (r.k === 'road') {
         // Crisp 3D asphalt streets with double-yellow centerlines & white bike-lane stripes
         addRibbon(r.p, r.w, 0.28, true);
+        if (r.n) {
+          for (let i = 0; i < r.p.length - 1; i++) {
+            const [x1, z1] = r.p[i];
+            const [x2, z2] = r.p[i + 1];
+            const len = Math.hypot(x2 - x1, z2 - z1);
+            if (len < 1.2) continue;
+            namedRoadSegs.push({
+              name: r.n,
+              w: r.w || 7.0,
+              x1, z1, x2, z2, len,
+              dx: (x2 - x1) / len,
+              dz: (z2 - z1) / len,
+            });
+          }
+        }
       } else if (r.k === 'path') {
         // Crisp 3D campus concrete walkways hugging the 384x384 USGS 3DEP LiDAR terrain
         addRibbon(r.p, Math.max(1.8, Math.min(r.w || 2.4, 3.2)), 0.2, false);
+      }
+    }
+
+    // Batched intersection crosswalks & stop bars across major named Cornell road crossings
+    const intersections = [];
+    for (let i = 0; i < namedRoadSegs.length; i++) {
+      const a = namedRoadSegs[i];
+      for (let j = i + 1; j < namedRoadSegs.length; j++) {
+        const b = namedRoadSegs[j];
+        if (a.name === b.name) continue;
+        if (Math.abs(a.dx * b.dx + a.dz * b.dz) > 0.88) continue;
+        const denom = (a.x1 - a.x2) * (b.z1 - b.z2) - (a.z1 - a.z2) * (b.x1 - b.x2);
+        if (Math.abs(denom) < 1e-6) continue;
+        const t = ((a.x1 - b.x1) * (b.z1 - b.z2) - (a.z1 - b.z1) * (b.x1 - b.x2)) / denom;
+        const u = -((a.x1 - a.x2) * (a.z1 - b.z1) - (a.z1 - a.z2) * (a.x1 - b.x1)) / denom;
+        const padA = 3.0 / a.len;
+        const padB = 3.0 / b.len;
+        if (t >= -padA && t <= 1 + padA && u >= -padB && u <= 1 + padB) {
+          const ix = a.x1 + t * (a.x2 - a.x1);
+          const iz = a.z1 + t * (a.z2 - a.z1);
+          if (!intersections.some((q) => Math.hypot(ix - q.x, iz - q.z) < 14)) {
+            intersections.push({ x: ix, z: iz });
+          }
+        }
+      }
+    }
+
+    const cwPositions = [];
+    const cwNormals = [];
+    const pushStripeQuad = (cx, cz, dirX, dirZ, nx, nz, halfW, halfL, roadHalfW) => {
+      // Match road cross-section max terrain height so stripes never clip beneath sloped asphalt
+      const yBase = Math.max(
+        this.terrain.getHeight(cx, cz),
+        this.terrain.getHeight(cx - nx * roadHalfW, cz - nz * roadHalfW),
+        this.terrain.getHeight(cx + nx * roadHalfW, cz + nz * roadHalfW)
+      ) + 0.31;
+      const fx = dirX * halfL;
+      const fz = dirZ * halfL;
+      const rx = nx * halfW;
+      const rz = nz * halfW;
+      const p0 = [cx - rx - fx, yBase, cz - rz - fz];
+      const p1 = [cx + rx - fx, yBase, cz + rz - fz];
+      const p2 = [cx + rx + fx, yBase, cz + rz + fz];
+      const p3 = [cx - rx + fx, yBase, cz - rz + fz];
+      cwPositions.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+      for (let k = 0; k < 6; k++) cwNormals.push(0, 1, 0);
+    };
+
+    for (const inter of intersections) {
+      const legs = [];
+      for (const seg of namedRoadSegs) {
+        // Point-to-segment distance check
+        const vx = inter.x - seg.x1;
+        const vz = inter.z - seg.z1;
+        const proj = Math.max(0, Math.min(seg.len, vx * seg.dx + vz * seg.dz));
+        const px = seg.x1 + seg.dx * proj;
+        const pz = seg.z1 + seg.dz * proj;
+        if (Math.hypot(inter.x - px, inter.z - pz) > 6.5) continue;
+
+        const d1 = Math.hypot(seg.x1 - inter.x, seg.z1 - inter.z);
+        const d2 = Math.hypot(seg.x2 - inter.x, seg.z2 - inter.z);
+        const dirs = [];
+        if (d1 > 5.0) dirs.push([-seg.dx, -seg.dz]);
+        if (d2 > 5.0) dirs.push([seg.dx, seg.dz]);
+        for (const [ldx, ldz] of dirs) {
+          if (!legs.some((l) => l.dx * ldx + l.dz * ldz > 0.85)) {
+            legs.push({ dx: ldx, dz: ldz, w: seg.w });
+          }
+        }
+      }
+      for (const leg of legs) {
+        const roadW = Math.max(5.2, Math.min(leg.w || 7.0, 10.5));
+        const roadHalfW = roadW * 0.5;
+        const backoff = Math.max(4.5, Math.min(5.6, roadW * 0.65));
+        const cwCx = inter.x + leg.dx * backoff;
+        const cwCz = inter.z + leg.dz * backoff;
+        const nx = -leg.dz;
+        const nz = leg.dx;
+        const usableW = Math.max(3.6, roadW - 1.0);
+        const barCount = Math.max(4, Math.min(6, Math.round(usableW / 0.95)));
+        const spacing = barCount > 1 ? usableW / (barCount - 1) : 0;
+        for (let bIdx = 0; bIdx < barCount; bIdx++) {
+          const latOff = -usableW * 0.5 + bIdx * spacing;
+          pushStripeQuad(
+            cwCx + nx * latOff, cwCz + nz * latOff,
+            leg.dx, leg.dz, nx, nz,
+            0.225, 1.3, roadHalfW
+          );
+        }
+        // Crisp 0.45m-thick white thermoplastic stop bar 1.4m behind the crosswalk
+        const sbDist = backoff + 1.3 + 1.4;
+        const sbCx = inter.x + leg.dx * sbDist;
+        const sbCz = inter.z + leg.dz * sbDist;
+        pushStripeQuad(
+          sbCx + nx * (usableW * 0.24), sbCz + nz * (usableW * 0.24),
+          leg.dx, leg.dz, nx, nz,
+          usableW * 0.24, 0.225, roadHalfW
+        );
       }
     }
 
@@ -2030,10 +2424,29 @@ export class CampusBuilder {
       this.group.add(cMesh);
     }
 
+    if (curbTopPositions.length) {
+      const ctGeo = new THREE.BufferGeometry();
+      ctGeo.setAttribute('position', new THREE.Float32BufferAttribute(curbTopPositions, 3));
+      ctGeo.computeVertexNormals();
+      const ctMesh = new THREE.Mesh(ctGeo, curbTopMat);
+      ctMesh.receiveShadow = true;
+      this.group.add(ctMesh);
+    }
+
+    if (cwPositions.length) {
+      const cwGeo = new THREE.BufferGeometry();
+      cwGeo.setAttribute('position', new THREE.Float32BufferAttribute(cwPositions, 3));
+      cwGeo.setAttribute('normal', new THREE.Float32BufferAttribute(cwNormals, 3));
+      const cwMesh = new THREE.Mesh(cwGeo, crosswalkMat);
+      cwMesh.receiveShadow = true;
+      this.group.add(cwMesh);
+    }
+
     if (pathPositions.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pathPositions, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(pathNormals, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(pathUvs, 2));
       const mesh = new THREE.Mesh(geo, pathMat);
       mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -2289,6 +2702,9 @@ export class CampusBuilder {
           roughness: kind === 'metal' ? 0.45 : (kind === 'flat' ? 0.9 : 0.78),
           metalness: kind === 'metal' ? 0.35 : 0.08,
           side: THREE.DoubleSide,
+          polygonOffset: kind === 'flat',
+          polygonOffsetFactor: kind === 'flat' ? -0.5 : 0,
+          polygonOffsetUnits: kind === 'flat' ? -0.5 : 0,
         }));
       }
       return roofMatCache.get(key);
@@ -2400,7 +2816,7 @@ export class CampusBuilder {
           capUv.setXY(vi, capPos.getX(vi) / 14, capPos.getZ(vi) / 14);
         }
         const capMesh = new THREE.Mesh(capGeo, roofMat);
-        capMesh.position.y = eaveY + 0.74;
+        capMesh.position.y = eaveY + 0.76;
         capMesh.receiveShadow = true;
         this.group.add(capMesh);
 
@@ -2412,7 +2828,7 @@ export class CampusBuilder {
           parapetMesh.castShadow = true;
           this.group.add(parapetMesh);
 
-          // Overhanging stone coping cap sitting cleanly atop the parapet ring at eaveY + 1.25
+          // Overhanging stone coping cap sitting cleanly atop the parapet ring at eaveY + 1.32
           let pArea = 0;
           for (let pi = 0; pi < b.p.length; pi++) {
             const [ax, az] = b.p[pi];
@@ -2431,8 +2847,8 @@ export class CampusBuilder {
             if (elen < 0.4) continue;
             const enx = edz / elen;
             const enz = -edx / elen;
-            const coping = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.18, elen + 0.48), trimM);
-            coping.position.set((x0 + x1) * 0.5 + enx * 0.04, eaveY + 1.34, (z0 + z1) * 0.5 + enz * 0.04);
+            const coping = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, elen + 0.48), trimM);
+            coping.position.set((x0 + x1) * 0.5 + enx * 0.04, eaveY + 1.32, (z0 + z1) * 0.5 + enz * 0.04);
             coping.rotation.y = Math.atan2(edx, edz);
             coping.castShadow = true;
             coping.receiveShadow = true;
@@ -2440,15 +2856,21 @@ export class CampusBuilder {
           }
         }
 
-        // Rooftop architectural penthouse on larger flat buildings
-        if (span > 16) {
-          const pent = new THREE.Mesh(
-            new THREE.BoxGeometry(Math.min(14, (maxX - minX) * 0.35), 2.8, Math.min(12, (maxZ - minZ) * 0.35)),
-            getTrimMat(trimColor)
-          );
-          pent.position.set((minX + maxX) * 0.5, eaveY + 2.1, (minZ + maxZ) * 0.5);
-          pent.castShadow = true;
-          this.group.add(pent);
+        // Rooftop architectural penthouse on larger flat buildings (strictly inside polygon; skip Bowers CIS & Weill Hall)
+        const hasBespokeCrown = nameLower.includes('computing and information science') || nameLower.includes('weill hall');
+        if (span > 16 && !hasBespokeCrown) {
+          const pentW = Math.min(14, (maxX - minX) * 0.35);
+          const pentD = Math.min(12, (maxZ - minZ) * 0.35);
+          const pentPt = findInteriorRoofPoint(b.p, pentW * 0.5 + 0.8, pentD * 0.5 + 0.8);
+          if (pentPt) {
+            const pent = new THREE.Mesh(
+              new THREE.BoxGeometry(pentW, 2.8, pentD),
+              getTrimMat(trimColor)
+            );
+            pent.position.set(pentPt[0], eaveY + 2.1, pentPt[1]);
+            pent.castShadow = true;
+            this.group.add(pent);
+          }
         }
       } else {
         const ridgeH = roofStyle === 'gothic_steep'
@@ -2509,10 +2931,11 @@ export class CampusBuilder {
 
       // 6. Real 3D Era-Specific Architectural Relief (buttresses, modern fins/floor slabs, pilasters, dormers)
       //    + Engraved 3D Building Name Plaque on every named Cornell building!
-      this._addEraReliefAndSign(b, spec, baseY + sink, wallH, eaveY, getTrimMat(trimColor), roofMat);
+      //    Pass wallBottom & wallTotalH so relief seats flush onto plinthTop (= wallBottom - 0.02) on hillside slopes!
+      this._addEraReliefAndSign(b, spec, wallBottom, wallTotalH, eaveY, getTrimMat(trimColor), roofMat);
 
       // 7. Bespoke 3D architectural crowns (towers, spires, cupolas, vaulted glass atriums) for iconic named halls
-      this._addBespokeBuildingFeatures(b, nameLower, (minX + maxX) * 0.5, (minZ + maxZ) * 0.5, maxX - minX, maxZ - minZ, eaveY, getTrimMat(trimColor), roofMat);
+      this._addBespokeBuildingFeatures(b, nameLower, (minX + maxX) * 0.5, (minZ + maxZ) * 0.5, maxX - minX, maxZ - minZ, eaveY, getTrimMat(trimColor), roofMat, shape);
 
       this.buildingColliders.push({
         minX, maxX, minZ, maxZ,
@@ -2542,8 +2965,19 @@ export class CampusBuilder {
         railMetal: new THREE.MeshStandardMaterial({ color: '#3b4048', roughness: 0.35, metalness: 0.78 }),
         bikeSteel: new THREE.MeshStandardMaterial({ color: '#aeb5bd', roughness: 0.3, metalness: 0.82 }),
         doorFrame: new THREE.MeshLambertMaterial({ color: '#272a30' }),
-        doorGlass: new THREE.MeshStandardMaterial({ color: '#5c82a6', roughness: 0.18, metalness: 0.55 }),
-        sconceGlow: new THREE.MeshBasicMaterial({ color: '#ffefc8' }),
+        doorGlass: new THREE.MeshStandardMaterial({
+          color: '#5c82a6',
+          emissive: new THREE.Color('#ffb85c'),
+          emissiveIntensity: 0,
+          roughness: 0.18,
+          metalness: 0.55,
+        }),
+        sconceGlow: new THREE.MeshStandardMaterial({
+          color: '#e8dcc4',
+          emissive: new THREE.Color('#ffbe66'),
+          emissiveIntensity: 0,
+          roughness: 0.35,
+        }),
         binDark: new THREE.MeshLambertMaterial({ color: '#1b1d22' }),
         binBlue: new THREE.MeshLambertMaterial({ color: '#1f5ea8' }),
         hedge: new THREE.MeshLambertMaterial({ color: '#2f5c30' }),
@@ -2894,23 +3328,38 @@ export class CampusBuilder {
       }
       this.group.add(entGroup);
 
-      // 4. Rooftop Mechanical Penthouse / HVAC units on flat/modern campus buildings
-      if ((roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever') && bestEdge.len >= 18) {
-        const mechX = mxBase - bestEdge.nx * 5.0;
-        const mechZ = mzBase - bestEdge.nz * 5.0;
-        const mech = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.1, 5.4), dm.hvac);
-        mech.position.set(mechX, eaveY + 1.15, mechZ);
-        mech.rotation.y = bestEdge.angle;
-        this.group.add(mech);
+      // 4. Rooftop Mechanical Penthouse / HVAC units on flat/modern campus buildings (validated strictly inside footprint)
+      const bNameLow = (b.n || '').toLowerCase();
+      const skipHvac = bNameLow.includes('computing and information science') || bNameLow.includes('weill hall');
+      if (!skipHvac && (roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever') && bestEdge.len >= 18) {
+        let mechX = mxBase - bestEdge.nx * 5.0;
+        let mechZ = mzBase - bestEdge.nz * 5.0;
+        let validMech = isBoxInPolygon(pts, mechX, mechZ, 2.4, 3.0);
+        if (!validMech) {
+          const fb = findInteriorRoofPoint(pts, 2.4, 3.0);
+          if (fb) {
+            mechX = fb[0];
+            mechZ = fb[1];
+            validMech = true;
+          }
+        }
+        if (validMech) {
+          const mech = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.1, 5.4), dm.hvac);
+          mech.position.set(mechX, eaveY + 1.15, mechZ);
+          mech.rotation.y = bestEdge.angle;
+          this.group.add(mech);
+        }
       }
     }
   }
 
-  _addBespokeBuildingFeatures(b, nameLower, cx, cz, spanX, spanZ, eaveY, trimMat, roofMat) {
+  _addBespokeBuildingFeatures(b, nameLower, cx, cz, spanX, spanZ, eaveY, trimMat, roofMat, shape = null) {
     if (!nameLower) return;
     if (!this._bespokeGlassMat) {
       this._bespokeGlassMat = new THREE.MeshStandardMaterial({
         color: '#7da4c4',
+        emissive: new THREE.Color('#ffb85c'),
+        emissiveIntensity: 0,
         roughness: 0.22,
         metalness: 0.48,
         transparent: true,
@@ -2918,6 +3367,31 @@ export class CampusBuilder {
       });
     }
     const glassMat = this._bespokeGlassMat;
+    const ensureShape = () => {
+      if (shape) return shape;
+      const s = new THREE.Shape();
+      s.moveTo(b.p[0][0], -b.p[0][1]);
+      for (let i = 1; i < b.p.length; i++) s.lineTo(b.p[i][0], -b.p[i][1]);
+      s.closePath();
+      return s;
+    };
+    const pushOrientedBox = (arr, bx, by, bz, w, h, d, ux, uz, rx, rz) => {
+      const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
+      const pt = (sx, sy, sz) => [
+        bx + sx * hw * rx + sz * hd * ux,
+        by + sy * hh,
+        bz + sx * hw * rz + sz * hd * uz,
+      ];
+      const v000 = pt(-1, -1, -1), v100 = pt(1, -1, -1), v110 = pt(1, 1, -1), v010 = pt(-1, 1, -1);
+      const v001 = pt(-1, -1, 1),  v101 = pt(1, -1, 1),  v111 = pt(1, 1, 1),  v011 = pt(-1, 1, 1);
+      const q = (a, c, e, f) => arr.push(...a, ...c, ...e, ...a, ...e, ...f);
+      q(v010, v110, v111, v011); // top
+      q(v100, v000, v001, v101); // bottom
+      q(v001, v101, v111, v011); // front
+      q(v100, v000, v010, v110); // back
+      q(v000, v001, v011, v010); // left
+      q(v101, v100, v110, v111); // right
+    };
 
     if (nameLower.includes('myron taylor')) {
       // Cornell Law School: iconic crenellated Llenroc stone Gothic bell tower with 4 corner pinnacles
@@ -2962,27 +3436,148 @@ export class CampusBuilder {
       vault.position.set(cx, eaveY + 0.8, cz);
       this.group.add(vault);
     } else if (nameLower.includes('weill hall')) {
-      // Richard Meier white porcelain-enamel cantilevered brise-soleil roof pergola
-      const whiteMat = new THREE.MeshLambertMaterial({ color: '#f3f5f8' });
-      const pergola = new THREE.Mesh(new THREE.BoxGeometry(Math.min(44, spanX * 0.85), 0.7, Math.min(82, spanZ * 0.72)), whiteMat);
-      pergola.position.set(cx, eaveY + 3.2, cz);
-      this.group.add(pergola);
+      // Richard Meier footprint-conformal white porcelain-enamel brise-soleil roof frame + slim perimeter columns
+      const whiteMat = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.38, metalness: 0.18 });
+      const bShape = ensureShape();
+      const frameGeo = new THREE.ExtrudeGeometry(bShape, {
+        depth: 0.42,
+        bevelEnabled: true,
+        bevelThickness: 0.12,
+        bevelSize: 0.55,
+        bevelSegments: 1,
+      });
+      frameGeo.rotateX(-Math.PI / 2);
+      const frameMesh = new THREE.Mesh(frameGeo, whiteMat);
+      frameMesh.position.y = eaveY + 1.85;
+      frameMesh.castShadow = true;
+      frameMesh.receiveShadow = true;
+      this.group.add(frameMesh);
+
+      // Perimeter slim white columns along b.p vertices & long edges (merged into one BufferGeometry)
+      const colPos = [];
+      const pts = b.p;
+      const n = pts.length;
+      const colY = eaveY + 1.28;
+      const colH = 1.26;
+      for (let i = 0; i < n; i++) {
+        const [x0, z0] = pts[i];
+        const [x1, z1] = pts[(i + 1) % n];
+        pushOrientedBox(colPos, x0, colY, z0, 0.28, colH, 0.28, 0, 1, 1, 0);
+        const segLen = Math.hypot(x1 - x0, z1 - z0);
+        if (segLen >= 10) {
+          const steps = Math.max(2, Math.floor(segLen / 7.5));
+          for (let s = 1; s < steps; s++) {
+            const t = s / steps;
+            pushOrientedBox(colPos, x0 + (x1 - x0) * t, colY, z0 + (z1 - z0) * t, 0.26, colH, 0.26, 0, 1, 1, 0);
+          }
+        }
+      }
+      if (colPos.length) {
+        const colGeo = new THREE.BufferGeometry();
+        colGeo.setAttribute('position', new THREE.Float32BufferAttribute(colPos, 3));
+        colGeo.computeVertexNormals();
+        const colMesh = new THREE.Mesh(colGeo, whiteMat);
+        colMesh.castShadow = true;
+        this.group.add(colMesh);
+      }
     } else if (nameLower.includes('computing and information science')) {
-      // 2025-2026 Bowers CIS Building: sculptural cantilevered light-metal finned upper crown
-      const metalMat = new THREE.MeshStandardMaterial({ color: '#dce2e8', roughness: 0.35, metalness: 0.55 });
-      const crown = new THREE.Mesh(new THREE.BoxGeometry(spanX * 0.88, 3.6, spanZ * 0.82), metalMat);
-      crown.position.set(cx, eaveY + 2.2, cz);
-      crown.castShadow = true;
-      this.group.add(crown);
+      // 2025-2026 Bowers CIS Building (Leers Weinzapfel): footprint-conformal upper crown,
+      // alternating faceted light-metal fin ribbon & warm CLT mass-timber underside soffit strictly following b.p!
+      const metalMat = new THREE.MeshStandardMaterial({ color: '#dce2e8', roughness: 0.34, metalness: 0.56 });
+      const membraneMat = new THREE.MeshStandardMaterial({ color: '#353a42', roughness: 0.86, metalness: 0.08, side: THREE.DoubleSide });
+      const timberMat = new THREE.MeshStandardMaterial({ color: '#b98a58', roughness: 0.78, metalness: 0.04 });
+      const pts = b.p;
+      const n = pts.length;
+      const bShape = ensureShape();
+
+      // (1) Crisp 1.55m-tall brushed aluminum parapet/clerestory band extruded directly from b.p + dark cap membrane
+      const bandGeo = createWallRingGeometry(pts, eaveY + 0.70, 1.55, 16, 4);
+      const bandMesh = new THREE.Mesh(bandGeo, metalMat);
+      bandMesh.castShadow = true;
+      bandMesh.receiveShadow = true;
+      this.group.add(bandMesh);
+
+      const capGeo = new THREE.ShapeGeometry(bShape);
+      capGeo.rotateX(-Math.PI / 2);
+      const capMesh = new THREE.Mesh(capGeo, membraneMat);
+      capMesh.position.y = eaveY + 2.26;
+      capMesh.receiveShadow = true;
+      this.group.add(capMesh);
+
+      // (2) Faceted light-metal fin blades (every ~2.6m, height 2.35m) + warm CLT soffit along every edge >= 6m
+      let area = 0;
+      for (let i = 0; i < n; i++) {
+        const [x0, z0] = pts[i];
+        const [x1, z1] = pts[(i + 1) % n];
+        area += (x0 * z1 - x1 * z0);
+      }
+      const flip = area < 0;
+      const finPos = [];
+      const soffitPos = [];
+      let finIdx = 0;
+      for (let i = 0; i < n; i++) {
+        const p0 = pts[i];
+        const p1 = pts[(i + 1) % n];
+        const [x0, z0] = flip ? p1 : p0;
+        const [x1, z1] = flip ? p0 : p1;
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const segLen = Math.hypot(dx, dz);
+        if (segLen < 6.0) continue;
+        const tx = dx / segLen;
+        const tz = dz / segLen;
+        // Outward normal for CCW polygon
+        const nx = dz / segLen;
+        const nz = -dx / segLen;
+
+        // Warm CLT mass-timber underside soffit strip along perimeter eave overhang
+        const mx = (x0 + x1) * 0.5 + nx * 0.38;
+        const mz = (z0 + z1) * 0.5 + nz * 0.38;
+        pushOrientedBox(soffitPos, mx, eaveY - 0.14, mz, 0.96, 0.22, segLen + 0.4, tx, tz, nx, nz);
+
+        // Alternating angled light-metal fin blades spaced every ~2.6m, height 2.35m
+        const count = Math.max(2, Math.floor((segLen - 1.2) / 2.6));
+        for (let fi = 0; fi <= count; fi++) {
+          const dist = 0.8 + (fi / Math.max(1, count)) * (segLen - 1.6);
+          const fx = x0 + tx * dist + nx * 0.42;
+          const fz = z0 + tz * dist + nz * 0.42;
+          const yaw = (finIdx++ % 2 === 0 ? 1 : -1) * 0.38; // alternating +/-22 deg faceted angle
+          const ca = Math.cos(yaw);
+          const sa = Math.sin(yaw);
+          const rnx = nx * ca - tx * sa;
+          const rnz = nz * ca - tz * sa;
+          const rtx = tx * ca + nx * sa;
+          const rtz = tz * ca + nz * sa;
+          pushOrientedBox(finPos, fx, eaveY + 1.32, fz, 0.58, 2.35, 0.14, rtx, rtz, rnx, rnz);
+        }
+      }
+      if (finPos.length) {
+        const finGeo = new THREE.BufferGeometry();
+        finGeo.setAttribute('position', new THREE.Float32BufferAttribute(finPos, 3));
+        finGeo.computeVertexNormals();
+        const finMesh = new THREE.Mesh(finGeo, metalMat);
+        finMesh.castShadow = true;
+        finMesh.receiveShadow = true;
+        this.group.add(finMesh);
+      }
+      if (soffitPos.length) {
+        const sofGeo = new THREE.BufferGeometry();
+        sofGeo.setAttribute('position', new THREE.Float32BufferAttribute(soffitPos, 3));
+        sofGeo.computeVertexNormals();
+        const sofMesh = new THREE.Mesh(sofGeo, timberMat);
+        sofMesh.receiveShadow = true;
+        this.group.add(sofMesh);
+      }
     } else if (nameLower.includes('martha van rensselaer')) {
-      // Georgian Revival white wooden octagonal cupola with copper dome
+      // Georgian Revival white wooden octagonal cupola with copper dome (anchored strictly on interior roof deck!)
+      const mvrPt = findInteriorRoofPoint(b.p, 3.0, 3.0) || [cx, cz];
       const whiteMat = new THREE.MeshLambertMaterial({ color: '#f2eee4' });
       const copperMat = new THREE.MeshStandardMaterial({ color: '#4d8a76', roughness: 0.48, metalness: 0.38 });
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 3.8, 8), whiteMat);
-      base.position.set(cx, eaveY + 5.8, cz);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 4.4, 8), whiteMat);
+      base.position.set(mvrPt[0], eaveY + 4.8, mvrPt[1]);
       this.group.add(base);
       const dome = new THREE.Mesh(new THREE.SphereGeometry(2.5, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), copperMat);
-      dome.position.set(cx, eaveY + 7.7, cz);
+      dome.position.set(mvrPt[0], eaveY + 7.0, mvrPt[1]);
       this.group.add(dome);
     } else if (nameLower.includes('barnes hall')) {
       // Richardsonian Romanesque red-brick corner bell tower with steep slate spire
@@ -3233,8 +3828,25 @@ export class CampusBuilder {
   }
 
   setNightGlow(intensity) {
+    const isDay = intensity <= 0.15;
+    const isSunset = intensity > 0.15 && intensity < 0.90;
+    const facadeTint = isSunset ? '#ffbd63' : '#ffe4b8';
+    const facadeIntensity = isDay ? 0 : (isSunset ? intensity * 1.68 : intensity * 1.32);
+
     for (const m of this.windowMaterials) {
-      m.emissiveIntensity = intensity;
+      if (!isDay) m.emissive.set(facadeTint);
+      m.emissiveIntensity = facadeIntensity;
+    }
+    if (this._detailMats) {
+      if (this._detailMats.doorGlass) {
+        this._detailMats.doorGlass.emissiveIntensity = isDay ? 0 : (isSunset ? 0.42 : 0.68);
+      }
+      if (this._detailMats.sconceGlow) {
+        this._detailMats.sconceGlow.emissiveIntensity = isDay ? 0 : (isSunset ? 1.25 : 1.85);
+      }
+    }
+    if (this._bespokeGlassMat) {
+      this._bespokeGlassMat.emissiveIntensity = isDay ? 0 : (isSunset ? 0.32 : 0.48);
     }
   }
 

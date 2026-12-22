@@ -7,7 +7,7 @@ const TIME_PRESETS = {
     skyZenith: '#2868bd',
     skyMid: '#5b9ee0',
     skyHorizon: '#c8e1f6',
-    fog: '#c6dff5',
+    fog: '#c8e1f6',
     fogDensity: 0.00046,
     sunGlow: '#fff2cf',
     sunGlowStrength: 0.28,
@@ -24,19 +24,19 @@ const TIME_PRESETS = {
   sunset: {
     clock: '18:45',
     sky: '#6b4768',
-    skyZenith: '#272c58',
-    skyMid: '#7d4b6e',
-    skyHorizon: '#e89062',
-    fog: '#d98d68',
-    fogDensity: 0.00062,
+    skyZenith: '#212652',
+    skyMid: '#78486e',
+    skyHorizon: '#e68c5e',
+    fog: '#e68c5e',
+    fogDensity: 0.00058,
     sunGlow: '#ffae58',
     sunGlowStrength: 0.68,
-    sunColor: '#ff9d5c',
-    sunIntensity: 2.3,
-    sunPos: [-420, 138, -80],
-    hemiSky: '#f0b29e',
-    hemiGround: '#5c5356',
-    hemiIntensity: 1.38,
+    sunColor: '#ff8e47',
+    sunIntensity: 2.55,
+    sunPos: [-440, 108, -90],
+    hemiSky: '#d9a0ae',
+    hemiGround: '#4a4152',
+    hemiIntensity: 1.32,
     windowGlow: 0.68,
     starsOpacity: 0.30,
     isNight: false,
@@ -47,7 +47,7 @@ const TIME_PRESETS = {
     skyZenith: '#050915',
     skyMid: '#0b1429',
     skyHorizon: '#162440',
-    fog: '#15223c',
+    fog: '#162440',
     fogDensity: 0.00052,
     sunGlow: '#6c8ec9',
     sunGlowStrength: 0.22,
@@ -87,15 +87,16 @@ export class WeatherSystem {
     this.sun.castShadow = true;
     // Tighter 1024x1024 shadow frustum (±160m = 0.31m/texel, sharp & fast)
     this.sun.shadow.mapSize.set(1024, 1024);
-    this.sun.shadow.camera.near = 20;
-    this.sun.shadow.camera.far = 900;
+    this.sun.shadow.camera.near = 25;
+    this.sun.shadow.camera.far = 820;
     const d = 160;
     this.sun.shadow.camera.left = -d;
     this.sun.shadow.camera.right = d;
     this.sun.shadow.camera.top = d;
     this.sun.shadow.camera.bottom = -d;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.bias = -0.00035;
+    this.sun.shadow.normalBias = 0.032;
+    this.sun.shadow.radius = 3.2;
     scene.add(this.sun);
     scene.add(this.sun.target);
 
@@ -127,6 +128,11 @@ export class WeatherSystem {
     this.snowMesh.visible = false;
     scene.add(this.snowMesh);
 
+    // Floating golden-hour / clear-sky atmospheric motes around the player
+    this.moteCount = 360;
+    this.moteMesh = this._createAtmosphereMotes();
+    scene.add(this.moteMesh);
+
     this.apply();
   }
 
@@ -157,6 +163,7 @@ export class WeatherSystem {
       uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.3).normalize() },
       uSunGlowColor: { value: new THREE.Color('#fff2cf') },
       uSunGlowStrength: { value: 0.28 },
+      uAntiSolarStrength: { value: 0.0 },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,
@@ -178,6 +185,7 @@ export class WeatherSystem {
         uniform vec3 uSunDir;
         uniform vec3 uSunGlowColor;
         uniform float uSunGlowStrength;
+        uniform float uAntiSolarStrength;
         varying vec3 vWorldDir;
 
         void main() {
@@ -194,11 +202,19 @@ export class WeatherSystem {
             col = mix(uHorizonColor, uGroundColor, tg);
           }
 
-          float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
+          float horizonHaze = exp(-abs(h) * 14.0) * 0.12;
+          col = mix(col, uHorizonColor * 1.05, horizonHaze);
+
+          vec3 sunNorm = normalize(uSunDir);
+          float sunCos = max(dot(dir, sunNorm), 0.0);
           float horizonBoost = 1.0 - smoothstep(0.0, 0.55, max(h, 0.0));
           float wideScatter = pow(sunCos, 4.0) * (0.35 + 0.65 * horizonBoost);
           float tightScatter = pow(sunCos, 28.0) * 0.55;
           col += uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter);
+
+          float antiCos = max(dot(dir, -sunNorm), 0.0);
+          float antiBand = smoothstep(-0.02, 0.14, h) * (1.0 - smoothstep(0.14, 0.42, h));
+          col += vec3(0.82, 0.46, 0.62) * uAntiSolarStrength * pow(antiCos, 2.2) * antiBand;
 
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
@@ -322,6 +338,11 @@ export class WeatherSystem {
   }
 
   _createClouds() {
+    this._cloudUniforms = {
+      uSunDir: this.skyUniforms.uSunDir,
+      uCloudRimColor: { value: new THREE.Color('#ffae66') },
+      uCloudRimStrength: { value: 0.42 },
+    };
     this.cloudMat = new THREE.MeshLambertMaterial({
       color: '#ffffff',
       emissive: new THREE.Color('#dceeff'),
@@ -330,6 +351,27 @@ export class WeatherSystem {
       opacity: 0.88,
       fog: false,
     });
+    this.cloudMat.customProgramCacheKey = () => 'cornell-cloud-rim-v1';
+    this.cloudMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSunDir = this._cloudUniforms.uSunDir;
+      shader.uniforms.uCloudRimColor = this._cloudUniforms.uCloudRimColor;
+      shader.uniforms.uCloudRimStrength = this._cloudUniforms.uCloudRimStrength;
+      shader.fragmentShader =
+        'uniform vec3 uSunDir;\nuniform vec3 uCloudRimColor;\nuniform float uCloudRimStrength;\n' +
+        shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `vec3 cNorm = normalize( normal );
+         vec3 cView = normalize( vViewPosition );
+         vec3 cSunView = normalize( ( viewMatrix * vec4( normalize( uSunDir ), 0.0 ) ).xyz );
+         float cSunFace = max( dot( cNorm, cSunView ), 0.0 );
+         float cGrazing = pow( 1.0 - max( dot( cNorm, cView ), 0.0 ), 2.2 );
+         float cForward = pow( max( dot( -cView, cSunView ), 0.0 ), 3.0 );
+         float cRim = cGrazing * ( 0.35 + 0.65 * cForward ) + pow( cSunFace, 2.5 ) * 0.42;
+         outgoingLight += uCloudRimColor * uCloudRimStrength * cRim;
+         #include <opaque_fragment>`
+      );
+    };
     const puffGeo = new THREE.IcosahedronGeometry(1, 2);
 
     this.cloudData = [];
@@ -416,6 +458,18 @@ export class WeatherSystem {
   initEnvironment(renderer) {
     if (renderer) this._renderer = renderer;
     this._updateEnvironment(renderer);
+    this._applyExposure();
+  }
+
+  _applyExposure() {
+    const r = this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
+    if (!r) return;
+    this._renderer = r;
+    let exposure = 1.06;
+    if (this.weather === 'rain') exposure = 0.98;
+    else if (this.timePreset === 'night') exposure = 1.12;
+    else if (this.timePreset === 'sunset') exposure = 1.03;
+    r.toneMappingExposure = exposure;
   }
 
   _ensureEnvScene() {
@@ -442,6 +496,7 @@ export class WeatherSystem {
         uniform vec3 uSunDir;
         uniform vec3 uSunGlowColor;
         uniform float uSunGlowStrength;
+        uniform float uAntiSolarStrength;
         varying vec3 vWorldDir;
 
         void main() {
@@ -458,12 +513,20 @@ export class WeatherSystem {
             col = mix(uHorizonColor, uGroundColor, tg);
           }
 
-          float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
+          float horizonHaze = exp(-abs(h) * 14.0) * 0.12;
+          col = mix(col, uHorizonColor * 1.05, horizonHaze);
+
+          vec3 sunNorm = normalize(uSunDir);
+          float sunCos = max(dot(dir, sunNorm), 0.0);
           float horizonBoost = 1.0 - smoothstep(0.0, 0.55, max(h, 0.0));
           float wideScatter = pow(sunCos, 4.0) * (0.35 + 0.65 * horizonBoost);
           float tightScatter = pow(sunCos, 28.0) * 0.72;
           float sunHotspot = pow(sunCos, 96.0) * 1.45;
           col += uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter + sunHotspot);
+
+          float antiCos = max(dot(dir, -sunNorm), 0.0);
+          float antiBand = smoothstep(-0.02, 0.14, h) * (1.0 - smoothstep(0.14, 0.42, h));
+          col += vec3(0.82, 0.46, 0.62) * uAntiSolarStrength * pow(antiCos, 2.2) * antiBand;
 
           gl_FragColor = vec4(col, 1.0);
         }
@@ -556,6 +619,41 @@ export class WeatherSystem {
     return new THREE.Points(geo, mat);
   }
 
+  _createAtmosphereMotes() {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(this.moteCount * 3);
+    this._moteSeeds = new Float32Array(this.moteCount * 2);
+    for (let i = 0; i < this.moteCount; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 140;
+      pos[i * 3 + 1] = Math.random() * 34;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 140;
+      this._moteSeeds[i * 2] = Math.random() * Math.PI * 2;
+      this._moteSeeds[i * 2 + 1] = 0.45 + Math.random() * 0.75;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+
+    const moteTex = this._makeRadialSpriteTexture([
+      [0, 'rgba(255, 255, 255, 1.0)'],
+      [0.35, 'rgba(255, 248, 232, 0.65)'],
+      [0.72, 'rgba(255, 235, 200, 0.14)'],
+      [1, 'rgba(255, 235, 200, 0)'],
+    ], 64);
+
+    const mat = new THREE.PointsMaterial({
+      map: moteTex,
+      color: '#ffd89c',
+      size: 0.65,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    return pts;
+  }
+
   setWeather(mode) {
     this.weather = mode;
     this.apply();
@@ -641,10 +739,21 @@ export class WeatherSystem {
       this.skyUniforms.uSunDir.value.copy(this._sunDir);
       this.skyUniforms.uSunGlowColor.value.set(p.sunGlow);
       this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
+      this.skyUniforms.uAntiSolarStrength.value =
+        this.weather === 'clear' && this.timePreset === 'sunset' ? 0.22 : 0.0;
     }
 
     this.sun.color.copy(sunColor);
     this.sun.intensity = sunIntensity;
+    if (this.weather === 'rain' || this.weather === 'winter') {
+      this.sun.shadow.radius = 3.8;
+    } else if (this.timePreset === 'night') {
+      this.sun.shadow.radius = 2.2;
+    } else if (this.timePreset === 'sunset') {
+      this.sun.shadow.radius = 3.2;
+    } else {
+      this.sun.shadow.radius = 2.6;
+    }
     this.hemi.color.copy(hemiSky);
     this.hemi.groundColor.copy(hemiGround);
     this.hemi.intensity = hemiIntensity;
@@ -652,6 +761,21 @@ export class WeatherSystem {
     this.stars.material.opacity = this.weather === 'clear' ? p.starsOpacity : p.starsOpacity * 0.2;
     this.rainMesh.visible = this.weather === 'rain';
     this.snowMesh.visible = this.weather === 'winter';
+    if (this.moteMesh) {
+      this.moteMesh.visible = this.weather === 'clear';
+      if (this.moteMesh.material) {
+        if (p.isNight) {
+          this.moteMesh.material.color.set('#b8d4ff');
+          this.moteMesh.material.opacity = 0.22;
+        } else if (this.timePreset === 'sunset') {
+          this.moteMesh.material.color.set('#ffd89c');
+          this.moteMesh.material.opacity = 0.36;
+        } else {
+          this.moteMesh.material.color.set('#fff8e0');
+          this.moteMesh.material.opacity = 0.18;
+        }
+      }
+    }
 
     // Match rain streak color & opacity to time of day
     if (this.rainMesh?.material) {
@@ -726,11 +850,51 @@ export class WeatherSystem {
         this.cloudMat.opacity = 0.88;
       }
     }
+    if (this._cloudUniforms) {
+      if (this.weather === 'rain') {
+        this._cloudUniforms.uCloudRimColor.value.set(p.isNight ? '#586d8c' : '#96a8ba');
+        this._cloudUniforms.uCloudRimStrength.value = 0.04;
+      } else if (this.weather === 'winter') {
+        this._cloudUniforms.uCloudRimColor.value.set(
+          p.isNight ? '#7da0d6' : (this.timePreset === 'sunset' ? '#ffb885' : '#eef6ff')
+        );
+        this._cloudUniforms.uCloudRimStrength.value =
+          p.isNight ? 0.12 : (this.timePreset === 'sunset' ? 0.28 : 0.18);
+      } else if (p.isNight) {
+        this._cloudUniforms.uCloudRimColor.value.set('#7da0d6');
+        this._cloudUniforms.uCloudRimStrength.value = 0.16;
+      } else if (this.timePreset === 'sunset') {
+        this._cloudUniforms.uCloudRimColor.value.set('#ffae66');
+        this._cloudUniforms.uCloudRimStrength.value = 0.42;
+      } else {
+        this._cloudUniforms.uCloudRimColor.value.set('#fff6e0');
+        this._cloudUniforms.uCloudRimStrength.value = 0.18;
+      }
+    }
 
     this.campus.setNightGlow(p.windowGlow);
     this.campus.setWeatherVisuals(this.weather);
+    if (this.campus?.foliageMat) {
+      if (this.weather === 'winter') {
+        this.campus.foliageMat.color.set('#d4e2ef');
+        this.campus.foliageMat.roughness = 0.82;
+      } else if (this.weather === 'rain') {
+        this.campus.foliageMat.color.set('#96b3a0');
+        this.campus.foliageMat.roughness = 0.56;
+      } else if (this.timePreset === 'sunset') {
+        this.campus.foliageMat.color.set('#ffe0b5');
+        this.campus.foliageMat.roughness = 0.84;
+      } else if (p.isNight) {
+        this.campus.foliageMat.color.set('#7d93bd');
+        this.campus.foliageMat.roughness = 0.88;
+      } else {
+        this.campus.foliageMat.color.set('#ffffff');
+        this.campus.foliageMat.roughness = 0.86;
+      }
+    }
     this.terrain.setSnowBlend(this.weather === 'winter' ? 0.92 : 0.0);
     this.terrain.setRainWetness(this.weather === 'rain' ? 1.0 : 0.0);
+    this.terrain.setAtmosphereMood?.(this.weather, this.timePreset);
 
     const lightScale = p.isNight ? 1.0 : (this.timePreset === 'sunset' ? 0.55 : 0);
     // Keep only real THREE.Light entries (some sector modules push materials into nightLights)
@@ -744,6 +908,7 @@ export class WeatherSystem {
     }
     this._lightFrame = 0;
     this._updateEnvironment();
+    this._applyExposure();
   }
 
   update(dt, playerPos, t) {
@@ -831,6 +996,28 @@ export class WeatherSystem {
         arr[i * 3 + 1] = y;
         arr[i * 3] += Math.sin(t * 1.3 + i * 0.7) * 1.8 * dt;
         arr[i * 3 + 2] += Math.cos(t * 1.1 + i * 0.5) * 1.1 * dt;
+      }
+      pos.needsUpdate = true;
+    } else if (this.moteMesh && this.moteMesh.visible) {
+      this.moteMesh.position.set(playerPos.x, Math.max(-6, playerPos.y - 4), playerPos.z);
+      const pos = this.moteMesh.geometry.attributes.position;
+      const arr = pos.array;
+      const seeds = this._moteSeeds;
+      for (let i = 0; i < this.moteCount; i++) {
+        const phase = seeds[i * 2];
+        const spd = seeds[i * 2 + 1];
+        let x = arr[i * 3] + Math.sin(t * 0.45 * spd + phase) * 0.65 * dt;
+        let y = arr[i * 3 + 1] + (0.28 + Math.cos(t * 0.7 * spd + phase) * 0.25) * dt;
+        let z = arr[i * 3 + 2] + Math.cos(t * 0.38 * spd + phase * 1.3) * 0.55 * dt;
+        if (x > 70) x -= 140;
+        else if (x < -70) x += 140;
+        if (y > 34) y -= 34;
+        else if (y < 0) y += 34;
+        if (z > 70) z -= 140;
+        else if (z < -70) z += 140;
+        arr[i * 3] = x;
+        arr[i * 3 + 1] = y;
+        arr[i * 3 + 2] = z;
       }
       pos.needsUpdate = true;
     }

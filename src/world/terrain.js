@@ -120,10 +120,110 @@ export class CampusTerrain {
     this.baseColors = null;
     this.snowColors = null;
     this.currentSnow = 0;
+    this.currentRainWet = 0;
+    this._dryColor = new THREE.Color('#ffffff');
+    this._wetColor = new THREE.Color('#bfc9d2');
+    this._waterNormalMap = this._createWaterNormalMap(256);
+    this._waterUniforms = {
+      uTime: { value: 0 },
+      uFlowSpeed: { value: 1.0 },
+      uSkySheen: { value: new THREE.Color('#8ec5e8') },
+    };
+    this._lakeUniforms = {
+      uTime: this._waterUniforms.uTime,
+      uFlowSpeed: { value: 0.42 },
+      uSkySheen: this._waterUniforms.uSkySheen,
+    };
+    this._grassUniforms = {
+      uTime: { value: 0 },
+      uWindStrength: { value: 1.0 },
+    };
+    this.waterMat = null;
+    this.lakeMat = null;
+    this.foamMat = null;
+    this.plungeMat = null;
+    this.waterTex = null;
+    this.grassMesh = null;
 
     this._prepareWaters(watersData || []);
     this._buildTerrainMesh();
     this._buildWaters();
+    this._buildQuadGrass();
+  }
+
+  _createWaterNormalMap(size = 256) {
+    const data = new Uint8Array(size * size * 4);
+    const tau = Math.PI * 2;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        // Seamless multi-octave periodic wave derivatives (integer frequencies => exact RepeatWrapping)
+        const dhdu =
+          Math.cos(tau * (2 * u + 1 * v)) * 0.42 +
+          Math.cos(tau * (4 * u - 3 * v + 0.17)) * 0.28 +
+          Math.cos(tau * (7 * u + 5 * v + 0.41)) * 0.16 +
+          Math.cos(tau * (11 * u - 8 * v + 0.73)) * 0.08;
+        const dhdv =
+          Math.cos(tau * (1 * u + 3 * v + 0.11)) * 0.40 +
+          Math.cos(tau * (-3 * u + 5 * v + 0.37)) * 0.26 +
+          Math.cos(tau * (6 * u + 8 * v + 0.59)) * 0.16 +
+          Math.cos(tau * (-9 * u + 12 * v + 0.83)) * 0.08;
+
+        const nx = -dhdu * 0.75;
+        const ny = -dhdv * 0.75;
+        const nz = 1.0;
+        const invLen = 1 / Math.hypot(nx, ny, nz);
+        const idx = (y * size + x) * 4;
+        data[idx] = Math.round((nx * invLen * 0.5 + 0.5) * 255);
+        data[idx + 1] = Math.round((ny * invLen * 0.5 + 0.5) * 255);
+        data[idx + 2] = Math.round((nz * invLen * 0.5 + 0.5) * 255);
+        data[idx + 3] = 255;
+      }
+    }
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  _patchWaterMaterial(mat, uniforms, cacheKey) {
+    mat.customProgramCacheKey = () => cacheKey;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = uniforms.uTime;
+      shader.uniforms.uFlowSpeed = uniforms.uFlowSpeed;
+      shader.uniforms.uSkySheen = uniforms.uSkySheen;
+
+      shader.fragmentShader =
+        'uniform float uTime;\nuniform float uFlowSpeed;\nuniform vec3 uSkySheen;\n' +
+        shader.fragmentShader;
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#ifdef USE_NORMALMAP_TANGENTSPACE
+           vec2 wUv1 = vNormalMapUv * 1.15 + vec2(uTime * 0.045 * uFlowSpeed, -uTime * 0.085 * uFlowSpeed);
+           vec2 wUv2 = vNormalMapUv * 1.85 + vec2(-uTime * 0.052 * uFlowSpeed, -uTime * 0.042 * uFlowSpeed);
+           vec3 mapN1 = texture2D( normalMap, wUv1 ).xyz * 2.0 - 1.0;
+           vec3 mapN2 = texture2D( normalMap, wUv2 ).xyz * 2.0 - 1.0;
+           vec3 mapN = normalize( vec3( ( mapN1.xy + mapN2.xy ) * 0.65, max( 0.25, ( mapN1.z + mapN2.z ) * 0.5 ) ) );
+           mapN.xy *= normalScale;
+           normal = normalize( tbn * mapN );
+         #endif`
+      );
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `float wNdotV = max( dot( normalize( normal ), normalize( vViewPosition ) ), 0.0 );
+         float wFresnel = pow( 1.0 - wNdotV, 3.2 );
+         float wGlint = pow( max( 0.0, sin( vNormalMapUv.x * 14.0 + uTime * 1.7 * uFlowSpeed ) * cos( vNormalMapUv.y * 12.0 - uTime * 1.9 * uFlowSpeed ) ), 3.0 );
+         outgoingLight += uSkySheen * ( wFresnel * 0.24 + wGlint * 0.09 );
+         #include <opaque_fragment>`
+      );
+    };
   }
 
   getHeight(x, z) {
@@ -459,24 +559,87 @@ export class CampusTerrain {
     this.baseColors = baseColors;
     this.snowColors = snowColors;
 
-    // Crisp tiled procedural grass/turf detail texture (zero blurry baked-in satellite cars or flat roofs!)
+    // Seamless 512x512 multi-scale procedural turf texture (tonal patches + angled grass blades + earth flecks)
+    const turfSize = 512;
     const turfCanvas = document.createElement('canvas');
-    turfCanvas.width = 256;
-    turfCanvas.height = 256;
+    turfCanvas.width = turfSize;
+    turfCanvas.height = turfSize;
     const tctx = turfCanvas.getContext('2d');
-    tctx.fillStyle = '#dce8d6';
-    tctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 4200; i++) {
-      const gx = (i * 73) % 256;
-      const gy = (i * 151 + ((i >> 4) * 37)) % 256;
-      const shade = 205 + ((i * 29) % 38);
-      tctx.fillStyle = `rgb(${shade - 8},${shade + 6},${shade - 12})`;
-      tctx.fillRect(gx, gy, 2, 2);
+    tctx.fillStyle = '#dce7d4';
+    tctx.fillRect(0, 0, turfSize, turfSize);
+
+    let tSeed = 133791;
+    const tRand = () => {
+      tSeed = (tSeed * 1664525 + 1013904223) >>> 0;
+      return tSeed / 4294967296;
+    };
+
+    // Soft low-frequency tonal turf patches (wrapped across tile edges for seamless tiling)
+    for (let i = 0; i < 110; i++) {
+      const px = tRand() * turfSize;
+      const py = tRand() * turfSize;
+      const pr = 26 + tRand() * 54;
+      const warm = tRand() > 0.5;
+      const alpha = 0.045 + tRand() * 0.055;
+      const col = warm
+        ? `rgba(232, 240, 210, ${alpha.toFixed(3)})`
+        : `rgba(176, 198, 168, ${alpha.toFixed(3)})`;
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const cxp = px + ox * turfSize;
+          const cyp = py + oy * turfSize;
+          if (cxp + pr < 0 || cxp - pr > turfSize || cyp + pr < 0 || cyp - pr > turfSize) continue;
+          const grad = tctx.createRadialGradient(cxp, cyp, 0, cxp, cyp, pr);
+          grad.addColorStop(0, col);
+          grad.addColorStop(1, 'rgba(220, 231, 212, 0)');
+          tctx.fillStyle = grad;
+          tctx.beginPath();
+          tctx.arc(cxp, cyp, pr, 0, Math.PI * 2);
+          tctx.fill();
+        }
+      }
     }
+
+    // Fine angled grass-blade strokes
+    tctx.lineWidth = 1.1;
+    for (let i = 0; i < 9500; i++) {
+      const gx = tRand() * turfSize;
+      const gy = tRand() * turfSize;
+      const len = 3.5 + tRand() * 6.5;
+      const ang = -Math.PI * 0.5 + (tRand() - 0.5) * 0.9;
+      const dx = Math.cos(ang) * len;
+      const dy = Math.sin(ang) * len;
+      const shade = 190 + Math.floor(tRand() * 52);
+      tctx.strokeStyle = `rgba(${shade - 10}, ${Math.min(255, shade + 10)}, ${shade - 16}, 0.52)`;
+      tctx.beginPath();
+      tctx.moveTo(gx, gy);
+      tctx.lineTo(gx + dx, gy + dy);
+      tctx.stroke();
+      // Wrap near edges
+      if (gx + dx < 0 || gx + dx > turfSize || gy + dy < 0 || gy + dy > turfSize) {
+        const wx = gx + (gx + dx < 0 ? turfSize : (gx + dx > turfSize ? -turfSize : 0));
+        const wy = gy + (gy + dy < 0 ? turfSize : (gy + dy > turfSize ? -turfSize : 0));
+        tctx.beginPath();
+        tctx.moveTo(wx, wy);
+        tctx.lineTo(wx + dx, wy + dy);
+        tctx.stroke();
+      }
+    }
+
+    // Subtle organic earth flecks
+    for (let i = 0; i < 1600; i++) {
+      const ex = tRand() * turfSize;
+      const ey = tRand() * turfSize;
+      const s = 1 + tRand() * 1.6;
+      tctx.fillStyle = tRand() > 0.5 ? 'rgba(150, 142, 120, 0.24)' : 'rgba(170, 165, 138, 0.20)';
+      tctx.fillRect(ex, ey, s, s);
+    }
+
     const turfTex = new THREE.CanvasTexture(turfCanvas);
     turfTex.wrapS = THREE.RepeatWrapping;
     turfTex.wrapT = THREE.RepeatWrapping;
-    turfTex.repeat.set(95, 95);
+    turfTex.repeat.set(82, 82);
+    turfTex.anisotropy = 4;
     turfTex.colorSpace = THREE.SRGBColorSpace;
 
     const mat = new THREE.MeshLambertMaterial({
@@ -501,12 +664,21 @@ export class CampusTerrain {
     // Cayuga Lake glowing water sheet far to the west-northwest!
     const lakeGeo = new THREE.PlaneGeometry(1800, 4200);
     lakeGeo.rotateX(-Math.PI / 2);
+    const lakeUv = lakeGeo.attributes.uv;
+    for (let i = 0; i < lakeUv.count; i++) {
+      lakeUv.setXY(i, lakeUv.getX(i) * 75, lakeUv.getY(i) * 175);
+    }
     const lakeMat = new THREE.MeshStandardMaterial({
       color: '#1a4a6e',
+      normalMap: this._waterNormalMap,
+      normalScale: new THREE.Vector2(0.24, 0.24),
       roughness: 0.18,
       metalness: 0.45,
     });
+    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v1');
+    this.lakeMat = lakeMat;
     const lake = new THREE.Mesh(lakeGeo, lakeMat);
+    lake.userData.noBatch = true;
     lake.position.set(-2100, -126, -900);
     lake.rotation.y = 0.22;
     this.group.add(lake);
@@ -531,10 +703,13 @@ export class CampusTerrain {
     waterTex.wrapS = THREE.RepeatWrapping;
     waterTex.wrapT = THREE.RepeatWrapping;
     waterTex.colorSpace = THREE.SRGBColorSpace;
+    this.waterTex = waterTex;
 
     const waterMat = new THREE.MeshStandardMaterial({
       color: '#2c82b5',
       map: waterTex,
+      normalMap: this._waterNormalMap,
+      normalScale: new THREE.Vector2(0.28, 0.28),
       roughness: 0.14,
       metalness: 0.42,
       emissive: new THREE.Color('#0c2f48'),
@@ -543,6 +718,9 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v1');
+    this.waterMat = waterMat;
+
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
     const foamMat = new THREE.MeshBasicMaterial({
       color: '#e6f5ff',
@@ -554,6 +732,8 @@ export class CampusTerrain {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4,
     });
+    this.foamMat = foamMat;
+
     const plungeMat = new THREE.MeshBasicMaterial({
       color: '#cfe9f6',
       transparent: true,
@@ -564,10 +744,12 @@ export class CampusTerrain {
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -6,
     });
+    this.plungeMat = plungeMat;
 
     const addWater = (geo, mat, renderOrder = 0) => {
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.noBatch = true;
       mesh.renderOrder = renderOrder;
       this.group.add(mesh);
       this.waterMeshes.push(mesh);
@@ -709,13 +891,247 @@ export class CampusTerrain {
     }
   }
 
+  _buildQuadGrass() {
+    // Compact 3-blade crossed-tuft BufferGeometry (3 intersecting 2-segment tapered quads with AO vertex gradient)
+    const positions = [];
+    const normals = [];
+    const colors = [];
+    const indices = [];
+
+    const bladeCount = 3;
+    const baseHalfW = 0.085;
+    const midHalfW = 0.052;
+    const tipHalfW = baseHalfW * 0.15;
+    const bladeH = 0.38;
+
+    for (let b = 0; b < bladeCount; b++) {
+      const ang = (b / bladeCount) * Math.PI + (b === 1 ? 0.14 : -0.09);
+      const tx = Math.cos(ang);
+      const tz = Math.sin(ang);
+      // Forward arch direction perpendicular to blade plane
+      const nx = -tz;
+      const nz = tx;
+      const archMid = 0.028;
+      const archTip = 0.082;
+      const hScale = b === 0 ? 1.06 : (b === 1 ? 0.94 : 0.86);
+      const hMid = bladeH * hScale * 0.52;
+      const hTip = bladeH * hScale;
+      const baseIdx = positions.length / 3;
+
+      const rows = [
+        { y: 0, hw: baseHalfW, arch: 0, ao: 0.48 },
+        { y: hMid, hw: midHalfW, arch: archMid, ao: 0.84 },
+        { y: hTip, hw: tipHalfW, arch: archTip, ao: 1.12 },
+      ];
+      for (const r of rows) {
+        positions.push(
+          -tx * r.hw + nx * r.arch, r.y, -tz * r.hw + nz * r.arch,
+          tx * r.hw + nx * r.arch, r.y, tz * r.hw + nz * r.arch
+        );
+        // Upward-tilted normals for soft sunlit turf shading
+        normals.push(
+          nx * 0.35, 0.936, nz * 0.35,
+          nx * 0.35, 0.936, nz * 0.35
+        );
+        colors.push(r.ao, r.ao, r.ao, r.ao, r.ao, r.ao);
+      }
+      indices.push(
+        baseIdx + 0, baseIdx + 1, baseIdx + 2,
+        baseIdx + 2, baseIdx + 1, baseIdx + 3,
+        baseIdx + 2, baseIdx + 3, baseIdx + 4,
+        baseIdx + 4, baseIdx + 3, baseIdx + 5
+      );
+    }
+
+    const tuftGeo = new THREE.BufferGeometry();
+    tuftGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    tuftGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    tuftGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    tuftGeo.setIndex(indices);
+
+    const grassMat = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v1';
+    grassMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this._grassUniforms.uTime;
+      shader.uniforms.uWindStrength = this._grassUniforms.uWindStrength;
+      shader.vertexShader =
+        'uniform float uTime;\nuniform float uWindStrength;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         #ifdef USE_INSTANCING
+           float gH = max(position.y, 0.0);
+           float gPhase = instanceMatrix[3].x * 0.22 + instanceMatrix[3].z * 0.17;
+           float gGust = sin(uTime * 2.1 + gPhase) * 0.72 + sin(uTime * 3.7 + gPhase * 1.9) * 0.28;
+           float gBend = gH * gH * 0.55 * uWindStrength;
+           transformed.x += gGust * gBend;
+           transformed.z += cos(uTime * 1.65 + gPhase * 1.3) * gBend * 0.45;
+         #endif`
+      );
+    };
+
+    // Deterministic seeded PRNG for reproducible quad grass & wildflower placement
+    let seed = 482711;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const lawns = [
+      { xMin: -40, xMax: 62, zMin: -292, zMax: -32, target: 5200, wildflowers: false }, // Arts Quad
+      { xMin: 458, xMax: 634, zMin: -102, zMax: -62, target: 1900, wildflowers: true }, // Ag Quad
+      { xMin: -210, xMax: -96, zMin: -110, zMax: 110, target: 5000, wildflowers: true }, // Libe Slope
+      { xMin: 22, xMax: 128, zMin: 332, zMax: 405, target: 1900, wildflowers: false }, // Pew Engineering Quad
+    ];
+
+    const grassPalette = [
+      new THREE.Color('#4c7c3e'),
+      new THREE.Color('#5a8c47'),
+      new THREE.Color('#416d36'),
+      new THREE.Color('#64944c'),
+      new THREE.Color('#538242'),
+    ];
+    const flowerPalette = [
+      new THREE.Color('#e8cc4f'), // Dandelion gold
+      new THREE.Color('#e7e4d3'), // White clover
+    ];
+
+    const placements = [];
+    for (const lawn of lawns) {
+      let placed = 0;
+      const maxAttempts = lawn.target * 3;
+      for (let a = 0; a < maxAttempts && placed < lawn.target; a++) {
+        const x = lawn.xMin + rand() * (lawn.xMax - lawn.xMin);
+        const z = lawn.zMin + rand() * (lawn.zMax - lawn.zMin);
+        if (!this._inBounds(x, z, 2)) continue;
+
+        const c = Math.max(0, Math.min(this.cols - 1, Math.round((x - this.xMin) / this.cellX)));
+        const j = Math.max(0, Math.min(this.rows - 1, Math.round((z - this.zMin) / this.cellZ)));
+        if (this.waterDist[j * this.cols + c] < 6) continue;
+
+        const hx = this.getHeight(x + 2, z) - this.getHeight(x - 2, z);
+        const hz = this.getHeight(x, z + 2) - this.getHeight(x, z - 2);
+        const slope = Math.hypot(hx, hz) / 4;
+        if (slope > 0.42) continue;
+
+        const y = this.getHeight(x, z) - 0.04;
+        const yaw = rand() * Math.PI * 2;
+        const s = 0.7 + rand() * 0.65;
+        const sy = s * (0.85 + rand() * 0.35);
+        const isFlower = lawn.wildflowers && rand() < 0.04;
+        placements.push({ x, y, z, yaw, s, sy, isFlower, cPick: rand() });
+        placed++;
+      }
+    }
+
+    const grassMesh = new THREE.InstancedMesh(tuftGeo, grassMat, placements.length);
+    grassMesh.castShadow = false;
+    grassMesh.receiveShadow = true;
+    grassMesh.frustumCulled = false;
+
+    const dummy = new THREE.Object3D();
+    const tmpCol = new THREE.Color();
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(0, p.yaw, 0);
+      dummy.scale.set(p.s, p.sy, p.s);
+      dummy.updateMatrix();
+      grassMesh.setMatrixAt(i, dummy.matrix);
+
+      if (p.isFlower) {
+        tmpCol.copy(flowerPalette[Math.floor(p.cPick * flowerPalette.length)]);
+      } else {
+        tmpCol.copy(grassPalette[Math.floor(p.cPick * grassPalette.length)]);
+        const shade = 0.9 + ((i * 37) % 21) * 0.01;
+        tmpCol.multiplyScalar(shade);
+      }
+      grassMesh.setColorAt(i, tmpCol);
+    }
+    grassMesh.instanceMatrix.needsUpdate = true;
+    if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
+
+    this.grassMesh = grassMesh;
+    this.group.add(grassMesh);
+  }
+
+  _applyTerrainSurfaceShading() {
+    if (!this.terrainMesh?.material) return;
+    const mat = this.terrainMesh.material;
+    const wetFactor = this.currentRainWet * (1 - this.currentSnow * 0.85);
+    mat.color.copy(this._dryColor).lerp(this._wetColor, wetFactor);
+
+    if (this.currentSnow > 0.05) {
+      mat.emissive.set('#c8d8eb');
+      mat.emissiveIntensity = this.currentSnow * 0.42;
+    } else if (this.currentRainWet > 0.005) {
+      mat.emissive.set('#1d2d3d');
+      mat.emissiveIntensity = this.currentRainWet * 0.12;
+    } else {
+      mat.emissive.set('#000000');
+      mat.emissiveIntensity = 0;
+    }
+  }
+
+  _updateWaterAppearance() {
+    const icy = this.currentSnow > 0.5 ? Math.min(1, (this.currentSnow - 0.5) * 2) : 0;
+    if (this.waterMat) {
+      this.waterMat.normalScale.setScalar(0.28 + this.currentRainWet * 0.16 - icy * 0.10);
+      this.waterMat.color.set('#2c82b5').lerp(new THREE.Color('#6e8fa6'), icy);
+      this.waterMat.emissive.set('#0c2f48').lerp(new THREE.Color('#294459'), icy);
+      this.waterMat.roughness = 0.14 + icy * 0.26;
+    }
+    if (this.lakeMat) {
+      this.lakeMat.normalScale.setScalar(0.24 + this.currentRainWet * 0.14 - icy * 0.08);
+      this.lakeMat.color.set('#1a4a6e').lerp(new THREE.Color('#4d6e87'), icy);
+      this.lakeMat.roughness = 0.18 + icy * 0.26;
+    }
+  }
+
+  update(dt, t, playerPos, weather, timePreset) {
+    this._waterUniforms.uTime.value = t;
+    const flow = weather === 'rain' ? 1.35 : (weather === 'winter' ? 0.45 : 1.0);
+    this._waterUniforms.uFlowSpeed.value = flow;
+    this._lakeUniforms.uFlowSpeed.value = flow * 0.42;
+
+    if (timePreset === 'sunset') {
+      this._waterUniforms.uSkySheen.value.set(weather === 'rain' ? '#8c8184' : '#f5a673');
+    } else if (timePreset === 'night') {
+      this._waterUniforms.uSkySheen.value.set('#3b5d94');
+    } else if (weather === 'rain') {
+      this._waterUniforms.uSkySheen.value.set('#7c93ab');
+    } else if (weather === 'winter') {
+      this._waterUniforms.uSkySheen.value.set('#c5dcf0');
+    } else {
+      this._waterUniforms.uSkySheen.value.set('#8ec5e8');
+    }
+
+    if (this.waterTex) {
+      this.waterTex.offset.y = -((t * 0.035 * flow) % 1);
+      this.waterTex.offset.x = Math.sin(t * 0.25) * 0.04;
+    }
+    if (this.foamMat) {
+      this.foamMat.opacity = 0.76 + Math.sin(t * 2.4) * 0.08;
+    }
+    if (this.plungeMat) {
+      this.plungeMat.opacity = 0.50 + Math.sin(t * 2.1 + 1.1) * 0.08;
+    }
+
+    this._grassUniforms.uTime.value = t;
+    this._grassUniforms.uWindStrength.value = weather === 'rain' ? 1.65 : (weather === 'winter' ? 0.6 : 1.0);
+  }
+
   setSnowBlend(amount) {
     if (Math.abs(amount - this.currentSnow) < 0.005) return;
     this.currentSnow = amount;
-    const mat = this.terrainMesh.material;
-    // Gently brighten and frost over the turf in Winter Snow mode
-    mat.emissive = new THREE.Color('#c8d8eb');
-    mat.emissiveIntensity = amount * 0.42;
+    this._applyTerrainSurfaceShading();
+    this._updateWaterAppearance();
+    if (this.grassMesh) {
+      this.grassMesh.visible = amount < 0.45;
+    }
     const colAttr = this.terrainMesh.geometry.attributes.color;
     const arr = colAttr.array;
     const base = this.baseColors;
@@ -727,6 +1143,8 @@ export class CampusTerrain {
   }
 
   setRainWetness(wet) {
-    this.terrainMesh.material.roughness = 0.92 - wet * 0.35;
+    this.currentRainWet = Math.max(0, Math.min(1, wet));
+    this._applyTerrainSurfaceShading();
+    this._updateWaterAppearance();
   }
 }

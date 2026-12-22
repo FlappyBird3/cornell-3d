@@ -7,7 +7,7 @@ const TIME_PRESETS = {
     skyZenith: '#2868bd',
     skyMid: '#5b9ee0',
     skyHorizon: '#c8e1f6',
-    fog: '#c4def4',
+    fog: '#c6dff5',
     fogDensity: 0.00046,
     sunGlow: '#fff2cf',
     sunGlowStrength: 0.28,
@@ -27,7 +27,7 @@ const TIME_PRESETS = {
     skyZenith: '#272c58',
     skyMid: '#7d4b6e',
     skyHorizon: '#e89062',
-    fog: '#c98064',
+    fog: '#d98d68',
     fogDensity: 0.00062,
     sunGlow: '#ffae58',
     sunGlowStrength: 0.68,
@@ -47,7 +47,7 @@ const TIME_PRESETS = {
     skyZenith: '#050915',
     skyMid: '#0b1429',
     skyHorizon: '#162440',
-    fog: '#142038',
+    fog: '#15223c',
     fogDensity: 0.00052,
     sunGlow: '#6c8ec9',
     sunGlowStrength: 0.22,
@@ -73,6 +73,11 @@ export class WeatherSystem {
     this.timePreset = 'sunset'; // 'day' | 'sunset' | 'night'
     this.nightLights = [];
     this._sunDir = new THREE.Vector3();
+    this._renderer = null;
+    this._pmremGenerator = null;
+    this._envScene = null;
+    this._envCache = new Map();
+    this._appliedEnvKey = null;
 
     // Lights (zero extra PointLights; 1 HemisphereLight + 1 DirectionalLight)
     this.hemi = new THREE.HemisphereLight('#f0b29e', '#5c5356', 1.38);
@@ -317,7 +322,6 @@ export class WeatherSystem {
   }
 
   _createClouds() {
-    const group = new THREE.Group();
     this.cloudMat = new THREE.MeshLambertMaterial({
       color: '#ffffff',
       emissive: new THREE.Color('#dceeff'),
@@ -326,38 +330,174 @@ export class WeatherSystem {
       opacity: 0.88,
       fog: false,
     });
-    this.clouds = [];
     const puffGeo = new THREE.IcosahedronGeometry(1, 2);
 
+    this.cloudData = [];
+    let totalPuffs = 0;
     for (let i = 0; i < 28; i++) {
-      const c = new THREE.Group();
-      const puffs = 4 + (i % 4);
-      for (let p = 0; p < puffs; p++) {
-        const m = new THREE.Mesh(puffGeo, this.cloudMat);
-        const isCrown = p === Math.floor(puffs * 0.5) || (puffs > 5 && p === Math.floor(puffs * 0.5) - 1);
+      const puffCount = 4 + (i % 4);
+      const puffs = [];
+      for (let p = 0; p < puffCount; p++) {
+        const isCrown = p === Math.floor(puffCount * 0.5) || (puffCount > 5 && p === Math.floor(puffCount * 0.5) - 1);
         const rx = (isCrown ? 26 : 22) + ((i * 19 + p * 11) % 20);
         const ry = (isCrown ? 13 : 8.5) + ((i * 7 + p * 5) % 6);
         const rz = (isCrown ? 20 : 17) + ((i * 13 + p * 9) % 15);
-        m.scale.set(rx, ry, rz);
-        const spread = (p - (puffs - 1) * 0.5) * 19;
+        const spread = (p - (puffCount - 1) * 0.5) * 19;
         const yOff = isCrown ? 5.5 + (p % 2) * 2.5 : (p % 2) * 2.2;
         const zOff = (((i * 5 + p * 7) % 14) - 7);
-        m.position.set(spread, yOff, zOff);
-        c.add(m);
+        puffs.push({
+          ox: spread,
+          oy: yOff,
+          oz: zOff,
+          sx: rx,
+          sy: ry,
+          sz: rz,
+          isCrown,
+          idx: totalPuffs++,
+        });
       }
       const angle = (i / 28) * Math.PI * 2 + (i % 3) * 0.22;
       const dist = 250 + ((i * 137) % 680);
-      c.position.set(
-        Math.cos(angle) * dist,
-        225 + ((i * 43) % 85),
-        Math.sin(angle) * dist
-      );
-      c.rotation.y = (i * 0.73) % (Math.PI * 2);
-      c.userData.speed = 2.6 + (i % 5) * 0.9;
-      group.add(c);
-      this.clouds.push(c);
+      this.cloudData.push({
+        x: Math.cos(angle) * dist,
+        y: 225 + ((i * 43) % 85),
+        z: Math.sin(angle) * dist,
+        rotY: (i * 0.73) % (Math.PI * 2),
+        speed: 2.6 + (i % 5) * 0.9,
+        puffs,
+      });
     }
-    return group;
+
+    const mesh = new THREE.InstancedMesh(puffGeo, this.cloudMat, totalPuffs);
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+
+    const crownCol = new THREE.Color(1.0, 0.99, 0.97);
+    const baseCol = new THREE.Color(0.80, 0.83, 0.88);
+    for (const c of this.cloudData) {
+      for (const p of c.puffs) {
+        mesh.setColorAt(p.idx, p.isCrown ? crownCol : baseCol);
+      }
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+
+    this._cloudDummy = new THREE.Object3D();
+    this.cloudMesh = mesh;
+    this._updateCloudMatrices();
+    return mesh;
+  }
+
+  _updateCloudMatrices() {
+    if (!this.cloudMesh || !this.cloudData) return;
+    const dummy = this._cloudDummy;
+    const mesh = this.cloudMesh;
+    for (let i = 0; i < this.cloudData.length; i++) {
+      const c = this.cloudData[i];
+      const cos = Math.cos(c.rotY);
+      const sin = Math.sin(c.rotY);
+      const puffs = c.puffs;
+      for (let j = 0; j < puffs.length; j++) {
+        const p = puffs[j];
+        dummy.position.set(
+          c.x + p.ox * cos + p.oz * sin,
+          c.y + p.oy,
+          c.z - p.ox * sin + p.oz * cos
+        );
+        dummy.rotation.set(0, c.rotY, 0);
+        dummy.scale.set(p.sx, p.sy, p.sz);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(p.idx, dummy.matrix);
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  initEnvironment(renderer) {
+    if (renderer) this._renderer = renderer;
+    this._updateEnvironment(renderer);
+  }
+
+  _ensureEnvScene() {
+    if (this._envScene) return this._envScene;
+    const envScene = new THREE.Scene();
+    const geo = new THREE.SphereGeometry(12, 24, 14);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: `
+        varying vec3 vWorldDir;
+        void main() {
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenithColor;
+        uniform vec3 uMidColor;
+        uniform vec3 uHorizonColor;
+        uniform vec3 uGroundColor;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunGlowColor;
+        uniform float uSunGlowStrength;
+        varying vec3 vWorldDir;
+
+        void main() {
+          vec3 dir = normalize(vWorldDir);
+          float h = dir.y;
+          vec3 col;
+          if (h >= 0.0) {
+            float t1 = smoothstep(0.0, 0.24, h);
+            float t2 = smoothstep(0.18, 0.85, h);
+            col = mix(uHorizonColor, uMidColor, t1);
+            col = mix(col, uZenithColor, t2);
+          } else {
+            float tg = smoothstep(0.0, -0.35, h);
+            col = mix(uHorizonColor, uGroundColor, tg);
+          }
+
+          float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
+          float horizonBoost = 1.0 - smoothstep(0.0, 0.55, max(h, 0.0));
+          float wideScatter = pow(sunCos, 4.0) * (0.35 + 0.65 * horizonBoost);
+          float tightScatter = pow(sunCos, 28.0) * 0.72;
+          float sunHotspot = pow(sunCos, 96.0) * 1.45;
+          col += uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter + sunHotspot);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    envScene.add(new THREE.Mesh(geo, mat));
+    this._envScene = envScene;
+    return envScene;
+  }
+
+  _updateEnvironment(renderer) {
+    const r = renderer || this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
+    if (!r) return;
+    this._renderer = r;
+
+    const key = `${this.timePreset}|${this.weather}`;
+    if (this._appliedEnvKey === key && this.scene.environment) return;
+
+    let rt = this._envCache.get(key);
+    if (!rt) {
+      if (!this._pmremGenerator) {
+        this._pmremGenerator = new THREE.PMREMGenerator(r);
+        this._pmremGenerator.compileEquirectangularShader();
+      }
+      this._ensureEnvScene();
+      rt = this._pmremGenerator.fromScene(this._envScene, 0.04);
+      this._envCache.set(key, rt);
+    }
+
+    const baseIntensity = this.timePreset === 'sunset' ? 0.85 : (this.timePreset === 'night' ? 0.42 : 0.72);
+    const weatherMult = this.weather === 'rain' ? 0.65 : (this.weather === 'winter' ? 1.05 : 1.0);
+    this.scene.environment = rt.texture;
+    this.scene.environmentIntensity = baseIntensity * weatherMult;
+    this._appliedEnvKey = key;
   }
 
   _createRain() {
@@ -603,10 +743,15 @@ export class WeatherSystem {
       if (light.visible) enabledCount++;
     }
     this._lightFrame = 0;
+    this._updateEnvironment();
   }
 
   update(dt, playerPos, t) {
     const p = TIME_PRESETS[this.timePreset];
+    const envKey = `${this.timePreset}|${this.weather}`;
+    if (this._appliedEnvKey !== envKey || !this.scene.environment) {
+      this._updateEnvironment();
+    }
     // At sunset/night, only keep the 4 closest real lights active so fragment shaders stay fast
     this._lightFrame = (this._lightFrame || 0) + 1;
     if ((p.isNight || this.timePreset === 'sunset') && this.nightLights.length > 4 && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
@@ -650,14 +795,18 @@ export class WeatherSystem {
       );
     }
 
-    // Gently drift Ithaca cumulus clouds across the sky
-    if (this.clouds) {
-      for (const c of this.clouds) {
-        c.position.x += c.userData.speed * dt;
-        if (c.position.x > playerPos.x + 980) c.position.x -= 1960;
-        if (c.position.x < playerPos.x - 980) c.position.x += 1960;
+    // Gently drift instanced Ithaca cumulus clouds across the sky (1 draw call)
+    if (this.cloudData && this.cloudMesh) {
+      for (let i = 0; i < this.cloudData.length; i++) {
+        const c = this.cloudData[i];
+        c.x += c.speed * dt;
+        if (c.x > playerPos.x + 980) c.x -= 1960;
+        if (c.x < playerPos.x - 980) c.x += 1960;
       }
+      this._updateCloudMatrices();
     }
+
+    this.terrain?.update?.(dt, t, playerPos, this.weather, this.timePreset);
 
     if (this.weather === 'rain') {
       this.rainMesh.position.set(playerPos.x, Math.max(-10, playerPos.y - 20), playerPos.z);

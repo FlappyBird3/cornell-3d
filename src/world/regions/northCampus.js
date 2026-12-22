@@ -107,6 +107,14 @@ export function buildRegion(ctx) {
     }),
     skinTone: new THREE.MeshStandardMaterial({ color: 0xd9a78b, roughness: 0.75 }),
     mustard: new THREE.MeshStandardMaterial({ color: 0xe6b822, roughness: 0.45 }),
+    festoonBulb: new THREE.MeshStandardMaterial({
+      color: 0xfff4d6,
+      emissive: 0xffc864,
+      emissiveIntensity: 0.25,
+      roughness: 0.22,
+      metalness: 0.05,
+    }),
+    trailBlaze: new THREE.MeshStandardMaterial({ color: 0xe86a17, roughness: 0.55, metalness: 0.05 }),
   };
 
   const signMaterials = [];
@@ -114,6 +122,7 @@ export function buildRegion(ctx) {
   const mistPuffs = [];
   const truckSteamPuffs = [];
   const studentNodes = [];
+  const festoonBulbMatrices = [];
 
   // ---------------------------------------------------------------------------
   // Geometry & Placement Helpers
@@ -523,6 +532,128 @@ export function buildRegion(ctx) {
     }
     parent.add(r);
     return r;
+  }
+
+  const bikeWheelGeo = new THREE.TorusGeometry(0.32, 0.032, 6, 12);
+  const bikeBarGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.68, 5);
+  const bikeHandleGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.42, 5);
+  const bikeSeatGeo = new THREE.BoxGeometry(0.11, 0.05, 0.22);
+  const bikeFrameMats = [mat.carnelian, mat.steel, mat.charcoal, mat.jetBlack];
+
+  function addParkedBikes(parent, rackX, rackZ, rotY, count = 4, hoops = 6) {
+    const bikes = new THREE.Group();
+    bikes.position.set(
+      rackX,
+      getH(rackX + parent.position.x, rackZ + parent.position.z) - parent.position.y + 0.04,
+      rackZ
+    );
+    bikes.rotation.y = rotY;
+    const total = Math.min(count, hoops);
+    for (let i = 0; i < total; i++) {
+      const slot = Math.min(hoops - 1, Math.floor((i * hoops) / total));
+      const bx = (slot - (hoops - 1) / 2) * 0.75 + 0.14;
+      const bz = i % 2 === 0 ? 0.18 : -0.18;
+      const frameMat = bikeFrameMats[i % bikeFrameMats.length];
+      const bk = new THREE.Group();
+      bk.position.set(bx, 0, bz);
+      bk.rotation.y = i % 2 === 0 ? 0.06 : Math.PI - 0.06;
+      bk.rotation.z = (i % 2 === 0 ? -1 : 1) * 0.07;
+
+      const wFront = new THREE.Mesh(bikeWheelGeo, mat.jetBlack);
+      wFront.position.set(0, 0.32, 0.46);
+      wFront.rotation.y = Math.PI / 2;
+      bk.add(wFront);
+
+      const wRear = new THREE.Mesh(bikeWheelGeo, mat.jetBlack);
+      wRear.position.set(0, 0.32, -0.46);
+      wRear.rotation.y = Math.PI / 2;
+      bk.add(wRear);
+
+      const topTube = new THREE.Mesh(bikeBarGeo, frameMat);
+      topTube.position.set(0, 0.68, 0.02);
+      topTube.rotation.x = Math.PI / 2;
+      bk.add(topTube);
+
+      const downTube = new THREE.Mesh(bikeBarGeo, frameMat);
+      downTube.position.set(0, 0.5, 0.06);
+      downTube.rotation.x = 0.85;
+      bk.add(downTube);
+
+      const seatTube = new THREE.Mesh(bikeBarGeo, frameMat);
+      seatTube.position.set(0, 0.56, -0.22);
+      seatTube.rotation.x = -0.22;
+      bk.add(seatTube);
+
+      const fork = new THREE.Mesh(bikeBarGeo, frameMat);
+      fork.position.set(0, 0.62, 0.38);
+      fork.rotation.x = -0.25;
+      bk.add(fork);
+
+      const handlebar = new THREE.Mesh(bikeHandleGeo, mat.steel);
+      handlebar.position.set(0, 0.92, 0.34);
+      handlebar.rotation.z = Math.PI / 2;
+      bk.add(handlebar);
+
+      const seat = new THREE.Mesh(bikeSeatGeo, mat.jetBlack);
+      seat.position.set(0, 0.88, -0.28);
+      bk.add(seat);
+
+      bikes.add(bk);
+    }
+    parent.add(bikes);
+    return bikes;
+  }
+
+  function addFestoonSpans(parent, spans, bulbMatrices, cordMat = mat.jetBlack) {
+    const up = new THREE.Vector3(0, 1, 0);
+    const p0 = new THREE.Vector3();
+    const p1 = new THREE.Vector3();
+    const mid = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    const segs = 6;
+
+    for (const sp of spans) {
+      const [ax, ay, az] = sp.a;
+      const [bx, by, bz] = sp.b;
+      const sag = sp.sag ?? 0.65;
+      const bulbs = sp.bulbs ?? 8;
+
+      for (let i = 0; i < segs; i++) {
+        const t0 = i / segs;
+        const t1 = (i + 1) / segs;
+        p0.set(
+          ax + (bx - ax) * t0,
+          ay + (by - ay) * t0 - 4 * sag * t0 * (1 - t0),
+          az + (bz - az) * t0
+        );
+        p1.set(
+          ax + (bx - ax) * t1,
+          ay + (by - ay) * t1 - 4 * sag * t1 * (1 - t1),
+          az + (bz - az) * t1
+        );
+        dir.subVectors(p1, p0);
+        const len = dir.length();
+        if (len < 0.01) continue;
+        mid.addVectors(p0, p1).multiplyScalar(0.5);
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, len + 0.02, 4), cordMat);
+        seg.position.copy(mid);
+        seg.quaternion.setFromUnitVectors(up, dir.normalize());
+        parent.add(seg);
+      }
+
+      for (let i = 0; i < bulbs; i++) {
+        const t = (i + 1) / (bulbs + 1);
+        const lx = ax + (bx - ax) * t;
+        const ly = ay + (by - ay) * t - 4 * sag * t * (1 - t) - 0.1;
+        const lz = az + (bz - az) * t;
+        const m = new THREE.Matrix4().makeTranslation(
+          parent.position.x + lx,
+          parent.position.y + ly,
+          parent.position.z + lz
+        );
+        bulbMatrices.push(m);
+      }
+    }
   }
 
   function addBench(parent, px, pz, rotY) {
@@ -1117,9 +1248,13 @@ export function buildRegion(ctx) {
       for (const gx of [-2.1, 0, 2.1]) {
         addPointedGothicWindow(gate, 0.92, 2.35, gx, 9.5, 1.44, 0, mat.limestone, mat.warmWindow, true);
       }
-      // Hanging iron lantern in the arch (emissive only)
+      // Hanging iron lantern in the arch + flanking warm arch sconce lanterns (emissive only)
       addCyl(gate, 0.04, 0.04, 1.2, 6, mat.jetBlack, 0, 6.6, 1.95, false);
       addCyl(gate, 0.32, 0.25, 0.6, 8, mat.lampGlobe, 0, 5.7, 1.95, false);
+      for (const sx of [-1.75, 1.75]) {
+        addBox(gate, 0.22, 0.16, 0.35, mat.jetBlack, sx, 4.65, 1.68, false);
+        addCyl(gate, 0.14, 0.11, 0.36, 8, mat.lampGlobe, sx, 4.86, 1.78, false);
+      }
       const sign = makeSignPanel(4.0, 0.7, 'BALCH HALL', '#B31B1B', '#FFFFFF', 320, 64, mat.limestone);
       sign.position.set(0, 7.9, 1.56);
       gate.add(sign);
@@ -1139,6 +1274,7 @@ export function buildRegion(ctx) {
       const ex = front.mx + front.nx * 7;
       const ez = front.mz + front.nz * 7;
       addBikeRackRow(balch, ex + front.ux * 9, ez + front.uz * 9, front.rotY, 7);
+      addParkedBikes(balch, ex + front.ux * 9, ez + front.uz * 9, front.rotY, 4, 7);
       addBench(balch, ex - front.ux * 6, ez - front.uz * 6, front.rotY + Math.PI);
       addBench(balch, ex + front.ux * 5, ez + front.uz * 5, front.rotY + Math.PI);
       addPlanter(balch, front.mx + front.nx * 3.8 - front.ux * 4.4, front.mz + front.nz * 3.8 - front.uz * 4.4, front.rotY, 1.5, 1.5);
@@ -1176,6 +1312,21 @@ export function buildRegion(ctx) {
     addDeciduousTree(balch, 8.2, 9.8, 0.85);
     addLampPost(balch, -4.6, ground(-4.6, -3.2), -3.2, 3.9);
     addLampPost(balch, 2.6, ground(2.6, 4.2), 4.2, 3.9);
+    // Warm festoon string lights across the secluded Balch inner quadrangle (0 PointLights)
+    const bPole1Y = ground(-4.6, 4.2);
+    const bPole2Y = ground(2.6, -3.2);
+    addCyl(balch, 0.055, 0.07, 4.4, 7, mat.darkBronze, -4.6, bPole1Y + 1.85, 4.2, true);
+    addCyl(balch, 0.055, 0.07, 4.4, 7, mat.darkBronze, 2.6, bPole2Y + 1.85, -3.2, true);
+    const bA = [-4.6, ground(-4.6, -3.2) + 3.85, -3.2];
+    const bB = [2.6, ground(2.6, 4.2) + 3.85, 4.2];
+    const bC = [-4.6, bPole1Y + 3.9, 4.2];
+    const bD = [2.6, bPole2Y + 3.9, -3.2];
+    addFestoonSpans(balch, [
+      { a: bA, b: bB, sag: 0.7, bulbs: 7 },
+      { a: bC, b: bD, sag: 0.7, bulbs: 7 },
+      { a: bA, b: bC, sag: 0.5, bulbs: 7 },
+      { a: bD, b: bB, sag: 0.5, bulbs: 7 },
+    ], festoonBulbMatrices);
 
     group.add(balch);
   }
@@ -1358,7 +1509,9 @@ export function buildRegion(ctx) {
       const ex = front.mx + front.nx * 9;
       const ez = front.mz + front.nz * 9;
       addBikeRackRow(morrison, ex + front.ux * 9, ez + front.uz * 9, front.rotY, 8);
+      addParkedBikes(morrison, ex + front.ux * 9, ez + front.uz * 9, front.rotY, 5, 8);
       addBikeRackRow(morrison, ex - front.ux * 9, ez - front.uz * 9, front.rotY, 6);
+      addParkedBikes(morrison, ex - front.ux * 9, ez - front.uz * 9, front.rotY, 3, 6);
       addBench(morrison, ex + front.ux * 4, ez + front.uz * 4, front.rotY + Math.PI);
       addBench(morrison, ex - front.ux * 4, ez - front.uz * 4, front.rotY + Math.PI);
       for (const s of [-6.5, 6.5]) {
@@ -1391,8 +1544,34 @@ export function buildRegion(ctx) {
         const tz = front.mz + front.nz * nOff + front.uz * uOff;
         addCafeTableWithUmbrella(morrison, tx, tz, front.rotY, umbMat);
       }
-      addLampPost(morrison, pCx - front.ux * 7.8, ground(pCx - front.ux * 7.8, pCz - front.uz * 7.8), pCz - front.uz * 7.8, 4.1);
-      addLampPost(morrison, pCx + front.ux * 7.8, ground(pCx + front.ux * 7.8, pCz + front.uz * 7.8), pCz + front.uz * 7.8, 4.1);
+      const mL1x = pCx - front.ux * 7.8;
+      const mL1z = pCz - front.uz * 7.8;
+      const mL2x = pCx + front.ux * 7.8;
+      const mL2z = pCz + front.uz * 7.8;
+      const mL1y = ground(mL1x, mL1z);
+      const mL2y = ground(mL2x, mL2z);
+      addLampPost(morrison, mL1x, mL1y, mL1z, 4.1);
+      addLampPost(morrison, mL2x, mL2y, mL2z, 4.1);
+
+      // 2 dark-bronze terrace poles + warm overhead festoon string lights over Morrison Dining patio
+      const mP1x = mL1x - front.nx * 3.6;
+      const mP1z = mL1z - front.nz * 3.6;
+      const mP2x = mL2x - front.nx * 3.6;
+      const mP2z = mL2z - front.nz * 3.6;
+      const mP1y = ground(mP1x, mP1z);
+      const mP2y = ground(mP2x, mP2z);
+      addCyl(morrison, 0.06, 0.075, 4.6, 7, mat.darkBronze, mP1x, mP1y + 1.9, mP1z, true);
+      addCyl(morrison, 0.06, 0.075, 4.6, 7, mat.darkBronze, mP2x, mP2y + 1.9, mP2z, true);
+      const mTop1 = [mL1x, mL1y + 4.0, mL1z];
+      const mTop2 = [mL2x, mL2y + 4.0, mL2z];
+      const mTop3 = [mP1x, mP1y + 4.05, mP1z];
+      const mTop4 = [mP2x, mP2y + 4.05, mP2z];
+      addFestoonSpans(morrison, [
+        { a: mTop1, b: mTop2, sag: 0.72, bulbs: 8 },
+        { a: mTop3, b: mTop4, sag: 0.72, bulbs: 8 },
+        { a: mTop1, b: mTop4, sag: 0.85, bulbs: 8 },
+        { a: mTop2, b: mTop3, sag: 0.85, bulbs: 8 },
+      ], festoonBulbMatrices);
     }
     // Residence-hall stoop + sign on the hall's most southern open facade
     const hallFront = pickEdge(hall.pts, x, z, (e) => e.nz * 2 + e.mz * 0.03, MORRISON_DINING_FOOTPRINT);
@@ -1758,6 +1937,7 @@ export function buildRegion(ctx) {
     addNCREEntry(16.0, 61.5, Math.PI, 'BARBARA MCCLINTOCK HALL');
     addMonumentSign(ncre, 2.0, 52.0, Math.PI - 0.15, 'BARBARA MCCLINTOCK HALL', '#2B2B2B', '#FFFFFF', 4.4);
     addBikeRackRow(ncre, 24.0, 52.0, 0, 8);
+    addParkedBikes(ncre, 24.0, 52.0, 0, 4, 8);
     addPlanter(ncre, 10.5, 56.5, 0, 1.7, 1.7);
     addPlanter(ncre, 21.5, 56.5, 0, 1.7, 1.7);
     addBench(ncre, 8.0, 46.5, 0);
@@ -1767,6 +1947,7 @@ export function buildRegion(ctx) {
     addNCREEntry(-11.0, -72.0, 0.35, 'HU SHIH HALL');
     addMonumentSign(ncre, -2.0, -56.0, 0.2, 'HU SHIH HALL', '#2B2B2B', '#FFFFFF', 3.6);
     addBikeRackRow(ncre, 16.0, -56.0, 0, 8);
+    addParkedBikes(ncre, 16.0, -56.0, 0, 4, 8);
     addPlanter(ncre, -15.5, -65.0, 0, 1.7, 1.7);
     addPlanter(ncre, -5.0, -67.0, 0, 1.7, 1.7);
     addBench(ncre, 4.0, -50.5, Math.PI);
@@ -1777,6 +1958,7 @@ export function buildRegion(ctx) {
     addNCREEntry(-19.5, -20.0, Math.PI / 2 - 0.32, 'RUTH BADER GINSBURG HALL');
     addMonumentSign(ncre, -22.0, 6.0, Math.PI / 2, 'RUTH BADER GINSBURG HALL', '#2B2B2B', '#FFFFFF', 4.6);
     addBikeRackRow(ncre, -24.0, 16.5, Math.PI / 2, 8);
+    addParkedBikes(ncre, -24.0, 16.5, Math.PI / 2, 4, 8);
     addPlanter(ncre, -27.5, 22.0, 0, 1.6, 1.6);
     addPlanter(ncre, -25.5, 32.0, 0, 1.6, 1.6);
     addBench(ncre, -14.0, 22.0, -Math.PI / 2);
@@ -1793,9 +1975,40 @@ export function buildRegion(ctx) {
     ]) {
       addBench(ncre, bx, bz, br);
     }
-    for (const [lx, lz] of [[-7.2, -7.2], [7.2, -7.2], [-7.2, 7.2], [7.2, 7.2]]) {
-      addLampPost(ncre, lx, getH(cx + lx, cz + lz) - cy, lz, 4.2);
+    const ncreCorners = [[-7.2, -7.2], [7.2, -7.2], [-7.2, 7.2], [7.2, 7.2]];
+    const ncreTops = [];
+    for (const [lx, lz] of ncreCorners) {
+      const ly = getH(cx + lx, cz + lz) - cy;
+      addLampPost(ncre, lx, ly, lz, 4.2);
+      ncreTops.push([lx, ly + 4.1, lz]);
     }
+
+    // Festoon poles toward McClintock, Hu Shih & RBG plazas + X-cross & perimeter catenary lights
+    const ncreSpokes = [
+      { px: 2.0, pz: 18.0, from: ncreTops[3] },
+      { px: -2.0, pz: -18.0, from: ncreTops[0] },
+      { px: -17.0, pz: 2.0, from: ncreTops[2] },
+    ];
+    const ncreSpans = [
+      { a: ncreTops[0], b: ncreTops[1], sag: 0.65, bulbs: 8 },
+      { a: ncreTops[1], b: ncreTops[3], sag: 0.65, bulbs: 8 },
+      { a: ncreTops[3], b: ncreTops[2], sag: 0.65, bulbs: 8 },
+      { a: ncreTops[2], b: ncreTops[0], sag: 0.65, bulbs: 8 },
+      { a: ncreTops[0], b: ncreTops[3], sag: 0.88, bulbs: 8 },
+      { a: ncreTops[1], b: ncreTops[2], sag: 0.88, bulbs: 8 },
+    ];
+    for (const sp of ncreSpokes) {
+      const sy = getH(cx + sp.px, cz + sp.pz) - cy;
+      addCyl(ncre, 0.06, 0.075, 4.6, 7, mat.darkBronze, sp.px, sy + 1.9, sp.pz, true);
+      ncreSpans.push({ a: sp.from, b: [sp.px, sy + 4.05, sp.pz], sag: 0.72, bulbs: 8 });
+    }
+    addFestoonSpans(ncre, ncreSpans, festoonBulbMatrices);
+
+    // Two grounded NCRE courtyard lawn picnic-table social clusters
+    addPicnicTable(ncre, -11.8, -14.2, 0.25);
+    addPicnicTable(ncre, -15.2, -10.8, -0.18);
+    addPicnicTable(ncre, 12.2, 13.8, -0.22);
+    addPicnicTable(ncre, 15.6, 10.4, 0.3);
 
     group.add(ncre);
     anchors.ncreCourtyard = new THREE.Vector3(cx, cy + 8, cz);
@@ -2197,6 +2410,77 @@ export function buildRegion(ctx) {
       beebe.add(deck);
     }
 
+    // 3b. Japes Lodge / Johnny Parson Club North-Shore Timber Overlook & Canoe-Launch Landing (495, -474)
+    {
+      const jx = 495;
+      const jz = -474;
+      const jy = getH(jx, jz);
+      const japes = new THREE.Group();
+      japes.position.set(jx, jy, jz);
+      japes.rotation.y = 0;
+
+      // Grounded Llenroc retaining plinth + timber deck
+      addBox(japes, 8.6, 4.2, 5.2, mat.llenroc, 0, -2.0, 0, true);
+      addBox(japes, 9.0, 0.24, 5.6, mat.timber, 0, 0.16, 0, true);
+
+      // Dark-bronze & warm-timber safety railing along lake-facing south edge (+Z)
+      addBox(japes, 8.6, 0.1, 0.1, mat.timberWarm, 0, 1.24, 2.62, false);
+      addBox(japes, 8.6, 0.07, 0.07, mat.darkBronze, 0, 0.74, 2.62, false);
+      for (const rx of [-4.0, -2.0, 0, 2.0, 4.0]) {
+        addBox(japes, 0.08, 1.06, 0.08, mat.darkBronze, rx, 0.7, 2.62, false);
+      }
+
+      // Timber sawhorse canoe rack holding two stylized 4.2m canoes (Carnelian red & crisp white)
+      for (const sx of [-1.45, 1.45]) {
+        addBox(japes, 0.14, 1.35, 0.14, mat.timber, sx - 1.5, 0.92, -1.65, true);
+        addBox(japes, 0.14, 1.35, 0.14, mat.timber, sx - 1.5, 0.92, -0.55, true);
+        addBox(japes, 0.14, 0.12, 1.35, mat.timberWarm, sx - 1.5, 0.85, -1.1, true);
+        addBox(japes, 0.14, 0.12, 1.35, mat.timberWarm, sx - 1.5, 1.48, -1.1, true);
+      }
+      for (const [cyOff, hullMat] of [[0.96, mat.carnelian], [1.6, mat.crispWhite]]) {
+        const canoe = new THREE.Group();
+        canoe.position.set(-1.5, cyOff, -1.1);
+        const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 3.55, 6, 10), hullMat);
+        hull.rotation.z = Math.PI / 2;
+        hull.scale.set(0.68, 1.0, 1.15);
+        hull.castShadow = true;
+        canoe.add(hull);
+        addBox(canoe, 3.6, 0.06, 0.68, mat.timberWarm, 0, 0.18, 0, false);
+        japes.add(canoe);
+      }
+
+      // Lakeside bench & period lamp post on the east half of the landing
+      addBox(japes, 2.0, 0.08, 0.5, mat.timberWarm, 2.5, 0.72, -1.2, true);
+      addBox(japes, 2.0, 0.38, 0.06, mat.timberWarm, 2.5, 1.0, -1.44, true);
+      for (const sxB of [-0.82, 0.82]) addBox(japes, 0.08, 0.5, 0.52, mat.darkBronze, 2.5 + sxB, 0.48, -1.22, false);
+      addLampPost(japes, 3.85, 0.28, -2.1, 3.8);
+
+      beebe.add(japes);
+    }
+
+    // 3c. Five Beebe Lake Natural Area Orange-Blaze Trailhead Posts with Directional Plaques
+    const trailPosts = [
+      { x: 490, z: -478, rotY: 0.12, label: 'JAPES LODGE · CANOE LAUNCH' },
+      { x: 640, z: -468, rotY: -0.25, label: 'FUERTES OBSERVATORY · 0.2 MI' },
+      { x: 822, z: -404, rotY: 0.2, label: 'HEMLOCK GORGE · SACKETT' },
+      { x: 838, z: -348, rotY: Math.PI - 0.18, label: 'CAYUGA TRAIL · BOTANIC GARDENS' },
+      { x: 454, z: -440, rotY: 0.3, label: 'BEEBE LAKE LOOP · TRIPHAMMER' },
+    ];
+    for (const tp of trailPosts) {
+      const py = getH(tp.x, tp.z);
+      const post = new THREE.Group();
+      post.position.set(tp.x, py, tp.z);
+      post.rotation.y = tp.rotY;
+      // 1.8m timber post sunk 0.5m into terrain (total height 2.3m)
+      addBox(post, 0.18, 2.3, 0.18, mat.timber, 0, 0.65, 0, true);
+      // Cornell Botanic Gardens orange-blaze band (#e86a17) near top
+      addBox(post, 0.2, 0.24, 0.2, mat.trailBlaze, 0, 1.56, 0, false);
+      const plaque = makeSignPanel(2.35, 0.36, tp.label, '#2B2B2B', '#FFFFFF', 384, 56, mat.timber);
+      plaque.position.set(0.85, 1.24, 0.14);
+      post.add(plaque);
+      beebe.add(post);
+    }
+
     // North-shore Beebe Lake Trailhead Sign & interpretive overlook plaque
     addMonumentSign(beebe, 560, -478, 0.12, 'BEEBE LAKE TRAIL · SACKETT FOOTBRIDGE', '#2B2B2B', '#FFFFFF', 4.4);
     const northOvY = getH(586, -474);
@@ -2217,19 +2501,47 @@ export function buildRegion(ctx) {
       addPineTree(beebe, tx, getH(tx, tz), tz, sc);
     }
 
-    const shoreBoulders = [
-      [568, -474, 1.25], [604, -470, 1.1], [624, -468, 1.2],
-      [580, -330, 1.25], [600, -326, 1.15], [824, -402, 1.2],
+    // Single InstancedMesh of 32 varied glacial boulders grounded along dry Beebe Lake shorelines
+    const shoreBoulderSpecs = [
+      // Tang rocky beach (x=382..424, z=-470..-452)
+      [384, -468, 1.15, 1.35, 0.68, 1.1], [390, -462, 0.85, 1.2, 0.65, 0.95],
+      [396, -456, 1.3, 1.45, 0.72, 1.15], [402, -466, 0.95, 1.15, 0.62, 1.25],
+      [408, -454, 1.2, 1.3, 0.75, 1.05], [414, -460, 0.9, 1.25, 0.6, 1.1],
+      [419, -453, 1.35, 1.4, 0.7, 1.2], [423, -464, 1.0, 1.15, 0.68, 1.0],
+      // North bluff (x=538..645, z=-478..-455)
+      [540, -475, 1.25, 1.4, 0.74, 1.1], [552, -472, 0.95, 1.2, 0.64, 1.15],
+      [568, -474, 1.3, 1.35, 0.72, 1.1], [578, -476, 0.88, 1.25, 0.62, 1.05],
+      [596, -473, 1.15, 1.3, 0.7, 1.2], [604, -470, 1.1, 1.25, 0.68, 1.1],
+      [618, -471, 0.92, 1.35, 0.6, 1.0], [624, -468, 1.22, 1.3, 0.72, 1.15],
+      [634, -462, 1.05, 1.2, 0.66, 1.1], [644, -456, 1.28, 1.4, 0.75, 1.05],
+      // South shore (x=565..635, z=-332..-314)
+      [567, -330, 1.18, 1.35, 0.7, 1.1], [576, -328, 0.9, 1.2, 0.64, 1.05],
+      [580, -330, 1.25, 1.3, 0.72, 1.15], [592, -327, 0.96, 1.25, 0.62, 1.2],
+      [600, -326, 1.15, 1.35, 0.7, 1.1], [612, -322, 1.05, 1.2, 0.66, 1.0],
+      [624, -318, 1.3, 1.4, 0.74, 1.15], [634, -315, 0.95, 1.25, 0.64, 1.1],
+      // Sackett approaches (x=814..844, z=-408..-344)
+      [816, -406, 1.22, 1.35, 0.72, 1.1], [824, -402, 1.2, 1.3, 0.7, 1.15],
+      [838, -404, 0.98, 1.25, 0.65, 1.05], [818, -346, 1.15, 1.3, 0.68, 1.2],
+      [834, -345, 1.28, 1.4, 0.74, 1.1], [843, -352, 0.94, 1.2, 0.64, 1.0],
     ];
-    for (const [bx, bz, br] of shoreBoulders) {
+    const boulderInst = new THREE.InstancedMesh(
+      new THREE.DodecahedronGeometry(1, 0),
+      mat.gorgeStone,
+      shoreBoulderSpecs.length
+    );
+    boulderInst.castShadow = true;
+    boulderInst.receiveShadow = true;
+    const bDummy = new THREE.Object3D();
+    shoreBoulderSpecs.forEach(([bx, bz, br, sxB, syB, szB], idx) => {
       const by = getH(bx, bz);
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 0), mat.gorgeStone);
-      rock.position.set(bx, by + br * 0.2, bz);
-      rock.scale.set(1.3, 0.72, 1.1);
-      rock.castShadow = true;
-      rock.receiveShadow = true;
-      beebe.add(rock);
-    }
+      bDummy.position.set(bx, by + br * 0.16, bz);
+      bDummy.rotation.set((idx * 0.73) % 1.2, (idx * 1.37) % (Math.PI * 2), (idx * 0.41) % 0.8);
+      bDummy.scale.set(br * sxB, br * syB, br * szB);
+      bDummy.updateMatrix();
+      boulderInst.setMatrixAt(idx, bDummy.matrix);
+    });
+    boulderInst.instanceMatrix.needsUpdate = true;
+    beebe.add(boulderInst);
 
     for (const [bx, bz, brot] of [
       [566, -476, 0.15],
@@ -2911,6 +3223,18 @@ export function buildRegion(ctx) {
   buildNorthCampusBowl();
   buildTriphammerDamOverlook();
 
+  // Single region-wide InstancedMesh for all North Campus courtyard festoon bulbs (1 draw call, 0 PointLights)
+  if (festoonBulbMatrices.length > 0) {
+    const festoonInst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.11, 6, 6),
+      mat.festoonBulb,
+      festoonBulbMatrices.length
+    );
+    festoonBulbMatrices.forEach((m, idx) => festoonInst.setMatrixAt(idx, m));
+    festoonInst.instanceMatrix.needsUpdate = true;
+    group.add(festoonInst);
+  }
+
   // ---------------------------------------------------------------------------
   // Animations: Waterfalls, Mist, Louie's Steam & Students, Day/Night Emissives
   // ---------------------------------------------------------------------------
@@ -2951,11 +3275,12 @@ export function buildRegion(ctx) {
         st.group.rotation.y = st.baseRotY + Math.sin(t * 0.9 + st.phase) * 0.08;
       }
 
-      // 5. Night-responsive window, lantern, and sign glow
+      // 5. Night-responsive window, lantern, festoon bulb, and sign glow
       mat.warmWindow.emissiveIntensity = isNight ? 1.55 : 0.32;
       mat.atriumGlass.emissiveIntensity = isNight ? 1.15 : 0.24;
       mat.lampGlobe.emissiveIntensity = isNight ? 1.85 : 0.45;
       mat.interiorGlow.emissiveIntensity = isNight ? 1.75 : 0.7;
+      mat.festoonBulb.emissiveIntensity = isNight ? 2.25 : 0.22;
       const signGlow = isNight ? 1.05 : 0.32;
       for (const sm of signMaterials) {
         sm.emissiveIntensity = signGlow;

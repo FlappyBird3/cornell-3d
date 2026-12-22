@@ -47,8 +47,11 @@ function toFastMaterial(mat) {
 
 function materialKey(mat, castShadow, receiveShadow) {
   const color = mat.color ? mat.color.getHexString() : 'none';
-  const emissive = mat.emissive ? mat.emissive.getHexString() : '000000';
-  const emInt = mat.emissiveIntensity !== undefined ? mat.emissiveIntensity.toFixed(1) : '0';
+  const rawEmissive = mat.emissive ? mat.emissive.getHexString() : '000000';
+  const rawEmInt = mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 0;
+  const hasEmissive = rawEmissive !== '000000' && rawEmInt > 0.01;
+  const emissive = hasEmissive ? rawEmissive : '000000';
+  const emInt = hasEmissive ? rawEmInt.toFixed(1) : '0.0';
   const rough = mat.roughness !== undefined ? mat.roughness.toFixed(1) : '1';
   const metal = mat.metalness !== undefined ? mat.metalness.toFixed(1) : '0';
   const op = mat.opacity !== undefined ? mat.opacity.toFixed(2) : '1';
@@ -56,8 +59,8 @@ function materialKey(mat, castShadow, receiveShadow) {
   const depthWrite = mat.depthWrite === false ? 0 : 1;
   const blending = mat.blending ?? THREE.NormalBlending;
   const polyOffset = mat.polygonOffset ? 1 : 0;
-  const polyFactor = mat.polygonOffsetFactor ?? 0;
-  const polyUnits = mat.polygonOffsetUnits ?? 0;
+  const polyFactor = polyOffset ? (mat.polygonOffsetFactor ?? 0) : 0;
+  const polyUnits = polyOffset ? (mat.polygonOffsetUnits ?? 0) : 0;
   const mapId = mat.map ? mat.map.uuid : 'nomap';
   const emMapId = mat.emissiveMap ? mat.emissiveMap.uuid : 'noemmap';
   const bumpId = mat.bumpMap ? mat.bumpMap.uuid : 'nobump';
@@ -120,7 +123,7 @@ function flipNonIndexedWinding(geom) {
   }
 }
 
-function normalizeGeometry(geom, matrixWorld) {
+function normalizeGeometry(geom, matrixWorld, needsUV = true) {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();
   const isMirrored = matrixWorld.determinant() < 0;
   g.applyMatrix4(matrixWorld);
@@ -131,6 +134,10 @@ function normalizeGeometry(geom, matrixWorld) {
     }
   }
 
+  if (!needsUV && g.attributes.uv) {
+    g.deleteAttribute('uv');
+  }
+
   if (isMirrored) {
     flipNonIndexedWinding(g);
   }
@@ -139,7 +146,7 @@ function normalizeGeometry(geom, matrixWorld) {
     g.computeVertexNormals();
   }
 
-  if (!g.attributes.uv) {
+  if (needsUV && !g.attributes.uv) {
     const count = g.attributes.position.count;
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
   }
@@ -223,7 +230,14 @@ export function markAnimatedObjects(roots, animatables) {
  */
 export function optimizeStaticGroup(
   rootGroup,
-  { shadowRadiusThreshold = 4.0, chunkSize = 0, stripLights = false, fastMatte = true } = {}
+  {
+    shadowRadiusThreshold = 4.0,
+    minShadowHeight = 0.45,
+    pruneTransparentShadows = true,
+    chunkSize = 0,
+    stripLights = false,
+    fastMatte = true,
+  } = {}
 ) {
   rootGroup.updateMatrixWorld(true);
 
@@ -244,20 +258,63 @@ export function optimizeStaticGroup(
   const matBounds = new Map();
   const tmpScale = new THREE.Vector3();
   const tmpCenter = new THREE.Vector3();
+  const tmpBox = new THREE.Box3();
+  const tmpSize = new THREE.Vector3();
+  let prunedShadowCasters = 0;
+  let instancedShadowCasters = 0;
 
   rootGroup.traverse((obj) => {
-    if (!obj.isMesh || obj.isInstancedMesh || obj.isSkinnedMesh) return;
+    if (obj.isInstancedMesh) {
+      if (obj.castShadow && !obj.userData?.forceCastShadow && obj.geometry) {
+        if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+        obj.getWorldScale(tmpScale);
+        const maxScale = Math.max(Math.abs(tmpScale.x), Math.abs(tmpScale.y), Math.abs(tmpScale.z));
+        const baseRadius = (obj.geometry.boundingSphere?.radius || 0) * maxScale;
+        if (baseRadius < 0.55) {
+          obj.castShadow = false;
+          prunedShadowCasters++;
+        }
+      }
+      if (obj.castShadow) instancedShadowCasters++;
+      return;
+    }
+
+    if (!obj.isMesh || obj.isSkinnedMesh) return;
     if (hasDynamicAncestor(obj, rootGroup)) return;
     if (Array.isArray(obj.material) || !obj.geometry || !obj.material) return;
     if (obj.userData?.noBatch) return;
 
     if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+    if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
     obj.getWorldScale(tmpScale);
     const maxScale = Math.max(Math.abs(tmpScale.x), Math.abs(tmpScale.y), Math.abs(tmpScale.z));
     const worldRadius = (obj.geometry.boundingSphere?.radius || 1) * maxScale;
-    const castShadow = Boolean(obj.castShadow) && worldRadius >= shadowRadiusThreshold;
-    const receiveShadow = Boolean(obj.receiveShadow);
+
+    let worldHeight = worldRadius * 2;
+    let worldFootprint = worldRadius * 2;
+    if (obj.geometry.boundingBox && !obj.geometry.boundingBox.isEmpty()) {
+      tmpBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+      tmpBox.getSize(tmpSize);
+      worldHeight = tmpSize.y;
+      worldFootprint = Math.max(tmpSize.x, tmpSize.z);
+    }
+
     const mat = fastMatte ? toFastMaterial(obj.material) : obj.material;
+    const origCastShadow = Boolean(obj.castShadow);
+    let castShadow = false;
+    if (origCastShadow) {
+      if (obj.userData?.forceCastShadow) {
+        castShadow = true;
+      } else {
+        const tooSmall = worldRadius < shadowRadiusThreshold;
+        const tooFlat = worldHeight < minShadowHeight;
+        const tooTranslucent =
+          pruneTransparentShadows && Boolean(mat.transparent) && (mat.opacity ?? 1) < 0.55;
+        castShadow = !(tooSmall || tooFlat || tooTranslucent);
+        if (!castShadow) prunedShadowCasters++;
+      }
+    }
+    const receiveShadow = Boolean(obj.receiveShadow);
     const colorAttr = obj.geometry.attributes.color;
     const vcTag = colorAttr ? `vc${colorAttr.itemSize}|` : 'vc0|';
     const baseKey = vcTag + materialKey(mat, castShadow, receiveShadow);
@@ -278,10 +335,16 @@ export function optimizeStaticGroup(
       if (cz > b.maxZ) b.maxZ = cz;
     }
 
-    candidates.push({ obj, mat, castShadow, receiveShadow, baseKey, cx, cz });
+    candidates.push({ obj, mat, castShadow, receiveShadow, baseKey, cx, cz, worldHeight, worldFootprint });
   });
 
   if (candidates.length === 0) {
+    rootGroup.userData.optimizerStats = {
+      inputMeshes: 0,
+      outputMeshes: 0,
+      prunedShadowCasters,
+      shadowCasters: instancedShadowCasters,
+    };
     return rootGroup;
   }
 
@@ -294,7 +357,11 @@ export function optimizeStaticGroup(
     let effectiveChunkSize = 0;
 
     if (chunkSize > 0 && count >= 6) {
-      effectiveChunkSize = chunkSize;
+      const b = matBounds.get(c.baseKey);
+      const span = b ? Math.max(b.maxX - b.minX, b.maxZ - b.minZ) : Infinity;
+      if (span > chunkSize * 0.85) {
+        effectiveChunkSize = chunkSize;
+      }
     } else if (chunkSize === 0 && count >= 8) {
       const b = matBounds.get(c.baseKey);
       if (b && Math.max(b.maxX - b.minX, b.maxZ - b.minZ) > 280) {
@@ -320,8 +387,18 @@ export function optimizeStaticGroup(
       buckets.set(key, bucket);
     }
 
+    const needsUV = Boolean(
+      c.mat.map ||
+      c.mat.alphaMap ||
+      c.mat.emissiveMap ||
+      c.mat.bumpMap ||
+      c.mat.normalMap ||
+      c.mat.roughnessMap ||
+      c.mat.metalnessMap
+    );
+
     try {
-      const norm = normalizeGeometry(c.obj.geometry, c.obj.matrixWorld);
+      const norm = normalizeGeometry(c.obj.geometry, c.obj.matrixWorld, needsUV);
       bucket.geoms.push(norm);
       toRemove.push(c.obj);
     } catch {
@@ -350,6 +427,9 @@ export function optimizeStaticGroup(
   rootGroup.updateMatrix();
   rootGroup.updateMatrixWorld(true);
 
+  let outputMeshes = 0;
+  let outputShadowCasters = instancedShadowCasters;
+
   const addStaticMesh = (geom, bucket) => {
     geom.computeBoundingSphere();
     geom.computeBoundingBox();
@@ -363,6 +443,8 @@ export function optimizeStaticGroup(
     rootGroup.add(mesh);
     mesh.updateMatrixWorld(true);
     mesh.matrixWorldAutoUpdate = false;
+    outputMeshes++;
+    if (mesh.castShadow) outputShadowCasters++;
   };
 
   for (const bucket of buckets.values()) {
@@ -388,6 +470,13 @@ export function optimizeStaticGroup(
       }
     }
   }
+
+  rootGroup.userData.optimizerStats = {
+    inputMeshes: candidates.length,
+    outputMeshes,
+    prunedShadowCasters,
+    shadowCasters: outputShadowCasters,
+  };
 
   return rootGroup;
 }

@@ -37,6 +37,21 @@ function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128)
   return tex;
 }
 
+const QUALITY_PRESETS = {
+  high: { dprCap: 1.75, cameraFar: 1450, shadowMoveDistSq: 4.0, sectorCullInterval: 6 },
+  med: { dprCap: 1.25, cameraFar: 1400, shadowMoveDistSq: 4.0, sectorCullInterval: 6 },
+  eco: { dprCap: 1.0, cameraFar: 1320, shadowMoveDistSq: 9.0, sectorCullInterval: 10 },
+};
+
+function normalizeQualityTier(tier) {
+  if (typeof tier !== 'string') return null;
+  const t = tier.trim().toLowerCase();
+  if (t === 'high' || t === 'ultra') return 'high';
+  if (t === 'med' || t === 'medium' || t === 'default') return 'med';
+  if (t === 'eco' || t === 'low') return 'eco';
+  return null;
+}
+
 function setBootProgress(pct, msg) {
   const bar = document.getElementById('boot-bar');
   const st = document.getElementById('boot-status');
@@ -58,10 +73,13 @@ async function init() {
     buildingCatalog[bName] = { ...(buildingCatalog[bName] || {}), ...bSpec };
   }
 
+  let qualityTier = 'med';
+  let activeQuality = QUALITY_PRESETS[qualityTier];
+
   setBootProgress(35, 'Sculpting Libe Slope, Fall Creek & Beebe Lake...');
   const canvas = document.getElementById('c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, activeQuality.dprCap));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -71,7 +89,7 @@ async function init() {
   renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 1400);
+  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, activeQuality.cameraFar);
 
   const terrain = new CampusTerrain(campusData.terrain, campusData.waters);
   if (terrain.terrainMesh) terrain.terrainMesh.userData.noBatch = true;
@@ -110,12 +128,15 @@ async function init() {
     buildAllSectors,
   ];
   const regionGroups = [];
+  let streetscapeGroup = null;
   for (const fn of builders) {
     try {
       const res = fn(ctx);
       if (res?.group) {
         if (fn === buildStreetscape) {
           optimizeStaticGroup(res.group, { shadowRadiusThreshold: 5.5, chunkSize: 240 });
+          freezeStaticTransforms(res.group);
+          streetscapeGroup = res.group;
         } else if (fn !== buildAllSectors) {
           regionGroups.push(res.group);
         }
@@ -150,6 +171,37 @@ async function init() {
   minigames = new MinigameManager(scene, terrain, player, hud, audio, anchors);
   hud.setFoundEggsRef(minigames.foundEggs);
 
+  const setQuality = (tier) => {
+    const norm = normalizeQualityTier(tier);
+    if (!norm) return qualityTier;
+    qualityTier = norm;
+    activeQuality = QUALITY_PRESETS[norm];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, activeQuality.dprCap));
+    camera.far = activeQuality.cameraFar;
+    camera.updateProjectionMatrix();
+    if (typeof weather.setQualityTier === 'function') {
+      weather.setQualityTier(norm);
+    }
+    renderer.shadowMap.needsUpdate = true;
+    return qualityTier;
+  };
+
+  const getQuality = () => qualityTier;
+
+  const getOptimizerSummary = () => {
+    const groups = [terrain.group, campus.group, streetscapeGroup, ...regionGroups].filter(Boolean);
+    const totals = { inputMeshes: 0, outputMeshes: 0, prunedShadowCasters: 0, shadowCasters: 0 };
+    for (const g of groups) {
+      const st = g.userData?.optimizerStats;
+      if (!st) continue;
+      totals.inputMeshes += st.inputMeshes || 0;
+      totals.outputMeshes += st.outputMeshes || 0;
+      totals.prunedShadowCasters += st.prunedShadowCasters || 0;
+      totals.shadowCasters += st.shadowCasters || 0;
+    }
+    return totals;
+  };
+
   // Expose debug & perf hook for inspection
   window.__CORNELL__ = {
     player,
@@ -161,17 +213,24 @@ async function init() {
     renderer,
     scene,
     ready: true,
+    setQuality,
+    getQuality,
     getStats: () => ({
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       geometries: renderer.info.memory.geometries,
       textures: renderer.info.memory.textures,
+      quality: qualityTier,
+      pixelRatio: renderer.getPixelRatio(),
+      shadowMapSize: weather.sun?.shadow?.mapSize?.x || 0,
+      optimizer: getOptimizerSummary(),
     }),
   };
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, activeQuality.dprCap));
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
@@ -202,15 +261,20 @@ async function init() {
     weather.update(dt, player.pos, elapsed);
     minigames.update(dt, elapsed);
 
-    // Spatial distance culling on all 55 batched sector groups (throttled every 6 frames)
-    if (frameCount % 6 === 0) {
+    // Spatial distance culling on all 55 batched sector groups (cadence scaled by quality tier)
+    if (frameCount % activeQuality.sectorCullInterval === 0) {
       updateSectorVisibility(player.pos);
     }
 
     // Smart shadow-map updates: only re-rasterize shadows when player/sun moves or time/weather changes
     const dxS = player.pos.x - lastShadowX;
     const dzS = player.pos.z - lastShadowZ;
-    if (dxS * dxS + dzS * dzS > 4.0 || weather.timePreset !== lastTimePreset || weather.weather !== lastWeather || frameCount <= 3) {
+    if (
+      dxS * dxS + dzS * dzS > activeQuality.shadowMoveDistSq ||
+      weather.timePreset !== lastTimePreset ||
+      weather.weather !== lastWeather ||
+      frameCount <= 3
+    ) {
       renderer.shadowMap.needsUpdate = true;
       lastShadowX = player.pos.x;
       lastShadowZ = player.pos.z;

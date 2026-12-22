@@ -4,19 +4,21 @@ const TIME_PRESETS = {
   day: {
     clock: '13:15',
     sky: '#5b9ee0',
-    skyZenith: '#2868bd',
+    skyZenith: '#1f5cb5',
     skyMid: '#5b9ee0',
     skyHorizon: '#c8e1f6',
     fog: '#c8e1f6',
     fogDensity: 0.00046,
     sunGlow: '#fff2cf',
     sunGlowStrength: 0.28,
-    sunColor: '#fff6e4',
-    sunIntensity: 2.35,
+    sunColor: '#fff4dc',
+    sunIntensity: 2.55,
     sunPos: [280, 420, 180],
-    hemiSky: '#bcdfff',
-    hemiGround: '#8b8e80',
-    hemiIntensity: 1.38,
+    hemiSky: '#b5dcff',
+    hemiGround: '#6c7368',
+    hemiIntensity: 1.15,
+    shadowBias: -0.00030,
+    shadowNormalBias: 0.024,
     windowGlow: 0.05,
     starsOpacity: 0,
     isNight: false,
@@ -31,12 +33,14 @@ const TIME_PRESETS = {
     fogDensity: 0.00058,
     sunGlow: '#ffae58',
     sunGlowStrength: 0.68,
-    sunColor: '#ff8e47',
-    sunIntensity: 2.55,
+    sunColor: '#ff934a',
+    sunIntensity: 2.75,
     sunPos: [-440, 108, -90],
-    hemiSky: '#d9a0ae',
-    hemiGround: '#4a4152',
-    hemiIntensity: 1.32,
+    hemiSky: '#b894be',
+    hemiGround: '#393246',
+    hemiIntensity: 1.12,
+    shadowBias: -0.00038,
+    shadowNormalBias: 0.038,
     windowGlow: 0.68,
     starsOpacity: 0.30,
     isNight: false,
@@ -46,20 +50,52 @@ const TIME_PRESETS = {
     sky: '#080e1f',
     skyZenith: '#050915',
     skyMid: '#0b1429',
-    skyHorizon: '#162440',
-    fog: '#162440',
+    skyHorizon: '#111c34',
+    fog: '#111c34',
     fogDensity: 0.00052,
     sunGlow: '#6c8ec9',
     sunGlowStrength: 0.22,
-    sunColor: '#9ab9f0',
-    sunIntensity: 0.98,
+    sunColor: '#a8c6ff',
+    sunIntensity: 1.22,
     sunPos: [-200, 320, -180],
-    hemiSky: '#526fa8',
-    hemiGround: '#2c3345',
-    hemiIntensity: 1.02,
-    windowGlow: 1.05,
+    hemiSky: '#44629c',
+    hemiGround: '#1b2233',
+    hemiIntensity: 0.78,
+    shadowBias: -0.00032,
+    shadowNormalBias: 0.028,
+    windowGlow: 1.18,
     starsOpacity: 0.95,
     isNight: true,
+  },
+};
+
+const WEATHER_QUALITY_TIERS = {
+  high: {
+    shadowMapSize: 2048,
+    shadowFrustumHalf: 180,
+    fogDensityScale: 0.90,
+    particleScale: 1.0,
+    showMotes: true,
+    cloudUpdateInterval: 1,
+    maxNightLights: 4,
+  },
+  med: {
+    shadowMapSize: 1024,
+    shadowFrustumHalf: 160,
+    fogDensityScale: 1.0,
+    particleScale: 1.0,
+    showMotes: true,
+    cloudUpdateInterval: 2,
+    maxNightLights: 4,
+  },
+  eco: {
+    shadowMapSize: 512,
+    shadowFrustumHalf: 120,
+    fogDensityScale: 1.32,
+    particleScale: 0.5,
+    showMotes: false,
+    cloudUpdateInterval: 3,
+    maxNightLights: 2,
   },
 };
 
@@ -71,8 +107,16 @@ export class WeatherSystem {
 
     this.weather = 'clear'; // 'clear' | 'rain' | 'winter'
     this.timePreset = 'sunset'; // 'day' | 'sunset' | 'night'
+    this._qualityTier = 'med'; // 'high' | 'med' | 'eco'
+    this._shadowFrustumHalf = WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
+    this._cloudFrame = 0;
     this.nightLights = [];
     this._sunDir = new THREE.Vector3();
+    this._worldUp = new THREE.Vector3(0, 1, 0);
+    this._altUp = new THREE.Vector3(0, 0, 1);
+    this._lightRight = new THREE.Vector3();
+    this._lightUp = new THREE.Vector3();
+    this._snappedTarget = new THREE.Vector3();
     this._renderer = null;
     this._pmremGenerator = null;
     this._envScene = null;
@@ -118,18 +162,21 @@ export class WeatherSystem {
 
     // Rain particles
     this.rainCount = 2600;
+    this._activeRainCount = this.rainCount;
     this.rainMesh = this._createRain();
     this.rainMesh.visible = false;
     scene.add(this.rainMesh);
 
     // Snow particles (soft circular snowflake sprites)
     this.snowCount = 2400;
+    this._activeSnowCount = this.snowCount;
     this.snowMesh = this._createSnow();
     this.snowMesh.visible = false;
     scene.add(this.snowMesh);
 
     // Floating golden-hour / clear-sky atmospheric motes around the player
     this.moteCount = 360;
+    this._activeMoteCount = this.moteCount;
     this.moteMesh = this._createAtmosphereMotes();
     scene.add(this.moteMesh);
 
@@ -468,7 +515,7 @@ export class WeatherSystem {
     let exposure = 1.06;
     if (this.weather === 'rain') exposure = 0.98;
     else if (this.timePreset === 'night') exposure = 1.12;
-    else if (this.timePreset === 'sunset') exposure = 1.03;
+    else if (this.timePreset === 'sunset') exposure = 1.05;
     r.toneMappingExposure = exposure;
   }
 
@@ -665,6 +712,58 @@ export class WeatherSystem {
     this.apply();
   }
 
+  getQualityTier() {
+    return this._qualityTier;
+  }
+
+  setQualityTier(tier) {
+    if (typeof tier !== 'string') return this._qualityTier;
+    const t = tier.trim().toLowerCase();
+    const norm = t === 'medium' ? 'med' : (t === 'low' ? 'eco' : t);
+    const cfg = WEATHER_QUALITY_TIERS[norm];
+    if (!cfg) return this._qualityTier;
+
+    this._qualityTier = norm;
+    this._shadowFrustumHalf = cfg.shadowFrustumHalf;
+
+    if (
+      this.sun.shadow.mapSize.x !== cfg.shadowMapSize ||
+      this.sun.shadow.mapSize.y !== cfg.shadowMapSize
+    ) {
+      if (this.sun.shadow.map) {
+        this.sun.shadow.map.dispose();
+        this.sun.shadow.map = null;
+      }
+      this.sun.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
+    }
+
+    const d = cfg.shadowFrustumHalf;
+    this.sun.shadow.camera.left = -d;
+    this.sun.shadow.camera.right = d;
+    this.sun.shadow.camera.top = d;
+    this.sun.shadow.camera.bottom = -d;
+    this.sun.shadow.camera.updateProjectionMatrix();
+
+    this._activeRainCount = Math.max(1, Math.floor(this.rainCount * cfg.particleScale));
+    if (this.rainMesh?.geometry) {
+      this.rainMesh.geometry.setDrawRange(0, this._activeRainCount * 2);
+    }
+    this._activeSnowCount = Math.max(1, Math.floor(this.snowCount * cfg.particleScale));
+    if (this.snowMesh?.geometry) {
+      this.snowMesh.geometry.setDrawRange(0, this._activeSnowCount);
+    }
+    this._activeMoteCount = cfg.showMotes ? Math.max(1, Math.floor(this.moteCount * cfg.particleScale)) : 0;
+    if (this.moteMesh?.geometry) {
+      this.moteMesh.geometry.setDrawRange(0, this._activeMoteCount);
+    }
+
+    this.apply();
+    if (this._renderer) {
+      this._renderer.shadowMap.needsUpdate = true;
+    }
+    return this._qualityTier;
+  }
+
   getState() {
     const p = TIME_PRESETS[this.timePreset];
     return {
@@ -726,8 +825,20 @@ export class WeatherSystem {
       sunGlowStrength *= 0.55;
     }
 
-    this.scene.background = midColor.clone();
-    this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+    const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
+    fogDensity *= qCfg.fogDensityScale;
+
+    if (this.scene.background?.isColor) {
+      this.scene.background.copy(midColor);
+    } else {
+      this.scene.background = midColor.clone();
+    }
+    if (this.scene.fog?.isFogExp2) {
+      this.scene.fog.color.copy(fogColor);
+      this.scene.fog.density = fogDensity;
+    } else {
+      this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+    }
 
     // Update sky dome gradient uniforms
     if (this.skyUniforms) {
@@ -740,11 +851,13 @@ export class WeatherSystem {
       this.skyUniforms.uSunGlowColor.value.set(p.sunGlow);
       this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
       this.skyUniforms.uAntiSolarStrength.value =
-        this.weather === 'clear' && this.timePreset === 'sunset' ? 0.22 : 0.0;
+        this.weather === 'clear' && this.timePreset === 'sunset' ? 0.28 : 0.0;
     }
 
     this.sun.color.copy(sunColor);
     this.sun.intensity = sunIntensity;
+    this.sun.shadow.bias = p.shadowBias;
+    this.sun.shadow.normalBias = p.shadowNormalBias;
     if (this.weather === 'rain' || this.weather === 'winter') {
       this.sun.shadow.radius = 3.8;
     } else if (this.timePreset === 'night') {
@@ -762,7 +875,7 @@ export class WeatherSystem {
     this.rainMesh.visible = this.weather === 'rain';
     this.snowMesh.visible = this.weather === 'winter';
     if (this.moteMesh) {
-      this.moteMesh.visible = this.weather === 'clear';
+      this.moteMesh.visible = this.weather === 'clear' && qCfg.showMotes;
       if (this.moteMesh.material) {
         if (p.isNight) {
           this.moteMesh.material.color.set('#b8d4ff');
@@ -896,6 +1009,7 @@ export class WeatherSystem {
     this.terrain.setRainWetness(this.weather === 'rain' ? 1.0 : 0.0);
     this.terrain.setAtmosphereMood?.(this.weather, this.timePreset);
 
+    const maxLights = qCfg.maxNightLights;
     const lightScale = p.isNight ? 1.0 : (this.timePreset === 'sunset' ? 0.55 : 0);
     // Keep only real THREE.Light entries (some sector modules push materials into nightLights)
     this.nightLights = this.nightLights.filter((l) => l && l.isLight && l.position);
@@ -903,7 +1017,7 @@ export class WeatherSystem {
     for (const light of this.nightLights) {
       light.intensity = (light.userData?.nightIntensity || 18) * lightScale;
       // Setting visible=false removes lights from Three.js fragment shader loop completely!
-      light.visible = lightScale > 0 && enabledCount < 4;
+      light.visible = lightScale > 0 && enabledCount < maxLights;
       if (light.visible) enabledCount++;
     }
     this._lightFrame = 0;
@@ -913,13 +1027,15 @@ export class WeatherSystem {
 
   update(dt, playerPos, t) {
     const p = TIME_PRESETS[this.timePreset];
+    const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
     const envKey = `${this.timePreset}|${this.weather}`;
     if (this._appliedEnvKey !== envKey || !this.scene.environment) {
       this._updateEnvironment();
     }
-    // At sunset/night, only keep the 4 closest real lights active so fragment shaders stay fast
+    // At sunset/night, only keep the closest real lights active so fragment shaders stay fast
     this._lightFrame = (this._lightFrame || 0) + 1;
-    if ((p.isNight || this.timePreset === 'sunset') && this.nightLights.length > 4 && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
+    const maxLights = qCfg.maxNightLights;
+    if ((p.isNight || this.timePreset === 'sunset') && this.nightLights.length > maxLights && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
       const scored = [];
       for (let i = 0; i < this.nightLights.length; i++) {
         const l = this.nightLights[i];
@@ -930,19 +1046,36 @@ export class WeatherSystem {
       }
       scored.sort((a, b) => a.d2 - b.d2);
       for (let i = 0; i < scored.length; i++) {
-        scored[i].l.visible = i < 4;
+        scored[i].l.visible = i < maxLights;
       }
     }
-    // Snap directional shadow frustum to a 4m grid near player to eliminate shadow shimmer
-    const sx = Math.round(playerPos.x * 0.25) * 4;
-    const sy = Math.round(playerPos.y * 0.25) * 4;
-    const sz = Math.round(playerPos.z * 0.25) * 4;
+
+    // Light-space orthographic texel snapping eliminates shadow-edge swimming as the player moves
+    this._sunDir.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize();
+    const refUp = Math.abs(this._sunDir.y) > 0.99 ? this._altUp : this._worldUp;
+    this._lightRight.crossVectors(refUp, this._sunDir).normalize();
+    this._lightUp.crossVectors(this._sunDir, this._lightRight).normalize();
+
+    const mapSize = this.sun.shadow.mapSize.x || 1024;
+    const frustumHalf = this._shadowFrustumHalf || 160;
+    const texelSize = (2 * frustumHalf) / mapSize;
+    const projR = Math.round(playerPos.dot(this._lightRight) / texelSize) * texelSize;
+    const projU = Math.round(playerPos.dot(this._lightUp) / texelSize) * texelSize;
+    const projD = playerPos.dot(this._sunDir);
+
+    this._snappedTarget
+      .set(0, 0, 0)
+      .addScaledVector(this._lightRight, projR)
+      .addScaledVector(this._lightUp, projU)
+      .addScaledVector(this._sunDir, projD);
+
+    this.sun.target.position.copy(this._snappedTarget);
     this.sun.position.set(
-      sx + p.sunPos[0],
-      sy + p.sunPos[1],
-      sz + p.sunPos[2]
+      this._snappedTarget.x + p.sunPos[0],
+      this._snappedTarget.y + p.sunPos[1],
+      this._snappedTarget.z + p.sunPos[2]
     );
-    this.sun.target.position.set(sx, sy, sz);
+    this.sun.target.updateMatrixWorld();
 
     // Keep sky dome & stars centered on the player
     if (this.skyDome) {
@@ -952,7 +1085,6 @@ export class WeatherSystem {
 
     // Keep the visible 3D Sun/Moon anchored along the exact sky direction vector from the player
     if (this.celestialGroup) {
-      this._sunDir.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize();
       this.celestialGroup.position.set(
         playerPos.x + this._sunDir.x * 1040,
         Math.max(92, playerPos.y + this._sunDir.y * 1040),
@@ -968,7 +1100,11 @@ export class WeatherSystem {
         if (c.x > playerPos.x + 980) c.x -= 1960;
         if (c.x < playerPos.x - 980) c.x += 1960;
       }
-      this._updateCloudMatrices();
+      const cloudInterval = qCfg.cloudUpdateInterval || 1;
+      if (this._cloudFrame % cloudInterval === 0) {
+        this._updateCloudMatrices();
+      }
+      this._cloudFrame++;
     }
 
     this.terrain?.update?.(dt, t, playerPos, this.weather, this.timePreset);
@@ -978,7 +1114,8 @@ export class WeatherSystem {
       const pos = this.rainMesh.geometry.attributes.position;
       const arr = pos.array;
       const fall = 96 * dt;
-      for (let i = 0; i < this.rainCount; i++) {
+      const count = this._activeRainCount;
+      for (let i = 0; i < count; i++) {
         let y = arr[i * 6 + 1] - fall;
         if (y < 0) y += 110;
         arr[i * 6 + 1] = y;
@@ -990,7 +1127,8 @@ export class WeatherSystem {
       const pos = this.snowMesh.geometry.attributes.position;
       const arr = pos.array;
       const baseFall = 11.5 * dt;
-      for (let i = 0; i < this.snowCount; i++) {
+      const count = this._activeSnowCount;
+      for (let i = 0; i < count; i++) {
         let y = arr[i * 3 + 1] - baseFall * this._snowSpeeds[i];
         if (y < 0) y += 100;
         arr[i * 3 + 1] = y;
@@ -998,12 +1136,13 @@ export class WeatherSystem {
         arr[i * 3 + 2] += Math.cos(t * 1.1 + i * 0.5) * 1.1 * dt;
       }
       pos.needsUpdate = true;
-    } else if (this.moteMesh && this.moteMesh.visible) {
+    } else if (this.moteMesh && this.moteMesh.visible && this._activeMoteCount > 0) {
       this.moteMesh.position.set(playerPos.x, Math.max(-6, playerPos.y - 4), playerPos.z);
       const pos = this.moteMesh.geometry.attributes.position;
       const arr = pos.array;
       const seeds = this._moteSeeds;
-      for (let i = 0; i < this.moteCount; i++) {
+      const count = this._activeMoteCount;
+      for (let i = 0; i < count; i++) {
         const phase = seeds[i * 2];
         const spd = seeds[i * 2 + 1];
         let x = arr[i * 3] + Math.sin(t * 0.45 * spd + phase) * 0.65 * dt;

@@ -236,9 +236,9 @@ function addEntranceStoop(parent, opts) {
   const topY = steps * stepRise;
 
   // Landing & stepped granite/limestone treads (extending +Z outward from wall at z=0)
-  const stoopSink = 1.2;
+  const stoopSink = 2.2;
   for (let i = 0; i < steps; i++) {
-    const h = (steps - i) * stepRise + stoopSink; // sunk 1.2m into plinth/ground so no floating edge on slopes
+    const h = (steps - i) * stepRise + stoopSink; // sunk 2.2m into plinth/ground so no floating edge on slopes
     const d = 1.2 + i * stepRun;
     placeMesh(g, new THREE.BoxGeometry(width + i * 0.25, h, stepRun + 0.12), stepMat, 0, h / 2 - stoopSink, d - stepRun / 2);
   }
@@ -251,10 +251,11 @@ function addEntranceStoop(parent, opts) {
   const slopeAngle = Math.atan2(topY, runLen);
   const railLen = Math.hypot(runLen, topY);
   const postGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.96, 6);
+  const lowerPostGeo = new THREE.CylinderGeometry(0.045, 0.05, 1.56, 6);
   const barGeo = new THREE.CylinderGeometry(0.04, 0.04, railLen, 6);
   for (const rx of railXs) {
     placeMesh(g, postGeo, railMat, rx, topY + 0.48, 0.95, false);
-    placeMesh(g, postGeo, railMat, rx, 0.48, 0.95 + runLen, false);
+    placeMesh(g, lowerPostGeo, railMat, rx, 0.18, 0.95 + runLen, false);
     const bar = placeMesh(g, barGeo, railMat, rx, topY * 0.5 + 0.96, 0.95 + runLen * 0.5, false);
     bar.rotation.x = Math.PI / 2 + slopeAngle;
   }
@@ -810,6 +811,10 @@ export function buildRegion(ctx) {
     side: THREE.DoubleSide,
   });
 
+  const arcadeLanternGeo = new THREE.SphereGeometry(0.26, 8, 6);
+  const arcadeLanterns = new THREE.InstancedMesh(arcadeLanternGeo, mats.warmLamp, arcSegments);
+  const lanternDummy = new THREE.Object3D();
+
   for (let s = 0; s < arcSegments; s++) {
     const theta = -arcSpan / 2 + ((s + 0.5) / arcSegments) * arcSpan;
     const segAngle = arcSpan / arcSegments;
@@ -878,13 +883,47 @@ export function buildRegion(ctx) {
       wavingFlags.push({ mesh: flag, phase: s * 0.9 });
     }
 
+    // Warm dusk lantern mounted inside the upper crown of each exterior Roman-coliseum arch bay
+    const lanternR = baseRadius + wallX + 1.05;
+    lanternDummy.position.set(
+      arcCenterX + Math.cos(theta) * lanternR,
+      archBaseY + archRectH + archR * 0.45,
+      Math.sin(theta) * lanternR
+    );
+    lanternDummy.updateMatrix();
+    arcadeLanterns.setMatrixAt(s, lanternDummy.matrix);
+
     crescent.add(segGroup);
   }
+  arcadeLanterns.instanceMatrix.needsUpdate = true;
+  stadium.add(arcadeLanterns);
   stadium.add(crescent);
 
-  // Crescent main banner facing the field
+  // Crescent main banner facing the field (curved open cylinder flush in front of center frieze)
   const crescentBannerMat = registerSign('SCHOELLKOPF CRESCENT · BIG RED', '#B31B1B', '#FFFFFF', 1024, 128, 0.3);
-  placeMesh(stadium, new THREE.BoxGeometry(0.28, 2.4, 28), crescentBannerMat, 66.8, 20.6, 0, false);
+  crescentBannerMat.side = THREE.BackSide;
+  if (crescentBannerMat.map) {
+    crescentBannerMat.map.wrapS = THREE.RepeatWrapping;
+    crescentBannerMat.map.repeat.x = -1;
+    crescentBannerMat.map.offset.x = 1;
+    crescentBannerMat.map.needsUpdate = true;
+  }
+  if (crescentBannerMat.emissiveMap && crescentBannerMat.emissiveMap !== crescentBannerMat.map) {
+    crescentBannerMat.emissiveMap.wrapS = THREE.RepeatWrapping;
+    crescentBannerMat.emissiveMap.repeat.x = -1;
+    crescentBannerMat.emissiveMap.offset.x = 1;
+    crescentBannerMat.emissiveMap.needsUpdate = true;
+  }
+  const bannerRadius = baseRadius + 10 * 2.55 - 0.55;
+  placeMesh(
+    stadium,
+    new THREE.CylinderGeometry(bannerRadius, bannerRadius, 2.4, 24, 1, true, Math.PI / 2 - 0.125, 0.25),
+    crescentBannerMat,
+    arcCenterX,
+    20.6,
+    0,
+    false
+  );
 
   // Classic North Endzone Schoellkopf Scoreboard (grounded on twin piers)
   const sbGroup = new THREE.Group();
@@ -996,10 +1035,10 @@ export function buildRegion(ctx) {
     placeMesh(tower, new THREE.BoxGeometry(2.6, 2.5, 2.6), mats.darkConcrete, 0, 1.0, 0);
     // 32m tapered steel mast
     placeMesh(tower, new THREE.CylinderGeometry(0.32, 0.72, 32, 8), mats.steel, 0, 17, 0);
-    // Angled LED floodlight bank facing field center (0, 0)
+    // Angled LED floodlight bank facing field center (0, 2, 0) in stadium space
     const head = new THREE.Group();
     head.position.set(0, 33, 0);
-    head.lookAt(0, 2, 0);
+    head.lookAt(-tx, 2, -tz);
     placeMesh(head, new THREE.BoxGeometry(7.2, 3.8, 0.8), mats.jetBlack, 0, 0, 0);
     placeMesh(head, new THREE.BoxGeometry(6.6, 3.2, 0.25), mats.ledBank, 0, 0, 0.45, false);
     tower.add(head);
@@ -1781,9 +1820,65 @@ export function buildRegion(ctx) {
     const clockFace = new THREE.Group();
     clockFace.position.set(11.4, 9.4, 0.28);
     placeMesh(clockFace, new THREE.CylinderGeometry(1.15, 1.22, 0.28, 16), mats.creamStone, 0, 0, 0, false).rotation.x = Math.PI / 2;
-    placeMesh(clockFace, new THREE.CylinderGeometry(0.92, 0.92, 0.32, 16), mats.crispWhite, 0, 0, 0.03, false).rotation.x = Math.PI / 2;
-    placeMesh(clockFace, new THREE.BoxGeometry(0.08, 0.62, 0.06), mats.jetBlack, 0, 0.22, 0.2, false);
-    const minHand = placeMesh(clockFace, new THREE.BoxGeometry(0.07, 0.48, 0.06), mats.jetBlack, 0.18, 0.05, 0.21, false);
+    let teagleClockTex = null;
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const g2d = c.getContext('2d');
+      if (g2d) {
+        g2d.fillStyle = '#f6efe0';
+        g2d.beginPath();
+        g2d.arc(128, 128, 124, 0, Math.PI * 2);
+        g2d.fill();
+        g2d.strokeStyle = '#6e5034';
+        g2d.lineWidth = 10;
+        g2d.beginPath();
+        g2d.arc(128, 128, 118, 0, Math.PI * 2);
+        g2d.stroke();
+        g2d.strokeStyle = '#9c784c';
+        g2d.lineWidth = 3;
+        g2d.beginPath();
+        g2d.arc(128, 128, 102, 0, Math.PI * 2);
+        g2d.stroke();
+        const numerals = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+        g2d.fillStyle = '#1f1c18';
+        g2d.strokeStyle = '#1f1c18';
+        g2d.textAlign = 'center';
+        g2d.textBaseline = 'middle';
+        g2d.font = '700 20px Georgia, serif';
+        for (let h = 0; h < 12; h++) {
+          const ang = (h / 12) * Math.PI * 2 - Math.PI / 2;
+          const isMajor = h % 3 === 0;
+          g2d.lineWidth = isMajor ? 5 : 3;
+          g2d.beginPath();
+          g2d.moveTo(128 + Math.cos(ang) * 96, 128 + Math.sin(ang) * 96);
+          g2d.lineTo(128 + Math.cos(ang) * (isMajor ? 108 : 105), 128 + Math.sin(ang) * (isMajor ? 108 : 105));
+          g2d.stroke();
+          g2d.fillText(numerals[h], 128 + Math.cos(ang) * 76, 128 + Math.sin(ang) * 76);
+        }
+        g2d.fillStyle = '#6e5034';
+        g2d.beginPath();
+        g2d.arc(128, 128, 8, 0, Math.PI * 2);
+        g2d.fill();
+      }
+      teagleClockTex = new THREE.CanvasTexture(c);
+      teagleClockTex.colorSpace = THREE.SRGBColorSpace;
+    }
+    const teagleClockMat = new THREE.MeshStandardMaterial({
+      map: teagleClockTex || undefined,
+      color: teagleClockTex ? 0xffffff : 0xf6efe0,
+      emissive: new THREE.Color(0xffe2ad),
+      emissiveMap: teagleClockTex || undefined,
+      emissiveIntensity: 0.18,
+      roughness: 0.42,
+      metalness: 0.08,
+    });
+    nightSignMaterials.push({ mat: teagleClockMat, day: 0.18, night: 0.95 });
+    placeMesh(clockFace, new THREE.CylinderGeometry(0.92, 0.92, 0.28, 24), mats.bronze, 0, 0, 0.02, false).rotation.x = Math.PI / 2;
+    placeMesh(clockFace, new THREE.CircleGeometry(0.9, 24), teagleClockMat, 0, 0, 0.175, false);
+    placeMesh(clockFace, new THREE.BoxGeometry(0.08, 0.62, 0.06), mats.jetBlack, 0, 0.22, 0.21, false);
+    const minHand = placeMesh(clockFace, new THREE.BoxGeometry(0.07, 0.48, 0.06), mats.jetBlack, 0.18, 0.05, 0.22, false);
     minHand.rotation.z = -1.2;
     teagle.add(clockFace);
 
@@ -1792,8 +1887,8 @@ export function buildRegion(ctx) {
     makeWindowGrid(teagle, mats.archedGlass, 3, 1, 15.0, 0, 2.5, 4.2, 0.28, 22.0, 7.6, 0.12, 0, mats.creamStone);
 
     // Campus Rd arrival planters, benches & grounded 7-slot bike rack
-    addPlanter(teagle, -9.8, 0.05, 6.2, 2.2, 1.6, mats.limestone, mats.soil, mats.foliage);
-    addPlanter(teagle, 9.8, 0.05, 6.2, 2.2, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(teagle, -9.8, getH(tx - 9.8, tz + 6.2) - ty, 6.2, 2.2, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(teagle, 9.8, getH(tx + 9.8, tz + 6.2) - ty, 6.2, 2.2, 1.6, mats.limestone, mats.soil, mats.foliage);
     const benchLY = getH(tx - 13.5, tz + 10.5) - ty;
     const benchRY = getH(tx + 13.5, tz + 10.5) - ty;
     addBench(teagle, -13.5, benchLY, 10.5, 0, mats.wood, mats.jetBlack);
@@ -3327,15 +3422,18 @@ export function buildRegion(ctx) {
 
         // Dusk & nighttime glow for windows, sconces, LED floodlight banks, pennants, and backlit signs
         const glow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
-        mats.nightWindow.emissiveIntensity = 0.14 + (1.15 - 0.14) * glow;
-        mats.mullionGlass.emissiveIntensity = 0.1 + (0.82 - 0.1) * glow;
-        mats.archedGlass.emissiveIntensity = 0.1 + (0.78 - 0.1) * glow;
-        mats.biotechGreenGlass.emissiveIntensity = 0.08 + (0.55 - 0.08) * glow;
-        mats.warmLamp.emissiveIntensity = 0.35 + (2.4 - 0.35) * glow;
-        mats.ledBank.emissiveIntensity = 0.25 + (2.8 - 0.25) * glow;
-        pennantMat.emissiveIntensity = 0.05 + (0.55 - 0.05) * glow;
+        const lerpEmissive = (mat, target) => {
+          mat.emissiveIntensity += (target - mat.emissiveIntensity) * lerpRate;
+        };
+        lerpEmissive(mats.nightWindow, 0.14 + (1.15 - 0.14) * glow);
+        lerpEmissive(mats.mullionGlass, 0.1 + (0.82 - 0.1) * glow);
+        lerpEmissive(mats.archedGlass, 0.1 + (0.78 - 0.1) * glow);
+        lerpEmissive(mats.biotechGreenGlass, 0.08 + (0.55 - 0.08) * glow);
+        lerpEmissive(mats.warmLamp, 0.35 + (2.4 - 0.35) * glow);
+        lerpEmissive(mats.ledBank, 0.25 + (2.8 - 0.25) * glow);
+        lerpEmissive(pennantMat, 0.05 + (0.55 - 0.05) * glow);
         for (const entry of nightSignMaterials) {
-          entry.mat.emissiveIntensity = entry.day + (entry.night - entry.day) * glow;
+          lerpEmissive(entry.mat, entry.day + (entry.night - entry.day) * glow);
         }
       },
     });

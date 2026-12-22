@@ -6,7 +6,19 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_ERRORS_PER_CHECK = 5;
 const MAX_JS_CHUNK_BYTES = 900 * 1000;
+const MAX_APP_ENTRY_JS_BYTES = 600 * 1000;
+const MAX_TOTAL_JS_BYTES = 3500 * 1000;
+const MAX_CSS_BYTES = 80 * 1000;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+const LEGACY_REGION_POINT_LIGHT_CAPS = {
+  'src/world/regions/centralCampus.js': 4,
+  'src/world/regions/engQuad.js': 4,
+  'src/world/regions/northCampus.js': 2,
+  'src/world/regions/agQuadAthletics.js': 1,
+};
+const MAX_LEGACY_REGION_POINT_LIGHTS = 11;
+const MAX_LEGACY_SECTOR_POINT_LIGHTS = 53;
 
 const args = process.argv.slice(2);
 const unknownArgs = args.filter((a) => a !== '--data-only' && a !== '--build-only');
@@ -38,6 +50,31 @@ function check(name, fn) {
 }
 
 const readText = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+function walkJsFiles(relDir) {
+  const results = [];
+  const stack = [relDir];
+  while (stack.length) {
+    const cur = stack.pop();
+    const abs = path.join(ROOT, cur);
+    for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+      const nextRel = `${cur}/${entry.name}`;
+      if (entry.isDirectory()) {
+        stack.push(nextRel);
+      } else if (entry.isFile() && entry.name.endsWith('.js')) {
+        results.push(nextRel);
+      }
+    }
+  }
+  return results.sort();
+}
+
+function stripJsComments(src) {
+  return src.replace(
+    /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (match) => (match.startsWith('/') ? '' : match)
+  );
+}
 
 function readJson(rel) {
   try {
@@ -155,6 +192,52 @@ function verifyData() {
       fail("vite.config.js must set base: './'");
     }
   });
+
+  const srcJsFiles = walkJsFiles('src');
+
+  check('no deprecated THREE.Clock', (fail) => {
+    for (const rel of srcJsFiles) {
+      const code = stripJsComments(readText(rel));
+      const matches = code.match(/\bnew\s+(?:THREE\.)?Clock\b/g);
+      if (matches) {
+        fail(`${rel}: found ${matches.length} deprecated THREE.Clock instantiation(s)`);
+      }
+    }
+    return `${srcJsFiles.length} src files scanned`;
+  });
+
+  check('dynamic light performance budget', (fail) => {
+    let regionPointLights = 0;
+    let sectorPointLights = 0;
+    for (const rel of srcJsFiles) {
+      const code = stripJsComments(readText(rel));
+      const spotMatches = code.match(/\bnew\s+(?:THREE\.)?SpotLight\b/g);
+      if (spotMatches) {
+        fail(`${rel}: ${spotMatches.length} SpotLight(s) not allowed (limit: 0)`);
+      }
+      const pointMatches = code.match(/\bnew\s+(?:THREE\.)?PointLight\b/g);
+      if (!pointMatches) continue;
+      const count = pointMatches.length;
+      if (rel.startsWith('src/world/sectors/')) {
+        sectorPointLights += count;
+      } else if (Object.prototype.hasOwnProperty.call(LEGACY_REGION_POINT_LIGHT_CAPS, rel)) {
+        regionPointLights += count;
+        const cap = LEGACY_REGION_POINT_LIGHT_CAPS[rel];
+        if (count > cap) {
+          fail(`${rel}: ${count} PointLight(s) exceeds legacy cap ${cap}`);
+        }
+      } else {
+        fail(`${rel}: ${count} PointLight(s) not allowed (limit: 0)`);
+      }
+    }
+    if (regionPointLights > MAX_LEGACY_REGION_POINT_LIGHTS) {
+      fail(`src/world/regions/ total: ${regionPointLights} PointLight(s) exceeds cap ${MAX_LEGACY_REGION_POINT_LIGHTS}`);
+    }
+    if (sectorPointLights > MAX_LEGACY_SECTOR_POINT_LIGHTS) {
+      fail(`src/world/sectors/ total: ${sectorPointLights} PointLight(s) exceeds cap ${MAX_LEGACY_SECTOR_POINT_LIGHTS}`);
+    }
+    return `0 SpotLights, 0 new PointLights (legacy: ${regionPointLights}/${MAX_LEGACY_REGION_POINT_LIGHTS} regions, ${sectorPointLights}/${MAX_LEGACY_SECTOR_POINT_LIGHTS} sectors)`;
+  });
 }
 
 function requireNonEmptyFile(rel, fail) {
@@ -192,14 +275,30 @@ function verifyBuild() {
     if (!css.length) fail('no .css bundle');
     for (const f of [...js, ...css]) requireNonEmptyFile(`dist/assets/${f}`, fail);
     let maxBytes = 0;
+    let totalJsBytes = 0;
     for (const f of js) {
       const size = fs.statSync(path.join(dir, f)).size;
+      totalJsBytes += size;
       if (size > maxBytes) maxBytes = size;
       if (size > MAX_JS_CHUNK_BYTES) {
-        fail(`${f} is ${(size / 1000).toFixed(1)} kB (limit: 900 kB)`);
+        fail(`${f} is ${(size / 1000).toFixed(1)} kB (limit: ${MAX_JS_CHUNK_BYTES / 1000} kB)`);
+      }
+      const isAppEntry = !f.startsWith('three-') && !f.startsWith('world-');
+      if (isAppEntry && size > MAX_APP_ENTRY_JS_BYTES) {
+        fail(`app entry ${f} is ${(size / 1000).toFixed(1)} kB (limit: ${MAX_APP_ENTRY_JS_BYTES / 1000} kB)`);
       }
     }
-    return `${js.length} js (max ${(maxBytes / 1000).toFixed(1)} kB), ${css.length} css`;
+    if (totalJsBytes > MAX_TOTAL_JS_BYTES) {
+      fail(`total JS is ${(totalJsBytes / 1000).toFixed(1)} kB (limit: ${MAX_TOTAL_JS_BYTES / 1000} kB)`);
+    }
+    let totalCssBytes = 0;
+    for (const f of css) {
+      totalCssBytes += fs.statSync(path.join(dir, f)).size;
+    }
+    if (totalCssBytes > MAX_CSS_BYTES) {
+      fail(`total CSS is ${(totalCssBytes / 1000).toFixed(1)} kB (limit: ${MAX_CSS_BYTES / 1000} kB)`);
+    }
+    return `${js.length} js (max ${(maxBytes / 1000).toFixed(1)} kB, total ${(totalJsBytes / 1000).toFixed(1)} kB), ${css.length} css (total ${(totalCssBytes / 1000).toFixed(1)} kB)`;
   });
 
   check('dist/data files', (fail) => {

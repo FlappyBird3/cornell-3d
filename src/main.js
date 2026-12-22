@@ -240,7 +240,10 @@ async function init() {
     hud.showBanner('ENTERING', 'CORNELL UNIVERSITY', 'Ithaca, New York · 1:1 Interactive 3D Campus', 4500);
   }, 320);
 
-  const clock = new THREE.Clock();
+  let lastFrameMs = null;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) lastFrameMs = null;
+  });
   const perfInfo = { dt: 0, renderer };
   let elapsed = 0;
   let frameCount = 0;
@@ -252,7 +255,9 @@ async function init() {
 
   function animate() {
     requestAnimationFrame(animate);
-    const rawDt = clock.getDelta();
+    const nowMs = performance.now();
+    const rawDt = lastFrameMs === null ? 0 : Math.max(0, (nowMs - lastFrameMs) / 1000);
+    lastFrameMs = nowMs;
     const dt = Math.min(0.05, rawDt);
     elapsed += dt;
     frameCount++;
@@ -294,7 +299,7 @@ async function init() {
     renderer.render(scene, camera);
   }
 
-  animate();
+  requestAnimationFrame(animate);
 }
 
 init().catch((err) => {

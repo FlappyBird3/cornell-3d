@@ -485,9 +485,9 @@ function makeSignMaterial(ctx, text, bg, fg, w = 512, h = 128) {
   return new THREE.MeshStandardMaterial({
     map: tex || undefined,
     color: tex ? 0xffffff : bg,
-    emissive: new THREE.Color(bg),
+    emissive: tex ? new THREE.Color(0xfff1d6) : new THREE.Color(bg),
     emissiveMap: tex || undefined,
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.22,
     roughness: 0.55,
     metalness: 0.05,
   });
@@ -1117,7 +1117,7 @@ export function buildRegion(ctx) {
       roughness: 0.32,
     });
     mcgrawClockMat = clockMat;
-    nightEmissiveMats.push({ mat: clockMat, day: 0.42, night: 1.55 });
+    nightEmissiveMats.push({ mat: clockMat, day: 0.42, sunset: 1.15, night: 1.55 });
 
     // Sculpted tapering spade-tip clock hands with rear counterweights (shared geometries)
     const makeSpadeHandGeo = (tailLen, shaftLen, spadeMidY, tipY, baseW, shaftW, spadeW) => {
@@ -1187,8 +1187,8 @@ export function buildRegion(ctx) {
     // Stone balustrade
     addBox(tower, 7.6, 0.9, 0.45, mats.stoneTrim, 0, belfryBaseY + 0.45, 3.55);
     addBox(tower, 7.6, 0.9, 0.45, mats.stoneTrim, 0, belfryBaseY + 0.45, -3.55);
-    addBox(tower, 0.45, 0.9, 7.6, mats.stoneTrim, 3.55, belfryBaseY + 0.45, 0);
-    addBox(tower, 0.45, 0.9, 7.6, mats.stoneTrim, -3.55, belfryBaseY + 0.45, 0);
+    addBox(tower, 0.45, 0.9, 6.65, mats.stoneTrim, 3.55, belfryBaseY + 0.45, 0);
+    addBox(tower, 0.45, 0.9, 6.65, mats.stoneTrim, -3.55, belfryBaseY + 0.45, 0);
 
     // 4 open corner piers & upper arch lintels
     for (const [px, pz] of [
@@ -1435,7 +1435,7 @@ export function buildRegion(ctx) {
       roughness: 0.22,
       metalness: 0.38,
     });
-    nightEmissiveMats.push({ mat: cockGlassMat, day: 0.2, night: 1.25 });
+    nightEmissiveMats.push({ mat: cockGlassMat, day: 0.2, sunset: 0.85, night: 1.25 });
     const cockGlass = new THREE.Mesh(
       new THREE.CylinderGeometry(8.15, 8.15, 2.75, 24, 1, false, Math.PI * 0.74, Math.PI * 1.14),
       cockGlassMat
@@ -1581,7 +1581,14 @@ export function buildRegion(ctx) {
     // Wide ground-floor reading room, lobby & Libe Cafe sky-reflective bronze-slate glass pavilion
     const olinGlassTex = makeArchGlassTexture('#6a8fb0', '#2e4459', '#9ea6ae', 6, 2);
     olinGlassTex.repeat.set(3, 1);
-    const olinGlass = new THREE.MeshStandardMaterial({ map: olinGlassTex, roughness: 0.24, metalness: 0.38 });
+    const olinGlass = new THREE.MeshStandardMaterial({
+      map: olinGlassTex,
+      emissive: 0xffb255,
+      emissiveIntensity: 0.08,
+      roughness: 0.24,
+      metalness: 0.38,
+    });
+    nightEmissiveMats.push({ mat: olinGlass, day: 0.06, sunset: 0.58, night: 1.05 });
     addBox(olin, 46.5, 4.8, 30.5, olinGlass, 0, 4.2, 0, false, true);
     addBox(olin, 47.0, 0.42, 31.0, mats.darkBronze, 0, 4.2, 0);
     // Recessed bronze-framed main west entrance vestibule doors + cantilevered entry canopy
@@ -1642,6 +1649,7 @@ export function buildRegion(ctx) {
     const olinSignY = ctx.getHeight(x - 30.0, z - 16.0) - y;
     addBox(olin, 0.55, 1.35, 3.8, mats.llenrocStone, -30.0, olinSignY + 0.55, -16.0);
     const olinSignMat = makeSignMaterial(ctx, 'OLIN LIBRARY', '#2d2a26', '#f2ece0', 512, 128);
+    nightEmissiveMats.push({ mat: olinSignMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const olinSign = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.82, 3.4), olinSignMat);
     olinSign.position.set(-30.26, olinSignY + 0.72, -16.0);
     olin.add(olinSign);
@@ -1698,6 +1706,7 @@ export function buildRegion(ctx) {
     addBox(ezra, 2.5, 0.3, 2.5, mats.granite, 0, 3.25, 0.25);
     // Inscribed bronze plaque
     const ezraPlaqueMat = makeSignMaterial(ctx, 'EZRA CORNELL', '#3f3021', '#e8d5a8', 512, 128);
+    nightEmissiveMats.push({ mat: ezraPlaqueMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const ezraPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.72, 0.12), ezraPlaqueMat);
     ezraPlaque.position.set(0, 2.05, 1.38);
     ezra.add(ezraPlaque);
@@ -1747,6 +1756,7 @@ export function buildRegion(ctx) {
     addBox(adw, 3.6, 0.55, 3.6, mats.granite, 0, 0.85, 0);
     addBox(adw, 2.6, 1.9, 2.6, mats.stoneTrim, 0, 2.05, 0);
     const adwPlaqueMat = makeSignMaterial(ctx, 'A. D. WHITE', '#3f3021', '#e8d5a8', 512, 128);
+    nightEmissiveMats.push({ mat: adwPlaqueMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const adwPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.7, 0.12), adwPlaqueMat);
     adwPlaque.position.set(0, 2.05, 1.32);
     adw.add(adwPlaque);
@@ -2265,9 +2275,12 @@ export function buildRegion(ctx) {
     // Street View-accurate Collegiate Gothic Mullioned Tracery Windows facing Ho Plaza (+X)
     const darkGlassMat = new THREE.MeshStandardMaterial({
       map: makeArchGlassTexture('#4d6882', '#1d2733', '#b8b0a0', 3, 4),
+      emissive: 0xffad48,
+      emissiveIntensity: 0.08,
       roughness: 0.25,
       metalness: 0.35,
     });
+    nightEmissiveMats.push({ mat: darkGlassMat, day: 0.06, sunset: 0.68, night: 1.15 });
     for (const wz of [-12.5, 0, 12.5]) {
       const isMain = wz === 0;
       const wH = isMain ? 7.6 : 4.8;
@@ -2348,7 +2361,7 @@ export function buildRegion(ctx) {
     const terraceY = ctx.getHeight(x + 13.0, z) - y;
     addBox(wsh, 5.4, 2.2, 34.0, mats.stoneTrim, 13.2, terraceY - 1.05, 0);
     addBox(wsh, 0.55, 1.05, 9.5, mats.stoneTrim, 11.2, terraceY + 0.52, -9.0);
-    addBox(wsh, 0.55, 1.05, 9.5, mats.stoneTrim, 11.2, terraceY + 0.52, 9.0);
+    addBox(wsh, 0.55, 1.05, 5.4, mats.stoneTrim, 11.2, terraceY + 0.52, 6.9);
 
     // Okenshields dining entrance archway, recessed bronze-mullioned doors, steps & sign on south-east wing
     const okenGround = ctx.getHeight(x + 12.5, z + 12.5) - y;
@@ -2361,6 +2374,7 @@ export function buildRegion(ctx) {
       addBox(wsh, 0.16, 2.95, 0.12, mats.darkBronze, 12.26, okenGround + 1.65, mz, false, false);
     }
     const okenSignMat = makeSignMaterial(ctx, 'OKENSHIELDS', '#111111', '#FFFFFF', 512, 128);
+    nightEmissiveMats.push({ mat: okenSignMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const okenSign = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 4.4), okenSignMat);
     okenSign.position.set(12.2, okenGround + 3.95, 12.5);
     wsh.add(okenSign);
@@ -2382,6 +2396,7 @@ export function buildRegion(ctx) {
     addBox(hoSignGroup, 0.7, 1.6, 5.2, mats.llenrocStone, 0, 0.55, 0);
     addBox(hoSignGroup, 0.84, 0.16, 5.35, mats.stoneTrim, 0, 1.38, 0);
     const hoSignMat = makeSignMaterial(ctx, 'HO PLAZA', '#B31B1B', '#FFFFFF', 512, 128);
+    nightEmissiveMats.push({ mat: hoSignMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const hoBoard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 4.8), hoSignMat);
     hoBoard.position.set(0, 2.1, 0);
     enableShadows(hoBoard);
@@ -2392,9 +2407,13 @@ export function buildRegion(ctx) {
     const flagY = ctx.getHeight(x + 18.5, z + 4.5) - y;
     addCyl(wsh, 0.28, 0.35, 0.55, 8, mats.stoneTrim, 18.5, flagY + 0.2, 4.5);
     addCyl(wsh, 0.09, 0.14, 10.5, 8, mats.darkBronze, 18.5, flagY + 5.5, 4.5);
-    hoPlazaFlag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 2.6), mats.carnelian);
-    hoPlazaFlag.position.set(18.5, flagY + 9.7, 5.85);
-    wsh.add(hoPlazaFlag);
+    const flagPivot = new THREE.Group();
+    flagPivot.position.set(18.5, flagY + 9.7, 4.5);
+    const flagBanner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.5, 2.6), mats.carnelian);
+    flagBanner.position.set(0, 0, 1.35);
+    flagPivot.add(flagBanner);
+    wsh.add(flagPivot);
+    hoPlazaFlag = flagPivot;
 
     // Ho Plaza forecourt benches & campus bike rack
     addCampusBench(wsh, mats.benchWood, mats.darkBronze, 16.5, ctx.getHeight(x + 16.5, z - 10.5) - y, -10.5, -Math.PI / 2);
@@ -2493,7 +2512,7 @@ export function buildRegion(ctx) {
       emissiveIntensity: 0.65,
       roughness: 0.3,
     });
-    nightEmissiveMats.push({ mat: roseMat, day: 0.45, night: 1.4 });
+    nightEmissiveMats.push({ mat: roseMat, day: 0.45, sunset: 1.05, night: 1.4 });
     const roseRing = new THREE.Mesh(new THREE.TorusGeometry(3.22, 0.22, 8, 24), mats.stoneTrim);
     roseRing.position.set(-14.08, 9.2, 0);
     roseRing.rotation.y = -Math.PI / 2;

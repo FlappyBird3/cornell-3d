@@ -967,17 +967,52 @@ export function buildRegion(ctx) {
     apronTrim.position.set(0, 1.05, 6.32);
     stage.add(apronTrim);
 
-    // Grounded front access stairs (east side facing Libe Slope) + black metal handrails
-    for (let st = 0; st < 3; st++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.36, 0.55), mat.bluestone);
-      step.position.set(7.6, 0.25 + st * 0.32, 7.6 - st * 0.48);
-      stage.add(step);
-    }
-    for (const hx of [5.95, 9.25]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.75), mat.darkMetal);
-      rail.position.set(hx, 1.38, 7.15);
-      rail.rotation.x = 0.55;
-      stage.add(rail);
+    // Grounded access stairs on downhill south-west stage flank (local -X, z = -0.5) + grounded darkMetal handrails
+    {
+      const stairZ = -0.5;
+      const stairStartX = -10.9;
+      const stairWidth = 3.2;
+      const stepRun = 0.52;
+      const stairBotWorldX = sx + stairZ;
+      const stairBotWorldZ = sz - (stairStartX - 2.3);
+      const stairGroundY = Math.min(0.25, getH(stairBotWorldX, stairBotWorldZ) - sy);
+      const deckTopY = 1.15;
+      const stairRise = Math.max(0.9, deckTopY - stairGroundY);
+      const stepCount = Math.max(4, Math.round(stairRise / 0.28));
+      const stepH = stairRise / stepCount;
+      const totalRun = stepCount * stepRun;
+      const sinkBottom = stairGroundY - 1.5;
+
+      for (let st = 0; st < stepCount; st++) {
+        const treadTopY = deckTopY - (st + 1) * stepH;
+        const solidH = Math.max(0.4, treadTopY - sinkBottom);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.06, solidH, stairWidth), mat.bluestone);
+        step.position.set(stairStartX - (st + 0.5) * stepRun, sinkBottom + solidH * 0.5, stairZ);
+        step.castShadow = true;
+        step.receiveShadow = true;
+        stage.add(step);
+      }
+
+      const slopeAngle = Math.atan2(stairRise, totalRun);
+      const railLen = Math.hypot(totalRun, stairRise) + 0.16;
+      const topPostX = stairStartX - 0.1;
+      const botPostX = stairStartX - totalRun + 0.1;
+      const topPostH = 1.15;
+      const botPostH = 1.55;
+      for (const hz of [stairZ - stairWidth * 0.5 + 0.14, stairZ + stairWidth * 0.5 - 0.14]) {
+        const topPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, topPostH, 6), mat.darkMetal);
+        topPost.position.set(topPostX, deckTopY + 0.92 - topPostH * 0.5, hz);
+        stage.add(topPost);
+
+        const botPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, botPostH, 6), mat.darkMetal);
+        botPost.position.set(botPostX, stairGroundY + 0.92 - botPostH * 0.5, hz);
+        stage.add(botPost);
+
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.07, 0.07), mat.darkMetal);
+        rail.position.set(stairStartX - totalRun * 0.5, (deckTopY + stairGroundY) * 0.5 + 0.92, hz);
+        rail.rotation.z = slopeAngle;
+        stage.add(rail);
+      }
     }
 
     // Back acoustic backdrop wall + pitched black festival canopy roof
@@ -1094,8 +1129,8 @@ export function buildRegion(ctx) {
     for (let i = 0; i < 5; i++) {
       addCampusBench(group, -112, 48 + i * 12, 0, true);
     }
-    for (const lz of [42, 72, 102]) {
-      addCampusLamppost(group, -111.2, lz, 3.8, true);
+    for (const lz of [42, 78, 102]) {
+      addCampusLamppost(group, -110.6, lz, 3.8, true);
     }
     addCornellSign(group, -111.5, 38.5, Math.PI / 2, 'LIBE SLOPE · OVERLOOK');
 
@@ -1142,10 +1177,10 @@ export function buildRegion(ctx) {
       pier.add(hood);
       group.add(pier);
     }
-    // Angled bronze interpretive vista plaque at (-111.5, 72)
+    // Angled bronze interpretive vista plaque at (-112.8, 66.0) in open viewing bay between benches
     {
-      const vx = -111.5;
-      const vz = 72;
+      const vx = -112.8;
+      const vz = 66.0;
       const vy = getH(vx, vz);
       const vista = new THREE.Group();
       vista.position.set(vx, vy, vz);
@@ -1324,7 +1359,7 @@ export function buildRegion(ctx) {
     // WAR MEMORIAL CLOISTER ARCHWAY (connecting east/south along z = +14 local)
     // Authentic Collegiate Gothic triple-bay cloister arcade with pointed arches & battlements
     const archGroup = new THREE.Group();
-    archGroup.position.set(14, 0, 14);
+    archGroup.position.set(14, getH(bx + 14, bz + 14) - by, 14);
     baker.add(archGroup);
 
     // Upper Llenroc spandrel wall & moulded Indiana limestone cornice (clean masonry, no squished windows)
@@ -1365,22 +1400,22 @@ export function buildRegion(ctx) {
       }
     }
 
-    // Four grounded Llenroc piers with stepped Gothic buttresses (sunk 4m below local y=0)
+    // Four grounded Llenroc piers with stepped Gothic buttresses (deepened +2.5m so west pier stays grounded on slope)
     const pierXs = [-10.6, -4.0, 4.0, 10.6];
     for (let i = 0; i < pierXs.length; i++) {
       const px = pierXs[i];
       const isOuter = i === 0 || i === pierXs.length - 1;
       const pw = isOuter ? 3.4 : 2.1;
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(pw, 13.6, 6.0), mat.llenroc);
-      pier.position.set(px, 2.7, 0);
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(pw, 16.1, 6.0), mat.llenroc);
+      pier.position.set(px, 1.45, 0);
       pier.castShadow = true;
       pier.receiveShadow = true;
       archGroup.add(pier);
 
       // Stepped Gothic buttresses on north & south faces of each pier
       for (const bzSide of [-3.35, 3.35]) {
-        const buttLow = new THREE.Mesh(new THREE.BoxGeometry(pw * 0.62, 7.6, 0.9), mat.llenroc);
-        buttLow.position.set(px, 0.6, bzSide);
+        const buttLow = new THREE.Mesh(new THREE.BoxGeometry(pw * 0.62, 10.1, 0.9), mat.llenroc);
+        buttLow.position.set(px, -0.65, bzSide);
         archGroup.add(buttLow);
         const weather = new THREE.Mesh(new THREE.BoxGeometry(pw * 0.68, 0.3, 1.05), mat.limestone);
         weather.position.set(px, 4.5, bzSide);
@@ -1433,10 +1468,16 @@ export function buildRegion(ctx) {
 
     // WWI War Memorial bronze inscription tablet centered above the main arch
     const wmTex = ctx.makeSignTexture('CORNELL WAR MEMORIAL · 1917–1918', '#2a241b', '#e6d3a3', 512, 88);
-    const wmPlaque = new THREE.Mesh(
-      new THREE.BoxGeometry(8.4, 1.3, 0.22),
-      new THREE.MeshStandardMaterial({ map: wmTex, roughness: 0.45, metalness: 0.35 })
-    );
+    const wmMat = new THREE.MeshStandardMaterial({
+      map: wmTex,
+      emissive: '#e6d3a3',
+      emissiveMap: wmTex,
+      emissiveIntensity: 0.24,
+      roughness: 0.45,
+      metalness: 0.35,
+    });
+    signMaterials.push(wmMat);
+    const wmPlaque = new THREE.Mesh(new THREE.BoxGeometry(8.4, 1.3, 0.22), wmMat);
     wmPlaque.position.set(0, 11.4, 2.98);
     archGroup.add(wmPlaque);
 
@@ -2863,9 +2904,9 @@ export function buildRegion(ctx) {
     for (const side of [-1, 1]) {
       const px = side * 4.85;
 
-      // Deep grounded bluestone foundation plinth (sunk 2.2m into sloped street edge)
-      const base = new THREE.Mesh(new THREE.BoxGeometry(2.35, 2.8, 2.35), mat.bluestone);
-      base.position.set(px, -0.95, 0);
+      // Deep grounded bluestone foundation plinth (extended downward 3.6m for downhill Eddy St grade)
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.35, 6.4, 2.35), mat.bluestone);
+      base.position.set(px, -2.75, 0);
       base.receiveShadow = true;
       gate.add(base);
 
@@ -2897,9 +2938,9 @@ export function buildRegion(ctx) {
       finial.position.set(px, topY + 1.28, 0);
       gate.add(finial);
 
-      // Flanking banded stone wing walls & pedestrian outer pilasters
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.6, 0.92), mat.sandstoneRed);
-      wing.position.set(px + side * 2.1, 1.15, 0.35);
+      // Flanking banded stone wing walls & pedestrian outer pilasters (extended downward 3.6m into downhill grade)
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.5, 6.2, 0.92), mat.sandstoneRed);
+      wing.position.set(px + side * 2.1, -0.65, 0.35);
       wing.rotation.y = -side * 0.22;
       wing.castShadow = true;
       gate.add(wing);
@@ -2908,13 +2949,19 @@ export function buildRegion(ctx) {
       wingBand.rotation.y = -side * 0.22;
       gate.add(wingBand);
 
-      const outerPier = new THREE.Mesh(new THREE.BoxGeometry(1.18, 3.6, 1.18), mat.limestone);
-      outerPier.position.set(px + side * 3.45, 1.55, 0.65);
+      const outerPier = new THREE.Mesh(new THREE.BoxGeometry(1.18, 7.2, 1.18), mat.limestone);
+      outerPier.position.set(px + side * 3.45, -0.25, 0.65);
       outerPier.castShadow = true;
       gate.add(outerPier);
+      const outerCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.16, 8), mat.darkMetal);
+      outerCollar.position.set(px + side * 3.45, 3.40, 0.65);
+      gate.add(outerCollar);
       const outerLamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), mat.lampGlobe);
-      outerLamp.position.set(px + side * 3.45, 3.68, 0.65);
+      outerLamp.position.set(px + side * 3.45, 3.64, 0.65);
       gate.add(outerLamp);
+      const outerCap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.22, 8), mat.darkMetal);
+      outerCap.position.set(px + side * 3.45, 3.92, 0.65);
+      gate.add(outerCap);
     }
 
     // Ornate wrought-iron overhead arch spanning Eddy Street with central bronze Ezra Cornell medallion
@@ -2953,10 +3000,16 @@ export function buildRegion(ctx) {
 
     // Carved Paduan motto bronze inscription tablet mounted on the east pier
     const mottoTex = ctx.makeSignTexture('EDDY GATE · A.D. WHITE · 1896', '#281f16', '#e8d4a2', 512, 92);
-    const mottoPlaque = new THREE.Mesh(
-      new THREE.BoxGeometry(1.55, 0.68, 0.12),
-      new THREE.MeshStandardMaterial({ map: mottoTex, roughness: 0.45, metalness: 0.35 })
-    );
+    const mottoMat = new THREE.MeshStandardMaterial({
+      map: mottoTex,
+      emissive: '#e8d4a2',
+      emissiveMap: mottoTex,
+      emissiveIntensity: 0.24,
+      roughness: 0.45,
+      metalness: 0.35,
+    });
+    signMaterials.push(mottoMat);
+    const mottoPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.68, 0.12), mottoMat);
     mottoPlaque.position.set(4.85, 2.55, 1.02);
     gate.add(mottoPlaque);
 

@@ -47,9 +47,10 @@ function setBootProgress(pct, msg) {
 async function init() {
   setBootProgress(15, 'Loading 1:1 Cornell OSM, USGS elevation & 233-building catalog...');
   const [campusResp, catalogResp] = await Promise.all([
-    fetch('/data/cornell_campus.json'),
-    fetch('/data/building_catalog.json').catch(() => null),
+    fetch('./data/cornell_campus.json'),
+    fetch('./data/building_catalog.json').catch(() => null),
   ]);
+  if (!campusResp.ok) throw new Error(`Failed to load campus data (HTTP ${campusResp.status})`);
   const campusData = await campusResp.json();
   const buildingCatalog = (catalogResp && catalogResp.ok) ? await catalogResp.json() : {};
   const sectorOverrides = getSectorBuildingOverrides();
@@ -85,6 +86,7 @@ async function init() {
   scene.add(campus.group);
 
   const weather = new WeatherSystem(scene, terrain, campus);
+  if (typeof weather.initEnvironment === 'function') weather.initEnvironment(renderer);
   const audio = new AudioEngine();
 
   setBootProgress(78, 'Assembling Cornell landmarks & Easter eggs...');
@@ -149,7 +151,23 @@ async function init() {
   hud.setFoundEggsRef(minigames.foundEggs);
 
   // Expose debug & perf hook for inspection
-  window.__CORNELL__ = { player, weather, minigames, hud, terrain, anchors, renderer, scene };
+  window.__CORNELL__ = {
+    player,
+    weather,
+    minigames,
+    hud,
+    terrain,
+    anchors,
+    renderer,
+    scene,
+    ready: true,
+    getStats: () => ({
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+    }),
+  };
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;

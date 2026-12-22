@@ -1162,7 +1162,7 @@ export function buildStreetscape(ctx) {
   const jeansMat = new THREE.MeshStandardMaterial({ color: '#2b3545', roughness: 0.88 });
   const packMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.85 });
 
-  // 32 Animated Low-Poly Cornell Students Walking 5 OSM-Verified Quad Loops (5 InstancedMeshes, zero GC allocs/frame)
+  // 38 Animated Low-Poly Cornell Students Walking 7 OSM-Verified Quad Loops (5 InstancedMeshes, zero GC allocs/frame)
   {
     const studentsGroup = new THREE.Group();
     studentsGroup.userData.dynamic = true;
@@ -1188,8 +1188,12 @@ export function buildStreetscape(ctx) {
         const dx = x1 - x0;
         const dz = z1 - z0;
         const len = Math.hypot(dx, dz) || 1;
-        segs.push({ x0, z0, ux: dx / len, uz: dz / len, nx: -dz / len, nz: dx / len, len, start: totalLen });
+        segs.push({ x0, z0, ux: dx / len, uz: dz / len, nx: -dz / len, nz: dx / len, len, start: totalLen, prev: null, next: null });
         totalLen += len;
+      }
+      for (let i = 0; i < n; i++) {
+        segs[i].prev = segs[(i - 1 + n) % n];
+        segs[i].next = segs[(i + 1) % n];
       }
       return { count: loop.count, segs, totalLen };
     });
@@ -1210,11 +1214,13 @@ export function buildStreetscape(ctx) {
           lateral: (nextRand() * 2 - 1) * 1.1,
           phase: nextRand() * Math.PI * 2,
           strideFreq: 4.8 + nextRand() * 1.1,
+          yaw: 0,
+          yawInit: false,
         });
       }
     });
 
-    const count = agents.length; // 32
+    const count = agents.length; // 38
     const torsoGeo = new THREE.BoxGeometry(0.44, 0.60, 0.28);
     const headGeo = new THREE.SphereGeometry(0.155, 7, 6);
     const packGeo = new THREE.BoxGeometry(0.30, 0.40, 0.15);
@@ -1258,10 +1264,12 @@ export function buildStreetscape(ctx) {
     dummy.rotation.order = 'YXZ';
 
     const updateStudents = (_elapsed, dt, wState) => {
+      const stepDt = Math.min(dt || 0, 0.1);
       const rainMult = wState?.weather === 'rain' ? 1.28 : 1.0;
+      const yawAlpha = stepDt > 0 ? (1 - Math.exp(-8.5 * stepDt)) : 1;
       for (let i = 0; i < count; i++) {
         const a = agents[i];
-        const step = a.speed * rainMult * dt;
+        const step = a.speed * rainMult * stepDt;
         a.dist += step * a.dir;
         if (a.dist >= a.loop.totalLen) a.dist -= a.loop.totalLen;
         else if (a.dist < 0) a.dist += a.loop.totalLen;
@@ -1277,13 +1285,43 @@ export function buildStreetscape(ctx) {
           }
         }
         const localD = a.dist - seg.start;
-        const x = seg.x0 + seg.ux * localD + seg.nx * a.lateral;
-        const z = seg.z0 + seg.uz * localD + seg.nz * a.lateral;
+        const blendZone = Math.min(2.5, seg.len * 0.45);
+        let nx = seg.nx;
+        let nz = seg.nz;
+        if (localD < blendZone) {
+          const t = localD / blendZone;
+          const u = t * t * (3 - 2 * t);
+          const wPrev = 0.5 * (1 - u);
+          const wCur = 1 - wPrev;
+          nx = seg.nx * wCur + seg.prev.nx * wPrev;
+          nz = seg.nz * wCur + seg.prev.nz * wPrev;
+        } else {
+          const rem = seg.len - localD;
+          if (rem < blendZone) {
+            const t = rem / blendZone;
+            const u = t * t * (3 - 2 * t);
+            const wNext = 0.5 * (1 - u);
+            const wCur = 1 - wNext;
+            nx = seg.nx * wCur + seg.next.nx * wNext;
+            nz = seg.nz * wCur + seg.next.nz * wNext;
+          }
+        }
+
+        const x = seg.x0 + seg.ux * localD + nx * a.lateral;
+        const z = seg.z0 + seg.uz * localD + nz * a.lateral;
         const y = getHeight(x, z);
 
-        const dirX = seg.ux * a.dir;
-        const dirZ = seg.uz * a.dir;
-        const yaw = Math.atan2(dirX, dirZ);
+        const targetYaw = Math.atan2(seg.ux * a.dir, seg.uz * a.dir);
+        if (!a.yawInit || stepDt === 0) {
+          a.yaw = targetYaw;
+          a.yawInit = true;
+        } else {
+          let dYaw = targetYaw - a.yaw;
+          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          a.yaw += dYaw * yawAlpha;
+        }
+        const yaw = a.yaw;
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
         const bob = Math.abs(Math.sin(a.phase)) * 0.05;
@@ -1989,14 +2027,16 @@ export function buildStreetscape(ctx) {
     });
 
     const buses = [
-      { d: 0, dir: 1, dwell: 0, servedStop: -1 },
-      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1 },
-      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1 },
-      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1 },
+      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, yawInit: false, brakeDip: 0 },
+      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, yawInit: false, brakeDip: 0 },
+      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, yawInit: false, brakeDip: 0 },
+      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, yawInit: false, brakeDip: 0 },
     ];
 
     const ptA = { x: 0, y: 0, z: 0 };
     const ptB = { x: 0, y: 0, z: 0 };
+    const ptAheadA = { x: 0, y: 0, z: 0 };
+    const ptAheadB = { x: 0, y: 0, z: 0 };
     const busDummy = new THREE.Object3D();
     busDummy.rotation.order = 'YXZ';
 
@@ -2005,6 +2045,11 @@ export function buildStreetscape(ctx) {
       const weather = state && state.weather ? String(state.weather).toLowerCase() : '';
       const isRain = weather.includes('rain') || weather.includes('storm');
       const cruiseSpeed = isRain ? 8.5 * 0.8 : 8.5;
+      const cornerFloor = Math.min(cruiseSpeed, 4.8);
+      const yawAlpha = stepDt > 0 ? (1 - Math.exp(-5.5 * stepDt)) : 1;
+      const pitchAlpha = stepDt > 0 ? (1 - Math.exp(-6.0 * stepDt)) : 1;
+      const dipAlpha = Math.min(1, stepDt * 6.0);
+      let anyBraking = false;
 
       for (let i = 0; i < BUS_COUNT; i++) {
         const b = buses[i];
@@ -2018,10 +2063,28 @@ export function buildStreetscape(ctx) {
           }
         }
 
-        let v = cruiseSpeed;
+        // Curvature-aware corner speed moderation via ~7 m lookahead chord
+        sample(b.d - 3.0 * b.dir, ptA);
+        sample(b.d + 3.0 * b.dir, ptB);
+        const curDx = ptB.x - ptA.x;
+        const curDz = ptB.z - ptA.z;
+        const curHoriz = Math.hypot(curDx, curDz) || 1;
+        const curUx = curDx / curHoriz;
+        const curUz = curDz / curHoriz;
+
+        sample(b.d + 4.0 * b.dir, ptAheadA);
+        sample(b.d + 10.0 * b.dir, ptAheadB);
+        const ahDx = ptAheadB.x - ptAheadA.x;
+        const ahDz = ptAheadB.z - ptAheadA.z;
+        const ahHoriz = Math.hypot(ahDx, ahDz) || 1;
+        const dot = Math.max(-1, Math.min(1, curUx * (ahDx / ahHoriz) + curUz * (ahDz / ahHoriz)));
+        const turnFrac = Math.min(1, (1 - dot) / 0.5);
+        const cornerCap = cruiseSpeed - (cruiseSpeed - cornerFloor) * turnFrac;
+
+        let targetSpeed = cornerCap;
         if (b.dwell > 0) {
           b.dwell = Math.max(0, b.dwell - stepDt);
-          v = 0;
+          targetSpeed = 0;
         } else {
           let minAhead = totalLen;
           let nearestStop = -1;
@@ -2034,16 +2097,33 @@ export function buildStreetscape(ctx) {
               nearestStop = s;
             }
           }
-          if (minAhead < 0.5 && nearestStop >= 0) {
+          if (minAhead < 0.35 && nearestStop >= 0) {
             b.dwell = 6.0;
             b.servedStop = nearestStop;
-            v = 0;
+            targetSpeed = 0;
           } else {
-            v = Math.min(cruiseSpeed, Math.max(1.0, Math.sqrt(2 * 1.8 * minAhead)));
+            const stopSpeed = Math.sqrt(2 * 1.8 * Math.max(0, minAhead - 0.15));
+            targetSpeed = Math.min(cornerCap, stopSpeed);
           }
         }
 
-        b.d = ((b.d + b.dir * v * stepDt) % totalLen + totalLen) % totalLen;
+        const prevSpeed = b.speed;
+        if (stepDt > 0) {
+          if (targetSpeed > b.speed) {
+            b.speed = Math.min(targetSpeed, b.speed + 2.4 * stepDt);
+          } else {
+            b.speed = Math.max(targetSpeed, b.speed - 2.0 * stepDt);
+          }
+          if (b.dwell > 0 && b.speed < 0.05) b.speed = 0;
+        }
+
+        const dv = stepDt > 0 ? (b.speed - prevSpeed) / stepDt : 0;
+        const isBraking = b.dwell > 0 || dv < -0.4;
+        if (isBraking) anyBraking = true;
+        const dipTarget = dv < -0.4 ? 0.015 : (dv > 0.4 ? -0.010 : 0);
+        b.brakeDip += (dipTarget - b.brakeDip) * dipAlpha;
+
+        b.d = ((b.d + b.dir * b.speed * stepDt) % totalLen + totalLen) % totalLen;
 
         sample(b.d - 3.0 * b.dir, ptA);
         sample(b.d + 3.0 * b.dir, ptB);
@@ -2053,15 +2133,27 @@ export function buildStreetscape(ctx) {
         const horiz = Math.hypot(dx, dz) || 1;
         const ux = dx / horiz;
         const uz = dz / horiz;
-        const yaw = Math.atan2(ux, uz);
-        const pitch = Math.atan2(ptB.y - ptA.y, 6.0);
+        const targetYaw = Math.atan2(ux, uz);
+        const targetPitch = Math.atan2(ptB.y - ptA.y, horiz);
+
+        if (!b.yawInit || stepDt === 0) {
+          b.yaw = targetYaw;
+          b.pitch = targetPitch;
+          b.yawInit = true;
+        } else {
+          let dYaw = targetYaw - b.yaw;
+          while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          b.yaw += dYaw * yawAlpha;
+          b.pitch += (targetPitch - b.pitch) * pitchAlpha;
+        }
 
         const cx = (ptA.x + ptB.x) * 0.5 - uz * 2.0;
         const cy = (ptA.y + ptB.y) * 0.5;
         const cz = (ptA.z + ptB.z) * 0.5 + ux * 2.0;
 
         busDummy.position.set(cx, cy, cz);
-        busDummy.rotation.set(-pitch, yaw, 0);
+        busDummy.rotation.set(-b.pitch + b.brakeDip, b.yaw, 0);
         busDummy.updateMatrix();
 
         for (let p = 0; p < busPartMeshes.length; p++) {
@@ -2080,13 +2172,17 @@ export function buildStreetscape(ctx) {
       headsign30Mesh.instanceMatrix.needsUpdate = true;
       headsign81Mesh.instanceMatrix.needsUpdate = true;
 
-      // Smoothly ramp headlight intensity by time of day
+      // Smoothly ramp headlight & taillight intensity by time of day and braking/dwell state
       const preset = state && state.timePreset
         ? String(state.timePreset).toLowerCase()
         : (state && state.isNight ? 'night' : 'sunset');
       const hlTarget = preset === 'night' ? 2.6 : (preset === 'day' ? 0.6 : 1.6);
+      const tlBase = preset === 'night' ? 2.3 : (preset === 'day' ? 0.85 : 1.65);
+      const tlTarget = tlBase + (anyBraking ? 0.75 : 0);
       const hlAlpha = Math.min(1, stepDt * 3.0);
+      const tlAlpha = Math.min(1, stepDt * 5.0);
       headlightMat.emissiveIntensity += (hlTarget - headlightMat.emissiveIntensity) * hlAlpha;
+      taillightMat.emissiveIntensity += (tlTarget - taillightMat.emissiveIntensity) * tlAlpha;
     };
 
     updateBuses(0, 0, null);

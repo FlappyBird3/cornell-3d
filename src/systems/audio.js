@@ -126,6 +126,7 @@ export class AudioEngine {
     this.enabled = true;
     this.ctx = null;
     this.masterGain = null;
+    this.masterCompressor = null;
     this.jetGain = null;
     this.jetFilter = null;
     this.jetSubOsc = null;
@@ -171,7 +172,18 @@ export class AudioEngine {
       this.ctx = new AC();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.enabled ? 1 : 0;
-      this.masterGain.connect(this.ctx.destination);
+      if (typeof this.ctx.createDynamicsCompressor === 'function') {
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -6;
+        comp.knee.value = 12;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.005;
+        comp.release.value = 0.15;
+        this.masterCompressor = comp;
+        this.masterGain.connect(comp).connect(this.ctx.destination);
+      } else {
+        this.masterGain.connect(this.ctx.destination);
+      }
       this._setupContinuous();
     }
     if (this.ctx.state === 'suspended') {
@@ -220,7 +232,7 @@ export class AudioEngine {
     rainFilter.type = 'lowpass';
     rainFilter.frequency.value = 1100;
     this.rainGain = this.ctx.createGain();
-    this.rainGain.gain.value = 0;
+    this.rainGain.gain.value = this.enabled ? this._rainLevel * 0.062 : 0;
     rainSrc.connect(rainFilter).connect(this.rainGain).connect(this.masterGain);
     rainSrc.start();
 
@@ -264,7 +276,7 @@ export class AudioEngine {
     const echoFeedback = this.ctx.createGain();
     echoFeedback.gain.value = 0.28;
     const echoWet = this.ctx.createGain();
-    echoWet.gain.value = 0.34;
+    echoWet.gain.value = 0.28;
     this.chimeEchoIn.connect(echoDelay);
     echoDelay.connect(echoLp);
     echoLp.connect(echoFeedback);
@@ -287,14 +299,33 @@ export class AudioEngine {
 
   toggle() {
     this.enabled = !this.enabled;
+    if (this.enabled && !this.ctx) {
+      this._ensure();
+    }
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
-      this.masterGain.gain.setTargetAtTime(this.enabled ? 1 : 0, now, 0.04);
-      if (!this.enabled && this.vehGain) {
-        this.vehGain.gain.setTargetAtTime(0, now, 0.04);
+      const mg = this.masterGain.gain;
+      if (typeof mg.cancelScheduledValues === 'function') mg.cancelScheduledValues(now);
+      if (typeof mg.setValueAtTime === 'function') mg.setValueAtTime(mg.value, now);
+      if (typeof mg.linearRampToValueAtTime === 'function') {
+        mg.linearRampToValueAtTime(this.enabled ? 1 : 0, now + 0.08);
+      } else {
+        mg.setTargetAtTime(this.enabled ? 1 : 0, now, 0.04);
       }
-      if (this.enabled && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (!this.enabled) {
+        if (this.vehGain) this.vehGain.gain.setTargetAtTime(0, now, 0.04);
+        if (this.jetGain) this.jetGain.gain.setTargetAtTime(0, now, 0.04);
+        if (this.jetSubGain) this.jetSubGain.gain.setTargetAtTime(0, now, 0.04);
+        if (this.windGain) this.windGain.gain.setTargetAtTime(0, now, 0.04);
+        if (this.gorgeGain) this.gorgeGain.gain.setTargetAtTime(0, now, 0.04);
+        if (this.rainGain) this.rainGain.gain.setTargetAtTime(0, now, 0.04);
+      } else {
+        if (this.rainGain) {
+          this.rainGain.gain.setTargetAtTime(this._rainLevel * 0.062, now, 0.18);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
       }
     }
     return this.enabled;
@@ -304,7 +335,7 @@ export class AudioEngine {
     if (!this.ctx || !this.jetGain) return;
     const lvl = Math.max(0, Math.min(1, level || 0));
     const now = this.ctx.currentTime;
-    const target = this.enabled ? Math.min(0.2, lvl * (boost ? 0.19 : 0.15)) : 0;
+    const target = this.enabled ? Math.min(0.165, lvl * (boost ? 0.155 : 0.125)) : 0;
     this.jetGain.gain.setTargetAtTime(target, now, 0.07);
 
     if (this.jetFilter) {
@@ -314,7 +345,7 @@ export class AudioEngine {
     if (this.jetSubOsc && this.jetSubGain) {
       const subFreq = 58 + lvl * 28 + (boost ? 19 : 0);
       const subTarget = this.enabled && lvl > 0.02
-        ? Math.min(0.075, lvl * (boost ? 0.075 : 0.055))
+        ? Math.min(0.060, lvl * (boost ? 0.060 : 0.045))
         : 0;
       this.jetSubOsc.frequency.setTargetAtTime(subFreq, now, 0.09);
       this.jetSubGain.gain.setTargetAtTime(subTarget, now, 0.08);
@@ -325,7 +356,7 @@ export class AudioEngine {
     const lvl = Math.max(0, Math.min(1, level || 0));
     this._rainLevel = lvl;
     if (!this.ctx || !this.rainGain) return;
-    const target = this.enabled ? lvl * 0.055 : 0;
+    const target = this.enabled ? lvl * 0.062 : 0;
     this.rainGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
   }
 
@@ -345,19 +376,19 @@ export class AudioEngine {
     if (mode === 'bike') {
       freq = 140 + s * 135;
       cutoff = 320 + s * 280;
-      gain = 0.011 * s;
+      gain = 0.014 * s;
     } else if (mode === 'car') {
       freq = 62 + s * 88 + (boost ? 22 : 0);
       cutoff = 210 + s * 260 + (boost ? 80 : 0);
-      gain = (0.022 + (boost ? 0.008 : 0)) * (0.25 + 0.75 * s);
+      gain = (0.026 + (boost ? 0.008 : 0)) * (0.25 + 0.75 * s);
     } else if (mode === 'tcat') {
       freq = 46 + s * 42 + (boost ? 10 : 0);
       cutoff = 150 + s * 140;
-      gain = 0.026 * (0.3 + 0.7 * s);
+      gain = 0.030 * (0.3 + 0.7 * s);
     } else if (mode === 'dragon') {
       freq = 92 + s * 155 + (boost ? 45 : 0);
       cutoff = 320 + s * 420 + (boost ? 140 : 0);
-      gain = (0.024 + (boost ? 0.010 : 0)) * (0.25 + 0.75 * s);
+      gain = (0.028 + (boost ? 0.010 : 0)) * (0.25 + 0.75 * s);
     }
 
     this.vehOsc.frequency.setTargetAtTime(freq, now, 0.08);
@@ -413,6 +444,9 @@ export class AudioEngine {
         } catch (_) {
           // ignore already-stopped automation
         }
+        setTimeout(() => {
+          try { oldBus.disconnect(); } catch (_) {}
+        }, 180);
       }
       const concertBus = this.ctx.createGain();
       concertBus.gain.setValueAtTime(1.0, now);
@@ -439,7 +473,7 @@ export class AudioEngine {
       cursor += dur;
 
       const bellBus = this.ctx.createGain();
-      bellBus.gain.value = 0.25 * scale * vel;
+      bellBus.gain.value = 0.21 * scale * vel;
       bellBus.connect(targetBus);
       if (!isConcert && this.chimeEchoIn) {
         bellBus.connect(this.chimeEchoIn);

@@ -266,7 +266,7 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  max-width: min(360px, calc(100vw - 640px));
+  max-width: min(360px, calc(100vw - 680px));
   background: var(--panel);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -368,24 +368,50 @@ html, body {
   background: var(--red);
   border-color: rgba(255,255,255,0.45);
 }
+.top-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  min-width: 16px;
+  height: 15px;
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.76);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+#btn-tour:hover .top-kbd,
+#btn-tour.active .top-kbd,
+#btn-photo:hover .top-kbd {
+  color: var(--white);
+  background: rgba(9, 9, 11, 0.35);
+  border-color: rgba(255, 255, 255, 0.45);
+}
 #settings-drawer {
   margin-top: 6px;
   width: 244px;
+  max-height: calc(100vh - 76px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--red) transparent;
   background: var(--panel-solid);
   backdrop-filter: blur(12px);
   border: 1px solid rgba(255,255,255,0.2);
   border-top: 2px solid var(--red-bright);
-  padding: 12px;
+  padding: 11px 12px;
   box-shadow: 0 14px 36px rgba(0,0,0,0.75);
 }
-.set-sec { margin-bottom: 12px; }
+.set-sec { margin-bottom: 9px; }
 .set-sec:last-child { margin-bottom: 0; }
 .set-lbl {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
   color: var(--muted);
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 .set-row {
   display: grid;
@@ -395,23 +421,72 @@ html, body {
 .set-col {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 .set-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
   background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.16);
   color: #fff;
   font-family: var(--font);
   font-size: 10.5px;
   font-weight: 600;
-  padding: 6px 9px;
+  padding: 5px 9px;
   text-align: left;
   cursor: pointer;
   transition: all 0.14s ease;
 }
+.set-action-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set-kbd {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  font-size: 9px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.82);
+  background: rgba(9, 9, 11, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
 .set-action:hover {
   background: rgba(179,27,27,0.55);
   border-color: var(--red-bright);
+}
+.set-action:hover .set-kbd {
+  color: var(--white);
+  border-color: rgba(255, 255, 255, 0.48);
+  background: rgba(179, 27, 27, 0.65);
+}
+.chimes-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chimes-status::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--red-bright);
+  box-shadow: 0 0 6px var(--red-glow);
+  flex-shrink: 0;
 }
 
 .hud-dots {
@@ -578,6 +653,19 @@ html, body {
   letter-spacing: 0.14em;
   color: var(--red-bright);
 }
+.tel-quality-pill {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 4px;
+  font-size: 8.5px;
+  line-height: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--white);
+  background: rgba(179, 27, 27, 0.55);
+  border: 1px solid var(--border-red);
+  vertical-align: middle;
+}
 .tel-val {
   font-size: 13px;
   font-weight: 700;
@@ -617,7 +705,7 @@ html, body {
 #campus-chat {
   position: fixed;
   left: 14px;
-  top: 158px;
+  top: max(158px, calc(var(--loc-bottom, 148px) + 10px));
   width: 280px;
   pointer-events: auto;
 }
@@ -1316,12 +1404,35 @@ kbd {
   color: #fff;
 }
 
+/* Cornell Red keyboard focus-visible rings on interactive HUD controls */
+#ui button:focus-visible,
+.modal-box button:focus-visible {
+  outline: 1.5px solid var(--red-bright);
+  outline-offset: 2px;
+}
+
 /* Photo Mode */
 body.photo-mode #ui > :not(#photo-bar):not(#photo-flash):not(#photo-toast),
+body.photo-mode #compass-strip,
+body.photo-mode #lookat-pill,
+body.photo-mode #telemetry-badge,
+body.photo-mode #tour-card,
+body.photo-mode #discovery-toast,
+body.photo-mode #center-banner,
+body.photo-mode #waypoints-layer,
+body.photo-mode #interact-prompt,
+body.photo-mode #minimap-wrap,
+body.photo-mode #campus-chat,
+body.photo-mode #loc-card,
+body.photo-mode #mission-card,
+body.photo-mode #dock,
+body.photo-mode #settings-wrap,
+body.photo-mode .modal-backdrop,
 body.photo-mode #credit {
   opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
 }
 #photo-bar {
   position: fixed;
@@ -1341,6 +1452,9 @@ body.photo-mode #credit {
   box-shadow: 0 12px 34px rgba(0,0,0,0.68);
 }
 .photo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   background: rgba(255,255,255,0.07);
   border: 1px solid rgba(255,255,255,0.2);
   color: #fff;
@@ -1351,6 +1465,16 @@ body.photo-mode #credit {
   padding: 8px 13px;
   cursor: pointer;
   transition: all 0.14s ease;
+}
+.photo-kbd {
+  padding: 1px 5px;
+  font-size: 9px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(9, 9, 11, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.28);
 }
 .photo-btn:hover {
   background: rgba(255,255,255,0.16);
@@ -1416,6 +1540,9 @@ body.photo-mode #credit {
 }
 
 /* Below this width the dock reaches the credit line, so the dock sits above it */
+@media (max-width: 1280px) {
+  #compass-strip { width: min(320px, calc(100vw - 660px)); }
+}
 @media (max-width: 1240px) {
   #dock { bottom: 20px; }
   #credit { bottom: 3px; }
@@ -1427,6 +1554,7 @@ body.photo-mode #credit {
   #compass-strip { width: calc(100vw - 640px); }
 }
 @media (max-width: 900px) {
+  .top-kbd { display: none; }
   #campus-chat { display: none; }
   .hud-card { min-width: 170px; padding: 8px 10px; }
   #loc-card { width: 230px; }
@@ -1477,4 +1605,9 @@ body.photo-mode #credit {
   /* Prompt and toast share the space right of the minimap */
   #interact-prompt { left: calc(50% + 60px); max-width: calc(100vw - 162px); }
   #discovery-toast { bottom: 134px; width: min(236px, calc(100vw - 162px)); }
+}
+
+@media (max-height: 760px) {
+  .chat-messages { max-height: 124px; }
+  #tour-card { bottom: 80px; padding: 9px 12px 10px; }
 }

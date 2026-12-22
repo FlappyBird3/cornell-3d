@@ -75,15 +75,17 @@
     <!-- Top-Right Tour, Photo & Settings Toggle & Drawer (Zero Keybinds Needed) -->
     <div id="settings-wrap">
       <div class="top-right-btns">
-        <button id="btn-tour" title="Guided Campus Tour (G)">
+        <button type="button" id="btn-tour" title="Guided Campus Tour (G)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="currentColor" fill-opacity="0.25"/></svg>
           <span>TOUR</span>
+          <kbd class="top-kbd">G</kbd>
         </button>
-        <button id="btn-photo" title="Photo Mode & Postcard (F / Shift+P)">
+        <button type="button" id="btn-photo" title="Photo Mode & Postcard (F / Shift+P)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           <span>PHOTO</span>
+          <kbd class="top-kbd">F</kbd>
         </button>
-        <button id="btn-settings" title="Settings" aria-expanded="false" aria-controls="settings-drawer">
+        <button type="button" id="btn-settings" title="Settings" aria-expanded="false" aria-controls="settings-drawer">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>SETTINGS</span>
         </button>
@@ -92,31 +94,48 @@
         <div class="set-sec">
           <div class="set-lbl">TIME OF DAY</div>
           <div class="set-row">
-            <button class="env-btn" data-time="day">DAY</button>
-            <button class="env-btn active" data-time="sunset">SUNSET</button>
-            <button class="env-btn" data-time="night">NIGHT</button>
+            <button type="button" class="env-btn" data-time="day">DAY</button>
+            <button type="button" class="env-btn active" data-time="sunset">SUNSET</button>
+            <button type="button" class="env-btn" data-time="night">NIGHT</button>
           </div>
         </div>
         <div class="set-sec">
           <div class="set-lbl">WEATHER</div>
           <div class="set-row">
-            <button class="env-btn active" data-weather="clear">CLEAR</button>
-            <button class="env-btn" data-weather="rain">RAIN</button>
-            <button class="env-btn" data-weather="winter">SNOW</button>
+            <button type="button" class="env-btn active" data-weather="clear">CLEAR</button>
+            <button type="button" class="env-btn" data-weather="rain">RAIN</button>
+            <button type="button" class="env-btn" data-weather="winter">SNOW</button>
           </div>
+        </div>
+        <div class="set-sec">
+          <div class="set-lbl">GRAPHICS QUALITY</div>
+          <div class="set-row">
+            <button type="button" class="env-btn" data-quality="high" aria-pressed="false" title="High quality (full pixel ratio &amp; draw distance)">HIGH</button>
+            <button type="button" class="env-btn active" data-quality="med" aria-pressed="true" title="Balanced quality (default)">MED</button>
+            <button type="button" class="env-btn" data-quality="eco" aria-pressed="false" title="Eco mode (lighter pixel ratio &amp; weather particles)">ECO</button>
+          </div>
+        </div>
+        <div class="set-sec">
+          <div class="set-lbl">MCGRAW CHIMES</div>
+          <div class="set-row">
+            <button type="button" class="env-btn active" data-chime="alma" aria-pressed="true" title="Far Above Cayuga's Waters">ALMA</button>
+            <button type="button" class="env-btn" data-chime="evening" aria-pressed="false" title="Cornell Evening Song">EVENING</button>
+            <button type="button" class="env-btn" data-chime="rag" aria-pressed="false" title="Jennie McGraw Rag">RAG</button>
+          </div>
+          <div class="chimes-status" id="chimes-now-playing">Alma Mater · Press H to ring</div>
         </div>
         <div class="set-sec">
           <div class="set-lbl">CAMPUS ACTIONS</div>
           <div class="set-col">
-            <button class="set-action" id="btn-tour-menu">Guided Campus Tour (G)</button>
-            <button class="set-action" id="btn-teleport">Fast Travel Map</button>
-            <button class="set-action" id="btn-louies-run">Louie's Lunch Midnight Run</button>
-            <button class="set-action" id="btn-ring-chimes">Ring McGraw Chimes</button>
-            <button class="set-action" id="btn-photo-menu">Photo Mode (F)</button>
-            <button class="set-action" id="btn-waypoints">Waypoints: ON</button>
-            <button class="set-action" id="btn-sound">Sound Effects: ON</button>
-            <button class="set-action" id="btn-telemetry" aria-pressed="false" title="Toggle Telemetry (I / `)">Telemetry: OFF</button>
-            <button class="set-action" id="btn-help">Controls Guide</button>
+            <button type="button" class="set-action" id="btn-tour-menu"><span class="set-action-label">Guided Campus Tour</span><kbd class="set-kbd">G</kbd></button>
+            <button type="button" class="set-action" id="btn-teleport"><span class="set-action-label">Fast Travel Map</span><kbd class="set-kbd">M</kbd></button>
+            <button type="button" class="set-action" id="btn-louies-run"><span class="set-action-label">Louie's Lunch Midnight Run</span><kbd class="set-kbd">L</kbd></button>
+            <button type="button" class="set-action" id="btn-ring-chimes"><span class="set-action-label">Ring McGraw Chimes</span><kbd class="set-kbd">H</kbd></button>
+            <button type="button" class="set-action" id="btn-photo-menu"><span class="set-action-label">Photo Mode</span><kbd class="set-kbd">F</kbd></button>
+            <button type="button" class="set-action" id="btn-waypoints"><span class="set-action-label">Waypoints: ON</span></button>
+            <button type="button" class="set-action" id="btn-sound"><span class="set-action-label">Sound Effects: ON</span></button>
+            <button type="button" class="set-action" id="btn-telemetry" aria-pressed="false" title="Toggle Telemetry (I / `)"><span class="set-action-label">Telemetry: OFF</span><kbd class="set-kbd">I</kbd></button>
+            <button type="button" class="set-action" id="btn-help"><span class="set-action-label">Controls Guide</span><kbd class="set-kbd">?</kbd></button>
           </div>
         </div>
       </div>
@@ -135,7 +154,7 @@
 
     <!-- Live Performance & Flight Telemetry Badge (toggle: I / `) -->
     <div class="hud-card" id="telemetry-badge" style="display:none">
-      <div class="tel-cell"><span class="tel-lbl">FPS</span><span class="tel-val"><span id="tel-fps">--</span> <span class="tel-unit" id="tel-ms">-- ms</span></span></div>
+      <div class="tel-cell"><span class="tel-lbl">FPS <span class="tel-quality-pill" id="tel-quality">MED</span></span><span class="tel-val"><span id="tel-fps">--</span> <span class="tel-unit" id="tel-ms">-- ms</span></span></div>
       <div class="tel-cell"><span class="tel-lbl">DRAW CALLS</span><span class="tel-val" id="tel-draws">--</span></div>
       <div class="tel-cell"><span class="tel-lbl">TRIS</span><span class="tel-val" id="tel-tris">--</span></div>
       <div class="tel-cell"><span class="tel-lbl">ALT</span><span class="tel-val"><span id="tel-agl">0 m</span> <span class="tel-unit">AGL</span></span><span class="tel-unit" id="tel-msl">-- m MSL</span></div>
@@ -301,8 +320,10 @@
           <div><kbd>[</kbd> / <kbd>]</kbd></div><div>Tour Prev / Next Stop</div>
           <div><kbd>Click Minimap</kbd></div><div>Click-to-Teleport</div>
           <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
-          <div><kbd>H</kbd></div><div>Horn / Chimes Bell</div>
+          <div><kbd>H</kbd></div><div>Horn / Bike Bell / McGraw Chimes</div>
           <div><kbd>I</kbd> / <kbd>`</kbd></div><div>Toggle Telemetry</div>
+          <div><kbd>Settings</kbd></div><div>Graphics Quality (HIGH / MED / ECO)</div>
+          <div><kbd>Chimes</kbd></div><div>Select Alma Mater, Evening Song, or Rag</div>
           <div><kbd>?</kbd></div><div>Controls Guide</div>
         </div>
       </div>
@@ -310,9 +331,9 @@
 
     <!-- Photo Mode Controls Bar, Shutter Flash & Toast -->
     <div id="photo-bar" style="display:none">
-      <button class="photo-btn primary" id="btn-snap-photo" title="Capture PNG Postcard (Enter / Space)">SNAP PNG</button>
-      <button class="photo-btn" id="btn-photo-frame" title="Toggle Cornell Postcard Frame">POSTCARD: ON</button>
-      <button class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)">EXIT [ESC]</button>
+      <button type="button" class="photo-btn primary" id="btn-snap-photo" title="Capture PNG Postcard (Enter / Space)"><span>SNAP PNG</span><kbd class="photo-kbd">SPACE</kbd></button>
+      <button type="button" class="photo-btn" id="btn-photo-frame" title="Toggle Cornell Postcard Frame">POSTCARD: ON</button>
+      <button type="button" class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)"><span>EXIT</span><kbd class="photo-kbd">ESC</kbd></button>
     </div>
     <div id="photo-flash"></div>
     <div id="photo-toast"></div>

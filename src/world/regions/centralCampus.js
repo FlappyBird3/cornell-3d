@@ -135,7 +135,7 @@ function addArchedWindow(parent, {
 
 function makeClockFaceTexture(ctx) {
   if (typeof document !== 'undefined') {
-    const size = 256;
+    const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -145,65 +145,281 @@ function makeClockFaceTexture(ctx) {
       const cy = size / 2;
       const r = size * 0.46;
 
-      c.fillStyle = '#111111';
+      c.fillStyle = '#181512';
       c.fillRect(0, 0, size, size);
 
-      // Warm illuminated dial
-      const grad = c.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
-      grad.addColorStop(0, '#fff9e6');
-      grad.addColorStop(0.82, '#f7e5b7');
-      grad.addColorStop(1, '#d9bc7a');
+      // Translucent milk-glass dial with warm ivory radial gradient
+      const grad = c.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+      grad.addColorStop(0, '#fffdf4');
+      grad.addColorStop(0.68, '#f8edd2');
+      grad.addColorStop(0.92, '#e6d2a4');
+      grad.addColorStop(1, '#cbb17d');
       c.beginPath();
       c.arc(cx, cy, r, 0, Math.PI * 2);
       c.fillStyle = grad;
       c.fill();
 
-      // Carnelian red & black border rings
-      c.lineWidth = 10;
-      c.strokeStyle = '#B31B1B';
-      c.stroke();
-      c.lineWidth = 4;
-      c.strokeStyle = '#111111';
+      // 12 subtle radial cast-iron mullion spokes dividing the translucent milk-glass panels
+      c.strokeStyle = 'rgba(46, 42, 38, 0.28)';
+      c.lineWidth = 3;
+      for (let i = 0; i < 12; i++) {
+        const a = ((i + 0.5) / 12) * Math.PI * 2 - Math.PI / 2;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * (r * 0.12), cy + Math.sin(a) * (r * 0.12));
+        c.lineTo(cx + Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14));
+        c.stroke();
+      }
+      // Subtle concentric inner glass-panel cast-iron ring
+      c.strokeStyle = 'rgba(46, 42, 38, 0.22)';
+      c.lineWidth = 2.5;
       c.beginPath();
-      c.arc(cx, cy, r - 8, 0, Math.PI * 2);
+      c.arc(cx, cy, r * 0.55, 0, Math.PI * 2);
       c.stroke();
 
-      // Minute ticks
+      // Thin Carnelian & bronze outer bezel rings
+      c.lineWidth = 10;
+      c.strokeStyle = '#9e1b1b';
+      c.beginPath();
+      c.arc(cx, cy, r - 3, 0, Math.PI * 2);
+      c.stroke();
+      c.lineWidth = 4;
+      c.strokeStyle = '#241f1a';
+      c.beginPath();
+      c.arc(cx, cy, r - 11, 0, Math.PI * 2);
+      c.stroke();
+
+      // Crisp outer minute chapter ring
+      c.lineWidth = 3;
+      c.strokeStyle = '#161412';
+      c.beginPath();
+      c.arc(cx, cy, r - 34, 0, Math.PI * 2);
+      c.stroke();
       for (let i = 0; i < 60; i++) {
         const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
-        const inner = i % 5 === 0 ? r - 20 : r - 14;
-        c.lineWidth = i % 5 === 0 ? 3 : 1.5;
-        c.strokeStyle = '#111111';
+        const isHour = i % 5 === 0;
+        const inner = isHour ? r - 34 : r - 27;
+        c.lineWidth = isHour ? 5.5 : 2.2;
+        c.strokeStyle = '#141210';
         c.beginPath();
         c.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-        c.lineTo(cx + Math.cos(a) * (r - 10), cy + Math.sin(a) * (r - 10));
+        c.lineTo(cx + Math.cos(a) * (r - 13), cy + Math.sin(a) * (r - 13));
         c.stroke();
       }
 
-      // Roman numerals
+      // High-contrast serif Roman numerals
       const numerals = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
-      c.fillStyle = '#111111';
-      c.font = 'bold 22px Georgia, serif';
+      c.fillStyle = '#121110';
+      c.font = 'bold 42px Georgia, "Times New Roman", serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-        const nr = r - 36;
+        const nr = r - 66;
         c.fillText(numerals[i], cx + Math.cos(a) * nr, cy + Math.sin(a) * nr);
       }
 
-      // Center rosette
+      // Center bronze/Carnelian rosette
       c.beginPath();
-      c.arc(cx, cy, 8, 0, Math.PI * 2);
+      c.arc(cx, cy, 18, 0, Math.PI * 2);
+      c.fillStyle = '#2d241c';
+      c.fill();
+      c.beginPath();
+      c.arc(cx, cy, 11, 0, Math.PI * 2);
       c.fillStyle = '#B31B1B';
       c.fill();
 
       const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
       tex.needsUpdate = true;
       return tex;
     }
   }
   return ctx.makeSignTexture ? ctx.makeSignTexture('XII', '#fff6dc', '#111111', 256, 256) : null;
+}
+
+function makeChevronCopperSpireTextures() {
+  if (typeof document === 'undefined') return { map: null, bumpMap: null };
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = S;
+  cb.height = S;
+  const bg = cb.getContext('2d');
+
+  // Weathered lead-coated copper pewter-slate base (2025 restored McGraw Tower roof)
+  g.fillStyle = '#535c63';
+  g.fillRect(0, 0, S, S);
+  bg.fillStyle = 'rgb(168,168,168)';
+  bg.fillRect(0, 0, S, S);
+
+  // Subtle horizontal standing-lock sheet bands
+  for (let y = 0; y < S; y += 32) {
+    g.fillStyle = (y % 64 === 0) ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+    g.fillRect(0, y, S, 32);
+    g.fillStyle = 'rgba(24,30,36,0.22)';
+    g.fillRect(0, y, S, 2);
+    bg.fillStyle = 'rgb(112,112,112)';
+    bg.fillRect(0, y, S, 2);
+  }
+
+  // Historic chevron-ribbed standing seams
+  const step = 32;
+  for (let y = -S; y < S * 2; y += step) {
+    for (let x = 0; x < S; x += 64) {
+      // Left leg of chevron (\)
+      g.strokeStyle = 'rgba(22, 26, 30, 0.45)';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + 32, y + 32);
+      g.lineTo(x + 64, y);
+      g.stroke();
+
+      g.strokeStyle = 'rgba(182, 198, 206, 0.36)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(x, y - 1.5);
+      g.lineTo(x + 32, y + 30.5);
+      g.lineTo(x + 64, y - 1.5);
+      g.stroke();
+
+      bg.strokeStyle = 'rgb(238,238,238)';
+      bg.lineWidth = 3.5;
+      bg.beginPath();
+      bg.moveTo(x, y);
+      bg.lineTo(x + 32, y + 32);
+      bg.lineTo(x + 64, y);
+      bg.stroke();
+
+      bg.strokeStyle = 'rgb(84,84,84)';
+      bg.lineWidth = 1.5;
+      bg.beginPath();
+      bg.moveTo(x, y + 2.5);
+      bg.lineTo(x + 32, y + 34.5);
+      bg.lineTo(x + 64, y + 2.5);
+      bg.stroke();
+    }
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 3);
+  map.anisotropy = 4;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+  bumpMap.anisotropy = 4;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap };
+}
+
+function makeCornellBannerTexture(variant = 'red') {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 512;
+  const g = c.getContext('2d');
+  const isRed = variant === 'red';
+
+  g.fillStyle = isRed ? '#B31B1B' : '#14161a';
+  g.fillRect(0, 0, 256, 512);
+
+  // Subtle fabric weave gradient
+  const grad = g.createLinearGradient(0, 0, 256, 0);
+  grad.addColorStop(0, 'rgba(0,0,0,0.16)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.16)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 512);
+
+  // Top & bottom pole-sleeve hems
+  g.fillStyle = isRed ? '#8c1414' : '#0b0c0f';
+  g.fillRect(0, 0, 256, 26);
+  g.fillRect(0, 486, 256, 26);
+
+  // Signature accent stripe & inner border
+  if (isRed) {
+    g.fillStyle = '#ffffff';
+    g.fillRect(20, 44, 216, 10);
+    g.fillRect(20, 458, 216, 10);
+    g.strokeStyle = 'rgba(255,255,255,0.85)';
+    g.lineWidth = 4;
+    g.strokeRect(18, 42, 220, 428);
+  } else {
+    g.fillStyle = '#B31B1B';
+    g.fillRect(0, 36, 256, 24);
+    g.fillRect(0, 452, 256, 24);
+    g.fillRect(114, 60, 28, 392);
+    g.fillStyle = '#14161a';
+    g.fillRect(22, 168, 212, 176);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 4;
+    g.strokeRect(22, 168, 212, 176);
+  }
+
+  // Stylized Cornell shield crest emblem
+  g.fillStyle = isRed ? '#ffffff' : '#B31B1B';
+  g.beginPath();
+  g.moveTo(92, 92);
+  g.lineTo(164, 92);
+  g.lineTo(164, 134);
+  g.quadraticCurveTo(128, 162, 92, 134);
+  g.closePath();
+  g.fill();
+  g.fillStyle = isRed ? '#B31B1B' : '#ffffff';
+  g.font = 'bold 34px Georgia, serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('C', 128, 121);
+
+  // Bold serif CORNELL / 1865 lettering
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 38px Georgia, "Times New Roman", serif';
+  g.fillText('CORNELL', 128, 238);
+  g.fillStyle = isRed ? '#f5e4c3' : '#e0e0e0';
+  g.fillRect(58, 266, 140, 3);
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 32px Georgia, "Times New Roman", serif';
+  g.fillText('1865', 128, 304);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeSlateRoofBumpTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgb(88,88,88)';
+  g.fillRect(0, 0, 256, 256);
+  const shades = ['rgb(218,218,218)', 'rgb(198,198,198)', 'rgb(210,210,210)', 'rgb(190,190,190)'];
+  for (let y = 0; y < 256; y += 16) {
+    const off = ((y / 16) % 2) * 16;
+    for (let x = -16; x < 256; x += 32) {
+      g.fillStyle = shades[((x * 3 + y * 5) >>> 4) & 3];
+      g.fillRect(x + off + 1, y + 1, 30, 13);
+    }
+    g.fillStyle = 'rgb(68,68,68)';
+    g.fillRect(0, y + 14, 256, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
 }
 
 function makeRoseWindowTexture(ctx) {
@@ -392,8 +608,14 @@ function makeAshlarStoneTexture(baseR, baseG, baseB, mortarHex = 'rgba(42,38,34,
   c.width = 256;
   c.height = 256;
   const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = 256;
+  cb.height = 256;
+  const bg = cb.getContext('2d');
   g.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
   g.fillRect(0, 0, 256, 256);
+  bg.fillStyle = 'rgb(74,74,74)';
+  bg.fillRect(0, 0, 256, 256);
   const rows = 12;
   const rowH = 256 / rows;
   let seed = (baseR * 7 + baseG * 13 + baseB * 19) & 0xffff;
@@ -410,21 +632,30 @@ function makeAshlarStoneTexture(baseR, baseG, baseB, mortarHex = 'rgba(42,38,34,
       const delta = Math.round((rand() - 0.5) * 24);
       const cr = Math.max(0, Math.min(255, baseR + delta));
       const cg = Math.max(0, Math.min(255, baseG + delta));
-      const cb = Math.max(0, Math.min(255, baseB + delta - 2));
-      g.fillStyle = `rgb(${cr},${cg},${cb})`;
+      const cbv = Math.max(0, Math.min(255, baseB + delta - 2));
+      g.fillStyle = `rgb(${cr},${cg},${cbv})`;
       g.fillRect(x + 1, y0 + 1, w - 2, h - 2);
       g.fillStyle = mortarHex;
       g.fillRect(x, y0, w, 1.5);
       g.fillRect(x, y0, 1.5, h);
+      const bv = Math.max(180, Math.min(235, 208 + delta));
+      bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
       x += w;
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeatX, repeatY);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(repeatX, repeatY);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap };
 }
 
 function makeVictorianBrickTexture() {
@@ -433,8 +664,14 @@ function makeVictorianBrickTexture() {
   c.width = 256;
   c.height = 256;
   const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = 256;
+  cb.height = 256;
+  const bg = cb.getContext('2d');
   g.fillStyle = '#8b3e33';
   g.fillRect(0, 0, 256, 256);
+  bg.fillStyle = 'rgb(76,76,76)';
+  bg.fillRect(0, 0, 256, 256);
   const rows = 24;
   const rowH = 256 / rows;
   let seed = 4219;
@@ -449,19 +686,28 @@ function makeVictorianBrickTexture() {
       const d = Math.round((rand() - 0.5) * 28);
       const cr = Math.max(70, Math.min(185, 138 + d));
       const cg = Math.max(30, Math.min(95, 58 + Math.round(d * 0.45)));
-      const cb = Math.max(25, Math.min(82, 48 + Math.round(d * 0.4)));
-      g.fillStyle = `rgb(${cr},${cg},${cb})`;
+      const cbv = Math.max(25, Math.min(82, 48 + Math.round(d * 0.4)));
+      g.fillStyle = `rgb(${cr},${cg},${cbv})`;
       g.fillRect(x + offset + 1, y0 + 1, 30, rowH - 2);
+      const bv = Math.max(185, Math.min(232, 210 + Math.round(d * 0.6)));
+      bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bg.fillRect(x + offset + 1.2, y0 + 1.2, 29.6, rowH - 2.4);
     }
     g.fillStyle = 'rgba(218, 208, 190, 0.32)';
     g.fillRect(0, y0, 256, 1.2);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 3);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(4, 3);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(4, 3);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap };
 }
 
 function makeUSFlagTexture() {
@@ -496,25 +742,43 @@ function makeBoardConcreteTexture() {
   c.width = 256;
   c.height = 256;
   const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = 256;
+  cb.height = 256;
+  const bg = cb.getContext('2d');
   g.fillStyle = '#beb9ae';
   g.fillRect(0, 0, 256, 256);
+  bg.fillStyle = 'rgb(196,196,196)';
+  bg.fillRect(0, 0, 256, 256);
   // Subtle horizontal board-formed concrete pours & vertical tie-rod reveal seams
   for (let y = 0; y < 256; y += 16) {
     g.fillStyle = y % 32 === 0 ? 'rgba(92,86,78,0.12)' : 'rgba(255,252,245,0.08)';
     g.fillRect(0, y, 256, 15);
     g.fillStyle = 'rgba(72,68,62,0.22)';
     g.fillRect(0, y + 15, 256, 1);
+    bg.fillStyle = y % 32 === 0 ? 'rgb(186,186,186)' : 'rgb(208,208,208)';
+    bg.fillRect(0, y, 256, 15);
+    bg.fillStyle = 'rgb(96,96,96)';
+    bg.fillRect(0, y + 15, 256, 1.5);
   }
   g.fillStyle = 'rgba(72,68,62,0.18)';
+  bg.fillStyle = 'rgb(88,88,88)';
   for (let x = 0; x < 256; x += 64) {
     g.fillRect(x, 0, 2, 256);
+    bg.fillRect(x, 0, 2, 256);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 3);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap };
 }
 
 function makeArchGlassTexture(topHex = '#6288ac', botHex = '#2a4158', mullionHex = '#cfd6de', cols = 4, rows = 2) {
@@ -554,8 +818,14 @@ function makeBluestoneFlagstoneTexture(repeatX = 2, repeatY = 24) {
   c.width = 256;
   c.height = 256;
   const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = 256;
+  cb.height = 256;
+  const bg = cb.getContext('2d');
   g.fillStyle = '#5d646b';
   g.fillRect(0, 0, 256, 256);
+  bg.fillStyle = 'rgb(70,70,70)';
+  bg.fillRect(0, 0, 256, 256);
   const rows = 8;
   const rowH = 256 / rows;
   let seed = 4271;
@@ -571,21 +841,30 @@ function makeBluestoneFlagstoneTexture(repeatX = 2, repeatY = 24) {
       const tone = Math.floor((rand() - 0.5) * 26);
       const cr = Math.max(62, Math.min(138, 102 + tone));
       const cg = Math.max(66, Math.min(144, 110 + tone));
-      const cb = Math.max(72, Math.min(152, 119 + tone));
-      g.fillStyle = `rgb(${cr},${cg},${cb})`;
+      const cbv = Math.max(72, Math.min(152, 119 + tone));
+      g.fillStyle = `rgb(${cr},${cg},${cbv})`;
       g.fillRect(x + 2, y0 + 2, w - 4, rowH - 4);
       g.strokeStyle = 'rgba(42,47,52,0.45)';
       g.lineWidth = 2;
       g.strokeRect(x + 1, y0 + 1, w - 2, rowH - 2);
+      const bv = Math.max(185, Math.min(234, 210 + tone));
+      bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bg.fillRect(x + 2.5, y0 + 2.5, w - 5, rowH - 5);
       x += w;
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeatX, repeatY);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(repeatX, repeatY);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap };
 }
 
 export function buildRegion(ctx) {
@@ -594,6 +873,52 @@ export function buildRegion(ctx) {
 
   const anchors = {};
   const nightEmissiveMats = [];
+  const lampBannerPivots = [];
+  let mcgrawClockMat = null;
+  let hoCobbleMat = null;
+  let quadBluestoneMat = null;
+
+  const stoneBuffTex = makeAshlarStoneTexture(158, 149, 132, 'rgba(54,48,40,0.34)', 3, 3);
+  const llenrocTex = makeAshlarStoneTexture(118, 112, 102, 'rgba(32,30,28,0.44)', 4, 3);
+  const boardConcreteTex = makeBoardConcreteTexture();
+  const victorianBrickTex = makeVictorianBrickTexture();
+  const slateRoofBump = makeSlateRoofBumpTexture();
+
+  // Shared Cornell lamp-pole banner materials (double-sided)
+  const bannerRedMat = new THREE.MeshStandardMaterial({
+    map: makeCornellBannerTexture('red') || undefined,
+    color: 0xffffff,
+    roughness: 0.72,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+  const bannerBlackMat = new THREE.MeshStandardMaterial({
+    map: makeCornellBannerTexture('black') || undefined,
+    color: 0xffffff,
+    roughness: 0.72,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+  });
+  const bannerPlaneGeo = new THREE.PlaneGeometry(0.46, 0.94);
+  bannerPlaneGeo.translate(0, -0.47, 0);
+  const addLampBanners = (lampGroup, metalMat, useBlackFirst, phaseOffset) => {
+    const matL = useBlackFirst ? bannerBlackMat : bannerRedMat;
+    const matR = useBlackFirst ? bannerRedMat : bannerBlackMat;
+    // Static twin horizontal bracket arms (batched by optimizer)
+    addBox(lampGroup, 1.24, 0.04, 0.04, metalMat, 0, 2.94, 0, false, false);
+    addBox(lampGroup, 1.24, 0.035, 0.035, metalMat, 0, 1.96, 0, false, false);
+    for (const [sx, bMat, ph] of [[-1, matL, 0], [1, matR, 0.65]]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(sx * 0.36, 2.92, 0);
+      pivot.userData.dynamic = true;
+      const panel = new THREE.Mesh(bannerPlaneGeo, bMat);
+      panel.castShadow = true;
+      panel.userData.dynamic = true;
+      pivot.add(panel);
+      lampGroup.add(pivot);
+      lampBannerPivots.push({ pivot, phase: phaseOffset + ph });
+    }
+  };
 
   // Shared palette & architectural materials
   const mats = {
@@ -601,7 +926,9 @@ export function buildRegion(ctx) {
     jetBlack: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.52, metalness: 0.25 }),
     crispWhite: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, metalness: 0.05 }),
     stoneBuff: new THREE.MeshStandardMaterial({
-      map: makeAshlarStoneTexture(158, 149, 132, 'rgba(54,48,40,0.34)', 3, 3) || undefined,
+      map: stoneBuffTex ? stoneBuffTex.map : undefined,
+      bumpMap: stoneBuffTex ? stoneBuffTex.bumpMap : undefined,
+      bumpScale: 0.08,
       color: 0xffffff,
       roughness: 0.88,
       metalness: 0.04,
@@ -610,19 +937,25 @@ export function buildRegion(ctx) {
     stoneDark: new THREE.MeshStandardMaterial({ color: 0x6c665d, roughness: 0.92, metalness: 0.05 }),
     limestone: new THREE.MeshStandardMaterial({ color: 0xd7d0c3, roughness: 0.8, metalness: 0.04 }),
     llenrocStone: new THREE.MeshStandardMaterial({
-      map: makeAshlarStoneTexture(118, 112, 102, 'rgba(32,30,28,0.44)', 4, 3) || undefined,
+      map: llenrocTex ? llenrocTex.map : undefined,
+      bumpMap: llenrocTex ? llenrocTex.bumpMap : undefined,
+      bumpScale: 0.09,
       color: 0xffffff,
       roughness: 0.9,
       metalness: 0.04,
     }),
     concrete: new THREE.MeshStandardMaterial({
-      map: makeBoardConcreteTexture() || undefined,
+      map: boardConcreteTex ? boardConcreteTex.map : undefined,
+      bumpMap: boardConcreteTex ? boardConcreteTex.bumpMap : undefined,
+      bumpScale: 0.06,
       color: 0xc2bdb3,
       roughness: 0.88,
       metalness: 0.04,
     }),
     brickRed: new THREE.MeshStandardMaterial({
-      map: makeVictorianBrickTexture() || undefined,
+      map: victorianBrickTex ? victorianBrickTex.map : undefined,
+      bumpMap: victorianBrickTex ? victorianBrickTex.bumpMap : undefined,
+      bumpScale: 0.07,
       color: 0xffffff,
       roughness: 0.86,
       metalness: 0.04,
@@ -641,7 +974,13 @@ export function buildRegion(ctx) {
       metalness: 0.05,
     }),
     roofTerracotta: new THREE.MeshStandardMaterial({ color: 0x9c2820, roughness: 0.72, metalness: 0.08 }),
-    roofSlate: new THREE.MeshStandardMaterial({ color: 0x2f353f, roughness: 0.76, metalness: 0.14 }),
+    roofSlate: new THREE.MeshStandardMaterial({
+      color: 0x2f353f,
+      bumpMap: slateRoofBump || undefined,
+      bumpScale: 0.05,
+      roughness: 0.76,
+      metalness: 0.14,
+    }),
     darkBronze: new THREE.MeshStandardMaterial({ color: 0x2d2a26, roughness: 0.42, metalness: 0.58 }),
     benchWood: new THREE.MeshStandardMaterial({ color: 0x7a5233, roughness: 0.82, metalness: 0.04 }),
     copperPatina: new THREE.MeshStandardMaterial({ color: 0x4c8d79, roughness: 0.52, metalness: 0.35 }),
@@ -649,8 +988,9 @@ export function buildRegion(ctx) {
     granite: new THREE.MeshStandardMaterial({ color: 0x7e7a73, roughness: 0.84, metalness: 0.05 }),
     glassDark: new THREE.MeshStandardMaterial({
       map: makeArchGlassTexture('#6085a8', '#2a4056', '#c8c3b6', 3, 2),
-      roughness: 0.24,
-      metalness: 0.35,
+      roughness: 0.16,
+      metalness: 0.42,
+      envMapIntensity: 1.25,
     }),
     woodBark: new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92, metalness: 0.02 }),
     foliageMain: new THREE.MeshStandardMaterial({ color: 0x2f6b3c, roughness: 0.85, metalness: 0.02 }),
@@ -771,12 +1111,35 @@ export function buildRegion(ctx) {
     const clockMat = new THREE.MeshStandardMaterial({
       map: clockTex || undefined,
       color: 0xffffff,
-      emissive: 0xffe4a8,
+      emissive: 0xfaf2de,
       emissiveMap: clockTex || undefined,
-      emissiveIntensity: 0.75,
-      roughness: 0.35,
+      emissiveIntensity: 0.48,
+      roughness: 0.32,
     });
-    nightEmissiveMats.push({ mat: clockMat, day: 0.5, night: 1.5 });
+    mcgrawClockMat = clockMat;
+    nightEmissiveMats.push({ mat: clockMat, day: 0.42, night: 1.55 });
+
+    // Sculpted tapering spade-tip clock hands with rear counterweights (shared geometries)
+    const makeSpadeHandGeo = (tailLen, shaftLen, spadeMidY, tipY, baseW, shaftW, spadeW) => {
+      const s = new THREE.Shape();
+      s.moveTo(-baseW * 0.7, -tailLen);
+      s.lineTo(baseW * 0.7, -tailLen);
+      s.lineTo(baseW, 0);
+      s.lineTo(shaftW, shaftLen);
+      s.lineTo(spadeW, spadeMidY);
+      s.lineTo(0, tipY);
+      s.lineTo(-spadeW, spadeMidY);
+      s.lineTo(-shaftW, shaftLen);
+      s.lineTo(-baseW, 0);
+      s.closePath();
+      const geo = new THREE.ExtrudeGeometry(s, { depth: 0.055, bevelEnabled: false });
+      geo.translate(0, 0, -0.0275);
+      return geo;
+    };
+    const hourHandGeo = makeSpadeHandGeo(0.36, 0.88, 1.08, 1.42, 0.095, 0.052, 0.145);
+    const minHandGeo = makeSpadeHandGeo(0.44, 1.46, 1.68, 2.02, 0.072, 0.036, 0.105);
+    const bossGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.14, 12);
+    bossGeo.rotateX(Math.PI / 2);
 
     const clockFaces = [
       { pos: [0, 37.0, 3.98], rotY: 0 },
@@ -784,8 +1147,8 @@ export function buildRegion(ctx) {
       { pos: [3.98, 37.0, 0], rotY: Math.PI / 2 },
       { pos: [-3.98, 37.0, 0], rotY: -Math.PI / 2 },
     ];
-    const clockGeo = new THREE.CircleGeometry(2.35, 24);
-    const clockRingGeo = new THREE.TorusGeometry(2.42, 0.16, 8, 24);
+    const clockGeo = new THREE.CircleGeometry(2.35, 32);
+    const clockRingGeo = new THREE.TorusGeometry(2.42, 0.16, 8, 32);
     for (const cf of clockFaces) {
       const faceGroup = new THREE.Group();
       faceGroup.position.set(cf.pos[0], cf.pos[1], cf.pos[2]);
@@ -797,20 +1160,23 @@ export function buildRegion(ctx) {
       surround.position.z = -0.02;
       faceGroup.add(surround);
 
-      // Animated 3D hour & minute hands
+      // Animated sculpted 3D spade hour & minute hands
       const hourPivot = new THREE.Group();
-      hourPivot.position.z = 0.08;
-      const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.25, 0.06), mats.jetBlack);
-      hourHand.position.y = 0.5;
+      hourPivot.position.z = 0.075;
+      const hourHand = new THREE.Mesh(hourHandGeo, mats.jetBlack);
       hourPivot.add(hourHand);
       faceGroup.add(hourPivot);
 
       const minPivot = new THREE.Group();
-      minPivot.position.z = 0.12;
-      const minHand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.75, 0.06), mats.jetBlack);
-      minHand.position.y = 0.75;
+      minPivot.position.z = 0.125;
+      const minHand = new THREE.Mesh(minHandGeo, mats.jetBlack);
       minPivot.add(minHand);
       faceGroup.add(minPivot);
+
+      // Raised bronze center boss
+      const boss = new THREE.Mesh(bossGeo, mats.bronze);
+      boss.position.z = 0.14;
+      faceGroup.add(boss);
 
       mcgrawClockHands.push({ hourPivot, minPivot });
       tower.add(faceGroup);
@@ -867,7 +1233,14 @@ export function buildRegion(ctx) {
     addBox(tower, 5.2, 0.55, 0.6, mats.stoneBuff, 0, belfryBaseY + 4.82, -3.25);
     addBox(tower, 0.6, 0.55, 5.2, mats.stoneBuff, 3.25, belfryBaseY + 4.82, 0);
     addBox(tower, 0.6, 0.55, 5.2, mats.stoneBuff, -3.25, belfryBaseY + 4.82, 0);
-    // Belfry upper cornice ring & corbel band
+    // Belfry upper cornice ring & carved stone corbel brackets at y = 44.65
+    for (let ci = -3; ci <= 3; ci++) {
+      const cOff = ci * 1.05;
+      addBox(tower, 0.30, 0.40, 0.36, mats.stoneTrim, cOff, 44.65, 3.92, false, false);
+      addBox(tower, 0.30, 0.40, 0.36, mats.stoneTrim, cOff, 44.65, -3.92, false, false);
+      addBox(tower, 0.36, 0.40, 0.30, mats.stoneTrim, 3.92, 44.65, cOff, false, false);
+      addBox(tower, 0.36, 0.40, 0.30, mats.stoneTrim, -3.92, 44.65, cOff, false, false);
+    }
     addBox(tower, 8.0, 0.35, 8.0, mats.stoneBuff, 0, 44.85, 0);
     addBox(tower, 8.4, 0.75, 8.4, mats.stoneTrim, 0, 45.35, 0);
 
@@ -900,8 +1273,17 @@ export function buildRegion(ctx) {
       chimesBells.push({ pivot, phase: b.phase });
     }
 
-    // Steep authentic Ithaca dark-slate pyramid spire rising cleanly to y + 54.4m
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(5.75, 8.8, 4), mats.roofSlate);
+    // Steep historic chevron-ribbed lead-coated copper pyramid spire (2025 restored roof) rising to y + 54.4m
+    const spireTex = makeChevronCopperSpireTextures();
+    const mcgrawSpireMat = new THREE.MeshStandardMaterial({
+      map: spireTex.map || undefined,
+      bumpMap: spireTex.bumpMap || undefined,
+      bumpScale: 0.08,
+      color: 0xffffff,
+      roughness: 0.56,
+      metalness: 0.42,
+    });
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(5.75, 8.8, 4), mcgrawSpireMat);
     spire.position.set(0, 45.7 + 8.8 / 2, 0);
     spire.rotation.y = Math.PI / 4;
     enableShadows(spire, true, true);
@@ -920,7 +1302,7 @@ export function buildRegion(ctx) {
       gb.rotation.y = gp.rotY;
       addBox(gb, 1.85, 1.5, 1.1, mats.stoneBuff, 0, 0.75, 0);
       addBox(gb, 0.7, 0.95, 0.2, mats.jetBlack, 0, 0.75, 0.52, false, false);
-      const gbRoof = makeGableRoof(2.05, 1.35, 1.15, mats.roofSlate);
+      const gbRoof = makeGableRoof(2.05, 1.35, 1.15, mcgrawSpireMat);
       gbRoof.position.set(0, 1.5, 0);
       gb.add(gbRoof);
       tower.add(gb);
@@ -2806,13 +3188,20 @@ export function buildRegion(ctx) {
 
     // 13a. Crisp terrain-conforming Ho Plaza cobblestone apron (prevents grass poke-through)
     let cobbleTex = null;
+    let cobbleBumpTex = null;
     if (typeof document !== 'undefined') {
       const cc = document.createElement('canvas');
       cc.width = 256;
       cc.height = 256;
       const cg = cc.getContext('2d');
+      const cb = document.createElement('canvas');
+      cb.width = 256;
+      cb.height = 256;
+      const cbg = cb.getContext('2d');
       cg.fillStyle = '#303338';
       cg.fillRect(0, 0, 256, 256);
+      cbg.fillStyle = 'rgb(66,66,66)';
+      cbg.fillRect(0, 0, 256, 256);
       const rows = 16;
       const rh = 256 / rows;
       let seed = 8191;
@@ -2824,9 +3213,13 @@ export function buildRegion(ctx) {
         const y0 = r * rh;
         const off = (r % 2) * 16;
         for (let x = -16; x < 256; x += 32) {
-          const v = 54 + Math.round(rand() * 24);
+          const rv = rand();
+          const v = 54 + Math.round(rv * 24);
           cg.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
           cg.fillRect(x + off + 1.5, y0 + 1.5, 29, rh - 3);
+          const bv = 192 + Math.round(rv * 38);
+          cbg.fillStyle = `rgb(${bv},${bv},${bv})`;
+          cbg.fillRect(x + off + 2, y0 + 2, 28, rh - 4);
         }
       }
       cobbleTex = new THREE.CanvasTexture(cc);
@@ -2834,9 +3227,17 @@ export function buildRegion(ctx) {
       cobbleTex.wrapT = THREE.RepeatWrapping;
       cobbleTex.repeat.set(14, 28);
       cobbleTex.colorSpace = THREE.SRGBColorSpace;
+
+      cobbleBumpTex = new THREE.CanvasTexture(cb);
+      cobbleBumpTex.wrapS = THREE.RepeatWrapping;
+      cobbleBumpTex.wrapT = THREE.RepeatWrapping;
+      cobbleBumpTex.repeat.set(14, 28);
+      cobbleBumpTex.colorSpace = THREE.NoColorSpace;
     }
     const cobbleMat = new THREE.MeshStandardMaterial({
       map: cobbleTex || undefined,
+      bumpMap: cobbleBumpTex || undefined,
+      bumpScale: 0.08,
       color: 0xffffff,
       roughness: 0.88,
       metalness: 0.04,
@@ -2844,6 +3245,7 @@ export function buildRegion(ctx) {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
+    hoCobbleMat = cobbleMat;
     const cobbleGeo = new THREE.PlaneGeometry(34, 78, 18, 36);
     cobbleGeo.rotateX(-Math.PI / 2);
     const cPos = cobbleGeo.attributes.position;
@@ -2857,17 +3259,65 @@ export function buildRegion(ctx) {
     cobbleMesh.receiveShadow = true;
     hoRef.add(cobbleMesh);
 
-    // Granite curb borders & cast-iron acorn lamps lining Ho Plaza east & west edges
+    // Granite curb borders & cast-iron acorn lamps with Cornell banners lining Ho Plaza east & west edges
+    let hoLampIdx = 0;
     for (let cz = 108; cz <= 176; cz += 8.5) {
       for (const cx of [-45.0, -11.0]) {
         const cy = ctx.getHeight(cx, cz);
         addBox(hoRef, 0.45, 0.36, 8.4, mats.granite, cx, cy + 0.22, cz, false, true);
       }
       if (cz === 116.5 || cz === 142 || cz === 167.5) {
-        addCampusLamp(hoRef, mats.darkBronze, mats.lampGlow, -44.2, ctx.getHeight(-44.2, cz), cz);
-        addCampusLamp(hoRef, mats.darkBronze, mats.lampGlow, -11.8, ctx.getHeight(-11.8, cz), cz);
+        const lampW = addCampusLamp(hoRef, mats.darkBronze, mats.lampGlow, -44.2, ctx.getHeight(-44.2, cz), cz);
+        addLampBanners(lampW, mats.darkBronze, hoLampIdx % 2 === 1, hoLampIdx * 0.9);
+        const lampE = addCampusLamp(hoRef, mats.darkBronze, mats.lampGlow, -11.8, ctx.getHeight(-11.8, cz), cz);
+        addLampBanners(lampE, mats.darkBronze, hoLampIdx % 2 === 0, hoLampIdx * 0.9 + 0.4);
+        hoLampIdx++;
       }
     }
+
+    // Carved Ithaca granite pedestrian bollards framing Ho Plaza thresholds & forecourt (InstancedMesh: 3 draw calls total)
+    const bollardCoords = [
+      // North Ho Plaza pedestrian entrance (z ~ 108.5)
+      [-41.5, 108.5], [-36.0, 108.5], [-30.5, 108.5], [-25.0, 108.5], [-19.5, 108.5], [-14.0, 108.5],
+      // South Ho Plaza pedestrian entrance (z ~ 175.5)
+      [-41.5, 175.5], [-36.0, 175.5], [-30.5, 175.5], [-25.0, 175.5], [-19.5, 175.5], [-14.0, 175.5],
+      // Willard Straight Hall west forecourt edge
+      [-43.2, 128.0], [-43.2, 134.5], [-43.2, 149.5], [-43.2, 156.0],
+      // Cornell Store east forecourt flanks (clear of entrance steps)
+      [-12.6, 128.0], [-12.6, 133.2], [-12.6, 148.8], [-12.6, 154.0],
+    ];
+    const bCount = bollardCoords.length;
+    const bollardPosts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.18, 0.96, 8), mats.granite, bCount);
+    const bollardCollars = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.165, 0.165, 0.09, 8), mats.darkBronze, bCount);
+    const bollardCaps = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.155, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      mats.stoneTrim,
+      bCount
+    );
+    bollardPosts.castShadow = true;
+    bollardPosts.receiveShadow = true;
+    bollardCaps.castShadow = true;
+    const bDummy = new THREE.Object3D();
+    for (let bi = 0; bi < bCount; bi++) {
+      const [bx, bz] = bollardCoords[bi];
+      const by = ctx.getHeight(bx, bz) - 0.15;
+      bDummy.position.set(bx, by + 0.48, bz);
+      bDummy.rotation.set(0, Math.PI / 8, 0);
+      bDummy.updateMatrix();
+      bollardPosts.setMatrixAt(bi, bDummy.matrix);
+
+      bDummy.position.set(bx, by + 0.80, bz);
+      bDummy.updateMatrix();
+      bollardCollars.setMatrixAt(bi, bDummy.matrix);
+
+      bDummy.position.set(bx, by + 0.95, bz);
+      bDummy.updateMatrix();
+      bollardCaps.setMatrixAt(bi, bDummy.matrix);
+    }
+    bollardPosts.instanceMatrix.needsUpdate = true;
+    bollardCollars.instanceMatrix.needsUpdate = true;
+    bollardCaps.instanceMatrix.needsUpdate = true;
+    hoRef.add(bollardPosts, bollardCollars, bollardCaps);
 
     // 13b. The Cornell Store Structural Glass Entrance Canopy & Concrete Portal (x = -6.4, z = 141.0)
     const sx = -6.4;
@@ -3735,8 +4185,11 @@ export function buildRegion(ctx) {
     const quadPolish = new THREE.Group();
     quadPolish.name = 'ArtsQuadFootpathsAndTrees';
 
+    const bluestoneTex = makeBluestoneFlagstoneTexture(2, 26);
     const bluestoneMat = new THREE.MeshStandardMaterial({
-      map: makeBluestoneFlagstoneTexture(2, 26) || undefined,
+      map: bluestoneTex ? bluestoneTex.map : undefined,
+      bumpMap: bluestoneTex ? bluestoneTex.bumpMap : undefined,
+      bumpScale: 0.07,
       color: 0xffffff,
       roughness: 0.86,
       metalness: 0.05,
@@ -3744,6 +4197,7 @@ export function buildRegion(ctx) {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
+    quadBluestoneMat = bluestoneMat;
 
     // Helper: terrain-conforming Ithaca bluestone path ribbon between (x0,z0) and (x1,z1)
     const addBluestonePath = (x0, z0, x1, z1, width = 3.2, lenSegs = 28) => {
@@ -3785,18 +4239,40 @@ export function buildRegion(ctx) {
     addBluestonePath(62.5, -298.0, 64.5, -30.0, 3.2, 36);
 
     // Subtle bluestone circular plaza ring at the Arts Quad diagonal intersection (15, -145)
-    const centerGeo = new THREE.RingGeometry(1.4, 5.2, 24, 2);
-    centerGeo.rotateX(-Math.PI / 2);
-    const cPos = centerGeo.attributes.position;
-    for (let i = 0; i < cPos.count; i++) {
-      const wx = cPos.getX(i) + 15.0;
-      const wz = cPos.getZ(i) - 145.0;
-      cPos.setXYZ(i, wx, ctx.getHeight(wx, wz) + 0.14, wz);
+    const makeTerrainRing = (innerR, outerR, segs, yOff, mat) => {
+      const rGeo = new THREE.RingGeometry(innerR, outerR, segs, 1);
+      rGeo.rotateX(-Math.PI / 2);
+      const rPos = rGeo.attributes.position;
+      for (let i = 0; i < rPos.count; i++) {
+        const wx = rPos.getX(i) + 15.0;
+        const wz = rPos.getZ(i) - 145.0;
+        rPos.setXYZ(i, wx, ctx.getHeight(wx, wz) + yOff, wz);
+      }
+      rGeo.computeVertexNormals();
+      const rMesh = new THREE.Mesh(rGeo, mat);
+      rMesh.receiveShadow = true;
+      quadPolish.add(rMesh);
+      return rMesh;
+    };
+    makeTerrainRing(1.4, 5.2, 32, 0.14, bluestoneMat);
+    // Contrasting limestone outer curbing ring & inner stone accent border
+    makeTerrainRing(5.18, 5.62, 36, 0.17, mats.limestone);
+    makeTerrainRing(1.22, 1.44, 24, 0.16, mats.stoneTrim);
+
+    // 4 low carved granite seating plinths placed diagonally at +/-45 deg around (15, -145)
+    // completely clear of the east-west white Ezra/A.D. White footprints and diagonal bluestone paths
+    const plinthAngles = [Math.PI / 4, (3 * Math.PI) / 4, -(3 * Math.PI) / 4, -Math.PI / 4];
+    for (const ang of plinthAngles) {
+      const px = 15.0 + Math.cos(ang) * 5.75;
+      const pz = -145.0 + Math.sin(ang) * 5.75;
+      const py = ctx.getHeight(px, pz);
+      const seat = new THREE.Group();
+      seat.position.set(px, py - 0.12, pz);
+      seat.rotation.y = -ang + Math.PI / 2;
+      addBox(seat, 1.85, 0.44, 0.56, mats.granite, 0, 0.22, 0);
+      addBox(seat, 2.04, 0.12, 0.70, mats.limestone, 0, 0.49, 0);
+      quadPolish.add(seat);
     }
-    centerGeo.computeVertexNormals();
-    const centerMesh = new THREE.Mesh(centerGeo, bluestoneMat);
-    centerMesh.receiveShadow = true;
-    quadPolish.add(centerMesh);
 
     // Arts Quad wooden slatted benches & acorn lamps along the diagonal footpaths & perimeter walks
     const quadBenches = [
@@ -3823,8 +4299,10 @@ export function buildRegion(ctx) {
       [15.0, -225.0],
       [15.0, -56.0],
     ];
-    for (const [lx, lz] of quadLamps) {
-      addCampusLamp(quadPolish, mats.darkBronze, mats.lampGlow, lx, ctx.getHeight(lx, lz), lz);
+    for (let li = 0; li < quadLamps.length; li++) {
+      const [lx, lz] = quadLamps[li];
+      const qLamp = addCampusLamp(quadPolish, mats.darkBronze, mats.lampGlow, lx, ctx.getHeight(lx, lz), lz);
+      addLampBanners(qLamp, mats.darkBronze, li % 2 === 1, li * 0.75 + 1.2);
     }
 
     // Mature Arts Quad American Elm & Red Oak shade trees (clear of statues, footprints, paths & hammock grove)
@@ -3876,22 +4354,45 @@ export function buildRegion(ctx) {
   // =========================================================================
   // ANIMATABLES (Clock hands, Chimes bells, Dragon Day, Hammocks, Flag, Night glow)
   // =========================================================================
+  const clockColorDay = new THREE.Color(0xfaf2de);
+  const clockColorSunset = new THREE.Color(0xffcf82);
+  const clockColorNight = new THREE.Color(0xffb857);
+
   if (ctx.animatables) {
     ctx.animatables.push({
       update(t, dt, state) {
         const isNight = Boolean(state && state.isNight);
-        const timeOfDay = state && typeof state.timeOfDay === 'number' ? state.timeOfDay : 12 + t * 0.02;
+        const timePreset = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
         const weather = state && state.weather ? String(state.weather).toLowerCase() : 'clear';
+        const isRain = weather.includes('rain') || weather.includes('storm');
         const windBoost = weather.includes('wind') || weather.includes('storm') || weather.includes('snow') ? 2.1 : 1.0;
+        const lerpAlpha = Math.min(1, (dt || 0.016) * 4.0);
 
-        // 1. McGraw Tower clock hands synced to timeOfDay
-        const hours = timeOfDay % 12;
-        const minutes = (timeOfDay * 60) % 60;
+        // 1. McGraw Tower clock hands synced to WeatherSystem state.clock ('HH:MM') + smooth elapsed minute drift
+        let totalMinutes = 12 * 60 + t / 60;
+        if (state && typeof state.clock === 'string' && state.clock.includes(':')) {
+          const parts = state.clock.split(':');
+          const hh = parseInt(parts[0], 10);
+          const mm = parseInt(parts[1], 10);
+          if (!Number.isNaN(hh) && !Number.isNaN(mm)) {
+            totalMinutes = hh * 60 + mm + t / 60;
+          }
+        } else if (state && typeof state.timeOfDay === 'number') {
+          totalMinutes = state.timeOfDay * 60;
+        }
+        const hours = (totalMinutes / 60) % 12;
+        const minutes = totalMinutes % 60;
         const hourAngle = -(hours / 12) * Math.PI * 2;
         const minAngle = -(minutes / 60) * Math.PI * 2;
         for (const ch of mcgrawClockHands) {
           ch.hourPivot.rotation.z = hourAngle;
           ch.minPivot.rotation.z = minAngle;
+        }
+        if (mcgrawClockMat) {
+          const targetCol = isNight
+            ? clockColorNight
+            : (timePreset === 'sunset' ? clockColorSunset : clockColorDay);
+          mcgrawClockMat.emissive.lerp(targetCol, lerpAlpha);
         }
 
         // 2. Subtle swinging of hanging Cornell Chimes bells
@@ -3920,15 +4421,29 @@ export function buildRegion(ctx) {
           hs.pivot.rotation.z = Math.sin(t * 1.45 + hs.phase) * 0.09 * windBoost;
         }
 
-        // 5. Ho Plaza Carnelian flag wave
+        // 5. Ho Plaza Carnelian flag wave & Cornell street-lamp banners gentle breeze sway
         if (hoPlazaFlag) {
           hoPlazaFlag.rotation.y = Math.sin(t * 3.8) * 0.22 * windBoost;
         }
+        for (const bp of lampBannerPivots) {
+          bp.pivot.rotation.x = Math.sin(t * 2.1 + bp.phase) * 0.075 * windBoost;
+          bp.pivot.rotation.z = Math.cos(t * 1.55 + bp.phase) * 0.025 * windBoost;
+        }
 
-        // 6. Night emissive glow boost
+        // 6. Rain wet-stone sheen on Ho Plaza cobbles & Arts Quad bluestone flagstones
+        if (hoCobbleMat) {
+          const targetR = isRain ? 0.34 : 0.88;
+          hoCobbleMat.roughness += (targetR - hoCobbleMat.roughness) * lerpAlpha;
+        }
+        if (quadBluestoneMat) {
+          const targetR = isRain ? 0.34 : 0.86;
+          quadBluestoneMat.roughness += (targetR - quadBluestoneMat.roughness) * lerpAlpha;
+        }
+
+        // 7. Night emissive glow boost
         for (const item of nightEmissiveMats) {
           const target = isNight ? item.night : item.day;
-          item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * Math.min(1, (dt || 0.016) * 4.0);
+          item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * lerpAlpha;
         }
       },
     });

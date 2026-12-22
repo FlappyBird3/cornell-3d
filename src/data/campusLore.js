@@ -231,6 +231,48 @@ export const CORNELL_EASTER_EGGS = [
     lore: 'Gateway to 3,600 acres of cultivated gardens, wildflower trails, and natural gorges on the eastern edge of campus.',
     x: 801, z: -385,
   },
+  {
+    id: 'ezras-tunnel',
+    title: "Ezra's Tunnel (1831 Fall Creek Raceway)",
+    lore: 'Blasted through Ithaca shale by Ezra Cornell in 1831 to divert Fall Creek waterpower — a hidden landmark overlooking Beebe Dam.',
+    x: 412, z: -478,
+    chimes: [329.63, 392, 493.88, 587.33],
+  },
+  {
+    id: 'slope-day-stage',
+    title: 'Slope Day on Libe Slope',
+    lore: 'Cornell\'s legendary end-of-classes music festival since 1901 — thousands gather on Libe Slope overlooking Cayuga Lake.',
+    x: -178, z: 85,
+    chimes: [440, 493.88, 554.37, 659.25],
+  },
+  {
+    id: 'ho-plaza-clubfest',
+    title: 'Ho Plaza ClubFest & Quarter-Carding',
+    lore: 'Over 1,000 student organizations table and hand out quarter-cards on the cobblestones between Willard Straight and the Cornell Store.',
+    x: -30, z: 118,
+    chimes: [392, 493.88, 587.33, 783.99],
+  },
+  {
+    id: 'mcgraw-chimes',
+    title: 'McGraw Tower 21-Bell Chimes',
+    lore: 'Climb 161 steps to the belfry where student Chimesmasters play three daily concerts on 21 bronze bells ringing since 1868.',
+    x: -22, z: 48,
+    chimes: [392, 392, 440, 493.88, 523.25, 493.88, 440, 392],
+  },
+  {
+    id: 'rand-dragon-workshop',
+    title: 'Rand Hall AAP Dragon Day Workshop',
+    lore: 'Inside Rand Hall\'s fabrication shop, first-year architecture students secretly build the giant emerald Dragon Day creature every March.',
+    x: 135, z: -328,
+    chimes: [392, 440, 493.88, 587.33, 659.25],
+  },
+  {
+    id: 'beebe-hand-in-hand',
+    title: 'Beebe Lake Hand-in-Hand Trail',
+    lore: 'Cornell tradition says if two people walk hand-in-hand all the way around Beebe Lake, they are destined to marry.',
+    x: 545, z: -345,
+    chimes: [392, 440, 523.25, 659.25],
+  },
 ];
 
 export const CAMPUS_CHAT_POOL = [
@@ -252,6 +294,12 @@ export const CAMPUS_CHAT_POOL = [
   { user: 'slope_day_vip', text: 'sprinting up Libe Slope for Slope Day front row, quads are officially gone' },
   { user: 'pei_gallery', text: '5th floor of the Johnson Museum has the best Cayuga Lake sunset view on campus' },
   { user: 'beebe_jogger', text: 'morning loop across Sackett Bridge around Beebe Lake hits different in crisp air' },
+  { user: 'rand_shop_28', text: 'peeked behind Rand Hall — the secret green Dragon Day head is massive this year!' },
+  { user: 'slope_frontrow', text: 'Slope Day crowd is already bouncing by the stage, best afternoon of the semester' },
+  { user: 'ho_plaza_qcard', text: 'walked across Ho Plaza during ClubFest and somehow left with 14 quarter-cards' },
+  { user: 'fallcreek_1831', text: 'just hiked out to Ezra\'s Tunnel above Beebe Dam — wild that Ezra blasted that in 1831' },
+  { user: 'beebe_skater', text: 'Beebe Lake trail walk in the sun, or skating the west basin when Ithaca snows!' },
+  { user: 'chimes_kiosk', text: 'stepped up to the McGraw Chimes kiosk and caught Jennie McGraw Rag live on 21 bells' },
 ];
 
 export const CORNELL_CHALLENGES = [
@@ -344,6 +392,25 @@ export const CORNELL_CHALLENGES = [
       { label: 'Fall Creek Suspension Bridge', x: -25, z: -435, radius: 12 },
       { label: 'Thurston Ave Bridge', x: 195, z: -425, radius: 12 },
       { label: 'Sackett Footbridge · Beebe Lake', x: 575, z: -410, radius: 12 },
+    ],
+  },
+  {
+    id: 'traditions-grand-tour',
+    title: '161 Things Traditions Sprint',
+    kicker: '161 THINGS TRADITIONS',
+    shortDesc: 'Sprint from Rand Hall Dragon Workshop across the Arts Quad and Ho Plaza to the Slope Day Stage!',
+    parSec: 75,
+    alertMode: 'par',
+    autoJetpack: false,
+    chimes: [392, 440, 493.88, 523.25, 587.33, 659.25, 783.99],
+    victoryTitle: '161 THINGS LEGEND',
+    victoryLore: 'Checked off Cornell\'s greatest traditions from Rand Hall Dragon Workshop to the Libe Slope Day Stage!',
+    chatTag: 'TRADITIONS',
+    checkpoints: [
+      { label: 'Rand Hall · Dragon Workshop', x: 135, z: -328, radius: 11 },
+      { label: 'Arts Quad · Ezra & White Footprints', x: 15, z: -145, radius: 11 },
+      { label: 'Ho Plaza · ClubFest', x: -30, z: 118, radius: 11 },
+      { label: 'Libe Slope · Slope Day Stage', x: -178, z: 85, radius: 12 },
     ],
   },
 ];

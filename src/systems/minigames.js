@@ -146,6 +146,7 @@ export class MinigameManager {
     this._lastTime = 0;
     this.challengePads = [];
     this._buildChallengeVisuals();
+    this._buildChimesPad();
   }
 
   _loadChallengeBests() {
@@ -171,8 +172,9 @@ export class MinigameManager {
   }
 
   _buildEasterEggs() {
-    // Shared geometries across all 16 collectibles
+    // Shared geometries across all collectibles (zero PointLights)
     const gemGeo = new THREE.OctahedronGeometry(0.95, 0);
+    const collarGeo = new THREE.TorusGeometry(1.18, 0.065, 6, 4);
     const innerRingGeo = new THREE.RingGeometry(1.12, 1.46, 24);
     innerRingGeo.rotateX(-Math.PI / 2);
     const outerRingGeo = new THREE.RingGeometry(1.62, 2.08, 28);
@@ -180,43 +182,48 @@ export class MinigameManager {
     const beamGeo = new THREE.CylinderGeometry(0.32, 0.72, 11.5, 12, 1, true);
     beamGeo.translate(0, 5.75, 0);
 
-    // Exactly 5 shared materials across all 16 collectibles (zero PointLights)
+    // Strictly shared Cornell Red / Obsidian Black / Crisp White materials
     const gemMat = new THREE.MeshStandardMaterial({
-      color: '#ef3340',
-      emissive: '#b31b1b',
-      emissiveIntensity: 0.85,
-      roughness: 0.2,
+      color: '#B31B1B',
+      emissive: '#8f1414',
+      emissiveIntensity: 0.78,
+      roughness: 0.24,
       metalness: 0.35,
+    });
+    const collarMat = new THREE.MeshStandardMaterial({
+      color: '#14161a',
+      roughness: 0.35,
+      metalness: 0.5,
     });
     const innerRingMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.88,
       depthWrite: false,
     });
     const outerRingMat = new THREE.MeshBasicMaterial({
-      color: '#ef3340',
+      color: '#B31B1B',
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.62,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const beamMat = new THREE.MeshBasicMaterial({
-      color: '#ef3340',
+      color: '#B31B1B',
       map: this._beamTex,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.34,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const glowMat = new THREE.SpriteMaterial({
-      color: '#ff6b72',
+      color: '#ff5a5f',
       map: this._glowTex,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.55,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -230,9 +237,15 @@ export class MinigameManager {
       gem.position.y = 1.65;
       group.add(gem);
 
+      const collar = new THREE.Mesh(collarGeo, collarMat);
+      collar.position.y = 1.65;
+      collar.rotation.x = 0.58;
+      collar.rotation.z = 0.32;
+      group.add(collar);
+
       const glow = new THREE.Sprite(glowMat);
       glow.position.y = 1.65;
-      glow.scale.set(3.4, 3.4, 1);
+      glow.scale.set(3.2, 3.2, 1);
       group.add(glow);
 
       const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
@@ -252,6 +265,7 @@ export class MinigameManager {
         egg,
         group,
         gem,
+        collar,
         glow,
         innerRing,
         outerRing,
@@ -262,6 +276,74 @@ export class MinigameManager {
         worldZ: egg.z,
       });
     });
+  }
+
+  _buildChimesPad() {
+    const x = -22;
+    const z = 48;
+    const y = this.terrain.getHeight(x, z);
+    const group = new THREE.Group();
+    group.position.set(x, y + 0.09, z);
+
+    const whiteGeo = new THREE.RingGeometry(1.3, 1.78, 28);
+    whiteGeo.rotateX(-Math.PI / 2);
+    const blackGeo = new THREE.RingGeometry(1.88, 2.28, 28);
+    blackGeo.rotateX(-Math.PI / 2);
+    const redGeo = new THREE.RingGeometry(2.42, 2.98, 32);
+    redGeo.rotateX(-Math.PI / 2);
+
+    const inner = new THREE.Mesh(
+      whiteGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      })
+    );
+    inner.position.y = 0.04;
+    group.add(inner);
+
+    const blackRing = new THREE.Mesh(
+      blackGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#14161a',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+      })
+    );
+    blackRing.position.y = 0.02;
+    group.add(blackRing);
+
+    const outer = new THREE.Mesh(
+      redGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#B31B1B',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.68,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    group.add(outer);
+
+    this.scene.add(group);
+    this._chimesPad = {
+      group,
+      inner,
+      blackRing,
+      outer,
+      x,
+      y,
+      z,
+      cooldownUntil: -Infinity,
+      concertIdx: 0,
+      titles: ['Alma Mater', 'Evening Song', 'Jennie McGraw Rag'],
+    };
   }
 
   _setupBurstPool() {
@@ -745,6 +827,10 @@ export class MinigameManager {
       const bob = Math.sin(t * 2.6 + phase) * 0.34;
       b.gem.position.y = 1.65 + bob;
       b.gem.rotation.y = t * 1.85 + phase;
+      if (b.collar) {
+        b.collar.position.y = 1.65 + bob;
+        b.collar.rotation.y = -t * 1.45 - phase;
+      }
       b.glow.position.y = 1.65 + bob;
 
       const pulse = 1 + Math.sin(t * 3.2 + phase) * 0.18;
@@ -756,8 +842,15 @@ export class MinigameManager {
       if (distSq + dy * dy < 4.5 * 4.5) {
         this.foundEggs.add(b.egg.id);
         b.group.visible = false;
-        this._triggerBurst(b.worldX, b.worldY - 1.65, b.worldZ, '#ef3340');
-        this.audio.playPickup();
+        this._triggerBurst(b.worldX, b.worldY - 1.65, b.worldZ, '#B31B1B');
+        if (Array.isArray(b.egg.chimes) && b.egg.chimes.length > 0 && this.audio?.playChimes) {
+          this.audio.playChimes(b.egg.chimes, 0.85);
+        } else {
+          this.audio.playPickup();
+        }
+        if (b.egg.id === 'mcgraw-chimes' && this._chimesPad) {
+          this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 6.0);
+        }
         this.hud.showBanner('CORNELL LORE FOUND', b.egg.title.toUpperCase(), b.egg.lore);
         this.hud.addChat('LORE', `Discovered: ${b.egg.title} (${this.foundEggs.size}/${CORNELL_EASTER_EGGS.length})`, true);
         this.hud.updateEggCount(this.foundEggs.size, CORNELL_EASTER_EGGS.length);
@@ -766,6 +859,33 @@ export class MinigameManager {
 
     // Animate & check in-world Challenge start pads
     const anyMissionActive = this.heist.active || this.louiesRun.active || this.challenge.active;
+
+    // Interactive McGraw Chimes Concert Pad at (-22, 48)
+    if (this._chimesPad) {
+      const cp = this._chimesPad;
+      const dx = pPos.x - cp.x;
+      const dz = pPos.z - cp.z;
+      const distSq = dx * dx + dz * dz;
+      const visible = !anyMissionActive && distSq <= BEACON_CULL_DIST_SQ;
+      cp.group.visible = visible;
+      if (visible) {
+        const pulse = 1 + Math.sin(t * 3.1) * 0.14;
+        cp.outer.scale.setScalar(pulse);
+        cp.inner.rotation.z = t * 0.8;
+        cp.blackRing.rotation.z = -t * 0.5;
+        if (t >= cp.cooldownUntil && distSq < 4.5 * 4.5 && Math.abs(pPos.y - cp.y) < 8) {
+          cp.cooldownUntil = t + 25.0;
+          const songTitle = cp.titles[cp.concertIdx % cp.titles.length];
+          cp.concertIdx = (cp.concertIdx + 1) % cp.titles.length;
+          if (this.audio?.playChimes) {
+            this.audio.playChimes();
+          }
+          this._triggerBurst(cp.x, cp.y, cp.z, '#ffffff');
+          this.hud.addChat('CHIMES', `McGraw Tower Chimes live concert: "${songTitle}" ringing across campus!`, true);
+          this.hud.showBanner('MCGRAW TOWER CHIMES', 'LIVE CARILLON CONCERT', '21 bronze bells ringing across Cayuga Lake');
+        }
+      }
+    }
     const canTriggerPad = !anyMissionActive && t >= this.challenge.cooldownUntil;
     for (const pad of this.challengePads) {
       if (anyMissionActive) {

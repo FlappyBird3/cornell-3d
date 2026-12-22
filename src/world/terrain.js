@@ -33,6 +33,19 @@ const CASCADE_GRADE = 0.2;
 const FALLS_MIN_DROP = 3;
 const WATER_UV_SCALE = 1 / 24;
 
+// Gorge outcrop corridor: dry, steep shale walls beside Fall Creek & Cascadilla Creek
+const OUTCROP_TARGET = 240;
+const OUTCROP_WATER_MIN = 2.5;
+const OUTCROP_WATER_MAX = 28;
+const OUTCROP_SLOPE_MIN = 0.36;
+const OUTCROP_SLOPE_MAX = 1.35;
+
+// '#rrggbb' -> GLSL vec3 literal in the renderer's linear working color space
+const glslColor = (hex) => {
+  const c = new THREE.Color(hex);
+  return `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
+};
+
 const smoothstep = (e0, e1, x) => {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
@@ -142,6 +155,10 @@ export class CampusTerrain {
       uTipGlowStrength: { value: 0.0 },
       uRainDroop: { value: 0.0 },
     };
+    this._terrainUniforms = {
+      uSnowBlend: { value: 0 },
+      uRainWet: { value: 0 },
+    };
     this._mistUniforms = null;
     this.waterfalls = [];
     this.waterMat = null;
@@ -152,12 +169,15 @@ export class CampusTerrain {
     this.grassMesh = null;
     this.mistMesh = null;
     this.cobbleMesh = null;
+    this.gorgeOutcropMesh = null;
+    this._gorgeOutcrops = [];
 
     this._prepareWaters(watersData || []);
     this._buildTerrainMesh();
     this._buildWaters();
     this._buildWaterfallMist();
     this._buildShorelineCobbles();
+    this._buildGorgeOutcrops();
     this._buildQuadGrass();
   }
 
@@ -279,6 +299,52 @@ export class CampusTerrain {
     const h0 = h00 + (h10 - h00) * fc;
     const h1 = h01 + (h11 - h01) * fc;
     return h0 + (h1 - h0) * fr;
+  }
+
+  // Grid cell + fractional position in the terrain mesh vertex layout (row j runs north -> south)
+  _meshCell(x, z) {
+    const u = Math.max(0, Math.min(this.cols - 1, (x - this.xMin) / this.cellX));
+    const v = Math.max(0, Math.min(this.rows - 1, (z - this.zMin) / this.cellZ));
+    const c = Math.min(this.cols - 2, Math.floor(u));
+    const j = Math.min(this.rows - 2, Math.floor(v));
+    return { i: j * this.cols + c, fx: u - c, fz: v - j };
+  }
+
+  // Height of the rendered terrain triangle at (x, z), including carved lakebeds & creek channels
+  getMeshHeight(x, z) {
+    const { i, fx, fz } = this._meshCell(x, z);
+    const b = this._meshY(i + this.cols);
+    const d = this._meshY(i + 1);
+    if (fx + fz <= 1) {
+      const a = this._meshY(i);
+      return a + (d - a) * fx + (b - a) * fz;
+    }
+    const c = this._meshY(i + this.cols + 1);
+    return c + (b - c) * (1 - fx) + (d - c) * (1 - fz);
+  }
+
+  // Metres to the nearest lake, pond or creek (0 inside water), bilinear over the proximity field
+  getWaterDistance(x, z) {
+    const { i, fx, fz } = this._meshCell(x, z);
+    const d = this.waterDist;
+    const n = d[i] + (d[i + 1] - d[i]) * fx;
+    const s = d[i + this.cols] + (d[i + this.cols + 1] - d[i + this.cols]) * fx;
+    return n + (s - n) * fz;
+  }
+
+  // Terrain gradient magnitude (rise over run) from central differences
+  getSlope(x, z, step = 2) {
+    const hx = this.getHeight(x + step, z) - this.getHeight(x - step, z);
+    const hz = this.getHeight(x, z + step) - this.getHeight(x, z - step);
+    return Math.hypot(hx, hz) / (2 * step);
+  }
+
+  // Live wind uniforms shared with the quad grass, driven every frame by update()
+  getWindUniforms() {
+    return {
+      uTime: this._grassUniforms.uTime,
+      uWindStrength: this._grassUniforms.uWindStrength,
+    };
   }
 
   _inBounds(x, z, pad = 0) {
@@ -522,6 +588,7 @@ export class CampusTerrain {
     const colors = new Float32Array(pos.count * 3);
     const baseColors = new Float32Array(pos.count * 3);
     const snowColors = new Float32Array(pos.count * 3);
+    const cliff = new Float32Array(pos.count);
 
     // Palette: manicured quad turf, wooded hemlock gorge rims, layered Ithaca shale cliffs, wet shale/silt banks
     const cGrass = new THREE.Color('#40693a');
@@ -553,6 +620,8 @@ export class CampusTerrain {
       const hz = this.getHeight(wx, wz + 4) - this.getHeight(wx, wz - 4);
       const slope = Math.hypot(hx, hz) / 8;
       const wd = this.waterDist[i];
+      // Bare-rock eligibility: gorge corridors, plus truly sheer faces elsewhere (steep lawns like Libe Slope stay turf)
+      cliff[i] = Math.max(1 - smoothstep(40, 80, wd), smoothstep(0.75, 1.0, slope));
 
       const elevT = Math.max(0, Math.min(1, (h + 30) / 70));
       tmp.copy(cGrass).lerp(cHighGrass, elevT);
@@ -595,6 +664,7 @@ export class CampusTerrain {
     }
 
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('aCliff', new THREE.BufferAttribute(cliff, 1));
     geo.computeVertexNormals();
 
     this.baseColors = baseColors;
@@ -687,6 +757,7 @@ export class CampusTerrain {
       map: turfTex,
       vertexColors: true,
     });
+    this._patchTerrainMaterial(mat);
     this.terrainMesh = new THREE.Mesh(geo, mat);
     this.terrainMesh.receiveShadow = true;
     this.group.add(this.terrainMesh);
@@ -724,6 +795,79 @@ export class CampusTerrain {
     lake.rotation.y = 0.22;
     this.group.add(lake);
     this.waterMeshes.push(lake);
+  }
+
+  // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
+  _patchTerrainMaterial(mat) {
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
+      shader.uniforms.uRainWet = this._terrainUniforms.uRainWet;
+
+      shader.vertexShader =
+        'attribute float aCliff;\nvarying float vCliff;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNormal;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vCliff = aCliff;
+           vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+
+      shader.fragmentShader =
+        `uniform float uSnowBlend;
+         uniform float uRainWet;
+         varying float vCliff;
+         varying vec3 vWorldPos;
+         varying vec3 vWorldNormal;
+
+         // Fades a sine band toward its mean once its period drops below a few pixels (no distant moire)
+         float strataFade(float phase) {
+           return 1.0 - smoothstep(0.9, 2.6, fwidth(phase));
+         }
+
+         vec3 shaleStrata(vec3 p, float up) {
+           float yDip = p.y + p.x * 0.012 - p.z * 0.008 + sin(p.x * 0.031 + p.z * 0.017) * 0.45;
+           float bedPhase = yDip * 3.6 + sin(p.z * 0.09) * 0.7;
+           float lamPhase = yDip * 11.5 + sin(p.x * 0.25) * 0.5;
+           float crevPhase = yDip * 2.1;
+           float jointPhase = p.x * 0.75 + p.z * 0.65;
+           float bed = sin(bedPhase) * strataFade(bedPhase);
+           float lam = sin(lamPhase) * strataFade(lamPhase);
+           // Bedding-plane crevices pinch out laterally instead of running as unbroken contour lines
+           float pinch = smoothstep(-0.2, 0.6, sin(p.x * 0.11 - p.z * 0.07 + yDip * 0.4));
+           float crevice = smoothstep(0.82, 0.98, abs(sin(crevPhase))) * pinch * strataFade(crevPhase * 2.0);
+           float joint = smoothstep(0.965, 0.998, abs(sin(jointPhase + sin(yDip * 0.8) * 0.35))) * strataFade(jointPhase * 2.0);
+
+           vec3 col = mix(${glslColor('#2d3036')}, ${glslColor('#5b5448')}, smoothstep(-0.55, 0.45, bed));
+           float marker = smoothstep(0.90, 0.985, sin(yDip * 0.92 + 1.3)) * smoothstep(-0.4, 0.3, bed);
+           col = mix(col, ${glslColor('#797367')}, marker * 0.85);
+           col *= 1.0 + lam * 0.11;
+           col *= 1.0 - crevice * 0.34;
+           col *= 1.0 - joint * 0.18;
+
+           // Rain-soaked shale darkens and cools, most of all along the seeping bedding planes
+           col *= mix(vec3(1.0), vec3(0.60, 0.64, 0.70) * (1.0 - crevice * 0.2), uRainWet * (1.0 - uSnowBlend));
+
+           // Snow rests on the upward-facing tread of each ledge and leaves the risers bare
+           float shelf = smoothstep(0.1, 0.75, cos(bedPhase)) * smoothstep(0.22, 0.72, up);
+           shelf = max(shelf * strataFade(bedPhase), smoothstep(0.62, 0.9, up) * 0.55);
+           return mix(col, ${glslColor('#e2eaf2')}, clamp(shelf * uSnowBlend, 0.0, 0.92));
+         }
+` + shader.fragmentShader;
+
+      // Blended after <color_fragment> so neither the turf map nor the coarse vertex colors tint bare rock
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float rockUp = clamp(normalize(vWorldNormal).y, 0.0, 1.0);
+         float rockMask = (1.0 - smoothstep(0.72, 0.92, rockUp)) * vCliff;
+         if (rockMask > 0.001) {
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * shaleStrata(vWorldPos, rockUp), rockMask);
+           totalEmissiveRadiance *= 1.0 - 0.6 * rockMask;
+         }`
+      );
+    };
   }
 
   _buildWaters() {
@@ -1319,6 +1463,128 @@ export class CampusTerrain {
     this.group.add(cobbleMesh);
   }
 
+  _buildGorgeOutcrops() {
+    let seed = 640277;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const corridor = [];
+    for (const s of this.streams) {
+      if (s.name !== 'Fall Creek' && s.name !== 'Cascadilla Creek') continue;
+      s.pts.forEach((p, i) => corridor.push({ p, n: s.normals[i], halfW: s.halfW }));
+    }
+    if (!corridor.length) return;
+
+    const ground = (x, z) => Math.min(this.getHeight(x, z), this.getMeshHeight(x, z));
+    const up = new THREE.Vector3(0, 1, 0);
+    const normal = new THREE.Vector3();
+    const rim = new THREE.Vector3();
+    const tilt = new THREE.Quaternion();
+    const yaw = new THREE.Quaternion();
+    const placements = [];
+
+    for (let a = 0; a < 12000 && placements.length < OUTCROP_TARGET; a++) {
+      const { p, n, halfW } = corridor[Math.floor(rand() * corridor.length)];
+      const off = (halfW + OUTCROP_WATER_MIN + rand() * OUTCROP_WATER_MAX) * (rand() > 0.5 ? 1 : -1);
+      const x = p[0] + n[0] * off + (rand() - 0.5) * 3;
+      const z = p[1] + n[1] * off + (rand() - 0.5) * 3;
+      if (!this._inBounds(x, z, 4)) continue;
+      const wd = this.getWaterDistance(x, z);
+      if (wd < OUTCROP_WATER_MIN || wd > OUTCROP_WATER_MAX) continue;
+      const slope = this.getSlope(x, z, 3);
+      if (slope < OUTCROP_SLOPE_MIN || slope > OUTCROP_SLOPE_MAX) continue;
+      if (placements.some((q) => Math.hypot(q.x - x, q.z - z) < 3)) continue;
+
+      const sx = 0.7 + rand() * 1.5;
+      const sy = 0.32 + rand() * 0.53;
+      const sz = 0.6 + rand() * 1.3;
+      normal.set(
+        this.getHeight(x - 3, z) - this.getHeight(x + 3, z),
+        6,
+        this.getHeight(x, z - 3) - this.getHeight(x, z + 3)
+      ).normalize();
+      // Ledges lean out of the slope slightly instead of lying perfectly flush with it
+      tilt.setFromUnitVectors(up, normal.lerp(up, 0.18).normalize());
+      yaw.setFromAxisAngle(up, rand() * Math.PI * 2);
+      const quat = tilt.clone().multiply(yaw);
+
+      // Lower the block until its whole mid-height rim is buried, so no downhill edge hangs in the air
+      let y = ground(x, z) - 0.35 * sy;
+      for (let k = 0; k < 8; k++) {
+        const ang = (k / 8) * Math.PI * 2;
+        rim.set(Math.cos(ang) * sx * 0.9, -0.25 * sy, Math.sin(ang) * sz * 0.9).applyQuaternion(quat);
+        y = Math.min(y, ground(x + rim.x, z + rim.z) - rim.y);
+      }
+      if (y + 0.55 * sy < this.getMeshHeight(x, z)) continue;
+
+      placements.push({ x, y, z, quat, sx, sy, sz, damp: 1 - smoothstep(4, 16, wd), cPick: rand(), shade: rand() });
+    }
+    if (!placements.length) return;
+
+    // Faceted shale block with its crown and base pressed into flat bedding planes
+    const blockGeo = new THREE.DodecahedronGeometry(1, 0);
+    const bp = blockGeo.attributes.position;
+    for (let i = 0; i < bp.count; i++) {
+      const y = bp.getY(i);
+      const terrace = Math.sign(y) * Math.min(Math.abs(y), 0.72);
+      const flare = 1 + (0.72 - Math.abs(terrace)) * 0.16;
+      bp.setXYZ(i, bp.getX(i) * flare, terrace, bp.getZ(i) * flare);
+    }
+    blockGeo.computeVertexNormals();
+
+    const outcrops = new THREE.InstancedMesh(
+      blockGeo,
+      new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }),
+      placements.length
+    );
+    outcrops.castShadow = false;
+    outcrops.receiveShadow = true;
+
+    const slate = new THREE.Color('#3a3d43');
+    const darkSlate = new THREE.Color('#2f3237');
+    const siltstone = new THREE.Color('#625a4d');
+    const mossy = new THREE.Color('#46503f');
+    const matrix = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const tint = new THREE.Color();
+    placements.forEach((p, i) => {
+      matrix.compose(position.set(p.x, p.y, p.z), p.quat, scale.set(p.sx, p.sy, p.sz));
+      outcrops.setMatrixAt(i, matrix);
+      if (p.cPick < 0.2 + p.damp * 0.3) tint.copy(mossy);
+      else if (p.cPick < 0.62) tint.copy(slate).lerp(darkSlate, p.shade);
+      else tint.copy(siltstone).lerp(slate, p.shade * 0.5);
+      outcrops.setColorAt(i, tint.multiplyScalar(0.9 + p.shade * 0.25));
+    });
+
+    this._gorgeOutcrops = placements;
+    this.gorgeOutcropMesh = outcrops;
+    this.group.add(outcrops);
+  }
+
+  // Drops outcrops for which isBlocked(x, z, radius) is true (trails, stairs & foundations are only known to the campus builder)
+  removeGorgeOutcrops(isBlocked) {
+    const mesh = this.gorgeOutcropMesh;
+    if (!mesh) return;
+    const matrix = new THREE.Matrix4();
+    const tint = new THREE.Color();
+    const kept = [];
+    this._gorgeOutcrops.forEach((p, i) => {
+      if (isBlocked(p.x, p.z, Math.max(p.sx, p.sz))) return;
+      mesh.getMatrixAt(i, matrix);
+      mesh.getColorAt(i, tint);
+      mesh.setMatrixAt(kept.length, matrix);
+      mesh.setColorAt(kept.length, tint);
+      kept.push(p);
+    });
+    this._gorgeOutcrops = kept;
+    mesh.count = kept.length;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+  }
+
   _buildQuadGrass() {
     // Compact 3-blade crossed-tuft BufferGeometry (3 intersecting 2-segment tapered quads with AO vertex gradient)
     const positions = [];
@@ -1639,6 +1905,7 @@ export class CampusTerrain {
   setSnowBlend(amount) {
     if (Math.abs(amount - this.currentSnow) < 0.005) return;
     this.currentSnow = amount;
+    this._terrainUniforms.uSnowBlend.value = amount;
     this._applyTerrainSurfaceShading();
     this._updateWaterAppearance();
     if (this.grassMesh) {
@@ -1656,6 +1923,7 @@ export class CampusTerrain {
 
   setRainWetness(wet) {
     this.currentRainWet = Math.max(0, Math.min(1, wet));
+    this._terrainUniforms.uRainWet.value = this.currentRainWet;
     this._applyTerrainSurfaceShading();
     this._updateWaterAppearance();
   }

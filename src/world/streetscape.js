@@ -275,15 +275,15 @@ export function buildStreetscape(ctx) {
     hoGroup.add(gnomon);
 
     // Student Organization Quarter-Carding Tables on Ho Plaza (signature Cornell Street View sight!)
-    const clubNames = [
-      ['CORNELL', 'DRAGON DAY', 'SIGN-UPS'],
-      ['BIG RED', 'MARCHING BAND', 'JOIN TODAY'],
-      ['CU RACING', 'FSAE TEAM', 'HO PLAZA'],
-      ['CORNELL', 'DAILY SUN', 'FREE ISSUE'],
+    const clubTables = [
+      { x: -42, z: 112, canopy: true, lines: ['CORNELL', 'DRAGON DAY', 'SIGN-UPS'] },
+      { x: -34.5, z: 115.5, canopy: false, lines: ['BIG RED', 'MARCHING BAND', 'JOIN TODAY'] },
+      { x: -27, z: 112, canopy: true, lines: ['CU RACING', 'FSAE TEAM', 'HO PLAZA'] },
+      { x: -19.5, z: 115.5, canopy: false, lines: ['CORNELL', 'DAILY SUN', 'FREE ISSUE'] },
+      { x: -38, z: 104, canopy: true, lines: ['OUTING CLUB', 'GORGES & TRAILS', 'HO PLAZA'] },
+      { x: -24, z: 104, canopy: false, lines: ['CHIMESMASTERS', 'MCGRAW TOWER', '161 STEPS'] },
     ];
-    clubNames.forEach((lines, idx) => {
-      const tx = -42 + idx * 7.5;
-      const tz = 112 + (idx % 2) * 3.5;
+    clubTables.forEach(({ x: tx, z: tz, canopy, lines }, idx) => {
       const ty = getHeight(tx, tz);
       const tGroup = new THREE.Group();
       tGroup.position.set(tx, ty + 0.12, tz);
@@ -299,8 +299,8 @@ export function buildStreetscape(ctx) {
       );
       banner.position.set(0, 0.48, 0.52);
       tGroup.add(banner);
-      // Canopy pop-up tent on every other club table
-      if (idx % 2 === 0) {
+      // Canopy pop-up tent on alternating club tables
+      if (canopy) {
         for (const [px, pz] of [[-1.15, -0.55], [1.15, -0.55], [-1.15, 0.55], [1.15, 0.55]]) {
           const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.75, 6), ironMat);
           pole.position.set(px, 1.15, pz);
@@ -1174,6 +1174,7 @@ export function buildStreetscape(ctx) {
       { count: 6, pts: [[78, 330], [118, 330], [122, 395], [82, 395]] },                             // Engineering Quad Sundial Lawn
       { count: 4, pts: [[480, -88], [545, -88], [625, -85], [625, -62], [555, -60], [485, -68]] },   // Ag Quad Walkways
       { count: 4, pts: [[245, -525], [285, -525], [325, -545], [325, -560], [280, -540], [248, -536]] }, // North Campus / Louie's Walk
+      { count: 6, pts: [[490, -372], [530, -350], [575, -328], [625, -296], [580, -338], [525, -360]] }, // Beebe Lake South-Shore Trail
     ];
 
     // Precompute closed loop segments & cumulative arc lengths
@@ -1333,13 +1334,15 @@ export function buildStreetscape(ctx) {
   }
 
   // Living Quad Social Vignettes (static, auto-batched by optimizeStaticGroup):
-  // 1) 4 Ho Plaza club-table student staffers standing behind the quarter-carding tables
+  // 1) 6 Ho Plaza club-table student staffers standing behind the quarter-carding tables
   {
     const tablers = [
       [-42, 113.2, 0, whiteMat],
       [-34.5, 116.7, 0, redMat],
       [-27, 113.2, 0, whiteMat],
       [-19.5, 116.7, 0, redMat],
+      [-38, 105.2, 0, whiteMat],
+      [-24, 105.2, 0, redMat],
     ];
     tablers.forEach(([px, pz, rot, hoodieMat]) => {
       const py = getHeight(px, pz) + 0.12;
@@ -1356,6 +1359,47 @@ export function buildStreetscape(ctx) {
       head.position.y = 1.54;
       st.add(head);
       group.add(st);
+    });
+  }
+
+  // 1b) 5 Static Living-Quad Conversation & Study Circles (Ho Plaza Sundial, ClubFest, Arts Quad, Ag Quad)
+  {
+    const clusterHoodies = [redMat, whiteMat, slateMat, recycleBlueMat];
+    const socialClusters = [
+      { cx: -26, cz: 128, r: 3.6, count: 4, baseAng: 0.4, onPlaza: true },  // Ho Plaza Sundial
+      { cx: -32, cz: 118, r: 1.25, count: 4, baseAng: 0.2, onPlaza: true }, // Ho Plaza ClubFest North
+      { cx: -24, cz: 140, r: 1.25, count: 3, baseAng: 1.1, onPlaza: true }, // Ho Plaza ClubFest South
+      { cx: 28, cz: -118, r: 1.35, count: 4, baseAng: 0.7, onPlaza: false }, // Arts Quad Lawn
+      { cx: 530, cz: -76, r: 1.35, count: 3, baseAng: 0.5, onPlaza: false }, // Ag Quad Lawn
+    ];
+    socialClusters.forEach((cl, cIdx) => {
+      for (let k = 0; k < cl.count; k++) {
+        const ang = cl.baseAng + (k / cl.count) * Math.PI * 2 + (k % 2) * 0.14;
+        const sx = cl.cx + Math.cos(ang) * cl.r;
+        const sz = cl.cz + Math.sin(ang) * cl.r;
+        const sy = getHeight(sx, sz) + (cl.onPlaza ? 0.12 : 0);
+        const st = new THREE.Group();
+        st.position.set(sx, sy, sz);
+        st.rotation.y = Math.atan2(cl.cx - sx, cl.cz - sz);
+        const legs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.96, 0.22), jeansMat);
+        legs.position.y = 0.30; // sunk -0.18m below terrain
+        st.add(legs);
+        const torso = new THREE.Mesh(
+          new THREE.BoxGeometry(0.44, 0.60, 0.28),
+          clusterHoodies[(cIdx + k) % clusterHoodies.length]
+        );
+        torso.position.y = 1.08;
+        st.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 7, 6), skinMat);
+        head.position.y = 1.54;
+        st.add(head);
+        if ((cIdx + k) % 2 === 0) {
+          const pack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, 0.14), packMat);
+          pack.position.set(0, 1.08, -0.20);
+          st.add(pack);
+        }
+        group.add(st);
+      }
     });
   }
 
@@ -2382,6 +2426,606 @@ export function buildStreetscape(ctx) {
     updateDucks(0);
     if (Array.isArray(ctx.animatables)) {
       ctx.animatables.push({ update: updateDucks });
+    }
+
+    // 3) 6 Instanced Beebe Lake Winter Skaters (2 InstancedMeshes, visible only when weather === 'snow')
+    {
+      const skaterGroup = new THREE.Group();
+      skaterGroup.name = 'BeebeWinterSkaters';
+      skaterGroup.userData.dynamic = true;
+      skaterGroup.visible = false;
+      wildlifeGroup.add(skaterGroup);
+
+      const SKATER_COUNT = 6;
+      const skLegs = new THREE.BoxGeometry(0.34, 0.74, 0.22);
+      skLegs.translate(0, 0.37, 0);
+      const skTorso = new THREE.BoxGeometry(0.46, 0.62, 0.30);
+      skTorso.translate(0, 1.04, 0);
+      const skBodyGeo = mergeGeometries([skLegs, skTorso]);
+      skLegs.dispose();
+      skTorso.dispose();
+      const skHeadGeo = new THREE.SphereGeometry(0.16, 7, 6);
+      skHeadGeo.translate(0, 1.50, 0);
+
+      const skBodyMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+      const skHeadMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+      const skBodyMesh = new THREE.InstancedMesh(skBodyGeo, skBodyMat, SKATER_COUNT);
+      const skHeadMesh = new THREE.InstancedMesh(skHeadGeo, skHeadMat, SKATER_COUNT);
+
+      const skPalette = ['#B31B1B', '#1e3a5f', '#edeae2', '#2d5a3b', '#c92a2a', '#d99b26'];
+      const skSkinPalette = ['#f0c8a0', '#d8a682', '#c58c64', '#e5b995', '#9a6244', '#d8a682'];
+      const skCol = new THREE.Color();
+      for (let i = 0; i < SKATER_COUNT; i++) {
+        skBodyMesh.setColorAt(i, skCol.set(skPalette[i % skPalette.length]));
+        skHeadMesh.setColorAt(i, skCol.set(skSkinPalette[i % skSkinPalette.length]));
+      }
+      skBodyMesh.instanceColor.needsUpdate = true;
+      skHeadMesh.instanceColor.needsUpdate = true;
+
+      [skBodyMesh, skHeadMesh].forEach((m) => {
+        m.frustumCulled = false;
+        m.castShadow = false;
+        m.receiveShadow = false;
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        skaterGroup.add(m);
+      });
+
+      const skaterDummy = new THREE.Object3D();
+      skaterDummy.rotation.order = 'YXZ';
+      const skCx = 555;
+      const skCz = -420;
+      const skRx = 18;
+      const skRz = 9;
+
+      const updateSkaters = (elapsed, _dt, wState) => {
+        const isSnow = wState?.weather === 'snow';
+        skaterGroup.visible = isSnow;
+        if (!isSnow) return;
+
+        const t = elapsed || 0;
+        for (let i = 0; i < SKATER_COUNT; i++) {
+          const dir = i % 2 === 0 ? 1 : -1;
+          const speed = (0.16 + (i % 3) * 0.03) * dir;
+          const radScale = 0.78 + (i % 3) * 0.11;
+          const theta = (i / SKATER_COUNT) * Math.PI * 2 + t * speed;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          const x = skCx + skRx * radScale * cosT;
+          const z = skCz + skRz * radScale * sinT;
+          const tx = -skRx * radScale * sinT * dir;
+          const tz = skRz * radScale * cosT * dir;
+          const yaw = Math.atan2(tx, tz);
+          const glideLean = Math.sin(t * 2.6 + i * 1.1) * 0.14;
+
+          skaterDummy.position.set(x, lakeY + 0.04, z);
+          skaterDummy.rotation.set(0.08, yaw, glideLean);
+          skaterDummy.updateMatrix();
+          skBodyMesh.setMatrixAt(i, skaterDummy.matrix);
+          skHeadMesh.setMatrixAt(i, skaterDummy.matrix);
+        }
+        skBodyMesh.instanceMatrix.needsUpdate = true;
+        skHeadMesh.instanceMatrix.needsUpdate = true;
+      };
+
+      updateSkaters(0, 0, null);
+      if (Array.isArray(ctx.animatables)) {
+        ctx.animatables.push({ update: updateSkaters });
+      }
+    }
+  }
+
+  // =========================================================================
+  // Slope Day Concert Crowd (36 instanced cheering students, dynamic) & Rim Pennant Bunting (static)
+  // =========================================================================
+  {
+    // Static Carnelian/white festival pennant bunting poles along Libe Slope rim (x = -118, z = 56..108)
+    const rimPoleZs = [56, 69, 82, 95, 108];
+    const rimX = -118;
+    const poleHeights = [];
+    rimPoleZs.forEach((pz) => {
+      const py = getHeight(rimX, pz);
+      poleHeights.push(py);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 4.4, 6), ironMat);
+      pole.position.set(rimX, py + 2.0, pz); // sunk -0.2m into slope
+      pole.castShadow = true;
+      group.add(pole);
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), redMat);
+      finial.position.set(rimX, py + 4.24, pz);
+      group.add(finial);
+    });
+    for (let s = 0; s < rimPoleZs.length - 1; s++) {
+      const z0 = rimPoleZs[s];
+      const z1 = rimPoleZs[s + 1];
+      const y0 = poleHeights[s] + 4.05;
+      const y1 = poleHeights[s + 1] + 4.05;
+      const dz = z1 - z0;
+      const dy = y1 - y0;
+      const spanLen = Math.hypot(dz, dy);
+      const cord = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, spanLen), ironMat);
+      cord.position.set(rimX, (y0 + y1) * 0.5 - 0.12, (z0 + z1) * 0.5);
+      cord.rotation.x = -Math.atan2(dy, dz);
+      group.add(cord);
+
+      const flagsPerSpan = 8;
+      for (let f = 0; f < flagsPerSpan; f++) {
+        const u = (f + 0.5) / flagsPerSpan;
+        const fz = z0 + dz * u;
+        const sag = Math.sin(u * Math.PI) * 0.42;
+        const fy = y0 + dy * u - sag - 0.24;
+        const flag = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.48, 3),
+          (s + f) % 2 === 0 ? redMat : whiteMat
+        );
+        flag.position.set(rimX, fy, fz);
+        flag.rotation.z = Math.PI;
+        flag.rotation.y = Math.PI / 2;
+        group.add(flag);
+      }
+    }
+
+    // Dynamic 36-student Slope Day Concert Crowd facing west toward stage at (-215, 85)
+    const crowdGroup = new THREE.Group();
+    crowdGroup.name = 'SlopeDayConcertCrowd';
+    crowdGroup.userData.dynamic = true;
+    group.add(crowdGroup);
+
+    const CROWD_COUNT = 36;
+    const cLegPart = new THREE.BoxGeometry(0.36, 0.78, 0.22);
+    cLegPart.translate(0, 0.39, 0);
+    const cTorsoPart = new THREE.BoxGeometry(0.46, 0.60, 0.28);
+    cTorsoPart.translate(0, 1.06, 0);
+    const crowdTorsoGeo = mergeGeometries([cLegPart, cTorsoPart]);
+    cLegPart.dispose();
+    cTorsoPart.dispose();
+
+    const crowdHeadGeo = new THREE.SphereGeometry(0.155, 7, 6);
+    const cArmL = new THREE.BoxGeometry(0.11, 0.56, 0.11);
+    cArmL.rotateZ(0.28);
+    cArmL.translate(-0.30, 0.26, 0.04);
+    const cArmR = new THREE.BoxGeometry(0.11, 0.56, 0.11);
+    cArmR.rotateZ(-0.28);
+    cArmR.translate(0.30, 0.26, 0.04);
+    const crowdArmsGeo = mergeGeometries([cArmL, cArmR]);
+    cArmL.dispose();
+    cArmR.dispose();
+
+    const crowdTorsoMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    const crowdHeadMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    const crowdArmsMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+
+    const crowdTorsoMesh = new THREE.InstancedMesh(crowdTorsoGeo, crowdTorsoMat, CROWD_COUNT);
+    const crowdHeadMesh = new THREE.InstancedMesh(crowdHeadGeo, crowdHeadMat, CROWD_COUNT);
+    const crowdArmsMesh = new THREE.InstancedMesh(crowdArmsGeo, crowdArmsMat, CROWD_COUNT);
+
+    [crowdTorsoMesh, crowdHeadMesh, crowdArmsMesh].forEach((m) => {
+      m.frustumCulled = false;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      crowdGroup.add(m);
+    });
+
+    const crowdColors = ['#B31B1B', '#edeae2', '#233b5d', '#2e5b3a', '#e0a82e', '#9E1616'];
+    const crowdSkins = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
+    const cCol = new THREE.Color();
+    const crowdSpecs = [];
+    let cSeed = 1901;
+    const cRand = () => {
+      cSeed = (cSeed * 1664525 + 1013904223) >>> 0;
+      return cSeed / 4294967296;
+    };
+
+    for (let i = 0; i < CROWD_COUNT; i++) {
+      const col = i % 6;
+      const row = Math.floor(i / 6);
+      const x = -194 + (col + 0.15 + cRand() * 0.7) * (36 / 6);
+      const z = 66 + (row + 0.15 + cRand() * 0.7) * (38 / 6);
+      const y = getHeight(x, z);
+      const yaw = Math.atan2(-215 - x, 85 - z) + (cRand() - 0.5) * 0.22;
+      crowdSpecs.push({
+        x,
+        y,
+        z,
+        yaw,
+        phase: cRand() * Math.PI * 2,
+        freq: 4.4 + cRand() * 1.4,
+      });
+      const shirtHex = crowdColors[i % crowdColors.length];
+      crowdTorsoMesh.setColorAt(i, cCol.set(shirtHex));
+      crowdArmsMesh.setColorAt(i, cCol.set(shirtHex));
+      crowdHeadMesh.setColorAt(i, cCol.set(crowdSkins[i % crowdSkins.length]));
+    }
+    crowdTorsoMesh.instanceColor.needsUpdate = true;
+    crowdArmsMesh.instanceColor.needsUpdate = true;
+    crowdHeadMesh.instanceColor.needsUpdate = true;
+
+    const crowdDummy = new THREE.Object3D();
+    crowdDummy.rotation.order = 'YXZ';
+
+    const updateSlopeCrowd = (elapsed, _dt, wState) => {
+      const t = elapsed || 0;
+      const rainDamp = wState?.weather === 'rain' ? 0.55 : 1.0;
+      for (let i = 0; i < CROWD_COUNT; i++) {
+        const s = crowdSpecs[i];
+        const bounce = Math.abs(Math.sin(t * s.freq + s.phase)) * 0.14 * rainDamp;
+        const armSway = Math.sin(t * s.freq * 0.5 + s.phase) * 0.26 * rainDamp;
+        const armLift = Math.sin(t * s.freq + s.phase) * 0.18 * rainDamp;
+
+        crowdDummy.position.set(s.x, s.y + bounce, s.z);
+        crowdDummy.rotation.set(0, s.yaw, 0);
+        crowdDummy.updateMatrix();
+        crowdTorsoMesh.setMatrixAt(i, crowdDummy.matrix);
+
+        crowdDummy.position.set(s.x, s.y + 1.52 + bounce, s.z);
+        crowdDummy.rotation.set(0, s.yaw, armSway * 0.25);
+        crowdDummy.updateMatrix();
+        crowdHeadMesh.setMatrixAt(i, crowdDummy.matrix);
+
+        crowdDummy.position.set(s.x, s.y + 1.28 + bounce, s.z);
+        crowdDummy.rotation.set(armLift, s.yaw, armSway);
+        crowdDummy.updateMatrix();
+        crowdArmsMesh.setMatrixAt(i, crowdDummy.matrix);
+      }
+      crowdTorsoMesh.instanceMatrix.needsUpdate = true;
+      crowdHeadMesh.instanceMatrix.needsUpdate = true;
+      crowdArmsMesh.instanceMatrix.needsUpdate = true;
+    };
+
+    updateSlopeCrowd(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateSlopeCrowd });
+    }
+  }
+
+  // =========================================================================
+  // Cornell Traditions Static Vignettes (auto-batched by optimizeStaticGroup, 0 PointLights)
+  // 1) Rand Hall AAP Dragon Day Workshop at (135, -328)
+  // 2) Engineering Quad Phoenix Rivalry Cart at (104, 360)
+  // 3) Ezra's Tunnel Historic Gorge Overlook at (412, -478)
+  // 4) McGraw Chimes Listening & Request Kiosk at (-22, 48)
+  // =========================================================================
+  {
+    const dragonGreenMat = new THREE.MeshStandardMaterial({ color: '#169c52', roughness: 0.65, flatShading: true });
+    const dragonDarkMat = new THREE.MeshStandardMaterial({ color: '#0d6b38', roughness: 0.72, flatShading: true });
+    const dragonEyeMat = new THREE.MeshStandardMaterial({
+      color: '#ffd166',
+      emissive: new THREE.Color('#f5b82e'),
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    });
+    const phoenixAmberMat = new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: new THREE.Color('#d97706'),
+      emissiveIntensity: 0.35,
+      roughness: 0.45,
+      flatShading: true,
+    });
+    const phoenixGoldMat = new THREE.MeshStandardMaterial({ color: '#ffd166', roughness: 0.35, flatShading: true });
+    const shalePortalMat = new THREE.MeshStandardMaterial({ color: '#54524b', roughness: 0.94, flatShading: true });
+    const tunnelDarkMat = new THREE.MeshStandardMaterial({ color: '#0b0d10', roughness: 0.98 });
+    const bronzeMat = new THREE.MeshStandardMaterial({ color: '#b08a47', roughness: 0.34, metalness: 0.72 });
+
+    // --- 1) Rand Hall AAP Dragon Fabrication Courtyard at (135, -328) ---
+    {
+      const dx = 135, dz = -328;
+      const dy = getHeight(dx, dz);
+      const dg = new THREE.Group();
+      dg.position.set(dx, dy, dz);
+      dg.rotation.y = -0.35;
+
+      // Timber sawhorse cradle (legs sunk -0.2m into terrain)
+      for (const sx of [-1.45, 1.45]) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 1.9), woodMat);
+        beam.position.set(sx, 0.88, 0);
+        beam.castShadow = true;
+        dg.add(beam);
+        for (const [lz, tilt] of [[-0.78, 0.16], [0.78, -0.16]]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.18, 0.12), woodMat);
+          leg.position.set(sx, 0.36, lz); // bottom reaches -0.23m
+          leg.rotation.x = tilt;
+          dg.add(leg);
+        }
+      }
+      for (const rz of [-0.52, 0.52]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.12), woodMat);
+        rail.position.set(0, 0.98, rz);
+        dg.add(rail);
+      }
+
+      // Low-poly emerald-green sculpted Dragon Day head & jaw
+      const headCore = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.15, 1.35), dragonGreenMat);
+      headCore.position.set(1.1, 1.65, 0);
+      headCore.castShadow = true;
+      dg.add(headCore);
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.68, 0.95), dragonGreenMat);
+      snout.position.set(2.25, 1.62, 0);
+      snout.castShadow = true;
+      dg.add(snout);
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.32, 0.84), dragonDarkMat);
+      jaw.position.set(2.15, 1.06, 0);
+      jaw.rotation.z = -0.18;
+      dg.add(jaw);
+      // Brow ridges, horns & golden eyes
+      for (const ez of [-0.52, 0.52]) {
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.22, 0.24), dragonDarkMat);
+        brow.position.set(1.45, 2.24, ez);
+        dg.add(brow);
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.18), dragonEyeMat);
+        eye.position.set(1.62, 1.92, ez * 1.18);
+        dg.add(eye);
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.85, 5), whiteMat);
+        horn.position.set(0.68, 2.52, ez * 0.95);
+        horn.rotation.z = 0.58;
+        dg.add(horn);
+      }
+      // White fangs along snout
+      for (const fx of [1.85, 2.25, 2.65]) {
+        for (const fz of [-0.36, 0.36]) {
+          const fang = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 4), whiteMat);
+          fang.position.set(fx, 1.24, fz);
+          fang.rotation.z = Math.PI;
+          dg.add(fang);
+        }
+      }
+      // Ribbed papier-mache neck frame + Carnelian dorsal spines
+      for (let r = 0; r < 5; r++) {
+        const rx = -1.65 + r * 0.62;
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.62 - r * 0.03, 0.08, 5, 8), r % 2 === 0 ? dragonGreenMat : dragonDarkMat);
+        rib.position.set(rx, 1.56, 0);
+        rib.rotation.y = Math.PI / 2;
+        rib.castShadow = true;
+        dg.add(rib);
+        const spine = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.48, 4), redMat);
+        spine.position.set(rx, 2.34, 0);
+        spine.rotation.z = 0.22;
+        dg.add(spine);
+      }
+
+      // Stacked emerald scale panels & paint buckets beside sawhorse
+      for (let p = 0; p < 3; p++) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 0.78), p % 2 === 0 ? dragonGreenMat : dragonDarkMat);
+        panel.position.set(-2.35, 0.04 + p * 0.085, 1.15);
+        panel.rotation.y = 0.18 * p;
+        dg.add(panel);
+      }
+      [[-1.8, 1.65, dragonGreenMat], [-1.35, 1.85, redMat], [-0.95, 1.6, dragonDarkMat]].forEach(([bx, bz, pMat]) => {
+        const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.44, 8), brushedSteelMat);
+        bucket.position.set(bx, 0.12, bz); // sunk slightly
+        dg.add(bucket);
+        const paintTop = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.04, 8), pMat);
+        paintTop.position.set(bx, 0.34, bz);
+        dg.add(paintTop);
+      });
+
+      // Standing A-frame workshop sign (legs sunk -0.2m)
+      const signG = new THREE.Group();
+      signG.position.set(2.4, 0, 1.95);
+      signG.rotation.y = -0.35;
+      const aLegF = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.48, 0.08), woodMat);
+      aLegF.position.set(0, 0.52, 0.22);
+      aLegF.rotation.x = -0.2;
+      signG.add(aLegF);
+      const aLegB = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.48, 0.08), woodMat);
+      aLegB.position.set(0, 0.52, -0.22);
+      aLegB.rotation.x = 0.2;
+      signG.add(aLegB);
+      const dragonSignTex = createSignCanvas(['AAP DRAGON DAY', 'RAND HALL WORKSHOP', 'MARCH PARADE PREP'], '#101412', '#169c52');
+      const dragonSignFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.32, 0.72),
+        new THREE.MeshBasicMaterial({ map: dragonSignTex })
+      );
+      dragonSignFace.position.set(0, 0.78, 0.29);
+      dragonSignFace.rotation.x = -0.2;
+      signG.add(dragonSignFace);
+      dg.add(signG);
+
+      group.add(dg);
+    }
+
+    // --- 2) Engineering Quad Phoenix Rivalry Cart at (104, 360) ---
+    {
+      const px = 104, pz = 360;
+      const py = getHeight(px, pz);
+      const pg = new THREE.Group();
+      pg.position.set(px, py, pz);
+      pg.rotation.y = 0.45;
+
+      // Grounded chock plinths sunk -0.2m + wheeled timber parade frame
+      const chock = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.42, 1.9), stoneMat);
+      chock.position.set(0, -0.02, 0); // sinks -0.23m into terrain
+      pg.add(chock);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.18, 1.85), woodMat);
+      deck.position.set(0, 0.62, 0);
+      deck.castShadow = true;
+      pg.add(deck);
+      for (const [wx, wz] of [[-1.05, -0.96], [1.05, -0.96], [-1.05, 0.96], [1.05, 0.96]]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.16, 10), ironMat);
+        wheel.rotation.x = Math.PI / 2;
+        wheel.position.set(wx, 0.42, wz);
+        pg.add(wheel);
+      }
+
+      // Pedestal & low-poly crimson/amber stylized Phoenix crest
+      const phBase = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 0.65, 8), slateMat);
+      phBase.position.set(0, 1.02, 0);
+      pg.add(phBase);
+      const phBody = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.75, 5), redMat);
+      phBody.position.set(0, 2.08, 0);
+      phBody.rotation.z = -0.15;
+      phBody.castShadow = true;
+      pg.add(phBody);
+      const phHead = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), phoenixAmberMat);
+      phHead.position.set(0.24, 3.05, 0);
+      pg.add(phHead);
+      const phBeak = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.36, 4), phoenixGoldMat);
+      phBeak.position.set(0.58, 3.02, 0);
+      phBeak.rotation.z = -Math.PI / 2;
+      pg.add(phBeak);
+      // Swept crimson & amber wing feathers
+      for (const side of [-1, 1]) {
+        for (let f = 0; f < 3; f++) {
+          const wing = new THREE.Mesh(
+            new THREE.BoxGeometry(0.32, 1.35 + f * 0.24, 0.12),
+            f % 2 === 0 ? redMat : phoenixAmberMat
+          );
+          wing.position.set(-0.18 - f * 0.12, 2.25 + f * 0.28, side * (0.68 + f * 0.38));
+          wing.rotation.x = side * (0.58 + f * 0.18);
+          wing.rotation.z = 0.24;
+          wing.castShadow = true;
+          pg.add(wing);
+        }
+      }
+      // Flaring golden tail plumes
+      for (let t = -1; t <= 1; t++) {
+        const plume = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1.15, 4), t === 0 ? phoenixGoldMat : phoenixAmberMat);
+        plume.position.set(-0.78, 1.48, t * 0.28);
+        plume.rotation.z = 0.95;
+        pg.add(plume);
+      }
+
+      // Engineering Phoenix rivalry sign (legs sunk -0.2m)
+      const pSignG = new THREE.Group();
+      pSignG.position.set(2.05, 0, 1.15);
+      pSignG.rotation.y = -0.35;
+      for (const lx of [-0.58, 0.58]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.65, 0.08), ironMat);
+        post.position.set(lx, 0.60, 0); // sunk -0.22m
+        pSignG.add(post);
+      }
+      const pSignTex = createSignCanvas(['ENG QUAD RIVALRY', 'THE PHOENIX RISES', 'DRAGON DAY'], '#181112', '#B31B1B');
+      const pSignBoard = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.78, 0.07), slateMat);
+      pSignBoard.position.set(0, 1.12, 0);
+      pSignG.add(pSignBoard);
+      const pSignFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.4, 0.7),
+        new THREE.MeshBasicMaterial({ map: pSignTex })
+      );
+      pSignFace.position.set(0, 1.12, 0.04);
+      pSignG.add(pSignFace);
+      pg.add(pSignG);
+
+      group.add(pg);
+    }
+
+    // --- 3) Ezra's Tunnel Historic Gorge Overlook at (412, -478) ---
+    {
+      const ex = 412, ez = -478;
+      const ey = getHeight(ex, ez);
+      const eg = new THREE.Group();
+      eg.position.set(ex, ey, ez);
+      eg.rotation.y = 0.35;
+
+      // Weathered Ithaca-shale stone arch portal sunk -0.45m into gorge bank
+      const portalL = new THREE.Mesh(new THREE.BoxGeometry(1.45, 3.6, 2.2), shalePortalMat);
+      portalL.position.set(-1.65, 1.35, -1.2);
+      portalL.castShadow = true;
+      eg.add(portalL);
+      const portalR = new THREE.Mesh(new THREE.BoxGeometry(1.45, 3.6, 2.2), shalePortalMat);
+      portalR.position.set(1.65, 1.35, -1.2);
+      portalR.castShadow = true;
+      eg.add(portalR);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.95, 1.15, 2.4), shalePortalMat);
+      lintel.position.set(0, 3.45, -1.2);
+      lintel.castShadow = true;
+      eg.add(lintel);
+      const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.92, 2.52), stoneMat);
+      keystone.position.set(0, 3.35, -1.2);
+      eg.add(keystone);
+
+      // Recessed dark tunnel opening & iron safety grate bars
+      const tunnelRecess = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.95, 1.6), tunnelDarkMat);
+      tunnelRecess.position.set(0, 1.25, -1.35);
+      eg.add(tunnelRecess);
+      for (let gx = -0.8; gx <= 0.81; gx += 0.32) {
+        const vBar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 3.0, 5), ironMat);
+        vBar.position.set(gx, 1.35, -0.42);
+        eg.add(vBar);
+      }
+      for (const gy of [0.85, 1.85, 2.65]) {
+        const hBar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.06, 0.06), ironMat);
+        hBar.position.set(0, gy, -0.42);
+        eg.add(hBar);
+      }
+
+      // Wooden gorge viewing rail (posts sunk -0.25m)
+      for (const rx of [-3.2, -1.6, 0, 1.6, 3.2]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.35, 0.14), woodMat);
+        post.position.set(rx, 0.42, 2.35);
+        eg.add(post);
+      }
+      for (const ry of [0.62, 1.05]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.09, 0.11), woodMat);
+        rail.position.set(0, ry, 2.35);
+        eg.add(rail);
+      }
+
+      // Cornell historic plaque pedestal (sunk -0.25m)
+      const plaqueBase = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.65, 0.55), limestoneMat);
+      plaqueBase.position.set(2.8, 0.06, 1.15);
+      eg.add(plaqueBase);
+      const plaquePost = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.05, 0.18), slateMat);
+      plaquePost.position.set(2.8, 0.88, 1.15);
+      eg.add(plaquePost);
+      const ezraSignTex = createSignCanvas(["EZRA'S TUNNEL · 1831", 'BLASTED BY EZRA CORNELL', 'FALL CREEK RACEWAY'], '#14171c', '#B31B1B');
+      const ezraFace = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.32, 0.72),
+        new THREE.MeshBasicMaterial({ map: ezraSignTex })
+      );
+      ezraFace.position.set(2.8, 0.96, 1.25);
+      eg.add(ezraFace);
+
+      group.add(eg);
+    }
+
+    // --- 4) McGraw Chimes Listening & Request Kiosk at (-22, 48) ---
+    {
+      const kx = -22, kz = 48;
+      const ky = getHeight(kx, kz);
+      const kg = new THREE.Group();
+      kg.position.set(kx, ky, kz);
+      kg.rotation.y = -Math.PI / 2; // face toward McGraw Tower (-36.4, 47.8)
+
+      // Limestone plinth sunk -0.25m into terrain
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.62, 0.65), limestoneMat);
+      plinth.position.set(0, 0.06, 0);
+      kg.add(plinth);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.34, 2.05, 0.36), slateMat);
+      body.position.set(0, 1.38, 0);
+      body.castShadow = true;
+      kg.add(body);
+      for (const rx of [-0.69, 0.69]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.96, 0.3), redMat);
+        trim.position.set(rx, 1.38, 0);
+        kg.add(trim);
+      }
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.14, 0.48), limestoneMat);
+      cap.position.set(0, 2.46, 0);
+      kg.add(cap);
+
+      // Small bronze bell finial crowning the kiosk
+      const bellRim = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.28, 0.34, 10), bronzeMat);
+      bellRim.position.set(0, 2.74, 0);
+      kg.add(bellRim);
+      const bellCrown = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), bronzeMat);
+      bellCrown.position.set(0, 2.92, 0);
+      kg.add(bellCrown);
+
+      const chimesSignTex = createSignCanvas(['MCGRAW CHIMES · 21 BELLS', 'DAILY CONCERTS · 161 STEPS', 'STEP UP TO RING BELLS'], '#14171c', '#B31B1B');
+      const chimesSignMat = new THREE.MeshBasicMaterial({ map: chimesSignTex });
+      const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.68), chimesSignMat);
+      frontFace.position.set(0, 1.62, 0.19);
+      kg.add(frontFace);
+      const backFace = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.68), chimesSignMat);
+      backFace.position.set(0, 1.62, -0.19);
+      backFace.rotation.y = Math.PI;
+      kg.add(backFace);
+
+      group.add(kg);
+
+      // 2 angled cedar-and-iron listening benches flanking the kiosk facing McGraw Tower (-36.4, 47.8)
+      addBench(-19.5, 44.2, -Math.PI / 2 - 0.28);
+      addBench(-19.5, 51.8, -Math.PI / 2 + 0.28);
     }
   }
 

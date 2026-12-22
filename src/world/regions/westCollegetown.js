@@ -200,6 +200,71 @@ function makeBrickStorefrontTexture() {
   return tex;
 }
 
+function makeStripedAwningTexture(hexA, hexB) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d');
+
+  const stripes = 16;
+  const sw = c.width / stripes;
+  for (let i = 0; i < stripes; i++) {
+    g.fillStyle = i % 2 === 0 ? hexA : hexB;
+    g.fillRect(i * sw, 0, sw + 0.5, c.height);
+    // Subtle fabric fold shadow along stripe seams
+    g.fillStyle = 'rgba(0,0,0,0.08)';
+    g.fillRect(i * sw, 0, 1.5, c.height);
+  }
+
+  // Dark scalloped bottom hem
+  g.fillStyle = '#181a1f';
+  g.fillRect(0, c.height - 16, c.width, 16);
+  for (let i = 0; i < stripes; i++) {
+    g.fillStyle = i % 2 === 0 ? hexA : hexB;
+    g.beginPath();
+    g.arc(i * sw + sw * 0.5, c.height - 16, sw * 0.44, 0, Math.PI);
+    g.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(2, 1);
+  return tex;
+}
+
+function makeChalkboardTexture(title, lines) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 384;
+  const g = c.getContext('2d');
+
+  g.fillStyle = '#1f2326';
+  g.fillRect(0, 0, 256, 384);
+  g.strokeStyle = '#d8cfb8';
+  g.lineWidth = 6;
+  g.strokeRect(14, 14, 228, 356);
+
+  g.fillStyle = '#f5ecd4';
+  g.font = 'bold 26px sans-serif';
+  g.textAlign = 'center';
+  g.fillText(title, 128, 66, 206);
+
+  g.fillStyle = '#b31b1b';
+  g.fillRect(48, 84, 160, 4);
+
+  g.fillStyle = '#e7e2d5';
+  g.font = '20px sans-serif';
+  lines.forEach((line, idx) => {
+    g.fillText(line, 128, 134 + idx * 46, 206);
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function buildRegion(ctx) {
   const group = new THREE.Group();
   group.name = 'west-campus-collegetown';
@@ -248,7 +313,45 @@ export function buildRegion(ctx) {
       emissiveIntensity: 1.05,
       roughness: 0.2,
     }),
+    festoonBulb: new THREE.MeshStandardMaterial({
+      color: '#fff4d6',
+      emissive: '#ffc864',
+      emissiveIntensity: 0.25,
+      roughness: 0.22,
+      metalness: 0.05,
+    }),
   };
+
+  const storefrontGlowMat = new THREE.MeshStandardMaterial({
+    color: '#ffe8b8',
+    emissive: '#ffbe55',
+    emissiveIntensity: 0.28,
+    roughness: 0.25,
+    metalness: 0.08,
+  });
+  const stripedCarnelianAwning = new THREE.MeshStandardMaterial({
+    map: makeStripedAwningTexture('#B31B1B', '#F4EFE4'),
+    roughness: 0.62,
+  });
+  const stripedForestAwning = new THREE.MeshStandardMaterial({
+    map: makeStripedAwningTexture('#214D38', '#F4EFE4'),
+    roughness: 0.62,
+  });
+  const stripedNavyAwning = new THREE.MeshStandardMaterial({
+    map: makeStripedAwningTexture('#1F3654', '#F4EFE4'),
+    roughness: 0.62,
+  });
+  const cafeMenuChalkMat = new THREE.MeshStandardMaterial({
+    map: makeChalkboardTexture('DAILY SPECIALS', ['Espresso & Lattes', 'Fresh Pastries', 'Iced Tea & Boba', 'Hot Soup & Paninis']),
+    roughness: 0.85,
+  });
+  const ctbMenuChalkMat = new THREE.MeshStandardMaterial({
+    map: makeChalkboardTexture('CTB · BAGELS', ['Hot Bagels', 'House Espresso', 'Ithaca Roasters', 'Open Late']),
+    roughness: 0.85,
+  });
+
+  const signMaterials = [];
+  const festoonBulbMatrices = [];
 
   const gothicTex = makeLlenrocGothicTexture(3, 5);
   const gothicFacadeMat = new THREE.MeshStandardMaterial({
@@ -533,9 +636,17 @@ export function buildRegion(ctx) {
     }
 
     const tex = ctx.makeSignTexture(label, '#2c1e14', '#f4efe4', 512, 110);
+    const boardMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: '#ffffff',
+      emissiveMap: tex,
+      emissiveIntensity: 0.3,
+      roughness: 0.38,
+    });
+    signMaterials.push(boardMat);
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(2.35, 0.72, 0.12),
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 })
+      boardMat
     );
     board.position.set(0, 1.32, 0);
     board.castShadow = true;
@@ -546,6 +657,254 @@ export function buildRegion(ctx) {
     s.add(cap);
 
     parent.add(s);
+  }
+
+  function addSteppedStonePath(parent, x1, z1, x2, z2, width = 2.4, opts = {}) {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1.0) return;
+    const stepRun = opts.stepRun ?? 1.4;
+    const steps = Math.max(4, Math.round(dist / stepRun));
+    const yaw = Math.atan2(dx, dz);
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const pathGroup = new THREE.Group();
+    const treadGeo = new THREE.BoxGeometry(width, 1.36, stepRun + 0.22);
+    const curbGeo = new THREE.BoxGeometry(0.28, 0.9, stepRun + 0.22);
+
+    const postInterval = opts.postInterval ?? 4;
+    const railPtsL = [];
+    const railPtsR = [];
+
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 0.5) / steps;
+      const mx = x1 + dx * t;
+      const mz = z1 + dz * t;
+      const my = getH(mx, mz);
+
+      const tread = new THREE.Mesh(treadGeo, mat.bluestone);
+      tread.position.set(mx, my - 0.56, mz);
+      tread.rotation.y = yaw;
+      tread.receiveShadow = true;
+      pathGroup.add(tread);
+
+      for (const side of [-1, 1]) {
+        const off = side * (width * 0.5 + 0.14);
+        const cx = mx + off * cosY;
+        const cz = mz - off * sinY;
+        const curb = new THREE.Mesh(curbGeo, mat.llenroc);
+        curb.position.set(cx, my - 0.22, cz);
+        curb.rotation.y = yaw;
+        curb.castShadow = true;
+        curb.receiveShadow = true;
+        pathGroup.add(curb);
+      }
+
+      if (opts.handrails !== false && (i % postInterval === 0 || i === steps - 1)) {
+        for (const side of [-1, 1]) {
+          const off = side * (width * 0.5 + 0.06);
+          const px = mx + off * cosY;
+          const pz = mz - off * sinY;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.05, 6), mat.darkMetal);
+          post.position.set(px, my + 0.52, pz);
+          pathGroup.add(post);
+          const pt = new THREE.Vector3(px, my + 1.02, pz);
+          if (side < 0) railPtsL.push(pt);
+          else railPtsR.push(pt);
+        }
+      }
+    }
+
+    const up = new THREE.Vector3(0, 1, 0);
+    const dir = new THREE.Vector3();
+    const mid = new THREE.Vector3();
+    for (const pts of [railPtsL, railPtsR]) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        dir.subVectors(pts[i + 1], pts[i]);
+        const len = dir.length();
+        if (len < 0.05) continue;
+        mid.addVectors(pts[i], pts[i + 1]).multiplyScalar(0.5);
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, len + 0.04, 5), mat.darkMetal);
+        bar.position.copy(mid);
+        bar.quaternion.setFromUnitVectors(up, dir.normalize());
+        pathGroup.add(bar);
+      }
+    }
+
+    parent.add(pathGroup);
+  }
+
+  function addFestoonSpans(parent, spans, bulbMatrices, cordMat = mat.darkMetal) {
+    const up = new THREE.Vector3(0, 1, 0);
+    const p0 = new THREE.Vector3();
+    const p1 = new THREE.Vector3();
+    const mid = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    const segs = 6;
+    const cosR = Math.cos(parent.rotation.y || 0);
+    const sinR = Math.sin(parent.rotation.y || 0);
+
+    for (const sp of spans) {
+      const [ax, ay, az] = sp.a;
+      const [bx, by, bz] = sp.b;
+      const sag = sp.sag ?? 0.58;
+      const bulbs = sp.bulbs ?? 6;
+
+      for (let i = 0; i < segs; i++) {
+        const t0 = i / segs;
+        const t1 = (i + 1) / segs;
+        p0.set(
+          ax + (bx - ax) * t0,
+          ay + (by - ay) * t0 - 4 * sag * t0 * (1 - t0),
+          az + (bz - az) * t0
+        );
+        p1.set(
+          ax + (bx - ax) * t1,
+          ay + (by - ay) * t1 - 4 * sag * t1 * (1 - t1),
+          az + (bz - az) * t1
+        );
+        dir.subVectors(p1, p0);
+        const len = dir.length();
+        if (len < 0.01) continue;
+        mid.addVectors(p0, p1).multiplyScalar(0.5);
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, len + 0.02, 4), cordMat);
+        seg.position.copy(mid);
+        seg.quaternion.setFromUnitVectors(up, dir.normalize());
+        parent.add(seg);
+      }
+
+      for (let i = 0; i < bulbs; i++) {
+        const t = (i + 1) / (bulbs + 1);
+        const lx = ax + (bx - ax) * t;
+        const ly = ay + (by - ay) * t - 4 * sag * t * (1 - t) - 0.1;
+        const lz = az + (bz - az) * t;
+        const wx = parent.position.x + lx * cosR + lz * sinR;
+        const wy = parent.position.y + ly;
+        const wz = parent.position.z - lx * sinR + lz * cosR;
+        bulbMatrices.push(new THREE.Matrix4().makeTranslation(wx, wy, wz));
+      }
+    }
+  }
+
+  const wcBikeWheelGeo = new THREE.TorusGeometry(0.3, 0.03, 6, 12);
+  const wcBikeBarGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.64, 5);
+  const wcBikeHandleGeo = new THREE.CylinderGeometry(0.017, 0.017, 0.4, 5);
+  const wcBikeSeatGeo = new THREE.BoxGeometry(0.11, 0.05, 0.2);
+  const wcBikeFrameMats = [mat.carnelian, mat.steel, mat.navyAwning, mat.charcoal];
+
+  function addParkedBikes(parent, rackX, rackZ, rotY, count = 3, loops = 3) {
+    const bikes = new THREE.Group();
+    bikes.position.set(rackX, getH(rackX, rackZ) + 0.02, rackZ);
+    bikes.rotation.y = rotY;
+    const total = Math.min(count, loops);
+    for (let i = 0; i < total; i++) {
+      const lx = -((loops - 1) * 0.425) + i * 0.85 + 0.16;
+      const lz = i % 2 === 0 ? 0.14 : -0.14;
+      const frameMat = wcBikeFrameMats[i % wcBikeFrameMats.length];
+      const bk = new THREE.Group();
+      bk.position.set(lx, 0, lz);
+      bk.rotation.y = i % 2 === 0 ? 0.08 : Math.PI - 0.08;
+      bk.rotation.z = (i % 2 === 0 ? -1 : 1) * 0.06;
+
+      const wFront = new THREE.Mesh(wcBikeWheelGeo, mat.darkMetal);
+      wFront.position.set(0, 0.3, 0.44);
+      wFront.rotation.y = Math.PI / 2;
+      bk.add(wFront);
+
+      const wRear = new THREE.Mesh(wcBikeWheelGeo, mat.darkMetal);
+      wRear.position.set(0, 0.3, -0.44);
+      wRear.rotation.y = Math.PI / 2;
+      bk.add(wRear);
+
+      const topTube = new THREE.Mesh(wcBikeBarGeo, frameMat);
+      topTube.position.set(0, 0.64, 0.02);
+      topTube.rotation.x = Math.PI / 2;
+      bk.add(topTube);
+
+      const downTube = new THREE.Mesh(wcBikeBarGeo, frameMat);
+      downTube.position.set(0, 0.48, 0.05);
+      downTube.rotation.x = 0.84;
+      bk.add(downTube);
+
+      const seatTube = new THREE.Mesh(wcBikeBarGeo, frameMat);
+      seatTube.position.set(0, 0.54, -0.2);
+      seatTube.rotation.x = -0.22;
+      bk.add(seatTube);
+
+      const fork = new THREE.Mesh(wcBikeBarGeo, frameMat);
+      fork.position.set(0, 0.58, 0.36);
+      fork.rotation.x = -0.24;
+      bk.add(fork);
+
+      const handlebar = new THREE.Mesh(wcBikeHandleGeo, mat.steel);
+      handlebar.position.set(0, 0.86, 0.32);
+      handlebar.rotation.z = Math.PI / 2;
+      bk.add(handlebar);
+
+      const seat = new THREE.Mesh(wcBikeSeatGeo, mat.darkMetal);
+      seat.position.set(0, 0.82, -0.26);
+      bk.add(seat);
+
+      bikes.add(bk);
+    }
+    parent.add(bikes);
+  }
+
+  function addAFrameMenu(parent, x, y, z, rotY, chalkMat) {
+    const af = new THREE.Group();
+    af.position.set(x, y, z);
+    af.rotation.y = rotY;
+    for (const side of [-1, 1]) {
+      const panel = new THREE.Group();
+      panel.position.set(0, 0.46, side * 0.14);
+      panel.rotation.x = side * -0.18;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.94, 0.045), mat.walnut);
+      frame.castShadow = true;
+      panel.add(frame);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.8), chalkMat);
+      face.position.z = side * 0.025;
+      if (side < 0) face.rotation.y = Math.PI;
+      panel.add(face);
+      af.add(panel);
+    }
+    parent.add(af);
+  }
+
+  function addVerticalPoleBanner(parent, x, z, rotY, label, bgHex, fgHex, paired = false, poleH = 3.9) {
+    const g = new THREE.Group();
+    g.position.set(x, getH(x, z), z);
+    g.rotation.y = rotY;
+    const tex = ctx.makeSignTexture(label, bgHex, fgHex, 192, 448);
+    const bMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissive: '#ffffff',
+      emissiveMap: tex,
+      emissiveIntensity: 0.22,
+      roughness: 0.42,
+      side: THREE.DoubleSide,
+    });
+    signMaterials.push(bMat);
+
+    const sides = paired ? [-1, 1] : [1];
+    for (const side of sides) {
+      const bx = side * 0.36;
+      for (const ay of [poleH - 0.35, poleH - 1.65]) {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.68, 5), mat.darkMetal);
+        arm.rotation.z = Math.PI / 2;
+        arm.position.set(bx, ay, 0);
+        g.add(arm);
+      }
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 1.24), bMat);
+      cloth.position.set(bx, poleH - 1.0, 0);
+      cloth.castShadow = true;
+      g.add(cloth);
+    }
+    parent.add(g);
+  }
+
+  function addCornellStreetBanner(parent, x, z, rotY, label = 'CORNELL · COLLEGETOWN') {
+    addVerticalPoleBanner(parent, x, z, rotY, label, '#B31B1B', '#FFFFFF', true, 3.9);
   }
 
   // =========================================================================
@@ -634,9 +993,16 @@ export function buildRegion(ctx) {
 
     // Backlit proscenium header banner
     const headerTex = ctx.makeSignTexture('SLOPE DAY · CORNELL', '#B31B1B', '#FFFFFF', 512, 110);
+    const headerMat = new THREE.MeshStandardMaterial({
+      map: headerTex,
+      emissive: '#b31b1b',
+      emissiveIntensity: 0.48,
+      roughness: 0.38,
+    });
+    signMaterials.push(headerMat);
     const header = new THREE.Mesh(
       new THREE.BoxGeometry(20.4, 2.4, 0.6),
-      new THREE.MeshStandardMaterial({ map: headerTex, emissive: '#b31b1b', emissiveIntensity: 0.48 })
+      headerMat
     );
     header.position.set(0, 11.8, 4.95);
     stage.add(header);
@@ -690,7 +1056,10 @@ export function buildRegion(ctx) {
       addEvergreenPine(group, px, pz, ph, pr);
     }
 
-    // Libe Slope Rim Sunset Overlook (x = -112, z = 48..96): grounded benches, lamps, sign
+    // Scenic Libe Slope bluestone stepped path ascending north flank from West Ave (-244, 30) to Rim Overlook (-116, 42)
+    addSteppedStonePath(group, -244, 30, -116, 42, 2.5, { stepRun: 1.6, postInterval: 4, handrails: true });
+
+    // Libe Slope Rim Sunset Overlook (x = -112, z = 44..100): grounded benches, parapet seat wall, lantern piers, vista plaque
     for (let i = 0; i < 5; i++) {
       addCampusBench(group, -112, 48 + i * 12, 0, true);
     }
@@ -698,6 +1067,83 @@ export function buildRegion(ctx) {
       addCampusLamppost(group, -111.2, lz, 3.8, true);
     }
     addCornellSign(group, -111.5, 38.5, Math.PI / 2, 'LIBE SLOPE · OVERLOOK');
+
+    // Low Llenroc stone parapet seat wall with Indiana limestone cap along western rim edge (3 bay segments)
+    const rimBays = [[46, 61], [64, 79], [82, 97]];
+    for (const [zStart, zEnd] of rimBays) {
+      const subSegs = 5;
+      const dz = (zEnd - zStart) / subSegs;
+      for (let s = 0; s < subSegs; s++) {
+        const mz = zStart + (s + 0.5) * dz;
+        const my = getH(-113.8, mz);
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.75, dz + 0.08), mat.llenroc);
+        wall.position.set(-113.8, my - 0.32, mz);
+        wall.castShadow = true;
+        wall.receiveShadow = true;
+        group.add(wall);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, dz + 0.1), mat.limestone);
+        cap.position.set(-113.8, my + 0.6, mz);
+        cap.receiveShadow = true;
+        group.add(cap);
+      }
+    }
+    // 4 Llenroc stone viewing piers topped with warm Cornell period lanterns (0 PointLights)
+    for (const pz of [44.5, 62.5, 80.5, 98.5]) {
+      const py = getH(-113.8, pz);
+      const pier = new THREE.Group();
+      pier.position.set(-113.8, py, pz);
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.3, 0.95), mat.llenroc);
+      shaft.position.y = 0.05;
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      pier.add(shaft);
+      const pCap = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.16, 1.12), mat.limestone);
+      pCap.position.y = 1.26;
+      pier.add(pCap);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.18, 8), mat.darkMetal);
+      collar.position.y = 1.42;
+      pier.add(collar);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), mat.lampGlobe);
+      globe.position.y = 1.72;
+      pier.add(globe);
+      const hood = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.22, 8), mat.darkMetal);
+      hood.position.y = 1.98;
+      pier.add(hood);
+      group.add(pier);
+    }
+    // Angled bronze interpretive vista plaque at (-111.5, 72)
+    {
+      const vx = -111.5;
+      const vz = 72;
+      const vy = getH(vx, vz);
+      const vista = new THREE.Group();
+      vista.position.set(vx, vy, vz);
+      vista.rotation.y = -Math.PI / 2;
+      for (const lx of [-0.45, 0.45]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 1.35, 6), mat.darkMetal);
+        leg.position.set(lx, 0.42, 0);
+        vista.add(leg);
+      }
+      const vTex = ctx.makeSignTexture('CAYUGA LAKE · LIBE SLOPE OVERLOOK', '#2a2218', '#e8d4a2', 512, 160);
+      const vMat = new THREE.MeshStandardMaterial({
+        map: vTex,
+        emissive: '#ffffff',
+        emissiveMap: vTex,
+        emissiveIntensity: 0.28,
+        roughness: 0.36,
+        metalness: 0.35,
+      });
+      signMaterials.push(vMat);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.56, 0.08), mat.bronze);
+      board.position.set(0, 1.12, 0);
+      board.rotation.x = -0.62;
+      vista.add(board);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.46), vMat);
+      face.position.set(0, 1.15, 0.045);
+      face.rotation.x = -0.62;
+      vista.add(face);
+      group.add(vista);
+    }
 
     anchors.libeSlope = new THREE.Vector3(-155, getH(-155, 65) + 1.5, 65);
   }
@@ -762,6 +1208,12 @@ export function buildRegion(ctx) {
       },
     });
     group.add(poleGroup);
+
+    // West Campus Gothic stepped lantern walk connecting Baker Flagpole Plaza (-265, -35) to Baker Tower / War Memorial (-276, -86)
+    addSteppedStonePath(group, -266.2, -38.8, -276.0, -84.5, 2.3, { stepRun: 1.5, postInterval: 4, handrails: true });
+    for (const [lx, lz] of [[-266.2, -46.5], [-271.2, -57.5], [-270.8, -69.5], [-276.6, -80.5]]) {
+      addCampusLamppost(group, lx, lz, 3.8, true);
+    }
   }
 
   // =========================================================================
@@ -926,13 +1378,26 @@ export function buildRegion(ctx) {
         archRing.position.set(bay.cx, 5.85, az);
         archGroup.add(archRing);
       }
-      // Hanging emissive Gothic bronze lantern inside each bay
-      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 5), mat.darkMetal);
-      chain.position.set(bay.cx, 8.6, 0);
+      // Hanging Collegiate Gothic wrought-iron drop lantern inside each cloister bay (0 PointLights)
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.45, 5), mat.darkMetal);
+      chain.position.set(bay.cx, 8.62, 0);
       archGroup.add(chain);
-      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.5, 6), mat.lampGlobe);
-      lantern.position.set(bay.cx, 7.75, 0);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.24, 6), mat.darkMetal);
+      crown.position.set(bay.cx, 8.05, 0);
+      archGroup.add(crown);
+      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.17, 0.52, 6), mat.lampGlobe);
+      lantern.position.set(bay.cx, 7.68, 0);
       archGroup.add(lantern);
+      const bottomCap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.2, 6), mat.darkMetal);
+      bottomCap.rotation.x = Math.PI;
+      bottomCap.position.set(bay.cx, 7.34, 0);
+      archGroup.add(bottomCap);
+      for (let bar = 0; bar < 4; bar++) {
+        const ang = (bar / 4) * Math.PI * 2;
+        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.54, 4), mat.darkMetal);
+        rib.position.set(bay.cx + Math.cos(ang) * 0.23, 7.68, Math.sin(ang) * 0.23);
+        archGroup.add(rib);
+      }
     }
 
     // WWI War Memorial bronze inscription tablet centered above the main arch
@@ -1010,6 +1475,7 @@ export function buildRegion(ctx) {
 
       const [bx, bz] = toWorld(3.4, 2.4);
       addBikeRack(group, bx, bz, h.rotY, 3);
+      addParkedBikes(group, bx, bz, h.rotY, 3, 3);
 
       const [px1, pz1] = toWorld(-2.4, 0.8);
       const [px2, pz2] = toWorld(2.4, 0.8);
@@ -1024,11 +1490,11 @@ export function buildRegion(ctx) {
     //     Grounded bluestone gathering terraces, limestone seat walls, bistro tables & specimen trees
     //     All centers verified 14.6m-19.3m clear of surrounding building footprints
     const houseCourtyards = [
-      { name: 'Cook', x: -363, z: -86, rotY: 0.15, accent: mat.carnelian },
-      { name: 'Becker', x: -344, z: -34, rotY: -0.1, accent: mat.forestAwning },
-      { name: 'Rose', x: -306, z: -10, rotY: 0.2, accent: mat.carnelian },
-      { name: 'Bethe', x: -318, z: 162, rotY: 0.0, accent: mat.navyAwning },
-      { name: 'Keeton', x: -360, z: 142, rotY: 0.12, accent: mat.forestAwning },
+      { name: 'Cook', bannerLabel: 'ALICE COOK', bannerBg: '#B31B1B', x: -363, z: -86, rotY: 0.15, accent: mat.carnelian },
+      { name: 'Becker', bannerLabel: 'CARL BECKER', bannerBg: '#214D38', x: -344, z: -34, rotY: -0.1, accent: mat.forestAwning },
+      { name: 'Rose', bannerLabel: 'FLORA ROSE', bannerBg: '#B31B1B', x: -306, z: -10, rotY: 0.2, accent: mat.carnelian },
+      { name: 'Bethe', bannerLabel: 'HANS BETHE', bannerBg: '#1F3654', x: -318, z: 162, rotY: 0.0, accent: mat.navyAwning },
+      { name: 'Keeton', bannerLabel: 'WM. KEETON', bannerBg: '#214D38', x: -360, z: 142, rotY: 0.12, accent: mat.forestAwning },
     ];
     for (const c of houseCourtyards) {
       const cy = getH(c.x, c.z);
@@ -1084,11 +1550,29 @@ export function buildRegion(ctx) {
         court.add(canopy);
       }
 
+      // 4 slender dark-metal corner poles + overhead festoon string lights across the House courtyard (0 PointLights)
+      const hCorners = [[-3.85, -3.85], [3.85, -3.85], [-3.85, 3.85], [3.85, 3.85]];
+      const hTops = [];
+      for (const [px, pz] of hCorners) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 4.4, 7), mat.darkMetal);
+        pole.position.set(px, 1.7, pz);
+        pole.castShadow = true;
+        court.add(pole);
+        hTops.push([px, 3.85, pz]);
+      }
+      addFestoonSpans(court, [
+        { a: hTops[0], b: hTops[1], sag: 0.55, bulbs: 6 },
+        { a: hTops[2], b: hTops[3], sag: 0.55, bulbs: 6 },
+        { a: hTops[0], b: hTops[3], sag: 0.72, bulbs: 6 },
+        { a: hTops[1], b: hTops[2], sag: 0.72, bulbs: 6 },
+      ], festoonBulbMatrices);
+
       group.add(court);
 
-      // Grounded courtyard bench, specimen pine & warm globe lamppost framing the terrace
+      // Grounded courtyard bench, specimen pine, warm globe lamppost & double-sided vertical House banner
       addCampusBench(group, c.x - 1.8, c.z + 5.2, Math.PI / 2, true);
       addCampusLamppost(group, c.x + 4.8, c.z - 4.4, 3.8, true);
+      addVerticalPoleBanner(group, c.x + 4.8, c.z - 4.4, c.rotY, c.bannerLabel, c.bannerBg, '#FFFFFF', false, 3.8);
       addEvergreenPine(group, c.x - 5.6, c.z - 5.4, 10.5, 2.4);
     }
   }
@@ -1415,8 +1899,8 @@ export function buildRegion(ctx) {
       ctb.add(mullion);
     }
 
-    // Striped Carnelian-red & black sloped storefront awning
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.16, 2.1), mat.carnelian);
+    // Striped Carnelian-red & cream sloped storefront awning
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.16, 2.1), stripedCarnelianAwning);
     awning.position.set(0, 3.85, -7.15);
     awning.rotation.x = 0.28;
     awning.castShadow = true;
@@ -1428,9 +1912,16 @@ export function buildRegion(ctx) {
 
     // Iconic illuminated CTB fascia sign above the awning
     const signTex = ctx.makeSignTexture('CTB · COLLEGETOWN BAGELS', '#0B0B0D', '#FFFFFF', 512, 96);
+    const ctbSignMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      emissive: '#ef3340',
+      emissiveIntensity: 0.42,
+      roughness: 0.38,
+    });
+    signMaterials.push(ctbSignMat);
     const sign = new THREE.Mesh(
       new THREE.BoxGeometry(13.6, 1.65, 0.35),
-      new THREE.MeshStandardMaterial({ map: signTex, emissive: '#ef3340', emissiveIntensity: 0.42 })
+      ctbSignMat
     );
     sign.position.set(0, 5.15, -6.38);
     ctb.add(sign);
@@ -1485,12 +1976,30 @@ export function buildRegion(ctx) {
       ctb.add(canopy);
     }
 
+    // 3 perimeter iron poles + overhead festoon string lights across CTB patio (0 PointLights)
+    const ctbPoleXs = [-6.8, 0, 6.8];
+    const ctbSpans = [];
+    for (const px of ctbPoleXs) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 4.4, 7), mat.darkMetal);
+      pole.position.set(px, 1.7, -13.1);
+      pole.castShadow = true;
+      ctb.add(pole);
+      ctbSpans.push({ a: [px, 4.15, -6.3], b: [px, 3.85, -13.1], sag: 0.52, bulbs: 7 });
+    }
+    ctbSpans.push({ a: [-6.8, 3.85, -13.1], b: [0, 3.85, -13.1], sag: 0.42, bulbs: 6 });
+    ctbSpans.push({ a: [0, 3.85, -13.1], b: [6.8, 3.85, -13.1], sag: 0.42, bulbs: 6 });
+    addFestoonSpans(ctb, ctbSpans, festoonBulbMatrices);
+
+    // CTB sidewalk A-frame chalkboard menu near patio entry
+    addAFrameMenu(ctb, -2.4, 0.02, -12.6, 0.2, ctbMenuChalkMat);
+
     group.add(ctb);
 
-    // Collegetown streetscape around CTB patio: brick/stone planters, bike racks, globe lamps
+    // Collegetown streetscape around CTB patio: brick/stone planters, bike racks + parked bikes, globe lamps
     addStonePlanter(group, cx - 7.4, cz - 13.4, 0);
     addStonePlanter(group, cx + 7.4, cz - 13.4, 0);
-    addBikeRack(group, cx + 9.8, cz - 8.5, Math.PI / 2, 3);
+    addBikeRack(group, cx + 9.8, cz - 8.5, Math.PI / 2, 4);
+    addParkedBikes(group, cx + 9.8, cz - 8.5, Math.PI / 2, 4, 4);
     addCampusLamppost(group, cx - 8.4, cz - 13.8, 3.9, true);
     addCampusLamppost(group, cx + 8.4, cz - 13.8, 3.9, true);
 
@@ -1501,19 +2010,24 @@ export function buildRegion(ctx) {
     addCampusLamppost(group, -91.5, 673.8, 3.9, true);
     addCampusBench(group, -58.2, 648.0, 0, true);
     addCampusLamppost(group, -58.0, 654.5, 3.9, true);
+    addCornellStreetBanner(group, -58.0, 654.5, 0, 'BIG RED · ITHACA');
+    addCampusLamppost(group, -58.0, 632.0, 3.9, true);
+    addCornellStreetBanner(group, -58.0, 632.0, 0, 'CORNELL · COLLEGETOWN');
+    addCampusLamppost(group, -58.0, 678.0, 3.9, true);
+    addCornellStreetBanner(group, -58.0, 678.0, 0, 'CORNELL · COLLEGETOWN');
     addBikeRack(group, -58.4, 681.5, Math.PI / 2, 3);
     addStonePlanter(group, -58.4, 675.2, 0);
 
     // 7b. College Avenue Storefronts & Sidewalk Cafes (z = 626..696, clear of 8m roadway x = -56..-53)
     const collegeAveCafes = [
       // East sidewalk (x = -47.6, facing west toward College Ave)
-      { x: -47.6, z: 632.0, facing: -1, awningMat: mat.carnelian, label: 'COLLEGE AVE · CAFE ROW' },
-      { x: -47.6, z: 656.5, facing: -1, awningMat: mat.forestAwning, label: 'COLLEGETOWN · NOODLE & TEA' },
-      { x: -47.6, z: 674.5, facing: -1, awningMat: mat.navyAwning, label: 'ITHACA · BAKERY & COFFEE' },
-      { x: -47.6, z: 691.5, facing: -1, awningMat: mat.carnelian, label: 'DRYDEN CORNER · BISTRO' },
+      { x: -47.6, z: 632.0, facing: -1, awningMat: stripedCarnelianAwning, label: 'COLLEGE AVE · CAFE ROW' },
+      { x: -47.6, z: 656.5, facing: -1, awningMat: stripedForestAwning, label: 'COLLEGETOWN · NOODLE & TEA' },
+      { x: -47.6, z: 674.5, facing: -1, awningMat: stripedNavyAwning, label: 'ITHACA · BAKERY & COFFEE' },
+      { x: -47.6, z: 691.5, facing: -1, awningMat: stripedCarnelianAwning, label: 'DRYDEN CORNER · BISTRO' },
       // West sidewalk (x = -60.6, facing east toward College Ave beside Sheldon Court)
-      { x: -60.6, z: 641.5, facing: 1, awningMat: mat.forestAwning, label: 'SHELDON COURT · ESPRESSO' },
-      { x: -60.6, z: 692.5, facing: 1, awningMat: mat.navyAwning, label: 'COLLEGE AVE · BOOKS & CAFE' },
+      { x: -60.6, z: 641.5, facing: 1, awningMat: stripedForestAwning, label: 'SHELDON COURT · ESPRESSO' },
+      { x: -60.6, z: 692.5, facing: 1, awningMat: stripedNavyAwning, label: 'COLLEGE AVE · BOOKS & CAFE' },
     ];
     for (const cf of collegeAveCafes) {
       const cfy = getH(cf.x, cf.z);
@@ -1527,7 +2041,20 @@ export function buildRegion(ctx) {
       pad.receiveShadow = true;
       stall.add(pad);
 
-      // Sloped canvas storefront awning supported on slender black iron posts
+      // Recessed framed warm-lit storefront display window bay behind the awning (local z = -1.15)
+      const winFrame = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.5, 0.22), mat.darkMetal);
+      winFrame.position.set(0, 1.55, -1.15);
+      stall.add(winFrame);
+      const winGlass = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.15, 0.1), storefrontGlowMat);
+      winGlass.position.set(0, 1.55, -1.08);
+      stall.add(winGlass);
+      for (const mx of [-1.75, 0, 1.75]) {
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.16), mat.darkMetal);
+        mullion.position.set(mx, 1.55, -1.06);
+        stall.add(mullion);
+      }
+
+      // Sloped striped canvas storefront awning supported on slender black iron posts
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.14, 1.85), cf.awningMat);
       canopy.position.set(0, 3.05, 0.1);
       canopy.rotation.x = 0.26;
@@ -1544,14 +2071,21 @@ export function buildRegion(ctx) {
 
       // Warm backlit storefront fascia signboard
       const fTex = ctx.makeSignTexture(cf.label, '#17191f', '#f6efe0', 512, 84);
+      const fasciaMat = new THREE.MeshStandardMaterial({
+        map: fTex,
+        emissive: '#e8c47a',
+        emissiveIntensity: 0.28,
+        roughness: 0.42,
+      });
+      signMaterials.push(fasciaMat);
       const fascia = new THREE.Mesh(
         new THREE.BoxGeometry(5.6, 0.68, 0.16),
-        new THREE.MeshStandardMaterial({ map: fTex, emissive: '#e8c47a', emissiveIntensity: 0.28, roughness: 0.45 })
+        fasciaMat
       );
       fascia.position.set(0, 3.62, -0.72);
       stall.add(fascia);
 
-      // Two sidewalk bistro tables + chairs under the awning
+      // Two sidewalk bistro tables + chairs + tabletop cafe mugs & napkin holder under the awning
       for (const tx of [-1.65, 1.65]) {
         const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.07, 8), mat.darkMetal);
         tBase.position.set(tx, 0.06, 0.15);
@@ -1560,6 +2094,16 @@ export function buildRegion(ctx) {
         tTop.position.set(tx, 0.76, 0.15);
         tTop.castShadow = true;
         stall.add(tTop);
+        // Tabletop mugs & napkin dispenser
+        const mug1 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.09, 6), mat.white);
+        mug1.position.set(tx - 0.18, 0.835, 0.22);
+        stall.add(mug1);
+        const mug2 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.09, 6), mat.carnelian);
+        mug2.position.set(tx + 0.16, 0.835, 0.08);
+        stall.add(mug2);
+        const napkin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.06), mat.darkMetal);
+        napkin.position.set(tx, 0.835, 0.15);
+        stall.add(napkin);
         for (const cxOff of [-0.72, 0.72]) {
           const seat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.4), mat.darkMetal);
           seat.position.set(tx + cxOff, 0.44, 0.15);
@@ -1567,12 +2111,18 @@ export function buildRegion(ctx) {
         }
       }
 
+      // Sidewalk wooden A-frame chalkboard menu stand
+      addAFrameMenu(stall, -3.25, 0.02, 0.78, 0.22, cafeMenuChalkMat);
+
       group.add(stall);
       addStonePlanter(group, cf.x + cf.facing * 0.6, cf.z + 4.1, 0);
     }
     addCampusLamppost(group, -48.6, 644.0, 3.9, true);
+    addCornellStreetBanner(group, -48.6, 644.0, 0, 'CORNELL · COLLEGETOWN');
     addCampusLamppost(group, -48.6, 666.0, 3.9, true);
+    addCornellStreetBanner(group, -48.6, 666.0, 0, 'BIG RED · ITHACA');
     addCampusLamppost(group, -48.6, 684.0, 3.9, true);
+    addCornellStreetBanner(group, -48.6, 684.0, 0, 'CORNELL · COLLEGETOWN');
 
     anchors.collegetown = new THREE.Vector3(cx, cy + 1.5, cz - 10);
   }
@@ -2246,6 +2796,11 @@ export function buildRegion(ctx) {
     group.add(gate);
     addStonePlanter(group, ex + 8.6, ez + 3.2, 0);
     addStonePlanter(group, ex - 8.6, ez + 3.2, 0);
+    // Paired Cornell street-pole banners flanking the Eddy Street Gate approach
+    addCampusLamppost(group, ex - 6.8, ez + 5.2, 3.9, true);
+    addCornellStreetBanner(group, ex - 6.8, ez + 5.2, 0.05, 'CORNELL · COLLEGETOWN');
+    addCampusLamppost(group, ex + 6.8, ez + 5.2, 3.9, true);
+    addCornellStreetBanner(group, ex + 6.8, ez + 5.2, 0.05, 'BIG RED · ITHACA');
     anchors.eddyGate = new THREE.Vector3(ex, ey + 1.6, ez + 6);
   }
 
@@ -2347,6 +2902,37 @@ export function buildRegion(ctx) {
         addCampusBench(group, ap.x + 10.2, ap.z - 1.5, Math.PI / 2, true);
       }
     }
+  }
+
+  // Single region-wide InstancedMesh for all West Campus House & CTB patio festoon bulbs (1 draw call, 0 PointLights)
+  if (festoonBulbMatrices.length > 0) {
+    const festoonInst = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.11, 6, 6),
+      mat.festoonBulb,
+      festoonBulbMatrices.length
+    );
+    festoonBulbMatrices.forEach((m, idx) => festoonInst.setMatrixAt(idx, m));
+    festoonInst.instanceMatrix.needsUpdate = true;
+    group.add(festoonInst);
+  }
+
+  // Region-wide day/night emissive response for windows, lamp globes, festoon bulbs, storefronts & backlit signs
+  if (Array.isArray(ctx.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt = 0, state = {}) {
+        const isNight = Boolean(state.isNight);
+        const alpha = dt > 0 ? Math.min(1, dt * 6) : 1;
+        const lerpTo = (cur, target) => cur + (target - cur) * alpha;
+        mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, isNight ? 1.65 : 0.35);
+        mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, isNight ? 1.95 : 0.45);
+        mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, isNight ? 2.25 : 0.22);
+        storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, isNight ? 1.55 : 0.28);
+        const signTarget = isNight ? 1.05 : 0.3;
+        for (const sm of signMaterials) {
+          sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);
+        }
+      },
+    });
   }
 
   return { group, anchors };

@@ -142,17 +142,131 @@ html, body {
 #loc-card { left: 14px; }
 #mission-card { right: 14px; top: 56px; text-align: left; min-width: 228px; }
 
+/* Top-Center Live Compass Strip */
+#compass-strip {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  width: min(320px, calc(100vw - 540px));
+  height: 32px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--red-bright);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.compass-window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+.compass-tape {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  will-change: transform;
+}
+.compass-tick {
+  position: absolute;
+  bottom: 2px;
+  width: 1px;
+  height: 5px;
+  margin-left: -0.5px;
+  background: rgba(255, 255, 255, 0.38);
+}
+.compass-tick.major {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.85);
+}
+.compass-tick.north { background: var(--red-bright); }
+.compass-tick.major::before {
+  content: attr(data-label);
+  position: absolute;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--white);
+}
+.compass-tick.north::before {
+  color: #ff6b6b;
+  font-weight: 800;
+}
+.compass-notch {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top-width: 0;
+  border-bottom: 5px solid var(--red-bright);
+}
+.compass-heading {
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--white);
+  background: var(--red);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  padding: 0 5px;
+}
+.compass-carrier {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.compass-pip {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.compass-pip.mcgraw {
+  width: 13px;
+  font-size: 9px;
+  line-height: 11px;
+  font-weight: 800;
+  text-align: center;
+  color: var(--white);
+  background: var(--red-bright);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+}
+.compass-pip.mission {
+  top: -6px;
+  width: 9px;
+  height: 9px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #ff9900;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 8px rgba(255, 153, 0, 0.75);
+}
+
 /* Top-Center Live Look-At Building Nameplate Pill */
 #lookat-pill {
   position: fixed;
-  top: 14px;
+  top: 52px;
   left: 50%;
   transform: translate(-50%, -8px);
   z-index: 18;
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  max-width: min(360px, calc(100vw - 540px));
+  max-width: min(360px, calc(100vw - 640px));
   background: var(--panel);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -371,12 +485,34 @@ html, body {
   background: var(--red-bright);
   box-shadow: 0 0 6px var(--red-bright);
 }
+.loc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
 .loc-gps {
   font-size: 10px;
   color: var(--muted);
-  margin-top: 6px;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
+#loc-regions-pill {
+  background: rgba(179, 27, 27, 0.32);
+  border: 1px solid var(--border-red);
+  color: var(--white);
+  font-family: var(--font);
+  font-size: 9px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+#loc-regions-pill:hover { background: var(--red); }
 
 /* Top-Right Mission / Telemetry */
 .mission-kicker {
@@ -414,6 +550,40 @@ html, body {
   height: 100%;
   background: linear-gradient(90deg, #ff9900, #ff2222);
   transition: width 0.08s linear;
+}
+
+/* Live Performance & Flight Telemetry Badge */
+#telemetry-badge {
+  top: max(172px, calc(var(--mission-bottom, 164px) + 8px));
+  right: 14px;
+  min-width: 228px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 14px;
+  padding: 8px 14px 9px;
+  pointer-events: none;
+}
+.tel-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+}
+.tel-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--red-bright);
+}
+.tel-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--white);
+}
+.tel-unit {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 /* Settings Drawer Weather & Time Buttons */
@@ -622,6 +792,63 @@ html, body {
   letter-spacing: 0.05em;
 }
 
+/* Region Discovery Toast */
+#discovery-toast {
+  position: fixed;
+  right: 14px;
+  bottom: 34px;
+  z-index: 16;
+  width: 236px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--red-bright);
+  border-left: 2px solid var(--red-bright);
+  padding: 9px 13px 11px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(24px);
+  transition: opacity 0.3s ease, transform 0.3s ease, visibility 0.3s;
+}
+#discovery-toast.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
+}
+.discovery-kicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--red-bright);
+}
+.discovery-title {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--white);
+}
+.discovery-sub {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.discovery-bar {
+  height: 3px;
+  margin-top: 7px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.discovery-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--red), var(--red-bright));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.9s ease 0.25s;
+}
+
 /* 3D Floating Waypoint Pills */
 .wp-pill {
   position: fixed;
@@ -680,6 +907,7 @@ html, body {
   bottom: 16px;
   width: 158px;
   height: 158px;
+  --minimap-n-r: 72px;
   filter: drop-shadow(0 8px 20px rgba(0,0,0,0.75));
 }
 #minimap {
@@ -689,9 +917,9 @@ html, body {
 }
 .minimap-compass {
   position: absolute;
-  top: 4px;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%) translateY(calc(-1 * var(--minimap-n-r)));
   font-size: 9px;
   font-weight: 800;
   color: var(--red-bright);
@@ -835,6 +1063,14 @@ html, body {
   border-color: var(--red-bright);
 }
 .tp-name { font-size: 12px; font-weight: 700; }
+.tp-check {
+  display: none;
+  margin-left: 6px;
+  color: var(--red-bright);
+  font-weight: 800;
+}
+.tp-btn.discovered { border-left: 2px solid var(--red-bright); }
+.tp-btn.discovered .tp-check { display: inline; }
 .tp-desc { font-size: 10px; color: var(--muted); margin-top: 3px; }
 
 .eggs-list {
@@ -988,13 +1224,52 @@ body.photo-mode #credit {
   pointer-events: none;
 }
 
+/* Below this width the dock reaches the credit line, so the dock sits above it */
+@media (max-width: 1240px) {
+  #dock { bottom: 20px; }
+  #credit { bottom: 3px; }
+}
+@media (max-width: 1060px) {
+  #discovery-toast { bottom: 92px; }
+}
+@media (max-width: 960px) {
+  #compass-strip { width: calc(100vw - 640px); }
+}
 @media (max-width: 900px) {
   #campus-chat { display: none; }
   .hud-card { min-width: 170px; padding: 8px 10px; }
-  #minimap-wrap { width: 118px; height: 118px; }
+  #loc-card { width: 230px; }
+  .loc-foot { flex-wrap: wrap; gap: 5px 8px; }
+  #compass-strip { width: min(280px, calc(100vw - 500px)); }
+  #lookat-pill { max-width: calc(100vw - 500px); }
+  #mission-card { width: 228px; }
+  #telemetry-badge { width: 200px; min-width: 0; gap: 5px 10px; padding: 7px 10px 8px; }
+  #minimap-wrap { width: 118px; height: 118px; --minimap-n-r: 54px; }
   #minimap { width: 118px; height: 118px; }
   .dock-slot { width: 48px; height: 50px; }
 }
+@media (max-width: 720px) {
+  #minimap-wrap { bottom: 84px; }
+}
 @media (max-width: 680px) {
-  #lookat-pill { display: none; }
+  #lookat-pill,
+  #compass-strip { display: none; }
+  #btn-photo span,
+  #btn-settings span { display: none; }
+  #loc-card { width: calc(100vw - 196px); max-width: 240px; min-width: 0; }
+  #mission-card,
+  #telemetry-badge { width: 160px; min-width: 0; }
+  .tel-cell { white-space: normal; }
+  .tel-lbl { letter-spacing: 0.04em; white-space: nowrap; }
+  #center-banner { top: 38%; width: max-content; max-width: calc(100vw - 24px); }
+  .banner-main { padding: 7px 14px; }
+  .banner-title { font-size: 15px; letter-spacing: 0.1em; }
+  #dock { width: min(426px, calc(100vw - 16px)); gap: 4px; }
+  .dock-slot { flex: 1 1 0; width: auto; min-width: 0; padding: 4px 2px; }
+  .dock-lbl { font-size: 7.5px; letter-spacing: 0; }
+  .dock-lbl-top,
+  .dock-lbl-sub { font-size: 8px; letter-spacing: 0; }
+  /* Prompt and toast share the space right of the minimap */
+  #interact-prompt { left: calc(50% + 60px); max-width: calc(100vw - 162px); }
+  #discovery-toast { bottom: 134px; width: min(236px, calc(100vw - 162px)); }
 }

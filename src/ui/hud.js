@@ -7,6 +7,55 @@ import {
 } from '../data/campusLore.js';
 import { MODE_CONFIG } from '../entities/player.js';
 
+const DISCOVERED_KEY = 'cornell3d_discovered_zones_v1';
+const TELEMETRY_KEY = 'cornell3d_telemetry_v1';
+const MCGRAW_X = -36.35;
+const MCGRAW_Z = 47.79;
+// DEM heights are stored relative to the Arts Quad; this restores metres above sea level
+const TERRAIN_DATUM_MSL = 244;
+const RAD2DEG = 180 / Math.PI;
+// The strip shows 150 deg; the tape covers -90..450 deg so every heading has ticks on both sides
+const COMPASS_SPAN = 150;
+const COMPASS_TAPE_START = -90;
+const COMPASS_TAPE_DEG = 540;
+const COMPASS_PIP_LIMIT = 71;
+const DEFAULT_ZONE = { id: 'cornell', name: 'Cornell University', sub: 'Ithaca, New York · East Hill' };
+
+function readStorage(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Storage blocked or full: keep the in-memory state only
+  }
+}
+
+function zoneAt(x, z) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const zone of CAMPUS_ZONES) {
+    const d = Math.hypot(x - zone.x, z - zone.z);
+    if (d < zone.r && d < bestDist) {
+      bestDist = d;
+      best = zone;
+    }
+  }
+  return best;
+}
+
+function formatCount(n) {
+  if (n >= 999500) return `${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1000) return `${Math.round(n / 1000)}k`;
+  return String(n);
+}
+
 export class CampusHUD {
   constructor({ campusData, player, weather, audio, onStartPumpkin, onStartLouies }) {
     this.data = campusData;
@@ -26,7 +75,6 @@ export class CampusHUD {
     this._lastCamera = null;
     this._photoToastTimer = null;
     this._lastZoneChatAt = 0;
-    this._lastEnvPill = '';
 
     // Pre-index all named OSM buildings for zero-raycast look-at nameplate
     const catLabels = {
@@ -63,6 +111,15 @@ export class CampusHUD {
     this._lookAtNameEl = document.getElementById('lookat-name');
     this._lookAtMetaEl = document.getElementById('lookat-meta');
 
+    this._cacheDom();
+    this.discoveredZones = this._loadDiscoveredZones();
+    this._discoveryTimer = null;
+    this._gpsX = NaN;
+    this._gpsZ = NaN;
+    this._initCompass();
+    this._initTelemetry();
+    this._updateRegionsPill();
+
     // Waypoint DOM elements
     this.waypointsLayer = document.getElementById('waypoints-layer');
     this.staticWaypoints = [
@@ -80,6 +137,213 @@ export class CampusHUD {
     this._updateEnvPill();
     this._startAmbientChat();
     this.updateEggCount(0, CORNELL_EASTER_EGGS.length);
+  }
+
+  _cacheDom() {
+    const byId = (id) => document.getElementById(id);
+    this._el = {
+      locTitle: byId('loc-title'),
+      locSub: byId('loc-sub'),
+      locTime: byId('loc-time'),
+      locGps: byId('loc-gps'),
+      envPill: byId('loc-env-pill'),
+      regionsPill: byId('loc-regions-pill'),
+      missionCard: byId('mission-card'),
+      missionKicker: byId('mission-kicker'),
+      missionBig: byId('mission-big').firstChild,
+      missionUnit: byId('mission-unit'),
+      missionSub: byId('mission-sub'),
+      alertWrap: byId('alert-bar-wrap'),
+      alertBar: byId('alert-bar'),
+      compassTape: byId('compass-tape'),
+      compassHeading: byId('compass-heading'),
+      pipMcgraw: byId('compass-pip-mcgraw'),
+      pipMission: byId('compass-pip-mission'),
+      minimapN: byId('minimap-n'),
+      toast: byId('discovery-toast'),
+      toastTitle: byId('discovery-title'),
+      toastSub: byId('discovery-sub'),
+      toastFill: byId('discovery-fill'),
+      telBadge: byId('telemetry-badge'),
+      telBtn: byId('btn-telemetry'),
+      telFps: byId('tel-fps'),
+      telMs: byId('tel-ms'),
+      telDraws: byId('tel-draws'),
+      telTris: byId('tel-tris'),
+      telAgl: byId('tel-agl'),
+      telMsl: byId('tel-msl'),
+      settingsBtn: byId('btn-settings'),
+      settingsDrawer: byId('settings-drawer'),
+      settingsWrap: byId('settings-wrap'),
+    };
+    this._textCache = {};
+    this._styleCache = {};
+  }
+
+  _setText(key, value) {
+    if (this._textCache[key] === value) return;
+    this._textCache[key] = value;
+    this._el[key].textContent = value;
+  }
+
+  _setStyle(key, prop, value) {
+    const cached = this._styleCache[key] || (this._styleCache[key] = {});
+    if (cached[prop] === value) return;
+    cached[prop] = value;
+    this._el[key].style[prop] = value;
+  }
+
+  _setSettingsOpen(open) {
+    const { settingsDrawer, settingsBtn } = this._el;
+    settingsDrawer.style.display = open ? 'block' : 'none';
+    settingsBtn.classList.toggle('open', open);
+    settingsBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  _initCompass() {
+    const labels = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+    const frag = document.createDocumentFragment();
+    for (let deg = COMPASS_TAPE_START; deg <= COMPASS_TAPE_START + COMPASS_TAPE_DEG; deg += 15) {
+      const label = labels[(deg + 360) % 360];
+      const tick = document.createElement('span');
+      tick.className = `compass-tick${label ? ' major' : ''}${label === 'N' ? ' north' : ''}`;
+      tick.style.left = `${((deg - COMPASS_TAPE_START) / COMPASS_TAPE_DEG) * 100}%`;
+      if (label) tick.dataset.label = label;
+      frag.appendChild(tick);
+    }
+    this._el.compassTape.style.width = `${(COMPASS_TAPE_DEG / COMPASS_SPAN) * 100}%`;
+    this._el.compassTape.appendChild(frag);
+    this._lastHeading = NaN;
+    this._lastCamYaw = NaN;
+  }
+
+  _updateCompass(camera, activeMissionWp) {
+    camera.getWorldDirection(this._camDir);
+    const heading = (Math.atan2(this._camDir.x, -this._camDir.z) * RAD2DEG + 360) % 360;
+    if (!(Math.abs(heading - this._lastHeading) < 0.02)) {
+      this._lastHeading = heading;
+      const pct = ((heading - COMPASS_TAPE_START) / COMPASS_TAPE_DEG) * 100;
+      this._el.compassTape.style.transform = `translate3d(${-pct.toFixed(3)}%, 0, 0)`;
+      this._setText('compassHeading', `${String(Math.round(heading) % 360).padStart(3, '0')}°`);
+    }
+
+    this._placePip('pipMcgraw', camera, heading, MCGRAW_X, MCGRAW_Z);
+    if (activeMissionWp) {
+      this._placePip('pipMission', camera, heading, activeMissionWp.pos.x, activeMissionWp.pos.z);
+    }
+    this._setStyle('pipMission', 'display', activeMissionWp ? '' : 'none');
+
+    const yaw = this.player.camYaw;
+    if (yaw !== this._lastCamYaw) {
+      this._lastCamYaw = yaw;
+      const a = yaw.toFixed(4);
+      this._el.minimapN.style.transform =
+        `translate(-50%, -50%) rotate(${a}rad) translateY(calc(-1 * var(--minimap-n-r))) rotate(${-a}rad)`;
+    }
+  }
+
+  _placePip(key, camera, heading, x, z) {
+    const bearing = Math.atan2(x - camera.position.x, camera.position.z - z) * RAD2DEG;
+    const rel = ((bearing - heading + 540) % 360) - 180;
+    const shown = Math.max(-COMPASS_PIP_LIMIT, Math.min(COMPASS_PIP_LIMIT, rel));
+    this._setStyle(key, 'transform', `translate3d(${((shown / COMPASS_SPAN) * 100).toFixed(2)}%, 0, 0)`);
+    this._setStyle(key, 'opacity', shown === rel ? '1' : '0.6');
+  }
+
+  _loadDiscoveredZones() {
+    try {
+      const ids = JSON.parse(readStorage(DISCOVERED_KEY) || '[]');
+      return new Set(CAMPUS_ZONES.filter((z) => ids.includes(z.id)).map((z) => z.id));
+    } catch {
+      return new Set();
+    }
+  }
+
+  _discoverZone(zone, silent) {
+    if (zone.id === DEFAULT_ZONE.id || this.discoveredZones.has(zone.id)) return;
+    this.discoveredZones.add(zone.id);
+    writeStorage(DISCOVERED_KEY, JSON.stringify([...this.discoveredZones]));
+    this._updateRegionsPill();
+    this._syncTeleportBadges();
+    if (!silent) this._showDiscoveryToast(zone);
+  }
+
+  _updateRegionsPill() {
+    this._setText('regionsPill', `REGIONS ${this.discoveredZones.size}/${CAMPUS_ZONES.length}`);
+  }
+
+  _showDiscoveryToast(zone) {
+    const { toast, toastFill } = this._el;
+    const found = this.discoveredZones.size;
+    const total = CAMPUS_ZONES.length;
+    this._setText('toastTitle', zone.name);
+    this._setText('toastSub', `${found}/${total} CORNELL REGIONS`);
+    toastFill.style.transition = 'none';
+    toastFill.style.transform = `scaleX(${(found - 1) / total})`;
+    void toastFill.offsetWidth;
+    toastFill.style.transition = '';
+    toastFill.style.transform = `scaleX(${found / total})`;
+    toast.classList.add('show');
+    clearTimeout(this._discoveryTimer);
+    this._discoveryTimer = setTimeout(() => toast.classList.remove('show'), 3600);
+  }
+
+  _syncTeleportBadges() {
+    for (const { btn, zoneId } of this._teleportSpots || []) {
+      btn.classList.toggle('discovered', this.discoveredZones.has(zoneId));
+    }
+  }
+
+  _initTelemetry() {
+    this._perfMs = 0;
+    this._telemetryAt = 0;
+    this.setTelemetry(readStorage(TELEMETRY_KEY) === '1', false);
+
+    // The mission card grows with its alert bar and wrapped text, so the badge follows its bottom edge
+    if (typeof ResizeObserver !== 'undefined') {
+      const { missionCard, telBadge } = this._el;
+      new ResizeObserver(() => {
+        telBadge.style.setProperty('--mission-bottom', `${missionCard.offsetTop + missionCard.offsetHeight}px`);
+      }).observe(missionCard);
+    }
+  }
+
+  setTelemetry(on, persist = true) {
+    this.showTelemetry = on;
+    this._perfMs = 0;
+    this._telemetryAt = 0;
+    this._el.telBadge.style.display = on ? '' : 'none';
+    this._el.telBtn.textContent = on ? 'Telemetry: ON' : 'Telemetry: OFF';
+    this._el.telBtn.setAttribute('aria-pressed', String(on));
+    if (persist) writeStorage(TELEMETRY_KEY, on ? '1' : '0');
+  }
+
+  _updateTelemetry(perf) {
+    if (!this.showTelemetry) return;
+    // Gaps over 2 s are a backgrounded tab, not a slow frame
+    if (perf && perf.dt > 0 && perf.dt < 2) {
+      const ms = perf.dt * 1000;
+      this._perfMs = this._perfMs ? this._perfMs + (ms - this._perfMs) * (1 - Math.exp(-perf.dt * 3)) : ms;
+    }
+    const now = performance.now();
+    if (now - this._telemetryAt < 250) return;
+    this._telemetryAt = now;
+
+    if (this._perfMs) {
+      const fps = Math.round(1000 / this._perfMs);
+      this._setText('telFps', String(fps));
+      this._setText('telMs', `${this._perfMs.toFixed(1)} ms`);
+      this._setStyle('telFps', 'color', fps >= 50 ? '#6ee7b7' : fps >= 30 ? '#fbbf24' : 'var(--red-bright)');
+    }
+    const render = perf?.renderer?.info.render;
+    if (render) {
+      this._setText('telDraws', String(render.calls));
+      this._setText('telTris', formatCount(render.triangles));
+    }
+    const pos = this.player.pos;
+    const ground = this.player.terrain.getHeight(pos.x, pos.z);
+    this._setText('telAgl', `${Math.round(this.player.altitude)} m`);
+    this._setText('telMsl', `${Math.round(TERRAIN_DATUM_MSL + ground)} m MSL`);
   }
 
   _bindUI() {
@@ -123,13 +387,18 @@ export class CampusHUD {
     });
 
     // Top-right Settings drawer toggle
-    const settingsBtn = document.getElementById('btn-settings');
-    const settingsDrawer = document.getElementById('settings-drawer');
-    settingsBtn?.addEventListener('click', () => {
-      const open = settingsDrawer.style.display === 'none';
-      settingsDrawer.style.display = open ? 'block' : 'none';
-      settingsBtn.classList.toggle('open', open);
+    const { settingsBtn, settingsDrawer, settingsWrap } = this._el;
+    settingsBtn.addEventListener('click', () => {
+      this._setSettingsOpen(settingsDrawer.style.display === 'none');
     });
+    document.addEventListener('pointerdown', (e) => {
+      if (settingsDrawer.style.display !== 'none' && !settingsWrap.contains(e.target)) {
+        this._setSettingsOpen(false);
+      }
+    });
+
+    // Telemetry badge toggle
+    this._el.telBtn.addEventListener('click', () => this.setTelemetry(!this.showTelemetry));
 
     // Sound toggle
     const soundBtn = document.getElementById('btn-sound');
@@ -154,6 +423,7 @@ export class CampusHUD {
     chatToggle?.addEventListener('click', () => {
       const collapsed = chatBox.classList.toggle('collapsed');
       chatToggle.textContent = collapsed ? '▸' : '▾';
+      chatToggle.setAttribute('aria-expanded', String(!collapsed));
     });
 
     // Photo Mode buttons
@@ -161,8 +431,6 @@ export class CampusHUD {
       this.togglePhotoMode();
     });
     document.getElementById('btn-photo-menu')?.addEventListener('click', () => {
-      settingsDrawer.style.display = 'none';
-      settingsBtn.classList.remove('open');
       this.togglePhotoMode(true);
     });
     document.getElementById('btn-snap-photo')?.addEventListener('click', () => {
@@ -182,26 +450,34 @@ export class CampusHUD {
       this.audio.playChimes();
     });
     document.getElementById('btn-louies-run')?.addEventListener('click', () => {
-      settingsDrawer.style.display = 'none';
-      settingsBtn.classList.remove('open');
+      this._setSettingsOpen(false);
       if (this.onStartLouies) this.onStartLouies();
     });
 
     // Fast-travel modal
     const tpModal = document.getElementById('teleport-modal');
     const tpGrid = document.getElementById('teleport-grid');
+    const openTeleport = () => {
+      this._syncTeleportBadges();
+      tpModal.style.display = 'flex';
+    };
+    this._teleportSpots = [];
     TELEPORT_SPOTS.forEach((spot) => {
       const b = document.createElement('button');
       b.className = 'tp-btn';
-      b.innerHTML = `<div class="tp-name">${spot.name}</div><div class="tp-desc">${spot.desc}</div>`;
+      b.innerHTML = `<div class="tp-name">${spot.name}<span class="tp-check" title="Region discovered">✓</span></div><div class="tp-desc">${spot.desc}</div>`;
       b.addEventListener('click', () => {
         this.player.teleport(spot.x, spot.z, spot.yaw);
         tpModal.style.display = 'none';
       });
       tpGrid.appendChild(b);
+      this._teleportSpots.push({ btn: b, zoneId: zoneAt(spot.x, spot.z)?.id });
     });
-    document.getElementById('btn-teleport')?.addEventListener('click', () => {
-      tpModal.style.display = 'flex';
+    document.getElementById('btn-teleport')?.addEventListener('click', openTeleport);
+    this._el.regionsPill.addEventListener('click', () => {
+      // Drop focus so Space (jump) doesn't re-open the map
+      this._el.regionsPill.blur();
+      openTeleport();
     });
     document.getElementById('teleport-close')?.addEventListener('click', () => {
       tpModal.style.display = 'none';
@@ -246,6 +522,8 @@ export class CampusHUD {
     // Global hotkeys
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      // Leave browser shortcuts (Cmd/Ctrl+R, F, P, T, L, M...) alone
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (this.photoMode && (e.code === 'Enter' || e.code === 'Space')) {
         if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
         e.preventDefault();
@@ -272,7 +550,12 @@ export class CampusHUD {
         const next = order[(order.indexOf(this.weather.timePreset) + 1) % order.length];
         document.querySelector(`[data-time="${next}"]`)?.click();
       } else if (e.code === 'KeyM') {
-        tpModal.style.display = tpModal.style.display === 'flex' ? 'none' : 'flex';
+        if (tpModal.style.display === 'flex') tpModal.style.display = 'none';
+        else openTeleport();
+      } else if (e.code === 'KeyI' || e.code === 'Backquote') {
+        if (!e.repeat) this.setTelemetry(!this.showTelemetry);
+      } else if (e.key === '?') {
+        if (!e.repeat) helpModal.style.display = helpModal.style.display === 'flex' ? 'none' : 'flex';
       } else if (e.code === 'KeyH') {
         if (this.player.mode === 'car' || this.player.mode === 'tcat') this.audio.playHorn();
         else this.audio.playChimes();
@@ -280,6 +563,7 @@ export class CampusHUD {
         if (this.photoMode) {
           this.togglePhotoMode(false);
         }
+        this._setSettingsOpen(false);
         tpModal.style.display = 'none';
         eggsModal.style.display = 'none';
         helpModal.style.display = 'none';
@@ -363,27 +647,23 @@ export class CampusHUD {
   }
 
   updateMissionCard(info) {
-    const kicker = document.getElementById('mission-kicker');
-    const big = document.getElementById('mission-big');
-    const sub = document.getElementById('mission-sub');
-    const barWrap = document.getElementById('alert-bar-wrap');
-    const bar = document.getElementById('alert-bar');
-
     if (info.active) {
-      kicker.textContent = info.kicker;
-      big.innerHTML = `${info.big} <span class="mission-unit">${info.unit || ''}</span>`;
-      sub.textContent = info.sub;
-      barWrap.style.display = info.alertPct > 0 ? 'block' : 'none';
-      bar.style.width = `${Math.min(100, info.alertPct || 0)}%`;
+      this._setText('missionKicker', info.kicker);
+      this._setText('missionBig', `${info.big} `);
+      this._setText('missionUnit', info.unit || '');
+      this._setText('missionSub', info.sub);
+      this._setStyle('alertWrap', 'display', info.alertPct > 0 ? 'block' : 'none');
+      this._setStyle('alertBar', 'width', `${Math.min(100, info.alertPct || 0).toFixed(1)}%`);
     } else {
       const mph = Math.round(Math.abs(this.player.speed) * 2.237);
       const alt = Math.round(this.player.altitude);
-      kicker.textContent = MODE_CONFIG[this.player.mode]?.label || 'BIG RED TELEMETRY';
-      big.innerHTML = `${mph} mph <span class="mission-unit">· ALT ${alt}m</span>`;
-      sub.textContent = this.player.mode === 'jetpack'
+      this._setText('missionKicker', MODE_CONFIG[this.player.mode]?.label || 'BIG RED TELEMETRY');
+      this._setText('missionBig', `${mph} mph `);
+      this._setText('missionUnit', `· ALT ${alt}m`);
+      this._setText('missionSub', this.player.mode === 'jetpack'
         ? 'SPACE ascend · C descend · SHIFT boost'
-        : 'Switch modes below or open Settings above';
-      barWrap.style.display = 'none';
+        : 'Switch modes below or open Settings above');
+      this._setStyle('alertWrap', 'display', 'none');
     }
   }
 
@@ -508,16 +788,11 @@ export class CampusHUD {
   }
 
   _updateEnvPill() {
-    const el = document.getElementById('loc-env-pill');
-    if (!el) return;
     const tLabel = (this.weather.timePreset || 'sunset').toUpperCase();
     const wRaw = this.weather.weather || 'clear';
     const wLabel = wRaw === 'winter' ? 'SNOW' : wRaw.toUpperCase();
     const text = `${tLabel} · ${wLabel}`;
-    if (text !== this._lastEnvPill) {
-      this._lastEnvPill = text;
-      el.textContent = text;
-    }
+    this._setText('envPill', text);
   }
 
   togglePhotoMode(force) {
@@ -526,12 +801,7 @@ export class CampusHUD {
     document.body.classList.toggle('photo-mode', next);
     const bar = document.getElementById('photo-bar');
     if (bar) bar.style.display = next ? 'flex' : 'none';
-    if (next) {
-      const drawer = document.getElementById('settings-drawer');
-      const settingsBtn = document.getElementById('btn-settings');
-      if (drawer) drawer.style.display = 'none';
-      if (settingsBtn) settingsBtn.classList.remove('open');
-    }
+    if (next) this._setSettingsOpen(false);
   }
 
   capturePostcard() {
@@ -752,52 +1022,55 @@ export class CampusHUD {
         return;
       }
       pill.style.display = 'flex';
-      pill.className = `wp-pill${item.mission ? ' mission' : ''}`;
       pill.style.left = `${sx}px`;
       pill.style.top = `${sy}px`;
-      pill.innerHTML = `<span>${item.label}</span><span class="wp-dist">${dist} m</span>`;
+      if (pill._label !== item.label || pill._dist !== dist) {
+        pill._label = item.label;
+        pill._dist = dist;
+        pill.className = `wp-pill${item.mission ? ' mission' : ''}`;
+        pill.innerHTML = `<span>${item.label}</span><span class="wp-dist">${dist} m</span>`;
+      }
     });
   }
 
-  update(camera, activeMissionWp) {
+  update(camera, activeMissionWp, perf) {
     this._lastCamera = camera;
     const pos = this.player.pos;
     const orig = this.data.origin;
 
     // Live GPS coordinates
-    const lat = orig.lat - pos.z / orig.mPerLat;
-    const lon = orig.lon + pos.x / orig.mPerLon;
-    document.getElementById('loc-gps').textContent = `${lat.toFixed(5)}° N  ${Math.abs(lon).toFixed(5)}° W`;
-    document.getElementById('loc-time').textContent = this.weather.getState().clock;
+    if (pos.x !== this._gpsX || pos.z !== this._gpsZ) {
+      this._gpsX = pos.x;
+      this._gpsZ = pos.z;
+      const lat = orig.lat - pos.z / orig.mPerLat;
+      const lon = orig.lon + pos.x / orig.mPerLon;
+      this._setText('locGps', `${lat.toFixed(5)}° N  ${Math.abs(lon).toFixed(5)}° W`);
+    }
+    this._setText('locTime', this.weather.getState().clock);
     this._updateEnvPill();
 
     // Zone detection
-    let bestZone = null;
-    let bestDist = Infinity;
-    for (const z of CAMPUS_ZONES) {
-      const d = Math.hypot(pos.x - z.x, pos.z - z.z);
-      if (d < z.r && d < bestDist) {
-        bestDist = d;
-        bestZone = z;
-      }
-    }
-    const zone = bestZone || { id: 'cornell', name: 'Cornell University', sub: 'Ithaca, New York · East Hill' };
+    const zone = zoneAt(pos.x, pos.z) || DEFAULT_ZONE;
     if (zone.id !== this.currentZoneId) {
       const prevZoneId = this.currentZoneId;
       this.currentZoneId = zone.id;
       this.currentZoneName = zone.name;
-      document.getElementById('loc-title').textContent = zone.name;
-      document.getElementById('loc-sub').textContent = zone.sub;
+      this._setText('locTitle', zone.name);
+      this._setText('locSub', zone.sub);
       this.showBanner('ENTERING', zone.name.toUpperCase(), zone.sub, 3000);
       if (prevZoneId !== null) {
         this._postZoneChat(zone.id);
       }
+      // The spawn zone is recorded without a toast so it doesn't compete with the boot banner
+      this._discoverZone(zone, prevZoneId === null);
     }
 
     if ((this._lookAtFrame++ % 3) === 0) {
       this._updateLookAt(camera);
     }
 
+    this._updateCompass(camera, activeMissionWp);
+    this._updateTelemetry(perf);
     this._drawMinimap(activeMissionWp);
     this._updateWaypoints(camera, activeMissionWp);
   }

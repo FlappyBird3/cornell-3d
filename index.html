@@ -45,7 +45,19 @@
         <span class="mode-badge"><span class="mode-dot"></span><span id="mode-label">TOUCHDOWN</span></span>
         <span class="loc-env-pill" id="loc-env-pill">SUNSET · CLEAR</span>
       </div>
-      <div class="loc-gps" id="loc-gps">42.44800° N &nbsp;76.48460° W</div>
+      <div class="loc-foot">
+        <div class="loc-gps" id="loc-gps">42.44800° N &nbsp;76.48460° W</div>
+        <button type="button" id="loc-regions-pill" title="Regions discovered — open Fast Travel (M)">REGIONS 0/19</button>
+      </div>
+    </div>
+
+    <!-- Top-Center Live Compass Strip (ticks & labels are generated in hud.js) -->
+    <div id="compass-strip" aria-hidden="true">
+      <div class="compass-window"><div class="compass-tape" id="compass-tape"></div></div>
+      <div class="compass-notch"></div>
+      <div class="compass-carrier" id="compass-pip-mcgraw"><span class="compass-pip mcgraw">M</span></div>
+      <div class="compass-carrier" id="compass-pip-mission" style="display:none"><span class="compass-pip mission"></span></div>
+      <div class="compass-heading" id="compass-heading">000°</div>
     </div>
 
     <!-- Top-Center Live Look-At Building Nameplate Pill -->
@@ -67,7 +79,7 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           <span>PHOTO</span>
         </button>
-        <button id="btn-settings" title="Settings">
+        <button id="btn-settings" title="Settings" aria-expanded="false" aria-controls="settings-drawer">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>SETTINGS</span>
         </button>
@@ -98,6 +110,7 @@
             <button class="set-action" id="btn-photo-menu">Photo Mode (F)</button>
             <button class="set-action" id="btn-waypoints">Waypoints: ON</button>
             <button class="set-action" id="btn-sound">Sound Effects: ON</button>
+            <button class="set-action" id="btn-telemetry" aria-pressed="false" title="Toggle Telemetry (I / `)">Telemetry: OFF</button>
             <button class="set-action" id="btn-help">Controls Guide</button>
           </div>
         </div>
@@ -115,12 +128,20 @@
       </div>
     </div>
 
+    <!-- Live Performance & Flight Telemetry Badge (toggle: I / `) -->
+    <div class="hud-card" id="telemetry-badge" style="display:none">
+      <div class="tel-cell"><span class="tel-lbl">FPS</span><span class="tel-val"><span id="tel-fps">--</span> <span class="tel-unit" id="tel-ms">-- ms</span></span></div>
+      <div class="tel-cell"><span class="tel-lbl">DRAW CALLS</span><span class="tel-val" id="tel-draws">--</span></div>
+      <div class="tel-cell"><span class="tel-lbl">TRIS</span><span class="tel-val" id="tel-tris">--</span></div>
+      <div class="tel-cell"><span class="tel-lbl">ALT</span><span class="tel-val"><span id="tel-agl">0 m</span> <span class="tel-unit">AGL</span></span><span class="tel-unit" id="tel-msl">-- m MSL</span></div>
+    </div>
+
     <!-- Left Campus Chat -->
     <div id="campus-chat">
       <div class="chat-header">
         <span class="chat-tag">CAMPUS CHAT</span>
         <span class="chat-status"><span class="live-dot"></span>Connected · <span id="chat-online">14</span> online</span>
-        <button type="button" id="btn-chat-toggle" title="Collapse / Expand Campus Chat" aria-label="Toggle Campus Chat">▾</button>
+        <button type="button" id="btn-chat-toggle" title="Collapse / Expand Campus Chat" aria-label="Toggle Campus Chat" aria-expanded="true" aria-controls="chat-messages">▾</button>
       </div>
       <div class="chat-messages" id="chat-messages"></div>
       <form class="chat-form" id="chat-form">
@@ -137,6 +158,14 @@
         <span class="banner-wing"></span>
       </div>
       <div class="banner-sub" id="banner-sub">Ithaca, New York · Far Above Cayuga's Waters</div>
+    </div>
+
+    <!-- Region Discovery Toast -->
+    <div id="discovery-toast" role="status" aria-live="polite">
+      <div class="discovery-kicker">REGION DISCOVERED</div>
+      <div class="discovery-title" id="discovery-title"></div>
+      <div class="discovery-sub" id="discovery-sub"></div>
+      <div class="discovery-bar"><div class="discovery-fill" id="discovery-fill"></div></div>
     </div>
 
     <!-- Floating 3D Waypoint Pills Container -->
@@ -240,6 +269,8 @@
           <div><kbd>M</kbd></div><div>Fast Travel Map</div>
           <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
           <div><kbd>H</kbd></div><div>Horn / Chimes Bell</div>
+          <div><kbd>I</kbd> / <kbd>`</kbd></div><div>Toggle Telemetry</div>
+          <div><kbd>?</kbd></div><div>Controls Guide</div>
         </div>
       </div>
     </div>

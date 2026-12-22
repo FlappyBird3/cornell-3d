@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 function createSignMaterial(ctx, text, bg, fg, w = 512, h = 128, emissiveIntensity = 0.35) {
+  w = Math.max(w, Math.ceil(text.length * Math.round(h * 0.36) * 0.6 + 48));
   let tex = null;
   if (ctx && typeof ctx.makeSignTexture === 'function') {
     tex = ctx.makeSignTexture(text, bg, fg, w, h);
@@ -373,10 +374,9 @@ export function buildRegion(ctx) {
     wood: new THREE.MeshStandardMaterial({ color: 0x7b5233, roughness: 0.82, metalness: 0.04 }),
     soil: new THREE.MeshStandardMaterial({ color: 0x463628, roughness: 0.95, metalness: 0.0 }),
     foliage: new THREE.MeshStandardMaterial({ color: 0x38642b, roughness: 0.88, metalness: 0.0 }),
+    foliageLight: new THREE.MeshStandardMaterial({ color: 0x528238, roughness: 0.88, metalness: 0.0 }),
     copper: new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.38, metalness: 0.65 }),
-    turfLight: new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.92, metalness: 0.0 }),
     turfDark: new THREE.MeshStandardMaterial({ color: 0x246928, roughness: 0.92, metalness: 0.0 }),
-    endzoneRed: new THREE.MeshStandardMaterial({ color: 0xb31b1b, roughness: 0.88, metalness: 0.0 }),
     goalpostYellow: new THREE.MeshStandardMaterial({ color: 0xf5c518, roughness: 0.32, metalness: 0.25 }),
     asphalt: new THREE.MeshStandardMaterial({ color: 0x383a3e, roughness: 0.94, metalness: 0.02 }),
     waffleCone: new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.78, metalness: 0.02 }),
@@ -621,56 +621,147 @@ export function buildRegion(ctx) {
   // Track / sideline apron
   placeMesh(stadium, new THREE.BoxGeometry(72, 0.22, 114), mats.asphalt, 0, 0.16, 0);
 
-  // Full 100m x 50m football turf (runs N-S along Z: z = -50..+50, x = -25..+25)
-  // 8m Carnelian Red endzones at North (z = -46) and South (z = +46), 84m striped green field (10 bands of 8.4m)
-  const stripeLen = 8.4;
-  for (let i = 0; i < 10; i++) {
-    const sz = -42 + stripeLen * (i + 0.5);
-    placeMesh(
-      stadium,
-      new THREE.BoxGeometry(50, 0.14, stripeLen),
-      i % 2 === 0 ? mats.turfLight : mats.turfDark,
-      0,
-      0.3,
-      sz
-    );
+  // Full Schoellkopf Field turf surface: single base slab + single crisp 1024x2048 painted canvas
+  placeMesh(stadium, new THREE.BoxGeometry(56, 0.14, 106), mats.turfDark, 0, 0.3, 0);
+
+  let fieldTex = null;
+  if (typeof document !== 'undefined') {
+    const fieldCanvas = document.createElement('canvas');
+    fieldCanvas.width = 1024;
+    fieldCanvas.height = 2048;
+    const fc = fieldCanvas.getContext('2d');
+    if (fc) {
+      fc.save();
+      fc.scale(1024 / 56, 2048 / 106);
+      fc.translate(28, 53);
+
+      // Base turf green
+      fc.fillStyle = '#246928';
+      fc.fillRect(-28, -53, 56, 106);
+
+      // Ten 8.4m mowed turf bands between goal lines (z = -42..42)
+      const bandLen = 8.4;
+      for (let i = 0; i < 10; i++) {
+        fc.fillStyle = i % 2 === 0 ? '#2e7d32' : '#246928';
+        fc.fillRect(-25, -42 + i * bandLen, 50, bandLen);
+      }
+
+      // Carnelian Red end zones (|z| = 42..50)
+      fc.fillStyle = '#B31B1B';
+      fc.fillRect(-25, -50, 50, 8);
+      fc.fillRect(-25, 42, 50, 8);
+
+      // White 1.5m perimeter border outside x = +-25 and z = +-50
+      fc.fillStyle = '#FFFFFF';
+      fc.fillRect(-26.5, -51.5, 1.5, 103);
+      fc.fillRect(25, -51.5, 1.5, 103);
+      fc.fillRect(-26.5, -51.5, 53, 1.5);
+      fc.fillRect(-26.5, 50, 53, 1.5);
+
+      // Goal lines (0.3m wide at z = +-42)
+      fc.fillRect(-25, -42 - 0.15, 50, 0.3);
+      fc.fillRect(-25, 42 - 0.15, 50, 0.3);
+
+      // 5-yard lines every 4.2m between goal lines (0.16m wide)
+      for (let i = 1; i < 20; i++) {
+        const lz = -42 + i * 4.2;
+        fc.fillRect(-25, lz - 0.08, 50, 0.16);
+      }
+
+      // Hash marks every 0.84m between goal lines (0.6m long x 0.1m wide) at x = +-24.2 and +-6
+      for (let i = 1; i < 100; i++) {
+        if (i % 5 === 0) continue;
+        const hz = -42 + i * 0.84;
+        for (const hx of [-24.2, -6, 6, 24.2]) {
+          fc.fillRect(hx - 0.3, hz - 0.05, 0.6, 0.1);
+        }
+      }
+
+      // Yard-line numbers (10..50..10) reading upright from their nearest sideline
+      const yardNums = ['10', '20', '30', '40', '50', '40', '30', '20', '10'];
+      fc.fillStyle = '#FFFFFF';
+      fc.font = '900 2.4px sans-serif';
+      fc.textAlign = 'center';
+      fc.textBaseline = 'middle';
+      for (let i = 0; i < yardNums.length; i++) {
+        const nz = -33.6 + 8.4 * i;
+        fc.save();
+        fc.translate(17, nz);
+        fc.rotate(-Math.PI / 2);
+        fc.fillText(yardNums[i], 0, 0);
+        fc.restore();
+
+        fc.save();
+        fc.translate(-17, nz);
+        fc.rotate(Math.PI / 2);
+        fc.fillText(yardNums[i], 0, 0);
+        fc.restore();
+      }
+
+      // End zone lettering: BIG RED north (right from Crescent), CORNELL south (left from Crescent)
+      fc.font = '900 5.5px sans-serif';
+      fc.save();
+      fc.translate(0, -46);
+      fc.fillText('BIG RED', 0, 0, 40);
+      fc.restore();
+
+      fc.save();
+      fc.translate(0, 46);
+      fc.rotate(Math.PI);
+      fc.fillText('CORNELL', 0, 0, 40);
+      fc.restore();
+
+      // Midfield chamfered block C (9m wide x 7m tall, red fill, 0.35m white outline), upright from Crescent (East)
+      fc.save();
+      fc.rotate(-Math.PI / 2);
+      fc.beginPath();
+      fc.moveTo(4.5, -1.1);
+      fc.lineTo(4.5, -2.5);
+      fc.lineTo(3.5, -3.5);
+      fc.lineTo(-3.5, -3.5);
+      fc.lineTo(-4.5, -2.5);
+      fc.lineTo(-4.5, 2.5);
+      fc.lineTo(-3.5, 3.5);
+      fc.lineTo(3.5, 3.5);
+      fc.lineTo(4.5, 2.5);
+      fc.lineTo(4.5, 1.1);
+      fc.lineTo(2.5, 1.1);
+      fc.lineTo(2.5, 1.35);
+      fc.lineTo(2.15, 1.7);
+      fc.lineTo(-2.15, 1.7);
+      fc.lineTo(-2.5, 1.35);
+      fc.lineTo(-2.5, -1.35);
+      fc.lineTo(-2.15, -1.7);
+      fc.lineTo(2.15, -1.7);
+      fc.lineTo(2.5, -1.35);
+      fc.lineTo(2.5, -1.1);
+      fc.closePath();
+      fc.fillStyle = '#B31B1B';
+      fc.fill();
+      fc.lineWidth = 0.35;
+      fc.lineJoin = 'miter';
+      fc.strokeStyle = '#FFFFFF';
+      fc.stroke();
+      fc.restore();
+
+      fc.restore();
+    }
+    fieldTex = new THREE.CanvasTexture(fieldCanvas);
+    fieldTex.colorSpace = THREE.SRGBColorSpace;
+    fieldTex.anisotropy = 8;
   }
-  // North & South Carnelian Red endzones
-  placeMesh(stadium, new THREE.BoxGeometry(50, 0.14, 8), mats.endzoneRed, 0, 0.3, -46);
-  placeMesh(stadium, new THREE.BoxGeometry(50, 0.14, 8), mats.endzoneRed, 0, 0.3, 46);
 
-  // Endzone "CORNELL" & "BIG RED" white signage flush on turf
-  const endzoneCornellMat = createSignMaterial(ctx, 'CORNELL', '#B31B1B', '#FFFFFF', 512, 128, 0.08);
-  const ezNorth = new THREE.Mesh(new THREE.PlaneGeometry(34, 6.2), endzoneCornellMat);
-  ezNorth.rotation.x = -Math.PI / 2;
-  ezNorth.position.set(0, 0.39, -46);
-  stadium.add(ezNorth);
-
-  const endzoneBigRedMat = createSignMaterial(ctx, 'BIG RED', '#B31B1B', '#FFFFFF', 512, 128, 0.08);
-  const ezSouth = new THREE.Mesh(new THREE.PlaneGeometry(34, 6.2), endzoneBigRedMat);
-  ezSouth.rotation.x = -Math.PI / 2;
-  ezSouth.rotation.z = Math.PI;
-  ezSouth.position.set(0, 0.39, 46);
-  stadium.add(ezSouth);
-
-  // White yard lines & sideline borders
-  const lineMat = mats.crispWhite;
-  placeMesh(stadium, new THREE.BoxGeometry(0.45, 0.04, 100.4), lineMat, -25, 0.38, 0, false);
-  placeMesh(stadium, new THREE.BoxGeometry(0.45, 0.04, 100.4), lineMat, 25, 0.38, 0, false);
-  placeMesh(stadium, new THREE.BoxGeometry(50.4, 0.04, 0.45), lineMat, 0, 0.38, -50, false);
-  placeMesh(stadium, new THREE.BoxGeometry(50.4, 0.04, 0.45), lineMat, 0, 0.38, 50, false);
-  const yardLineGeo = new THREE.BoxGeometry(50, 0.04, 0.32);
-  for (let i = 0; i <= 10; i++) {
-    const lz = -42 + i * stripeLen;
-    placeMesh(stadium, yardLineGeo, lineMat, 0, 0.38, lz, false);
-  }
-  // Midfield Carnelian Red accent square
-  placeMesh(stadium, new THREE.BoxGeometry(9, 0.05, 5.5), mats.carnelian, 0, 0.39, 0, false);
-  const midfieldSignMat = createSignMaterial(ctx, 'C', '#B31B1B', '#FFFFFF', 128, 128, 0.08);
-  const midfieldLogo = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), midfieldSignMat);
-  midfieldLogo.rotation.x = -Math.PI / 2;
-  midfieldLogo.position.set(0, 0.425, 0);
-  stadium.add(midfieldLogo);
+  const fieldSurfaceMat = new THREE.MeshStandardMaterial({
+    map: fieldTex,
+    color: fieldTex ? 0xffffff : 0x246928,
+    roughness: 0.92,
+    metalness: 0.0,
+  });
+  const fieldSurface = new THREE.Mesh(new THREE.PlaneGeometry(56, 106), fieldSurfaceMat);
+  fieldSurface.rotation.x = -Math.PI / 2;
+  fieldSurface.position.set(0, 0.4, 0);
+  fieldSurface.receiveShadow = true;
+  stadium.add(fieldSurface);
 
   // Bright yellow H-shaped goalposts at both ends
   function buildGoalpost(zPos, dir) {
@@ -703,6 +794,22 @@ export function buildRegion(ctx) {
   const arcSpan = 1.08; // ~62 degrees
   const wavingFlags = [];
 
+  const pennantShape = new THREE.Shape();
+  pennantShape.moveTo(0, -0.7);
+  pennantShape.lineTo(0, 0.7);
+  pennantShape.lineTo(2.8, 0);
+  pennantShape.closePath();
+  const pennantGeo = new THREE.ShapeGeometry(pennantShape);
+  pennantGeo.rotateY(-Math.PI / 2);
+  const pennantMat = new THREE.MeshStandardMaterial({
+    color: 0xb31b1b,
+    emissive: new THREE.Color(0xb31b1b),
+    emissiveIntensity: 0.05,
+    roughness: 0.45,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+
   for (let s = 0; s < arcSegments; s++) {
     const theta = -arcSpan / 2 + ((s + 0.5) / arcSegments) * arcSpan;
     const segAngle = arcSpan / arcSegments;
@@ -716,7 +823,7 @@ export function buildRegion(ctx) {
     for (let t = 0; t < tiers; t++) {
       const r = baseRadius + t * 2.55;
       const chordW = r * segAngle + 0.35;
-      const tierH = 1.55 + t * 1.92;
+      const tierH = 1.55 + t * 1.92 + 2.5 * (1 - t / 9);
       placeMesh(
         segGroup,
         new THREE.BoxGeometry(2.62, tierH, chordW),
@@ -767,7 +874,7 @@ export function buildRegion(ctx) {
     // Waving Big Red pennants along top rim (every 3rd segment)
     if (s % 3 === 1) {
       placeMesh(segGroup, new THREE.CylinderGeometry(0.08, 0.1, 5.2, 6), mats.crispWhite, wallX, wallH + 3.0, 0, false);
-      const flag = placeMesh(segGroup, new THREE.BoxGeometry(0.1, 1.4, 2.8), mats.carnelian, wallX, wallH + 4.6, 1.4, false);
+      const flag = placeMesh(segGroup, pennantGeo, pennantMat, wallX, wallH + 4.6, 0.1, false);
       wavingFlags.push({ mesh: flag, phase: s * 0.9 });
     }
 
@@ -792,7 +899,48 @@ export function buildRegion(ctx) {
   const sbHeaderMat = registerSign('CORNELL  BIG RED  ·  SCHOELLKOPF', '#B31B1B', '#FFFFFF', 1024, 128, 0.5);
   placeMesh(sbGroup, new THREE.BoxGeometry(19.2, 1.9, 0.18), sbHeaderMat, 0, 14.9, 0.72, false);
   placeMesh(sbGroup, new THREE.BoxGeometry(19.2, 1.9, 0.18), sbHeaderMat, 0, 14.9, -0.72, false);
-  const sbScoreMat = registerSign('HOME 24   Q4 04:18   GUEST 10', '#111111', '#FFD27D', 1024, 192, 0.65);
+  let sbScoreTex = null;
+  if (typeof document !== 'undefined') {
+    const sbCanvas = document.createElement('canvas');
+    sbCanvas.width = 1024;
+    sbCanvas.height = 232;
+    const sc = sbCanvas.getContext('2d');
+    if (sc) {
+      sc.fillStyle = '#0e1014';
+      sc.fillRect(0, 0, 1024, 232);
+      sc.strokeStyle = '#2d323b';
+      sc.lineWidth = 4;
+      sc.strokeRect(4, 4, 1016, 224);
+
+      const cols = [
+        { x: 185, label: 'CORNELL', val: '24', maxW: 290 },
+        { x: 512, label: 'Q4', val: '04:18', maxW: 320 },
+        { x: 839, label: 'GUEST', val: '10', maxW: 290 },
+      ];
+      sc.textAlign = 'center';
+      sc.textBaseline = 'middle';
+      for (const col of cols) {
+        sc.fillStyle = '#FFFFFF';
+        sc.font = '700 40px sans-serif';
+        sc.fillText(col.label, col.x, 56, col.maxW);
+        sc.fillStyle = '#FFD27D';
+        sc.font = '900 104px monospace';
+        sc.fillText(col.val, col.x, 152, col.maxW);
+      }
+    }
+    sbScoreTex = new THREE.CanvasTexture(sbCanvas);
+    sbScoreTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const sbScoreMat = new THREE.MeshStandardMaterial({
+    map: sbScoreTex,
+    color: sbScoreTex ? 0xffffff : 0x111111,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: sbScoreTex,
+    emissiveIntensity: 0.65,
+    roughness: 0.45,
+    metalness: 0.05,
+  });
+  nightSignMaterials.push({ mat: sbScoreMat, day: 0.65, night: 1.15 });
   placeMesh(sbGroup, new THREE.BoxGeometry(18.6, 4.2, 0.18), sbScoreMat, 0, 11.5, 0.72, false);
 
   // Sideline team benches on West & East aprons
@@ -1067,7 +1215,7 @@ export function buildRegion(ctx) {
   }
   // Rooftop flagpole & waving pennant atop SW armory turret
   placeMesh(barton, new THREE.CylinderGeometry(0.08, 0.14, 9.5, 6), mats.crispWhite, -54.0, 22.0, 30.0, false);
-  const bartonFlag = placeMesh(barton, new THREE.BoxGeometry(0.1, 1.5, 2.8), mats.carnelian, -54.0, 25.5, 31.4, false);
+  const bartonFlag = placeMesh(barton, pennantGeo, pennantMat, -54.0, 25.5, 30.1, false);
   wavingFlags.push({ mesh: bartonFlag, phase: 1.7 });
 
   // Stone water-table base & projecting Llenroc buttresses between N/S drill-hall windows
@@ -1216,17 +1364,45 @@ export function buildRegion(ctx) {
     glassMat: mats.mullionGlass,
     lampMat: mats.warmLamp,
   });
-  // Outdoor Dairy Bar patio café tables with Carnelian umbrellas (grounded on terrain)
-  for (const [ox, oz] of [[-10.2, -5.2], [-10.2, 5.2], [-14.0, -4.5]]) {
-    const ty = getH(stockingX - 18.5 + ox, stockingZ + 4.6 + oz) - stockingY;
+  // Outdoor Dairy Bar stone terrace slab, café tables with stools & low seat wall
+  const slabWorldX = stockingX - 18.5 - 9.75;
+  const slabWorldZ = stockingZ + 4.6 + 7.65;
+  const slabCornerMaxY = Math.max(
+    getH(slabWorldX - 4.25, slabWorldZ - 4.25),
+    getH(slabWorldX + 4.25, slabWorldZ - 4.25),
+    getH(slabWorldX - 4.25, slabWorldZ + 4.25),
+    getH(slabWorldX + 4.25, slabWorldZ + 4.25)
+  );
+  const slabTopLocal = slabCornerMaxY + 0.06 - stockingY;
+  placeMesh(dairyPavilion, new THREE.BoxGeometry(8.5, 1.2, 8.5), mats.limestone, -9.75, slabTopLocal - 0.6, 7.65);
+
+  const dairyTblLegGeo = new THREE.CylinderGeometry(0.08, 0.14, 0.9, 8);
+  const dairyTblTopGeo = new THREE.CylinderGeometry(0.85, 0.85, 0.08, 12);
+  const dairyUmbPoleGeo = new THREE.CylinderGeometry(0.04, 0.04, 2.45, 6);
+  const dairyUmbCapGeo = new THREE.ConeGeometry(1.45, 0.55, 8);
+  const dairyStoolLegGeo = new THREE.CylinderGeometry(0.045, 0.065, 0.48, 6);
+  const dairyStoolSeatGeo = new THREE.CylinderGeometry(0.24, 0.22, 0.06, 10);
+
+  for (const [ox, oz] of [[-10.2, 5.2], [-7.5, 9.4], [-12.0, 9.9]]) {
     const tbl = new THREE.Group();
-    tbl.position.set(ox, ty, oz);
-    placeMesh(tbl, new THREE.CylinderGeometry(0.08, 0.14, 0.9, 8), mats.steel, 0, 0.45, 0, false);
-    placeMesh(tbl, new THREE.CylinderGeometry(0.85, 0.85, 0.08, 12), mats.crispWhite, 0, 0.92, 0);
-    placeMesh(tbl, new THREE.CylinderGeometry(0.04, 0.04, 2.45, 6), mats.steel, 0, 1.35, 0, false);
-    placeMesh(tbl, new THREE.ConeGeometry(1.45, 0.55, 8), mats.carnelian, 0, 2.55, 0);
+    tbl.position.set(ox, slabTopLocal, oz);
+    placeMesh(tbl, dairyTblLegGeo, mats.steel, 0, 0.45, 0, false);
+    placeMesh(tbl, dairyTblTopGeo, mats.crispWhite, 0, 0.92, 0);
+    placeMesh(tbl, dairyUmbPoleGeo, mats.steel, 0, 1.35, 0, false);
+    placeMesh(tbl, dairyUmbCapGeo, mats.carnelian, 0, 2.55, 0);
+    for (let s = 0; s < 3; s++) {
+      const ang = (s / 3) * Math.PI * 2 + 0.35;
+      const sx = Math.cos(ang) * 1.25;
+      const sz = Math.sin(ang) * 1.25;
+      placeMesh(tbl, dairyStoolLegGeo, mats.steel, sx, 0.24, sz, false);
+      placeMesh(tbl, dairyStoolSeatGeo, mats.wood, sx, 0.5, sz);
+    }
     dairyPavilion.add(tbl);
   }
+
+  // Low seat wall along the south edge of the Dairy Bar terrace slab
+  placeMesh(dairyPavilion, new THREE.BoxGeometry(8.5, 0.45, 0.5), mats.creamStone, -9.75, slabTopLocal + 0.225, 11.65);
+  placeMesh(dairyPavilion, new THREE.BoxGeometry(8.56, 0.06, 0.56), mats.wood, -9.75, slabTopLocal + 0.47, 11.65);
 
   // Crisp red-and-white striped Dairy Bar awning (12 alternating angled slats)
   const stripeCount = 12;
@@ -1424,12 +1600,33 @@ export function buildRegion(ctx) {
     lampMat: mats.warmLamp,
     centerRail: true,
   });
-  addPlanter(mann, -16.2, 0.1, -9.2, 1.8, 2.4, mats.limestone, mats.soil, mats.foliage);
-  addPlanter(mann, -16.2, 0.1, 9.2, 1.8, 2.4, mats.limestone, mats.soil, mats.foliage);
+  addPlanter(mann, -16.2, getH(mannX - 16.2, mannZ - 9.2) - mannY, -9.2, 1.8, 2.4, mats.limestone, mats.soil, mats.foliage);
+  addPlanter(mann, -16.2, getH(mannX - 16.2, mannZ + 9.2) - mannY, 9.2, 1.8, 2.4, mats.limestone, mats.soil, mats.foliage);
   const mannBenchY = getH(mannX - 19.2, mannZ - 8.5) - mannY;
   addBench(mann, -19.2, mannBenchY, -8.5, Math.PI / 2, mats.wood, mats.jetBlack);
   const mannRackY = getH(mannX - 19.5, mannZ + 9.5) - mannY;
   addBikeRack(mann, -19.5, mannRackY, 9.5, Math.PI / 2, 7, mats.steel, mats.concrete);
+
+  // Mann Library entrance garden beds & benches framing the approach walk (clear for |z| < 5)
+  const mannBedShrubGeo = new THREE.DodecahedronGeometry(0.55, 0);
+  const mannGardenBeds = [
+    [-21.3, -13.5],
+    [-21.3, 13.5],
+    [-24.5, -11.0],
+    [-24.5, 11.0],
+  ];
+  for (const [bx, bz] of mannGardenBeds) {
+    const by = getH(mannX + bx, mannZ + bz) - mannY;
+    const bed = addPlanter(mann, bx, by, bz, 1.8, 5.0, mats.limestone, mats.soil, mats.foliage);
+    const shrubZs = [-1.65, -0.55, 0.55, 1.65];
+    for (let si = 0; si < shrubZs.length; si++) {
+      const shMat = si % 2 === 0 ? mats.foliageLight : mats.foliage;
+      const sh = placeMesh(bed, mannBedShrubGeo, shMat, (si % 2 === 0 ? -0.18 : 0.18), 1.12 + (si % 2) * 0.06, shrubZs[si]);
+      sh.scale.set(0.95, 0.78, 1.0);
+    }
+  }
+  addBench(mann, -22.5, getH(mannX - 22.5, mannZ - 7.5) - mannY, -7.5, 0, mats.wood, mats.jetBlack);
+  addBench(mann, -22.5, getH(mannX - 22.5, mannZ + 7.5) - mannY, 7.5, Math.PI, mats.wood, mats.jetBlack);
 
   anchors.mannLibrary = new THREE.Vector3(mannX, mannY, mannZ);
 
@@ -3004,7 +3201,7 @@ export function buildRegion(ctx) {
 
     // Entrance fascia sign & grounded terrace steps facing Forest Home Dr (-Z)
     const bgEntryY = getH(bgx, bgz - 5.2) - bgy;
-    const bgSignMat = registerSign('CORNELL BOTANIC GARDENS · NEVIN WELCOME CENTER', '#2B3A2C', '#F4F1EA', 768, 96, 0.28);
+    const bgSignMat = registerSign('BOTANIC GARDENS · NEVIN CENTER', '#2B3A2C', '#F4F1EA', 768, 96, 0.28);
     placeMesh(botanic, new THREE.BoxGeometry(15.2, 0.88, 0.16), bgSignMat, 0, 7.55, -7.08, false);
     addEntranceStoop(botanic, {
       x: 0,
@@ -3128,15 +3325,17 @@ export function buildRegion(ctx) {
           f.mesh.rotation.y = Math.sin(t * 3.6 + f.phase) * 0.25;
         }
 
-        // Nighttime glow for windows, sconces, LED floodlight banks, and backlit signs
-        mats.nightWindow.emissiveIntensity = isNight ? 1.15 : 0.14;
-        mats.mullionGlass.emissiveIntensity = isNight ? 0.82 : 0.1;
-        mats.archedGlass.emissiveIntensity = isNight ? 0.78 : 0.1;
-        mats.biotechGreenGlass.emissiveIntensity = isNight ? 0.55 : 0.08;
-        mats.warmLamp.emissiveIntensity = isNight ? 2.4 : 0.35;
-        mats.ledBank.emissiveIntensity = isNight ? 2.8 : 0.25;
+        // Dusk & nighttime glow for windows, sconces, LED floodlight banks, pennants, and backlit signs
+        const glow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
+        mats.nightWindow.emissiveIntensity = 0.14 + (1.15 - 0.14) * glow;
+        mats.mullionGlass.emissiveIntensity = 0.1 + (0.82 - 0.1) * glow;
+        mats.archedGlass.emissiveIntensity = 0.1 + (0.78 - 0.1) * glow;
+        mats.biotechGreenGlass.emissiveIntensity = 0.08 + (0.55 - 0.08) * glow;
+        mats.warmLamp.emissiveIntensity = 0.35 + (2.4 - 0.35) * glow;
+        mats.ledBank.emissiveIntensity = 0.25 + (2.8 - 0.25) * glow;
+        pennantMat.emissiveIntensity = 0.05 + (0.55 - 0.05) * glow;
         for (const entry of nightSignMaterials) {
-          entry.mat.emissiveIntensity = isNight ? entry.night : entry.day;
+          entry.mat.emissiveIntensity = entry.day + (entry.night - entry.day) * glow;
         }
       },
     });

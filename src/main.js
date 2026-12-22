@@ -182,6 +182,7 @@ async function init() {
   }, 320);
 
   const clock = new THREE.Clock();
+  const perfInfo = { dt: 0, renderer };
   let elapsed = 0;
   let frameCount = 0;
   let lastShadowX = Infinity;
@@ -192,7 +193,8 @@ async function init() {
 
   function animate() {
     requestAnimationFrame(animate);
-    const dt = Math.min(0.05, clock.getDelta());
+    const rawDt = clock.getDelta();
+    const dt = Math.min(0.05, rawDt);
     elapsed += dt;
     frameCount++;
 
@@ -222,7 +224,9 @@ async function init() {
       if (typeof a.update === 'function') a.update(elapsed, dt, wState);
     }
 
-    hud.update(camera, minigames.getActiveWaypoint());
+    // Unclamped frame delta so the telemetry badge can report real FPS below 20
+    perfInfo.dt = rawDt;
+    hud.update(camera, minigames.getActiveWaypoint(), perfInfo);
     renderer.render(scene, camera);
   }
 

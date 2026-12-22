@@ -16,9 +16,6 @@ const PALETTE = {
   warmWood: 0x9c6b3f,
   glassCool: 0x9fc4db,
   glassAtrium: 0xb8d8ea,
-  turfGreen: 0x3b7a3e,
-  turfLight: 0x478c49,
-  infieldClay: 0xc89a68,
   solarBlue: 0x16243d,
   warmGlow: 0xffc371,
   coolGlow: 0xd8f1ff,
@@ -26,6 +23,7 @@ const PALETTE = {
 };
 
 function createSignMaterial(ctx, text, bg, fg, w = 512, h = 128, emissiveIntensity = 0.55) {
+  w = Math.max(w, Math.ceil(text.length * Math.round(h * 0.36) * 0.6 + 48));
   let tex = null;
   if (ctx && typeof ctx.makeSignTexture === 'function') {
     tex = ctx.makeSignTexture(text, bg, fg, w, h);
@@ -97,34 +95,6 @@ function createPerforatedMetalTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 2);
-  return tex;
-}
-
-function createFenceMeshTexture() {
-  if (typeof document === 'undefined') return null;
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const c = canvas.getContext('2d');
-  if (!c) return null;
-
-  c.clearRect(0, 0, size, size);
-  c.strokeStyle = 'rgba(20, 22, 26, 0.85)';
-  c.lineWidth = 2;
-  const step = 16;
-  for (let i = -size; i < size * 2; i += step) {
-    c.beginPath();
-    c.moveTo(i, 0);
-    c.lineTo(i + size, size);
-    c.moveTo(i + size, 0);
-    c.lineTo(i, size);
-    c.stroke();
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 3);
   return tex;
 }
 
@@ -280,7 +250,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     }
   }
 
-  // Horizontal perforated solar-control louver bands along the South facade overlooking Hoy Field
+  // Horizontal perforated solar-control louver bands along the South facade overlooking Bowers CIS Green
   for (const ly of [6.4, 10.3, 14.2]) {
     addBox(g, 64.0, 0.14, 0.85, exoskeletonMat, 1.5, ly, 18.35, true, false);
   }
@@ -312,7 +282,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     addBox(g, 0.2, 0.95, 0.2, shared.silverPanel, eastX + 3.4, byE + 0.48, bz, false, false);
   }
 
-  // Gates Hall South Terrace Entry overlooking Hoy Field (Morphosis secondary south elevation portal)
+  // Gates Hall South Terrace Entry overlooking Bowers CIS Green (Morphosis secondary south elevation portal)
   const sDoorX = -3.0;
   const sDoorZ = 17.3;
   const sDoorBaseY = gy(sDoorX, sDoorZ + 1.8);
@@ -326,7 +296,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   southPlaque.position.set(sDoorX, sDoorBaseY + 5.05, sDoorZ + 3.46);
   g.add(southPlaque);
   addBox(g, 6.1, 0.95, 0.22, shared.jetBlack, sDoorX, sDoorBaseY + 5.05, sDoorZ + 3.34, true, false);
-  // Grounded granite landing + 3 steps + steel handrails down toward Hoy Field promenade
+  // Grounded granite landing + 3 steps + steel handrails down toward Bowers CIS Green promenade
   addBox(g, 9.6, 2.2, 2.6, shared.bluestone, sDoorX, sDoorBaseY - 0.98, sDoorZ + 1.35, false, true);
   for (let s = 0; s < 3; s++) {
     const stZ = sDoorZ + 2.85 + s * 0.52;
@@ -1232,7 +1202,7 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   });
   nightEmissives.push({ mat: lanternMat, day: 0.15, night: 1.5 });
 
-  const redBannerMat = createSignMaterial(ctx, 'CORNELL ENG', '#B31B1B', '#FFFFFF', 256, 128, 0.18);
+  const redBannerMat = createSignMaterial(ctx, 'CORNELL', '#B31B1B', '#FFFFFF', 256, 128, 0.18);
   const blackBannerMat = createSignMaterial(ctx, 'BIG RED', '#111111', '#FFFFFF', 256, 128, 0.18);
   const bannerGeo = new THREE.BoxGeometry(0.78, 1.85, 0.05);
 
@@ -1346,226 +1316,212 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
 }
 
 // ============================================================================
-// 4. HOY FIELD (x = 315, z = 435)
+// 4. BOWERS-GATES GREEN & RAMBLE TERRACE (former Hoy Field court)
 // ============================================================================
-function buildHoyField(ctx, shared, nightEmissives) {
-  // Home plate tucked in the NE pocket south of Gates (as on the real field) with the outfield fanning SW,
-  // compacted in plan (heights unscaled) so it clears the new CIS Building footprint instead of clipping it.
-  const x = 327.4;
-  const z = 381.1;
-  const y = ctx.getHeight(x, z);
-  const planScale = 0.72;
-
+function buildBowersGreen(ctx, shared, nightEmissives) {
   const g = new THREE.Group();
-  g.name = 'HoyField';
-  g.position.set(x, y, z);
-  g.rotation.y = -Math.PI / 2;
-  g.scale.set(planScale, 1, planScale);
+  g.name = 'BowersGreen';
 
-  const turfMat = new THREE.MeshStandardMaterial({ color: PALETTE.turfGreen, roughness: 0.92 });
-  const turfLightMat = new THREE.MeshStandardMaterial({ color: PALETTE.turfLight, roughness: 0.92 });
-  const clayMat = new THREE.MeshStandardMaterial({ color: PALETTE.infieldClay, roughness: 0.95 });
-  const fenceGreenMat = new THREE.MeshStandardMaterial({ color: 0x1b4328, roughness: 0.75 });
+  // 1. Ramble paving beside the Bowers CIS north-west facade
+  const startX = 289.6;
+  const startZ = 429.5;
+  const ux = 0.9086;
+  const uz = -0.4177;
+  const nx = -0.4177;
+  const nz = -0.9086;
+  const paveGeo = new THREE.BoxGeometry(4.0, 0.5, 2.8);
+  const rambleSlabs = [];
 
-  // Sunk retaining-wall turf terrace (extends 3.8m below y so the flat field never floats)
-  const homeX = -12;
-  const homeZ = -12;
-  const terraceShape = new THREE.Shape();
-  terraceShape.moveTo(-18, -18);
-  terraceShape.lineTo(34, -18);
-  terraceShape.absarc(homeX, homeZ, 46, -0.13, Math.PI * 0.5 + 0.13, false);
-  terraceShape.lineTo(-18, 34);
-  terraceShape.closePath();
-
-  const terraceGeo = new THREE.ExtrudeGeometry(terraceShape, { depth: 3.8, bevelEnabled: false });
-  terraceGeo.rotateX(Math.PI / 2);
-  const terrace = new THREE.Mesh(terraceGeo, shared.bluestone);
-  terrace.position.y = 0.1;
-  enableShadows(terrace, false, true);
-  g.add(terrace);
-
-  // Green outfield grass surface
-  const outfieldGeo = new THREE.ExtrudeGeometry(terraceShape, { depth: 0.18, bevelEnabled: false });
-  outfieldGeo.rotateX(Math.PI / 2);
-  const outfield = new THREE.Mesh(outfieldGeo, turfMat);
-  outfield.position.y = 0.28;
-  enableShadows(outfield, false, true);
-  g.add(outfield);
-
-  // Subtle mowed outfield grass stripe bands
-  for (let s = 0; s < 5; s++) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.04, 34 - s * 3.5), turfLightMat);
-    stripe.position.set(-4 + s * 6.4, 0.31, 8 - s * 1.2);
-    stripe.receiveShadow = true;
-    g.add(stripe);
+  for (let s = 22; s <= 54; s += 4) {
+    const cx = startX + ux * s + nx * 2.2;
+    const cz = startZ + uz * s + nz * 2.2;
+    let maxCornerH = -Infinity;
+    for (const su of [-2.0, 2.0]) {
+      for (const sn of [-1.4, 1.4]) {
+        const h = ctx.getHeight(cx + ux * su + nx * sn, cz + uz * su + nz * sn);
+        if (h > maxCornerH) maxCornerH = h;
+      }
+    }
+    const topY = maxCornerH + 0.06;
+    const slab = new THREE.Mesh(paveGeo, shared.limestone);
+    slab.position.set(cx, topY - 0.25, cz);
+    slab.rotation.y = 0.431;
+    enableShadows(slab, false, true);
+    g.add(slab);
+    rambleSlabs.push({ cx, cz, topY });
   }
 
-  // Tan clay infield diamond + home plate cutout (centered near home plate at (-12, -12))
-  // thetaStart = -PI/2 maps (+X, -Y) -> (+X, +Z) after rotation.x = -PI/2 with upward +Y normal
-  const infieldArc = new THREE.Mesh(
-    new THREE.CircleGeometry(18.5, 20, -Math.PI / 2, Math.PI / 2),
-    clayMat
-  );
-  infieldArc.rotation.x = -Math.PI / 2;
-  infieldArc.position.set(homeX, 0.33, homeZ);
-  infieldArc.receiveShadow = true;
-  g.add(infieldArc);
+  // 2. Four cafe sets on the ramble paving (round table + 3 stools each)
+  const tblBaseGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.05, 10);
+  const tblPostGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.72, 8);
+  const tblTopGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.06, 14);
+  const stoolLegGeo = new THREE.CylinderGeometry(0.04, 0.055, 0.46, 6);
+  const stoolSeatGeo = new THREE.CylinderGeometry(0.22, 0.2, 0.05, 10);
 
-  const homeCutout = new THREE.Mesh(new THREE.CircleGeometry(3.4, 14), clayMat);
-  homeCutout.rotation.x = -Math.PI / 2;
-  homeCutout.position.set(homeX, 0.335, homeZ);
-  g.add(homeCutout);
-
-  // Inner green infield grass diamond
-  const innerGrass = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 11.4), turfLightMat);
-  innerGrass.rotation.x = -Math.PI / 2;
-  innerGrass.position.set(homeX + 7.2, 0.35, homeZ + 7.2);
-  innerGrass.receiveShadow = true;
-  g.add(innerGrass);
-
-  // Pitcher's mound (raised tan clay dome + crisp white pitcher's rubber)
-  const mound = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.5, 0.42, 14), clayMat);
-  mound.position.set(homeX + 7.2, 0.52, homeZ + 7.2);
-  enableShadows(mound, true, true);
-  g.add(mound);
-
-  const rubber = addBox(g, 0.7, 0.08, 0.22, shared.crispWhite, homeX + 7.2, 0.74, homeZ + 7.2, false, false);
-  rubber.rotation.y = Math.PI / 4;
-
-  // White foul lines & bases (Home, 1st, 2nd, 3rd)
-  addBox(g, 41, 0.05, 0.22, shared.crispWhite, homeX + 20.5, 0.36, homeZ, false, false);
-  addBox(g, 0.22, 0.05, 41, shared.crispWhite, homeX, 0.36, homeZ + 20.5, false, false);
-
-  const baseGeo = new THREE.BoxGeometry(0.65, 0.08, 0.65);
-  const bases = [
-    [homeX, homeZ], // Home
-    [homeX + 14.2, homeZ], // 1st
-    [homeX + 14.2, homeZ + 14.2], // 2nd
-    [homeX, homeZ + 14.2], // 3rd
+  const cafeCoords = [
+    [312.3, 416.6],
+    [319.6, 413.3],
+    [326.8, 410.0],
+    [334.1, 406.6],
   ];
-  for (const [bx, bz] of bases) {
-    const base = new THREE.Mesh(baseGeo, shared.crispWhite);
-    base.position.set(bx, 0.39, bz);
-    g.add(base);
+  for (let i = 0; i < cafeCoords.length; i++) {
+    const [cx, cz] = cafeCoords[i];
+    let bestSlab = rambleSlabs[0];
+    let bestDist = Infinity;
+    for (const slab of rambleSlabs) {
+      const d = Math.hypot(cx - slab.cx, cz - slab.cz);
+      if (d < bestDist) {
+        bestDist = d;
+        bestSlab = slab;
+      }
+    }
+    const baseY = bestSlab ? bestSlab.topY : ctx.getHeight(cx, cz);
+    const setGroup = new THREE.Group();
+    setGroup.position.set(cx, baseY, cz);
+
+    const tBase = new THREE.Mesh(tblBaseGeo, shared.steelDark);
+    tBase.position.y = 0.025;
+    setGroup.add(tBase);
+
+    const tPost = new THREE.Mesh(tblPostGeo, shared.steelDark);
+    tPost.position.y = 0.38;
+    setGroup.add(tPost);
+
+    const tTop = new THREE.Mesh(tblTopGeo, shared.warmWood);
+    tTop.position.y = 0.76;
+    enableShadows(tTop, true, true);
+    setGroup.add(tTop);
+
+    for (let s = 0; s < 3; s++) {
+      const ang = (s / 3) * Math.PI * 2 + 0.4 + i * 0.3;
+      const sx = Math.cos(ang) * 0.92;
+      const sz = Math.sin(ang) * 0.92;
+      const sLeg = new THREE.Mesh(stoolLegGeo, shared.steelDark);
+      sLeg.position.set(sx, 0.23, sz);
+      setGroup.add(sLeg);
+      const sSeat = new THREE.Mesh(stoolSeatGeo, shared.warmWood);
+      sSeat.position.set(sx, 0.48, sz);
+      enableShadows(sSeat, true, true);
+      setGroup.add(sSeat);
+    }
+    g.add(setGroup);
   }
 
-  // Curved backstop mesh behind home plate
-  const meshTex = createFenceMeshTexture();
-  const backstopMat = new THREE.MeshStandardMaterial({
-    color: 0x1a1d22,
-    map: meshTex,
-    transparent: true,
-    opacity: meshTex ? 0.85 : 0.45,
-    side: THREE.DoubleSide,
-    roughness: 0.6,
-    metalness: 0.5,
+  // 3. Three multi-stem ornamental trees across the green
+  const foliageMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6e32,
+    roughness: 0.88,
+    metalness: 0.0,
   });
+  const stemGeo = new THREE.CylinderGeometry(0.1, 0.16, 4.1, 6);
+  const crownGeo = new THREE.DodecahedronGeometry(1.45, 1);
 
-  const backstopPanels = [
-    [homeX - 3.6, homeZ - 3.6, Math.PI / 4],
-    [homeX - 4.8, homeZ + 0.6, Math.PI / 2 - 0.18],
-    [homeX + 0.6, homeZ - 4.8, 0.18],
+  const treeCoords = [
+    [330.5, 384.0],
+    [298.5, 394.5],
+    [312.0, 374.0],
   ];
-  const postGeo = new THREE.CylinderGeometry(0.1, 0.1, 5.4, 6);
-  for (const [px, pz, rotY] of backstopPanels) {
-    const panelGroup = new THREE.Group();
-    panelGroup.position.set(px, 0.3, pz);
-    panelGroup.rotation.y = rotY;
+  const stemSpecs = [
+    { ang: 0.2, lean: 0.19, crownH: 4.5, crownR: 1.05, scale: [1.05, 0.82, 0.98] },
+    { ang: 2.3, lean: 0.17, crownH: 4.9, crownR: 0.95, scale: [0.96, 0.88, 1.02] },
+    { ang: 4.4, lean: 0.2, crownH: 4.3, crownR: 1.1, scale: [1.02, 0.8, 0.94] },
+  ];
 
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 5.0), backstopMat);
-    screen.position.y = 2.6;
-    panelGroup.add(screen);
+  for (let ti = 0; ti < treeCoords.length; ti++) {
+    const [tx, tz] = treeCoords[ti];
+    const ty = ctx.getHeight(tx, tz);
+    const treeGroup = new THREE.Group();
+    treeGroup.position.set(tx, ty, tz);
 
-    const postL = new THREE.Mesh(postGeo, shared.jetBlack);
-    postL.position.set(-2.3, 2.7, 0);
-    enableShadows(postL, true, false);
-    panelGroup.add(postL);
+    for (const sp of stemSpecs) {
+      const a = sp.ang + ti * 0.7;
+      const stemPivot = new THREE.Group();
+      stemPivot.rotation.y = a;
+      const stem = new THREE.Mesh(stemGeo, shared.warmWood);
+      stem.position.set(0.32, 1.75, 0);
+      stem.rotation.z = -sp.lean;
+      enableShadows(stem, true, true);
+      stemPivot.add(stem);
+      treeGroup.add(stemPivot);
 
-    const postR = new THREE.Mesh(postGeo, shared.jetBlack);
-    postR.position.set(2.3, 2.7, 0);
-    enableShadows(postR, true, false);
-    panelGroup.add(postR);
-
-    addBox(panelGroup, 4.7, 0.14, 0.14, shared.jetBlack, 0, 5.2, 0, false, false);
-    g.add(panelGroup);
+      const crown = new THREE.Mesh(crownGeo, foliageMat);
+      crown.position.set(Math.cos(a) * sp.crownR, sp.crownH, -Math.sin(a) * sp.crownR);
+      crown.scale.set(sp.scale[0], sp.scale[1], sp.scale[2]);
+      enableShadows(crown, true, true);
+      treeGroup.add(crown);
+    }
+    g.add(treeGroup);
   }
 
-  // First-base & third-base dugouts with Carnelian red roofs
-  const buildDugout = (dx, dz, rotY) => {
-    const dg = new THREE.Group();
-    dg.position.set(dx, 0.3, dz);
-    dg.rotation.y = rotY;
-    // Brick/concrete dugout walls
-    addBox(dg, 9.2, 2.3, 0.35, shared.brick, 0, 1.15, -1.35, true, true);
-    addBox(dg, 0.35, 2.3, 2.8, shared.brick, -4.45, 1.15, 0, true, true);
-    addBox(dg, 0.35, 2.3, 2.8, shared.brick, 4.45, 1.15, 0, true, true);
-    // Wooden player bench inside
-    addBox(dg, 8.2, 0.5, 0.6, shared.warmWood, 0, 0.45, -0.7, false, true);
-    // Slanted Carnelian red dugout roof with crisp white fascia
-    const roof = addBox(dg, 9.8, 0.28, 3.6, shared.carnelian, 0, 2.55, 0.1, true, true);
-    roof.rotation.x = 0.12;
-    addBox(dg, 9.85, 0.16, 0.16, shared.crispWhite, 0, 2.72, 1.85, false, false);
-    // Protective black rail
-    addBox(dg, 8.8, 0.1, 0.1, shared.jetBlack, 0, 1.1, 1.3, false, false);
-    g.add(dg);
-  };
+  // 4. Two backed benches near each tree (3.5-4.5m from trunk), facing the green
+  const benchSeatGeo = new THREE.BoxGeometry(2.0, 0.09, 0.5);
+  const benchBackGeo = new THREE.BoxGeometry(2.0, 0.4, 0.08);
+  const benchLegGeo = new THREE.BoxGeometry(0.1, 0.65, 0.48);
+  const greenCenterX = 313.7;
+  const greenCenterZ = 384.2;
 
-  buildDugout(homeX + 10.5, homeZ - 4.4, 0); // 1st-base dugout
-  buildDugout(homeX - 4.4, homeZ + 10.5, Math.PI / 2); // 3rd-base dugout
+  for (const [tx, tz] of treeCoords) {
+    const toCenterAng = Math.atan2(greenCenterZ - tz, greenCenterX - tx);
+    for (const delta of [-0.75, 0.75]) {
+      const ang = toCenterAng + delta;
+      const bx = tx + Math.cos(ang) * 4.0;
+      const bz = tz + Math.sin(ang) * 4.0;
+      const by = ctx.getHeight(bx, bz);
+      const bench = new THREE.Group();
+      bench.position.set(bx, by, bz);
+      bench.rotation.y = Math.atan2(greenCenterX - bx, greenCenterZ - bz);
 
-  // Outfield fence arc with Carnelian red top rail + crisp white foul poles
-  const segCount = 12;
-  const fenceR = 42.5;
-  for (let i = 0; i < segCount; i++) {
-    const a0 = (i / segCount) * (Math.PI / 2);
-    const a1 = ((i + 1) / segCount) * (Math.PI / 2);
-    const am = (a0 + a1) * 0.5;
-    const segLen = fenceR * (a1 - a0) + 0.15;
-    const fx = homeX + Math.cos(am) * fenceR;
-    const fz = homeZ + Math.sin(am) * fenceR;
+      const seat = new THREE.Mesh(benchSeatGeo, shared.warmWood);
+      seat.position.set(0, 0.46, 0);
+      enableShadows(seat, true, true);
+      bench.add(seat);
 
-    const wall = addBox(g, segLen, 2.2, 0.25, fenceGreenMat, fx, 1.35, fz, true, true);
-    wall.rotation.y = -am + Math.PI / 2;
-    const rail = addBox(g, segLen, 0.18, 0.3, shared.carnelian, fx, 2.5, fz, false, false);
-    rail.rotation.y = -am + Math.PI / 2;
+      const back = new THREE.Mesh(benchBackGeo, shared.warmWood);
+      back.position.set(0, 0.75, -0.22);
+      back.rotation.x = -0.18;
+      enableShadows(back, true, true);
+      bench.add(back);
+
+      for (const lx of [-0.78, 0.78]) {
+        const leg = new THREE.Mesh(benchLegGeo, shared.steelDark);
+        leg.position.set(lx, 0.16, 0);
+        bench.add(leg);
+      }
+      g.add(bench);
+    }
   }
 
-  // White foul poles at LF & RF corners
-  const foulPoleGeo = new THREE.CylinderGeometry(0.1, 0.12, 8.2, 6);
-  const rfPole = new THREE.Mesh(foulPoleGeo, shared.crispWhite);
-  rfPole.position.set(homeX + fenceR, 4.3, homeZ);
-  g.add(rfPole);
-  const lfPole = new THREE.Mesh(foulPoleGeo, shared.crispWhite);
-  lfPole.position.set(homeX, 4.3, homeZ + fenceR);
-  g.add(lfPole);
+  // 5. Small post-mounted "BOWERS CIS GREEN" sign at (305, 388)
+  const signX = 305.0;
+  const signZ = 388.0;
+  const signY = ctx.getHeight(signX, signZ);
+  const signGroup = new THREE.Group();
+  signGroup.position.set(signX, signY, signZ);
+  signGroup.rotation.y = 0.431;
+  addBox(signGroup, 0.12, 1.9, 0.12, shared.steelDark, -0.82, 0.65, 0, true, false);
+  addBox(signGroup, 0.12, 1.9, 0.12, shared.steelDark, 0.82, 0.65, 0, true, false);
+  addBox(signGroup, 2.2, 0.56, 0.14, shared.jetBlack, 0, 1.38, 0, true, false);
+  addBox(signGroup, 2.24, 0.06, 0.16, shared.carnelian, 0, 1.69, 0, false, false);
+  const greenSignMat = createSignMaterial(ctx, 'BOWERS CIS GREEN', '#14171c', '#FFFFFF', 512, 96, 0.35);
+  nightEmissives.push({ mat: greenSignMat, day: 0.22, night: 0.9 });
+  const greenSignFaceGeo = new THREE.PlaneGeometry(2.05, 0.42);
+  for (const side of [1, -1]) {
+    const face = new THREE.Mesh(greenSignFaceGeo, greenSignMat);
+    face.position.set(0, 1.38, side * 0.08);
+    if (side < 0) face.rotation.y = Math.PI;
+    signGroup.add(face);
+  }
+  g.add(signGroup);
 
-  // "HOY FIELD · BIG RED" scoreboard along center-field wall
-  const sbAngle = Math.PI / 4;
-  const sbGroup = new THREE.Group();
-  sbGroup.position.set(
-    homeX + Math.cos(sbAngle) * (fenceR + 1.2),
-    0.3,
-    homeZ + Math.sin(sbAngle) * (fenceR + 1.2)
-  );
-  sbGroup.rotation.y = -sbAngle - Math.PI / 2;
-  addBox(sbGroup, 0.35, 5.2, 0.35, shared.jetBlack, -3.4, 2.6, 0, true, false);
-  addBox(sbGroup, 0.35, 5.2, 0.35, shared.jetBlack, 3.4, 2.6, 0, true, false);
-  addBox(sbGroup, 8.2, 3.2, 0.5, shared.jetBlack, 0, 5.0, 0, true, true);
-  addBox(sbGroup, 8.3, 0.25, 0.55, shared.carnelian, 0, 6.7, 0, false, false);
+  // Night PointLight #4: Bowers-Gates green promenade light (same position & parameters)
+  const lightX = 327.4;
+  const lightZ = 381.1;
+  const lightY = ctx.getHeight(lightX, lightZ);
+  const greenLight = new THREE.PointLight(0xeaf2ff, 1.9, 38, 1.5);
+  greenLight.position.set(lightX + 12 * 0.72, lightY + 9.0, lightZ - 12 * 0.72);
+  ctx.nightLights.push(greenLight);
 
-  const sbMat = createSignMaterial(ctx, 'HOY FIELD · BIG RED', '#111111', '#FFFFFF', 512, 128, 0.55);
-  nightEmissives.push({ mat: sbMat, day: 0.28, night: 1.05 });
-  const sbFace = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 2.4), sbMat);
-  sbFace.position.set(0, 5.0, 0.27);
-  sbGroup.add(sbFace);
-  g.add(sbGroup);
-
-  // Night PointLight #4: Hoy Field / Gates promenade stadium light
-  const hoyLight = new THREE.PointLight(0xeaf2ff, 1.9, 38, 1.5);
-  hoyLight.position.set(x + 12 * planScale, y + 9.0, z - 12 * planScale);
-  ctx.nightLights.push(hoyLight);
-
-  return { group: g, light: hoyLight };
+  return { group: g, light: greenLight };
 }
 
 // ============================================================================
@@ -2058,9 +2014,9 @@ export function buildRegion(ctx) {
   group.add(sundial.group);
   group.add(sundial.light);
 
-  const hoyField = buildHoyField(ctx, shared, nightEmissives);
-  group.add(hoyField.group);
-  group.add(hoyField.light);
+  const bowersGreen = buildBowersGreen(ctx, shared, nightEmissives);
+  group.add(bowersGreen.group);
+  group.add(bowersGreen.light);
 
   const perimeter = buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs);
   group.add(perimeter);
@@ -2127,10 +2083,11 @@ export function buildRegion(ctx) {
         animatedRefs.craneJib.rotation.y = -0.55 + Math.sin(t * 0.14) * 0.45;
       }
 
-      // 5. Smooth day/night emissive intensity for windows, signs & 3 AM study tables
+      // 5. Smooth day/dusk/night emissive intensity for windows, signs & 3 AM study tables
+      const glow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
       const blend = Math.min(1, (dt || 0.016) * 3.5);
       for (const item of nightEmissives) {
-        const target = isNight ? item.night : item.day;
+        const target = item.day + (item.night - item.day) * glow;
         item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * blend;
       }
     },
@@ -2279,14 +2236,14 @@ function buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animate
   }
 
   // 6. Cornell Facilities Project Banner & "HOY RD CLOSED" Barricades
-  const projSignMat = createSignMaterial(ctx, 'DUFFIELD HALL EXPANSION · CORNELL', '#B31B1B', '#FFFFFF', 640, 128, 0.2);
+  const projSignMat = createSignMaterial(ctx, 'DUFFIELD EXPANSION', '#B31B1B', '#FFFFFF', 640, 128, 0.2);
   const projSign = addBox(g, 0.25, 2.2, 9.6, shared.jetBlack, 11.5, 2.4, -14.0, false, false);
   const projFace = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 1.85), projSignMat);
   projFace.position.set(0.15, 0, 0);
   projFace.rotation.y = Math.PI / 2;
   projSign.add(projFace);
 
-  const closedSignMat = createSignMaterial(ctx, 'HOY RD CLOSED · CONSTRUCTION', '#f25c19', '#111111', 512, 112, 0.2);
+  const closedSignMat = createSignMaterial(ctx, 'HOY RD CLOSED', '#f25c19', '#111111', 512, 112, 0.2);
   const closedBoard = addBox(g, 5.2, 1.4, 0.25, shared.jetBlack, 4.5, 1.6, -29.8, false, false);
   const closedFace = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 1.15), closedSignMat);
   closedFace.position.set(0, 0, -0.15);
@@ -2334,7 +2291,7 @@ function buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animate
 // ============================================================================
 // 7. ANN S. BOWERS CIS BUILDING (127 Hoy Rd, Leers Weinzapfel Associates 2025)
 //    Angled "L" timber/glass & wave-patterned folded light-metal fin building
-//    south-east of Gates Hall, clear of Hoy Field (x<=340.4, z<=405.6).
+//    south-east of Gates Hall, framing Bowers CIS Green.
 // ============================================================================
 function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   const g = new THREE.Group();
@@ -2430,7 +2387,7 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
     g.add(eg);
   };
 
-  // Apply LWA fins & mullions to all 5 main exterior elevations (strictly outside Hoy Field)
+  // Apply LWA fins & mullions to all 5 main exterior elevations
   decorateBowersEdge(366.4, 358.9, 368.3, 418.6, { finSpacing: 3.3, phase: 0.4 });                    // East facade
   decorateBowersEdge(368.3, 418.6, 299.3, 450.5, { finSpacing: 3.1, phase: 1.2, timberBase: true });  // SE facade
   decorateBowersEdge(299.3, 450.5, 289.6, 429.5, { finSpacing: 2.8, phase: 2.0, timberBase: true });  // SW Hoy Rd main prow
@@ -2527,7 +2484,7 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   addBox(entry, 3.8, 1.15, 0.82, shared.limestone, 7.6, signY + 0.1, 7.6, true, true);
   addBox(entry, 3.4, 1.08, 0.24, shared.jetBlack, 7.6, signY + 1.15, 7.6, true, false);
   addBox(entry, 3.44, 0.09, 0.26, shared.carnelian, 7.6, signY + 1.72, 7.6, false, false);
-  const bowersSignMat = createSignMaterial(ctx, 'ANN S. BOWERS CIS · 127 HOY RD', '#14171c', '#FFFFFF', 640, 128, 0.4);
+  const bowersSignMat = createSignMaterial(ctx, 'BOWERS CIS · 127 HOY RD', '#14171c', '#FFFFFF', 640, 128, 0.4);
   nightEmissives.push({ mat: bowersSignMat, day: 0.22, night: 0.95 });
   for (const side of [1, -1]) {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(3.15, 0.64), bowersSignMat);
@@ -2538,7 +2495,7 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   g.add(entry);
 
   // Elevated Pedestrian Skybridge linking Bowers CIS East Wing (x=350, z=359.2) to Gates Hall SE (x=341, z=348.5)
-  // Positioned completely north/east of Hoy Field (x<=340.4, z>=368.1) at levels 2-3
+  // Positioned along the north-east edge of Bowers CIS Green at levels 2-3
   const brX0 = 350.0;
   const brZ0 = 359.5;
   const brX1 = 339.5;

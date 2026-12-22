@@ -137,17 +137,27 @@ export class CampusTerrain {
     this._grassUniforms = {
       uTime: { value: 0 },
       uWindStrength: { value: 1.0 },
+      uGrassTint: { value: new THREE.Color('#ffffff') },
+      uTipGlowColor: { value: new THREE.Color('#ffba68') },
+      uTipGlowStrength: { value: 0.0 },
+      uRainDroop: { value: 0.0 },
     };
+    this._mistUniforms = null;
+    this.waterfalls = [];
     this.waterMat = null;
     this.lakeMat = null;
     this.foamMat = null;
     this.plungeMat = null;
     this.waterTex = null;
     this.grassMesh = null;
+    this.mistMesh = null;
+    this.cobbleMesh = null;
 
     this._prepareWaters(watersData || []);
     this._buildTerrainMesh();
     this._buildWaters();
+    this._buildWaterfallMist();
+    this._buildShorelineCobbles();
     this._buildQuadGrass();
   }
 
@@ -191,14 +201,25 @@ export class CampusTerrain {
     return tex;
   }
 
-  _patchWaterMaterial(mat, uniforms, cacheKey) {
+  _patchWaterMaterial(mat, uniforms, cacheKey, enableShoreFoam = false) {
     mat.customProgramCacheKey = () => cacheKey;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uniforms.uTime;
       shader.uniforms.uFlowSpeed = uniforms.uFlowSpeed;
       shader.uniforms.uSkySheen = uniforms.uSkySheen;
 
+      if (enableShoreFoam) {
+        shader.vertexShader =
+          'attribute float aShore;\nvarying float vShore;\n' +
+          shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvShore = aShore;'
+        );
+      }
+
       shader.fragmentShader =
+        (enableShoreFoam ? '#define USE_SHORE_FOAM\nvarying float vShore;\n' : '') +
         'uniform float uTime;\nuniform float uFlowSpeed;\nuniform vec3 uSkySheen;\n' +
         shader.fragmentShader;
 
@@ -221,6 +242,16 @@ export class CampusTerrain {
          float wFresnel = pow( 1.0 - wNdotV, 3.2 );
          float wGlint = pow( max( 0.0, sin( vNormalMapUv.x * 14.0 + uTime * 1.7 * uFlowSpeed ) * cos( vNormalMapUv.y * 12.0 - uTime * 1.9 * uFlowSpeed ) ), 3.0 );
          outgoingLight += uSkySheen * ( wFresnel * 0.24 + wGlint * 0.09 );
+         #ifdef USE_SHORE_FOAM
+           float shallowMask = smoothstep( 0.25, 0.92, vShore );
+           outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.88, 1.06, 0.98 ) + vec3( 0.03, 0.06, 0.05 ), shallowMask * 0.35 );
+           float foamWave = sin( vShore * 14.0 - uTime * 2.2 * uFlowSpeed + sin( vNormalMapUv.x * 9.0 + vNormalMapUv.y * 7.0 ) * 1.8 );
+           float foamBand = smoothstep( 0.35, 0.92, foamWave ) * smoothstep( 0.42, 0.96, vShore );
+           float edgeCrest = smoothstep( 0.82, 1.0, vShore ) * ( 0.45 + 0.55 * smoothstep( -0.2, 0.8, foamWave ) );
+           float shoreFoam = clamp( foamBand * 0.55 + edgeCrest * 0.45, 0.0, 1.0 );
+           vec3 foamCol = mix( vec3( 0.86, 0.93, 0.98 ), uSkySheen * 1.15 + vec3( 0.35 ), 0.38 );
+           outgoingLight = mix( outgoingLight, foamCol, shoreFoam * 0.72 );
+         #endif
          #include <opaque_fragment>`
       );
     };
@@ -498,11 +529,14 @@ export class CampusTerrain {
     const cRiparian = new THREE.Color('#2d4a2b');
     const cGorgeRock = new THREE.Color('#4b4842');
     const cDeepGorge = new THREE.Color('#2f3034');
-    const cBank = new THREE.Color('#4f4a3c');
+    const cBankSlate = new THREE.Color('#3a3b3d');
+    const cBankSilt = new THREE.Color('#565042');
+    const cBankCobble = new THREE.Color('#78746a');
     const cSnow = new THREE.Color('#e8eef5');
     const cSnowRock = new THREE.Color('#7d8794');
     const cSnowBank = new THREE.Color('#a9b4bf');
     const rock = new THREE.Color();
+    const bankCol = new THREE.Color();
     const tmp = new THREE.Color();
     const snow = new THREE.Color();
 
@@ -535,9 +569,16 @@ export class CampusTerrain {
         tmp.lerp(rock, rockT);
       }
 
-      // Wet shale / silt banks right at the waterline
+      // Wet Devonian shale / silt / cobble banks right at the waterline
       const bankT = 1 - smoothstep(0, 7, wd);
-      tmp.lerp(cBank, 0.8 * bankT);
+      if (bankT > 0) {
+        const m1 = 0.5 + 0.5 * Math.sin(wx * 0.37 + wz * 0.29 + Math.sin(wz * 0.13) * 1.7);
+        const m2 = 0.5 + 0.5 * Math.cos(wx * 0.91 - wz * 0.83 + Math.sin(wx * 0.41) * 1.4);
+        const pebble = 0.5 + 0.5 * Math.sin(wx * 1.73 + wz * 1.47 + m2 * 3.1);
+        bankCol.copy(cBankSlate).lerp(cBankSilt, m1);
+        bankCol.lerp(cBankCobble, smoothstep(0.56, 0.94, pebble * m2) * 0.68);
+        tmp.lerp(bankCol, 0.82 * bankT);
+      }
 
       baseColors[i * 3] = tmp.r;
       baseColors[i * 3 + 1] = tmp.g;
@@ -718,7 +759,7 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
-    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v1');
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v2', true);
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
@@ -734,10 +775,12 @@ export class CampusTerrain {
     });
     this.foamMat = foamMat;
 
+    const plungeTex = this._createPlungeTexture(128);
     const plungeMat = new THREE.MeshBasicMaterial({
-      color: '#cfe9f6',
+      color: '#e3f4fc',
+      map: plungeTex,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.74,
       side: THREE.DoubleSide,
       depthWrite: false,
       polygonOffset: true,
@@ -761,9 +804,11 @@ export class CampusTerrain {
     const levelAt = this.wetLevel;
     const positions = [];
     const uvs = [];
+    const shores = [];
     const indices = [];
     const vIndex = new Map();
     const doneCells = new Set();
+    const neighborOffsets = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]];
     const vert = (idx) => {
       if (vIndex.has(idx)) return vIndex.get(idx);
       const c = idx % this.cols;
@@ -771,19 +816,30 @@ export class CampusTerrain {
       const x = this.xMin + c * this.cellX;
       const z = this.zMin + j * this.cellZ;
       let y = levelAt.get(idx);
+      let shore = 0.0;
       if (y === undefined) {
         let sum = 0, cnt = 0;
-        for (const [oj, oc] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        for (const [oj, oc] of neighborOffsets) {
           const jj = j + oj, cc = c + oc;
           if (jj < 0 || cc < 0 || jj >= this.rows || cc >= this.cols) continue;
           const l = levelAt.get(jj * this.cols + cc);
           if (l !== undefined) { sum += l; cnt++; }
         }
         y = Math.min(sum / Math.max(1, cnt), this._meshY(idx) - 0.25);
+        shore = 1.0;
+      } else {
+        let wetNeighbors = 0;
+        for (const [oj, oc] of neighborOffsets) {
+          const jj = j + oj, cc = c + oc;
+          if (jj < 0 || cc < 0 || jj >= this.rows || cc >= this.cols) continue;
+          if (levelAt.has(jj * this.cols + cc)) wetNeighbors++;
+        }
+        shore = wetNeighbors < 8 ? 0.55 : 0.0;
       }
       const k = positions.length / 3;
       positions.push(x, y, z);
       uvs.push(x * WATER_UV_SCALE, z * WATER_UV_SCALE);
+      shores.push(shore);
       vIndex.set(idx, k);
       return k;
     };
@@ -806,6 +862,7 @@ export class CampusTerrain {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('aShore', new THREE.Float32BufferAttribute(shores, 1));
       geo.setIndex(indices);
       addWater(geo, waterMat);
     }
@@ -815,13 +872,15 @@ export class CampusTerrain {
       const j = Math.round((z - this.zMin) / this.cellZ);
       return levelAt.has(j * this.cols + c);
     };
-    // Creek ribbons: one continuous mitred strip per creek (no overlapping planks, no gaps on bends)
+    // Creek ribbons: one continuous 3-vertex cross-section strip per creek (left bank, center, right bank)
+    this.waterfalls = [];
     const foamPos = [];
     const foamUv = [];
     const foamIdx = [];
     for (const s of this.streams) {
       const positions = [];
       const uvs = [];
+      const ribbonShores = [];
       const indices = [];
       const wet = s.pts.map((p) => !covered(p[0], p[1]));
       s.pts.forEach((p, i) => {
@@ -831,18 +890,23 @@ export class CampusTerrain {
         // Edges tuck just under the bank wherever the DEM dips below the surface (no floating lips)
         const ly = Math.min(s.lvl[i], this.getHeight(lx, lz) - 0.2);
         const ry = Math.min(s.lvl[i], this.getHeight(rx, rz) - 0.2);
-        positions.push(lx, ly, lz, rx, ry, rz);
+        positions.push(lx, ly, lz, p[0], s.lvl[i], p[1], rx, ry, rz);
         const v = s.dist[i] * WATER_UV_SCALE;
-        uvs.push(0, v, s.halfW * 2 * WATER_UV_SCALE, v);
+        uvs.push(0, v, s.halfW * WATER_UV_SCALE, v, s.halfW * 2 * WATER_UV_SCALE, v);
+        ribbonShores.push(1.0, 0.0, 1.0);
         if (i > 0 && wet[i] && wet[i - 1]) {
-          const a = (i - 1) * 2;
-          indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+          const a = (i - 1) * 3;
+          indices.push(
+            a, a + 1, a + 3, a + 3, a + 1, a + 4,
+            a + 1, a + 2, a + 4, a + 4, a + 2, a + 5
+          );
         }
       });
       if (indices.length) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setAttribute('aShore', new THREE.Float32BufferAttribute(ribbonShores, 1));
         geo.setIndex(indices);
         addWater(geo, waterMat);
       }
@@ -877,6 +941,15 @@ export class CampusTerrain {
             pool.position.set(s.pts[bi][0], s.lvl[bi] + 0.04, s.pts[bi][1]);
             pool.renderOrder = 2;
             this.group.add(pool);
+            this.waterfalls.push({
+              x: s.pts[bi][0],
+              y: s.lvl[bi],
+              z: s.pts[bi][1],
+              topY: s.lvl[start],
+              drop,
+              halfW: s.halfW,
+              name: s.name,
+            });
           }
           start = -1;
         }
@@ -889,6 +962,361 @@ export class CampusTerrain {
       geo.setIndex(foamIdx);
       addWater(geo, foamMat, 1);
     }
+  }
+
+  _createPlungeTexture(size = 128) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const half = size * 0.5;
+
+    // Soft feathered aerated core
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
+    grad.addColorStop(0.32, 'rgba(232, 247, 255, 0.68)');
+    grad.addColorStop(0.62, 'rgba(205, 234, 248, 0.30)');
+    grad.addColorStop(0.84, 'rgba(190, 226, 244, 0.08)');
+    grad.addColorStop(1.0, 'rgba(190, 226, 244, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Concentric frothy foam rings
+    for (const [rad, lw, alpha] of [
+      [0.34, 2.6, 0.42],
+      [0.54, 2.2, 0.34],
+      [0.72, 1.8, 0.22],
+      [0.86, 1.2, 0.10],
+    ]) {
+      ctx.strokeStyle = `rgba(248, 253, 255, ${alpha})`;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let a = 0; a <= 48; a++) {
+        const theta = (a / 48) * Math.PI * 2;
+        const wobble = 1 + Math.sin(theta * 5 + rad * 11) * 0.045 + Math.cos(theta * 3 - rad * 7) * 0.035;
+        const rr = half * rad * wobble;
+        const px = half + Math.cos(theta) * rr;
+        const py = half + Math.sin(theta) * rr;
+        if (a === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+
+    // Subtle aerated bubbles
+    let seed = 918273;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 64; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = Math.sqrt(rand()) * half * 0.84;
+      const r = 1.0 + rand() * 2.4;
+      const falloff = 1 - dist / (half * 0.92);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.18 + falloff * 0.35).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(half + Math.cos(ang) * dist, half + Math.sin(ang) * dist, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _createMistPuffTexture(size = 128) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const half = size * 0.5;
+
+    // Soft overlapping radial cloud puffs so mist silhouettes feel airy and organic
+    const lobes = [
+      [0.0, 0.0, 0.48, 0.52],
+      [-0.14, 0.06, 0.34, 0.34],
+      [0.15, 0.04, 0.33, 0.34],
+      [0.02, -0.14, 0.32, 0.30],
+      [-0.08, -0.10, 0.28, 0.24],
+      [0.10, 0.14, 0.26, 0.22],
+    ];
+    for (const [ox, oy, rr, peak] of lobes) {
+      const cx = half + ox * size;
+      const cy = half + oy * size;
+      const r = rr * size;
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      grad.addColorStop(0.0, `rgba(255, 255, 255, ${peak})`);
+      grad.addColorStop(0.45, `rgba(255, 255, 255, ${(peak * 0.45).toFixed(3)})`);
+      grad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _buildWaterfallMist() {
+    if (!this.waterfalls || !this.waterfalls.length) return;
+
+    const totalTarget = 240;
+    const weights = this.waterfalls.map((w) => Math.max(1, w.drop * 0.9 + w.halfW * 1.1));
+    const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
+    const counts = weights.map((wt) => Math.max(4, Math.round((wt / weightSum) * totalTarget)));
+    const totalCount = counts.reduce((a, b) => a + b, 0);
+
+    const origins = new Float32Array(totalCount * 3);
+    const params = new Float32Array(totalCount * 4);
+
+    let seed = 731921;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    let cursor = 0;
+    for (let wi = 0; wi < this.waterfalls.length; wi++) {
+      const w = this.waterfalls[wi];
+      const n = counts[wi];
+      const baseScaleMid = Math.min(6.2, Math.max(1.8, 1.5 + w.drop * 0.19 + w.halfW * 0.16));
+      for (let k = 0; k < n; k++) {
+        const ang = rand() * Math.PI * 2;
+        const rad = Math.sqrt(rand()) * Math.max(1.2, w.halfW * 0.8);
+        origins[cursor * 3] = w.x + Math.cos(ang) * rad;
+        origins[cursor * 3 + 1] = w.y + 0.25 + rand() * Math.min(2.2, w.drop * 0.18);
+        origins[cursor * 3 + 2] = w.z + Math.sin(ang) * rad;
+
+        const phase = rand();
+        const speed = 0.14 + rand() * 0.13;
+        const baseScale = baseScaleMid * (0.72 + rand() * 0.56);
+        const driftAngle = rand() * Math.PI * 2;
+        params[cursor * 4] = phase;
+        params[cursor * 4 + 1] = speed;
+        params[cursor * 4 + 2] = baseScale;
+        params[cursor * 4 + 3] = driftAngle;
+        cursor++;
+      }
+    }
+
+    const puffGeo = new THREE.PlaneGeometry(1, 1);
+    puffGeo.setAttribute('aMistOrigin', new THREE.InstancedBufferAttribute(origins, 3));
+    puffGeo.setAttribute('aMistParams', new THREE.InstancedBufferAttribute(params, 4));
+
+    const mistTex = this._createMistPuffTexture(128);
+    const mistUniforms = THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uTime: { value: 0 },
+        uMistMap: { value: mistTex },
+        uMistColor: { value: new THREE.Color('#ffe0bf') },
+        uMistOpacity: { value: 0.44 },
+        uWindStrength: { value: 1.0 },
+      },
+    ]);
+    // Ensure texture reference is preserved cleanly across UniformsUtils.merge
+    mistUniforms.uMistMap.value = mistTex;
+    this._mistUniforms = mistUniforms;
+
+    const mistMat = new THREE.ShaderMaterial({
+      uniforms: mistUniforms,
+      transparent: true,
+      depthWrite: false,
+      fog: true,
+      blending: THREE.NormalBlending,
+      vertexShader: `
+        attribute vec3 aMistOrigin;
+        attribute vec4 aMistParams;
+        uniform float uTime;
+        uniform float uWindStrength;
+        varying vec2 vUv;
+        varying float vAlpha;
+        #include <fog_pars_vertex>
+
+        void main() {
+          vUv = uv;
+          float ph = fract(aMistParams.x + uTime * aMistParams.y);
+          float baseScale = aMistParams.z;
+          float driftAngle = aMistParams.w;
+          float riseHeight = baseScale * 2.15;
+          float spread = baseScale * (0.95 + 0.35 * uWindStrength);
+
+          vec3 center = aMistOrigin;
+          center.y += ph * ph * riseHeight + ph * 2.5;
+          center.x += cos(driftAngle) * ph * spread + sin(uTime * 0.55 + aMistParams.x * 6.2831) * 0.4 * uWindStrength * ph;
+          center.z += sin(driftAngle) * ph * spread + cos(uTime * 0.48 + aMistParams.x * 6.2831) * 0.35 * uWindStrength * ph;
+
+          float scale = baseScale * (0.7 + 1.8 * ph);
+          vAlpha = smoothstep(0.0, 0.22, ph) * (1.0 - smoothstep(0.55, 1.0, ph));
+
+          vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
+          mvPosition.xy += position.xy * scale;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMistMap;
+        uniform vec3 uMistColor;
+        uniform float uMistOpacity;
+        varying vec2 vUv;
+        varying float vAlpha;
+        #include <fog_pars_fragment>
+
+        void main() {
+          vec4 tex = texture2D(uMistMap, vUv);
+          float a = tex.a * vAlpha * uMistOpacity;
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(uMistColor * tex.rgb, a);
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+
+    const mistMesh = new THREE.InstancedMesh(puffGeo, mistMat, totalCount);
+    mistMesh.userData.noBatch = true;
+    mistMesh.frustumCulled = false;
+    mistMesh.renderOrder = 3;
+    const id = new THREE.Matrix4();
+    for (let i = 0; i < totalCount; i++) mistMesh.setMatrixAt(i, id);
+    mistMesh.instanceMatrix.needsUpdate = true;
+
+    this.mistMesh = mistMesh;
+    this.group.add(mistMesh);
+  }
+
+  _buildShorelineCobbles() {
+    let seed = 319427;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const placements = [];
+    const maxCobbles = 320;
+    const tryAdd = (x, z, sizeBias = 1.0) => {
+      if (placements.length >= maxCobbles) return;
+      if (!this._inBounds(x, z, 3)) return;
+      const y = this.getHeight(x, z) - 0.12;
+      const sx = (0.36 + rand() * 0.72) * sizeBias;
+      const sy = (0.16 + rand() * 0.26) * sizeBias;
+      const sz = (0.32 + rand() * 0.68) * sizeBias;
+      placements.push({
+        x,
+        y,
+        z,
+        rx: (rand() - 0.5) * 0.35,
+        ry: rand() * Math.PI * 2,
+        rz: (rand() - 0.5) * 0.35,
+        sx,
+        sy,
+        sz,
+        cPick: rand(),
+      });
+    };
+
+    // 1) Beebe Lake outer shoreline & Beebe Island ring
+    const sampleRing = (ring, targetCount) => {
+      if (!ring || ring.length < 3) return;
+      let perim = 0;
+      const segLens = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        segLens.push(len);
+        perim += len;
+      }
+      const step = perim / Math.max(1, targetCount);
+      let acc = step * 0.5;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        const len = segLens[i] || 1;
+        const nx = -(b[1] - a[1]) / len;
+        const nz = (b[0] - a[0]) / len;
+        while (acc < len) {
+          const t = acc / len;
+          const px = a[0] + (b[0] - a[0]) * t;
+          const pz = a[1] + (b[1] - a[1]) * t;
+          const sign = pointInPolygon(px + nx * 1.2, pz + nz * 1.2, BEEBE_LAKE) ? -1 : 1;
+          const bankOff = (0.5 + rand() * 2.1) * sign;
+          const cx = px + nx * bankOff + (rand() - 0.5) * 0.9;
+          const cz = pz + nz * bankOff + (rand() - 0.5) * 0.9;
+          if (!pointInPolygon(cx, cz, BEEBE_LAKE)) {
+            tryAdd(cx, cz, 0.85 + rand() * 0.45);
+          }
+          acc += step * (0.7 + rand() * 0.6);
+        }
+        acc -= len;
+      }
+    };
+
+    sampleRing(BEEBE_LAKE.outer, 130);
+    for (const hole of BEEBE_LAKE.holes) {
+      sampleRing(hole, 40);
+    }
+
+    // 2) Fall Creek & Cascadilla Creek cascade banks
+    for (const s of this.streams) {
+      if (s.name !== 'Fall Creek' && s.name !== 'Cascadilla Creek') continue;
+      for (let i = 1; i < s.pts.length - 1 && placements.length < maxCobbles; i++) {
+        const isCascade = s.grade[i] > CASCADE_GRADE * 0.65;
+        if (!isCascade && rand() > 0.16) continue;
+        if (isCascade && rand() > 0.52) continue;
+        const [px, pz] = s.pts[i];
+        const [nx, nz] = s.normals[i];
+        const side = rand() > 0.5 ? 1 : -1;
+        const dist = s.halfW + 0.5 + rand() * 2.4;
+        const cx = px + nx * side * dist + (rand() - 0.5) * 1.0;
+        const cz = pz + nz * side * dist + (rand() - 0.5) * 1.0;
+        tryAdd(cx, cz, isCascade ? 1.05 + rand() * 0.55 : 0.8 + rand() * 0.4);
+      }
+    }
+
+    if (!placements.length) return;
+
+    const stoneGeo = new THREE.DodecahedronGeometry(1, 0);
+    const stoneMat = new THREE.MeshLambertMaterial({
+      color: '#ffffff',
+      flatShading: true,
+    });
+    const cobbleMesh = new THREE.InstancedMesh(stoneGeo, stoneMat, placements.length);
+    cobbleMesh.castShadow = false;
+    cobbleMesh.receiveShadow = true;
+
+    const palette = [
+      new THREE.Color('#565a5e'), // wet Devonian shale
+      new THREE.Color('#6a6d70'), // weathered gray stone
+      new THREE.Color('#494d50'), // dark slate
+      new THREE.Color('#5b6454'), // mossy gorge boulder
+      new THREE.Color('#7a756b'), // pale river cobble
+    ];
+    const dummy = new THREE.Object3D();
+    const tmpCol = new THREE.Color();
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(p.rx, p.ry, p.rz);
+      dummy.scale.set(p.sx, p.sy, p.sz);
+      dummy.updateMatrix();
+      cobbleMesh.setMatrixAt(i, dummy.matrix);
+
+      tmpCol.copy(palette[Math.floor(p.cPick * palette.length)]);
+      tmpCol.multiplyScalar(0.88 + ((i * 29) % 23) * 0.01);
+      cobbleMesh.setColorAt(i, tmpCol);
+    }
+    cobbleMesh.instanceMatrix.needsUpdate = true;
+    if (cobbleMesh.instanceColor) cobbleMesh.instanceColor.needsUpdate = true;
+
+    this.cobbleMesh = cobbleMesh;
+    this.group.add(cobbleMesh);
   }
 
   _buildQuadGrass() {
@@ -953,15 +1381,22 @@ export class CampusTerrain {
       vertexColors: true,
       side: THREE.DoubleSide,
     });
-    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v1';
+    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v2';
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._grassUniforms.uTime;
       shader.uniforms.uWindStrength = this._grassUniforms.uWindStrength;
+      shader.uniforms.uGrassTint = this._grassUniforms.uGrassTint;
+      shader.uniforms.uTipGlowColor = this._grassUniforms.uTipGlowColor;
+      shader.uniforms.uTipGlowStrength = this._grassUniforms.uTipGlowStrength;
+      shader.uniforms.uRainDroop = this._grassUniforms.uRainDroop;
+
       shader.vertexShader =
-        'uniform float uTime;\nuniform float uWindStrength;\n' + shader.vertexShader;
+        'uniform float uTime;\nuniform float uWindStrength;\nuniform float uRainDroop;\nvarying float vGrassH;\n' +
+        shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+         vGrassH = clamp(position.y / 0.40, 0.0, 1.0);
          #ifdef USE_INSTANCING
            float gH = max(position.y, 0.0);
            float gPhase = instanceMatrix[3].x * 0.22 + instanceMatrix[3].z * 0.17;
@@ -969,7 +1404,27 @@ export class CampusTerrain {
            float gBend = gH * gH * 0.55 * uWindStrength;
            transformed.x += gGust * gBend;
            transformed.z += cos(uTime * 1.65 + gPhase * 1.3) * gBend * 0.45;
+           if (uRainDroop > 0.001) {
+             float droop = vGrassH * vGrassH * uRainDroop;
+             transformed.y -= droop * 0.10;
+             transformed.x += sin(gPhase * 2.3) * droop * 0.08;
+             transformed.z += cos(gPhase * 1.9) * droop * 0.08;
+           }
          #endif`
+      );
+
+      shader.fragmentShader =
+        'uniform vec3 uGrassTint;\nuniform vec3 uTipGlowColor;\nuniform float uTipGlowStrength;\nvarying float vGrassH;\n' +
+        shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         diffuseColor.rgb *= uGrassTint;`
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `outgoingLight += uTipGlowColor * uTipGlowStrength * smoothstep(0.45, 1.0, vGrassH);
+         #include <opaque_fragment>`
       );
     };
 
@@ -1117,11 +1572,68 @@ export class CampusTerrain {
       this.foamMat.opacity = 0.76 + Math.sin(t * 2.4) * 0.08;
     }
     if (this.plungeMat) {
-      this.plungeMat.opacity = 0.50 + Math.sin(t * 2.1 + 1.1) * 0.08;
+      this.plungeMat.opacity = 0.68 + Math.sin(t * 2.1 + 1.1) * 0.08;
     }
 
+    const wind = weather === 'rain' ? 1.85 : (weather === 'winter' ? 0.6 : 1.0);
     this._grassUniforms.uTime.value = t;
-    this._grassUniforms.uWindStrength.value = weather === 'rain' ? 1.65 : (weather === 'winter' ? 0.6 : 1.0);
+    this._grassUniforms.uWindStrength.value = wind;
+
+    if (this._mistUniforms) {
+      this._mistUniforms.uTime.value = t;
+      this._mistUniforms.uWindStrength.value = wind;
+      if (timePreset === 'night') {
+        this._mistUniforms.uMistColor.value.set('#7b98c4');
+        this._mistUniforms.uMistOpacity.value = weather === 'rain' ? 0.30 : 0.20;
+      } else if (weather === 'rain') {
+        this._mistUniforms.uMistColor.value.set('#cbd9e8');
+        this._mistUniforms.uMistOpacity.value = 0.56;
+      } else if (weather === 'winter') {
+        this._mistUniforms.uMistColor.value.set('#dcebf8');
+        this._mistUniforms.uMistOpacity.value = 0.38;
+      } else if (timePreset === 'sunset') {
+        this._mistUniforms.uMistColor.value.set('#ffe0bf');
+        this._mistUniforms.uMistOpacity.value = 0.45;
+      } else {
+        this._mistUniforms.uMistColor.value.set('#eef7ff');
+        this._mistUniforms.uMistOpacity.value = 0.42;
+      }
+    }
+  }
+
+  setAtmosphereMood(weather, timePreset) {
+    if (weather === 'rain') {
+      this._grassUniforms.uGrassTint.value.set('#8da890');
+      this._grassUniforms.uTipGlowColor.value.set('#9ab5a8');
+      this._grassUniforms.uTipGlowStrength.value = 0.04;
+      this._grassUniforms.uRainDroop.value = 0.35;
+      this._dryColor.set(timePreset === 'night' ? '#e8eef6' : '#ffffff');
+    } else if (weather === 'winter') {
+      this._grassUniforms.uGrassTint.value.set('#c6d6e6');
+      this._grassUniforms.uTipGlowColor.value.set('#e2f0ff');
+      this._grassUniforms.uTipGlowStrength.value = 0.08;
+      this._grassUniforms.uRainDroop.value = 0.0;
+      this._dryColor.set(timePreset === 'night' ? '#e8eef6' : '#ffffff');
+    } else if (timePreset === 'night') {
+      this._grassUniforms.uGrassTint.value.set('#788db3');
+      this._grassUniforms.uTipGlowColor.value.set('#8fb2e6');
+      this._grassUniforms.uTipGlowStrength.value = 0.10;
+      this._grassUniforms.uRainDroop.value = 0.0;
+      this._dryColor.set('#e8eef6');
+    } else if (timePreset === 'sunset') {
+      this._grassUniforms.uGrassTint.value.set('#ead9a8');
+      this._grassUniforms.uTipGlowColor.value.set('#ffba68');
+      this._grassUniforms.uTipGlowStrength.value = 0.34;
+      this._grassUniforms.uRainDroop.value = 0.0;
+      this._dryColor.set('#fff7ea');
+    } else {
+      this._grassUniforms.uGrassTint.value.set('#ffffff');
+      this._grassUniforms.uTipGlowColor.value.set('#d8f09c');
+      this._grassUniforms.uTipGlowStrength.value = 0.10;
+      this._grassUniforms.uRainDroop.value = 0.0;
+      this._dryColor.set('#ffffff');
+    }
+    this._applyTerrainSurfaceShading();
   }
 
   setSnowBlend(amount) {

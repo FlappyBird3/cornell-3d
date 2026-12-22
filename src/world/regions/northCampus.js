@@ -2038,32 +2038,44 @@ export function buildRegion(ctx) {
     addBox(bridge, 13.2, pierH, 8.0, mat.concrete, 0, -pierH / 2, -halfSpan + 2.5, true);
     addBox(bridge, 13.2, pierH, 8.0, mat.concrete, 0, -pierH / 2, halfSpan - 2.5, true);
 
-    // Roadway deck + sidewalks + crisp white lane dashes
+    // Roadway deck + clean non-overlapping asphalt/curbs/sidewalks + crisp white lane dashes
     addBox(bridge, 12.2, 1.1, span, mat.concrete, 0, -0.55, 0, true);
-    addBox(bridge, 8.4, 0.14, span + 0.4, mat.asphalt, 0, 0.05, 0, false);
+    addBox(bridge, 8.0, 0.12, span + 0.4, mat.asphalt, 0, 0.06, 0, false);
     for (let dz = -halfSpan + 4; dz <= halfSpan - 4; dz += 6) {
-      addBox(bridge, 0.22, 0.05, 2.6, mat.crispWhite, 0, 0.14, dz, false);
+      addBox(bridge, 0.22, 0.04, 2.6, mat.crispWhite, 0, 0.14, dz, false);
     }
-    // Raised sidewalks & Carnelian Red accent curb strips
-    for (const sx of [-5.1, 5.1]) {
-      addBox(bridge, 2.0, 0.28, span, mat.limestone, sx, 0.14, 0, true);
-      addBox(bridge, 0.16, 0.22, span, mat.carnelian, sx < 0 ? sx + 1.0 : sx - 1.0, 0.15, 0, false);
+    // Carnelian Red accent curb strips (x = ±4.08, width 0.16) & raised limestone sidewalks (x = ±5.14, width 1.96)
+    for (const sign of [-1, 1]) {
+      addBox(bridge, 0.16, 0.24, span, mat.carnelian, sign * 4.08, 0.12, 0, false);
+      addBox(bridge, 1.96, 0.28, span, mat.limestone, sign * 5.14, 0.14, 0, true);
     }
 
-    // Twin induction-bent tubular weathered-steel arch ribs & vertical steel spandrel columns
+    // 4 induction-bent tubular weathered-steel arch ribs, vertical spandrel columns, floorbeams & X-bracing
     const archSpan = span - 10;
     const archRise = Math.min(11.5, Math.max(6.5, deckY - yMid - 1.5));
-    for (const rx of [-4.3, 4.3]) {
+    const ribXs = [-5.55, -2.15, 2.15, 5.55];
+    const samples = 24;
+    const archYAt = (t) => -1.1 - archRise * Math.pow(2 * t - 1, 2);
+    const archZAt = (t) => -archSpan / 2 + t * archSpan;
+
+    const addStrut3D = (pA, pB, thickness, material) => {
+      const dir = new THREE.Vector3().subVectors(pB, pA);
+      const len = dir.length();
+      if (len < 0.01) return;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, len, thickness), material);
+      mesh.position.copy(pA).add(pB).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      bridge.add(mesh);
+    };
+
+    for (const rx of ribXs) {
       const archPts = [];
-      const samples = 24;
       for (let i = 0; i <= samples; i++) {
         const t = i / samples;
-        const pz = -archSpan / 2 + t * archSpan;
-        const py = -1.1 - archRise * Math.pow(2 * t - 1, 2);
-        archPts.push(new THREE.Vector3(rx, py, pz));
+        archPts.push(new THREE.Vector3(rx, archYAt(t), archZAt(t)));
       }
       const archCurve = new THREE.CatmullRomCurve3(archPts);
-      const archGeo = new THREE.TubeGeometry(archCurve, 28, 0.62, 10, false);
+      const archGeo = new THREE.TubeGeometry(archCurve, 28, 0.52, 10, false);
       const archMesh = new THREE.Mesh(archGeo, mat.weatherSteel);
       archMesh.castShadow = true;
       archMesh.receiveShadow = true;
@@ -2073,15 +2085,56 @@ export function buildRegion(ctx) {
       for (let i = 2; i <= samples - 2; i += 2) {
         const pt = archPts[i];
         const colH = Math.max(0.4, -0.75 - pt.y);
-        addCyl(bridge, 0.24, 0.24, colH, 8, mat.weatherSteel, rx, pt.y + colH / 2, pt.z, true);
+        addCyl(bridge, 0.2, 0.2, colH, 8, mat.weatherSteel, rx, pt.y + colH / 2, pt.z, true);
       }
     }
-    // Horizontal steel tie-struts linking the twin arch ribs underneath
+
+    // Transverse deck floorbeams at each spandrel station
+    for (let i = 2; i <= samples - 2; i += 2) {
+      const pz = archZAt(i / samples);
+      addBox(bridge, 11.8, 0.28, 0.28, mat.weatherSteel, 0, -1.16, pz, false);
+    }
+
+    // Horizontal steel tie-struts & diagonal X-bracing wind struts between adjacent ribs
     for (let i = 4; i <= 20; i += 4) {
-      const t = i / 24;
-      const pz = -archSpan / 2 + t * archSpan;
-      const py = -1.1 - archRise * Math.pow(2 * t - 1, 2);
-      addBox(bridge, 8.6, 0.34, 0.34, mat.weatherSteel, 0, py, pz, false);
+      const t = i / samples;
+      const pz = archZAt(t);
+      const py = archYAt(t);
+      addBox(bridge, 11.1, 0.3, 0.3, mat.weatherSteel, 0, py, pz, false);
+      if (i <= 16) {
+        const tNext = (i + 4) / samples;
+        const pzN = archZAt(tNext);
+        const pyN = archYAt(tNext);
+        for (let r = 0; r < ribXs.length - 1; r++) {
+          const rA = ribXs[r];
+          const rB = ribXs[r + 1];
+          addStrut3D(new THREE.Vector3(rA, py, pz), new THREE.Vector3(rB, pyN, pzN), 0.16, mat.weatherSteel);
+          addStrut3D(new THREE.Vector3(rB, py, pz), new THREE.Vector3(rA, pyN, pzN), 0.16, mat.weatherSteel);
+        }
+      }
+    }
+
+    // Two mid-span cantilevered pedestrian gorge overlook bump-outs (x = ±6.8, z = 0, 6m long)
+    for (const sign of [-1, 1]) {
+      const ovX = sign * 6.84;
+      addBox(bridge, 1.44, 0.28, 6.0, mat.limestone, ovX, 0.14, 0, true);
+      addBox(bridge, 1.48, 0.14, 6.12, mat.concrete, ovX, -0.07, 0, false);
+      // Angled dark-steel cantilevered support brackets
+      for (const bz of [-2.4, 0, 2.4]) {
+        addStrut3D(
+          new THREE.Vector3(sign * 5.65, -1.65, bz),
+          new THREE.Vector3(sign * 7.45, -0.05, bz),
+          0.18,
+          mat.jetBlack
+        );
+      }
+      // Ornamental railing wrapping the 3 outer edges of each overlook
+      const outerX = sign * 7.48;
+      for (const [ry, thick] of [[1.78, 0.14], [1.12, 0.12], [0.45, 0.1]]) {
+        addBox(bridge, thick, thick, 6.08, mat.jetBlack, outerX, ry, 0, false);
+        addBox(bridge, 1.56, thick, thick, mat.jetBlack, sign * 6.72, ry, -3.0, false);
+        addBox(bridge, 1.56, thick, thick, mat.jetBlack, sign * 6.72, ry, 3.0, false);
+      }
     }
 
     // Llenroc stone & limestone gateway approach piers at north & south bridge ends
@@ -2093,20 +2146,73 @@ export function buildRegion(ctx) {
         addBox(bridge, 0.52, 0.1, 0.52, mat.jetBlack, px, 3.55, pz, false);
       }
     }
-    const bridgeSign = makeSignPanel(4.2, 0.55, 'THURSTON AVE BRIDGE', '#2B2B2B', '#FFFFFF', 384, 52, mat.limestone);
-    bridgeSign.position.set(6.25, 1.8, halfSpan - 0.5);
+    // Flush-mounted pier plaque on south-east gateway pier face (zero protrusion into sidewalk/gorge)
+    const bridgeSign = makeSignPanel(1.18, 0.36, 'THURSTON AVE BRIDGE', '#2B2B2B', '#FFFFFF', 384, 96, mat.limestone);
+    bridgeSign.position.set(6.25, 1.65, halfSpan - 0.50);
     bridge.add(bridgeSign);
 
-    // Tall Cornell gorge-bridge ornamental black steel safety fencing & 6 period lamp posts
-    for (const sx of [-5.95, 5.95]) {
-      addBox(bridge, 0.14, 0.14, span - 3.0, mat.jetBlack, sx, 1.78, 0, false);
-      addBox(bridge, 0.12, 0.12, span - 3.0, mat.jetBlack, sx, 1.12, 0, false);
-      addBox(bridge, 0.1, 0.1, span - 3.0, mat.jetBlack, sx, 0.45, 0, false);
+    // Tall Cornell gorge-bridge ornamental black steel safety fencing (split around mid-span overlooks) & 6 period lamp posts
+    const picketPositions = [];
+    for (const sign of [-1, 1]) {
+      const sx = sign * 5.95;
+      // North & south railing runs leaving z = -3..+3 open into the mid-span overlooks
+      const runLen = halfSpan - 1.5 - 3.0;
+      const runCenter = 3.0 + runLen / 2;
+      for (const rzSign of [-1, 1]) {
+        const cz = rzSign * runCenter;
+        addBox(bridge, 0.14, 0.14, runLen, mat.jetBlack, sx, 1.78, cz, false);
+        addBox(bridge, 0.12, 0.12, runLen, mat.jetBlack, sx, 1.12, cz, false);
+        addBox(bridge, 0.1, 0.1, runLen, mat.jetBlack, sx, 0.45, cz, false);
+      }
       for (let dz = -halfSpan + 2.2; dz <= halfSpan - 2.2; dz += 1.6) {
-        addBox(bridge, 0.07, 1.65, 0.07, mat.jetBlack, sx, 0.96, dz, false);
+        if (Math.abs(dz) < 2.95) continue;
+        picketPositions.push([sx, 0.96, dz]);
+      }
+      // Overlook bump-out perimeter pickets
+      for (let dz = -3.0; dz <= 3.01; dz += 1.2) {
+        picketPositions.push([sign * 7.48, 0.96, dz]);
+      }
+      for (const rz of [-3.0, 3.0]) {
+        picketPositions.push([sign * 6.72, 0.96, rz]);
       }
       for (const lz of [-16, 0, 16]) {
-        addLampPost(bridge, sx, 0.28, lz, 4.2);
+        addLampPost(bridge, lz === 0 ? sign * 7.35 : sx, 0.28, lz, 4.2);
+      }
+    }
+    const picketInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.07, 1.65, 0.07),
+      mat.jetBlack,
+      picketPositions.length
+    );
+    const pMat4 = new THREE.Matrix4();
+    for (let i = 0; i < picketPositions.length; i++) {
+      const [px, py, pz] = picketPositions[i];
+      pMat4.makeTranslation(px, py, pz);
+      picketInst.setMatrixAt(i, pMat4);
+    }
+    picketInst.instanceMatrix.needsUpdate = true;
+    bridge.add(picketInst);
+
+    // Sloped concrete approach aprons & Llenroc wingwalls extending 4m into real terrain at both rims
+    for (const dir of [-1, 1]) {
+      const apronLen = 4.2;
+      const zFar = z + dir * (halfSpan + apronLen);
+      const yFar = getH(x, zFar);
+      const drop = Math.min(-0.12, (yFar - deckY) - 0.2);
+      const tilt = Math.atan2(drop, apronLen) * dir;
+      const apronCenterZ = dir * (halfSpan + apronLen / 2 - 0.1);
+      const apron = addBox(bridge, 12.2, 0.55, apronLen + 0.3, mat.concrete, 0, drop / 2 - 0.22, apronCenterZ, true);
+      apron.rotation.x = -tilt;
+      const apronRoad = addBox(bridge, 8.0, 0.12, apronLen + 0.2, mat.asphalt, 0, drop / 2 + 0.08, apronCenterZ, false);
+      apronRoad.rotation.x = -tilt;
+      // Under-apron concrete skirt grounding into gorge rim
+      addBox(bridge, 12.0, 4.0, apronLen, mat.concrete, 0, drop - 2.0, apronCenterZ, false);
+      // Flanking Llenroc stone wingwalls
+      for (const sign of [-1, 1]) {
+        const wing = addBox(bridge, 0.85, 2.2, apronLen, mat.llenroc, sign * 6.25, drop / 2 + 0.25, apronCenterZ, true);
+        wing.rotation.x = -tilt * 0.6;
+        const wingCap = addBox(bridge, 1.02, 0.18, apronLen + 0.1, mat.limestone, sign * 6.25, drop / 2 + 1.38, apronCenterZ, false);
+        wingCap.rotation.x = -tilt * 0.6;
       }
     }
 
@@ -2141,61 +2247,113 @@ export function buildRegion(ctx) {
     addBox(bridge, 5.6, pierH, 5.2, mat.gorgeStone, 0, -pierH / 2, -halfSpan, true);
     addBox(bridge, 5.6, pierH, 5.2, mat.gorgeStone, 0, -pierH / 2, halfSpan, true);
 
-    // Wooden pedestrian deck + dark steel stringers + safety railings
+    // Wooden pedestrian deck + dark steel stringers + 4 horizontal tensioned safety cables & railing posts
     addBox(bridge, 3.2, 0.24, span, mat.timber, 0, 0, 0, true);
     for (const sx of [-1.62, 1.62]) {
       addBox(bridge, 0.22, 0.42, span, mat.charcoal, sx, -0.15, 0, true);
-      // Safety rail top, mid, and vertical posts
+      // 4 horizontal tensioned safety cables/rails (y = 0.35, 0.72, 1.05, 1.32)
       addBox(bridge, 0.1, 0.1, span, mat.jetBlack, sx, 1.32, 0, false);
-      addBox(bridge, 0.08, 0.08, span, mat.jetBlack, sx, 0.72, 0, false);
+      addBox(bridge, 0.045, 0.045, span, mat.steel, sx, 1.05, 0, false);
+      addBox(bridge, 0.055, 0.055, span, mat.steel, sx, 0.72, 0, false);
+      addBox(bridge, 0.045, 0.045, span, mat.steel, sx, 0.35, 0, false);
       for (let dz = -halfSpan + 1; dz <= halfSpan - 1; dz += 2.6) {
         addBox(bridge, 0.08, 1.32, 0.08, mat.jetBlack, sx, 0.66, dz, false);
       }
     }
 
-    // Twin iconic steel H-frame towers
+    // Under-deck steel Warren stiffening truss along both deck edges (x = ±1.68) with instanced diagonals
+    const trussTopY = -0.18;
+    const trussBotY = -1.28;
+    const bayLen = 2.3;
+    const bayCount = Math.floor(span / bayLen);
+    const diagLen = Math.hypot(bayLen, trussTopY - trussBotY);
+    const diagMatrices = [];
+    const dDummy = new THREE.Object3D();
+    for (const sx of [-1.68, 1.68]) {
+      addBox(bridge, 0.16, 0.18, span, mat.charcoal, sx, trussTopY, 0, false);
+      addBox(bridge, 0.16, 0.18, span, mat.charcoal, sx, trussBotY, 0, false);
+      for (let i = 0; i < bayCount; i++) {
+        const z0 = -halfSpan + i * bayLen;
+        const z1 = z0 + bayLen;
+        const up = i % 2 === 0;
+        const y0 = up ? trussBotY : trussTopY;
+        const y1 = up ? trussTopY : trussBotY;
+        dDummy.position.set(sx, (y0 + y1) / 2, (z0 + z1) / 2);
+        dDummy.rotation.set(Math.atan2(z1 - z0, y1 - y0), 0, 0);
+        dDummy.updateMatrix();
+        diagMatrices.push(dDummy.matrix.clone());
+      }
+    }
+    // Transverse under-deck floor struts connecting the two Warren trusses
+    for (let pz = -halfSpan + 2.3; pz <= halfSpan - 2.3; pz += 4.6) {
+      addBox(bridge, 3.36, 0.14, 0.14, mat.charcoal, 0, trussBotY, pz, false);
+    }
+    const trussDiagInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.11, diagLen, 0.11),
+      mat.jetBlack,
+      diagMatrices.length
+    );
+    diagMatrices.forEach((m, idx) => trussDiagInst.setMatrixAt(idx, m));
+    trussDiagInst.instanceMatrix.needsUpdate = true;
+    bridge.add(trussDiagInst);
+
+    // Twin iconic steel H-frame towers with riveted base pedestals & 3 vertical tiers of lattice X-bracing
     for (const tz of [-towerZ, towerZ]) {
       // Concrete footing under each tower
       addBox(bridge, 4.8, pierH * 0.65, 2.2, mat.concrete, 0, -pierH * 0.325 - 0.2, tz, true);
       for (const sx of [-1.85, 1.85]) {
+        // Riveted base pedestal
+        addBox(bridge, 0.96, 0.55, 0.96, mat.charcoal, sx, 0.05, tz, true);
+        addBox(bridge, 0.72, 0.35, 0.72, mat.jetBlack, sx, 0.45, tz, false);
         addBox(bridge, 0.46, towerH, 0.46, mat.charcoal, sx, towerH / 2 - 0.3, tz, true);
         // Saddle cap at top of tower leg
         addBox(bridge, 0.68, 0.35, 0.75, mat.carnelian, sx, towerH - 0.2, tz, true);
       }
-      // Horizontal portal cross-beams
-      addBox(bridge, 4.1, 0.44, 0.38, mat.charcoal, 0, towerH - 0.9, tz, true);
-      addBox(bridge, 4.1, 0.36, 0.34, mat.charcoal, 0, towerH - 4.2, tz, true);
-      // Diagonal X-bracing between upper cross-beams
-      for (const dir of [-1, 1]) {
-        const brace = addBox(bridge, 4.3, 0.16, 0.16, mat.jetBlack, 0, towerH - 2.55, tz, false);
-        brace.rotation.z = dir * 0.72;
+      // 4 horizontal portal cross-beams creating 3 vertical lattice tiers above pedestrian clearance
+      const tierYs = [3.4, 5.7, 8.0, towerH - 0.9];
+      for (const ty of tierYs) {
+        addBox(bridge, 4.1, 0.34, 0.34, mat.charcoal, 0, ty, tz, true);
+      }
+      // 3 vertical tiers of diagonal lattice X-bracing
+      for (let tIdx = 0; tIdx < tierYs.length - 1; tIdx++) {
+        const yBot = tierYs[tIdx];
+        const yTop = tierYs[tIdx + 1];
+        const dy = yTop - yBot;
+        const dx = 3.7;
+        const bLen = Math.hypot(dx, dy);
+        const ang = Math.atan2(dy, dx);
+        for (const dir of [-1, 1]) {
+          const brace = addBox(bridge, bLen, 0.14, 0.14, mat.jetBlack, 0, (yBot + yTop) / 2, tz, false);
+          brace.rotation.z = dir * ang;
+        }
       }
       // Crisp white & carnelian Cornell bridge crest
       addBox(bridge, 1.4, 0.65, 0.44, mat.crispWhite, 0, towerH - 0.9, tz, false);
       addBox(bridge, 1.0, 0.35, 0.48, mat.carnelian, 0, towerH - 0.9, tz, false);
     }
 
-    // Sweeping catenary suspension cables & vertical suspender rods
+    // Sweeping catenary suspension cables anchored into sloped cable anchorage blocks at z = ±(halfSpan + 2.4)
     const cableSag = 7.4;
     const saddleY = towerH - 0.15;
+    const anchorZ = halfSpan + 2.4;
     const catenaryY = (pz) => {
       if (Math.abs(pz) <= towerZ) {
         const u = pz / towerZ;
         return saddleY - cableSag * (1 - u * u);
       }
-      const u = (Math.abs(pz) - towerZ) / (halfSpan - towerZ);
-      return saddleY * (1 - u) + 0.5 * u;
+      const u = (Math.abs(pz) - towerZ) / (anchorZ - towerZ);
+      return saddleY * (1 - u) + 0.55 * u;
     };
 
     for (const sx of [-1.85, 1.85]) {
       const pts = [];
-      const samples = 24;
+      const samples = 28;
       for (let i = 0; i <= samples; i++) {
-        const pz = -halfSpan + (i / samples) * span;
+        const pz = -anchorZ + (i / samples) * (anchorZ * 2);
         pts.push(new THREE.Vector3(sx, catenaryY(pz), pz));
       }
       const curve = new THREE.CatmullRomCurve3(pts);
-      const cableGeo = new THREE.TubeGeometry(curve, 36, 0.11, 7, false);
+      const cableGeo = new THREE.TubeGeometry(curve, 40, 0.11, 7, false);
       const cableMesh = new THREE.Mesh(cableGeo, mat.steel);
       cableMesh.castShadow = true;
       bridge.add(cableMesh);
@@ -2206,6 +2364,44 @@ export function buildRegion(ctx) {
         const rodH = Math.max(0.4, cy - 0.1);
         addCyl(bridge, 0.035, 0.035, rodH, 6, mat.steel, sx, 0.1 + rodH / 2, pz, false);
       }
+    }
+
+    // Heavy sloped Llenroc/concrete cable anchorage blocks, 4 gateway lanterns (0 PointLights) & bluestone approach ramps
+    for (const dir of [-1, 1]) {
+      const az = dir * anchorZ;
+      // Heavy anchorage block sunk into rim
+      addBox(bridge, 5.4, 4.4, 3.0, mat.llenroc, 0, -1.6, az, true);
+      const slopeCap = addBox(bridge, 5.6, 0.35, 3.2, mat.concrete, 0, 0.55, az, true);
+      slopeCap.rotation.x = dir * 0.22;
+      // Dark-steel cable splay housings
+      for (const sx of [-1.85, 1.85]) {
+        const splay = addBox(bridge, 0.62, 0.72, 1.05, mat.jetBlack, sx, 0.68, dir * (anchorZ - 0.5), true);
+        splay.rotation.x = dir * 0.42;
+      }
+
+      // 4 dusk-responsive Cornell period gateway lanterns (pier + collar + lampGlobe + cap, 0 PointLights)
+      const lz = dir * (halfSpan + 0.6);
+      for (const px of [-2.1, 2.1]) {
+        addBox(bridge, 0.78, 2.4, 0.78, mat.llenroc, px, 0.25, lz, true);
+        addBox(bridge, 0.94, 0.18, 0.94, mat.limestone, px, 1.52, lz, true);
+        addCyl(bridge, 0.16, 0.2, 0.14, 8, mat.jetBlack, px, 1.66, lz, false);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat.lampGlobe);
+        globe.position.set(px, 1.9, lz);
+        bridge.add(globe);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 8), mat.jetBlack);
+        cap.position.set(px, 2.16, lz);
+        bridge.add(cap);
+      }
+
+      // Grounded bluestone approach ramp/step transition meeting yN / yS cleanly
+      const yEnd = dir < 0 ? yN : yS;
+      const rampLen = 3.6;
+      const targetY = Math.min(-0.15, (yEnd - deckY) - 0.3);
+      const rampTilt = Math.atan2(targetY, rampLen) * dir;
+      const rampZ = dir * (halfSpan + rampLen / 2 - 0.05);
+      const ramp = addBox(bridge, 3.4, 0.3, rampLen + 0.2, mat.bluestone, 0, targetY / 2 - 0.05, rampZ, true);
+      ramp.rotation.x = -rampTilt;
+      addBox(bridge, 3.4, 3.2, rampLen, mat.gorgeStone, 0, targetY - 1.6, rampZ, false);
     }
 
     group.add(bridge);
@@ -2310,12 +2506,27 @@ export function buildRegion(ctx) {
     const archH = 2.4;
     const segs = 16;
 
-    // Stone abutments sunk deep into both dry banks + central stone channel pier
+    // Stone abutments sunk deep into both dry banks + central stone channel pier with cutwater starlings
     addBox(bridge, 5.0, 9.0, 4.4, mat.gorgeStone, 0, -4.5, -span / 2 - 0.6, true);
     addBox(bridge, 5.0, 9.0, 4.4, mat.gorgeStone, 0, -4.5, span / 2 + 0.6, true);
     addBox(bridge, 4.2, 8.5, 2.8, mat.gorgeStone, 0, -3.0, 0, true);
     addBox(bridge, 4.6, 0.35, 3.2, mat.limestone, 0, 1.35, 0, true);
+    // Triangular upstream/downstream Llenroc stone cutwater starlings with limestone caps on east/west pier faces
+    for (const sign of [-1, 1]) {
+      const starling = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.48, 8.4, 3), mat.llenroc);
+      starling.position.set(sign * 2.25, -3.0, 0);
+      starling.rotation.y = sign * (Math.PI / 2);
+      starling.castShadow = true;
+      starling.receiveShadow = true;
+      bridge.add(starling);
+      const starCap = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.48, 0.35, 3), mat.limestone);
+      starCap.position.set(sign * 2.25, 1.35, 0);
+      starCap.rotation.y = sign * (Math.PI / 2);
+      starCap.castShadow = true;
+      bridge.add(starCap);
+    }
 
+    const balusterPositions = [];
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs;
       const t1 = (i + 1) / segs;
@@ -2339,17 +2550,56 @@ export function buildRegion(ctx) {
         const midRail = addBox(bridge, 0.08, 0.08, len, mat.jetBlack, rx, (y0 + y1) / 2 + 0.58, (z0 + z1) / 2, false);
         midRail.rotation.x = tilt;
         addBox(bridge, 0.1, 1.08, 0.1, mat.jetBlack, rx, y0 + 0.54, z0, false);
+        // Intermediate vertical iron balusters batched via InstancedMesh
+        for (const frac of [0.33, 0.67]) {
+          const tb = t0 + (t1 - t0) * frac;
+          const zb = -span / 2 + tb * span;
+          const yb = archH * (1 - Math.pow(2 * tb - 1, 2));
+          balusterPositions.push([rx, yb + 0.54, zb]);
+        }
       }
     }
-    // Bridge gateway stone piers & entrance lanterns
+    const balusterInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.055, 1.04, 0.055),
+      mat.jetBlack,
+      balusterPositions.length
+    );
+    const bMat4 = new THREE.Matrix4();
+    for (let i = 0; i < balusterPositions.length; i++) {
+      const [bxPos, byPos, bzPos] = balusterPositions[i];
+      bMat4.makeTranslation(bxPos, byPos, bzPos);
+      balusterInst.setMatrixAt(i, bMat4);
+    }
+    balusterInst.instanceMatrix.needsUpdate = true;
+    bridge.add(balusterInst);
+
+    // Bridge gateway stone piers with 4 pier-mounted period globe lanterns (zero pier-shaft collision, 0 PointLights)
     for (const pz of [-span / 2 + 0.6, span / 2 - 0.6]) {
       for (const px of [-2.1, 2.1]) {
         addBox(bridge, 0.85, 1.55, 0.85, mat.llenroc, px, 0.65, pz, true);
         addBox(bridge, 1.02, 0.18, 1.02, mat.limestone, px, 1.52, pz, true);
+        // Dark-metal base collar + emissive globe + jet-black finial cap seated atop pier cap at y = 1.62
+        addCyl(bridge, 0.15, 0.21, 0.14, 8, mat.jetBlack, px, 1.68, pz, false);
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat.lampGlobe);
+        globe.position.set(px, 1.92, pz);
+        bridge.add(globe);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 8), mat.jetBlack);
+        cap.position.set(px, 2.18, pz);
+        bridge.add(cap);
       }
     }
-    addLampPost(bridge, -2.1, 0, -span / 2 + 0.6, 3.6);
-    addLampPost(bridge, 2.1, 0, span / 2 - 0.6, 3.6);
+
+    // Grounded bluestone approach ramps descending from deckY to yN - 0.35 and yS - 0.35
+    for (const dir of [-1, 1]) {
+      const yEnd = dir < 0 ? yN : yS;
+      const rampLen = 3.6;
+      const targetY = Math.min(-0.2, (yEnd - deckY) - 0.35);
+      const tilt = Math.atan2(targetY, rampLen) * dir;
+      const rz = dir * (span / 2 + rampLen / 2 - 0.08);
+      const ramp = addBox(bridge, 3.6, 0.28, rampLen + 0.2, mat.bluestone, 0, targetY / 2 - 0.04, rz, true);
+      ramp.rotation.x = -tilt;
+      addBox(bridge, 3.6, 3.0, rampLen, mat.gorgeStone, 0, targetY - 1.5, rz, false);
+    }
     beebe.add(bridge);
 
     // Sackett Footbridge trailhead signs on both dry banks (North Campus & Botanic Gardens)
@@ -2625,12 +2875,14 @@ export function buildRegion(ctx) {
     overlook.rotation.y = 0.25;
 
     // West & East Llenroc stone overlook terraces at both ends of the 34m Triphammer Footbridge (z = -5.0)
+    let westTy = 1.35;
     for (const side of [-1, 1]) {
       const tx = side * 19.6;
       const tz = -5.0;
       const wx = bx + tx * Math.cos(0.25) + tz * Math.sin(0.25);
       const wz = bz - tx * Math.sin(0.25) + tz * Math.cos(0.25);
       const ty = Math.max(getH(wx, wz) - by, 1.35);
+      if (side === -1) westTy = ty;
 
       // Grounded stone terrace platform sunk 4m into gorge rim
       addBox(overlook, 5.4, 4.4, 6.2, mat.llenroc, tx, ty - 2.0, tz, true);
@@ -2659,12 +2911,12 @@ export function buildRegion(ctx) {
       addLampPost(overlook, tx + side * 2.1, ty + 0.36, tz - 2.3, 3.9);
     }
 
-    // Interpretive historical plaque on the west overlook terrace facing the falls
+    // Interpretive historical plaque on the west overlook terrace facing the falls (anchored to westTy)
     const plaque = makeSignPanel(3.4, 0.62, 'TRIPHAMMER FALLS · BEEBE LAKE DAM', '#2B2B2B', '#FFFFFF', 448, 64, mat.limestone);
-    plaque.position.set(-19.6, 2.75, -2.1);
+    plaque.position.set(-19.6, westTy + 1.38, -2.1);
     overlook.add(plaque);
     for (const sx of [-1.2, 1.2]) {
-      addCyl(overlook, 0.05, 0.05, 1.2, 6, mat.darkBronze, -19.6 + sx, 2.05, -2.1, false);
+      addCyl(overlook, 0.05, 0.05, 1.2, 6, mat.darkBronze, -19.6 + sx, westTy + 0.72, -2.1, false);
     }
 
     group.add(overlook);
@@ -3239,7 +3491,7 @@ export function buildRegion(ctx) {
   // Animations: Waterfalls, Mist, Louie's Steam & Students, Day/Night Emissives
   // ---------------------------------------------------------------------------
   animatables.push({
-    update(t, _dt, state = {}) {
+    update(t, dt = 0.016, state = {}) {
       const isNight = Boolean(state.isNight);
       const isRain = state.weather === 'rain' || state.weather === 'storm';
       const flowSpeed = isRain ? 4.8 : 3.2;
@@ -3275,15 +3527,18 @@ export function buildRegion(ctx) {
         st.group.rotation.y = st.baseRotY + Math.sin(t * 0.9 + st.phase) * 0.08;
       }
 
-      // 5. Night-responsive window, lantern, festoon bulb, and sign glow
-      mat.warmWindow.emissiveIntensity = isNight ? 1.55 : 0.32;
-      mat.atriumGlass.emissiveIntensity = isNight ? 1.15 : 0.24;
-      mat.lampGlobe.emissiveIntensity = isNight ? 1.85 : 0.45;
-      mat.interiorGlow.emissiveIntensity = isNight ? 1.75 : 0.7;
-      mat.festoonBulb.emissiveIntensity = isNight ? 2.25 : 0.22;
-      const signGlow = isNight ? 1.05 : 0.32;
+      // 5. Smooth day/sunset/night responsive window, lantern, festoon bulb, and sign glow
+      const glow = isNight ? 1 : state.timePreset === 'sunset' ? 0.65 : 0;
+      const alpha = dt > 0 ? Math.min(1, dt * 5) : 1;
+      const lerpTo = (cur, target) => cur + (target - cur) * alpha;
+      mat.warmWindow.emissiveIntensity = lerpTo(mat.warmWindow.emissiveIntensity, 0.18 + (1.55 - 0.18) * glow);
+      mat.atriumGlass.emissiveIntensity = lerpTo(mat.atriumGlass.emissiveIntensity, 0.16 + (1.15 - 0.16) * glow);
+      mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.30 + (1.95 - 0.30) * glow);
+      mat.interiorGlow.emissiveIntensity = lerpTo(mat.interiorGlow.emissiveIntensity, 0.45 + (1.75 - 0.45) * glow);
+      mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.15 + (2.35 - 0.15) * glow);
+      const signTarget = 0.24 + (1.05 - 0.24) * glow;
       for (const sm of signMaterials) {
-        sm.emissiveIntensity = signGlow;
+        sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);
       }
     },
   });

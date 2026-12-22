@@ -347,6 +347,13 @@ export function buildRegion(ctx) {
       roughness: 0.22,
       metalness: 0.05,
     }),
+    lampHalo: new THREE.MeshBasicMaterial({
+      color: 0xffd27a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
   };
 
   const storefrontGlowMat = new THREE.MeshStandardMaterial({
@@ -548,6 +555,12 @@ export function buildRegion(ctx) {
     const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mat.lampGlobe);
     globe.position.y = height + 0.28;
     lamp.add(globe);
+
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), mat.lampHalo);
+    halo.position.y = height + 0.28;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lamp.add(halo);
 
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.22, 8), mat.darkMetal);
     cap.position.y = height + 0.56;
@@ -1172,6 +1185,11 @@ export function buildRegion(ctx) {
       const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), mat.lampGlobe);
       globe.position.y = 1.72;
       pier.add(globe);
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.64, 10, 8), mat.lampHalo);
+      halo.position.y = 1.72;
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      pier.add(halo);
       const hood = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.22, 8), mat.darkMetal);
       hood.position.y = 1.98;
       pier.add(hood);
@@ -1454,6 +1472,11 @@ export function buildRegion(ctx) {
       const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.17, 0.52, 6), mat.lampGlobe);
       lantern.position.set(bay.cx, 7.68, 0);
       archGroup.add(lantern);
+      const lanternHalo = new THREE.Mesh(new THREE.SphereGeometry(0.76, 10, 8), mat.lampHalo);
+      lanternHalo.position.set(bay.cx, 7.68, 0);
+      lanternHalo.castShadow = false;
+      lanternHalo.receiveShadow = false;
+      archGroup.add(lanternHalo);
       const bottomCap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.2, 6), mat.darkMetal);
       bottomCap.rotation.x = Math.PI;
       bottomCap.position.set(bay.cx, 7.34, 0);
@@ -1932,6 +1955,11 @@ export function buildRegion(ctx) {
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), mat.lampGlobe);
         globe.position.set(lx, 4.44, lz);
         gorge.add(globe);
+        const globeHalo = new THREE.Mesh(new THREE.SphereGeometry(0.74, 8, 8), mat.lampHalo);
+        globeHalo.position.set(lx, 4.44, lz);
+        globeHalo.castShadow = false;
+        globeHalo.receiveShadow = false;
+        gorge.add(globeHalo);
         const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.22, 8), mat.darkMetal);
         cap.position.set(lx, 4.72, lz);
         gorge.add(cap);
@@ -3175,6 +3203,7 @@ export function buildRegion(ctx) {
         const lerpTo = (cur, target) => cur + (target - cur) * alpha;
         mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, 0.22 + (1.65 - 0.22) * glow);
         mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.30 + (2.0 - 0.30) * glow);
+        mat.lampHalo.opacity = lerpTo(mat.lampHalo.opacity, 0.20 * glow);
         mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.15 + (2.35 - 0.15) * glow);
         storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, 0.22 + (1.60 - 0.22) * glow);
         gothicFacadeMat.emissiveIntensity = lerpTo(

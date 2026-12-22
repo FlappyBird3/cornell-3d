@@ -184,23 +184,39 @@ function verifyData() {
     return `${entries.length} entries`;
   });
 
+  const srcJsFiles = walkJsFiles('src');
+
   check('source is subpath-safe', (fail) => {
-    if (/fetch\(\s*['"`]\/data\//.test(readText('src/main.js'))) {
-      fail("src/main.js fetches from root-absolute /data/; use './data/...'");
+    for (const rel of srcJsFiles) {
+      const code = stripJsComments(readText(rel));
+      if (/\bfetch\(\s*['"`]\/(?:data|assets)\//.test(code)) {
+        fail(`${rel} fetches from root-absolute /data/ or /assets/; use './data/...' or './assets/...'`);
+      }
     }
     if (!/base:\s*['"]\.\/['"]/.test(readText('vite.config.js'))) {
       fail("vite.config.js must set base: './'");
     }
+    return `${srcJsFiles.length} src files scanned`;
   });
 
-  const srcJsFiles = walkJsFiles('src');
-
-  check('no deprecated THREE.Clock', (fail) => {
+  check('no deprecated Three.js APIs or debugger statements', (fail) => {
+    const bannedPatterns = [
+      { label: 'deprecated THREE.Clock', re: /\bnew\s+(?:THREE\.)?Clock\b/g },
+      { label: 'removed THREE.Geometry', re: /\bTHREE\.Geometry\b/g },
+      { label: 'removed THREE.Face3', re: /\bTHREE\.Face3\b/g },
+      { label: 'removed sRGBEncoding', re: /\bsRGBEncoding\b/g },
+      { label: 'removed LinearEncoding', re: /\bLinearEncoding\b/g },
+      { label: 'removed outputEncoding', re: /\boutputEncoding\b/g },
+      { label: 'removed useLegacyLights', re: /\buseLegacyLights\b/g },
+      { label: 'stray debugger statement', re: /\bdebugger\b/g },
+    ];
     for (const rel of srcJsFiles) {
       const code = stripJsComments(readText(rel));
-      const matches = code.match(/\bnew\s+(?:THREE\.)?Clock\b/g);
-      if (matches) {
-        fail(`${rel}: found ${matches.length} deprecated THREE.Clock instantiation(s)`);
+      for (const { label, re } of bannedPatterns) {
+        const matches = code.match(re);
+        if (matches) {
+          fail(`${rel}: found ${matches.length} ${label} occurrence(s)`);
+        }
       }
     }
     return `${srcJsFiles.length} src files scanned`;
@@ -214,6 +230,10 @@ function verifyData() {
       const spotMatches = code.match(/\bnew\s+(?:THREE\.)?SpotLight\b/g);
       if (spotMatches) {
         fail(`${rel}: ${spotMatches.length} SpotLight(s) not allowed (limit: 0)`);
+      }
+      const rectMatches = code.match(/\bnew\s+(?:THREE\.)?RectAreaLight\b/g);
+      if (rectMatches) {
+        fail(`${rel}: ${rectMatches.length} RectAreaLight(s) not allowed (limit: 0)`);
       }
       const pointMatches = code.match(/\bnew\s+(?:THREE\.)?PointLight\b/g);
       if (!pointMatches) continue;
@@ -236,7 +256,7 @@ function verifyData() {
     if (sectorPointLights > MAX_LEGACY_SECTOR_POINT_LIGHTS) {
       fail(`src/world/sectors/ total: ${sectorPointLights} PointLight(s) exceeds cap ${MAX_LEGACY_SECTOR_POINT_LIGHTS}`);
     }
-    return `0 SpotLights, 0 new PointLights (legacy: ${regionPointLights}/${MAX_LEGACY_REGION_POINT_LIGHTS} regions, ${sectorPointLights}/${MAX_LEGACY_SECTOR_POINT_LIGHTS} sectors)`;
+    return `0 SpotLights, 0 RectAreaLights, 0 new PointLights (legacy: ${regionPointLights}/${MAX_LEGACY_REGION_POINT_LIGHTS} regions, ${sectorPointLights}/${MAX_LEGACY_SECTOR_POINT_LIGHTS} sectors)`;
   });
 }
 
@@ -257,7 +277,15 @@ function verifyBuild() {
     for (const [match] of html.matchAll(/(?:src|href)\s*=\s*["']\/assets\/[^"']*["']/g)) {
       fail(`root-absolute asset URL: ${match}`);
     }
-    if (!/(?:src|href)\s*=\s*["']\.\/assets\//.test(html)) fail('no relative ./assets/ reference found');
+    for (const [match] of html.matchAll(/(?:src|href)\s*=\s*["']\/data\/[^"']*["']|['"`]\/data\/[^'"`]*['"`]/g)) {
+      fail(`root-absolute /data/ reference: ${match}`);
+    }
+    const assetRefs = [...html.matchAll(/(?:src|href)\s*=\s*["']\.\/(assets\/[^"'?#]+)["']/g)];
+    if (!assetRefs.length) fail('no relative ./assets/ reference found');
+    for (const [, relAsset] of assetRefs) {
+      requireNonEmptyFile(`dist/${relAsset}`, fail);
+    }
+    return `${assetRefs.length} asset link(s) verified`;
   });
 
   check('dist/assets bundles', (fail) => {
@@ -302,8 +330,17 @@ function verifyBuild() {
   });
 
   check('dist/data files', (fail) => {
-    requireNonEmptyFile('dist/data/cornell_campus.json', fail);
-    requireNonEmptyFile('dist/data/building_catalog.json', fail);
+    for (const name of ['cornell_campus.json', 'building_catalog.json']) {
+      const distRel = `dist/data/${name}`;
+      const pubRel = `public/data/${name}`;
+      requireNonEmptyFile(distRel, fail);
+      const distStat = fs.statSync(path.join(ROOT, distRel), { throwIfNoEntry: false });
+      const pubStat = fs.statSync(path.join(ROOT, pubRel), { throwIfNoEntry: false });
+      if (distStat?.isFile() && pubStat?.isFile() && distStat.size !== pubStat.size) {
+        fail(`${distRel} size (${distStat.size} B) differs from ${pubRel} (${pubStat.size} B)`);
+      }
+    }
+    return '2 data files match public/data/ byte size';
   });
 }
 

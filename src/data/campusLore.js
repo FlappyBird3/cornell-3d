@@ -95,6 +95,24 @@ export const CAMPUS_ZONES = [
     sub: 'CTB, Cascadilla Gorge & Late-Night Eats',
     x: -145, z: 640, r: 130,
   },
+  {
+    id: 'barton-hall',
+    name: 'Barton Hall',
+    sub: '1915 Drill Hall · 1,000-Student Prelim Arena',
+    x: 317, z: 229, r: 78,
+  },
+  {
+    id: 'botanic-gardens',
+    name: 'Cornell Botanic Gardens',
+    sub: 'Nevin Welcome Center · Mundy Wildflower Garden',
+    x: 801, z: -385, r: 95,
+  },
+  {
+    id: 'johnson-museum',
+    name: 'Johnson Museum of Art',
+    sub: 'I.M. Pei 1973 · "The Sewing Machine" Overlooking Cayuga',
+    x: -105, z: -295, r: 58,
+  },
 ];
 
 export const TELEPORT_SPOTS = [
@@ -110,6 +128,10 @@ export const TELEPORT_SPOTS = [
   { name: 'Beebe Lake', desc: 'Sackett Bridge & Lakeside Gazebo', x: 575, z: -395, yaw: -0.5 },
   { name: 'West Campus & Baker Tower', desc: 'Gothic dorms & Hot Truck tribute', x: -255, z: -60, yaw: 1.2 },
   { name: 'Collegetown & CTB', desc: 'Collegetown Bagels & Cascadilla Bridge', x: -135, z: 635, yaw: Math.PI },
+  { name: 'Cornell Dairy Bar & Stocking Hall', desc: 'Fresh Big Red Bear Tracks ice cream', x: 784, z: -31, yaw: -Math.PI / 2 },
+  { name: 'Johnson Museum of Art', desc: 'I.M. Pei cantilevered gallery & Cayuga views', x: -105, z: -268, yaw: 0.4 },
+  { name: 'Barton Hall & Statler', desc: 'Historic prelim hall & Hotel School', x: 317, z: 185, yaw: 0 },
+  { name: 'Cornell Botanic Gardens', desc: 'Nevin Welcome Center & Beebe Lake trails', x: 801, z: -375, yaw: -0.6 },
 ];
 
 export const CORNELL_EASTER_EGGS = [
@@ -173,6 +195,42 @@ export const CORNELL_EASTER_EGGS = [
     lore: 'An Ithaca rite of passage: grabbing a toasted bagel at Collegetown Bagels after a steep walk.',
     x: -140, z: 660,
   },
+  {
+    id: 'johnson-museum',
+    title: 'Herbert F. Johnson Museum "The Sewing Machine"',
+    lore: 'Designed by I.M. Pei in 1973, its cantilevered 5th floor frames panoramic views of Cayuga Lake.',
+    x: -105, z: -278,
+  },
+  {
+    id: 'sage-chapel',
+    title: "Sage Chapel & Ezra's Crypt",
+    lore: 'Mosaic-lined 1875 sanctuary where Ezra Cornell and Andrew Dickson White rest in the Memorial Antechapel.',
+    x: 85, z: 130,
+  },
+  {
+    id: 'suspension-bridge',
+    title: 'Fall Creek Suspension Bridge Overlook',
+    lore: 'Swaying 138 feet above Fall Creek Gorge — one of the most dramatic walks between Central and North Campus.',
+    x: -25, z: -435,
+  },
+  {
+    id: 'sackett-bridge',
+    title: 'Beebe Lake & Sackett Footbridge',
+    lore: 'Built in 1929 over the Beebe Lake rapids, linking North Campus trails with the Botanic Gardens.',
+    x: 575, z: -410,
+  },
+  {
+    id: 'barton-prelim',
+    title: 'Barton Hall 1,000-Student Prelim',
+    lore: 'Rows of wooden desks under steel trusses for massive CS, Chem, and Orgo prelims — plus the legendary 1977 Grateful Dead show.',
+    x: 317, z: 190,
+  },
+  {
+    id: 'botanic-gardens',
+    title: 'Cornell Botanic Gardens Nevin Center',
+    lore: 'Gateway to 3,600 acres of cultivated gardens, wildflower trails, and natural gorges on the eastern edge of campus.',
+    x: 801, z: -385,
+  },
 ];
 
 export const CAMPUS_CHAT_POOL = [
@@ -188,4 +246,104 @@ export const CAMPUS_CHAT_POOL = [
   { user: 'ithaca_gorges', text: 'sunset over Cayuga Lake from the top of the Slope is unreal tonight' },
   { user: 'okenshields_fan', text: 'Happy Dave just made my entire week at Okenshields' },
   { user: 'pumpkin_1997', text: 'still nobody knows how they got that pumpkin on McGraw Tower in 97...' },
+  { user: 'dairy_bar_fan', text: 'double scoop of Big Red Bear Tracks at Stocking Hall heals any prelim grade' },
+  { user: 'barton_desk_412', text: 'walking into Barton Hall for a 7:30pm prelim with 1,000 other people is a core memory' },
+  { user: 'bell_tower_req', text: 'submitted a McGraw Chimes concert request — hoping for Alma Mater at sunset!' },
+  { user: 'slope_day_vip', text: 'sprinting up Libe Slope for Slope Day front row, quads are officially gone' },
+  { user: 'pei_gallery', text: '5th floor of the Johnson Museum has the best Cayuga Lake sunset view on campus' },
+  { user: 'beebe_jogger', text: 'morning loop across Sackett Bridge around Beebe Lake hits different in crisp air' },
+];
+
+export const CORNELL_CHALLENGES = [
+  {
+    id: 'dragon-day',
+    title: 'Dragon Day Parade Sprint',
+    kicker: 'DRAGON DAY PARADE',
+    shortDesc: 'Lead the AAP Dragon from Sibley across the Arts Quad to the Eng Quad Sundial!',
+    parSec: 55,
+    alertMode: 'par',
+    autoJetpack: false,
+    chimes: [392, 440, 493.88, 587.33, 659.25],
+    victoryTitle: 'DRAGON CONQUERS THE QUAD',
+    victoryLore: 'AAP tradition upheld! The papier-mâché dragon paraded from Sibley Hall to the Engineering Quad Sundial.',
+    chatTag: 'DRAGON',
+    checkpoints: [
+      { label: 'Sibley Hall · Dragon Launch', x: 15, z: -260, radius: 10 },
+      { label: 'Arts Quad Center · Footprints', x: 15, z: -145, radius: 11 },
+      { label: 'Ho Plaza · Straight Steps', x: -55, z: 108, radius: 11 },
+      { label: 'Eng Quad Sundial · Finish', x: 110, z: 360, radius: 12 },
+    ],
+  },
+  {
+    id: 'chimes-concert',
+    title: 'McGraw Chimes Concert',
+    kicker: 'MCGRAW CHIMES CONCERT',
+    shortDesc: 'Race from Ho Plaza up to the McGraw Tower Belfry Spire for the evening concert!',
+    parSec: 30,
+    alertMode: 'par',
+    autoJetpack: true,
+    // Cornell Alma Mater ("Far Above Cayuga's Waters") opening motif
+    chimes: [392, 392, 440, 493.88, 523.25, 493.88, 440, 392],
+    victoryTitle: 'ALMA MATER RINGS OUT',
+    victoryLore: 'All 21 Cornell Chimes echo across Cayuga Lake from 173 feet atop McGraw Tower!',
+    chatTag: 'CHIMES',
+    checkpoints: [
+      { label: 'Ho Plaza · Chimes Entry', x: -55, z: 95, radius: 10 },
+      { label: 'McGraw Tower Belfry Spire', x: -36.35, z: 47.79, yOffset: 53, radius: 11 },
+    ],
+  },
+  {
+    id: 'dairy-bar-run',
+    title: 'Dairy Bar Scoop Run',
+    kicker: 'DAIRY BAR SCOOP RUN',
+    shortDesc: 'Deliver a Big Red Bear Tracks cone from Stocking Hall to Ho Plaza before it melts!',
+    parSec: 65,
+    alertMode: 'melt',
+    autoJetpack: false,
+    chimes: [523.25, 587.33, 659.25, 783.99],
+    victoryTitle: 'CONE DELIVERED UNMELTED',
+    victoryLore: 'Fresh Big Red Bear Tracks made it from Stocking Hall across the Ag Quad to Ho Plaza!',
+    chatTag: 'DAIRYBAR',
+    checkpoints: [
+      { label: 'Stocking Hall · Dairy Bar', x: 784, z: -31, radius: 10 },
+      { label: 'Ag Quad · Mann Lawn', x: 550, z: -75, radius: 12 },
+      { label: 'Ho Plaza · Finish', x: -55, z: 108, radius: 12 },
+    ],
+  },
+  {
+    id: 'slope-day-dash',
+    title: 'Slope Day Dash',
+    kicker: 'SLOPE DAY DASH',
+    shortDesc: 'Charge from the bottom of Libe Slope straight up to the Uris/McGraw crest!',
+    parSec: 28,
+    alertMode: 'par',
+    autoJetpack: false,
+    chimes: [440, 493.88, 554.37, 659.25],
+    victoryTitle: 'KING OF LIBE SLOPE',
+    victoryLore: 'Conquered the steepest climb on campus from West Ave to Uris Library without breaking stride!',
+    chatTag: 'SLOPEDAY',
+    checkpoints: [
+      { label: 'Bottom of Libe Slope', x: -205, z: 65, radius: 11 },
+      { label: 'Mid Libe Slope', x: -140, z: 65, radius: 11 },
+      { label: 'Uris / McGraw Crest', x: -60, z: 48, radius: 11 },
+    ],
+  },
+  {
+    id: 'gorge-bridge-tour',
+    title: 'Gorge Bridge Tour',
+    kicker: 'GORGE BRIDGE TOUR',
+    shortDesc: 'Cross Fall Creek Suspension Bridge, Thurston Ave Bridge, and Sackett Footbridge!',
+    parSec: 60,
+    alertMode: 'par',
+    autoJetpack: false,
+    chimes: [392, 493.88, 587.33, 783.99],
+    victoryTitle: 'ITHACA IS GORGES',
+    victoryLore: 'Spanned all three iconic Fall Creek & Beebe Lake bridges from Suspension Overlook to Sackett Footbridge!',
+    chatTag: 'GORGES',
+    checkpoints: [
+      { label: 'Fall Creek Suspension Bridge', x: -25, z: -435, radius: 12 },
+      { label: 'Thurston Ave Bridge', x: 195, z: -425, radius: 12 },
+      { label: 'Sackett Footbridge · Beebe Lake', x: 575, z: -410, radius: 12 },
+    ],
+  },
 ];

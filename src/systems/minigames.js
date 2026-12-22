@@ -1,5 +1,60 @@
 import * as THREE from 'three';
-import { CORNELL_EASTER_EGGS } from '../data/campusLore.js';
+import { CORNELL_EASTER_EGGS, CORNELL_CHALLENGES } from '../data/campusLore.js';
+
+const BEACON_CULL_DIST_SQ = 380 * 380;
+const CHALLENGE_BESTS_STORAGE_KEY = 'cornell3d_challenge_bests_v1';
+
+function createVerticalFadeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.0)');
+    grad.addColorStop(0.35, 'rgba(255, 255, 255, 0.22)');
+    grad.addColorStop(0.75, 'rgba(255, 255, 255, 0.72)');
+    grad.addColorStop(0.92, 'rgba(255, 255, 255, 0.95)');
+    grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 16, 128);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+function createRadialGlowTexture() {
+  const size = 64;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    const half = size * 0.5;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = (x + 0.5 - half) / half;
+        const dy = (y + 0.5 - half) / half;
+        const r = Math.min(1, Math.sqrt(dx * dx + dy * dy));
+        const falloff = Math.pow(1 - r, 3);
+        const idx = (y * size + x) * 4;
+        data[idx] = 255;
+        data[idx + 1] = 255;
+        data[idx + 2] = 255;
+        data[idx + 3] = Math.round(falloff * 255);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function createPumpkinMesh(scale = 1.0) {
   const g = new THREE.Group();
@@ -9,8 +64,9 @@ function createPumpkinMesh(scale = 1.0) {
     emissiveIntensity: 0.45,
     roughness: 0.55,
   });
+  const lobeGeo = new THREE.SphereGeometry(0.65, 10, 10);
   for (let i = 0; i < 6; i++) {
-    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 10), mat);
+    const lobe = new THREE.Mesh(lobeGeo, mat);
     lobe.scale.set(0.75, 0.9, 1.05);
     const ang = (i / 6) * Math.PI * 2;
     lobe.position.set(Math.cos(ang) * 0.28, 0, Math.sin(ang) * 0.28);
@@ -34,11 +90,21 @@ export class MinigameManager {
     this.player = player;
     this.hud = hud;
     this.audio = audio;
-    this.anchors = anchors;
+    this.anchors = anchors || {};
+
+    // Pre-allocated scratch vectors to prevent per-frame GC allocations
+    this._slDir = new THREE.Vector3();
+    this._slToPlayer = new THREE.Vector3();
+    this._slPerp = new THREE.Vector3();
+
+    // Shared procedural VFX textures (zero PointLights)
+    this._beamTex = createVerticalFadeTexture();
+    this._glowTex = createRadialGlowTexture();
 
     this.foundEggs = new Set();
     this.eggBeacons = [];
     this._buildEasterEggs();
+    this._setupBurstPool();
 
     // 1997 McGraw Tower Pumpkin Heist state
     this.heist = {
@@ -48,7 +114,7 @@ export class MinigameManager {
       timer: 0,
       spotted: 0, // 0..100
       pickupPos: new THREE.Vector3(-56, terrain.getHeight(-56, 108) + 1.2, 108),
-      targetPos: anchors.mcgrawSpire || new THREE.Vector3(-36.35, terrain.getHeight(-36.35, 47.79) + 53.0, 47.79),
+      targetPos: this.anchors.mcgrawSpire || new THREE.Vector3(-36.35, terrain.getHeight(-36.35, 47.79) + 53.0, 47.79),
       groundPumpkin: null,
       carriedPumpkin: null,
       plantedPumpkin: null,
@@ -60,40 +126,386 @@ export class MinigameManager {
     this.louiesRun = {
       active: false,
       timer: 0,
-      targetPos: anchors.louiesLunch || new THREE.Vector3(248, terrain.getHeight(248, -515) + 1.5, -515),
+      targetPos: this.anchors.louiesLunch || new THREE.Vector3(248, terrain.getHeight(248, -515) + 1.5, -515),
     };
+
+    // Reusable glowing 3D objective beacon for Pumpkin Heist & Louie's Run
+    this._objectiveBeacon = this._createObjectiveBeacon();
+    this.scene.add(this._objectiveBeacon.group);
+
+    // Data-driven Cornell Campus Challenges (5 iconic timed/checkpoint runs)
+    this.challengeBestTimes = this._loadChallengeBests();
+    this.challenge = {
+      active: false,
+      config: null,
+      checkpointIdx: 0,
+      checkpoints: [],
+      timer: 0,
+      cooldownUntil: 0,
+    };
+    this._lastTime = 0;
+    this.challengePads = [];
+    this._buildChallengeVisuals();
+  }
+
+  _loadChallengeBests() {
+    try {
+      const raw = window.localStorage?.getItem(CHALLENGE_BESTS_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  _saveChallengeBests() {
+    try {
+      window.localStorage?.setItem(
+        CHALLENGE_BESTS_STORAGE_KEY,
+        JSON.stringify(this.challengeBestTimes)
+      );
+    } catch {
+      // Ignore storage quota or private-mode errors
+    }
   }
 
   _buildEasterEggs() {
+    // Shared geometries across all 16 collectibles
     const gemGeo = new THREE.OctahedronGeometry(0.95, 0);
-    const ringGeo = new THREE.RingGeometry(1.15, 1.45, 20);
-    ringGeo.rotateX(-Math.PI / 2);
+    const innerRingGeo = new THREE.RingGeometry(1.12, 1.46, 24);
+    innerRingGeo.rotateX(-Math.PI / 2);
+    const outerRingGeo = new THREE.RingGeometry(1.62, 2.08, 28);
+    outerRingGeo.rotateX(-Math.PI / 2);
+    const beamGeo = new THREE.CylinderGeometry(0.32, 0.72, 11.5, 12, 1, true);
+    beamGeo.translate(0, 5.75, 0);
 
-    for (const egg of CORNELL_EASTER_EGGS) {
-      const y = this.terrain.getHeight(egg.x, egg.z);
+    // Exactly 5 shared materials across all 16 collectibles (zero PointLights)
+    const gemMat = new THREE.MeshStandardMaterial({
+      color: '#ef3340',
+      emissive: '#b31b1b',
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+      metalness: 0.35,
+    });
+    const innerRingMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+    });
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: '#ef3340',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.56,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: '#ef3340',
+      map: this._beamTex,
+      transparent: true,
+      opacity: 0.38,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const glowMat = new THREE.SpriteMaterial({
+      color: '#ff6b72',
+      map: this._glowTex,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    CORNELL_EASTER_EGGS.forEach((egg, i) => {
+      const groundY = this.terrain.getHeight(egg.x, egg.z);
       const group = new THREE.Group();
-      group.position.set(egg.x, y + 1.6, egg.z);
+      group.position.set(egg.x, groundY, egg.z);
 
-      const mat = new THREE.MeshStandardMaterial({
-        color: '#ef3340',
-        emissive: '#b31b1b',
-        emissiveIntensity: 0.75,
-        roughness: 0.25,
-        metalness: 0.3,
-      });
-      const gem = new THREE.Mesh(gemGeo, mat);
+      const gem = new THREE.Mesh(gemGeo, gemMat);
+      gem.position.y = 1.65;
       group.add(gem);
 
-      const ring = new THREE.Mesh(
-        ringGeo,
-        new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0.6 })
-      );
-      ring.position.y = -1.45;
-      group.add(ring);
+      const glow = new THREE.Sprite(glowMat);
+      glow.position.y = 1.65;
+      glow.scale.set(3.4, 3.4, 1);
+      group.add(glow);
+
+      const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+      innerRing.position.y = 0.14;
+      group.add(innerRing);
+
+      const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+      outerRing.position.y = 0.11;
+      group.add(outerRing);
+
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.position.y = 0.08;
+      group.add(beam);
 
       this.scene.add(group);
-      this.eggBeacons.push({ egg, group, gem, baseY: y + 1.6 });
+      this.eggBeacons.push({
+        egg,
+        group,
+        gem,
+        glow,
+        innerRing,
+        outerRing,
+        beam,
+        phase: i * 0.7,
+        worldX: egg.x,
+        worldY: groundY + 1.65,
+        worldZ: egg.z,
+      });
+    });
+  }
+
+  _setupBurstPool() {
+    const burstGeo = new THREE.RingGeometry(0.9, 1.55, 28);
+    burstGeo.rotateX(-Math.PI / 2);
+    this._burstPool = [];
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(burstGeo, mat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this._burstPool.push({ mesh, mat, age: 0, duration: 0.6, active: false });
     }
+  }
+
+  _triggerBurst(x, y, z, colorHex = '#ff4d5a') {
+    let slot = this._burstPool.find((b) => !b.active);
+    if (!slot) slot = this._burstPool[0];
+    slot.active = true;
+    slot.age = 0;
+    slot.duration = 0.6;
+    slot.mat.color.set(colorHex);
+    slot.mat.opacity = 0.92;
+    slot.mesh.position.set(x, y + 0.25, z);
+    slot.mesh.scale.setScalar(1);
+    slot.mesh.visible = true;
+  }
+
+  _updateBursts(dt) {
+    for (const slot of this._burstPool) {
+      if (!slot.active) continue;
+      slot.age += dt;
+      const p = slot.age / slot.duration;
+      if (p >= 1) {
+        slot.active = false;
+        slot.mesh.visible = false;
+        continue;
+      }
+      const easeOut = 1 - Math.pow(1 - p, 2);
+      slot.mesh.scale.setScalar(1 + easeOut * 4.2);
+      slot.mat.opacity = (1 - p) * 0.9;
+    }
+  }
+
+  _createObjectiveBeacon() {
+    const group = new THREE.Group();
+    group.visible = false;
+
+    const innerGeo = new THREE.RingGeometry(2.1, 2.75, 32);
+    innerGeo.rotateX(-Math.PI / 2);
+    const outerGeo = new THREE.RingGeometry(3.1, 3.85, 32);
+    outerGeo.rotateX(-Math.PI / 2);
+    const pillarGeo = new THREE.CylinderGeometry(0.65, 1.35, 36, 16, 1, true);
+    pillarGeo.translate(0, 18, 0);
+
+    const innerRing = new THREE.Mesh(
+      innerGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      })
+    );
+    innerRing.position.y = 0.16;
+    group.add(innerRing);
+
+    const outerRing = new THREE.Mesh(
+      outerGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ef3340',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.65,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    outerRing.position.y = 0.12;
+    group.add(outerRing);
+
+    const pillar = new THREE.Mesh(
+      pillarGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ef3340',
+        map: this._beamTex,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    group.add(pillar);
+
+    return { group, innerRing, outerRing, pillar };
+  }
+
+  _buildChallengeVisuals() {
+    // Shared start-pad geometries & materials (Cornell Red & Gold, zero PointLights)
+    const padOuterGeo = new THREE.RingGeometry(2.3, 3.05, 32);
+    padOuterGeo.rotateX(-Math.PI / 2);
+    const padInnerGeo = new THREE.RingGeometry(1.35, 1.9, 28);
+    padInnerGeo.rotateX(-Math.PI / 2);
+    const padBeamGeo = new THREE.CylinderGeometry(0.45, 0.95, 13, 12, 1, true);
+    padBeamGeo.translate(0, 6.5, 0);
+
+    const padRedMat = new THREE.MeshBasicMaterial({
+      color: '#ef3340',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.68,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const padGoldMat = new THREE.MeshBasicMaterial({
+      color: '#ffd166',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const padBeamMat = new THREE.MeshBasicMaterial({
+      color: '#ffb703',
+      map: this._beamTex,
+      transparent: true,
+      opacity: 0.32,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    CORNELL_CHALLENGES.forEach((ch, i) => {
+      const start = ch.checkpoints[0];
+      if (!start) return;
+      const groundY = this.terrain.getHeight(start.x, start.z);
+      const group = new THREE.Group();
+      group.position.set(start.x, groundY + 0.08, start.z);
+
+      const outer = new THREE.Mesh(padOuterGeo, padRedMat);
+      group.add(outer);
+
+      const inner = new THREE.Mesh(padInnerGeo, padGoldMat);
+      inner.position.y = 0.04;
+      group.add(inner);
+
+      const beam = new THREE.Mesh(padBeamGeo, padBeamMat);
+      group.add(beam);
+
+      this.scene.add(group);
+      this.challengePads.push({
+        challenge: ch,
+        group,
+        outer,
+        inner,
+        beam,
+        phase: i * 1.1,
+        x: start.x,
+        y: groundY,
+        z: start.z,
+      });
+    });
+
+    // Active checkpoint beacon (Cornell Gold & White pulsing ring + tall beam)
+    const cpGroup = new THREE.Group();
+    cpGroup.visible = false;
+
+    const cpInnerGeo = new THREE.RingGeometry(2.6, 3.3, 32);
+    cpInnerGeo.rotateX(-Math.PI / 2);
+    const cpOuterGeo = new THREE.RingGeometry(3.8, 4.7, 36);
+    cpOuterGeo.rotateX(-Math.PI / 2);
+    const cpBeamGeo = new THREE.CylinderGeometry(0.85, 1.65, 42, 16, 1, true);
+    cpBeamGeo.translate(0, 21, 0);
+
+    const cpInner = new THREE.Mesh(
+      cpInnerGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      })
+    );
+    cpInner.position.y = 0.16;
+    cpGroup.add(cpInner);
+
+    const cpOuter = new THREE.Mesh(
+      cpOuterGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffd166',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    cpOuter.position.y = 0.12;
+    cpGroup.add(cpOuter);
+
+    const cpBeam = new THREE.Mesh(
+      cpBeamGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffb703',
+        map: this._beamTex,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    cpGroup.add(cpBeam);
+
+    this.scene.add(cpGroup);
+    this._checkpointBeacon = { group: cpGroup, inner: cpInner, outer: cpOuter, beam: cpBeam };
+
+    // Subtle preview ring for the upcoming checkpoint
+    const previewGeo = new THREE.RingGeometry(2.2, 2.9, 28);
+    previewGeo.rotateX(-Math.PI / 2);
+    const previewRing = new THREE.Mesh(
+      previewGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.35,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    previewRing.visible = false;
+    this.scene.add(previewRing);
+    this._previewRing = previewRing;
   }
 
   _setupPumpkinHeistObjects() {
@@ -141,8 +553,41 @@ export class MinigameManager {
     });
   }
 
-  startPumpkinHeist() {
+  _deactivateAllMissions({ setCooldown = false } = {}) {
+    this.heist.active = false;
+    this.heist.carrying = false;
+    this.heist.spotted = 0;
+    this.heist.groundPumpkin.visible = false;
+    this.heist.carriedPumpkin.visible = false;
+    this.heist.searchlights.forEach((s) => { s.pivot.visible = false; });
+
     this.louiesRun.active = false;
+
+    this.challenge.active = false;
+    this.challenge.config = null;
+    this.challenge.checkpoints = [];
+    this.challenge.checkpointIdx = 0;
+    if (setCooldown) {
+      this.challenge.cooldownUntil = this._lastTime + 6.0;
+    }
+
+    this._objectiveBeacon.group.visible = false;
+    this._checkpointBeacon.group.visible = false;
+    this._previewRing.visible = false;
+  }
+
+  cancelActiveMission() {
+    const hadActive = this.heist.active || this.louiesRun.active || this.challenge.active;
+    this._deactivateAllMissions({ setCooldown: true });
+    this.hud.updateMissionCard({ active: false });
+    if (hadActive) {
+      this.hud.addChat('SYSTEM', 'Active campus mission cancelled.', true);
+    }
+    return hadActive;
+  }
+
+  startPumpkinHeist() {
+    this._deactivateAllMissions();
     this.heist.active = true;
     this.heist.carrying = false;
     this.heist.timer = 0;
@@ -157,13 +602,96 @@ export class MinigameManager {
   }
 
   startLouiesRun() {
-    this.heist.active = false;
-    this.heist.searchlights.forEach((s) => { s.pivot.visible = false; });
+    this._deactivateAllMissions();
     this.louiesRun.active = true;
     this.louiesRun.timer = 0;
     this.hud.showBanner('MIDNIGHT RUN', "LOUIE'S LUNCH", 'Race to Wait & Thurston across from Risley Hall before 3 AM!');
     this.hud.addChat('SYSTEM', "Louie's Lunch Midnight Run active — Cajun fries await on North Campus!", true);
     this.audio.playPickup();
+  }
+
+  startChallenge(id, { fromPad = false } = {}) {
+    const cfg = CORNELL_CHALLENGES.find((c) => c.id === id);
+    if (!cfg) return false;
+
+    this._deactivateAllMissions();
+
+    const resolvedCheckpoints = cfg.checkpoints.map((cp) => {
+      const groundY = this.terrain.getHeight(cp.x, cp.z);
+      const y = groundY + (cp.yOffset || 0);
+      return {
+        label: cp.label,
+        pos: new THREE.Vector3(cp.x, y, cp.z),
+        radius: cp.radius || 11,
+        isAerial: Boolean(cp.yOffset && cp.yOffset > 4),
+      };
+    });
+
+    this.challenge.active = true;
+    this.challenge.config = cfg;
+    this.challenge.checkpoints = resolvedCheckpoints;
+    this.challenge.timer = 0;
+
+    // If triggered directly on the start pad (or already standing at checkpoint 0), advance immediately to checkpoint 1
+    const pPos = this.player.pos;
+    const cp0 = resolvedCheckpoints[0];
+    const alreadyAtStart = fromPad || (cp0 && pPos.distanceTo(cp0.pos) <= cp0.radius);
+    this.challenge.checkpointIdx = alreadyAtStart && resolvedCheckpoints.length > 1 ? 1 : 0;
+
+    if (cfg.autoJetpack && this.player.mode !== 'jetpack') {
+      this.player.setMode('jetpack');
+      this.hud.syncModeUI('jetpack');
+    }
+
+    if (cp0) {
+      this._triggerBurst(cp0.pos.x, cp0.pos.y, cp0.pos.z, '#ffd166');
+    }
+
+    this._syncChallengeBeacons();
+    this.hud.showBanner('CORNELL CHALLENGE', cfg.title.toUpperCase(), cfg.shortDesc);
+    this.hud.addChat(cfg.chatTag || 'CHALLENGE', `${cfg.title} started! Par time: ${cfg.parSec}s.`, true);
+    this.audio.playPickup();
+    return true;
+  }
+
+  getChallengeStats() {
+    const challenges = CORNELL_CHALLENGES.map((ch) => ({
+      id: ch.id,
+      title: ch.title,
+      parSec: ch.parSec,
+      bestSec: this.challengeBestTimes[ch.id] ?? null,
+      completed: this.challengeBestTimes[ch.id] !== undefined,
+    }));
+    return {
+      activeId: this.challenge.active ? this.challenge.config?.id : null,
+      completedCount: challenges.filter((c) => c.completed).length,
+      totalChallenges: challenges.length,
+      bestTimes: { ...this.challengeBestTimes },
+      challenges,
+    };
+  }
+
+  _syncChallengeBeacons() {
+    if (!this.challenge.active) {
+      this._checkpointBeacon.group.visible = false;
+      this._previewRing.visible = false;
+      return;
+    }
+    const cur = this.challenge.checkpoints[this.challenge.checkpointIdx];
+    if (cur) {
+      this._checkpointBeacon.group.position.copy(cur.pos);
+      this._checkpointBeacon.group.visible = true;
+    } else {
+      this._checkpointBeacon.group.visible = false;
+    }
+
+    const next = this.challenge.checkpoints[this.challenge.checkpointIdx + 1];
+    if (next) {
+      this._previewRing.position.set(next.pos.x, next.pos.y + 0.14, next.pos.z);
+      this._previewRing.visible = true;
+    } else {
+      this._previewRing.visible = false;
+    }
   }
 
   getActiveWaypoint() {
@@ -176,24 +704,89 @@ export class MinigameManager {
     if (this.louiesRun.active) {
       return { label: "Louie's Lunch · Wait & Thurston", pos: this.louiesRun.targetPos, mission: true };
     }
+    if (this.challenge.active) {
+      const cp = this.challenge.checkpoints[this.challenge.checkpointIdx];
+      if (cp) {
+        return { label: cp.label, pos: cp.pos, mission: true };
+      }
+    }
     return null;
   }
 
+  _positionObjectiveBeacon(targetPos, t) {
+    const ob = this._objectiveBeacon;
+    ob.group.visible = true;
+    ob.group.position.set(targetPos.x, targetPos.y - 0.9, targetPos.z);
+    const pulse = 1 + Math.sin(t * 4.0) * 0.16;
+    ob.outerRing.scale.setScalar(pulse);
+    ob.innerRing.rotation.z = t * 0.8;
+    ob.pillar.rotation.y = -t * 0.5;
+  }
+
   update(dt, t) {
+    this._lastTime = t;
     const pPos = this.player.pos;
 
-    // Animate & check Easter Egg collectibles
+    // Update pooled pickup/checkpoint burst rings
+    this._updateBursts(dt);
+
+    // Animate, distance-cull & check Easter Egg collectibles
     for (const b of this.eggBeacons) {
       if (this.foundEggs.has(b.egg.id)) continue;
-      b.gem.rotation.y = t * 1.8;
-      b.group.position.y = b.baseY + Math.sin(t * 2.6) * 0.35;
-      if (pPos.distanceTo(b.group.position) < 4.5) {
+
+      const dx = pPos.x - b.worldX;
+      const dz = pPos.z - b.worldZ;
+      const distSq = dx * dx + dz * dz;
+      const inRange = distSq <= BEACON_CULL_DIST_SQ;
+      b.group.visible = inRange;
+      if (!inRange) continue;
+
+      const phase = b.phase;
+      const bob = Math.sin(t * 2.6 + phase) * 0.34;
+      b.gem.position.y = 1.65 + bob;
+      b.gem.rotation.y = t * 1.85 + phase;
+      b.glow.position.y = 1.65 + bob;
+
+      const pulse = 1 + Math.sin(t * 3.2 + phase) * 0.18;
+      b.outerRing.scale.setScalar(pulse);
+      b.innerRing.rotation.z = t * 0.7 + phase;
+      b.beam.rotation.y = -t * 0.4 + phase;
+
+      const dy = pPos.y - b.worldY;
+      if (distSq + dy * dy < 4.5 * 4.5) {
         this.foundEggs.add(b.egg.id);
         b.group.visible = false;
+        this._triggerBurst(b.worldX, b.worldY - 1.65, b.worldZ, '#ef3340');
         this.audio.playPickup();
         this.hud.showBanner('CORNELL LORE FOUND', b.egg.title.toUpperCase(), b.egg.lore);
         this.hud.addChat('LORE', `Discovered: ${b.egg.title} (${this.foundEggs.size}/${CORNELL_EASTER_EGGS.length})`, true);
         this.hud.updateEggCount(this.foundEggs.size, CORNELL_EASTER_EGGS.length);
+      }
+    }
+
+    // Animate & check in-world Challenge start pads
+    const anyMissionActive = this.heist.active || this.louiesRun.active || this.challenge.active;
+    const canTriggerPad = !anyMissionActive && t >= this.challenge.cooldownUntil;
+    for (const pad of this.challengePads) {
+      if (anyMissionActive) {
+        pad.group.visible = false;
+        continue;
+      }
+      const dx = pPos.x - pad.x;
+      const dz = pPos.z - pad.z;
+      const distSq = dx * dx + dz * dz;
+      const visible = distSq <= BEACON_CULL_DIST_SQ;
+      pad.group.visible = visible;
+      if (!visible) continue;
+
+      const pulse = 1 + Math.sin(t * 3.0 + pad.phase) * 0.14;
+      pad.outer.scale.setScalar(pulse);
+      pad.inner.rotation.z = t * 0.9 + pad.phase;
+      pad.beam.rotation.y = -t * 0.45 + pad.phase;
+
+      if (canTriggerPad && distSq < 6.5 * 6.5 && Math.abs(pPos.y - pad.y) < 12) {
+        this.startChallenge(pad.challenge.id, { fromPad: true });
+        break;
       }
     }
 
@@ -202,12 +795,14 @@ export class MinigameManager {
       this.heist.timer += dt;
 
       if (!this.heist.carrying) {
+        this._positionObjectiveBeacon(this.heist.pickupPos, t);
         this.heist.groundPumpkin.rotation.y = t * 1.6;
         this.heist.groundPumpkin.position.y = this.heist.pickupPos.y + Math.sin(t * 3) * 0.3;
         if (pPos.distanceTo(this.heist.pickupPos) < 5.5) {
           this.heist.carrying = true;
           this.heist.groundPumpkin.visible = false;
           this.heist.carriedPumpkin.visible = true;
+          this._triggerBurst(this.heist.pickupPos.x, this.heist.pickupPos.y - 1.1, this.heist.pickupPos.z, '#ff6d00');
           // Auto-switch to Jetpack Bear so the player can soar straight up McGraw Tower!
           if (this.player.mode !== 'jetpack') {
             this.player.setMode('jetpack');
@@ -217,21 +812,21 @@ export class MinigameManager {
           this.audio.playChimes([440, 554.37, 659.25]);
         }
       } else {
+        this._positionObjectiveBeacon(this.heist.targetPos, t);
         this.heist.carriedPumpkin.rotation.y = t * 2.5;
-        // Sweep searchlights & check detection
+        // Sweep searchlights & check detection (zero per-frame Vector3 allocations)
         let inBeam = false;
         for (const sl of this.heist.searchlights) {
           const swingX = Math.sin(t * 0.85 + sl.phase) * 0.45;
           const swingZ = Math.cos(t * 0.7 + sl.phase) * 0.45;
           sl.pivot.rotation.set(swingX, 0, swingZ);
 
-          // Approximate beam direction
-          const dir = new THREE.Vector3(0, 1, 0).applyEuler(sl.pivot.rotation).normalize();
-          const toPlayer = pPos.clone().sub(sl.basePos);
-          const proj = toPlayer.dot(dir);
+          this._slDir.set(0, 1, 0).applyEuler(sl.pivot.rotation).normalize();
+          this._slToPlayer.copy(pPos).sub(sl.basePos);
+          const proj = this._slToPlayer.dot(this._slDir);
           if (proj > 4 && proj < 62) {
-            const perp = toPlayer.sub(dir.multiplyScalar(proj)).length();
-            if (perp < 6.5) inBeam = true;
+            this._slPerp.copy(this._slToPlayer).addScaledVector(this._slDir, -proj);
+            if (this._slPerp.lengthSq() < 6.5 * 6.5) inBeam = true;
           }
         }
 
@@ -258,6 +853,8 @@ export class MinigameManager {
           this.heist.carriedPumpkin.visible = false;
           this.heist.plantedPumpkin.visible = true;
           this.heist.searchlights.forEach((s) => { s.pivot.visible = false; });
+          this._objectiveBeacon.group.visible = false;
+          this._triggerBurst(this.heist.targetPos.x, this.heist.targetPos.y, this.heist.targetPos.z, '#ff6d00');
 
           const secs = this.heist.timer.toFixed(1);
           this.hud.showBanner('LEGENDARY PRANK COMPLETE', `PLANTED IN ${secs}s`, 'The 1997 Pumpkin now crowns McGraw Tower! Go Big Red!');
@@ -268,23 +865,31 @@ export class MinigameManager {
         }
       }
 
-      this.hud.updateMissionCard({
-        active: true,
-        kicker: 'PLANT THE PUMPKIN',
-        big: `${this.heist.timer.toFixed(1)}s`,
-        unit: this.heist.carrying ? '· FLY TO SPIRE' : '· GRAB ON HO PLAZA',
-        sub: this.heist.spotted > 8 ? 'Spotted! Keep moving!' : 'Stay out of CUPD searchlights',
-        alertPct: this.heist.spotted,
-      });
+      if (this.heist.active) {
+        this.hud.updateMissionCard({
+          active: true,
+          kicker: 'PLANT THE PUMPKIN',
+          big: `${this.heist.timer.toFixed(1)}s`,
+          unit: this.heist.carrying ? '· FLY TO SPIRE' : '· GRAB ON HO PLAZA',
+          sub: this.heist.spotted > 8 ? 'Spotted! Keep moving!' : 'Stay out of CUPD searchlights',
+          alertPct: this.heist.spotted,
+        });
+      } else {
+        this.hud.updateMissionCard({ active: false });
+      }
     } else if (this.louiesRun.active) {
       this.louiesRun.timer += dt;
+      this._positionObjectiveBeacon(this.louiesRun.targetPos, t);
       const dist = Math.round(pPos.distanceTo(this.louiesRun.targetPos));
       if (dist < 10) {
         this.louiesRun.active = false;
+        this._objectiveBeacon.group.visible = false;
+        this._triggerBurst(this.louiesRun.targetPos.x, this.louiesRun.targetPos.y - 1.2, this.louiesRun.targetPos.z, '#ef3340');
         const secs = this.louiesRun.timer.toFixed(1);
         this.hud.showBanner("LOUIE'S LUNCH", `ORDER UP IN ${secs}s`, 'Cajun fries & milkshake secured before 3 AM!');
         this.hud.addChat('LOUIES', `Fresh Cajun fries & chicken parm sub served in ${secs}s!`, true);
         this.audio.playPickup();
+        this.hud.updateMissionCard({ active: false });
       } else {
         this.hud.updateMissionCard({
           active: true,
@@ -295,7 +900,100 @@ export class MinigameManager {
           alertPct: 0,
         });
       }
+    } else if (this.challenge.active) {
+      this._objectiveBeacon.group.visible = false;
+      this.challenge.timer += dt;
+      const cfg = this.challenge.config;
+      const cps = this.challenge.checkpoints;
+      const cur = cps[this.challenge.checkpointIdx];
+
+      if (cur) {
+        // Animate active checkpoint & preview ring
+        const pulse = 1 + Math.sin(t * 4.2) * 0.16;
+        this._checkpointBeacon.outer.scale.setScalar(pulse);
+        this._checkpointBeacon.inner.rotation.z = t * 1.1;
+        this._checkpointBeacon.beam.rotation.y = -t * 0.6;
+        if (this._previewRing.visible) {
+          this._previewRing.rotation.z = -t * 0.5;
+        }
+
+        const dx = pPos.x - cur.pos.x;
+        const dz = pPos.z - cur.pos.z;
+        const horizDist = Math.hypot(dx, dz);
+        const fullDist = pPos.distanceTo(cur.pos);
+        const hitDist = cur.isAerial ? fullDist : horizDist;
+        const dist = Math.round(hitDist);
+
+        if (hitDist < cur.radius && (!cur.isAerial || Math.abs(pPos.y - cur.pos.y) < cur.radius + 4)) {
+          this._triggerBurst(cur.pos.x, cur.pos.y, cur.pos.z, '#ffd166');
+          this.challenge.checkpointIdx++;
+
+          if (this.challenge.checkpointIdx >= cps.length) {
+            // Challenge completed!
+            const elapsed = Number(this.challenge.timer.toFixed(1));
+            const prevBest = this.challengeBestTimes[cfg.id];
+            const isNewBest = prevBest === undefined || elapsed < prevBest;
+            if (isNewBest) {
+              this.challengeBestTimes[cfg.id] = elapsed;
+              this._saveChallengeBests();
+            }
+            const beatPar = elapsed <= cfg.parSec;
+            const parNote = beatPar ? `PAR ${cfg.parSec}s BEATEN` : `PAR ${cfg.parSec}s`;
+            const pbNote = isNewBest ? ' · NEW BEST!' : ` · BEST ${prevBest.toFixed(1)}s`;
+
+            this._deactivateAllMissions({ setCooldown: true });
+            this.hud.updateMissionCard({ active: false });
+            this.hud.showBanner(
+              `${cfg.kicker} COMPLETE`,
+              `${cfg.victoryTitle} (${elapsed.toFixed(1)}s)`,
+              `${cfg.victoryLore} [${parNote}${pbNote}]`,
+              5200
+            );
+            this.hud.addChat(
+              cfg.chatTag || 'CHALLENGE',
+              `${cfg.title} finished in ${elapsed.toFixed(1)}s (${parNote}${pbNote})!`,
+              true
+            );
+            this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25]);
+            return;
+          }
+
+          // Advance to next checkpoint
+          this._syncChallengeBeacons();
+          this.audio.playPickup();
+          const nextCp = cps[this.challenge.checkpointIdx];
+          if (cfg.autoJetpack && nextCp?.isAerial && this.player.mode !== 'jetpack') {
+            this.player.setMode('jetpack');
+            this.hud.syncModeUI('jetpack');
+          }
+        }
+
+        const activeCp = cps[this.challenge.checkpointIdx];
+        const done = this.challenge.checkpointIdx;
+        const total = cps.length;
+        const remainingDist = activeCp
+          ? Math.round(activeCp.isAerial ? pPos.distanceTo(activeCp.pos) : Math.hypot(pPos.x - activeCp.pos.x, pPos.z - activeCp.pos.z))
+          : 0;
+        const alertPct = Math.min(100, (this.challenge.timer / cfg.parSec) * 100);
+        const subText = cfg.alertMode === 'melt'
+          ? (alertPct >= 100
+              ? `Cone melted! Still reach ${activeCp?.label || 'Ho Plaza'}`
+              : `Cone melt: ${Math.round(alertPct)}% · Next: ${activeCp?.label || ''}`)
+          : `Next: ${activeCp?.label || ''} (Par ${cfg.parSec}s)`;
+
+        this.hud.updateMissionCard({
+          active: true,
+          kicker: cfg.kicker,
+          big: `${this.challenge.timer.toFixed(1)}s`,
+          unit: `· ${done}/${total} · ${remainingDist}m LEFT`,
+          sub: subText,
+          alertPct,
+        });
+      }
     } else {
+      this._objectiveBeacon.group.visible = false;
+      this._checkpointBeacon.group.visible = false;
+      this._previewRing.visible = false;
       this.hud.updateMissionCard({ active: false });
     }
   }

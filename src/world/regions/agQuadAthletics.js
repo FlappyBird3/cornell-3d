@@ -210,6 +210,8 @@ function makeWindowGrid(parent, mat, countX, countY, spanX, spanY, winW, winH, d
   return holder;
 }
 
+let activeSconceHaloMat = null;
+
 // Reusable grounded entrance stoop: stone steps + bronze/metal handrails + recessed double doors
 function addEntranceStoop(parent, opts) {
   const {
@@ -228,6 +230,7 @@ function addEntranceStoop(parent, opts) {
     frameMat,
     glassMat,
     lampMat = null,
+    haloMat = activeSconceHaloMat,
     centerRail = false,
   } = opts;
   const g = new THREE.Group();
@@ -274,6 +277,9 @@ function addEntranceStoop(parent, opts) {
     for (const sx of [-doorW / 2 - 0.55, doorW / 2 + 0.55]) {
       placeMesh(g, new THREE.BoxGeometry(0.24, 0.52, 0.28), railMat, sx, topY + doorH - 0.4, 0.22, false);
       placeMesh(g, new THREE.BoxGeometry(0.18, 0.36, 0.22), lampMat, sx, topY + doorH - 0.4, 0.29, false);
+      if (haloMat) {
+        placeMesh(g, new THREE.SphereGeometry(0.45, 10, 8), haloMat, sx, topY + doorH - 0.4, 0.34, false);
+      }
     }
   }
   parent.add(g);
@@ -438,6 +444,30 @@ export function buildRegion(ctx) {
       metalness: 0.35,
     }),
   };
+
+  const floodHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xfff4dd,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const floodBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0cc,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const sconceHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd27a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  activeSconceHaloMat = sconceHaloMat;
 
   const nightSignMaterials = [];
   const registerSign = (text, bg, fg, w, h, baseIntensity = 0.25) => {
@@ -1021,7 +1051,7 @@ export function buildRegion(ctx) {
   const pressSignMat = registerSign('SCHOELLKOPF FIELD', '#111111', '#FFFFFF', 512, 96, 0.35);
   placeMesh(westStand, new THREE.BoxGeometry(0.2, 1.5, 18), pressSignMat, pressX + 5.65, 11.8, 0, false);
 
-  // 4 Tall Stadium Floodlight Towers (using all 4 allowed PointLights in ctx.nightLights)
+  // 4 Tall Stadium Floodlight Towers (emissive LED banks, soft halos & volumetric beams; 0 PointLights)
   const towerPositions = [
     [-39, -55],
     [39, -55],
@@ -1041,15 +1071,11 @@ export function buildRegion(ctx) {
     head.lookAt(-tx, 2, -tz);
     placeMesh(head, new THREE.BoxGeometry(7.2, 3.8, 0.8), mats.jetBlack, 0, 0, 0);
     placeMesh(head, new THREE.BoxGeometry(6.6, 3.2, 0.25), mats.ledBank, 0, 0, 0.45, false);
+    const headHalo = placeMesh(head, new THREE.SphereGeometry(4.4, 12, 8), floodHaloMat, 0, 0, 0.75, false);
+    headHalo.scale.set(1.15, 0.7, 0.45);
+    const beam = placeMesh(head, new THREE.CylinderGeometry(2.6, 10.5, 26, 12, 1, true), floodBeamMat, 0, 0, 13.5, false);
+    beam.rotation.x = -Math.PI / 2;
     tower.add(head);
-
-    // 1 PointLight per tower (4 total for the entire region)
-    const light = new THREE.PointLight(0xfff4dd, 0, 145, 1.4);
-    light.position.set(fieldX + tx * 0.85, fieldY + 32, fieldZ + tz * 0.85);
-    group.add(light);
-    if (ctx && Array.isArray(ctx.nightLights)) {
-      ctx.nightLights.push(light);
-    }
 
     stadium.add(tower);
   }
@@ -3435,10 +3461,14 @@ export function buildRegion(ctx) {
         for (const entry of nightSignMaterials) {
           lerpEmissive(entry.mat, entry.day + (entry.night - entry.day) * glow);
         }
+        floodHaloMat.opacity += (0.22 * glow - floodHaloMat.opacity) * lerpRate;
+        floodBeamMat.opacity += (0.065 * glow - floodBeamMat.opacity) * lerpRate;
+        sconceHaloMat.opacity += (0.18 * glow - sconceHaloMat.opacity) * lerpRate;
       },
     });
   }
 
+  activeSconceHaloMat = null;
   if (ctx && ctx.scene) {
     ctx.scene.add(group);
   }

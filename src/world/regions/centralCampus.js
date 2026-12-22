@@ -585,7 +585,20 @@ function addStonePlanter(parent, stoneMat, foliageMat, x, y, z) {
   return p;
 }
 
-function addCampusLamp(parent, metalMat, globeMat, x, y, z) {
+let activeWarmHaloMat = null;
+
+function addHaloSphere(parent, radius, mat, x, y, z, scaleX = 1, scaleY = 1, scaleZ = 1, segsW = 12, segsH = 8) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, segsW, segsH), mat);
+  mesh.position.set(x, y, z);
+  if (scaleX !== 1 || scaleY !== 1 || scaleZ !== 1) {
+    mesh.scale.set(scaleX, scaleY, scaleZ);
+  }
+  enableShadows(mesh, false, false);
+  parent.add(mesh);
+  return mesh;
+}
+
+function addCampusLamp(parent, metalMat, globeMat, x, y, z, haloMat = activeWarmHaloMat) {
   const lamp = new THREE.Group();
   lamp.position.set(x, y, z);
   // Cast-iron fluted pedestal & tapered shaft (sunk 0.25m into ground)
@@ -595,6 +608,9 @@ function addCampusLamp(parent, metalMat, globeMat, x, y, z) {
   // Acorn/hexagonal lantern cage & warm emissive glass globe
   addCyl(lamp, 0.22, 0.14, 0.12, 6, metalMat, 0, 3.48, 0, false, false);
   addCyl(lamp, 0.22, 0.17, 0.48, 6, globeMat, 0, 3.76, 0, false, false);
+  if (haloMat) {
+    addHaloSphere(lamp, 0.68, haloMat, 0, 3.76, 0, 1, 1, 1, 10, 8);
+  }
   const cap = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.28, 6), metalMat);
   cap.position.set(0, 4.12, 0);
   lamp.add(cap);
@@ -1041,6 +1057,22 @@ export function buildRegion(ctx) {
     { mat: mats.lampGlow, day: 0.35, sunset: 1.3, night: 1.75 }
   );
 
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf7a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const amberHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xff9c33,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  activeWarmHaloMat = warmHaloMat;
+
   // =========================================================================
   // 1. McGRAW TOWER (x = -36.35, z = 47.79, height ~52.5m, spire tip +53.0m)
   // =========================================================================
@@ -1314,11 +1346,10 @@ export function buildRegion(ctx) {
     addBox(tower, 1.35, 0.06, 0.06, mats.darkBronze, 0, 55.65, 0, false, false);
     addBox(tower, 0.06, 0.06, 1.35, mats.darkBronze, 0, 55.65, 0, false, false);
 
-    // PointLight #1: Belfry & clock warm night glow
-    const towerLight = new THREE.PointLight(0xffcf7a, 2.2, 48, 1.5);
-    towerLight.position.set(x, y + 42.6, z);
-    group.add(towerLight);
-    if (ctx.nightLights) ctx.nightLights.push(towerLight);
+    // Belfry emissive lantern core & concentric additive dusk/night halos (0 PointLights)
+    addHaloSphere(tower, 0.55, mats.lampGlow, 0, 42.6, 0, 1, 1, 1, 10, 8);
+    addHaloSphere(tower, 2.8, warmHaloMat, 0, 42.6, 0, 1, 1, 1, 12, 8);
+    addHaloSphere(tower, 5.2, warmHaloMat, 0, 42.6, 0, 1, 1, 1, 12, 8);
 
     group.add(tower);
     anchors.mcgrawSpire = new THREE.Vector3(x, y + 53.0, z);
@@ -1533,13 +1564,9 @@ export function buildRegion(ctx) {
     bayRoof.position.set(0, 12.9, 0);
     enableShadows(bayRoof, true, true);
     bay.add(bayRoof);
+    // Soft additive amber aura wrapping A.D. White Library bay drum (0 PointLights)
+    addHaloSphere(bay, 5.4, amberHaloMat, 0, 6.3, 0, 1, 1, 1, 12, 8);
     uris.add(bay);
-
-    // PointLight #2: Warm golden-amber glow from A.D. White Library bay window
-    const adWhiteLight = new THREE.PointLight(0xff9c33, 2.4, 34, 1.6);
-    adWhiteLight.position.set(x - 12.5, y + 6.5, z - 1.5);
-    group.add(adWhiteLight);
-    if (ctx.nightLights) ctx.nightLights.push(adWhiteLight);
 
     group.add(uris);
     anchors.urisLibrary = new THREE.Vector3(x, y + 12.0, z);
@@ -1654,11 +1681,9 @@ export function buildRegion(ctx) {
     olinSign.position.set(-30.26, olinSignY + 0.72, -16.0);
     olin.add(olinSign);
 
-    // PointLight #3: Late-night Libe Cafe & entrance colonnade glow
-    const olinLight = new THREE.PointLight(0xffcf82, 2.0, 34, 1.6);
-    olinLight.position.set(x - 16.5, y + 4.2, z - 6.0);
-    group.add(olinLight);
-    if (ctx.nightLights) ctx.nightLights.push(olinLight);
+    // Soft additive warm glow wash for Olin west entry canopy & colonnade (0 PointLights)
+    addHaloSphere(olin, 2.6, warmHaloMat, -24.8, 5.2, 0, 1.1, 0.72, 2.1, 12, 8);
+    addHaloSphere(olin, 3.2, warmHaloMat, -16.5, 4.6, -6.0, 1, 1, 1, 12, 8);
 
     group.add(olin);
     anchors.olinLibrary = new THREE.Vector3(x, y + 21.5, z);
@@ -2420,11 +2445,12 @@ export function buildRegion(ctx) {
     addCampusBench(wsh, mats.benchWood, mats.darkBronze, 16.5, ctx.getHeight(x + 16.5, z + 8.0) - y, 8.0, -Math.PI / 2);
     addBikeRack(wsh, mats.darkBronze, 15.2, ctx.getHeight(x + 15.2, z - 14.5) - y, -14.5, Math.PI / 2, 5);
 
-    // PointLight #4: Ho Plaza & Willard Straight Hall warm entrance glow
-    const hoLight = new THREE.PointLight(0xffd088, 2.0, 34, 1.6);
-    hoLight.position.set(x + 15.0, y + 5.5, z + 2.0);
-    group.add(hoLight);
-    if (ctx.nightLights) ctx.nightLights.push(hoLight);
+    // Flanking entry lantern globes & soft additive Ho Plaza / WSH entrance aura (0 PointLights)
+    for (const lz of [-2.25, 2.25]) {
+      addHaloSphere(wsh, 0.22, mats.lampGlow, 11.42, 2.9, lz, 1, 1, 1, 10, 8);
+      addHaloSphere(wsh, 0.65, warmHaloMat, 11.42, 2.9, lz, 1, 1, 1, 10, 8);
+    }
+    addHaloSphere(wsh, 3.4, warmHaloMat, 13.5, 4.8, 2.0, 1, 1, 1, 12, 8);
 
     group.add(wsh);
     anchors.willardStraightHall = new THREE.Vector3(x, y + 14.0, z);
@@ -4738,13 +4764,17 @@ export function buildRegion(ctx) {
           quadBluestoneMat.roughness += (targetR - quadBluestoneMat.roughness) * lerpAlpha;
         }
 
-        // 7. Night & sunset emissive glow boost
+        // 7. Night & sunset emissive glow boost & batched additive halo fade
         for (const item of nightEmissiveMats) {
           const target = isNight
             ? item.night
             : (timePreset === 'sunset' ? (item.sunset ?? item.day) : item.day);
           item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * lerpAlpha;
         }
+        const warmHaloTarget = isNight ? 0.20 : (timePreset === 'sunset' ? 0.11 : 0);
+        const amberHaloTarget = isNight ? 0.24 : (timePreset === 'sunset' ? 0.13 : 0);
+        warmHaloMat.opacity += (warmHaloTarget - warmHaloMat.opacity) * lerpAlpha;
+        amberHaloMat.opacity += (amberHaloTarget - amberHaloMat.opacity) * lerpAlpha;
 
         // 8. Ho Plaza sidewalk chalk fades in rain and restores in clear weather
         for (const m of chalkMats) {
@@ -4754,6 +4784,7 @@ export function buildRegion(ctx) {
     });
   }
 
+  activeWarmHaloMat = null;
   ctx.scene.add(group);
   return { group, anchors };
 }

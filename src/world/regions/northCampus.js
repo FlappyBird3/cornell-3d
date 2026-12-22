@@ -10,7 +10,6 @@ export function buildRegion(ctx) {
   group.name = 'Region_NorthCampus';
 
   const anchors = {};
-  const nightLights = Array.isArray(ctx.nightLights) ? ctx.nightLights : [];
   const animatables = Array.isArray(ctx.animatables) ? ctx.animatables : [];
   const getH = (x, z) => (typeof ctx.getHeight === 'function' ? ctx.getHeight(x, z) : 0);
 
@@ -115,6 +114,20 @@ export function buildRegion(ctx) {
       metalness: 0.05,
     }),
     trailBlaze: new THREE.MeshStandardMaterial({ color: 0xe86a17, roughness: 0.55, metalness: 0.05 }),
+    warmHalo: new THREE.MeshBasicMaterial({
+      color: 0xffc966,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+    amberHalo: new THREE.MeshBasicMaterial({
+      color: 0xffb85c,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
   };
 
   const signMaterials = [];
@@ -314,6 +327,11 @@ export function buildRegion(ctx) {
     const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), mat.lampGlobe);
     globe.position.set(0, height + 0.14, 0);
     lp.add(globe);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.64, 10, 8), mat.warmHalo);
+    halo.position.set(0, height + 0.14, 0);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lp.add(halo);
     addCyl(lp, 0.04, 0.24, 0.18, 8, mat.jetBlack, 0, height + 0.38, 0, false);
     parent.add(lp);
     return lp;
@@ -927,11 +945,14 @@ export function buildRegion(ctx) {
     addCyl(truck, 0.04, 0.045, 0.22, 8, mat.carnelian, 0.65, 1.79, 1.56, false); // Ketchup
     addCyl(truck, 0.04, 0.045, 0.22, 8, mat.mustard, 0.8, 1.79, 1.56, false); // Mustard
 
-    // Warm golden PointLight for serving window (Night Light #1 of 4)
-    const servingLight = new THREE.PointLight(0xffc966, 2.8, 18, 1.5);
-    servingLight.position.set(-0.35, 2.25, 2.05);
-    truck.add(servingLight);
-    nightLights.push(servingLight);
+    // Under-awning warm emissive light strip & soft additive serving spill (0 PointLights)
+    addBox(truck, 2.3, 0.08, 0.12, mat.lampGlobe, -0.35, 2.72, 1.55, false);
+    const servingHalo = new THREE.Mesh(new THREE.SphereGeometry(1.75, 12, 8), mat.warmHalo);
+    servingHalo.position.set(-0.35, 2.15, 1.85);
+    servingHalo.scale.set(1.35, 0.85, 0.9);
+    servingHalo.castShadow = false;
+    servingHalo.receiveShadow = false;
+    truck.add(servingHalo);
 
     // Striped red-and-white awning over the serving window
     const awning = new THREE.Group();
@@ -1099,6 +1120,12 @@ export function buildRegion(ctx) {
     addGableRoof(portal, 7.8, 3.6, 2.4, mat.limestone, 0, 8.8, 0, true);
     addPointedGothicWindow(portal, 3.2, 5.4, 0, 3.1, 1.02, 0, mat.limestone, mat.timber, false);
     addBox(portal, 0.12, 4.2, 0.1, mat.jetBlack, 0, 2.5, 1.24, false);
+    // Wrought-iron hanging Gothic portal lantern
+    addCyl(portal, 0.035, 0.035, 0.72, 6, mat.jetBlack, 0, 5.72, 1.35, false);
+    const portalLanternGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mat.lampGlobe);
+    portalLanternGlobe.position.set(0, 5.2, 1.35);
+    portal.add(portalLanternGlobe);
+    addCyl(portal, 0.05, 0.3, 0.2, 6, mat.jetBlack, 0, 5.48, 1.35, false);
     risley.add(portal);
 
     // Tall warm glowing Great Hall Gothic lancet windows — arch-clipped pointed Gothic glazing (zero square cutouts)
@@ -1135,6 +1162,11 @@ export function buildRegion(ctx) {
       addBox(risley, 1.3, 3.4, 1.3, mat.llenroc, sx, py + 1.2, 29, true);
       addBox(risley, 1.6, 0.35, 1.6, mat.limestone, sx, py + 3.05, 29, true);
       addCyl(risley, 0.22, 0.3, 0.6, 6, mat.lampGlobe, sx, py + 3.5, 29, false);
+      const gateLanternHalo = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), mat.amberHalo);
+      gateLanternHalo.position.set(sx, py + 3.5, 29);
+      gateLanternHalo.castShadow = false;
+      gateLanternHalo.receiveShadow = false;
+      risley.add(gateLanternHalo);
       addBox(risley, 0.55, 0.12, 0.55, mat.jetBlack, sx, py + 3.86, 29, false);
       const wx = sx + Math.sign(sx) * 5.6;
       addBox(risley, 10, 1.6, 0.5, mat.llenroc, wx, getH(x + wx, z + 29) - y + 0.15, 29, true);
@@ -1155,11 +1187,12 @@ export function buildRegion(ctx) {
     sign.position.set(0, 8.1, 6.95);
     risley.add(sign);
 
-    // Warm Great Hall / Entrance PointLight (Night Light #2 of 4)
-    const risleyLight = new THREE.PointLight(0xffb85c, 2.4, 24, 1.5);
-    risleyLight.position.set(0, 6.5, 9.0);
-    risley.add(risleyLight);
-    nightLights.push(risleyLight);
+    // Soft additive Great Hall / Entrance amber aura (0 PointLights)
+    const risleyHalo = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 8), mat.amberHalo);
+    risleyHalo.position.set(0, 5.4, 7.6);
+    risleyHalo.castShadow = false;
+    risleyHalo.receiveShadow = false;
+    risley.add(risleyHalo);
 
     group.add(risley);
     anchors.risleyHall = new THREE.Vector3(x, y + 12, z);
@@ -1248,12 +1281,22 @@ export function buildRegion(ctx) {
       for (const gx of [-2.1, 0, 2.1]) {
         addPointedGothicWindow(gate, 0.92, 2.35, gx, 9.5, 1.44, 0, mat.limestone, mat.warmWindow, true);
       }
-      // Hanging iron lantern in the arch + flanking warm arch sconce lanterns (emissive only)
+      // Hanging iron lantern in the arch + flanking warm arch sconce lanterns (emissive + additive halos)
       addCyl(gate, 0.04, 0.04, 1.2, 6, mat.jetBlack, 0, 6.6, 1.95, false);
       addCyl(gate, 0.32, 0.25, 0.6, 8, mat.lampGlobe, 0, 5.7, 1.95, false);
+      const archCenterHalo = new THREE.Mesh(new THREE.SphereGeometry(0.82, 10, 8), mat.amberHalo);
+      archCenterHalo.position.set(0, 5.7, 1.95);
+      archCenterHalo.castShadow = false;
+      archCenterHalo.receiveShadow = false;
+      gate.add(archCenterHalo);
       for (const sx of [-1.75, 1.75]) {
         addBox(gate, 0.22, 0.16, 0.35, mat.jetBlack, sx, 4.65, 1.68, false);
         addCyl(gate, 0.14, 0.11, 0.36, 8, mat.lampGlobe, sx, 4.86, 1.78, false);
+        const sconceHalo = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), mat.amberHalo);
+        sconceHalo.position.set(sx, 4.86, 1.78);
+        sconceHalo.castShadow = false;
+        sconceHalo.receiveShadow = false;
+        gate.add(sconceHalo);
       }
       const sign = makeSignPanel(4.0, 0.7, 'BALCH HALL', '#B31B1B', '#FFFFFF', 320, 64, mat.limestone);
       sign.position.set(0, 7.9, 1.56);
@@ -3536,6 +3579,8 @@ export function buildRegion(ctx) {
       mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.30 + (1.95 - 0.30) * glow);
       mat.interiorGlow.emissiveIntensity = lerpTo(mat.interiorGlow.emissiveIntensity, 0.45 + (1.75 - 0.45) * glow);
       mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.15 + (2.35 - 0.15) * glow);
+      mat.warmHalo.opacity = lerpTo(mat.warmHalo.opacity, 0.20 * glow);
+      mat.amberHalo.opacity = lerpTo(mat.amberHalo.opacity, 0.22 * glow);
       const signTarget = 0.24 + (1.05 - 0.24) * glow;
       for (const sm of signMaterials) {
         sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);

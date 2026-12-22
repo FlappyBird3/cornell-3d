@@ -525,12 +525,22 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   addBox(g, 0.12, 1.25, 1.15, shared.jetBlack, -8.48, shPadTop + 1.48, -24.45, false, false);
   addBox(g, 0.04, 0.96, 0.9, shared.carnelian, -8.56, shPadTop + 1.48, -24.45, false, false);
 
-  // Night PointLight #1: Gates Hall cantilevered entrance glow
-  const gatesLight = new THREE.PointLight(0xffb478, 2.2, 38, 1.6);
-  gatesLight.position.set(x - 24, y + 7.0, z);
-  ctx.nightLights.push(gatesLight);
+  // Recessed warm LED soffit bar & soft additive cantilever entrance halo (0 PointLights)
+  const gatesSoffitMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4b8,
+    emissive: new THREE.Color(0xffb478),
+    emissiveIntensity: 0.25,
+    roughness: 0.22,
+    metalness: 0.05,
+  });
+  nightEmissives.push({ mat: gatesSoffitMat, day: 0.22, night: 1.65 });
+  addBox(g, 1.4, 0.12, 8.4, gatesSoffitMat, -24, 7.65, 0, false, false);
+  const gatesHalo = new THREE.Mesh(new THREE.SphereGeometry(4.2, 12, 8), shared.warmHalo);
+  gatesHalo.position.set(-24, 7.0, 0);
+  enableShadows(gatesHalo, false, false);
+  g.add(gatesHalo);
 
-  return { group: g, light: gatesLight };
+  return { group: g };
 }
 
 // ============================================================================
@@ -882,6 +892,10 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
     const lamp = new THREE.Mesh(lampShadeGeo, warmTableGlowMat);
     lamp.position.set(0, 1.95, 0);
     tGroup.add(lamp);
+    const lampHalo = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), shared.warmHalo);
+    lampHalo.position.set(0, 1.95, 0);
+    enableShadows(lampHalo, false, false);
+    tGroup.add(lampHalo);
 
     const lap1 = new THREE.Mesh(laptopGeo, laptopGlowMat);
     lap1.position.set(-0.68, 1.08, 0.18);
@@ -1035,12 +1049,13 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
     addBox(g, 0.06, botH, 0.06, brushedAlumMat, rx, botBot + botH / 2, sEntZ + 4.0, false, false);
   }
 
-  // Night PointLight #2: Warm 3 AM Duffield Atrium study glow
-  const duffieldLight = new THREE.PointLight(0xffb563, 2.6, 38, 1.5);
-  duffieldLight.position.set(x - 4.0, y + 6.5, z + 6.5);
-  ctx.nightLights.push(duffieldLight);
+  // Soft additive warm 3 AM Duffield Atrium aura (0 PointLights)
+  const duffieldHalo = new THREE.Mesh(new THREE.SphereGeometry(5.2, 12, 8), shared.warmHalo);
+  duffieldHalo.position.set(-4.0, 6.5, 6.5);
+  enableShadows(duffieldHalo, false, false);
+  g.add(duffieldHalo);
 
-  return { group: g, light: duffieldLight };
+  return { group: g };
 }
 
 // ============================================================================
@@ -1238,6 +1253,10 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
     const lantern = new THREE.Mesh(lanternGeo, lanternMat);
     lantern.position.y = 6.55;
     poleGroup.add(lantern);
+    const lanternHalo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), shared.ivoryHalo);
+    lanternHalo.position.y = 6.55;
+    enableShadows(lanternHalo, false, false);
+    poleGroup.add(lanternHalo);
     const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.24, 8), shared.jetBlack);
     lanternCap.position.y = 6.92;
     poleGroup.add(lanternCap);
@@ -1320,12 +1339,13 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
     g.add(planter);
   }
 
-  // Night PointLight #3: Sundial Plaza warm-white centerpiece glow
-  const plazaLight = new THREE.PointLight(0xfff0d4, 2.0, 34, 1.5);
-  plazaLight.position.set(x, y + 7.5, z);
-  ctx.nightLights.push(plazaLight);
+  // Subtle additive centerpiece uplight halo on Sundial Plaza (0 PointLights)
+  const plazaHalo = new THREE.Mesh(new THREE.SphereGeometry(3.0, 12, 8), shared.ivoryHalo);
+  plazaHalo.position.set(0, 3.2, 0);
+  enableShadows(plazaHalo, false, false);
+  g.add(plazaHalo);
 
-  return { group: g, light: plazaLight };
+  return { group: g };
 }
 
 // ============================================================================
@@ -1526,15 +1546,37 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
   }
   g.add(signGroup);
 
-  // Night PointLight #4: Bowers-Gates green promenade light (same position & parameters)
-  const lightX = 327.4;
-  const lightZ = 381.1;
-  const lightY = ctx.getHeight(lightX, lightZ);
-  const greenLight = new THREE.PointLight(0xeaf2ff, 1.9, 38, 1.5);
-  greenLight.position.set(lightX + 12 * 0.72, lightY + 9.0, lightZ - 12 * 0.72);
-  ctx.nightLights.push(greenLight);
+  // Grounded modern dark-steel promenade light mast with cool-white emissive head & additive halo (0 PointLights)
+  const mastX = 327.4 + 8.64;
+  const mastZ = 381.1 - 8.64;
+  const lightY = ctx.getHeight(mastX, mastZ);
+  const promenadeMast = new THREE.Group();
+  promenadeMast.position.set(mastX, lightY, mastZ);
+  const mastBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.8, 8), shared.steelDark);
+  mastBase.position.y = 0.15;
+  enableShadows(mastBase, true, false);
+  promenadeMast.add(mastBase);
+  const mastPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 6.4, 8), shared.steelDark);
+  mastPole.position.y = 3.55;
+  enableShadows(mastPole, true, false);
+  promenadeMast.add(mastPole);
+  addBox(promenadeMast, 1.35, 0.12, 0.34, shared.steelDark, 0.52, 6.72, 0, true, false);
+  const coolHeadMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf2ff,
+    emissive: new THREE.Color(0xcfe4ff),
+    emissiveIntensity: 0.25,
+    roughness: 0.2,
+    metalness: 0.05,
+  });
+  nightEmissives.push({ mat: coolHeadMat, day: 0.2, night: 1.8 });
+  addBox(promenadeMast, 1.15, 0.08, 0.26, coolHeadMat, 0.52, 6.62, 0, false, false);
+  const greenHalo = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), shared.coolHalo);
+  greenHalo.position.set(0.52, 6.5, 0);
+  enableShadows(greenHalo, false, false);
+  promenadeMast.add(greenHalo);
+  g.add(promenadeMast);
 
-  return { group: g, light: greenLight };
+  return { group: g };
 }
 
 // ============================================================================
@@ -2009,6 +2051,27 @@ export function buildRegion(ctx) {
       roughness: 0.12,
       metalness: 0.25,
     }),
+    warmHalo: new THREE.MeshBasicMaterial({
+      color: 0xffb563,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+    ivoryHalo: new THREE.MeshBasicMaterial({
+      color: 0xfff0d4,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+    coolHalo: new THREE.MeshBasicMaterial({
+      color: 0xcfe4ff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
   };
 
   const nightEmissives = [];
@@ -2017,19 +2080,15 @@ export function buildRegion(ctx) {
   // Build all 5 authentic Engineering Quad & CIS landmarks
   const gates = buildGatesHall(ctx, shared, nightEmissives, animatedRefs);
   group.add(gates.group);
-  group.add(gates.light);
 
   const duffield = buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs);
   group.add(duffield.group);
-  group.add(duffield.light);
 
   const sundial = buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs);
   group.add(sundial.group);
-  group.add(sundial.light);
 
   const bowersGreen = buildBowersGreen(ctx, shared, nightEmissives);
   group.add(bowersGreen.group);
-  group.add(bowersGreen.light);
 
   const perimeter = buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs);
   group.add(perimeter);
@@ -2097,13 +2156,16 @@ export function buildRegion(ctx) {
         animatedRefs.craneJib.rotation.y = -0.55 + Math.sin(t * 0.14) * 0.45;
       }
 
-      // 5. Smooth day/dusk/night emissive intensity for windows, signs & 3 AM study tables
+      // 5. Smooth day/dusk/night emissive intensity for windows, signs, 3 AM study tables & additive halos
       const glow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
       const blend = Math.min(1, (dt || 0.016) * 3.5);
       for (const item of nightEmissives) {
         const target = item.day + (item.night - item.day) * glow;
         item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * blend;
       }
+      shared.warmHalo.opacity += (0.19 * glow - shared.warmHalo.opacity) * blend;
+      shared.ivoryHalo.opacity += (0.18 * glow - shared.ivoryHalo.opacity) * blend;
+      shared.coolHalo.opacity += (0.16 * glow - shared.coolHalo.opacity) * blend;
     },
   });
 

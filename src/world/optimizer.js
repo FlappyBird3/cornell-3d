@@ -25,12 +25,14 @@ function toFastMaterial(mat) {
   const lambert = new THREE.MeshLambertMaterial({
     color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
     map: mat.map || null,
+    alphaMap: mat.alphaMap || null,
     emissive: mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000),
     emissiveIntensity: mat.emissiveIntensity ?? 1,
     emissiveMap: mat.emissiveMap || null,
     transparent: Boolean(mat.transparent),
     opacity: mat.opacity ?? 1,
     alphaTest: mat.alphaTest ?? 0,
+    blending: mat.blending ?? THREE.NormalBlending,
     side: mat.side ?? THREE.FrontSide,
     flatShading: Boolean(mat.flatShading),
     vertexColors: Boolean(mat.vertexColors),
@@ -50,9 +52,19 @@ function materialKey(mat, castShadow, receiveShadow) {
   const rough = mat.roughness !== undefined ? mat.roughness.toFixed(1) : '1';
   const metal = mat.metalness !== undefined ? mat.metalness.toFixed(1) : '0';
   const op = mat.opacity !== undefined ? mat.opacity.toFixed(2) : '1';
+  const alphaTest = mat.alphaTest !== undefined ? mat.alphaTest.toFixed(2) : '0.00';
+  const depthWrite = mat.depthWrite === false ? 0 : 1;
+  const blending = mat.blending ?? THREE.NormalBlending;
+  const polyOffset = mat.polygonOffset ? 1 : 0;
+  const polyFactor = mat.polygonOffsetFactor ?? 0;
+  const polyUnits = mat.polygonOffsetUnits ?? 0;
   const mapId = mat.map ? mat.map.uuid : 'nomap';
   const emMapId = mat.emissiveMap ? mat.emissiveMap.uuid : 'noemmap';
   const bumpId = mat.bumpMap ? mat.bumpMap.uuid : 'nobump';
+  const normId = mat.normalMap ? mat.normalMap.uuid : 'nonorm';
+  const roughId = mat.roughnessMap ? mat.roughnessMap.uuid : 'norough';
+  const metalId = mat.metalnessMap ? mat.metalnessMap.uuid : 'nometal';
+  const alphaId = mat.alphaMap ? mat.alphaMap.uuid : 'noalpha';
 
   return [
     mat.type,
@@ -62,6 +74,12 @@ function materialKey(mat, castShadow, receiveShadow) {
     rough,
     metal,
     op,
+    alphaTest,
+    depthWrite,
+    blending,
+    polyOffset,
+    polyFactor,
+    polyUnits,
     mat.transparent ? 1 : 0,
     mat.flatShading ? 1 : 0,
     mat.side ?? 0,
@@ -69,19 +87,52 @@ function materialKey(mat, castShadow, receiveShadow) {
     mapId,
     emMapId,
     bumpId,
+    normId,
+    roughId,
+    metalId,
+    alphaId,
     castShadow ? 1 : 0,
     receiveShadow ? 1 : 0,
   ].join('|');
 }
 
+function flipNonIndexedWinding(geom) {
+  const pos = geom.attributes.position;
+  if (!pos || pos.count < 3) return;
+  const triVertCount = pos.count - (pos.count % 3);
+  const attrNames = ['position', 'normal', 'uv', 'color'];
+
+  for (const name of attrNames) {
+    const attr = geom.attributes[name];
+    if (!attr) continue;
+    const itemSize = attr.itemSize;
+    const arr = attr.array;
+    for (let i = 0; i < triVertCount; i += 3) {
+      const i1 = (i + 1) * itemSize;
+      const i2 = (i + 2) * itemSize;
+      for (let k = 0; k < itemSize; k++) {
+        const tmp = arr[i1 + k];
+        arr[i1 + k] = arr[i2 + k];
+        arr[i2 + k] = tmp;
+      }
+    }
+    attr.needsUpdate = true;
+  }
+}
+
 function normalizeGeometry(geom, matrixWorld) {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();
+  const isMirrored = matrixWorld.determinant() < 0;
   g.applyMatrix4(matrixWorld);
 
   for (const attr of Object.keys(g.attributes)) {
     if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && attr !== 'color') {
       g.deleteAttribute(attr);
     }
+  }
+
+  if (isMirrored) {
+    flipNonIndexedWinding(g);
   }
 
   if (!g.attributes.normal) {
@@ -107,8 +158,9 @@ function hasDynamicAncestor(obj, stopAt) {
 
 /**
  * Automatically detects every Object3D whose transform is modified by any
- * procedural animatable callback and tags it (and its descendants) as dynamic
- * so static batching never freezes animations.
+ * procedural animatable callback (across both daytime clear and nighttime rain
+ * states) and tags it (and its descendants) as dynamic so static batching
+ * never freezes animations.
  */
 export function markAnimatedObjects(roots, animatables) {
   if (!animatables || animatables.length === 0) return;
@@ -125,31 +177,42 @@ export function markAnimatedObjects(roots, animatables) {
     });
   }
 
-  const probeState = { isNight: false, weather: 'clear', timeOfDay: 14.5 };
-  for (const a of animatables) {
-    if (typeof a?.update === 'function') {
-      try { a.update(1.73, 0.032, probeState); } catch { /* ignore */ }
+  const probeStates = [
+    { isNight: false, weather: 'clear', timeOfDay: 14.5 },
+    { isNight: true, weather: 'rain', timeOfDay: 22.5 },
+  ];
+
+  const dynamicSet = new Set();
+
+  for (const probeState of probeStates) {
+    for (const a of animatables) {
+      if (typeof a?.update === 'function') {
+        try { a.update(1.73, 0.032, probeState); } catch { /* ignore */ }
+      }
+    }
+
+    for (const [obj, s] of snapshots.entries()) {
+      const changed =
+        Math.abs(obj.position.x - s.px) > 1e-6 ||
+        Math.abs(obj.position.y - s.py) > 1e-6 ||
+        Math.abs(obj.position.z - s.pz) > 1e-6 ||
+        Math.abs(obj.rotation.x - s.rx) > 1e-6 ||
+        Math.abs(obj.rotation.y - s.ry) > 1e-6 ||
+        Math.abs(obj.rotation.z - s.rz) > 1e-6 ||
+        Math.abs(obj.scale.x - s.sx) > 1e-6 ||
+        Math.abs(obj.scale.y - s.sy) > 1e-6 ||
+        Math.abs(obj.scale.z - s.sz) > 1e-6;
+
+      if (changed) dynamicSet.add(obj);
+
+      obj.position.set(s.px, s.py, s.pz);
+      obj.rotation.set(s.rx, s.ry, s.rz);
+      obj.scale.set(s.sx, s.sy, s.sz);
     }
   }
 
-  for (const [obj, s] of snapshots.entries()) {
-    const changed =
-      Math.abs(obj.position.x - s.px) > 1e-6 ||
-      Math.abs(obj.position.y - s.py) > 1e-6 ||
-      Math.abs(obj.position.z - s.pz) > 1e-6 ||
-      Math.abs(obj.rotation.x - s.rx) > 1e-6 ||
-      Math.abs(obj.rotation.y - s.ry) > 1e-6 ||
-      Math.abs(obj.rotation.z - s.rz) > 1e-6 ||
-      Math.abs(obj.scale.x - s.sx) > 1e-6 ||
-      Math.abs(obj.scale.y - s.sy) > 1e-6 ||
-      Math.abs(obj.scale.z - s.sz) > 1e-6;
-
-    if (changed) {
-      obj.traverse((ch) => { ch.userData.dynamic = true; });
-    }
-    obj.position.set(s.px, s.py, s.pz);
-    obj.rotation.set(s.rx, s.ry, s.rz);
-    obj.scale.set(s.sx, s.sy, s.sz);
+  for (const obj of dynamicSet) {
+    obj.traverse((ch) => { ch.userData.dynamic = true; });
   }
 }
 
@@ -178,6 +241,7 @@ export function optimizeStaticGroup(
 
   const candidates = [];
   const matCounts = new Map();
+  const matBounds = new Map();
   const tmpScale = new THREE.Vector3();
   const tmpCenter = new THREE.Vector3();
 
@@ -194,11 +258,27 @@ export function optimizeStaticGroup(
     const castShadow = Boolean(obj.castShadow) && worldRadius >= shadowRadiusThreshold;
     const receiveShadow = Boolean(obj.receiveShadow);
     const mat = fastMatte ? toFastMaterial(obj.material) : obj.material;
-    const hasVertexColor = Boolean(obj.geometry.attributes.color);
-    const baseKey = (hasVertexColor ? 'vc1|' : 'vc0|') + materialKey(mat, castShadow, receiveShadow);
+    const colorAttr = obj.geometry.attributes.color;
+    const vcTag = colorAttr ? `vc${colorAttr.itemSize}|` : 'vc0|';
+    const baseKey = vcTag + materialKey(mat, castShadow, receiveShadow);
+
+    tmpCenter.copy(obj.geometry.boundingSphere.center).applyMatrix4(obj.matrixWorld);
+    const cx = tmpCenter.x;
+    const cz = tmpCenter.z;
 
     matCounts.set(baseKey, (matCounts.get(baseKey) || 0) + 1);
-    candidates.push({ obj, mat, castShadow, receiveShadow, baseKey });
+    let b = matBounds.get(baseKey);
+    if (!b) {
+      b = { minX: cx, maxX: cx, minZ: cz, maxZ: cz };
+      matBounds.set(baseKey, b);
+    } else {
+      if (cx < b.minX) b.minX = cx;
+      if (cx > b.maxX) b.maxX = cx;
+      if (cz < b.minZ) b.minZ = cz;
+      if (cz > b.maxZ) b.maxZ = cz;
+    }
+
+    candidates.push({ obj, mat, castShadow, receiveShadow, baseKey, cx, cz });
   });
 
   if (candidates.length === 0) {
@@ -210,12 +290,22 @@ export function optimizeStaticGroup(
 
   for (const c of candidates) {
     let chunkKey = '';
-    // Only spatially chunk materials shared across >= 6 meshes (avoids multiplying unique sign textures)
-    if (chunkSize > 0 && (matCounts.get(c.baseKey) || 0) >= 6) {
-      tmpCenter.copy(c.obj.geometry.boundingSphere.center).applyMatrix4(c.obj.matrixWorld);
-      const cx = Math.floor(tmpCenter.x / chunkSize);
-      const cz = Math.floor(tmpCenter.z / chunkSize);
-      chunkKey = `${cx},${cz}|`;
+    const count = matCounts.get(c.baseKey) || 0;
+    let effectiveChunkSize = 0;
+
+    if (chunkSize > 0 && count >= 6) {
+      effectiveChunkSize = chunkSize;
+    } else if (chunkSize === 0 && count >= 8) {
+      const b = matBounds.get(c.baseKey);
+      if (b && Math.max(b.maxX - b.minX, b.maxZ - b.minZ) > 280) {
+        effectiveChunkSize = 200;
+      }
+    }
+
+    if (effectiveChunkSize > 0) {
+      const gx = Math.floor(c.cx / effectiveChunkSize);
+      const gz = Math.floor(c.cz / effectiveChunkSize);
+      chunkKey = `${gx},${gz}|`;
     }
 
     const key = chunkKey + c.baseKey;
@@ -258,10 +348,26 @@ export function optimizeStaticGroup(
   rootGroup.rotation.set(0, 0, 0);
   rootGroup.scale.set(1, 1, 1);
   rootGroup.updateMatrix();
+  rootGroup.updateMatrixWorld(true);
+
+  const addStaticMesh = (geom, bucket) => {
+    geom.computeBoundingSphere();
+    geom.computeBoundingBox();
+
+    const mesh = new THREE.Mesh(geom, bucket.material);
+    mesh.castShadow = bucket.castShadow;
+    mesh.receiveShadow = bucket.receiveShadow;
+    mesh.frustumCulled = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    rootGroup.add(mesh);
+    mesh.updateMatrixWorld(true);
+    mesh.matrixWorldAutoUpdate = false;
+  };
 
   for (const bucket of buckets.values()) {
     if (bucket.geoms.length === 0) continue;
-    let merged;
+    let merged = null;
     try {
       merged = bucket.geoms.length === 1
         ? bucket.geoms[0]
@@ -270,21 +376,17 @@ export function optimizeStaticGroup(
       merged = null;
     }
 
-    if (bucket.geoms.length > 1) {
-      for (const g of bucket.geoms) g.dispose();
+    if (merged) {
+      if (bucket.geoms.length > 1) {
+        for (const g of bucket.geoms) g.dispose();
+      }
+      addStaticMesh(merged, bucket);
+    } else {
+      // Safe fallback: never silently drop meshes if mergeGeometries fails
+      for (const g of bucket.geoms) {
+        addStaticMesh(g, bucket);
+      }
     }
-
-    if (!merged) continue;
-    merged.computeBoundingSphere();
-    merged.computeBoundingBox();
-
-    const mesh = new THREE.Mesh(merged, bucket.material);
-    mesh.castShadow = bucket.castShadow;
-    mesh.receiveShadow = bucket.receiveShadow;
-    mesh.frustumCulled = true;
-    mesh.matrixAutoUpdate = false;
-    mesh.updateMatrix();
-    rootGroup.add(mesh);
   }
 
   return rootGroup;
@@ -293,8 +395,12 @@ export function optimizeStaticGroup(
 export function freezeStaticTransforms(root) {
   root.updateMatrixWorld(true);
   root.traverse((obj) => {
-    if (hasDynamicAncestor(obj, root)) return;
+    if (hasDynamicAncestor(obj, root) || obj.userData?.dynamic) return;
+    if (obj.isInstancedMesh && obj.frustumCulled !== false && !obj.boundingSphere) {
+      try { obj.computeBoundingSphere(); } catch { /* ignore */ }
+    }
     obj.matrixAutoUpdate = false;
     obj.updateMatrix();
+    obj.matrixWorldAutoUpdate = false;
   });
 }

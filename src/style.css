@@ -142,7 +142,75 @@ html, body {
 #loc-card { left: 14px; }
 #mission-card { right: 14px; top: 56px; text-align: left; min-width: 228px; }
 
-/* Top-Right Settings Button & Drawer */
+/* Top-Center Live Look-At Building Nameplate Pill */
+#lookat-pill {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translate(-50%, -8px);
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 540px));
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--red-bright);
+  padding: 7px 14px 8px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+#lookat-pill.visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.lookat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red-bright);
+  box-shadow: 0 0 8px var(--red-glow);
+  flex-shrink: 0;
+}
+.lookat-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.lookat-kicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--red-bright);
+}
+.lookat-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#lookat-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--white);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lookat-meta {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+/* Top-Right Photo & Settings Buttons & Drawer */
 #settings-wrap {
   position: fixed;
   top: 14px;
@@ -152,12 +220,19 @@ html, body {
   flex-direction: column;
   align-items: flex-end;
 }
+.top-right-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#btn-photo,
 #btn-settings {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   background: var(--panel);
   backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-top: 2px solid var(--red-bright);
   color: #fff;
@@ -170,7 +245,9 @@ html, body {
   box-shadow: 0 6px 20px rgba(0,0,0,0.5);
   transition: all 0.15s ease;
 }
-#btn-settings:hover, #btn-settings.open {
+#btn-photo:hover,
+#btn-settings:hover,
+#btn-settings.open {
   background: var(--red);
   border-color: rgba(255,255,255,0.45);
 }
@@ -257,7 +334,18 @@ html, body {
 .loc-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.loc-env-pill {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 2px 6px;
+  white-space: nowrap;
 }
 .loc-time {
   font-size: 16px;
@@ -328,21 +416,7 @@ html, body {
   transition: width 0.08s linear;
 }
 
-/* Top-Center Weather & Time Controls */
-#env-bar {
-  position: fixed;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  background: var(--panel);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--border);
-  padding: 4px 6px;
-  box-shadow: 0 6px 24px rgba(0,0,0,0.45);
-}
+/* Settings Drawer Weather & Time Buttons */
 .env-btn {
   background: transparent;
   border: 1px solid transparent;
@@ -365,12 +439,6 @@ html, body {
   border-color: rgba(255,255,255,0.28);
   box-shadow: 0 0 12px rgba(179,27,27,0.5);
 }
-.env-div {
-  width: 1px;
-  height: 16px;
-  background: rgba(255,255,255,0.15);
-  margin: 0 3px;
-}
 
 /* Left Campus Chat */
 #campus-chat {
@@ -385,6 +453,42 @@ html, body {
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
+}
+#btn-chat-toggle {
+  margin-left: auto;
+  background: rgba(11,11,14,0.68);
+  border: 1px solid rgba(255,255,255,0.22);
+  color: rgba(255,255,255,0.82);
+  font-family: var(--font);
+  font-size: 11px;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+#btn-chat-toggle:hover {
+  background: var(--red);
+  border-color: rgba(255,255,255,0.45);
+  color: #fff;
+}
+#campus-chat.collapsed {
+  width: auto;
+}
+#campus-chat.collapsed .chat-header {
+  margin-bottom: 0;
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  padding: 4px 6px 4px 4px;
+}
+#campus-chat.collapsed .chat-messages,
+#campus-chat.collapsed .chat-form {
+  display: none;
 }
 .chat-tag {
   font-size: 10px;
@@ -785,6 +889,94 @@ kbd {
   color: #fff;
 }
 
+/* Photo Mode */
+body.photo-mode #ui > :not(#photo-bar):not(#photo-flash):not(#photo-toast),
+body.photo-mode #credit {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.22s ease;
+}
+#photo-bar {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--red-bright);
+  padding: 8px 10px;
+  box-shadow: 0 12px 34px rgba(0,0,0,0.68);
+}
+.photo-btn {
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.2);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 8px 13px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.photo-btn:hover {
+  background: rgba(255,255,255,0.16);
+  border-color: rgba(255,255,255,0.48);
+}
+.photo-btn.primary {
+  background: var(--red);
+  border-color: rgba(255,255,255,0.38);
+  box-shadow: 0 0 14px rgba(179,27,27,0.55);
+}
+.photo-btn.primary:hover {
+  background: var(--red-bright);
+}
+#photo-flash {
+  position: fixed;
+  inset: 0;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 60;
+}
+#photo-flash.flash {
+  animation: photoShutter 280ms ease-out forwards;
+}
+@keyframes photoShutter {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+#photo-toast {
+  position: fixed;
+  bottom: 74px;
+  left: 50%;
+  transform: translate(-50%, 6px);
+  z-index: 55;
+  background: var(--panel-solid);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,0.24);
+  border-left: 3px solid var(--red-bright);
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #fff;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+#photo-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
 #credit {
   position: fixed;
   right: 12px;
@@ -797,10 +989,12 @@ kbd {
 }
 
 @media (max-width: 900px) {
-  #env-bar { top: auto; bottom: 80px; }
   #campus-chat { display: none; }
   .hud-card { min-width: 170px; padding: 8px 10px; }
   #minimap-wrap { width: 118px; height: 118px; }
   #minimap { width: 118px; height: 118px; }
   .dock-slot { width: 48px; height: 50px; }
+}
+@media (max-width: 680px) {
+  #lookat-pill { display: none; }
 }

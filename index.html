@@ -43,16 +43,35 @@
       <div class="loc-row">
         <span class="loc-time" id="loc-time">16:40</span>
         <span class="mode-badge"><span class="mode-dot"></span><span id="mode-label">TOUCHDOWN</span></span>
+        <span class="loc-env-pill" id="loc-env-pill">SUNSET · CLEAR</span>
       </div>
       <div class="loc-gps" id="loc-gps">42.44800° N &nbsp;76.48460° W</div>
     </div>
 
-    <!-- Top-Right Settings Toggle & Drawer (Zero Keybinds Needed) -->
+    <!-- Top-Center Live Look-At Building Nameplate Pill -->
+    <div id="lookat-pill" aria-live="polite">
+      <span class="lookat-dot"></span>
+      <div class="lookat-body">
+        <div class="lookat-kicker">LOOKING AT</div>
+        <div class="lookat-main">
+          <span id="lookat-name">McGraw Tower</span>
+          <span id="lookat-meta">84 m · LANDMARK</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Right Photo & Settings Toggle & Drawer (Zero Keybinds Needed) -->
     <div id="settings-wrap">
-      <button id="btn-settings" title="Settings">
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span>SETTINGS</span>
-      </button>
+      <div class="top-right-btns">
+        <button id="btn-photo" title="Photo Mode & Postcard (F / Shift+P)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>PHOTO</span>
+        </button>
+        <button id="btn-settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>SETTINGS</span>
+        </button>
+      </div>
       <div id="settings-drawer" style="display:none">
         <div class="set-sec">
           <div class="set-lbl">TIME OF DAY</div>
@@ -76,6 +95,8 @@
             <button class="set-action" id="btn-teleport">Fast Travel Map</button>
             <button class="set-action" id="btn-louies-run">Louie's Lunch Midnight Run</button>
             <button class="set-action" id="btn-ring-chimes">Ring McGraw Chimes</button>
+            <button class="set-action" id="btn-photo-menu">Photo Mode (F)</button>
+            <button class="set-action" id="btn-waypoints">Waypoints: ON</button>
             <button class="set-action" id="btn-sound">Sound Effects: ON</button>
             <button class="set-action" id="btn-help">Controls Guide</button>
           </div>
@@ -99,6 +120,7 @@
       <div class="chat-header">
         <span class="chat-tag">CAMPUS CHAT</span>
         <span class="chat-status"><span class="live-dot"></span>Connected · <span id="chat-online">14</span> online</span>
+        <button type="button" id="btn-chat-toggle" title="Collapse / Expand Campus Chat" aria-label="Toggle Campus Chat">▾</button>
       </div>
       <div class="chat-messages" id="chat-messages"></div>
       <form class="chat-form" id="chat-form">
@@ -216,10 +238,20 @@
           <div><kbd>R</kbd></div><div>Cycle Weather (Clear / Rain / Winter)</div>
           <div><kbd>T</kbd></div><div>Cycle Time (Day / Sunset / Night)</div>
           <div><kbd>M</kbd></div><div>Fast Travel Map</div>
+          <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
           <div><kbd>H</kbd></div><div>Horn / Chimes Bell</div>
         </div>
       </div>
     </div>
+
+    <!-- Photo Mode Controls Bar, Shutter Flash & Toast -->
+    <div id="photo-bar" style="display:none">
+      <button class="photo-btn primary" id="btn-snap-photo" title="Capture PNG Postcard (Enter / Space)">SNAP PNG</button>
+      <button class="photo-btn" id="btn-photo-frame" title="Toggle Cornell Postcard Frame">POSTCARD: ON</button>
+      <button class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)">EXIT [ESC]</button>
+    </div>
+    <div id="photo-flash"></div>
+    <div id="photo-toast"></div>
   </div>
 
   <div id="credit">© OpenStreetMap · USGS Elevation · Unofficial Cornell 3D</div>

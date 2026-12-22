@@ -1156,38 +1156,299 @@ export function buildStreetscape(ctx) {
     group.add(sg);
   });
 
-  // Cornell Campus Students in Hoodies & Backpacks along Ho Plaza, Arts Quad, Central Ave & Eng Quad (building clear)
-  const hoodieColors = ['#b31b1b', '#1e242e', '#d9dde3', '#2e5585', '#426b47', '#732929'];
+  // Shared student palette materials (batched cleanly by optimizeStaticGroup for static vignettes)
   const skinMat = new THREE.MeshStandardMaterial({ color: '#d8a682', roughness: 0.78 });
   const jeansMat = new THREE.MeshStandardMaterial({ color: '#2b3545', roughness: 0.88 });
   const packMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.85 });
-  const studentSpots = [
-    [-26, 128, 0.4], [-24, 130, -0.3], [-32, 146, 1.2], [-14, 118, 2.1], // Ho Plaza
-    [-16, 42, 0.8], [-22, 36, -0.5], [14, -78, 1.7], [8, -110, 0.2],     // Central Ave & Arts Quad
-    [62, 120, 2.4], [178, 194, -1.1], [244, 392, 0.5], [246, 394, 0.7],  // Day Hall, Statler & Hoy Rd
-    [-66, 608, 1.4], [-64, 610, 1.2], [262, -522, -0.6],                 // Collegetown & Risley
-  ];
-  studentSpots.forEach(([px, pz, rot], i) => {
-    const py = getHeight(px, pz);
-    const st = new THREE.Group();
-    st.position.set(px, py, pz);
-    st.rotation.y = rot;
-    const hMat = new THREE.MeshStandardMaterial({ color: hoodieColors[i % hoodieColors.length], roughness: 0.85 });
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.82, 0.24), jeansMat);
-    legs.position.y = 0.41;
-    st.add(legs);
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.28), hMat);
-    torso.position.y = 1.12;
-    torso.castShadow = true;
-    st.add(torso);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), skinMat);
-    head.position.y = 1.58;
-    st.add(head);
-    const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.16), packMat);
-    backpack.position.set(0, 1.15, -0.2);
-    st.add(backpack);
-    group.add(st);
-  });
+
+  // 32 Animated Low-Poly Cornell Students Walking 5 OSM-Verified Quad Loops (5 InstancedMeshes, zero GC allocs/frame)
+  {
+    const studentsGroup = new THREE.Group();
+    studentsGroup.userData.dynamic = true;
+
+    const rawLoops = [
+      { count: 6, pts: [[-18, -42], [14, -110], [46, -185], [46, -65], [14, -110], [-18, -195]] }, // Arts Quad Diagonals
+      { count: 4, pts: [[-18, -42], [48, -42], [48, -210], [-18, -210]] },                          // Arts Quad Perimeter
+      { count: 8, pts: [[-30, 72], [-28, 110], [-30, 148], [-24, 185], [-18, 145], [-20, 95]] },    // Ho Plaza Promenade
+      { count: 6, pts: [[78, 330], [118, 330], [122, 395], [82, 395]] },                             // Engineering Quad Sundial Lawn
+      { count: 4, pts: [[480, -88], [545, -88], [625, -85], [625, -62], [555, -60], [485, -68]] },   // Ag Quad Walkways
+      { count: 4, pts: [[245, -525], [285, -525], [325, -545], [325, -560], [280, -540], [248, -536]] }, // North Campus / Louie's Walk
+    ];
+
+    // Precompute closed loop segments & cumulative arc lengths
+    const loops = rawLoops.map((loop) => {
+      const segs = [];
+      let totalLen = 0;
+      const n = loop.pts.length;
+      for (let i = 0; i < n; i++) {
+        const [x0, z0] = loop.pts[i];
+        const [x1, z1] = loop.pts[(i + 1) % n];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const len = Math.hypot(dx, dz) || 1;
+        segs.push({ x0, z0, ux: dx / len, uz: dz / len, nx: -dz / len, nz: dx / len, len, start: totalLen });
+        totalLen += len;
+      }
+      return { count: loop.count, segs, totalLen };
+    });
+
+    const agents = [];
+    let seed = 1865;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    loops.forEach((loop) => {
+      for (let i = 0; i < loop.count; i++) {
+        agents.push({
+          loop,
+          dist: ((i + nextRand() * 0.65) / loop.count) * loop.totalLen,
+          speed: 1.15 + nextRand() * 0.50,
+          dir: i % 2 === 0 ? 1 : -1,
+          lateral: (nextRand() * 2 - 1) * 1.1,
+          phase: nextRand() * Math.PI * 2,
+          strideFreq: 4.8 + nextRand() * 1.1,
+        });
+      }
+    });
+
+    const count = agents.length; // 32
+    const torsoGeo = new THREE.BoxGeometry(0.44, 0.60, 0.28);
+    const headGeo = new THREE.SphereGeometry(0.155, 7, 6);
+    const packGeo = new THREE.BoxGeometry(0.30, 0.40, 0.15);
+    const legGeo = new THREE.BoxGeometry(0.14, 0.76, 0.18);
+    legGeo.translate(0, -0.38, 0);
+
+    const torsoMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const headMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const packInstMat = new THREE.MeshLambertMaterial({ color: '#1b1d22' });
+    const legInstMat = new THREE.MeshLambertMaterial({ color: '#2b3545' });
+
+    const torsoMesh = new THREE.InstancedMesh(torsoGeo, torsoMat, count);
+    const headMesh = new THREE.InstancedMesh(headGeo, headMat, count);
+    const packMesh = new THREE.InstancedMesh(packGeo, packInstMat, count);
+    const leftLegMesh = new THREE.InstancedMesh(legGeo, legInstMat, count);
+    const rightLegMesh = new THREE.InstancedMesh(legGeo, legInstMat, count);
+
+    [torsoMesh, headMesh, packMesh, leftLegMesh, rightLegMesh].forEach((m) => {
+      m.frustumCulled = false;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      studentsGroup.add(m);
+    });
+
+    const carnelianPalette = ['#B31B1B', '#9E1616'];
+    const casualPalette = ['#1e242e', '#cfd5dd', '#28446b', '#35593c', '#e8e3d8'];
+    const skinPalette = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
+    const tmpColor = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      // ~55% Cornell Carnelian hoodies, ~45% charcoal/heather/navy/forest/cream
+      const hoodieHex = (i % 9 < 5)
+        ? carnelianPalette[i % carnelianPalette.length]
+        : casualPalette[i % casualPalette.length];
+      torsoMesh.setColorAt(i, tmpColor.set(hoodieHex));
+      headMesh.setColorAt(i, tmpColor.set(skinPalette[i % skinPalette.length]));
+    }
+    torsoMesh.instanceColor.needsUpdate = true;
+    headMesh.instanceColor.needsUpdate = true;
+
+    const dummy = new THREE.Object3D();
+    dummy.rotation.order = 'YXZ';
+
+    const updateStudents = (_elapsed, dt, wState) => {
+      const rainMult = wState?.weather === 'rain' ? 1.28 : 1.0;
+      for (let i = 0; i < count; i++) {
+        const a = agents[i];
+        const step = a.speed * rainMult * dt;
+        a.dist += step * a.dir;
+        if (a.dist >= a.loop.totalLen) a.dist -= a.loop.totalLen;
+        else if (a.dist < 0) a.dist += a.loop.totalLen;
+        a.phase += step * a.strideFreq;
+
+        // Locate active segment
+        const segs = a.loop.segs;
+        let seg = segs[segs.length - 1];
+        for (let s = 0; s < segs.length; s++) {
+          if (a.dist < segs[s].start + segs[s].len) {
+            seg = segs[s];
+            break;
+          }
+        }
+        const localD = a.dist - seg.start;
+        const x = seg.x0 + seg.ux * localD + seg.nx * a.lateral;
+        const z = seg.z0 + seg.uz * localD + seg.nz * a.lateral;
+        const y = getHeight(x, z);
+
+        const dirX = seg.ux * a.dir;
+        const dirZ = seg.uz * a.dir;
+        const yaw = Math.atan2(dirX, dirZ);
+        const sinY = Math.sin(yaw);
+        const cosY = Math.cos(yaw);
+        const bob = Math.abs(Math.sin(a.phase)) * 0.05;
+        const swing = Math.sin(a.phase) * 0.42;
+
+        // Torso
+        dummy.position.set(x, y + 1.06 + bob, z);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.updateMatrix();
+        torsoMesh.setMatrixAt(i, dummy.matrix);
+
+        // Head
+        dummy.position.set(x, y + 1.52 + bob, z);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.updateMatrix();
+        headMesh.setMatrixAt(i, dummy.matrix);
+
+        // Backpack (behind torso along -forward)
+        dummy.position.set(x - sinY * 0.20, y + 1.08 + bob, z - cosY * 0.20);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.updateMatrix();
+        packMesh.setMatrixAt(i, dummy.matrix);
+
+        // Left & Right Legs (hip pivot at y + 0.76)
+        const hipOff = 0.105;
+        dummy.position.set(x + cosY * hipOff, y + 0.76 + bob * 0.4, z - sinY * hipOff);
+        dummy.rotation.set(swing, yaw, 0);
+        dummy.updateMatrix();
+        leftLegMesh.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(x - cosY * hipOff, y + 0.76 + bob * 0.4, z + sinY * hipOff);
+        dummy.rotation.set(-swing, yaw, 0);
+        dummy.updateMatrix();
+        rightLegMesh.setMatrixAt(i, dummy.matrix);
+      }
+      torsoMesh.instanceMatrix.needsUpdate = true;
+      headMesh.instanceMatrix.needsUpdate = true;
+      packMesh.instanceMatrix.needsUpdate = true;
+      leftLegMesh.instanceMatrix.needsUpdate = true;
+      rightLegMesh.instanceMatrix.needsUpdate = true;
+    };
+
+    updateStudents(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateStudents });
+    }
+    group.add(studentsGroup);
+  }
+
+  // Living Quad Social Vignettes (static, auto-batched by optimizeStaticGroup):
+  // 1) 4 Ho Plaza club-table student staffers standing behind the quarter-carding tables
+  {
+    const tablers = [
+      [-42, 113.2, 0, whiteMat],
+      [-34.5, 116.7, 0, redMat],
+      [-27, 113.2, 0, whiteMat],
+      [-19.5, 116.7, 0, redMat],
+    ];
+    tablers.forEach(([px, pz, rot, hoodieMat]) => {
+      const py = getHeight(px, pz) + 0.12;
+      const st = new THREE.Group();
+      st.position.set(px, py, pz);
+      st.rotation.y = rot;
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.78, 0.22), jeansMat);
+      legs.position.y = 0.39;
+      st.add(legs);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.60, 0.28), hoodieMat);
+      torso.position.y = 1.08;
+      st.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 7, 6), skinMat);
+      head.position.y = 1.54;
+      st.add(head);
+      group.add(st);
+    });
+  }
+
+  // 2) Terrain-conformed picnic blankets with seated students & laptops/backpacks on Arts Quad, Libe Slope & Ag Quad
+  {
+    const blanketSpots = [
+      [6, -91, 0.35],
+      [31, -151, -0.45],
+      [20, -175, 0.18],
+      [-150, 32, 1.48],
+      [-154, 60, 1.62],
+      [-148, 92, 1.38],
+      [561, -75, 0.6],
+    ];
+    blanketSpots.forEach(([bx, bz, rot], idx) => {
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
+      const bGeo = new THREE.PlaneGeometry(2.4, 1.9, 4, 4);
+      bGeo.rotateX(-Math.PI / 2);
+      const posAttr = bGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const lx = posAttr.getX(i);
+        const lz = posAttr.getZ(i);
+        const wx = bx + lx * cosR - lz * sinR;
+        const wz = bz + lx * sinR + lz * cosR;
+        posAttr.setXYZ(i, wx, getHeight(wx, wz) + 0.06, wz);
+      }
+      bGeo.computeVertexNormals();
+      const blanket = new THREE.Mesh(bGeo, idx % 2 === 0 ? redMat : whiteMat);
+      blanket.receiveShadow = true;
+      group.add(blanket);
+
+      // Contrast plaid center runner conforming to the same terrain slope
+      const stripGeo = new THREE.PlaneGeometry(2.36, 0.48, 4, 2);
+      stripGeo.rotateX(-Math.PI / 2);
+      const sAttr = stripGeo.attributes.position;
+      for (let i = 0; i < sAttr.count; i++) {
+        const lx = sAttr.getX(i);
+        const lz = sAttr.getZ(i);
+        const wx = bx + lx * cosR - lz * sinR;
+        const wz = bz + lx * sinR + lz * cosR;
+        sAttr.setXYZ(i, wx, getHeight(wx, wz) + 0.075, wz);
+      }
+      stripGeo.computeVertexNormals();
+      group.add(new THREE.Mesh(stripGeo, idx % 2 === 0 ? whiteMat : redMat));
+
+      // Two seated students per blanket facing each other / view
+      const seats = [
+        [-0.58, -0.32, rot + 0.6, idx % 2 === 0 ? whiteMat : redMat],
+        [0.52, 0.28, rot - 2.3, idx % 2 === 0 ? redMat : whiteMat],
+      ];
+      seats.forEach(([ox, oz, yaw, hMat]) => {
+        const sx = bx + ox * cosR - oz * sinR;
+        const sz = bz + ox * sinR + oz * cosR;
+        const sy = getHeight(sx, sz) + 0.07;
+        const st = new THREE.Group();
+        st.position.set(sx, sy, sz);
+        st.rotation.y = yaw;
+        const seatedLegs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.20, 0.56), jeansMat);
+        seatedLegs.position.set(0, 0.10, 0.16);
+        st.add(seatedLegs);
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.54, 0.26), hMat);
+        torso.position.set(0, 0.44, -0.04);
+        st.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 7, 6), skinMat);
+        head.position.set(0, 0.85, -0.02);
+        st.add(head);
+        group.add(st);
+      });
+
+      // Small laptop + resting backpack on the blanket
+      const lx = bx + 0.08 * cosR - (-0.12) * sinR;
+      const lz = bz + 0.08 * sinR + (-0.12) * cosR;
+      const ly = getHeight(lx, lz) + 0.08;
+      const laptop = new THREE.Group();
+      laptop.position.set(lx, ly, lz);
+      laptop.rotation.y = rot + 0.4;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.24), ironMat);
+      laptop.add(base);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.025), brushedSteelMat);
+      lid.position.set(0, 0.11, -0.11);
+      lid.rotation.x = -0.25;
+      laptop.add(lid);
+      group.add(laptop);
+
+      const px = bx + (-0.75) * cosR - 0.52 * sinR;
+      const pz = bz + (-0.75) * sinR + 0.52 * cosR;
+      const py = getHeight(px, pz) + 0.16;
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.42), packMat);
+      pack.position.set(px, py, pz);
+      pack.rotation.y = rot + 0.9;
+      group.add(pack);
+    });
+  }
 
   // Sage Chapel Ivy-Draped West Gable + Barnes Hall Tall Victorian Brick Bell Tower (matched to Ho Plaza Street View!)
   {

@@ -72,9 +72,13 @@
       </div>
     </div>
 
-    <!-- Top-Right Photo & Settings Toggle & Drawer (Zero Keybinds Needed) -->
+    <!-- Top-Right Tour, Photo & Settings Toggle & Drawer (Zero Keybinds Needed) -->
     <div id="settings-wrap">
       <div class="top-right-btns">
+        <button id="btn-tour" title="Guided Campus Tour (G)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="currentColor" fill-opacity="0.25"/></svg>
+          <span>TOUR</span>
+        </button>
         <button id="btn-photo" title="Photo Mode & Postcard (F / Shift+P)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           <span>PHOTO</span>
@@ -104,6 +108,7 @@
         <div class="set-sec">
           <div class="set-lbl">CAMPUS ACTIONS</div>
           <div class="set-col">
+            <button class="set-action" id="btn-tour-menu">Guided Campus Tour (G)</button>
             <button class="set-action" id="btn-teleport">Fast Travel Map</button>
             <button class="set-action" id="btn-louies-run">Louie's Lunch Midnight Run</button>
             <button class="set-action" id="btn-ring-chimes">Ring McGraw Chimes</button>
@@ -178,8 +183,33 @@
 
     <!-- Bottom-Left Hexagonal Minimap -->
     <div id="minimap-wrap">
-      <canvas id="minimap" width="184" height="184"></canvas>
+      <canvas id="minimap" width="184" height="184" title="Click anywhere on minimap to teleport"></canvas>
       <div class="minimap-compass" id="minimap-n">N</div>
+      <div class="minimap-hint" id="minimap-hint">CLICK MAP TO TELEPORT</div>
+    </div>
+
+    <!-- Guided Campus Tour Story Card -->
+    <div id="tour-card" style="display:none" role="region" aria-label="Guided Campus Tour">
+      <div class="tour-head">
+        <div class="tour-head-left">
+          <span class="tour-kicker">GUIDED CAMPUS TOUR</span>
+          <span class="tour-step" id="tour-step">STOP 1 / 8</span>
+        </div>
+        <div class="tour-dots" id="tour-dots"></div>
+        <button type="button" class="tour-close" id="btn-tour-close" title="Exit Guided Tour (Esc)" aria-label="Exit Guided Tour">✕</button>
+      </div>
+      <div class="tour-body">
+        <div class="tour-title" id="tour-title">McGraw Tower</div>
+        <div class="tour-meta" id="tour-meta">Built 1891 · 173 ft · Central Campus</div>
+        <div class="tour-story" id="tour-story"></div>
+      </div>
+      <div class="tour-progress-wrap"><div id="tour-progress-fill"></div></div>
+      <div class="tour-foot">
+        <button type="button" class="tour-btn" id="btn-tour-prev" title="Previous Stop ([)">◀ PREV</button>
+        <button type="button" class="tour-btn" id="btn-tour-auto" title="Toggle Auto-Advance">AUTO: OFF</button>
+        <button type="button" class="tour-btn primary" id="btn-tour-next" title="Next Stop (])">NEXT ▶</button>
+        <button type="button" class="tour-btn" id="btn-tour-exit" title="Exit Guided Tour (Esc)">EXIT</button>
+      </div>
     </div>
 
     <!-- Bottom-Center Mode / Vehicle Dock -->
@@ -267,6 +297,9 @@
           <div><kbd>R</kbd></div><div>Cycle Weather (Clear / Rain / Winter)</div>
           <div><kbd>T</kbd></div><div>Cycle Time (Day / Sunset / Night)</div>
           <div><kbd>M</kbd></div><div>Fast Travel Map</div>
+          <div><kbd>G</kbd></div><div>Guided Campus Tour</div>
+          <div><kbd>[</kbd> / <kbd>]</kbd></div><div>Tour Prev / Next Stop</div>
+          <div><kbd>Click Minimap</kbd></div><div>Click-to-Teleport</div>
           <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
           <div><kbd>H</kbd></div><div>Horn / Chimes Bell</div>
           <div><kbd>I</kbd> / <kbd>`</kbd></div><div>Toggle Telemetry</div>

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_ERRORS_PER_CHECK = 5;
+const MAX_JS_CHUNK_BYTES = 900 * 1000;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 const args = process.argv.slice(2);
@@ -182,11 +183,23 @@ function verifyBuild() {
     const files = fs.readdirSync(dir);
     const js = files.filter((f) => f.endsWith('.js'));
     const css = files.filter((f) => f.endsWith('.css'));
-    if (!js.some((f) => !f.startsWith('three-'))) fail('no application .js bundle');
+    const hasAppEntry = js.some((f) => !f.startsWith('three-') && !f.startsWith('world-'));
+    if (!hasAppEntry) fail('no application .js bundle');
     if (!js.some((f) => f.startsWith('three-'))) fail('no three-*.js vendor chunk');
+    if (!js.some((f) => f.startsWith('world-regions-'))) fail('no world-regions-*.js chunk');
+    const sectorChunks = js.filter((f) => f.startsWith('world-sectors-'));
+    if (sectorChunks.length < 2) fail(`expected >= 2 world-sectors-*.js chunks, got ${sectorChunks.length}`);
     if (!css.length) fail('no .css bundle');
     for (const f of [...js, ...css]) requireNonEmptyFile(`dist/assets/${f}`, fail);
-    return `${js.length} js, ${css.length} css`;
+    let maxBytes = 0;
+    for (const f of js) {
+      const size = fs.statSync(path.join(dir, f)).size;
+      if (size > maxBytes) maxBytes = size;
+      if (size > MAX_JS_CHUNK_BYTES) {
+        fail(`${f} is ${(size / 1000).toFixed(1)} kB (limit: 900 kB)`);
+      }
+    }
+    return `${js.length} js (max ${(maxBytes / 1000).toFixed(1)} kB), ${css.length} css`;
   });
 
   check('dist/data files', (fail) => {

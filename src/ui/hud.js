@@ -19,7 +19,85 @@ const COMPASS_SPAN = 150;
 const COMPASS_TAPE_START = -90;
 const COMPASS_TAPE_DEG = 540;
 const COMPASS_PIP_LIMIT = 71;
+const MINIMAP_SCALE = 0.24;
+const TOUR_AUTO_SECONDS = 10;
 const DEFAULT_ZONE = { id: 'cornell', name: 'Cornell University', sub: 'Ithaca, New York · East Hill' };
+
+const GUIDED_TOUR_STOPS = [
+  {
+    title: 'McGraw Tower',
+    x: -55,
+    z: 95,
+    yaw: 0.35,
+    pitch: 0.24,
+    meta: 'Built 1891 · 173 ft · Central Campus',
+    chimes: true,
+    story: 'Home to the 21 Cornell Chimes played three times daily by student Chimesmasters from the 161-step belfry. Its spire was also the site of the legendary unsolved 1997 Halloween pumpkin prank.',
+  },
+  {
+    title: 'Ho Plaza & Willard Straight Hall',
+    x: -60,
+    z: 122,
+    yaw: 0.65,
+    pitch: 0.26,
+    meta: 'Opened 1925 · Student Union',
+    story: "Central Campus's main pedestrian artery, framed by Willard Straight Hall—one of America's earliest collegiate student unions. Stop by Okenshields dining hall or the terrace steps between classes.",
+  },
+  {
+    title: 'Libe Slope',
+    x: -135,
+    z: 65,
+    yaw: Math.PI / 2,
+    pitch: 0.22,
+    meta: 'Slope Day Hill · West Overlook',
+    story: "Cornell's famous steep hillside descending toward West Campus with sweeping views over Cayuga Lake. Iconic for golden-hour Finger Lakes sunsets and the annual Slope Day celebration.",
+  },
+  {
+    title: 'Fall Creek Gorge',
+    x: -25,
+    z: -415,
+    yaw: 0,
+    pitch: 0.26,
+    meta: 'Suspension Bridge · 138 ft Above Gorge',
+    story: 'Glacial-carved Devonian shale gorge spanned by the swaying Suspension Bridge linking Central and North Campus. The dramatic cliffs and cascades below inspired the local motto "Ithaca is Gorges."',
+  },
+  {
+    title: 'Gates Hall & Bowers CIS',
+    x: 270,
+    z: 375,
+    yaw: -1.05,
+    pitch: 0.26,
+    meta: 'Morphosis 2014 · Leers Weinzapfel 2025',
+    story: "Cornell's computing precinct pairing Gates Hall's canted steel mesh with the Ann S. Bowers CIS building. An elevated skybridge frames Bowers CIS Green at the heart of campus computing.",
+  },
+  {
+    title: 'Schoellkopf Field',
+    x: 505,
+    z: 430,
+    yaw: 0,
+    pitch: 0.28,
+    meta: 'Built 1915 · The Crescent',
+    story: 'Hillside stadium whose signature Crescent grandstand has anchored Cornell athletics for over a century. It hosts Big Red Football, lacrosse, and Commencement each May.',
+  },
+  {
+    title: 'Beebe Lake',
+    x: 575,
+    z: -395,
+    yaw: -0.5,
+    pitch: 0.24,
+    meta: 'Sackett Footbridge 1929 · Botanic Trail',
+    story: 'Serene glacial-fed reservoir along Fall Creek crossed by the stone Sackett Footbridge and ringed by a 1-mile woodland trail. Just beyond its eastern shore lie the Cornell Botanic Gardens.',
+  },
+  {
+    title: 'Collegetown',
+    x: -135,
+    z: 635,
+    yaw: Math.PI,
+    pitch: 0.26,
+    meta: 'College Ave · Cascadilla Gorge',
+    story: 'Bustling student neighborhood south of Cascadilla Gorge where College Avenue climbs into East Hill. Home to Collegetown Bagels (CTB), late-night eats, and generations of off-campus life.',
+  },
+];
 
 function readStorage(key) {
   try {
@@ -75,6 +153,16 @@ export class CampusHUD {
     this._lastCamera = null;
     this._photoToastTimer = null;
     this._lastZoneChatAt = 0;
+
+    // Guided Campus Tour & Interactive Minimap state
+    this.tourActive = false;
+    this.tourIdx = 0;
+    this.tourAuto = false;
+    this._tourAutoElapsed = 0;
+    this._tourTargetPitch = null;
+    this._tourDots = [];
+    this._miniHover = null;
+    this._miniPulseAt = 0;
 
     // Pre-index all named OSM buildings for zero-raycast look-at nameplate
     const catLabels = {
@@ -133,6 +221,7 @@ export class CampusHUD {
     this.wpPills = [];
 
     this._initMinimap();
+    this._initTourDots();
     this._bindUI();
     this._updateEnvPill();
     this._startAmbientChat();
@@ -160,6 +249,16 @@ export class CampusHUD {
       pipMcgraw: byId('compass-pip-mcgraw'),
       pipMission: byId('compass-pip-mission'),
       minimapN: byId('minimap-n'),
+      minimapHint: byId('minimap-hint'),
+      tourBtn: byId('btn-tour'),
+      tourCard: byId('tour-card'),
+      tourStep: byId('tour-step'),
+      tourDots: byId('tour-dots'),
+      tourTitle: byId('tour-title'),
+      tourMeta: byId('tour-meta'),
+      tourStory: byId('tour-story'),
+      tourProgressFill: byId('tour-progress-fill'),
+      tourAutoBtn: byId('btn-tour-auto'),
       toast: byId('discovery-toast'),
       toastTitle: byId('discovery-title'),
       toastSub: byId('discovery-sub'),
@@ -383,7 +482,32 @@ export class CampusHUD {
 
     // Pumpkin heist button
     document.getElementById('btn-pumpkin')?.addEventListener('click', () => {
+      if (this.tourActive) this.stopTour();
       if (this.onStartPumpkin) this.onStartPumpkin();
+    });
+
+    // Guided Campus Tour buttons
+    document.getElementById('btn-tour')?.addEventListener('click', () => {
+      if (this.tourActive) this.stopTour();
+      else this.startTour(0);
+    });
+    document.getElementById('btn-tour-menu')?.addEventListener('click', () => {
+      this.startTour(0);
+    });
+    document.getElementById('btn-tour-close')?.addEventListener('click', () => {
+      this.stopTour();
+    });
+    document.getElementById('btn-tour-exit')?.addEventListener('click', () => {
+      this.stopTour();
+    });
+    document.getElementById('btn-tour-prev')?.addEventListener('click', () => {
+      this.prevTourStop();
+    });
+    document.getElementById('btn-tour-next')?.addEventListener('click', () => {
+      this.nextTourStop();
+    });
+    document.getElementById('btn-tour-auto')?.addEventListener('click', () => {
+      this.toggleTourAuto();
     });
 
     // Top-right Settings drawer toggle
@@ -451,6 +575,7 @@ export class CampusHUD {
     });
     document.getElementById('btn-louies-run')?.addEventListener('click', () => {
       this._setSettingsOpen(false);
+      if (this.tourActive) this.stopTour();
       if (this.onStartLouies) this.onStartLouies();
     });
 
@@ -458,6 +583,7 @@ export class CampusHUD {
     const tpModal = document.getElementById('teleport-modal');
     const tpGrid = document.getElementById('teleport-grid');
     const openTeleport = () => {
+      if (this.tourActive) this.stopTour();
       this._syncTeleportBadges();
       tpModal.style.display = 'flex';
     };
@@ -467,6 +593,7 @@ export class CampusHUD {
       b.className = 'tp-btn';
       b.innerHTML = `<div class="tp-name">${spot.name}<span class="tp-check" title="Region discovered">✓</span></div><div class="tp-desc">${spot.desc}</div>`;
       b.addEventListener('click', () => {
+        if (this.tourActive) this.stopTour();
         this.player.teleport(spot.x, spot.z, spot.yaw);
         tpModal.style.display = 'none';
       });
@@ -537,9 +664,26 @@ export class CampusHUD {
       } else if (e.code === 'KeyF' || (e.code === 'KeyP' && e.shiftKey)) {
         e.preventDefault();
         this.togglePhotoMode();
+      } else if (e.code === 'KeyG') {
+        if (!e.repeat) {
+          if (this.tourActive) this.stopTour();
+          else this.startTour(0);
+        }
+      } else if (e.code === 'BracketLeft') {
+        if (this.tourActive) {
+          e.preventDefault();
+          this.prevTourStop();
+        }
+      } else if (e.code === 'BracketRight') {
+        if (this.tourActive) {
+          e.preventDefault();
+          this.nextTourStop();
+        }
       } else if (e.code === 'KeyP') {
+        if (this.tourActive) this.stopTour();
         if (this.onStartPumpkin) this.onStartPumpkin();
       } else if (e.code === 'KeyL') {
+        if (this.tourActive) this.stopTour();
         if (this.onStartLouies) this.onStartLouies();
       } else if (e.code === 'KeyR') {
         const order = ['clear', 'rain', 'winter'];
@@ -562,6 +706,8 @@ export class CampusHUD {
       } else if (e.code === 'Escape') {
         if (this.photoMode) {
           this.togglePhotoMode(false);
+        } else if (this.tourActive) {
+          this.stopTour();
         }
         this._setSettingsOpen(false);
         tpModal.style.display = 'none';
@@ -591,6 +737,7 @@ export class CampusHUD {
         <button class="egg-tp">GO</button>
       `;
       row.querySelector('.egg-tp').addEventListener('click', () => {
+        if (this.tourActive) this.stopTour();
         this.player.teleport(egg.x, egg.z + 8, 0);
         document.getElementById('eggs-modal').style.display = 'none';
       });
@@ -667,9 +814,179 @@ export class CampusHUD {
     }
   }
 
+  _initTourDots() {
+    const wrap = this._el.tourDots;
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    this._tourDots = [];
+    GUIDED_TOUR_STOPS.forEach((stop, i) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'tour-dot';
+      dot.title = `${i + 1}. ${stop.title}`;
+      dot.setAttribute('aria-label', `Stop ${i + 1}: ${stop.title}`);
+      dot.addEventListener('click', () => this.goToTourStop(i));
+      wrap.appendChild(dot);
+      this._tourDots.push(dot);
+    });
+  }
+
+  _syncTourAutoUI() {
+    if (this._el.tourAutoBtn) {
+      this._setText('tourAutoBtn', this.tourAuto ? 'AUTO: ON' : 'AUTO: OFF');
+      this._el.tourAutoBtn.classList.toggle('active', this.tourAuto);
+    }
+    if (!this.tourAuto && this._el.tourProgressFill) {
+      this._setStyle('tourProgressFill', 'transform', 'scaleX(0)');
+    }
+  }
+
+  startTour(idx = 0) {
+    this._setSettingsOpen(false);
+    for (const id of ['teleport-modal', 'eggs-modal', 'help-modal']) {
+      const m = document.getElementById(id);
+      if (m) m.style.display = 'none';
+    }
+    this.tourActive = true;
+    this._tourAutoElapsed = 0;
+    document.body.classList.add('tour-active');
+    this._el.tourBtn?.classList.add('active');
+    if (this._el.tourCard) this._el.tourCard.style.display = 'block';
+    this._syncTourAutoUI();
+    this.goToTourStop(idx);
+  }
+
+  goToTourStop(idx) {
+    const total = GUIDED_TOUR_STOPS.length;
+    const next = ((idx % total) + total) % total;
+    this.tourIdx = next;
+    this._tourAutoElapsed = 0;
+    const stop = GUIDED_TOUR_STOPS[next];
+    this.player.teleport(stop.x, stop.z, stop.yaw);
+    this._tourTargetPitch = stop.pitch;
+    if (stop.chimes && this.audio?.playChimes) {
+      this.audio.playChimes();
+    }
+    this._setText('tourStep', `STOP ${next + 1} / ${total}`);
+    this._setText('tourTitle', stop.title);
+    this._setText('tourMeta', stop.meta);
+    this._setText('tourStory', stop.story);
+    this._tourDots.forEach((dot, i) => {
+      dot.classList.toggle('active', i === next);
+      dot.setAttribute('aria-current', i === next ? 'step' : 'false');
+    });
+    if (this._el.tourProgressFill) {
+      this._setStyle('tourProgressFill', 'transform', 'scaleX(0)');
+    }
+  }
+
+  nextTourStop() {
+    if (!this.tourActive) this.startTour(0);
+    else this.goToTourStop(this.tourIdx + 1);
+  }
+
+  prevTourStop() {
+    if (!this.tourActive) this.startTour(GUIDED_TOUR_STOPS.length - 1);
+    else this.goToTourStop(this.tourIdx - 1);
+  }
+
+  stopTour() {
+    if (!this.tourActive) return;
+    this.tourActive = false;
+    this.tourAuto = false;
+    this._tourAutoElapsed = 0;
+    this._tourTargetPitch = null;
+    document.body.classList.remove('tour-active');
+    this._el.tourBtn?.classList.remove('active');
+    if (this._el.tourCard) this._el.tourCard.style.display = 'none';
+    this._syncTourAutoUI();
+  }
+
+  toggleTourAuto() {
+    this.tourAuto = !this.tourAuto;
+    this._tourAutoElapsed = 0;
+    this._syncTourAutoUI();
+  }
+
+  _minimapClientToWorld(clientX, clientY) {
+    const canvas = this.miniCanvas;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const w = canvas.width;
+    const h = canvas.height;
+    const mx = ((clientX - rect.left) / rect.width) * w;
+    const my = ((clientY - rect.top) / rect.height) * h;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const r = w * 0.46;
+    const dx = mx - cx;
+    const dy = my - cy;
+    const sqrt3 = Math.sqrt(3);
+    if (
+      Math.abs(dx) > r * sqrt3 * 0.5 ||
+      Math.abs(dy) > r ||
+      Math.abs(dx) * sqrt3 + Math.abs(dy) > r * sqrt3
+    ) {
+      return null;
+    }
+    const yaw = this.player.camYaw;
+    const c = Math.cos(-yaw);
+    const s = Math.sin(-yaw);
+    const rx = dx * c - dy * s;
+    const ry = dx * s + dy * c;
+    let worldX = this.player.pos.x + rx / MINIMAP_SCALE;
+    let worldZ = this.player.pos.z + ry / MINIMAP_SCALE;
+    const t = this.player.terrain;
+    if (t && Number.isFinite(t.xMin) && Number.isFinite(t.xMax)) {
+      worldX = Math.max(t.xMin + 25, Math.min(t.xMax - 25, worldX));
+    }
+    if (t && Number.isFinite(t.zMin) && Number.isFinite(t.zMax)) {
+      worldZ = Math.max(t.zMin + 25, Math.min(t.zMax - 25, worldZ));
+    }
+    const dist = Math.hypot(worldX - this.player.pos.x, worldZ - this.player.pos.z);
+    return { mx, my, worldX, worldZ, dist };
+  }
+
   _initMinimap() {
     this.miniCanvas = document.getElementById('minimap');
     this.miniCtx = this.miniCanvas.getContext('2d');
+    const stopProp = (e) => e.stopPropagation();
+    this.miniCanvas.addEventListener('pointerdown', stopProp);
+    this.miniCanvas.addEventListener('mousedown', stopProp);
+    this.miniCanvas.addEventListener('pointermove', (e) => {
+      const pt = this._minimapClientToWorld(e.clientX, e.clientY);
+      if (pt) {
+        const z = zoneAt(pt.worldX, pt.worldZ);
+        const label = z ? z.name.toUpperCase() : 'CORNELL CAMPUS';
+        this._miniHover = { ...pt, label };
+        if (this._el.minimapHint) {
+          this._setText('minimapHint', `${label} · ${Math.round(pt.dist)}m`);
+        }
+      } else {
+        this._miniHover = null;
+        if (this._el.minimapHint) {
+          this._setText('minimapHint', 'CLICK MAP TO TELEPORT');
+        }
+      }
+    });
+    this.miniCanvas.addEventListener('pointerleave', () => {
+      this._miniHover = null;
+      if (this._el.minimapHint) {
+        this._setText('minimapHint', 'CLICK MAP TO TELEPORT');
+      }
+    });
+    this.miniCanvas.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const pt = this._minimapClientToWorld(e.clientX, e.clientY);
+      if (!pt) return;
+      if (this.tourActive) this.stopTour();
+      this.player.teleport(pt.worldX, pt.worldZ, this.player.camYaw);
+      this._miniPulseAt = performance.now();
+      const z = zoneAt(pt.worldX, pt.worldZ);
+      const dest = z ? z.name : 'Campus';
+      this.addChat('MAP', `Teleported to ${dest} (${Math.round(pt.dist)} m).`, true);
+    });
   }
 
   _drawMinimap(activeMissionWp) {
@@ -698,7 +1015,7 @@ export class CampusHUD {
     ctx.clip();
 
     // Rotate map around player heading
-    const scale = 0.24; // pixels per meter
+    const scale = MINIMAP_SCALE; // pixels per meter
     const px0 = this.player.pos.x;
     const pz0 = this.player.pos.z;
 
@@ -745,6 +1062,50 @@ export class CampusHUD {
       ctx.fillRect(bx - 2.5, bz - 2.5, 5, 5);
     }
 
+    // Guided tour stops & route line
+    if (this.tourActive) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      GUIDED_TOUR_STOPS.forEach((stop, i) => {
+        const sx = (stop.x - px0) * scale;
+        const sy = (stop.z - pz0) * scale;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      GUIDED_TOUR_STOPS.forEach((stop, i) => {
+        const sx = (stop.x - px0) * scale;
+        const sy = (stop.z - pz0) * scale;
+        if (Math.abs(sx) > r + 18 || Math.abs(sy) > r + 18) return;
+        const isCurrent = i === this.tourIdx;
+        if (isCurrent) {
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#E5252B';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      });
+      ctx.restore();
+    }
+
     // Active mission beacon
     if (activeMissionWp) {
       const mx = (activeMissionWp.pos.x - px0) * scale;
@@ -756,6 +1117,47 @@ export class CampusHUD {
     }
 
     ctx.restore();
+
+    // Teleport arrival pulse ring (500 ms)
+    if (this._miniPulseAt) {
+      const elapsed = performance.now() - this._miniPulseAt;
+      if (elapsed < 500) {
+        const t = elapsed / 500;
+        ctx.save();
+        ctx.strokeStyle = `rgba(229, 37, 43, ${(1 - t).toFixed(3)})`;
+        ctx.lineWidth = 2.4 * (1 - t * 0.5);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 6 + t * 36, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        this._miniPulseAt = 0;
+      }
+    }
+
+    // Hover crosshair reticle
+    if (this._miniHover) {
+      const { mx, my } = this._miniHover;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(mx - 7, my);
+      ctx.lineTo(mx - 2.5, my);
+      ctx.moveTo(mx + 2.5, my);
+      ctx.lineTo(mx + 7, my);
+      ctx.moveTo(mx, my - 7);
+      ctx.lineTo(mx, my - 2.5);
+      ctx.moveTo(mx, my + 2.5);
+      ctx.lineTo(mx, my + 7);
+      ctx.stroke();
+      ctx.strokeStyle = '#E5252B';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Center player triangle (crisp white with red stroke)
     ctx.fillStyle = '#ffffff';
@@ -1035,8 +1437,42 @@ export class CampusHUD {
 
   update(camera, activeMissionWp, perf) {
     this._lastCamera = camera;
+    const dt = (perf && perf.dt > 0 && perf.dt < 0.25) ? perf.dt : 0.016;
     const pos = this.player.pos;
     const orig = this.data.origin;
+
+    // Guided Campus Tour panoramic drift, pitch easing & auto-advance
+    if (this.tourActive) {
+      if (this.player.dragging) {
+        this._tourTargetPitch = null;
+      } else if (this._tourTargetPitch !== null) {
+        const diff = this._tourTargetPitch - this.player.camPitch;
+        if (Math.abs(diff) < 0.002) {
+          this.player.camPitch = this._tourTargetPitch;
+          this._tourTargetPitch = null;
+        } else {
+          this.player.camPitch += diff * (1 - Math.exp(-6 * dt));
+        }
+      }
+      const k = this.player.keys || {};
+      const moving = !!(
+        k.KeyW || k.KeyA || k.KeyS || k.KeyD ||
+        k.ArrowUp || k.ArrowDown || k.ArrowLeft || k.ArrowRight
+      );
+      if (!this.player.dragging && !moving) {
+        this.player.camYaw += dt * 0.11;
+      }
+      if (this.tourAuto && !this.photoMode) {
+        this._tourAutoElapsed += dt;
+        const ratio = Math.min(1, this._tourAutoElapsed / TOUR_AUTO_SECONDS);
+        if (this._el.tourProgressFill) {
+          this._setStyle('tourProgressFill', 'transform', `scaleX(${ratio.toFixed(4)})`);
+        }
+        if (this._tourAutoElapsed >= TOUR_AUTO_SECONDS) {
+          this.nextTourStop();
+        }
+      }
+    }
 
     // Live GPS coordinates
     if (pos.x !== this._gpsX || pos.z !== this._gpsZ) {

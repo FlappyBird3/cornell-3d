@@ -65,9 +65,9 @@ export class PlayerController {
     this.audio = audio;
 
     this.mode = 'walk';
-    this.pos = new THREE.Vector3(14, terrain.getHeight(14, -115), -115);
+    this.pos = new THREE.Vector3(4, terrain.getHeight(4, -68), -68);
     this.vel = new THREE.Vector3();
-    this.yaw = Math.PI; // Facing south toward McGraw Tower & Arts Quad
+    this.yaw = 2.81; // Facing McGraw Tower across the southern Arts Quad lawn
     this.speed = 0;
     this.vy = 0;
     this.grounded = true;
@@ -75,7 +75,7 @@ export class PlayerController {
 
     // Camera orbit & dynamic feel state (pre-allocated for zero-GC updates)
     this.camYaw = this.yaw;
-    this.camPitch = 0.28;
+    this.camPitch = 0.12;
     this.camZoom = 1.0;
     this.dragging = false;
     this.lastMouse = { x: 0, y: 0 };
@@ -171,6 +171,7 @@ export class PlayerController {
 
     this.animTime = 0;
     this.setMode('walk');
+    this._snapCamera();
   }
 
   _enhanceTouchdownBear() {
@@ -1110,6 +1111,17 @@ export class PlayerController {
     canvas.addEventListener('wheel', (e) => {
       this.camZoom = Math.max(0.55, Math.min(2.2, this.camZoom + e.deltaY * 0.0008));
     }, { passive: true });
+
+    const clearInput = () => {
+      for (const code of Object.keys(this.keys)) {
+        this.keys[code] = false;
+      }
+      this.dragging = false;
+    };
+    window.addEventListener('blur', clearInput);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearInput();
+    });
   }
 
   setMode(mode) {
@@ -1147,6 +1159,23 @@ export class PlayerController {
     }
   }
 
+  _snapCamera() {
+    const cfg = MODE_CONFIG[this.mode] || MODE_CONFIG.walk;
+    const dist = cfg.camDist * this.camZoom;
+    const horiz = Math.cos(this.camPitch) * dist;
+    const vert = Math.sin(this.camPitch) * dist + cfg.camH * 0.45;
+    this._desiredCam.set(
+      this.pos.x + Math.sin(this.camYaw) * horiz,
+      this.pos.y + vert,
+      this.pos.z + Math.cos(this.camYaw) * horiz
+    );
+    const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.6;
+    if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+    this.camera.position.copy(this._desiredCam);
+    this._smoothLookAt.set(this.pos.x, this.pos.y + 2.2, this.pos.z);
+    this.camera.lookAt(this._smoothLookAt);
+  }
+
   teleport(x, z, yaw = 0) {
     const y = this.terrain.getHeight(x, z);
     this.pos.set(x, y + (this.mode === 'jetpack' ? 6 : 0.05), z);
@@ -1162,7 +1191,7 @@ export class PlayerController {
     this._camDip = 0;
     this._camDipVel = 0;
     this._camRoll = 0;
-    this._smoothLookAt.set(this.pos.x, this.pos.y + 2.2, this.pos.z);
+    this._snapCamera();
   }
 
   _updateBearAnimation(dt, t, forward, turn, boost) {

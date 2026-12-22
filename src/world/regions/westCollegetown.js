@@ -152,6 +152,14 @@ function makeBrickStorefrontTexture() {
   c.height = H;
   const g = c.getContext('2d');
 
+  // Matching emissive canvas masking only upper-floor Collegetown apartment sash windows
+  const ec = document.createElement('canvas');
+  ec.width = W;
+  ec.height = H;
+  const eg = ec.getContext('2d');
+  eg.fillStyle = '#000000';
+  eg.fillRect(0, 0, W, H);
+
   // Warm Ithaca Collegetown red-brown brick
   g.fillStyle = '#7e372c';
   g.fillRect(0, 0, W, H);
@@ -193,11 +201,30 @@ function makeBrickStorefrontTexture() {
     g.fillStyle = '#e7e4dc';
     g.fillRect(wx, wy + wh * 0.48, ww, 4);
     g.fillRect(wx + ww * 0.48, wy, 3, wh);
+
+    // Emissive mask for warm upper-floor apartment sash panes (mullions masked out in black)
+    const eGrad = eg.createLinearGradient(wx, wy, wx, wy + wh);
+    if (i % 2 === 0) {
+      eGrad.addColorStop(0, '#4a3518');
+      eGrad.addColorStop(0.55, '#c29346');
+      eGrad.addColorStop(1, '#f4ca76');
+    } else {
+      eGrad.addColorStop(0, '#2a2012');
+      eGrad.addColorStop(0.6, '#7a5c2c');
+      eGrad.addColorStop(1, '#b68c48');
+    }
+    eg.fillStyle = eGrad;
+    eg.fillRect(wx, wy, ww, wh);
+    eg.fillStyle = '#000000';
+    eg.fillRect(wx, wy + wh * 0.48 - 0.5, ww, 5);
+    eg.fillRect(wx + ww * 0.48 - 0.5, wy, 4, wh);
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
 }
 
 function makeStripedAwningTexture(hexA, hexB) {
@@ -361,8 +388,12 @@ export function buildRegion(ctx) {
     emissiveIntensity: 0.72,
     roughness: 0.86,
   });
+  const brickStoreTex = makeBrickStorefrontTexture();
   const brickStoreMat = new THREE.MeshStandardMaterial({
-    map: makeBrickStorefrontTexture(),
+    map: brickStoreTex.map,
+    emissive: '#ffd080',
+    emissiveMap: brickStoreTex.emissiveMap,
+    emissiveIntensity: 0.08,
     roughness: 0.84,
   });
 
@@ -1738,7 +1769,24 @@ export function buildRegion(ctx) {
       ring.position.set(rx, -12.4, 0);
       gorge.add(ring);
 
-      // Llenroc stone parapet walls with Indiana limestone coping & iron top rail
+      // Projecting Indiana limestone arch keystone at the crown (z = 0, y = -0.6)
+      const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.35, 1.05), mat.limestone);
+      keystone.position.set(rx, -0.6, 0);
+      keystone.castShadow = true;
+      gorge.add(keystone);
+      const keyCap = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.24, 1.24), mat.vermontMarble);
+      keyCap.position.set(rx, 0.08, 0);
+      gorge.add(keyCap);
+
+      // Vertical spandrel pilasters above the haunches
+      for (const pz of [-12.2, -7.2, 7.2, 12.2]) {
+        const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.84, 4.2, 0.9), mat.limestone);
+        pilaster.position.set(rx, -0.85, pz);
+        pilaster.castShadow = true;
+        gorge.add(pilaster);
+      }
+
+      // Llenroc stone parapet walls with Indiana limestone coping & anchored wrought-iron railing
       const parapet = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.15, 34.4), mat.llenroc);
       parapet.position.set(rx, 1.05, 0);
       parapet.castShadow = true;
@@ -1751,17 +1799,101 @@ export function buildRegion(ctx) {
       const ironRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 34.4), mat.darkMetal);
       ironRail.position.set(rx, 2.08, 0);
       gorge.add(ironRail);
+
+      const ironMidRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 34.4), mat.darkMetal);
+      ironMidRail.position.set(rx, 1.93, 0);
+      gorge.add(ironMidRail);
     }
 
-    // Six historic Cornell bridge parapet globe lamps (emissive, zero PointLight)
+    // Single InstancedMesh of vertical wrought-iron balusters anchoring top rails (y=2.08) to limestone coping (y=1.77)
+    const cascBalusters = [];
+    for (const rx of [-4.22, 4.22]) {
+      for (let bz = -16.6; bz <= 16.61; bz += 0.95) {
+        cascBalusters.push([rx, 1.92, bz]);
+      }
+    }
+    const cascBalInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.045, 0.34, 0.045),
+      mat.darkMetal,
+      cascBalusters.length
+    );
+    const cMat4 = new THREE.Matrix4();
+    for (let i = 0; i < cascBalusters.length; i++) {
+      const [bx, by, bz] = cascBalusters[i];
+      cMat4.makeTranslation(bx, by, bz);
+      cascBalInst.setMatrixAt(i, cMat4);
+    }
+    cascBalInst.instanceMatrix.needsUpdate = true;
+    gorge.add(cascBalInst);
+
+    // Two mid-span semi-octagonal limestone viewing alcoves (x = ±4.95, z = 0) overlooking Cascadilla Falls
+    for (const sign of [-1, 1]) {
+      const alcCorbel = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 0.85, 1.8, 8), mat.limestone);
+      alcCorbel.position.set(sign * 4.65, -0.58, 0);
+      alcCorbel.castShadow = true;
+      gorge.add(alcCorbel);
+      const alcDeck = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.52, 0.42, 8), mat.bluestone);
+      alcDeck.position.set(sign * 4.75, 0.32, 0);
+      alcDeck.receiveShadow = true;
+      gorge.add(alcDeck);
+      const alcWall = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 2.5), mat.llenroc);
+      alcWall.position.set(sign * 5.85, 1.05, 0);
+      alcWall.castShadow = true;
+      gorge.add(alcWall);
+      const alcCap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.18, 2.75), mat.limestone);
+      alcCap.position.set(sign * 5.85, 1.68, 0);
+      gorge.add(alcCap);
+      const alcRail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 2.55), mat.darkMetal);
+      alcRail.position.set(sign * 5.85, 2.08, 0);
+      gorge.add(alcRail);
+      for (const rz of [-1.25, 1.25]) {
+        const retWall = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.15, 0.55), mat.llenroc);
+        retWall.position.set(sign * 5.05, 1.05, rz);
+        gorge.add(retWall);
+        const retCap = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.18, 0.72), mat.limestone);
+        retCap.position.set(sign * 5.05, 1.68, rz);
+        gorge.add(retCap);
+        const retRail = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.07, 0.07), mat.darkMetal);
+        retRail.position.set(sign * 5.05, 2.08, rz);
+        gorge.add(retRail);
+      }
+    }
+
+    // Sloped bluestone approach aprons extending 4m beyond z = ±17 down into hNorth and hSouth
+    for (const dir of [-1, 1]) {
+      const yEnd = dir < 0 ? hNorth : hSouth;
+      const apronLen = 4.2;
+      const drop = Math.min(-0.1, (yEnd - deckY) - 0.25);
+      const tilt = Math.atan2(drop, apronLen) * dir;
+      const az = dir * (17.0 + apronLen / 2 - 0.1);
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.45, apronLen + 0.3), mat.bluestone);
+      apron.position.set(0, 0.28 + drop / 2, az);
+      apron.rotation.x = -tilt;
+      apron.receiveShadow = true;
+      gorge.add(apron);
+      const apronSkirt = new THREE.Mesh(new THREE.BoxGeometry(8.6, 4.0, apronLen), mat.shale);
+      apronSkirt.position.set(0, drop - 1.8, az);
+      gorge.add(apronSkirt);
+    }
+
+    // Six historic Cornell bridge parapet globe lamps with cast-iron base/neck collars & conical caps (0 PointLights)
     for (const lz of [-11, 0, 11]) {
       for (const lx of [-4.22, 4.22]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 2.6, 7), mat.darkMetal);
+        const baseCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.22, 8), mat.darkMetal);
+        baseCollar.position.set(lx, 1.77, lz);
+        gorge.add(baseCollar);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 2.4, 7), mat.darkMetal);
         post.position.set(lx, 3.0, lz);
         gorge.add(post);
+        const neckCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.12, 0.2, 8), mat.darkMetal);
+        neckCollar.position.set(lx, 4.18, lz);
+        gorge.add(neckCollar);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), mat.lampGlobe);
-        globe.position.set(lx, 4.42, lz);
+        globe.position.set(lx, 4.44, lz);
         gorge.add(globe);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.22, 8), mat.darkMetal);
+        cap.position.set(lx, 4.72, lz);
+        gorge.add(cap);
       }
     }
 
@@ -1884,6 +2016,13 @@ export function buildRegion(ctx) {
       rail.position.set(rx, 1.02, -6.85);
       rail.rotation.x = -0.25;
       ctb.add(rail);
+      // Grounded vertical handrail support posts anchored into granite steps & patio
+      const upperPost = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.12, 6), mat.darkMetal);
+      upperPost.position.set(rx, 0.56, -6.38);
+      ctb.add(upperPost);
+      const lowerPost = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.90, 6), mat.darkMetal);
+      lowerPost.position.set(rx, 0.45, -7.32);
+      ctb.add(lowerPost);
     }
 
     // Large warm-lit mullioned cafe display windows flanking the entrance
@@ -1939,21 +2078,26 @@ export function buildRegion(ctx) {
       ctb.add(sideRail);
     }
 
-    // 4 Outdoor bistro tables with chairs & Cornell Red/Black octagonal patio umbrellas
+    // 4 Outdoor bistro tables with pedestals, 4-legged chairs & Cornell Red/Black octagonal patio umbrellas
+    const ctbTableColGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.70, 6);
+    const ctbChairLegGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.46, 5);
     for (let i = 0; i < 4; i++) {
       const ux = -5.4 + i * 3.6;
       const uz = -10.4;
 
-      // Cafe table pedestal & round top
+      // Cafe table pedestal base, column & round top
       const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.08, 8), mat.darkMetal);
       tBase.position.set(ux, 0.06, uz);
       ctb.add(tBase);
+      const tCol = new THREE.Mesh(ctbTableColGeo, mat.darkMetal);
+      tCol.position.set(ux, 0.41, uz);
+      ctb.add(tCol);
       const tTop = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.07, 12), mat.wood);
       tTop.position.set(ux, 0.78, uz);
       tTop.castShadow = true;
       ctb.add(tTop);
 
-      // Two bistro chairs flanking each table
+      // Two 4-legged bistro chairs flanking each table
       for (const chZ of [-0.95, 0.95]) {
         const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.46), mat.darkMetal);
         seat.position.set(ux, 0.46, uz + chZ);
@@ -1961,6 +2105,13 @@ export function buildRegion(ctx) {
         const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.06), mat.darkMetal);
         back.position.set(ux, 0.68, uz + chZ + (chZ > 0 ? 0.2 : -0.2));
         ctb.add(back);
+        for (const lx of [-0.18, 0.18]) {
+          for (const lz of [-0.18, 0.18]) {
+            const leg = new THREE.Mesh(ctbChairLegGeo, mat.darkMetal);
+            leg.position.set(ux + lx, 0.23, uz + chZ + lz);
+            ctb.add(leg);
+          }
+        }
       }
 
       // Patio umbrella
@@ -2085,11 +2236,17 @@ export function buildRegion(ctx) {
       fascia.position.set(0, 3.62, -0.72);
       stall.add(fascia);
 
-      // Two sidewalk bistro tables + chairs + tabletop cafe mugs & napkin holder under the awning
+      // Two sidewalk bistro tables with pedestals, 4-legged chairs + backrests, mugs & napkin holder under the awning
+      const cafeColGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.70, 6);
+      const cafeLegGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.44, 5);
+      const cafeBackGeo = new THREE.BoxGeometry(0.05, 0.40, 0.40);
       for (const tx of [-1.65, 1.65]) {
         const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.07, 8), mat.darkMetal);
         tBase.position.set(tx, 0.06, 0.15);
         stall.add(tBase);
+        const tCol = new THREE.Mesh(cafeColGeo, mat.darkMetal);
+        tCol.position.set(tx, 0.41, 0.15);
+        stall.add(tCol);
         const tTop = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.06, 10), mat.wood);
         tTop.position.set(tx, 0.76, 0.15);
         tTop.castShadow = true;
@@ -2108,6 +2265,16 @@ export function buildRegion(ctx) {
           const seat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.4), mat.darkMetal);
           seat.position.set(tx + cxOff, 0.44, 0.15);
           stall.add(seat);
+          const back = new THREE.Mesh(cafeBackGeo, mat.darkMetal);
+          back.position.set(tx + cxOff + (cxOff > 0 ? 0.18 : -0.18), 0.65, 0.15);
+          stall.add(back);
+          for (const lx of [-0.16, 0.16]) {
+            for (const lz of [-0.16, 0.16]) {
+              const leg = new THREE.Mesh(cafeLegGeo, mat.darkMetal);
+              leg.position.set(tx + cxOff + lx, 0.22, 0.15 + lz);
+              stall.add(leg);
+            }
+          }
         }
       }
 
@@ -2834,9 +3001,15 @@ export function buildRegion(ctx) {
         const cap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.26, 1.56), mat.limestone);
         cap.position.set(px, 2.74, 0);
         apGroup.add(cap);
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.16, 8), mat.darkMetal);
+        collar.position.set(px, 2.92, 0);
+        apGroup.add(collar);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), mat.lampGlobe);
         globe.position.set(px, 3.16, 0);
         apGroup.add(globe);
+        const weatherCap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 8), mat.darkMetal);
+        weatherCap.position.set(px, 3.46, 0);
+        apGroup.add(weatherCap);
       }
 
       // East-side bluestone gorge-rim overlook terrace looking into Cascadilla Gorge
@@ -2846,14 +3019,30 @@ export function buildRegion(ctx) {
       terrace.receiveShadow = true;
       apGroup.add(terrace);
 
-      // Black steel gorge-rim safety railing along the overlook edge
+      // Black steel 3-sided gorge-rim safety railing (front + east/west return railings with mid-rails)
       const rail = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.08, 0.08), mat.darkMetal);
       rail.position.set(lookX, 1.12, 3.55);
       apGroup.add(rail);
-      for (const rx of [-2.2, 0, 2.2]) {
+      const midRail = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.06, 0.06), mat.darkMetal);
+      midRail.position.set(lookX, 0.62, 3.55);
+      apGroup.add(midRail);
+      for (const rx of [-2.45, 0, 2.45]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.15, 6), mat.darkMetal);
         post.position.set(lookX + rx, 0.56, 3.55);
         apGroup.add(post);
+      }
+      for (const sx of [-2.45, 2.45]) {
+        const sideTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 5.9), mat.darkMetal);
+        sideTop.position.set(lookX + sx, 1.12, 0.6);
+        apGroup.add(sideTop);
+        const sideMid = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 5.9), mat.darkMetal);
+        sideMid.position.set(lookX + sx, 0.62, 0.6);
+        apGroup.add(sideMid);
+        for (const rz of [-2.35, 0.6]) {
+          const sPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.15, 6), mat.darkMetal);
+          sPost.position.set(lookX + sx, 0.56, rz);
+          apGroup.add(sPost);
+        }
       }
 
       group.add(apGroup);
@@ -2891,9 +3080,15 @@ export function buildRegion(ctx) {
         const cap = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.24, 1.46), mat.limestone);
         cap.position.set(px, 2.58, 0);
         apGroup.add(cap);
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.15, 8), mat.darkMetal);
+        collar.position.set(px, 2.74, 0);
+        apGroup.add(collar);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), mat.lampGlobe);
         globe.position.set(px, 2.96, 0);
         apGroup.add(globe);
+        const weatherCap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.2, 8), mat.darkMetal);
+        weatherCap.position.set(px, 3.24, 0);
+        apGroup.add(weatherCap);
       }
 
       group.add(apGroup);
@@ -2916,18 +3111,28 @@ export function buildRegion(ctx) {
     group.add(festoonInst);
   }
 
-  // Region-wide day/night emissive response for windows, lamp globes, festoon bulbs, storefronts & backlit signs
+  // Region-wide day/sunset/night emissive response for windows, lamp globes, festoon bulbs, storefronts & backlit signs
   if (Array.isArray(ctx.animatables)) {
     ctx.animatables.push({
       update(_t, dt = 0, state = {}) {
         const isNight = Boolean(state.isNight);
+        const isSunset = state.timePreset === 'sunset';
+        const glow = isNight ? 1 : isSunset ? 0.65 : 0;
         const alpha = dt > 0 ? Math.min(1, dt * 6) : 1;
         const lerpTo = (cur, target) => cur + (target - cur) * alpha;
-        mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, isNight ? 1.65 : 0.35);
-        mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, isNight ? 1.95 : 0.45);
-        mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, isNight ? 2.25 : 0.22);
-        storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, isNight ? 1.55 : 0.28);
-        const signTarget = isNight ? 1.05 : 0.3;
+        mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, 0.22 + (1.65 - 0.22) * glow);
+        mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.30 + (2.0 - 0.30) * glow);
+        mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.15 + (2.35 - 0.15) * glow);
+        storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, 0.22 + (1.60 - 0.22) * glow);
+        gothicFacadeMat.emissiveIntensity = lerpTo(
+          gothicFacadeMat.emissiveIntensity,
+          isNight ? 1.45 : isSunset ? 0.95 : 0.12
+        );
+        brickStoreMat.emissiveIntensity = lerpTo(
+          brickStoreMat.emissiveIntensity,
+          isNight ? 1.35 : isSunset ? 0.85 : 0.08
+        );
+        const signTarget = 0.24 + (1.05 - 0.24) * glow;
         for (const sm of signMaterials) {
           sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);
         }

@@ -37,6 +37,22 @@ const FOV_BOOST_MAX = {
 const BASE_FOV = 58;
 const PARTICLE_MAX = 120;
 
+const WHEEL_RADIUS = {
+  bike: 0.36,
+  car: 0.38,
+  tcat: 0.52,
+  dragon: 0.42,
+};
+
+const MAX_STEER_ANGLE = {
+  bike: 0.42,
+  car: 0.42,
+  dragon: 0.42,
+  tcat: 0.30,
+};
+
+const LANDING_RING_POOL = 3;
+
 function clamp(v, lo, hi) {
   return v < lo ? lo : (v > hi ? hi : v);
 }
@@ -85,6 +101,16 @@ export class PlayerController {
     this._exhaustToggle = 0;
     this._exhaustAccum = 0;
     this._dustCooldown = 0;
+    this._carExhaustCooldown = 0;
+    this._steerAngle = 0;
+    this._todBeamOpacity = 0.13;
+    this._todCabinOpacity = 0.16;
+    this._todGlowScale = 1.0;
+
+    // Zero-GC scratch objects for tilted exhaust orientation
+    this._exEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this._exLocal = new THREE.Vector3();
+    this._exDir = new THREE.Vector3();
 
     // Input state
     this.keys = {};
@@ -116,7 +142,18 @@ export class PlayerController {
     this._scarfTailTip = null;
     this._enhanceTouchdownBear();
 
-    // Cache default taillight emissiveIntensity for car & TCAT
+    // Upgrade all 4 vehicles with front-wheel steering pivots & Cornell trim
+    this._vehicleRig = {
+      steerPivots: { bike: [], car: [], tcat: [], dragon: [] },
+      dragonUnderglow: null,
+    };
+    this._enhanceVehicles();
+
+    // Time-of-day emissive headlight cones, reactive taillights & TCAT cabin glow (0 PointLights)
+    this._vehicleLights = null;
+    this._initVehicleLighting();
+
+    // Cache default taillight emissiveIntensity for car & TCAT (including added brake bar)
     this._cacheTaillightDefaults(this.models.car);
     this._cacheTaillightDefaults(this.models.tcat);
 
@@ -130,6 +167,7 @@ export class PlayerController {
     this._pColor = new THREE.Color();
     this._pSpawnPos = new THREE.Vector3();
     this._initParticles();
+    this._initLandingRings();
 
     this.animTime = 0;
     this.setMode('walk');
@@ -235,6 +273,471 @@ export class PlayerController {
     this._scarfTailTip = scarfTailTip;
   }
 
+  _wrapSteerPivot(model, wheelIndex, modeKey) {
+    if (!model || !model.wheels || !model.wheels[wheelIndex]) return;
+    const wheel = model.wheels[wheelIndex];
+    const parent = wheel.parent || model.group;
+    const pivot = new THREE.Group();
+    pivot.name = `${modeKey}_steerPivot_${wheelIndex}`;
+    pivot.position.copy(wheel.position);
+    wheel.position.set(0, 0, 0);
+    parent.remove(wheel);
+    pivot.add(wheel);
+    parent.add(pivot);
+    this._vehicleRig.steerPivots[modeKey].push(pivot);
+  }
+
+  _addNoShadowMesh(parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    parent.add(m);
+    return m;
+  }
+
+  _enhanceVehicles() {
+    const carnelianMat = new THREE.MeshStandardMaterial({
+      color: 0xb31b1b,
+      roughness: 0.3,
+      metalness: 0.42,
+    });
+    const whiteMat = new THREE.MeshStandardMaterial({
+      color: 0xfafaf8,
+      roughness: 0.32,
+      metalness: 0.14,
+    });
+    const chromeMat = new THREE.MeshStandardMaterial({
+      color: 0xdce2e8,
+      roughness: 0.16,
+      metalness: 0.92,
+    });
+    const darkMetalMat = new THREE.MeshStandardMaterial({
+      color: 0x1b1e24,
+      roughness: 0.52,
+      metalness: 0.65,
+    });
+    const wireMat = new THREE.MeshStandardMaterial({
+      color: 0x262930,
+      roughness: 0.42,
+      metalness: 0.78,
+    });
+    const amberReflectMat = new THREE.MeshStandardMaterial({
+      color: 0xffb300,
+      emissive: 0xff9d00,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    });
+    const emeraldFinMat = new THREE.MeshStandardMaterial({
+      color: 0x12a858,
+      emissive: 0x0b5e30,
+      emissiveIntensity: 0.55,
+      roughness: 0.22,
+      metalness: 0.45,
+    });
+
+    // --- 1. CORNELL BIKE: front wheel steer pivot + basket, notebook, bell, frame bands, spoke reflectors ---
+    const bike = this.models.bike;
+    if (bike && bike.group) {
+      this._wrapSteerPivot(bike, 0, 'bike');
+
+      // Front wire campus basket mounted cleanly below headlight lens (hlLens at y=0.94, z=-0.492)
+      const basket = new THREE.Group();
+      basket.name = 'CornellBikeBasket';
+      basket.position.set(0, 0.78, -0.58);
+
+      // Base tray & corner struts
+      this._addNoShadowMesh(basket, new THREE.BoxGeometry(0.24, 0.012, 0.17), wireMat, 0, -0.075, 0);
+      for (const sx of [-0.115, 0.115]) {
+        for (const sz of [-0.08, 0.08]) {
+          this._addNoShadowMesh(basket, new THREE.CylinderGeometry(0.006, 0.006, 0.15, 6), wireMat, sx, 0, sz);
+        }
+      }
+      // Horizontal wire rails (top & mid)
+      for (const ry of [-0.01, 0.07]) {
+        this._addNoShadowMesh(basket, new THREE.BoxGeometry(0.24, 0.01, 0.01), wireMat, 0, ry, -0.08);
+        this._addNoShadowMesh(basket, new THREE.BoxGeometry(0.24, 0.01, 0.01), wireMat, 0, ry, 0.08);
+        this._addNoShadowMesh(basket, new THREE.BoxGeometry(0.01, 0.01, 0.17), wireMat, -0.115, ry, 0);
+        this._addNoShadowMesh(basket, new THREE.BoxGeometry(0.01, 0.01, 0.17), wireMat, 0.115, ry, 0);
+      }
+      // Support brackets back to head tube
+      for (const sx of [-0.06, 0.06]) {
+        this._addNoShadowMesh(basket, new THREE.BoxGeometry(0.012, 0.012, 0.14), wireMat, sx, 0.04, 0.11);
+      }
+      // Carnelian Cornell notebook with crisp white spine pages nestled inside basket
+      const notebook = new THREE.Group();
+      notebook.position.set(0.01, -0.01, 0.005);
+      notebook.rotation.set(0.22, 0.12, -0.14);
+      this._addNoShadowMesh(notebook, new THREE.BoxGeometry(0.15, 0.11, 0.024), carnelianMat, 0, 0, 0);
+      this._addNoShadowMesh(notebook, new THREE.BoxGeometry(0.14, 0.095, 0.016), whiteMat, 0.006, 0.004, 0);
+      this._addNoShadowMesh(notebook, new THREE.BoxGeometry(0.06, 0.02, 0.027), whiteMat, 0, 0.015, 0);
+      basket.add(notebook);
+      bike.group.add(basket);
+
+      // Chrome handlebar bell (stemTop at y=1.02, z=-0.37)
+      this._addNoShadowMesh(bike.group, new THREE.CylinderGeometry(0.026, 0.028, 0.016, 12), chromeMat, 0.14, 1.044, -0.37);
+      this._addNoShadowMesh(bike.group, new THREE.SphereGeometry(0.026, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), chromeMat, 0.14, 1.05, -0.37);
+      this._addNoShadowMesh(bike.group, new THREE.BoxGeometry(0.018, 0.008, 0.01), darkMetalMat, 0.115, 1.044, -0.36);
+
+      // Carnelian-and-white frame accent bands on top tube & down tube
+      this._addNoShadowMesh(bike.group, new THREE.CylinderGeometry(0.0235, 0.0235, 0.07, 10), whiteMat, 0, 0.858, -0.08, Math.PI / 2 - 0.065, 0, 0);
+      this._addNoShadowMesh(bike.group, new THREE.CylinderGeometry(0.0242, 0.0242, 0.025, 10), carnelianMat, 0, 0.858, -0.08, Math.PI / 2 - 0.065, 0, 0);
+      this._addNoShadowMesh(bike.group, new THREE.CylinderGeometry(0.0275, 0.0275, 0.065, 10), whiteMat, 0, 0.49, -0.11, 0.92, 0, 0);
+
+      // Spoke reflectors inside both wheels (rotate cleanly with wheel.rotation.x)
+      const reflGeo = new THREE.BoxGeometry(0.018, 0.065, 0.026);
+      for (const w of bike.wheels) {
+        this._addNoShadowMesh(w, reflGeo, amberReflectMat, 0, 0.21, 0);
+        this._addNoShadowMesh(w, reflGeo, whiteMat, 0, -0.21, 0);
+      }
+    }
+
+    // --- 2. BIG RED ROADSTER: front wheel steer pivots + twin white racing stripes, chrome mirrors, exhaust tips ---
+    const car = this.models.car;
+    if (car && car.group) {
+      this._wrapSteerPivot(car, 0, 'car');
+      this._wrapSteerPivot(car, 1, 'car');
+
+      // Twin crisp white racing stripes along hood & rear trunk (Carnelian center divider over base stripe + twin raised white bands)
+      this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.075, 0.022, 1.59), carnelianMat, 0, 1.070, -1.12);
+      this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.075, 0.022, 0.97), carnelianMat, 0, 1.030, 1.48);
+      for (const s of [-1, 1]) {
+        this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.115, 0.021, 1.585), whiteMat, s * 0.135, 1.070, -1.12);
+        this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.115, 0.021, 0.965), whiteMat, s * 0.135, 1.030, 1.48);
+
+        // Chrome side-view mirrors flanking the windshield
+        this._addNoShadowMesh(car.group, new THREE.CylinderGeometry(0.014, 0.016, 0.11, 8), chromeMat, s * 0.84, 1.03, -0.44, 0, 0, -s * 0.35);
+        this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.13, 0.085, 0.055), chromeMat, s * 0.90, 1.09, -0.44, 0, -s * 0.12, 0);
+
+        // Extended twin rear chrome exhaust tips with dark inner bore
+        this._addNoShadowMesh(car.group, new THREE.CylinderGeometry(0.048, 0.044, 0.16, 12), chromeMat, s * 0.52, 0.30, 2.13, Math.PI / 2, 0, 0);
+        this._addNoShadowMesh(car.group, new THREE.CylinderGeometry(0.034, 0.034, 0.03, 10), darkMetalMat, s * 0.52, 0.30, 2.20, Math.PI / 2, 0, 0);
+      }
+    }
+
+    // --- 3. TCAT ROUTE 30: front wheel steer pivots + 2-bike front rack trays, roofline stripe, side LED strip, high-mount brake bar ---
+    const tcat = this.models.tcat;
+    if (tcat && tcat.group) {
+      this._wrapSteerPivot(tcat, 0, 'tcat');
+      this._wrapSteerPivot(tcat, 1, 'tcat');
+
+      // Front 2-bike transit rack wheel trays mounted to front bumper (bikeRackBar at y=0.72, z=-4.54)
+      const rackGroup = new THREE.Group();
+      rackGroup.name = 'TCATFrontBikeRack';
+      for (const tz of [-4.65, -4.82]) {
+        // Main wheel channel tray
+        this._addNoShadowMesh(rackGroup, new THREE.BoxGeometry(1.74, 0.038, 0.095), darkMetalMat, 0, 0.63, tz);
+        // Wheel hoop cradles at both ends
+        for (const sx of [-0.66, 0.66]) {
+          this._addNoShadowMesh(rackGroup, new THREE.TorusGeometry(0.09, 0.012, 6, 12, Math.PI), chromeMat, sx, 0.65, tz);
+        }
+      }
+      for (const sx of [-0.52, 0.52]) {
+        this._addNoShadowMesh(rackGroup, new THREE.BoxGeometry(0.045, 0.045, 0.38), darkMetalMat, sx, 0.62, -4.65);
+      }
+      tcat.group.add(rackGroup);
+
+      // Carnelian-and-white upper roofline trim stripe + side amber Route 30 LED strip
+      const sideLedMat = new THREE.MeshStandardMaterial({
+        color: 0xffb824,
+        emissive: 0xff9e00,
+        emissiveIntensity: 1.5,
+        roughness: 0.2,
+      });
+      for (const s of [-1, 1]) {
+        this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(0.025, 0.11, 8.66), carnelianMat, s * 1.272, 2.93, 0);
+        this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(0.028, 0.035, 8.66), whiteMat, s * 1.274, 2.86, 0);
+        // Side amber Route 30 LED destination strip near front doors
+        this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(0.03, 0.18, 1.05), darkMetalMat, s * 1.275, 2.74, -2.92);
+        this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(0.034, 0.11, 0.94), sideLedMat, s * 1.278, 2.74, -2.92);
+      }
+
+      // High-mount rear brake bar wired into tcat.taillights
+      const highBrakeMat = new THREE.MeshStandardMaterial({
+        color: 0xff2020,
+        emissive: 0xff1111,
+        emissiveIntensity: 1.8,
+        roughness: 0.16,
+      });
+      this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(1.18, 0.11, 0.04), darkMetalMat, 0, 2.86, 4.39);
+      const highBrakeBar = this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(1.08, 0.068, 0.048), highBrakeMat, 0, 2.86, 4.405);
+      if (tcat.taillights) {
+        tcat.taillights.push(highBrakeBar);
+      }
+    }
+
+    // --- 4. DRAGON ROCKET: front wheel steer pivot + dorsal dragon fins + additive ground underglow disc (0 PointLights) ---
+    const dragon = this.models.dragon;
+    if (dragon && dragon.group) {
+      this._wrapSteerPivot(dragon, 0, 'dragon');
+
+      // Sculpted emerald-and-Carnelian dorsal dragon fins along the spine cowling (upperSpine top at y=0.91)
+      const finSpecs = [
+        { z: -0.52, h: 0.21, mat: emeraldFinMat },
+        { z: -0.26, h: 0.25, mat: carnelianMat },
+        { z: 0.02, h: 0.22, mat: emeraldFinMat },
+        { z: 0.30, h: 0.17, mat: carnelianMat },
+      ];
+      for (const f of finSpecs) {
+        this._addNoShadowMesh(
+          dragon.group,
+          new THREE.ConeGeometry(0.052, f.h, 4),
+          f.mat,
+          0,
+          0.91 + f.h * 0.38,
+          f.z,
+          0.52,
+          0,
+          0
+        );
+      }
+
+      // Subtle additive ground underglow halo disc (0 PointLights)
+      const underglowMat = new THREE.MeshBasicMaterial({
+        color: 0xff2820,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const underglow = this._addNoShadowMesh(
+        dragon.group,
+        new THREE.CircleGeometry(1.05, 24),
+        underglowMat,
+        0,
+        0.04,
+        -0.04,
+        -Math.PI / 2,
+        0,
+        0
+      );
+      underglow.name = 'DragonUnderglowDisc';
+      this._vehicleRig.dragonUnderglow = underglow;
+    }
+  }
+
+  _createHeadlightBeam(radius, length, x, y, z) {
+    const geo = new THREE.ConeGeometry(radius, length, 16, 1, true);
+    // Orient apex at local origin (0,0,0) and open cone expanding forward along -Z
+    geo.rotateX(Math.PI / 2);
+    geo.translate(0, 0, -length * 0.5);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xfff0c4,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const cone = new THREE.Mesh(geo, mat);
+    cone.position.set(x, y, z);
+    cone.rotation.x = -0.075;
+    cone.castShadow = false;
+    cone.receiveShadow = false;
+    cone.visible = false;
+    return cone;
+  }
+
+  _initVehicleLighting() {
+    const lights = {
+      beams: { bike: [], car: [], tcat: [], dragon: [] },
+      headlightMats: { bike: [], car: [], tcat: [], dragon: [] },
+      taillightMats: { bike: [], car: [], tcat: [], dragon: [] },
+      neonMats: [],
+      tcatCabinMats: [],
+      tcatCabinMeshes: [],
+    };
+
+    const cacheMat = (mat, list) => {
+      if (!mat || mat.emissiveIntensity === undefined) return;
+      if (mat.userData._baseEmissive === undefined) {
+        mat.userData._baseEmissive = mat.emissiveIntensity;
+      }
+      if (!list.includes(mat)) list.push(mat);
+    };
+
+    // Bike: 1 focused headlight beam + discover headlight lens & rear reflector materials
+    const bike = this.models.bike;
+    if (bike && bike.group) {
+      const bBeam = this._createHeadlightBeam(0.70, 4.2, 0, 0.94, -0.50);
+      bike.group.add(bBeam);
+      lights.beams.bike.push(bBeam);
+
+      bike.group.traverse((obj) => {
+        if (!obj.isMesh || !obj.material || !obj.material.emissive) return;
+        const hex = obj.material.emissive.getHex();
+        if (hex === 0xffe4a0) cacheMat(obj.material, lights.headlightMats.bike);
+        else if (hex === 0xff1e1e) cacheMat(obj.material, lights.taillightMats.bike);
+      });
+    }
+
+    // Big Red Roadster: 2 warm beams + headlight/taillight materials
+    const car = this.models.car;
+    if (car && car.group) {
+      for (const s of [-1, 1]) {
+        const cBeam = this._createHeadlightBeam(1.05, 6.4, s * 0.72, 0.88, -1.99);
+        car.group.add(cBeam);
+        lights.beams.car.push(cBeam);
+      }
+      for (const hl of car.headlights || []) cacheMat(hl.material, lights.headlightMats.car);
+      for (const tl of car.taillights || []) cacheMat(tl.material, lights.taillightMats.car);
+    }
+
+    // TCAT Route 30: 2 wide transit beams + warm interior cabin window glow planes
+    const tcat = this.models.tcat;
+    if (tcat && tcat.group) {
+      for (const s of [-1, 1]) {
+        const tBeam = this._createHeadlightBeam(1.35, 7.8, s * 0.92, 0.90, -4.40);
+        tcat.group.add(tBeam);
+        lights.beams.tcat.push(tBeam);
+      }
+      for (const hl of tcat.headlights || []) cacheMat(hl.material, lights.headlightMats.tcat);
+      for (const tl of tcat.taillights || []) cacheMat(tl.material, lights.taillightMats.tcat);
+
+      const cabinMat = new THREE.MeshBasicMaterial({
+        color: 0xffdf9a,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      lights.tcatCabinMats.push(cabinMat);
+
+      const paneGeo = new THREE.PlaneGeometry(1.18, 0.84);
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 5; i++) {
+          const zPos = -2.45 + i * 1.40;
+          const glow = this._addNoShadowMesh(
+            tcat.group,
+            paneGeo,
+            cabinMat,
+            s * 1.294,
+            2.10,
+            zPos,
+            0,
+            s > 0 ? Math.PI / 2 : -Math.PI / 2,
+            0
+          );
+          glow.visible = false;
+          lights.tcatCabinMeshes.push(glow);
+        }
+      }
+      // Subtle warm glow on rear passenger window too
+      const rearGlow = this._addNoShadowMesh(
+        tcat.group,
+        new THREE.PlaneGeometry(1.98, 0.74),
+        cabinMat,
+        0,
+        2.26,
+        4.412
+      );
+      rearGlow.visible = false;
+      lights.tcatCabinMeshes.push(rearGlow);
+    }
+
+    // Dragon Rocket: 1 sleek nose beam + discover emerald eyes & red neon rims/tail glow
+    const dragon = this.models.dragon;
+    if (dragon && dragon.group) {
+      const dBeam = this._createHeadlightBeam(0.88, 6.2, 0, 0.84, -1.46);
+      dragon.group.add(dBeam);
+      lights.beams.dragon.push(dBeam);
+
+      dragon.group.traverse((obj) => {
+        if (!obj.isMesh || !obj.material || !obj.material.emissive) return;
+        const hex = obj.material.emissive.getHex();
+        if (hex === 0x1ce076) {
+          cacheMat(obj.material, lights.headlightMats.dragon);
+        } else if (hex === 0xff1e1e) {
+          cacheMat(obj.material, lights.neonMats);
+          cacheMat(obj.material, lights.taillightMats.dragon);
+        }
+      });
+    }
+
+    this._vehicleLights = lights;
+  }
+
+  _updateVehicleLighting(dt, t, braking, boost) {
+    const L = this._vehicleLights;
+    if (!L) return;
+
+    const preset = (typeof window !== 'undefined' && window.__CORNELL__?.weather?.timePreset) || 'sunset';
+    let targetBeam = 0.13;
+    let targetCabin = 0.16;
+    let targetGlow = 1.05;
+    if (preset === 'day') {
+      targetBeam = 0.0;
+      targetCabin = 0.0;
+      targetGlow = 0.55;
+    } else if (preset === 'night') {
+      targetBeam = 0.24;
+      targetCabin = 0.34;
+      targetGlow = 1.50;
+    }
+
+    const damp = 1 - Math.exp(-5.0 * dt);
+    this._todBeamOpacity += (targetBeam - this._todBeamOpacity) * damp;
+    this._todCabinOpacity += (targetCabin - this._todCabinOpacity) * damp;
+    this._todGlowScale += (targetGlow - this._todGlowScale) * damp;
+
+    const showBeams = this._todBeamOpacity >= 0.01;
+    const mode = this.mode;
+
+    // Update headlight beam cones for active vehicle
+    const activeBeams = L.beams[mode];
+    if (activeBeams) {
+      for (let i = 0; i < activeBeams.length; i++) {
+        const cone = activeBeams[i];
+        cone.visible = showBeams;
+        if (showBeams) cone.material.opacity = this._todBeamOpacity;
+      }
+    }
+
+    // Update headlight emissives
+    const hlMats = L.headlightMats[mode];
+    if (hlMats) {
+      for (let i = 0; i < hlMats.length; i++) {
+        const m = hlMats[i];
+        m.emissiveIntensity = (m.userData._baseEmissive ?? 1.8) * this._todGlowScale;
+      }
+    }
+
+    // Update taillights / reflectors / dragon tail glow with strong brake-light surge
+    const tlMats = L.taillightMats[mode];
+    if (tlMats) {
+      for (let i = 0; i < tlMats.length; i++) {
+        const m = tlMats[i];
+        const base = (m.userData._baseEmissive ?? 1.8) * this._todGlowScale;
+        m.emissiveIntensity = braking ? Math.max(base * 2.4, 3.4) : base;
+      }
+    }
+
+    // TCAT warm interior cabin window glow
+    if (mode === 'tcat') {
+      const showCabin = this._todCabinOpacity >= 0.01;
+      for (let i = 0; i < L.tcatCabinMats.length; i++) {
+        L.tcatCabinMats[i].opacity = this._todCabinOpacity;
+      }
+      for (let i = 0; i < L.tcatCabinMeshes.length; i++) {
+        L.tcatCabinMeshes[i].visible = showCabin;
+      }
+    }
+
+    // Dragon Rocket pulsing additive ground underglow disc (0 PointLights)
+    if (mode === 'dragon' && this._vehicleRig.dragonUnderglow) {
+      const ug = this._vehicleRig.dragonUnderglow;
+      const pulse = 0.85 + Math.sin(t * (boost ? 18 : 6)) * 0.15;
+      const todFactor = preset === 'day' ? 0.55 : (preset === 'night' ? 1.35 : 1.0);
+      const baseOp = boost ? 0.30 : 0.14;
+      ug.material.opacity = clamp(baseOp * todFactor * pulse, 0.04, 0.42);
+      const sc = boost ? 1.18 + Math.sin(t * 20) * 0.06 : 1.0;
+      ug.scale.set(sc, sc, 1);
+    }
+  }
+
   _cacheTaillightDefaults(model) {
     if (!model || !model.taillights) return;
     for (const tl of model.taillights) {
@@ -246,10 +749,76 @@ export class PlayerController {
 
   _setTaillightBrake(model, braking) {
     if (!model || !model.taillights) return;
+    const tod = this._todGlowScale ?? 1.0;
     for (const tl of model.taillights) {
       if (!tl.material) continue;
-      const base = tl.material.userData._baseEmissive ?? 1.0;
-      tl.material.emissiveIntensity = braking ? Math.max(base * 2.4, 3.2) : base;
+      const base = (tl.material.userData._baseEmissive ?? 1.0) * tod;
+      tl.material.emissiveIntensity = braking ? Math.max(base * 2.4, 3.4) : base;
+    }
+  }
+
+  _initLandingRings() {
+    const geo = new THREE.RingGeometry(0.45, 0.88, 24);
+    geo.rotateX(-Math.PI / 2);
+    this._landingRings = [];
+    for (let i = 0; i < LANDING_RING_POOL; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this._landingRings.push({
+        mesh,
+        mat,
+        active: false,
+        age: 0,
+        life: 0.48,
+        maxScale: 2.8,
+      });
+    }
+    this._landingRingCursor = 0;
+  }
+
+  _spawnLandingRing(x, y, z, maxScale = 2.8, tintHex = 0xede6da) {
+    if (!this._landingRings || !this._landingRings.length) return;
+    const slot = this._landingRings[this._landingRingCursor];
+    this._landingRingCursor = (this._landingRingCursor + 1) % this._landingRings.length;
+    const gy = this.terrain ? this.terrain.getHeight(x, z) + 0.06 : y + 0.06;
+    slot.mesh.position.set(x, gy, z);
+    slot.mesh.scale.setScalar(0.35);
+    slot.mat.color.setHex(tintHex);
+    slot.mat.opacity = 0.62;
+    slot.mesh.visible = true;
+    slot.active = true;
+    slot.age = 0;
+    slot.life = 0.46;
+    slot.maxScale = maxScale;
+  }
+
+  _updateLandingRings(dt) {
+    if (!this._landingRings) return;
+    for (let i = 0; i < this._landingRings.length; i++) {
+      const r = this._landingRings[i];
+      if (!r.active) continue;
+      r.age += dt;
+      if (r.age >= r.life) {
+        r.active = false;
+        r.mesh.visible = false;
+        r.mat.opacity = 0;
+        continue;
+      }
+      const u = r.age / r.life;
+      const easeOut = 1 - (1 - u) * (1 - u);
+      const s = 0.35 + (r.maxScale - 0.35) * easeOut;
+      r.mesh.scale.setScalar(s);
+      r.mat.opacity = 0.62 * (1 - u);
     }
   }
 
@@ -326,35 +895,69 @@ export class PlayerController {
   }
 
   _spawnDualExhaust(localX, localY, localZ, backSpeed, downSpeed, boost) {
-    const cosY = Math.cos(this.yaw);
-    const sinY = Math.sin(this.yaw);
-    const backX = sinY;
-    const backZ = cosY;
+    this._exEuler.set(this._pitch, this.yaw, this._roll, 'YXZ');
+
+    // Transform local exhaust velocity vector (+Z rear, +Y downSpeed) by actual player pitch/roll/yaw
+    this._exDir.set(0, downSpeed, backSpeed).applyEuler(this._exEuler);
+    const baseVx = this._exDir.x;
+    const baseVy = this._exDir.y;
+    const baseVz = this._exDir.z;
 
     for (let s = -1; s <= 1; s += 2) {
-      const lx = s * localX;
-      const wx = this.pos.x + lx * cosY + localZ * sinY;
-      const wy = this.pos.y + localY;
-      const wz = this.pos.z - lx * sinY + localZ * cosY;
+      this._exLocal.set(s * localX, localY, localZ).applyEuler(this._exEuler);
+      const wx = this.pos.x + this._exLocal.x;
+      const wy = this.pos.y + this._exLocal.y;
+      const wz = this.pos.z + this._exLocal.z;
 
-      const isEmber = ((this._exhaustToggle++ & 1) === 0);
-      const jitterX = (Math.random() - 0.5) * 0.9;
-      const jitterZ = (Math.random() - 0.5) * 0.9;
+      const toggle = this._exhaustToggle++;
+      const isEmber = ((toggle & 1) === 0);
+      const jitterX = (Math.random() - 0.5) * (boost ? 0.55 : 0.9);
+      const jitterZ = (Math.random() - 0.5) * (boost ? 0.55 : 0.9);
 
-      if (isEmber) {
+      if (boost && isEmber) {
+        // Bright Cornell Carnelian-and-gold plasma boost core (#fff6cc -> #e82c2a)
+        this._spawnParticle(
+          wx + (Math.random() - 0.5) * 0.05,
+          wy + (Math.random() - 0.5) * 0.05,
+          wz + (Math.random() - 0.5) * 0.05,
+          baseVx * 1.35 + jitterX,
+          baseVy * 1.35 - Math.random() * 1.1,
+          baseVz * 1.35 + jitterZ,
+          0.22 + Math.random() * 0.11,
+          0.44,
+          -0.75,
+          1.0, 0.965, 0.80,
+          0.91, 0.173, 0.165
+        );
+      } else if (isEmber) {
         // Hot glowing ember (#fff2b2 -> #ff3b30)
         this._spawnParticle(
           wx + (Math.random() - 0.5) * 0.08,
           wy + (Math.random() - 0.5) * 0.06,
           wz + (Math.random() - 0.5) * 0.08,
-          backX * backSpeed * 1.15 + jitterX,
-          downSpeed * (boost ? 1.3 : 1.0) - Math.random() * 1.4,
-          backZ * backSpeed * 1.15 + jitterZ,
+          baseVx * 1.15 + jitterX,
+          baseVy * 1.0 - Math.random() * 1.4,
+          baseVz * 1.15 + jitterZ,
           0.26 + Math.random() * 0.14,
-          boost ? 0.42 : 0.34,
+          0.34,
           -0.55,
           1.0, 0.95, 0.70,
           1.0, 0.23, 0.19
+        );
+      } else if (boost) {
+        // Tighter high-speed Carnelian plasma trail
+        this._spawnParticle(
+          wx + (Math.random() - 0.5) * 0.09,
+          wy + (Math.random() - 0.5) * 0.06,
+          wz + (Math.random() - 0.5) * 0.09,
+          baseVx * 0.95 + jitterX,
+          baseVy * 0.85 - Math.random() * 0.9,
+          baseVz * 0.95 + jitterZ,
+          0.36 + Math.random() * 0.16,
+          0.38,
+          1.45,
+          0.96, 0.42, 0.24,
+          0.86, 0.85, 0.88
         );
       } else {
         // Expanding billowy exhaust smoke (#f0b27a -> #d8dde6)
@@ -362,12 +965,12 @@ export class PlayerController {
           wx + (Math.random() - 0.5) * 0.14,
           wy + (Math.random() - 0.5) * 0.08,
           wz + (Math.random() - 0.5) * 0.14,
-          backX * backSpeed * 0.75 + jitterX * 1.2,
-          downSpeed * 0.75 - Math.random() * 1.2,
-          backZ * backSpeed * 0.75 + jitterZ * 1.2,
+          baseVx * 0.75 + jitterX * 1.2,
+          baseVy * 0.75 - Math.random() * 1.2,
+          baseVz * 0.75 + jitterZ * 1.2,
           0.48 + Math.random() * 0.22,
           0.42,
-          boost ? 2.15 : 1.7,
+          1.7,
           0.94, 0.70, 0.48,
           0.85, 0.87, 0.90
         );
@@ -514,9 +1117,11 @@ export class PlayerController {
     this.mode = mode;
     for (const m of Object.values(this.models)) m.group.visible = false;
 
-    // Reset brake lights on mode switch
+    // Reset brake lights & steering on mode switch
+    this._steerAngle = 0;
     this._setTaillightBrake(this.models.car, false);
     this._setTaillightBrake(this.models.tcat, false);
+    this.audio.setVehicleMotion?.(mode, 0, false);
 
     if (mode === 'walk' || mode === 'jetpack') {
       this.models.bear.group.visible = true;
@@ -530,6 +1135,7 @@ export class PlayerController {
         this._squashVel = 1.2;
         this._earBounce = 1.0;
         this._spawnDustBurst(this.pos.x, this.pos.y, this.pos.z, 8, 3.0);
+        this._spawnLandingRing(this.pos.x, this.pos.y, this.pos.z, 3.0, 0xf7dda8);
         this.audio.playJump?.(true);
       }
     } else if (this.models[mode]) {
@@ -552,6 +1158,7 @@ export class PlayerController {
     this.camYaw = yaw;
     this._pitch = 0;
     this._roll = 0;
+    this._steerAngle = 0;
     this._camDip = 0;
     this._camDipVel = 0;
     this._camRoll = 0;
@@ -699,6 +1306,8 @@ export class PlayerController {
     const prevVy = this.vy;
     this._prevSpeed = this.speed;
     this._dustCooldown = Math.max(0, this._dustCooldown - dt);
+    this._carExhaustCooldown = Math.max(0, this._carExhaustCooldown - dt);
+    let braking = false;
 
     if (this.mode === 'jetpack') {
       // Free 3D jetpack flight!
@@ -778,6 +1387,13 @@ export class PlayerController {
         }
       } else {
         this._exhaustAccum = 0;
+      }
+
+      // Low-altitude jetpack ground-wash dust when hovering/flying close to terrain
+      if (this.altitude > 0.15 && this.altitude < 3.5 && this._dustCooldown <= 0) {
+        this._dustCooldown = 0.18;
+        const proximity = 1 - this.altitude / 3.5;
+        this._spawnDustBurst(this.pos.x, groundY, this.pos.z, 4, 1.8 + proximity * 2.2);
       }
 
       // Dynamic flight pitch & banking roll (or grounded slope alignment)
@@ -882,10 +1498,35 @@ export class PlayerController {
         this._roll += (airRoll - this._roll) * (1 - Math.exp(-5.5 * dt));
       }
 
-      // Reactive brake lights for car & TCAT
-      if (this.mode === 'car' || this.mode === 'tcat') {
-        const braking = forward < 0 || (accelRate < -9 && Math.abs(this.speed) > 1.5);
-        this._setTaillightBrake(this.models[this.mode], braking);
+      // Reactive brake lights across vehicles (car, TCAT, bike rear reflector, dragon tail glow)
+      if (this.mode === 'car' || this.mode === 'tcat' || this.mode === 'bike' || this.mode === 'dragon') {
+        braking = forward < 0 || (accelRate < -9 && Math.abs(this.speed) > 1.5);
+        if (this.mode === 'car' || this.mode === 'tcat') {
+          this._setTaillightBrake(this.models[this.mode], braking);
+        }
+      }
+
+      // Subtle Big Red Roadster twin exhaust puffs under hard acceleration
+      if (this.mode === 'car' && forward > 0 && accelRate > 12 && this._carExhaustCooldown <= 0) {
+        this._carExhaustCooldown = boost ? 0.085 : 0.13;
+        this._exEuler.set(this._pitch, this.yaw, this._roll, 'YXZ');
+        this._exDir.set(0, 0.35, 2.6 + Math.abs(this.speed) * 0.06).applyEuler(this._exEuler);
+        for (let s = -1; s <= 1; s += 2) {
+          this._exLocal.set(s * 0.52, 0.30, 2.22).applyEuler(this._exEuler);
+          this._spawnParticle(
+            this.pos.x + this._exLocal.x,
+            this.pos.y + this._exLocal.y,
+            this.pos.z + this._exLocal.z,
+            this._exDir.x + (Math.random() - 0.5) * 0.4,
+            this._exDir.y + Math.random() * 0.3,
+            this._exDir.z + (Math.random() - 0.5) * 0.4,
+            0.34 + Math.random() * 0.12,
+            0.22,
+            0.95,
+            0.86, 0.86, 0.88,
+            0.78, 0.80, 0.84
+          );
+        }
       }
 
       // High-speed turning / sprinting dust puffs
@@ -929,7 +1570,7 @@ export class PlayerController {
       }
     }
 
-    // Detect landing impact (squash, dust burst, camera dip, landing audio)
+    // Detect landing impact (squash, dust burst, expanding landing ring, camera dip, landing audio)
     if (!wasGrounded && this.grounded && prevVy < -3.0) {
       const impact = Math.abs(prevVy);
       this._squashY = Math.max(0.76, 1 - Math.min(0.22, impact * 0.012));
@@ -938,6 +1579,11 @@ export class PlayerController {
       this._camDipVel += Math.min(4.2, impact * 0.2);
       if (prevVy < -5.0) {
         this._spawnDustBurst(this.pos.x, this.pos.y, this.pos.z, 7, 2.8);
+      }
+      if (prevVy < -4.0 || this.mode === 'dragon') {
+        const ringScale = clamp(1.9 + impact * 0.14, 2.0, 4.2);
+        const ringTint = this.mode === 'dragon' ? 0xffa670 : 0xede6da;
+        this._spawnLandingRing(this.pos.x, this.pos.y, this.pos.z, ringScale, ringTint);
       }
       this.audio.playLand?.(impact);
     }
@@ -964,21 +1610,39 @@ export class PlayerController {
     } else {
       const m = this.models[this.mode];
       if (m && m.wheels) {
-        for (const w of m.wheels) w.rotation.x -= this.speed * dt * 1.6;
+        const radius = WHEEL_RADIUS[this.mode] || 0.4;
+        const dTheta = (this.speed * dt) / radius;
+        for (let i = 0; i < m.wheels.length; i++) {
+          m.wheels[i].rotation.x -= dTheta;
+        }
+      }
+      const pivots = this._vehicleRig.steerPivots[this.mode];
+      if (pivots && pivots.length) {
+        const maxSteer = MAX_STEER_ANGLE[this.mode] || 0.38;
+        const targetSteer = turn * maxSteer;
+        this._steerAngle += (targetSteer - this._steerAngle) * (1 - Math.exp(-10 * dt));
+        for (let i = 0; i < pivots.length; i++) {
+          pivots[i].rotation.y = this._steerAngle;
+        }
       }
     }
 
-    // Continuous wind-rush & ambient top-of-hour McGraw Tower chimes
+    // Time-of-day emissive headlight cones, reactive taillights & TCAT cabin glow
+    this._updateVehicleLighting(dt, t, braking, boost);
+
+    // Continuous wind-rush, subtle vehicle motion foley & ambient McGraw Tower chimes / gorge audio
+    const speedNorm = clamp(Math.abs(this.speed) / cfg.sprintSpeed, 0, 1);
     const speedForWind = clamp((Math.abs(this.speed) - 14) / 68, 0, 1);
     const altForWind = clamp(this.altitude / 70, 0, 0.75);
     this.audio.setWindLevel?.(clamp(speedForWind * 0.85 + altForWind * 0.55, 0, 1));
+    this.audio.setVehicleMotion?.(this.mode, speedNorm, boost);
     this.audio.updateAmbient?.(this.pos, dt);
 
-    // Update single-draw-call instanced particle system
+    // Update single-draw-call instanced particle system & pooled landing rings
     this._updateParticles(dt);
+    this._updateLandingRings(dt);
 
     // Speed-reactive zero-GC third-person follow camera
-    const speedNorm = clamp(Math.abs(this.speed) / cfg.sprintSpeed, 0, 1);
     const fovAdd = (FOV_BOOST_MAX[this.mode] || 3) * speedNorm
       + ((this.mode === 'jetpack' || this.mode === 'dragon') && boost ? 3 * Math.max(0.35, speedNorm) : 0);
     const targetFov = BASE_FOV + fovAdd;

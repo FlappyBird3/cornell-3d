@@ -339,6 +339,7 @@ html, body {
   align-items: center;
   gap: 6px;
 }
+#btn-tour,
 #btn-photo,
 #btn-settings {
   display: inline-flex;
@@ -359,6 +360,8 @@ html, body {
   box-shadow: 0 6px 20px rgba(0,0,0,0.5);
   transition: all 0.15s ease;
 }
+#btn-tour:hover,
+#btn-tour.active,
 #btn-photo:hover,
 #btn-settings:hover,
 #btn-settings.open {
@@ -891,6 +894,10 @@ html, body {
   align-items: center;
   gap: 8px;
   box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+  transition: bottom 0.18s ease;
+}
+body.tour-active #interact-prompt {
+  bottom: 256px;
 }
 .key-cap {
   background: var(--red);
@@ -909,11 +916,16 @@ html, body {
   height: 158px;
   --minimap-n-r: 72px;
   filter: drop-shadow(0 8px 20px rgba(0,0,0,0.75));
+  transition: filter 0.18s ease, transform 0.18s ease;
+}
+#minimap-wrap:hover {
+  filter: drop-shadow(0 8px 22px rgba(229, 37, 43, 0.45));
 }
 #minimap {
   width: 158px;
   height: 158px;
   display: block;
+  cursor: crosshair;
 }
 .minimap-compass {
   position: absolute;
@@ -927,6 +939,185 @@ html, body {
   padding: 0 4px;
   border: 1px solid rgba(255,255,255,0.2);
   pointer-events: none;
+}
+.minimap-hint {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(9, 9, 12, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-left: 2px solid var(--red-bright);
+  padding: 2px 6px;
+  pointer-events: none;
+  opacity: 0.62;
+  transition: opacity 0.16s ease, border-color 0.16s ease;
+}
+#minimap-wrap:hover .minimap-hint {
+  opacity: 1;
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+/* Guided Campus Tour Story Card */
+#tour-card {
+  position: fixed;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(470px, calc(100vw - 380px));
+  z-index: 25;
+  background: var(--panel-solid);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--red-bright);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72);
+  padding: 10px 14px 11px;
+}
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tour-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tour-kicker {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--red-bright);
+  white-space: nowrap;
+}
+.tour-step {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(179, 27, 27, 0.36);
+  border: 1px solid var(--border-red);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+.tour-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+.tour-dot:hover {
+  background: rgba(255, 255, 255, 0.55);
+  transform: scale(1.18);
+}
+.tour-dot.active {
+  background: var(--red-bright);
+  border-color: #fff;
+  transform: scale(1.22);
+  box-shadow: 0 0 8px var(--red-glow);
+}
+.tour-close {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  width: 22px;
+  height: 22px;
+  font-family: var(--font);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.tour-close:hover {
+  background: var(--red);
+  border-color: var(--red-bright);
+}
+.tour-body {
+  margin-top: 7px;
+}
+.tour-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--white);
+  letter-spacing: 0.02em;
+}
+.tour-meta {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+.tour-story {
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.88);
+  margin-top: 6px;
+}
+.tour-progress-wrap {
+  height: 2px;
+  margin-top: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+#tour-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--red), var(--red-bright));
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
+}
+.tour-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tour-btn {
+  flex: 1 1 0;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 5px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.tour-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+.tour-btn.primary,
+.tour-btn.active {
+  background: var(--red);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+.tour-btn.primary:hover,
+.tour-btn.active:hover {
+  background: var(--red-bright);
 }
 
 /* Bottom-Center Mode / Vehicle Dock */
@@ -1246,6 +1437,9 @@ body.photo-mode #credit {
   #telemetry-badge { width: 200px; min-width: 0; gap: 5px 10px; padding: 7px 10px 8px; }
   #minimap-wrap { width: 118px; height: 118px; --minimap-n-r: 54px; }
   #minimap { width: 118px; height: 118px; }
+  #tour-card { width: min(420px, calc(100vw - 260px)); padding: 8px 11px 9px; }
+  .tour-title { font-size: 13px; }
+  .tour-story { font-size: 10.5px; }
   .dock-slot { width: 48px; height: 50px; }
 }
 @media (max-width: 720px) {
@@ -1254,8 +1448,19 @@ body.photo-mode #credit {
 @media (max-width: 680px) {
   #lookat-pill,
   #compass-strip { display: none; }
+  #btn-tour span,
   #btn-photo span,
   #btn-settings span { display: none; }
+  .minimap-hint { opacity: 0; }
+  #minimap-wrap:hover .minimap-hint { opacity: 1; }
+  #tour-card { bottom: 72px; width: calc(100vw - 20px); max-width: 420px; padding: 8px 10px 9px; }
+  .tour-kicker { display: none; }
+  .tour-title { font-size: 12.5px; }
+  .tour-meta { font-size: 9.5px; }
+  .tour-story { font-size: 10px; line-height: 1.38; }
+  .tour-btn { font-size: 9px; padding: 5px 5px; letter-spacing: 0.04em; }
+  body.tour-active #minimap-wrap { bottom: 236px; }
+  body.tour-active #interact-prompt { bottom: 244px; }
   #loc-card { width: calc(100vw - 196px); max-width: 240px; min-width: 0; }
   #mission-card,
   #telemetry-badge { width: 160px; min-width: 0; }

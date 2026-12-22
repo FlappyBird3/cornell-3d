@@ -12,7 +12,16 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three')) return 'three';
+          const norm = id.replace(/\\/g, '/');
+          if (norm.includes('/node_modules/three/')) return 'three';
+          if (norm.includes('/src/world/regions/')) return 'world-regions';
+          if (norm.includes('/src/world/sectors/sector_')) {
+            const m = norm.match(/sector_(?:sv_)?(\d+)/);
+            const n = m ? Number(m[1]) : 0;
+            if (n < 35) return 'world-sectors-a';
+            if (n < 75) return 'world-sectors-b';
+            return 'world-sectors-c';
+          }
         },
       },
     },

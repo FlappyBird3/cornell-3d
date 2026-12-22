@@ -393,7 +393,13 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   const benchWood = new THREE.MeshLambertMaterial({ color: '#8f603a' });
   const foliageM = new THREE.MeshLambertMaterial({ color: '#3b6e35' });
   const trunkM = new THREE.MeshLambertMaterial({ color: '#5b4432' });
-  const bollardGlow = new THREE.MeshBasicMaterial({ color: '#fff3d4' });
+  const bollardGlow = new THREE.MeshStandardMaterial({
+    color: '#fff3d4',
+    emissive: new THREE.Color('#ffd98a'),
+    emissiveIntensity: 0.18,
+    roughness: 0.22,
+  });
+  nightEmissives.push({ mat: bollardGlow, day: 0.18, night: 1.55 });
 
   // Granite entrance plaza draped exactly on the sloping terrain (no floating deck edges, no buried corners)
   const plazaGeo = new THREE.PlaneGeometry(26, 38, 13, 19);
@@ -1049,21 +1055,21 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   g.name = 'EngQuadSundialPlaza';
   g.position.set(x, y, z);
 
-  // Circular terraced granite plaza with 4.0m deep skirt foundation (no floating edges)
-  const plazaBase = new THREE.Mesh(new THREE.CylinderGeometry(18.4, 19.0, 4.0, 32), shared.bluestone);
-  plazaBase.position.y = -1.75;
+  // Circular terraced granite plaza with 4.08m deep skirt foundation (top at y = 0.34, zero hover gap or z-fighting)
+  const plazaBase = new THREE.Mesh(new THREE.CylinderGeometry(18.4, 19.0, 4.08, 32), shared.bluestone);
+  plazaBase.position.y = -1.70;
   enableShadows(plazaBase, false, true);
   g.add(plazaBase);
 
-  const innerPaving = new THREE.Mesh(new THREE.CylinderGeometry(14.8, 14.8, 0.14, 32), shared.limestone);
-  innerPaving.position.y = 0.32;
+  const innerPaving = new THREE.Mesh(new THREE.CylinderGeometry(14.8, 14.8, 0.10, 32), shared.limestone);
+  innerPaving.position.y = 0.34;
   enableShadows(innerPaving, false, true);
   g.add(innerPaving);
 
-  // Subtle concentric bluestone border ring at outer edge of inner limestone court
+  // Subtle concentric bluestone border ring at outer edge of inner limestone court (top 0.398 > innerPaving 0.390)
   const outerTrimRing = new THREE.Mesh(new THREE.RingGeometry(14.4, 14.85, 32), shared.bluestone);
   outerTrimRing.rotation.x = -Math.PI / 2;
-  outerTrimRing.position.y = 0.402;
+  outerTrimRing.position.y = 0.398;
   g.add(outerTrimRing);
 
   // Carnelian red & crisp white inlaid compass rings (strictly separated Y heights -> zero z-fighting)
@@ -1077,7 +1083,7 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   whiteRing.position.y = 0.418;
   g.add(whiteRing);
 
-  // 8 Radial granite walkways (4 cardinal + 4 diagonal) starting cleanly outside the compass ring (r=6.3..18.0)
+  // 8 Radial granite walkways (4 cardinal + 4 diagonal) seated directly on plazaBase (0.340..0.406, zero hover)
   for (let i = 0; i < 8; i++) {
     const angle = (i * Math.PI) / 4;
     const isCardinal = i % 2 === 0;
@@ -1087,11 +1093,11 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
     const path = addBox(
       g,
       pathW,
-      0.06,
+      0.066,
       pathLen,
       isCardinal ? shared.offWhite : shared.limestone,
       Math.sin(angle) * rMid,
-      0.375,
+      0.373,
       Math.cos(angle) * rMid,
       false,
       true
@@ -1128,8 +1134,9 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   enableShadows(step2);
   sundial.add(step2);
 
-  // Bronze dedication plaque on the north face of the pedestal
-  const plaqueMat = createSignMaterial(ctx, 'CORSON SUNDIAL', '#2c241b', '#e5c17b', 256, 64, 0.15);
+  // Bronze dedication plaque on the north face of the pedestal (dusk/night responsive)
+  const plaqueMat = createSignMaterial(ctx, 'CORSON SUNDIAL', '#2c241b', '#e5c17b', 256, 64, 0.12);
+  nightEmissives.push({ mat: plaqueMat, day: 0.12, night: 0.75 });
   const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.34), plaqueMat);
   plaque.position.set(0, 0.88, -2.35);
   plaque.rotation.y = Math.PI;
@@ -1224,10 +1231,16 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
     // Pedestal collar
     addBox(poleGroup, 0.55, 0.6, 0.55, shared.jetBlack, 0, 0.3, 0, true, true);
 
-    // Top lantern globe
+    // Top lantern globe with dark-metal neck collar & conical weather cap
+    const lanternCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.13, 0.2, 8), shared.jetBlack);
+    lanternCollar.position.y = 6.28;
+    poleGroup.add(lanternCollar);
     const lantern = new THREE.Mesh(lanternGeo, lanternMat);
     lantern.position.y = 6.55;
     poleGroup.add(lantern);
+    const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.24, 8), shared.jetBlack);
+    lanternCap.position.y = 6.92;
+    poleGroup.add(lanternCap);
 
     // Banner crossbars
     addBox(poleGroup, 1.95, 0.08, 0.08, shared.steelMid, 0, 5.25, 0, false, false);
@@ -1295,10 +1308,10 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
 
     g.add(bench);
 
-    // Adjacent stone planter with stylized low-poly shrub
+    // Adjacent stone planter seated solidly on plazaBase (top y = 0.34) with stylized low-poly shrub
     const pAngle = angle + Math.PI / 12;
     const planter = new THREE.Group();
-    planter.position.set(Math.cos(pAngle) * 16.4, 0.3, Math.sin(pAngle) * 16.4);
+    planter.position.set(Math.cos(pAngle) * 16.4, 0.34, Math.sin(pAngle) * 16.4);
     addBox(planter, 1.5, 0.7, 1.5, shared.bluestone, 0, 0.35, 0, true, true);
     const shrub = new THREE.Mesh(shrubGeo, shrubMat);
     shrub.position.y = 1.05;
@@ -1866,11 +1879,11 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
     enableShadows(rock, true, true);
     sneeGarden.add(rock);
   }
-  // Observation bench & 4-loop bike rack by Snee Hall rock garden
+  // Observation bench (legs sunk 0.35m into slope) & 4-loop bike rack by Snee Hall rock garden
   const sbY = ctx.getHeight(sgX + 4.4, sgZ + 0.5) - sgY;
   addBox(sneeGarden, 0.65, 0.1, 2.2, shared.warmWood, 4.4, sbY + 0.46, 0.5, false, true);
-  addBox(sneeGarden, 0.54, 0.44, 0.12, shared.steelDark, 4.4, sbY + 0.22, -0.4, false, false);
-  addBox(sneeGarden, 0.54, 0.44, 0.12, shared.steelDark, 4.4, sbY + 0.22, 1.4, false, false);
+  addBox(sneeGarden, 0.54, 0.79, 0.12, shared.steelDark, 4.4, sbY + 0.045, -0.4, false, false);
+  addBox(sneeGarden, 0.54, 0.79, 0.12, shared.steelDark, 4.4, sbY + 0.045, 1.4, false, false);
   container.add(sneeGarden);
 
   for (let b = 0; b < 4; b++) {
@@ -1895,7 +1908,7 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
   nightEmissives.push({ mat: bollardCapMat, day: 0.2, night: 1.5 });
   for (const bz of [342, 362, 384, 406, 428, 450]) {
     const by = ctx.getHeight(246.5, bz);
-    addBox(container, 0.22, 0.96, 0.22, steelRail, 246.5, by + 0.48, bz, false, false);
+    addBox(container, 0.22, 1.31, 0.22, steelRail, 246.5, by + 0.305, bz, false, false);
     addBox(container, 0.24, 0.16, 0.24, bollardCapMat, 246.5, by + 1.0, bz, false, false);
   }
 
@@ -1906,7 +1919,7 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
 
   for (const [px, pz] of [[112.0, 330.0], [174.0, 325.5], [244.0, 325.0]]) {
     const py = ctx.getHeight(px, pz);
-    addBox(container, 1.7, 0.78, 1.7, shared.limestone, px, py + 0.3, pz, true, true);
+    addBox(container, 1.7, 1.13, 1.7, shared.limestone, px, py + 0.125, pz, true, true);
     const sh = new THREE.Mesh(shrubGeo, shrubMat);
     sh.position.set(px, py + 0.98, pz);
     enableShadows(sh, true, false);
@@ -2059,12 +2072,13 @@ export function buildRegion(ctx) {
         }
       }
 
-      // 3. Rhodes Hall pulsing Carnelian-red rooftop beacon
+      // 3. Rhodes Hall pulsing Carnelian-red rooftop beacon (sunset-aware)
       if (animatedRefs.rhodesBeaconMat) {
         const pulse = 0.5 + 0.5 * Math.sin(t * 3.6);
-        animatedRefs.rhodesBeaconMat.emissiveIntensity = isNight
-          ? 0.4 + pulse * 1.8
-          : 0.2 + pulse * 0.4;
+        const beaconGlow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
+        const dayVal = 0.2 + pulse * 0.4;
+        const nightVal = 0.4 + pulse * 1.8;
+        animatedRefs.rhodesBeaconMat.emissiveIntensity = dayVal + (nightVal - dayVal) * beaconGlow;
       }
 
       // 4. Sundial solar-arc orb subtly tracks timeOfDay

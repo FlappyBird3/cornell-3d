@@ -1,5 +1,113 @@
-// Cornell McGraw Tower default opening motif ("Far Above Cayuga's Waters")
-const DEFAULT_CHIMES = [493.88, 493.88, 523.25, 587.33, 493.88, 440.0, 392.0];
+// Cornell McGraw Tower 21-bell carillon pitch table (G major)
+const N = {
+  D4: 293.66, E4: 329.63, Fs4: 369.99, G4: 392.00,
+  A4: 440.00, B4: 493.88, C5: 523.25, Cs5: 554.37,
+  D5: 587.33, E5: 659.25, Fs5: 739.99, G5: 783.99,
+};
+
+// 1. "Far Above Cayuga's Waters" (Alma Mater / Annie Lisle, G major, 4/4 dotted-quarter phrasing)
+const CHIMES_ALMA_MATER = [
+  // "Far a-bove Ca-yu-ga's wa-ters,"
+  { freq: N.B4, dur: 0.62, vel: 1.0 },
+  { freq: N.B4, dur: 0.22, vel: 0.82 },
+  { freq: N.C5, dur: 0.42, vel: 0.92 },
+  { freq: N.D5, dur: 0.42, vel: 1.0 },
+  { freq: N.B4, dur: 0.62, vel: 0.95 },
+  { freq: N.A4, dur: 0.22, vel: 0.80 },
+  { freq: N.G4, dur: 0.82, vel: 0.96 },
+  // "With its waves of blue,"
+  { freq: N.A4, dur: 0.62, vel: 0.90 },
+  { freq: N.A4, dur: 0.22, vel: 0.78 },
+  { freq: N.B4, dur: 0.42, vel: 0.92 },
+  { freq: N.C5, dur: 0.42, vel: 0.96 },
+  { freq: N.B4, dur: 0.78, vel: 0.95 },
+  { freq: N.A4, dur: 0.78, vel: 0.86 },
+  // "Stands our no-ble Al-ma Ma-ter, Glo-rious to view."
+  { freq: N.B4, dur: 0.62, vel: 1.0 },
+  { freq: N.B4, dur: 0.22, vel: 0.84 },
+  { freq: N.C5, dur: 0.42, vel: 0.94 },
+  { freq: N.D5, dur: 0.42, vel: 1.04 },
+  { freq: N.E5, dur: 0.62, vel: 1.06 },
+  { freq: N.D5, dur: 0.22, vel: 0.88 },
+  { freq: N.C5, dur: 0.42, vel: 0.92 },
+  { freq: N.B4, dur: 0.42, vel: 0.90 },
+  // "Hail, all hail, Cor-nell!"
+  { freq: N.A4, dur: 0.52, vel: 0.96 },
+  { freq: N.B4, dur: 0.28, vel: 0.88 },
+  { freq: N.A4, dur: 0.42, vel: 0.92 },
+  { freq: N.Fs4, dur: 0.42, vel: 0.88 },
+  { freq: N.G4, dur: 1.15, vel: 1.08 },
+];
+
+// 2. "Cornell Evening Song" (O Tannenbaum, G major, 3/4 sunset closing phrases)
+const CHIMES_EVENING_SONG = [
+  // "When the sun fades far a-way,"
+  { freq: N.D4, dur: 0.44, vel: 0.82 },
+  { freq: N.G4, dur: 0.56, vel: 0.96 },
+  { freq: N.G4, dur: 0.26, vel: 0.82 },
+  { freq: N.G4, dur: 0.50, vel: 0.94 },
+  { freq: N.A4, dur: 0.44, vel: 0.92 },
+  { freq: N.B4, dur: 0.56, vel: 1.0 },
+  { freq: N.B4, dur: 0.26, vel: 0.84 },
+  { freq: N.B4, dur: 0.74, vel: 0.98 },
+  // "In the crim-son of the west,"
+  { freq: N.B4, dur: 0.38, vel: 0.90 },
+  { freq: N.A4, dur: 0.38, vel: 0.88 },
+  { freq: N.B4, dur: 0.38, vel: 0.92 },
+  { freq: N.C5, dur: 0.54, vel: 1.0 },
+  { freq: N.Fs4, dur: 0.48, vel: 0.86 },
+  { freq: N.A4, dur: 0.48, vel: 0.92 },
+  { freq: N.G4, dur: 0.92, vel: 1.02 },
+  // "Mur-mur low and sink to rest,"
+  { freq: N.D5, dur: 0.38, vel: 1.02 },
+  { freq: N.D5, dur: 0.38, vel: 0.92 },
+  { freq: N.B4, dur: 0.38, vel: 0.94 },
+  { freq: N.E5, dur: 0.68, vel: 1.05 },
+  { freq: N.D5, dur: 0.38, vel: 0.96 },
+  { freq: N.C5, dur: 0.38, vel: 0.92 },
+  { freq: N.B4, dur: 0.38, vel: 0.90 },
+  { freq: N.A4, dur: 0.42, vel: 0.88 },
+  { freq: N.G4, dur: 1.15, vel: 1.06 },
+];
+
+// 3. "Jennie McGraw Rag" / Cornell Changes (lively descending & syncopated morning bell peal)
+const CHIMES_JENNIE_MCGRAW = [
+  // Iconic descending McGraw Tower morning peal
+  { freq: N.G5, dur: 0.28, vel: 1.0 },
+  { freq: N.Fs5, dur: 0.28, vel: 0.92 },
+  { freq: N.E5, dur: 0.28, vel: 0.95 },
+  { freq: N.D5, dur: 0.36, vel: 1.0 },
+  { freq: N.E5, dur: 0.22, vel: 0.88 },
+  { freq: N.D5, dur: 0.26, vel: 0.92 },
+  { freq: N.C5, dur: 0.26, vel: 0.90 },
+  { freq: N.B4, dur: 0.38, vel: 0.96 },
+  // Syncopated Jennie McGraw Rag turnaround
+  { freq: N.D5, dur: 0.24, vel: 0.96 },
+  { freq: N.B4, dur: 0.24, vel: 0.88 },
+  { freq: N.C5, dur: 0.24, vel: 0.92 },
+  { freq: N.A4, dur: 0.36, vel: 0.94 },
+  { freq: N.B4, dur: 0.24, vel: 0.90 },
+  { freq: N.G4, dur: 0.24, vel: 0.88 },
+  { freq: N.A4, dur: 0.24, vel: 0.86 },
+  { freq: N.D4, dur: 0.44, vel: 0.92 },
+  // Joyful G-major cadence
+  { freq: N.G4, dur: 0.24, vel: 0.94 },
+  { freq: N.B4, dur: 0.24, vel: 0.96 },
+  { freq: N.D5, dur: 0.24, vel: 1.0 },
+  { freq: N.G5, dur: 0.40, vel: 1.06 },
+  { freq: N.E5, dur: 0.24, vel: 0.94 },
+  { freq: N.D5, dur: 0.24, vel: 0.92 },
+  { freq: N.B4, dur: 0.28, vel: 0.94 },
+  { freq: N.A4, dur: 0.28, vel: 0.90 },
+  { freq: N.G4, dur: 0.95, vel: 1.08 },
+];
+
+// Fallback gorge waterfall anchors (Beebe Lake Dam / Triphammer Falls & Cascadilla Gorge)
+const FALLBACK_WATERFALLS = [
+  { x: 185, y: 20, z: -210 },
+  { x: -120, y: 12, z: -245 },
+  { x: 40, y: 15, z: 330 },
+];
 
 // Classic 5-partial bronze carillon spectrum (hum, prime, minor-third tierce, quint, nominal)
 const CARILLON_PARTIALS = [
@@ -25,9 +133,20 @@ export class AudioEngine {
     this.rainGain = null;
     this.windGain = null;
     this.windFilter = null;
+    this.gorgeGain = null;
+    this.chimeEchoIn = null;
+    this.vehOsc = null;
+    this.vehFilter = null;
+    this.vehGain = null;
+    this._activeChimeBus = null;
+    this._chimeCycleIdx = 0;
+    this._lastChimePreset = null;
+    this._rainLevel = 0;
     this._noiseBuf = null;
     this._lastChimeHour = -1;
     this._ambientCheckAccum = 0;
+    this._gorgeCheckAccum = 0;
+    this._lifeTimer = 2.8 + Math.random() * 2.5;
 
     this._bindGestureUnlock();
   }
@@ -117,6 +236,53 @@ export class AudioEngine {
     this.windGain.gain.value = 0;
     windSrc.connect(this.windFilter).connect(this.windGain).connect(this.masterGain);
     windSrc.start();
+
+    // 4. Spatial Fall Creek / Cascadilla Gorge waterfall & brook ambient bus
+    const gorgeSrc = this.ctx.createBufferSource();
+    gorgeSrc.buffer = buf;
+    gorgeSrc.loop = true;
+    const gorgeLp = this.ctx.createBiquadFilter();
+    gorgeLp.type = 'lowpass';
+    gorgeLp.frequency.value = 950;
+    const gorgeBp = this.ctx.createBiquadFilter();
+    gorgeBp.type = 'bandpass';
+    gorgeBp.frequency.value = 420;
+    gorgeBp.Q.value = 0.65;
+    this.gorgeGain = this.ctx.createGain();
+    this.gorgeGain.gain.value = 0;
+    gorgeSrc.connect(gorgeLp).connect(gorgeBp).connect(this.gorgeGain).connect(this.masterGain);
+    gorgeSrc.start();
+
+    // 5. Reusable McGraw Tower acoustic echo bus (0.26s delay + 1800Hz lowpass + 0.28 feedback)
+    this.chimeEchoIn = this.ctx.createGain();
+    this.chimeEchoIn.gain.value = 1.0;
+    const echoDelay = this.ctx.createDelay(1.0);
+    echoDelay.delayTime.value = 0.26;
+    const echoLp = this.ctx.createBiquadFilter();
+    echoLp.type = 'lowpass';
+    echoLp.frequency.value = 1800;
+    const echoFeedback = this.ctx.createGain();
+    echoFeedback.gain.value = 0.28;
+    const echoWet = this.ctx.createGain();
+    echoWet.gain.value = 0.34;
+    this.chimeEchoIn.connect(echoDelay);
+    echoDelay.connect(echoLp);
+    echoLp.connect(echoFeedback);
+    echoFeedback.connect(echoDelay);
+    echoLp.connect(echoWet);
+    echoWet.connect(this.masterGain);
+
+    // 6. Subtle continuous vehicle motion foley bus (zero per-frame node allocations)
+    this.vehOsc = this.ctx.createOscillator();
+    this.vehOsc.type = 'triangle';
+    this.vehOsc.frequency.value = 65;
+    this.vehFilter = this.ctx.createBiquadFilter();
+    this.vehFilter.type = 'lowpass';
+    this.vehFilter.frequency.value = 220;
+    this.vehGain = this.ctx.createGain();
+    this.vehGain.gain.value = 0;
+    this.vehOsc.connect(this.vehFilter).connect(this.vehGain).connect(this.masterGain);
+    this.vehOsc.start();
   }
 
   toggle() {
@@ -124,6 +290,9 @@ export class AudioEngine {
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.setTargetAtTime(this.enabled ? 1 : 0, now, 0.04);
+      if (!this.enabled && this.vehGain) {
+        this.vehGain.gain.setTargetAtTime(0, now, 0.04);
+      }
       if (this.enabled && this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
@@ -153,10 +322,47 @@ export class AudioEngine {
   }
 
   setRainLevel(level) {
-    if (!this.ctx || !this.rainGain) return;
     const lvl = Math.max(0, Math.min(1, level || 0));
+    this._rainLevel = lvl;
+    if (!this.ctx || !this.rainGain) return;
     const target = this.enabled ? lvl * 0.055 : 0;
     this.rainGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+  }
+
+  setVehicleMotion(mode, speedNorm, boost = false) {
+    if (!this.ctx || !this.vehGain || !this.vehOsc || !this.vehFilter) return;
+    const now = this.ctx.currentTime;
+    const s = Math.max(0, Math.min(1, speedNorm || 0));
+    if (!this.enabled || mode === 'walk' || mode === 'jetpack' || s < 0.02) {
+      this.vehGain.gain.setTargetAtTime(0, now, 0.08);
+      return;
+    }
+
+    let freq = 65;
+    let cutoff = 220;
+    let gain = 0;
+
+    if (mode === 'bike') {
+      freq = 140 + s * 135;
+      cutoff = 320 + s * 280;
+      gain = 0.011 * s;
+    } else if (mode === 'car') {
+      freq = 62 + s * 88 + (boost ? 22 : 0);
+      cutoff = 210 + s * 260 + (boost ? 80 : 0);
+      gain = (0.022 + (boost ? 0.008 : 0)) * (0.25 + 0.75 * s);
+    } else if (mode === 'tcat') {
+      freq = 46 + s * 42 + (boost ? 10 : 0);
+      cutoff = 150 + s * 140;
+      gain = 0.026 * (0.3 + 0.7 * s);
+    } else if (mode === 'dragon') {
+      freq = 92 + s * 155 + (boost ? 45 : 0);
+      cutoff = 320 + s * 420 + (boost ? 140 : 0);
+      gain = (0.024 + (boost ? 0.010 : 0)) * (0.25 + 0.75 * s);
+    }
+
+    this.vehOsc.frequency.setTargetAtTime(freq, now, 0.08);
+    this.vehFilter.frequency.setTargetAtTime(cutoff, now, 0.09);
+    this.vehGain.gain.setTargetAtTime(gain, now, 0.08);
   }
 
   setWindLevel(level) {
@@ -170,17 +376,74 @@ export class AudioEngine {
     }
   }
 
-  playChimes(notes = DEFAULT_CHIMES, gainScale = 1) {
+  _selectChimesScore() {
+    const preset = (typeof window !== 'undefined' && window.__CORNELL__?.weather?.timePreset) || 'sunset';
+    const isEvening = preset === 'sunset' || preset === 'night';
+    const bucket = isEvening ? 'evening' : 'day';
+    if (this._lastChimePreset !== bucket) {
+      this._lastChimePreset = bucket;
+      this._chimeCycleIdx = 0;
+    }
+    const playlist = isEvening
+      ? [CHIMES_EVENING_SONG, CHIMES_ALMA_MATER, CHIMES_JENNIE_MCGRAW]
+      : [CHIMES_ALMA_MATER, CHIMES_JENNIE_MCGRAW, CHIMES_EVENING_SONG];
+    const score = playlist[this._chimeCycleIdx % playlist.length];
+    this._chimeCycleIdx = (this._chimeCycleIdx + 1) % playlist.length;
+    return score;
+  }
+
+  playChimes(notes, gainScale = 1) {
     if (!this._ensure()) return;
     const now = this.ctx.currentTime;
     const scale = Math.max(0.02, Math.min(1.2, gainScale));
-    const strikeStep = 0.42;
+    const isAutoConcert = notes === undefined || notes === null;
+    const score = isAutoConcert ? this._selectChimesScore() : notes;
+    if (!score || !score.length) return;
 
-    notes.forEach((freq, idx) => {
-      const t0 = now + idx * strikeStep;
+    // Route multi-phrase concerts through a trackable bus so retriggering crossfades cleanly over 0.12s
+    const isConcert = isAutoConcert || score.length > 4;
+    let targetBus = this.masterGain;
+    if (isConcert) {
+      if (this._activeChimeBus) {
+        const oldBus = this._activeChimeBus;
+        try {
+          oldBus.gain.cancelScheduledValues(now);
+          oldBus.gain.setValueAtTime(Math.max(0.0001, oldBus.gain.value), now);
+          oldBus.gain.linearRampToValueAtTime(0, now + 0.12);
+        } catch (_) {
+          // ignore already-stopped automation
+        }
+      }
+      const concertBus = this.ctx.createGain();
+      concertBus.gain.setValueAtTime(1.0, now);
+      concertBus.connect(this.masterGain);
+      if (this.chimeEchoIn) concertBus.connect(this.chimeEchoIn);
+      this._activeChimeBus = concertBus;
+      targetBus = concertBus;
+    }
+
+    let cursor = now;
+    for (let idx = 0; idx < score.length; idx++) {
+      const entry = score[idx];
+      const isObj = entry !== null && typeof entry === 'object';
+      const freq = isObj ? entry.freq : entry;
+      const dur = isObj ? (entry.dur ?? 0.42) : 0.42;
+      const vel = isObj ? (entry.vel ?? 1.0) : 1.0;
+
+      if (!freq || freq <= 0) {
+        cursor += dur;
+        continue;
+      }
+
+      const t0 = cursor;
+      cursor += dur;
+
       const bellBus = this.ctx.createGain();
-      bellBus.gain.value = 0.26 * scale;
-      bellBus.connect(this.masterGain);
+      bellBus.gain.value = 0.25 * scale * vel;
+      bellBus.connect(targetBus);
+      if (!isConcert && this.chimeEchoIn) {
+        bellBus.connect(this.chimeEchoIn);
+      }
 
       // 5 bronze carillon partials with staggered exponential decay
       for (let i = 0; i < CARILLON_PARTIALS.length; i++) {
@@ -209,17 +472,111 @@ export class AudioEngine {
         bp.Q.value = 2.6;
         const cg = this.ctx.createGain();
         cg.gain.setValueAtTime(0.0001, t0);
-        cg.gain.exponentialRampToValueAtTime(0.16, t0 + 0.004);
+        cg.gain.exponentialRampToValueAtTime(0.15, t0 + 0.004);
         cg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.045);
 
         clapper.connect(bp).connect(cg).connect(bellBus);
         clapper.start(t0, Math.random() * 1.5, 0.06);
       }
-    });
+    }
+  }
+
+  _playBirdChirp() {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const baseFreq = 2200 + Math.random() * 950;
+    const vol = 0.011 + Math.random() * 0.006;
+
+    for (let n = 0; n < 2; n++) {
+      const t0 = now + n * (0.11 + Math.random() * 0.05);
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      const fStart = baseFreq * (n === 0 ? 1.0 : 1.18);
+      const fEnd = fStart * (n === 0 ? 1.24 : 0.92);
+      osc.frequency.setValueAtTime(fStart, t0);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.075);
+
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.016);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+
+      osc.connect(g).connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.1);
+    }
+  }
+
+  _playCricketTrill() {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const freq = 3850 + Math.random() * 420;
+    const pulses = 3;
+    for (let p = 0; p < pulses; p++) {
+      const t0 = now + p * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.0085, t0 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.038);
+      osc.connect(g).connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.045);
+    }
   }
 
   updateAmbient(playerPos, dt) {
     if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !playerPos) return;
+
+    // 1. Spatial Fall Creek / Beebe Lake / Cascadilla Gorge waterfall proximity (every 0.25s)
+    this._gorgeCheckAccum += dt;
+    if (this._gorgeCheckAccum >= 0.25) {
+      this._gorgeCheckAccum = 0;
+      if (this.gorgeGain) {
+        const wf = (typeof window !== 'undefined' && window.__CORNELL__?.terrain?.waterfalls);
+        const list = (wf && wf.length) ? wf : FALLBACK_WATERFALLS;
+        let minDist = Infinity;
+        let nearestY = playerPos.y;
+        for (let i = 0; i < list.length; i++) {
+          const w = list[i];
+          const d = Math.hypot(playerPos.x - w.x, playerPos.z - w.z);
+          if (d < minDist) {
+            minDist = d;
+            nearestY = w.y ?? playerPos.y;
+          }
+        }
+        let targetGorge = 0;
+        if (minDist < 220) {
+          const horizAtten = 1 / (1 + minDist / 38);
+          const altAbove = Math.max(0, playerPos.y - (nearestY + 4));
+          const altAtten = 1 / (1 + altAbove / 45);
+          targetGorge = Math.min(0.075, 0.075 * horizAtten * altAtten);
+        }
+        this.gorgeGain.gain.setTargetAtTime(targetGorge, this.ctx.currentTime, 0.35);
+      }
+    }
+
+    // 2. Soft throttled campus ambient life (songbirds in day/sunset, crickets at night)
+    this._lifeTimer -= dt;
+    if (this._lifeTimer <= 0) {
+      this._lifeTimer = 3.5 + Math.random() * 3.0;
+      const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
+      const grounded = cornell?.player ? cornell.player.grounded : true;
+      const weatherType = cornell?.weather?.weather || 'clear';
+      const isRaining = this._rainLevel >= 0.05 || weatherType === 'rain';
+      if (grounded && !isRaining) {
+        const preset = cornell?.weather?.timePreset || 'sunset';
+        if (preset === 'night') {
+          this._playCricketTrill();
+        } else {
+          this._playBirdChirp();
+        }
+      }
+    }
+
+    // 3. Top-of-hour McGraw Tower chimes
     this._ambientCheckAccum += dt;
     if (this._ambientCheckAccum < 1.0) return;
     this._ambientCheckAccum = 0;
@@ -231,7 +588,7 @@ export class AudioEngine {
         this._lastChimeHour = hourKey;
         const dist = Math.hypot(playerPos.x - MCGRAW_TOWER_X, playerPos.z - MCGRAW_TOWER_Z);
         const atten = Math.max(0.06, Math.min(1, 1 / (1 + dist / 140)));
-        this.playChimes(DEFAULT_CHIMES, atten);
+        this.playChimes(undefined, atten);
       }
     }
   }
@@ -340,17 +697,71 @@ export class AudioEngine {
   playHorn() {
     if (!this._ensure()) return;
     const now = this.ctx.currentTime;
-    [349.23, 440].forEach((freq) => {
+    const mode = (typeof window !== 'undefined' && window.__CORNELL__?.player?.mode) || 'car';
+
+    if (mode === 'bike') {
+      // Bright metallic dual-ping bicycle bell
+      for (let p = 0; p < 2; p++) {
+        const t0 = now + p * 0.115;
+        const freqs = [2093.0, 2637.02, 4186.0];
+        const amps = [0.075, 0.032, 0.028];
+        for (let i = 0; i < freqs.length; i++) {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freqs[i], t0);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(amps[i], t0 + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+          osc.connect(g).connect(this.masterGain);
+          osc.start(t0);
+          osc.stop(t0 + 0.36);
+        }
+      }
+      return;
+    }
+
+    if (mode === 'tcat') {
+      // Deep dual-tone transit bus air-horn (F#3 + Bb3 through warm lowpass)
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(920, now);
+      lp.connect(this.masterGain);
+      const freqs = [185.0, 233.08];
+      for (let i = 0; i < freqs.length; i++) {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freqs[i], now);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.075, now + 0.022);
+        g.gain.setValueAtTime(0.07, now + 0.30);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+        osc.connect(g).connect(lp);
+        osc.start(now);
+        osc.stop(now + 0.48);
+      }
+      return;
+    }
+
+    // Sporty twin-tone Big Red Roadster horn (G4 + B4)
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1650, now);
+    lp.connect(this.masterGain);
+    const freqs = [392.0, 493.88];
+    for (let i = 0; i < freqs.length; i++) {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.value = freq;
-      g.gain.setValueAtTime(0.06, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-      osc.connect(g).connect(this.masterGain);
+      osc.frequency.setValueAtTime(freqs[i], now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.06, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+      osc.connect(g).connect(lp);
       osc.start(now);
       osc.stop(now + 0.35);
-    });
+    }
   }
 
   playPickup() {

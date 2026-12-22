@@ -1029,16 +1029,16 @@ export function buildRegion(ctx) {
       color: 0xffffff,
       emissive: 0xffffff,
       emissiveIntensity: 0.12,
-      roughness: 0.65,
+      roughness: 0.5,
     }),
   };
 
   nightEmissiveMats.push(
-    { mat: mats.warmWindow, day: 0.35, night: 1.35 },
-    { mat: mats.amberBay, day: 0.75, night: 1.85 },
-    { mat: mats.stainedGlass, day: 0.35, night: 1.25 },
-    { mat: mats.footprintWhite, day: 0.08, night: 0.42 },
-    { mat: mats.lampGlow, day: 0.35, night: 1.75 }
+    { mat: mats.warmWindow, day: 0.35, sunset: 0.9, night: 1.35 },
+    { mat: mats.amberBay, day: 0.75, sunset: 1.35, night: 1.85 },
+    { mat: mats.stainedGlass, day: 0.35, sunset: 0.85, night: 1.25 },
+    { mat: mats.footprintWhite, day: 0.08, sunset: 0.22, night: 0.42 },
+    { mat: mats.lampGlow, day: 0.35, sunset: 1.3, night: 1.75 }
   );
 
   // =========================================================================
@@ -4352,6 +4352,285 @@ export function buildRegion(ctx) {
   }
 
   // =========================================================================
+  // 22. HO PLAZA POSTING KIOSKS & SIDEWALK CHALK
+  // =========================================================================
+  const chalkMats = [];
+  {
+    const hoLife = new THREE.Group();
+    hoLife.name = 'HoPlazaLife';
+
+    const makeFlyerKioskTexture = () => {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 512;
+      const g = c.getContext('2d');
+
+      // Warm corkboard base with subtle deterministic grain
+      g.fillStyle = '#b08a5a';
+      g.fillRect(0, 0, 1024, 512);
+      let seed = 186504;
+      const rnd = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let i = 0; i < 1600; i++) {
+        g.fillStyle = rnd() > 0.5 ? 'rgba(90,62,32,0.22)' : 'rgba(225,196,154,0.18)';
+        g.fillRect(rnd() * 1024, rnd() * 512, 3, 3);
+      }
+
+      const flyerItems = [
+        ['SLOPE DAY', 'MAY · LIBE SLOPE'],
+        ['DRAGON DAY', 'MARCH · ARTS QUAD'],
+        ['CORNELL CHIMES', '7:45AM · McGRAW'],
+        ["CAYUGA'S WAITERS", 'FRI 8PM · BAILEY'],
+        ['HANGOVERS', 'A CAPPELLA'],
+        ['BIG RED HOCKEY', 'vs HARVARD · LYNAH'],
+        ['CORNELL DAILY SUN', 'APPLY NOW'],
+        ['CU NOOCHIES', 'OPEN MIC NIGHT'],
+        ['STUDY ABROAD', 'FAIR · WSH'],
+        ['CORNELL CINEMA', 'WILLARD STRAIGHT'],
+        ['SA ELECTIONS', 'VOTE TUES'],
+        ['FREE BAGELS', 'HO PLAZA 10AM'],
+        ['SLOPE DAY', 'LINEUP DROP'],
+        ['BIG RED BAND', 'REHEARSAL'],
+        ['APPLE FEST', 'ITHACA COMMONS'],
+        ['CLUBFEST', 'BARTON HALL'],
+        ['OUTING CLUB', 'GORGE HIKE'],
+        ['CORNELL TECH', 'INFO SESSION'],
+        ['POETRY SLAM', 'GOLDWIN SMITH'],
+        ['SYMPHONY', 'BAILEY HALL'],
+        ['ICE CREAM', 'DAIRY BAR'],
+        ['DRAGON DAY', 'PARADE 1PM'],
+      ];
+      const paperColors = ['#ffffff', '#ffe066', '#ff8fab', '#8ecae6', '#b31b1b', '#95d5b2'];
+      const tackColors = ['#d90429', '#ffb703', '#219ebc', '#f8f9fa'];
+
+      for (let i = 0; i < flyerItems.length; i++) {
+        const col = i % 7;
+        const row = Math.floor(i / 7);
+        const fx = 42 + col * 140 + (rnd() - 0.5) * 34;
+        const fy = 40 + row * 150 + (rnd() - 0.5) * 32;
+        const fw = 122 + rnd() * 34;
+        const fh = 126 + rnd() * 30;
+        const angle = (rnd() - 0.5) * 0.24; // ±0.12 rad
+        const bg = paperColors[i % paperColors.length];
+        const isDark = bg === '#b31b1b';
+
+        g.save();
+        g.translate(fx + fw * 0.5, fy + fh * 0.5);
+        g.rotate(angle);
+
+        // Drop shadow & paper sheet
+        g.fillStyle = 'rgba(0,0,0,0.22)';
+        g.fillRect(-fw * 0.5 + 3, -fh * 0.5 + 4, fw, fh);
+        g.fillStyle = bg;
+        g.fillRect(-fw * 0.5, -fh * 0.5, fw, fh);
+
+        // Top header bar
+        g.fillStyle = isDark ? '#ffffff' : '#1b1e24';
+        g.fillRect(-fw * 0.5 + 6, -fh * 0.5 + 16, fw - 12, 4);
+
+        // Bold sans flyer text
+        const lines = flyerItems[i];
+        g.fillStyle = isDark ? '#ffffff' : '#14171c';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = 'bold 16px sans-serif';
+        g.fillText(lines[0], 0, -10, fw - 14);
+        if (lines[1]) {
+          g.font = 'bold 12px sans-serif';
+          g.fillStyle = isDark ? '#ffe066' : '#3a3f4a';
+          g.fillText(lines[1], 0, 16, fw - 14);
+        }
+
+        // Small thumbtack dot
+        g.fillStyle = tackColors[i % tackColors.length];
+        g.beginPath();
+        g.arc(0, -fh * 0.5 + 9, 4.5, 0, Math.PI * 2);
+        g.fill();
+
+        g.restore();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    };
+
+    const flyerTex = makeFlyerKioskTexture();
+    const posterDrumMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: flyerTex || undefined,
+      roughness: 0.85,
+      metalness: 0.02,
+    });
+
+    const plinthGeo = new THREE.CylinderGeometry(0.66, 0.72, 0.5, 8);
+    const drumGeo = new THREE.CylinderGeometry(0.52, 0.52, 2.3, 8, 1, true);
+    const ringGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.08, 8);
+    const capGeo = new THREE.ConeGeometry(0.74, 0.55, 8);
+    const finialGeo = new THREE.SphereGeometry(0.09, 8, 6);
+
+    const kioskSpots = [
+      [-14, 80, 0.3],
+      [-46, 104, 1.9],
+      [-16, 190, -0.8],
+    ];
+    for (const [kx, kz, rot] of kioskSpots) {
+      const ky = ctx.getHeight(kx, kz);
+      const kiosk = new THREE.Group();
+      kiosk.position.set(kx, ky, kz);
+      kiosk.rotation.y = rot;
+
+      const plinth = new THREE.Mesh(plinthGeo, mats.granite);
+      plinth.position.y = -0.1;
+      enableShadows(plinth, true, true);
+      kiosk.add(plinth);
+
+      const drum = new THREE.Mesh(drumGeo, posterDrumMat);
+      drum.position.y = 1.35;
+      enableShadows(drum, true, true);
+      kiosk.add(drum);
+
+      const botRing = new THREE.Mesh(ringGeo, mats.darkBronze);
+      botRing.position.y = 0.24;
+      enableShadows(botRing, true, true);
+      kiosk.add(botRing);
+
+      const topRing = new THREE.Mesh(ringGeo, mats.darkBronze);
+      topRing.position.y = 2.5;
+      enableShadows(topRing, true, true);
+      kiosk.add(topRing);
+
+      const cap = new THREE.Mesh(capGeo, mats.copperPatina);
+      cap.position.y = 2.82;
+      enableShadows(cap, true, true);
+      kiosk.add(cap);
+
+      const finial = new THREE.Mesh(finialGeo, mats.copperPatina);
+      finial.position.y = 3.13;
+      enableShadows(finial, false, true);
+      kiosk.add(finial);
+
+      hoLife.add(kiosk);
+    }
+
+    // Sidewalk chalk messages conformed to Ho Plaza pavers
+    const makeChalkTexture = (lines, color, accent, doodle) => {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, 512, 256);
+
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const jitters = [[-1, -1], [1, 0], [0, 1]];
+
+      lines.forEach((line, idx) => {
+        const yPos = lines.length === 1 ? 128 : (idx === 0 ? 94 : 164);
+        g.font = idx === 0 ? 'bold 50px sans-serif' : 'bold 38px sans-serif';
+        g.fillStyle = idx === 0 ? color : accent;
+        for (const [jx, jy] of jitters) {
+          g.globalAlpha = 0.55;
+          g.fillText(line, 256 + jx, yPos + jy, 450);
+        }
+      });
+
+      // Chalky underline & simple hand-drawn heart or star doodle
+      g.strokeStyle = accent;
+      g.lineWidth = 5;
+      g.lineCap = 'round';
+      for (const [jx, jy] of jitters) {
+        g.globalAlpha = 0.5;
+        g.beginPath();
+        g.moveTo(88 + jx, 212 + jy);
+        g.quadraticCurveTo(256 + jx, 224 + jy, 424 + jx, 210 + jy);
+        g.stroke();
+
+        if (doodle === 'heart') {
+          const hx = 446 + jx;
+          const hy = 62 + jy;
+          g.beginPath();
+          g.moveTo(hx, hy + 14);
+          g.bezierCurveTo(hx - 22, hy - 4, hx - 16, hy - 22, hx, hy - 8);
+          g.bezierCurveTo(hx + 16, hy - 22, hx + 22, hy - 4, hx, hy + 14);
+          g.stroke();
+        } else {
+          const sx = 64 + jx;
+          const sy = 56 + jy;
+          g.beginPath();
+          for (let p = 0; p < 5; p++) {
+            const a1 = -Math.PI / 2 + (p * 2 * Math.PI) / 5;
+            const a2 = a1 + Math.PI / 5;
+            const rx1 = sx + Math.cos(a1) * 18;
+            const ry1 = sy + Math.sin(a1) * 18;
+            const rx2 = sx + Math.cos(a2) * 8;
+            const ry2 = sy + Math.sin(a2) * 8;
+            if (p === 0) g.moveTo(rx1, ry1);
+            else g.lineTo(rx1, ry1);
+            g.lineTo(rx2, ry2);
+          }
+          g.closePath();
+          g.stroke();
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const chalkSpecs = [
+      { lines: ['GO BIG RED!'], color: '#ffd1dc', accent: '#ffe9a8', doodle: 'heart', x: -28, z: 92, rot: 0.1, w: 3.2, h: 1.6 },
+      { lines: ['SA ELECTIONS', 'VOTE TUES'], color: '#bde0fe', accent: '#f7f3e8', doodle: 'star', x: -30, z: 176, rot: -0.2, w: 3.0, h: 1.5 },
+      { lines: ['A CAPPELLA', 'FRI 8PM ★ BAILEY'], color: '#ffe9a8', accent: '#ffd1dc', doodle: 'star', x: -24, z: 72, rot: 0.05, w: 3.0, h: 1.5 },
+    ];
+
+    for (const sp of chalkSpecs) {
+      const geo = new THREE.PlaneGeometry(sp.w, sp.h, 6, 3);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      const cosR = Math.cos(sp.rot);
+      const sinR = Math.sin(sp.rot);
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        const wx = sp.x + vx * cosR + vz * sinR;
+        const wz = sp.z - vx * sinR + vz * cosR;
+        pos.setY(i, ctx.getHeight(wx, wz) + 0.24);
+      }
+      geo.computeVertexNormals();
+
+      const chalkTex = makeChalkTexture(sp.lines, sp.color, sp.accent, sp.doodle);
+      const chalkMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: chalkTex || undefined,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        roughness: 0.95,
+      });
+      chalkMats.push(chalkMat);
+
+      const mesh = new THREE.Mesh(geo, chalkMat);
+      mesh.position.set(sp.x, 0, sp.z);
+      mesh.rotation.y = sp.rot;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.userData.noBatch = true;
+      hoLife.add(mesh);
+    }
+
+    group.add(hoLife);
+  }
+
+  // =========================================================================
   // ANIMATABLES (Clock hands, Chimes bells, Dragon Day, Hammocks, Flag, Night glow)
   // =========================================================================
   const clockColorDay = new THREE.Color(0xfaf2de);
@@ -4440,10 +4719,17 @@ export function buildRegion(ctx) {
           quadBluestoneMat.roughness += (targetR - quadBluestoneMat.roughness) * lerpAlpha;
         }
 
-        // 7. Night emissive glow boost
+        // 7. Night & sunset emissive glow boost
         for (const item of nightEmissiveMats) {
-          const target = isNight ? item.night : item.day;
+          const target = isNight
+            ? item.night
+            : (timePreset === 'sunset' ? (item.sunset ?? item.day) : item.day);
           item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * lerpAlpha;
+        }
+
+        // 8. Ho Plaza sidewalk chalk fades in rain and restores in clear weather
+        for (const m of chalkMats) {
+          m.opacity += ((isRain ? 0.28 : 0.92) - m.opacity) * lerpAlpha * 0.25;
         }
       },
     });

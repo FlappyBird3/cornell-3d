@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const FOOTING = 0.55; // metres every skirt, pad & step base is embedded below the lowest ground it covers
+const MAX_SKIRT = 8.0;
 
 function isPointInPolygon(pts, x, z) {
   let inside = false;
@@ -2092,6 +2096,28 @@ export class CampusBuilder {
     return mat;
   }
 
+  // Lowest visible ground at (x, z): LiDAR height or the carved creek/lake channel below it
+  _groundY(x, z) {
+    const h = this.terrain.getHeight(x, z);
+    return this.terrain.getMeshHeight ? Math.min(h, this.terrain.getMeshHeight(x, z)) : h;
+  }
+
+  // Lowest & highest ground across an axis-aligned footprint
+  _groundRange(minX, maxX, minZ, maxZ, step = 1.5) {
+    const nx = Math.max(1, Math.ceil((maxX - minX) / step));
+    const nz = Math.max(1, Math.ceil((maxZ - minZ) / step));
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i <= nx; i++) {
+      for (let j = 0; j <= nz; j++) {
+        const y = this._groundY(minX + ((maxX - minX) * i) / nx, minZ + ((maxZ - minZ) * j) / nz);
+        min = Math.min(min, y);
+        max = Math.max(max, y);
+      }
+    }
+    return { min, max };
+  }
+
   _buildGreens() {
     const quadMat = new THREE.MeshStandardMaterial({
       color: '#436e38',
@@ -2165,6 +2191,12 @@ export class CampusBuilder {
     const pathPositions = [];
     const pathNormals = [];
     const pathUvs = [];
+    const pathCurbPositions = [];
+    const roadSkirtY = (v) =>
+      v[1] - Math.min(MAX_SKIRT, Math.max(1.0, v[1] - this._groundY(v[0], v[2]) + 0.65));
+    const pathSkirtY = (v) =>
+      v[1] - Math.min(6.0, Math.max(0, v[1] - this._groundY(v[0], v[2])) + FOOTING);
+    const pathNeedsSkirt = (v) => v[1] - this._groundY(v[0], v[2]) > 0.12;
 
     const addRibbon = (pts, width, yOff, isRoad) => {
       for (let i = 0; i < pts.length - 1; i++) {
@@ -2215,11 +2247,10 @@ export class CampusBuilder {
             for (let k = 0; k < 6; k++) roadNormals.push(0, 1, 0);
             roadUvs.push(0, v0u, 1, v0u, 1, v1u, 0, v0u, 1, v1u, 0, v1u);
             // Grounded Ithaca concrete curb / embankment skirts along both road edges so sloped streets never float
-            const skirtDrop = 0.95;
-            const l0b = [v0[0], v0[1] - skirtDrop, v0[2]];
-            const l1b = [v3[0], v3[1] - skirtDrop, v3[2]];
-            const r0b = [v1[0], v1[1] - skirtDrop, v1[2]];
-            const r1b = [v2[0], v2[1] - skirtDrop, v2[2]];
+            const l0b = [v0[0], roadSkirtY(v0), v0[2]];
+            const l1b = [v3[0], roadSkirtY(v3), v3[2]];
+            const r0b = [v1[0], roadSkirtY(v1), v1[2]];
+            const r1b = [v2[0], roadSkirtY(v2), v2[2]];
             curbPositions.push(...v0, ...v3, ...l1b, ...v0, ...l1b, ...l0b);
             curbPositions.push(...v2, ...v1, ...r0b, ...v2, ...r0b, ...r1b);
             // Raised 0.26m-wide light-granite/concrete top curb lips along both outer road edges at y + 0.065m
@@ -2252,6 +2283,13 @@ export class CampusBuilder {
             pathPositions.push(...v0, ...v1, ...v2, ...v0, ...v2, ...v3);
             for (let k = 0; k < 6; k++) pathNormals.push(0, 1, 0);
             pathUvs.push(0, v0u, 1, v0u, 1, v1u, 0, v0u, 1, v1u, 0, v1u);
+            // Concrete retaining edges wherever the level walkway stands proud of the hillside
+            for (const [a, c] of [[v0, v3], [v2, v1]]) {
+              if (!pathNeedsSkirt(a) && !pathNeedsSkirt(c)) continue;
+              const ab = [a[0], pathSkirtY(a), a[2]];
+              const cb = [c[0], pathSkirtY(c), c[2]];
+              pathCurbPositions.push(...a, ...c, ...cb, ...a, ...cb, ...ab);
+            }
           }
         }
       }
@@ -2451,6 +2489,15 @@ export class CampusBuilder {
       mesh.receiveShadow = true;
       this.group.add(mesh);
     }
+
+    if (pathCurbPositions.length) {
+      const pcGeo = new THREE.BufferGeometry();
+      pcGeo.setAttribute('position', new THREE.Float32BufferAttribute(pathCurbPositions, 3));
+      pcGeo.computeVertexNormals();
+      const pcMesh = new THREE.Mesh(pcGeo, new THREE.MeshLambertMaterial({ color: '#8e8b84' }));
+      pcMesh.receiveShadow = true;
+      this.group.add(pcMesh);
+    }
   }
 
   _buildSteps() {
@@ -2475,19 +2522,19 @@ export class CampusBuilder {
         arr.push(...a, ...b, ...c, ...a, ...c, ...e);
       };
       quad(v010, v110, v111, v011); // top
-      quad(v001, v101, v111, v011); // front
-      quad(v100, v000, v010, v110); // back
-      quad(v000, v001, v011, v010); // left
-      quad(v101, v100, v110, v111); // right
+      quad(v011, v111, v101, v001); // front
+      quad(v110, v010, v000, v100); // back
+      quad(v010, v011, v001, v000); // left
+      quad(v111, v110, v100, v101); // right
     };
 
-    const pushSlopedBeam = (arr, ax, ay, az, bx, by, bz, halfW, halfH, rx, rz) => {
-      const aL0 = [ax - rx * halfW, ay - halfH, az - rz * halfW];
-      const aR0 = [ax + rx * halfW, ay - halfH, az + rz * halfW];
+    const pushSlopedBeam = (arr, ax, ay, az, bx, by, bz, halfW, halfH, rx, rz, dropA = halfH, dropB = halfH) => {
+      const aL0 = [ax - rx * halfW, ay - dropA, az - rz * halfW];
+      const aR0 = [ax + rx * halfW, ay - dropA, az + rz * halfW];
       const aR1 = [ax + rx * halfW, ay + halfH, az + rz * halfW];
       const aL1 = [ax - rx * halfW, ay + halfH, az - rz * halfW];
-      const bL0 = [bx - rx * halfW, by - halfH, bz - rz * halfW];
-      const bR0 = [bx + rx * halfW, by - halfH, bz + rz * halfW];
+      const bL0 = [bx - rx * halfW, by - dropB, bz - rz * halfW];
+      const bR0 = [bx + rx * halfW, by - dropB, bz + rz * halfW];
       const bR1 = [bx + rx * halfW, by + halfH, bz + rz * halfW];
       const bL1 = [bx - rx * halfW, by + halfH, bz - rz * halfW];
       const quad = (p0, p1, p2, p3) => arr.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
@@ -2495,6 +2542,8 @@ export class CampusBuilder {
       quad(aR0, aL0, bL0, bR0); // bottom
       quad(aL0, aL1, bL1, bL0); // left
       quad(aR1, aR0, bR0, bR1); // right
+      quad(aL1, aL0, aR0, aR1); // start cap
+      quad(bR1, bR0, bL0, bL1); // end cap
     };
 
     for (const st of stepsList) {
@@ -2527,33 +2576,56 @@ export class CampusBuilder {
           const len = Math.hypot(dx, dz);
           if (len < 0.4) continue;
 
-          const y0 = this.terrain.getHeight(x0, z0);
-          const y1 = this.terrain.getHeight(x1, z1);
+          // Ground across the full stair width (left cheek, center, right cheek)
+          const cheekOff = w * 0.5 + 0.16;
+          const crossGround = (x, z) => {
+            const hC = this.terrain.getHeight(x, z);
+            const hL = this.terrain.getHeight(x - rx * cheekOff, z - rz * cheekOff);
+            const hR = this.terrain.getHeight(x + rx * cheekOff, z + rz * cheekOff);
+            return {
+              hi: Math.max(hC, hL, hR),
+              lo: Math.min(
+                this._groundY(x, z),
+                this._groundY(x - rx * cheekOff, z - rz * cheekOff),
+                this._groundY(x + rx * cheekOff, z + rz * cheekOff)
+              ),
+            };
+          };
+          const g0 = crossGround(x0, z0);
+          const g1 = crossGround(x1, z1);
+          const y0 = g0.hi;
+          const y1 = g1.hi;
           const dy = y1 - y0;
 
           // Number of individual stone steps along this sub-flight (~0.42m tread)
           const nSteps = Math.max(2, Math.min(30, Math.round(len / 0.42)));
           const treadD = (len / nSteps) + 0.08;
           const riserH = Math.max(0.36, Math.abs(dy) / nSteps + 0.42);
+          // Extra depth the cheek walls need where the ground dips between the two sampled ends
+          let sag = 0;
 
           for (let s = 0; s < nSteps; s++) {
             const frac = (s + 0.5) / nSteps;
             const sx = x0 + dx * frac;
             const sz = z0 + dz * frac;
             const linY = y0 + dy * frac;
-            const sy = Math.max(linY, this.terrain.getHeight(sx, sz)) + 0.22;
-            pushBox(treadPos, sx, sy - riserH * 0.5, sz, w, riserH, treadD, ux, uz, rx, rz);
+            const g = crossGround(sx, sz);
+            const sy = Math.max(linY, g.hi) + 0.22;
+            const blockH = Math.min(MAX_SKIRT, Math.max(riserH, sy - (g.lo - FOOTING)));
+            pushBox(treadPos, sx, sy - blockH * 0.5, sz, w, blockH, treadD, ux, uz, rx, rz);
+            sag = Math.max(sag, g0.lo + (g1.lo - g0.lo) * frac - g.lo);
           }
 
           // Flanking Ithaca bluestone/limestone cheek walls hugging the sub-segment slope
           for (const side of [-1, 1]) {
-            const ox = rx * side * (w * 0.5 + 0.16);
-            const oz = rz * side * (w * 0.5 + 0.16);
+            const ox = rx * side * cheekOff;
+            const oz = rz * side * cheekOff;
+            const cheekDrop = (y, g) => Math.min(MAX_SKIRT, Math.max(0.56, y + 0.15 - (g.lo - sag - FOOTING)));
             pushSlopedBeam(
               cheekPos,
               x0 + ox, y0 + 0.15, z0 + oz,
               x1 + ox, y1 + 0.15, z1 + oz,
-              0.16, 0.56, rx, rz
+              0.16, 0.56, rx, rz, cheekDrop(y0, g0), cheekDrop(y1, g1)
             );
           }
 
@@ -2584,7 +2656,7 @@ export class CampusBuilder {
                 const px = x0 + dx * frac + ox;
                 const pz = z0 + dz * frac + oz;
                 const railTopY = y0 + dy * frac + 1.12;
-                const postH = 1.18;
+                const postH = 1.12 + 0.3; // embedded into the cheek wall / tread block
                 pushBox(railPos, px, railTopY - postH * 0.5, pz, 0.055, postH, 0.055, ux, uz, rx, rz);
               }
             }
@@ -3262,13 +3334,41 @@ export class CampusBuilder {
         entGroup.add(sconce);
       }
 
-      // 3 Ithaca bluestone entrance steps + top landing with subsurface skirt so sloped terrain never leaves floating gaps
-      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.52, 4.2), dm.stepStone);
-      landing.position.set(0.75, -0.04, 0);
+      const localGroundOffset = (lx, lz) => {
+        const wx = mxBase + bestEdge.nx * lx + tx * lz;
+        const wz = mzBase + bestEdge.nz * lx + tz * lz;
+        return this._groundY(wx, wz) - entY;
+      };
+      // Lowest & highest ground beneath a facade-aligned rectangle (4 corners + mid-span points)
+      const localGroundRange = (lx, lz, w, d) => {
+        let min = Infinity;
+        let max = -Infinity;
+        for (const ox of [-0.5, 0, 0.5]) {
+          for (const oz of [-0.5, 0, 0.5]) {
+            const y = localGroundOffset(lx + ox * w, lz + oz * d);
+            min = Math.min(min, y);
+            max = Math.max(max, y);
+          }
+        }
+        return { min, max };
+      };
+      // Box whose top stays at topY while its base is buried below the lowest ground under it
+      const addGroundedBox = (mat, w, d, lx, topY, lz) => {
+        const h = Math.max(0.3, topY - (localGroundRange(lx, lz, w, d).min - FOOTING));
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(lx, topY - h * 0.5, lz);
+        entGroup.add(m);
+      };
+
+      // 3 Ithaca bluestone entrance steps + top landing, skirted below the lowest corner of the whole stoop
+      const stoopBase = Math.min(-0.8, localGroundRange(1.42, 0, 2.84, 4.2).min - FOOTING);
+      const landingH = 0.72 - stoopBase;
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.5, landingH, 4.2), dm.stepStone);
+      landing.position.set(0.75, 0.72 - landingH * 0.5, 0);
       entGroup.add(landing);
       for (let st = 0; st < 3; st++) {
         const stepTop = 0.22 * (3 - st);
-        const stepH = stepTop + 0.8;
+        const stepH = stepTop - stoopBase;
         const stepM = new THREE.Mesh(new THREE.BoxGeometry(0.46, stepH, 4.2), dm.stepStone);
         stepM.position.set(1.5 + st * 0.44 + 0.22, stepTop - stepH * 0.5, 0);
         entGroup.add(stepM);
@@ -3289,16 +3389,9 @@ export class CampusBuilder {
 
       // Galvanized steel U-loop Cornell bike rack right beside the entrance (individually terrain-grounded on slopes!)
       if (bestEdge.len >= 13) {
-        const localGroundOffset = (lx, lz) => {
-          const wx = mxBase + bestEdge.nx * lx + tx * lz;
-          const wz = mzBase + bestEdge.nz * lx + tz * lz;
-          return this.terrain.getHeight(wx, wz) - entY;
-        };
-
-        const rackY = localGroundOffset(1.55, 4.2);
-        const rackPad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.96, 3.2), dm.stepStone);
-        rackPad.position.set(1.55, rackY - 0.38, 4.2);
-        entGroup.add(rackPad);
+        // Level pad seated on its uphill edge so no loop is buried, with its base below the lowest corner
+        const rackY = localGroundRange(1.55, 4.2, 1.6, 3.2).max;
+        addGroundedBox(dm.stepStone, 1.6, 3.2, 1.55, rackY + 0.1, 4.2);
         for (let bIdx = 0; bIdx < 4; bIdx++) {
           const bz = 3.1 + bIdx * 0.72;
           const uTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.06), dm.bikeSteel);
@@ -3311,19 +3404,12 @@ export class CampusBuilder {
           }
         }
         // Cornell black trash + blue recycling station on the opposite side (grounded to exact slope height)
-        const binY = localGroundOffset(1.35, -3.82);
-        const trash = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.18, 0.55), dm.binDark);
-        trash.position.set(1.35, binY + 0.39, -3.5);
-        entGroup.add(trash);
-        const recycle = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.18, 0.55), dm.binBlue);
-        recycle.position.set(1.35, binY + 0.39, -4.15);
-        entGroup.add(recycle);
+        for (const [mat, bz] of [[dm.binDark, -3.5], [dm.binBlue, -4.15]]) {
+          addGroundedBox(mat, 0.55, 0.55, 1.35, localGroundOffset(1.35, bz) + 0.98, bz);
+        }
         // Foundation evergreen hedges flanking the stoop (grounded individually on sloped terrain)
         for (const hz of [-2.75, 2.75]) {
-          const hedgeY = localGroundOffset(0.68, hz);
-          const hedge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 1.35), dm.hedge);
-          hedge.position.set(0.68, hedgeY + 0.3, hz);
-          entGroup.add(hedge);
+          addGroundedBox(dm.hedge, 0.95, 1.35, 0.68, localGroundOffset(0.68, hz) + 0.825, hz);
         }
       }
       this.group.add(entGroup);
@@ -3618,18 +3704,20 @@ export class CampusBuilder {
       }
       // Monumental Campus Rd (north) Limestone Portico with 4 fluted columns, pediment & 5 granite steps + bronze rails
       const portZ = cz - spanZ * 0.5 - 2.6;
+      const portBase = this._groundRange(cx - 7.6, cx + 7.6, portZ - 4.9, portZ - 1.2).min - FOOTING;
       const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(16.0, 1.4, 5.6), trimMat);
       porticoRoof.position.set(cx, gy + 9.4, portZ);
       this.group.add(porticoRoof);
       for (const ox of [-6.0, -2.0, 2.0, 6.0]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 8.2, 12), trimMat);
-        col.position.set(cx + ox, gy + 5.0, portZ - 1.8);
+        const colH = Math.max(8.2, gy + 9.1 - portBase);
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, colH, 12), trimMat);
+        col.position.set(cx + ox, gy + 9.1 - colH * 0.5, portZ - 1.8);
         col.castShadow = true;
         this.group.add(col);
       }
       for (let s = 0; s < 5; s++) {
         const stepTop = 0.24 * (5 - s);
-        const sh = stepTop + 0.65;
+        const sh = Math.max(stepTop + 0.65, gy + stepTop - portBase);
         const step = new THREE.Mesh(new THREE.BoxGeometry(15.2, sh, 0.55), graniteMat);
         step.position.set(cx, gy + stepTop - sh * 0.5, portZ - 2.6 - s * 0.5);
         this.group.add(step);
@@ -3650,18 +3738,29 @@ export class CampusBuilder {
       const woodMat = new THREE.MeshLambertMaterial({ color: '#8f5f39' });
       const gy = this.terrain.getHeight(cx, cz + spanZ * 0.5 + 2.0);
       const ez = cz + spanZ * 0.5 + 1.6;
+      const terraceBase = Math.min(gy, this._groundRange(cx - 4.9, cx + 4.9, ez - 1.9, ez + 2.7).min) - FOOTING;
+      // Concrete pad whose top stays at topY while its base is buried below its lowest corner
+      const addPad = (px, pz, w, d, topY) => {
+        const base = this._groundRange(px - w * 0.5, px + w * 0.5, pz - d * 0.5, pz + d * 0.5).min - FOOTING;
+        const h = Math.max(0.3, topY - base);
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
+        pad.position.set(px, topY - h * 0.5, pz);
+        pad.receiveShadow = true;
+        this.group.add(pad);
+      };
 
       // Glass lobby pavilion & cantilevered dark-bronze canopy
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.38, 4.4), bronzeMat);
       canopy.position.set(cx, gy + 4.4, ez);
       this.group.add(canopy);
-      const vestibule = new THREE.Mesh(new THREE.BoxGeometry(9.6, 4.0, 2.2), glassMat);
-      vestibule.position.set(cx, gy + 2.2, ez - 0.8);
+      const vestH = gy + 4.2 - terraceBase;
+      const vestibule = new THREE.Mesh(new THREE.BoxGeometry(9.6, vestH, 2.2), glassMat);
+      vestibule.position.set(cx, gy + 4.2 - vestH * 0.5, ez - 0.8);
       this.group.add(vestibule);
       // 3-step bluestone terrace + dual brushed-steel handrails with subsurface grounding skirt
       for (let s = 0; s < 3; s++) {
         const stepTop = 0.22 * (3 - s);
-        const sh = stepTop + 0.65;
+        const sh = Math.max(stepTop + 0.65, gy + stepTop - terraceBase);
         const st = new THREE.Mesh(new THREE.BoxGeometry(9.8, sh, 0.52), stoneMat);
         st.position.set(cx, gy + stepTop - sh * 0.5, ez + 1.4 + s * 0.48);
         this.group.add(st);
@@ -3680,18 +3779,22 @@ export class CampusBuilder {
       // Dedicated 8-loop stainless bike rack corral + courtyard benches
       for (let bIdx = 0; bIdx < 8; bIdx++) {
         const bx = cx + 7.2 + bIdx * 0.85;
+        const loopY = this.terrain.getHeight(bx, ez + 1.8);
+        addPad(bx, ez + 1.8, 0.86, 1.3, loopY + 0.08);
         const loopTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.82), steelMat);
-        loopTop.position.set(bx, gy + 0.85, ez + 1.8);
+        loopTop.position.set(bx, loopY + 0.85, ez + 1.8);
         this.group.add(loopTop);
         for (const dz of [1.4, 2.2]) {
           const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.82, 0.06), steelMat);
-          leg.position.set(bx, gy + 0.42, ez + dz);
+          leg.position.set(bx, loopY + 0.42, ez + dz);
           this.group.add(leg);
         }
       }
       for (const ox of [-8.2, -11.4]) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.48, 0.65), woodMat);
-        bench.position.set(cx + ox, gy + 0.45, ez + 2.4);
+        const benchY = this.terrain.getHeight(cx + ox, ez + 2.4);
+        addPad(cx + ox, ez + 2.4, 2.6, 1.1, benchY + 0.1);
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.62, 0.65), woodMat);
+        bench.position.set(cx + ox, benchY + 0.38, ez + 2.4);
         this.group.add(bench);
       }
     } else if (nameLower.includes('fuertes observatory')) {
@@ -3746,85 +3849,374 @@ export class CampusBuilder {
     }
   }
 
+  // Spatial hash of every street, walkway, bridge & stair segment. Returns true when (x, z) lies within
+  // `clear` metres of a paved edge (clear must stay <= 6)
+  _createPavementIndex() {
+    const CELL = 16;
+    const MAX_CLEAR = 6;
+    const grid = new Map();
+    const key = (i, j) => i * 4096 + j;
+    const addLine = (pts, halfW) => {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, az] = pts[i];
+        const [bx, bz] = pts[i + 1];
+        const pad = halfW + MAX_CLEAR;
+        const seg = { ax, az, dx: bx - ax, dz: bz - az, halfW };
+        const i1 = Math.floor((Math.max(ax, bx) + pad) / CELL);
+        const j1 = Math.floor((Math.max(az, bz) + pad) / CELL);
+        for (let gi = Math.floor((Math.min(ax, bx) - pad) / CELL); gi <= i1; gi++) {
+          for (let gj = Math.floor((Math.min(az, bz) - pad) / CELL); gj <= j1; gj++) {
+            const k = key(gi, gj);
+            if (!grid.has(k)) grid.set(k, []);
+            grid.get(k).push(seg);
+          }
+        }
+      }
+    };
+    for (const r of this.data.roads) {
+      if (!r.p || r.p.length < 2) continue;
+      const isRoad = (r.k || '').startsWith('road');
+      addLine(r.p, (isRoad ? r.w || 7.0 : Math.max(1.8, Math.min(r.w || 2.4, 3.2))) * 0.5);
+    }
+    for (const st of this.data.steps || []) {
+      if (st.p && st.p.length > 1) addLine(st.p, (st.w || 2.6) * 0.5 + 0.32);
+    }
+
+    return (x, z, clear) => {
+      const segs = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+      if (!segs) return false;
+      for (const s of segs) {
+        const len2 = s.dx * s.dx + s.dz * s.dz;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (z - s.az) * s.dz) / len2)) : 0;
+        if (Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t) < s.halfW + clear) return true;
+      }
+      return false;
+    };
+  }
+
+  // Static trunk + crown templates per species (origin = ground line, trunks run below it into the slope)
+  _createTreeTemplates() {
+    const merge = (parts) => {
+      const flat = parts.map((g) => {
+        const f = g.index ? g.toNonIndexed() : g;
+        f.deleteAttribute('uv');
+        return f;
+      });
+      const merged = mergeGeometries(flat);
+      merged.computeVertexNormals();
+      return merged;
+    };
+    const ROOT = 0.9;
+    const trunk = (rTop, rBase, h, sides = 7) => {
+      const g = new THREE.CylinderGeometry(rTop, rBase, h + ROOT, sides, 1, true);
+      g.translate(0, (h - ROOT) * 0.5, 0);
+      return g;
+    };
+    const limb = (from, to, rTop, rBase) => {
+      const a = new THREE.Vector3(...from);
+      const dir = new THREE.Vector3(...to).sub(a);
+      const len = dir.length();
+      const g = new THREE.CylinderGeometry(rTop, rBase, len, 5, 1, true);
+      g.translate(0, len * 0.5, 0);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()));
+      g.translate(...from);
+      return g;
+    };
+    const lobe = (r, squash, x, y, z) => {
+      const g = new THREE.IcosahedronGeometry(r, 1);
+      g.scale(1, squash, 1);
+      g.translate(x, y, z);
+      return g;
+    };
+    // Tapered conifer tier whose outer boughs droop below its hub
+    const tier = (r, h, y, turn) => {
+      const g = new THREE.ConeGeometry(r, h, 9, 2);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const f = Math.hypot(pos.getX(i), pos.getZ(i)) / r;
+        pos.setY(i, pos.getY(i) - f * f * h * 0.17);
+      }
+      g.rotateY(turn);
+      g.translate(0, y + h * 0.5, 0);
+      return g;
+    };
+
+    const elmLimbs = [
+      [2.5, 7.6, 0.5],
+      [-1.5, 7.9, 2.1],
+      [-1.1, 7.7, -2.2],
+    ];
+    return {
+      hemlock: {
+        trunk: merge([trunk(0.12, 0.36, 7.6)]),
+        crown: merge([
+          tier(2.75, 3.7, 1.7, 0),
+          tier(2.2, 3.4, 3.9, 0.35),
+          tier(1.6, 3.0, 6.0, 0.7),
+          tier(0.95, 2.6, 8.0, 1.05),
+        ]),
+      },
+      elm: {
+        trunk: merge([
+          trunk(0.36, 0.44, 4.4, 8),
+          limb([0, -ROOT, 0], [0, 1.1, 0], 0.4, 0.78),
+          ...elmLimbs.map((to) => limb([0, 4.1, 0], to, 0.14, 0.3)),
+        ]),
+        crown: merge([
+          lobe(2.7, 0.66, 2.6, 8.4, 0.5),
+          lobe(2.6, 0.68, -1.6, 8.7, 2.2),
+          lobe(2.6, 0.66, -1.2, 8.5, -2.3),
+          lobe(2.8, 0.7, 0.1, 9.9, 0),
+        ]),
+      },
+      maple: {
+        trunk: merge([trunk(0.24, 0.42, 3.8)]),
+        crown: merge([
+          lobe(3.0, 0.95, 0, 5.9, 0),
+          lobe(2.1, 0.9, 1.7, 4.9, 1.0),
+          lobe(2.0, 0.9, -1.5, 4.8, -1.1),
+        ]),
+      },
+      ornamental: {
+        trunk: merge([trunk(0.11, 0.2, 2.1, 6)]),
+        crown: merge([lobe(1.55, 0.85, 0, 3.0, 0), lobe(1.1, 0.85, 0.8, 2.6, 0.5)]),
+      },
+    };
+  }
+
   _buildTrees() {
-    const positions = [];
     let seed = 1865;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
+    const terrain = this.terrain;
+    const waterDistance = (x, z) => terrain.getWaterDistance?.(x, z) ?? Infinity;
+    const slopeAt = (x, z) => terrain.getSlope?.(x, z) ?? 0;
+    const onPavement = this._createPavementIndex();
+    const greens = this.data.greens.filter((g) => g.p && g.p.length >= 3);
+    const playingFields = greens.filter((g) => /field|court/i.test(g.n || '')).map((g) => g.p);
 
-    const isBlocked = (x, z) => {
-      for (let i = 0; i < this.buildingColliders.length; i++) {
-        const c = this.buildingColliders[i];
-        if (x > c.minX - 4 && x < c.maxX + 4 && z > c.minZ - 4 && z < c.maxZ + 4) return true;
-      }
+    // Every footprint, including the hand-modelled hero halls that register no collider here
+    const footprints = this.data.buildings.filter((b) => b.p && b.p.length >= 3).map((b) => {
+      const xs = b.p.map((q) => q[0]);
+      const zs = b.p.map((q) => q[1]);
+      return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+    });
+    const nearBuilding = (x, z, pad) =>
+      footprints.some((c) => x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad);
+
+    const isBlocked = (x, z, pad = 4, paveClear = 1.2) => {
+      if (terrain._inBounds && !terrain._inBounds(x, z, 6)) return true;
       if (x > -24 && x < 55 && z > -240 && z < -30) return true;
       if (x > 445 && x < 560 && z > 350 && z < 515) return true;
       if (Math.hypot(x - 248, z + 515) < 22) return true;
       if (Math.hypot(x + 36, z - 48) < 28) return true;
-      return false;
+      if (waterDistance(x, z) < 4.5 || slopeAt(x, z) > 0.92) return true;
+      if (onPavement(x, z, paveClear)) return true;
+      if (playingFields.some((p) => isPointInPolygon(p, x, z))) return true;
+      return nearBuilding(x, z, pad);
     };
 
-    for (let attempt = 0; attempt < 2200 && positions.length < 680; attempt++) {
-      const x = -580 + rand() * 1450;
-      const z = -920 + rand() * 1620;
-      if (isBlocked(x, z)) continue;
-      const y = this.terrain.getHeight(x, z);
-      const scale = 0.75 + rand() * 0.75;
-      positions.push({ x, y, z, scale, rot: rand() * Math.PI * 2 });
+    // Talus boulders were placed before trails, stairs & foundations were known: clear any that overlap them
+    terrain.removeGorgeOutcrops?.((x, z, r) => onPavement(x, z, r + 0.3) || nearBuilding(x, z, r));
+
+    const pick = (list) => list[Math.floor(rand() * list.length)];
+    const anywhere = () => [-660 + rand() * 1520, -900 + rand() * 1680];
+    const inBox = (x0, x1, z0, z1) => [x0 + rand() * (x1 - x0), z0 + rand() * (z1 - z0)];
+
+    const avenueSegs = [];
+    for (const r of this.data.roads) {
+      // Feeney Way is the present-day name of East Avenue
+      if (r.k !== 'road' || !/^(Central Avenue|East Avenue|Feeney Way|Tower Road|Garden Avenue)$/.test(r.n || '')) continue;
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const [ax, az] = r.p[i];
+        const [bx, bz] = r.p[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        if (len > 1) avenueSegs.push({ ax, az, dx: (bx - ax) / len, dz: (bz - az) / len, len, halfW: (r.w || 7) * 0.5 });
+      }
     }
+    const avenueLen = avenueSegs.reduce((sum, s) => sum + s.len, 0);
+    const alongAvenue = () => {
+      let d = rand() * avenueLen;
+      const s = avenueSegs.find((a) => (d -= a.len) <= 0) || avenueSegs[avenueSegs.length - 1];
+      const t = rand() * s.len;
+      const off = (s.halfW + 2.8 + rand() * 4) * (rand() > 0.5 ? 1 : -1);
+      return [s.ax + s.dx * t - s.dz * off, s.az + s.dz * t + s.dx * off];
+    };
+    const quads = greens.filter((g) => /quad|rawlings green|minn's garden/i.test(g.n || ''));
+    const lawns = greens.filter((g) => /quad|rawlings green|libe slope/i.test(g.n || ''));
+    const onLawn = () => {
+      const g = pick(lawns);
+      const xs = g.p.map((q) => q[0]);
+      const zs = g.p.map((q) => q[1]);
+      const pt = inBox(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs));
+      return isPointInPolygon(g.p, pt[0], pt[1]) ? pt : null;
+    };
+    const quadEdge = () => {
+      const pts = pick(quads).p;
+      const i = Math.floor(rand() * pts.length);
+      const [ax, az] = pts[i];
+      const [bx, bz] = pts[(i + 1) % pts.length];
+      const t = rand();
+      return [ax + (bx - ax) * t + (rand() - 0.5) * 9, az + (bz - az) * t + (rand() - 0.5) * 9];
+    };
+    const besideBuilding = (near, far) => {
+      const c = pick(footprints);
+      const [x, z] = inBox(c.minX - far, c.maxX + far, c.minZ - far, c.maxZ + far);
+      const inside = x > c.minX - near && x < c.maxX + near && z > c.minZ - near && z < c.maxZ + near;
+      return inside ? null : [x, z];
+    };
+    // Maples gather in loose groves of about five trees among campus & neighbourhood buildings
+    let grove = null;
+    let groveLeft = 0;
+    const inGrove = () => {
+      if (groveLeft-- <= 0 || !grove) {
+        grove = besideBuilding(9, 34);
+        groveLeft = 5;
+        return grove;
+      }
+      return [grove[0] + (rand() - 0.5) * 34, grove[1] + (rand() - 0.5) * 34];
+    };
 
-    const trunkGeo = new THREE.CylinderGeometry(0.24, 0.38, 3.6, 7);
-    trunkGeo.translate(0, 1.8, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3b2b', roughness: 0.94 });
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, positions.length);
-    trunks.castShadow = true;
-
-    // Organic leafy deciduous oak/maple canopy (clustered icosahedron crown instead of pine cones!)
-    const canopyMainGeo = new THREE.IcosahedronGeometry(3.1, 1);
-    canopyMainGeo.scale(1.15, 0.88, 1.15);
-    canopyMainGeo.translate(0, 5.4, 0);
-    const canopySideGeo = new THREE.IcosahedronGeometry(2.1, 1);
-    canopySideGeo.translate(1.4, 4.9, 0.9);
+    const species = [
+      {
+        key: 'hemlock',
+        count: 260,
+        radius: 2.7,
+        scale: [0.85, 0.75],
+        pad: 4,
+        propose: anywhere,
+        accept: (x, z, i) => {
+          const wd = waterDistance(x, z);
+          return wd < 34 || (i % 4 === 0 && slopeAt(x, z) >= 0.24);
+        },
+        tint: (c) => c.setHSL(0.31 + rand() * 0.05, 0.36 + rand() * 0.12, 0.05 + rand() * 0.035),
+      },
+      {
+        key: 'elm',
+        count: 180,
+        radius: 4.6,
+        scale: [0.9, 0.45],
+        pad: 5.5,
+        propose: (i) => {
+          if (i % 9 < 4 && avenueSegs.length) return alongAvenue();
+          if (i % 9 < 6) return inBox(-62, 86, -322, -4);
+          if (i % 9 < 7) return inBox(434, 652, -132, -42);
+          return lawns.length ? onLawn() : anywhere();
+        },
+        accept: (x, z) => slopeAt(x, z) < 0.5,
+        tint: (c) => c.setHSL(0.235 + rand() * 0.075, 0.36 + rand() * 0.1, 0.2 + rand() * 0.08),
+      },
+      {
+        key: 'maple',
+        count: 270,
+        radius: 3.4,
+        scale: [0.75, 0.6],
+        pad: 4,
+        propose: inGrove,
+        accept: (x, z) => slopeAt(x, z) < 0.6,
+        tint: (c) => {
+          const r = rand();
+          if (r < 0.46) c.setHSL(0.24 + rand() * 0.06, 0.42, 0.24 + rand() * 0.08);
+          else if (r < 0.68) c.set('#c98a2c');
+          else if (r < 0.85) c.set('#b85824');
+          else c.set('#a62e26');
+          return c.multiplyScalar(0.88 + rand() * 0.24);
+        },
+      },
+      {
+        key: 'ornamental',
+        count: 110,
+        radius: 1.7,
+        scale: [0.85, 0.5],
+        pad: 2.5,
+        propose: (i) => (i % 3 < 2 && quads.length ? quadEdge() : besideBuilding(3, 10)),
+        accept: (x, z) => slopeAt(x, z) < 0.45,
+        tint: (c) =>
+          rand() < 0.22
+            ? c.setHSL(0.965 + rand() * 0.02, 0.32, 0.3 + rand() * 0.06)
+            : c.setHSL(0.22 + rand() * 0.08, 0.4, 0.27 + rand() * 0.08),
+      },
+    ];
 
     this.foliageMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
       roughness: 0.86,
       flatShading: true,
     });
-    const foliage = new THREE.InstancedMesh(canopyMainGeo, this.foliageMat, positions.length);
-    foliage.castShadow = true;
-    foliage.receiveShadow = true;
-    const foliageSide = new THREE.InstancedMesh(canopySideGeo, this.foliageMat, positions.length);
-    foliageSide.castShadow = true;
-    this.foliageMesh = foliage;
+    this._patchCanopyWind(this.foliageMat);
+    const barkMat = new THREE.MeshStandardMaterial({ color: '#4d3b2b', roughness: 0.94 });
+    const darkBarkMat = new THREE.MeshStandardMaterial({ color: '#33281f', roughness: 0.96 });
 
+    const templates = this._createTreeTemplates();
+    const placed = [];
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
-    positions.forEach((p, i) => {
-      dummy.position.set(p.x, p.y - 0.25, p.z);
-      dummy.rotation.set(0, p.rot, 0);
-      dummy.scale.setScalar(p.scale);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(i, dummy.matrix);
-      foliage.setMatrixAt(i, dummy.matrix);
-      foliageSide.setMatrixAt(i, dummy.matrix);
-      // Natural Ithaca deciduous palette (rich oak green, sunlit maple green, subtle gold-amber)
-      if (i % 9 === 0) col.setHSL(0.11 + (i % 3) * 0.015, 0.55, 0.38); // early Ithaca autumn gold
-      else col.setHSL(0.27 + (i % 6) * 0.014, 0.36, 0.23 + (i % 5) * 0.025);
-      foliage.setColorAt(i, col);
-      foliageSide.setColorAt(i, col.clone().multiplyScalar(0.92));
-    });
-    trunks.instanceMatrix.needsUpdate = true;
-    foliage.instanceMatrix.needsUpdate = true;
-    foliageSide.instanceMatrix.needsUpdate = true;
-    if (foliage.instanceColor) foliage.instanceColor.needsUpdate = true;
-    if (foliageSide.instanceColor) foliageSide.instanceColor.needsUpdate = true;
+    for (const sp of species) {
+      const own = [];
+      for (let attempt = 0; attempt < 60000 && own.length < sp.count; attempt++) {
+        const pt = sp.propose(attempt);
+        if (!pt) continue;
+        const [x, z] = pt;
+        if (!sp.accept(x, z, attempt) || isBlocked(x, z, sp.pad)) continue;
+        const scale = sp.scale[0] + rand() * sp.scale[1];
+        const radius = sp.radius * scale;
+        if (placed.some((q) => Math.hypot(q.x - x, q.z - z) < (q.radius + radius) * 0.72)) continue;
+        const tree = { x, z, y: terrain.getHeight(x, z), scale, radius, rot: rand() * Math.PI * 2 };
+        own.push(tree);
+        placed.push(tree);
+      }
+      if (!own.length) continue;
 
-    this.group.add(trunks);
-    this.group.add(foliage);
-    this.group.add(foliageSide);
+      const { trunk, crown } = templates[sp.key];
+      const trunks = new THREE.InstancedMesh(trunk, sp.key === 'hemlock' ? darkBarkMat : barkMat, own.length);
+      const crowns = new THREE.InstancedMesh(crown, this.foliageMat, own.length);
+      trunks.name = `trees-${sp.key}-trunks`;
+      crowns.name = `trees-${sp.key}-crowns`;
+      trunks.castShadow = true;
+      crowns.castShadow = true;
+      crowns.receiveShadow = true;
+      own.forEach((p, i) => {
+        dummy.position.set(p.x, p.y - 0.45, p.z);
+        dummy.rotation.set(0, p.rot, 0);
+        dummy.scale.setScalar(p.scale);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(i, dummy.matrix);
+        crowns.setMatrixAt(i, dummy.matrix);
+        crowns.setColorAt(i, sp.tint(col));
+      });
+      this.group.add(trunks, crowns);
+      if (sp.key === 'maple') this.foliageMesh = crowns;
+    }
+  }
+
+  // Sways instanced crowns in the vertex shader using the same wind uniforms as the quad grass
+  _patchCanopyWind(mat) {
+    const wind = this.terrain.getWindUniforms?.() || { uTime: { value: 0 }, uWindStrength: { value: 1.0 } };
+    mat.customProgramCacheKey = () => 'cornell-tree-canopy-wind-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = wind.uTime;
+      shader.uniforms.uWindStrength = wind.uWindStrength;
+      shader.vertexShader =
+        'uniform float uTime;\nuniform float uWindStrength;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           #ifdef USE_INSTANCING
+             float phase = instanceMatrix[3].x * 0.09 + instanceMatrix[3].z * 0.07;
+             float w = smoothstep(1.8, 7.5, position.y);
+             float flutter = sin(uTime * 2.8 + position.x * 1.6 + position.z * 1.4 + phase) * 0.055;
+             vec3 sway = vec3(
+               sin(uTime * 1.15 + phase) * 0.22 + flutter,
+               0.0,
+               cos(uTime * 0.92 + phase * 1.3) * 0.16 + flutter
+             ) * w * uWindStrength;
+             // World-space gust direction expressed in each tree's own rotated frame
+             transformed += (sway * mat3(instanceMatrix)) / length(instanceMatrix[0].xyz);
+           #endif`
+        );
+    };
   }
 
   setNightGlow(intensity) {

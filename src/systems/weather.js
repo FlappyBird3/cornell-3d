@@ -460,6 +460,7 @@ export class WeatherSystem {
     this._qualityTier = 'med'; // 'high' | 'med' | 'eco'
     this._shadowFrustumHalf = WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
     this._baseFogDensity = 0.00058;
+    this._fogAltClearT = 0;
     this._cloudFrame = 0;
     this.nightLights = [];
     this._sunDir = new THREE.Vector3();
@@ -467,6 +468,7 @@ export class WeatherSystem {
     this._altUp = new THREE.Vector3(0, 0, 1);
     this._lightRight = new THREE.Vector3();
     this._lightUp = new THREE.Vector3();
+    this._shadowFocus = new THREE.Vector3();
     this._snappedTarget = new THREE.Vector3();
     this._renderer = null;
     this._pmremGenerator = null;
@@ -1102,6 +1104,20 @@ export class WeatherSystem {
     if (renderer) this._renderer = renderer;
     this._updateEnvironment(renderer);
     this._applyExposure();
+  }
+
+  rebuildEnvironment() {
+    for (const rt of this._envCache.values()) {
+      if (rt && typeof rt.dispose === 'function') rt.dispose();
+    }
+    this._envCache.clear();
+    if (this._pmremGenerator) {
+      this._pmremGenerator.dispose();
+      this._pmremGenerator = null;
+    }
+    this._appliedEnvKey = null;
+    this.scene.environment = null;
+    this.apply();
   }
 
   _applyExposure() {
@@ -2109,8 +2125,14 @@ export class WeatherSystem {
       clock: formatHoursClock(this.timeHours),
       isNight: this.timePreset === 'night',
       timeHours: this.timeHours,
+      timeOfDay: this.timeHours / 24,
       timeLabel: deriveTimeLabel(this.timeHours),
     };
+  }
+
+  _fogAltitudeScale() {
+    const fogClearMax = this.weather === 'rain' ? 0.14 : (this.weather === 'winter' ? 0.20 : 0.30);
+    return 1.0 - fogClearMax * (this._fogAltClearT || 0);
   }
 
   _computeMoodWeights(hours) {
@@ -2229,7 +2251,7 @@ export class WeatherSystem {
     }
     if (this.scene.fog?.isFogExp2) {
       this.scene.fog.color.copy(fogColor);
-      this.scene.fog.density = fogDensity;
+      this.scene.fog.density = fogDensity * this._fogAltitudeScale();
     } else {
       this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
     }
@@ -2556,6 +2578,9 @@ export class WeatherSystem {
       }
     }
 
+    const terrainGroundY = this.terrain?.getHeight ? this.terrain.getHeight(playerPos.x, playerPos.z) : 0;
+    this._shadowFocus.set(playerPos.x, Math.min(playerPos.y, terrainGroundY + 12), playerPos.z);
+
     // Light-space orthographic texel snapping eliminates shadow-edge swimming as the player moves
     this._sunDir.set(sunPos[0], sunPos[1], sunPos[2]).normalize();
     const refUp = Math.abs(this._sunDir.y) > 0.99 ? this._altUp : this._worldUp;
@@ -2565,9 +2590,9 @@ export class WeatherSystem {
     const mapSize = this.sun.shadow.mapSize.x || 1024;
     const frustumHalf = this._shadowFrustumHalf || WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
     const texelSize = (2 * frustumHalf) / mapSize;
-    const projR = Math.round(playerPos.dot(this._lightRight) / texelSize) * texelSize;
-    const projU = Math.round(playerPos.dot(this._lightUp) / texelSize) * texelSize;
-    const projD = playerPos.dot(this._sunDir);
+    const projR = Math.round(this._shadowFocus.dot(this._lightRight) / texelSize) * texelSize;
+    const projU = Math.round(this._shadowFocus.dot(this._lightUp) / texelSize) * texelSize;
+    const projD = this._shadowFocus.dot(this._sunDir);
 
     this._snappedTarget
       .set(0, 0, 0)
@@ -2584,15 +2609,14 @@ export class WeatherSystem {
     this.sun.target.updateMatrixWorld();
 
     this.skyUniforms.uTime.value = t;
-    const terrainGroundY = this.terrain?.getHeight ? this.terrain.getHeight(playerPos.x, playerPos.z) : 0;
     const agl = Math.max(0, playerPos.y - terrainGroundY);
     const worldAltT = smoothstep01((playerPos.y - 28.0) / 120.0);
     const aglAltT = smoothstep01((agl - 14.0) / 96.0);
     const altClearT = Math.max(worldAltT * 0.65, aglAltT);
+    this._fogAltClearT = altClearT;
     this.skyUniforms.uAltitudeNorm.value = Math.max(0, Math.min(1, Math.max((playerPos.y - 10.0) / 140.0, agl / 120.0)));
     if (this.scene.fog?.isFogExp2 && Number.isFinite(this._baseFogDensity)) {
-      const fogClearMax = this.weather === 'rain' ? 0.14 : (this.weather === 'winter' ? 0.20 : 0.30);
-      const targetDensity = this._baseFogDensity * (1.0 - fogClearMax * altClearT);
+      const targetDensity = this._baseFogDensity * this._fogAltitudeScale();
       const fogDamp = 1 - Math.exp(-4.5 * Math.min(dt, 0.1));
       this.scene.fog.density += (targetDensity - this.scene.fog.density) * fogDamp;
     }

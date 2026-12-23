@@ -52,7 +52,22 @@ function toFastMaterial(mat) {
 }
 
 function canBakeColor(mat, geometry, obj) {
-  if (!mat || !mat.isMeshLambertMaterial) return false;
+  if (!mat) return false;
+  const isLambert = mat.isMeshLambertMaterial;
+  const isStandard = mat.type === 'MeshStandardMaterial';
+  if (!isLambert && !isStandard) return false;
+  if (isStandard && (
+    mat.normalMap ||
+    mat.bumpMap ||
+    mat.roughnessMap ||
+    mat.metalnessMap ||
+    mat.aoMap ||
+    mat.lightMap ||
+    mat.displacementMap ||
+    mat.envMap
+  )) {
+    return false;
+  }
   if (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile')) return false;
   if (mat.userData?.noBake || obj?.userData?.noBake) return false;
   if (mat.map || mat.alphaMap || mat.emissiveMap) return false;
@@ -71,7 +86,8 @@ function canBakeColor(mat, geometry, obj) {
 
 function getSharedBakedLambert(mat) {
   const polyOffset = mat.polygonOffset ? 1 : 0;
-  const key = [
+  const keyParts = [
+    mat.type,
     mat.side ?? THREE.FrontSide,
     mat.flatShading ? 1 : 0,
     mat.fog === false ? 0 : 1,
@@ -80,7 +96,15 @@ function getSharedBakedLambert(mat) {
     polyOffset,
     polyOffset ? (mat.polygonOffsetFactor ?? 0) : 0,
     polyOffset ? (mat.polygonOffsetUnits ?? 0) : 0,
-  ].join('|');
+  ];
+  if (mat.type === 'MeshStandardMaterial') {
+    keyParts.push(
+      (mat.roughness ?? 1).toFixed(1),
+      (mat.metalness ?? 0).toFixed(1),
+      mat.envMapIntensity ?? 1
+    );
+  }
+  const key = keyParts.join('|');
   let shared = bakedLambertCache.get(key);
   if (!shared) {
     shared = mat.clone();
@@ -204,6 +228,18 @@ function normalizeGeometry(geom, matrixWorld, needsUV = true) {
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
   }
 
+  const normalAttr = g.attributes.normal;
+  if (normalAttr && normalAttr.array instanceof Float32Array) {
+    const src = normalAttr.array;
+    const packed = new Int16Array(src.length);
+    for (let i = 0; i < src.length; i++) {
+      const v = src[i];
+      const clamped = v < -1 ? -1 : (v > 1 ? 1 : v);
+      packed[i] = Math.round(clamped * 32767);
+    }
+    g.setAttribute('normal', new THREE.BufferAttribute(packed, 3, true));
+  }
+
   return g;
 }
 
@@ -248,9 +284,9 @@ export function markAnimatedObjects(roots, animatables) {
   }
 
   const probeStates = [
-    { isNight: false, weather: 'clear', timePreset: 'day', timeOfDay: 14.5 },
-    { isNight: true, weather: 'rain', timePreset: 'night', timeOfDay: 22.5 },
-    { isNight: false, weather: 'winter', timePreset: 'day', timeOfDay: 11.0 },
+    { isNight: false, weather: 'clear', timePreset: 'day', timeHours: 14.5, timeOfDay: 14.5 / 24 },
+    { isNight: true, weather: 'rain', timePreset: 'night', timeHours: 22.5, timeOfDay: 22.5 / 24 },
+    { isNight: false, weather: 'winter', timePreset: 'day', timeHours: 11.0, timeOfDay: 11.0 / 24 },
   ];
 
   const dynamicSet = new Set();

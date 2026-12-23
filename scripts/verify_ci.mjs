@@ -20,11 +20,11 @@ if (unknownArgs.length || args.length > 1) {
 
 let failedChecks = 0;
 
-function check(name, fn) {
+async function check(name, fn) {
   const errors = [];
   let detail = '';
   try {
-    detail = fn((msg) => errors.push(msg)) || '';
+    detail = (await fn((msg) => errors.push(msg))) || '';
   } catch (err) {
     errors.push(err.message);
   }
@@ -98,8 +98,8 @@ function checkFeatures(campus, key, minCount, minPoints, fail, extra) {
   return `${items.length} entries`;
 }
 
-function verifyCampus(campus) {
-  check('USGS DEM integrity', (fail) => {
+async function verifyCampus(campus) {
+  await check('USGS DEM integrity', (fail) => {
     const t = campus.terrain;
     if (!isObject(t)) throw new Error('terrain is missing');
     if (t.rows !== 384) fail(`terrain.rows: expected 384, got ${t.rows}`);
@@ -127,20 +127,76 @@ function verifyCampus(campus) {
     return `${t.heights.length} heights, ${min}..${max} m`;
   });
 
-  check('buildings', (fail) => checkFeatures(campus, 'buildings', 700, 3, fail, (b, label) => {
+  await check('buildings', (fail) => checkFeatures(campus, 'buildings', 700, 3, fail, (b, label) => {
     if (!Number.isFinite(b?.h) || b.h <= 0) fail(`${label}: h must be a finite number > 0 (got ${b?.h})`);
   }));
-  check('roads', (fail) => checkFeatures(campus, 'roads', 1500, 2, fail));
-  check('waters', (fail) => checkFeatures(campus, 'waters', 15, 2, fail));
-  check('greens', (fail) => checkFeatures(campus, 'greens', 30, 3, fail));
-  check('steps', (fail) => checkFeatures(campus, 'steps', 80, 2, fail));
+  await check('roads', (fail) => checkFeatures(campus, 'roads', 1500, 2, fail));
+  await check('waters', (fail) => checkFeatures(campus, 'waters', 15, 2, fail));
+  await check('greens', (fail) => checkFeatures(campus, 'greens', 30, 3, fail));
+  await check('steps', (fail) => checkFeatures(campus, 'steps', 80, 2, fail));
 }
 
-function verifyData() {
+function createFake2DContext() {
+  const state = {};
+  const noop = () => {};
+  return new Proxy(state, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (
+        prop === 'createLinearGradient' ||
+        prop === 'createRadialGradient' ||
+        prop === 'createConicGradient'
+      ) {
+        return () => ({ addColorStop() {} });
+      }
+      if (prop === 'measureText') {
+        return (text = '') => ({ width: String(text).length * 8 });
+      }
+      if (prop === 'createImageData') {
+        return (w = 1, h = 1) => {
+          const W = Math.max(1, Math.round(typeof w === 'object' ? (w?.width || 1) : w));
+          const H = Math.max(1, Math.round(typeof w === 'object' ? (w?.height || 1) : h));
+          return { width: W, height: H, data: new Uint8ClampedArray(W * H * 4) };
+        };
+      }
+      if (prop === 'getImageData') {
+        return (_x = 0, _y = 0, w = 1, h = 1) => {
+          const W = Math.max(1, Math.round(w));
+          const H = Math.max(1, Math.round(h));
+          return { width: W, height: H, data: new Uint8ClampedArray(W * H * 4) };
+        };
+      }
+      if (prop === 'createPattern') {
+        return () => ({ setTransform() {} });
+      }
+      return noop;
+    },
+    set(target, prop, value) {
+      target[prop] = value;
+      return true;
+    },
+  });
+}
+
+function createFakeCanvas() {
+  const ctx = createFake2DContext();
+  return {
+    width: 256,
+    height: 256,
+    style: {},
+    getContext: () => ctx,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    toDataURL: () => '',
+    getBoundingClientRect: () => ({ width: 256, height: 256, top: 0, left: 0 }),
+  };
+}
+
+async function verifyData() {
   console.log('Data checks');
   let campus = null;
 
-  check('cornell_campus.json structure', (fail) => {
+  await check('cornell_campus.json structure', (fail) => {
     const parsed = readJson('public/data/cornell_campus.json');
     if (!isObject(parsed)) throw new Error('top level is not an object');
     campus = parsed;
@@ -152,11 +208,13 @@ function verifyData() {
     }
   });
 
-  if (campus) verifyCampus(campus);
+  if (campus) await verifyCampus(campus);
 
-  check('building_catalog.json', (fail) => {
+  let buildingCatalogRaw = null;
+  await check('building_catalog.json', (fail) => {
     const catalog = readJson('public/data/building_catalog.json');
     if (!isObject(catalog)) throw new Error('top level is not an object');
+    buildingCatalogRaw = catalog;
     const entries = Object.entries(catalog);
     if (entries.length < 230) fail(`expected >= 230 entries, got ${entries.length}`);
     for (const [name, spec] of entries) {
@@ -177,7 +235,7 @@ function verifyData() {
 
   const srcJsFiles = walkJsFiles('src');
 
-  check('source is subpath-safe', (fail) => {
+  await check('source is subpath-safe', (fail) => {
     for (const rel of srcJsFiles) {
       const code = stripJsComments(readText(rel));
       if (/\bfetch\(\s*['"`]\/(?:data|assets)\//.test(code)) {
@@ -190,7 +248,7 @@ function verifyData() {
     return `${srcJsFiles.length} src files scanned`;
   });
 
-  check('no deprecated Three.js APIs or debugger statements', (fail) => {
+  await check('no deprecated Three.js APIs or debugger statements', (fail) => {
     const bannedPatterns = [
       { label: 'deprecated THREE.Clock', re: /\bnew\s+(?:THREE\.)?Clock\b/g },
       { label: 'removed THREE.Geometry', re: /\bTHREE\.Geometry\b/g },
@@ -213,7 +271,7 @@ function verifyData() {
     return `${srcJsFiles.length} src files scanned`;
   });
 
-  check('dynamic light performance budget', (fail) => {
+  await check('dynamic light performance budget', (fail) => {
     for (const rel of srcJsFiles) {
       const code = stripJsComments(readText(rel));
       const spotMatches = code.match(/\bnew\s+(?:THREE\.)?SpotLight\b/g);
@@ -231,6 +289,233 @@ function verifyData() {
     }
     return '0 SpotLights, 0 RectAreaLights, 0 PointLights campus-wide';
   });
+
+  await check('world builds and transitions headlessly', async (fail) => {
+    const prevDocument = globalThis.document;
+    const prevWindow = globalThis.window;
+    const prevWarn = console.warn;
+    const prevError = console.error;
+    const hasPrevDoc = Object.prototype.hasOwnProperty.call(globalThis, 'document');
+    const hasPrevWin = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+    const consoleIssues = [];
+    let server = null;
+
+    try {
+      const fakeDoc = {
+        createElement: () => createFakeCanvas(),
+        createElementNS: () => createFakeCanvas(),
+        getElementById: () => null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+      globalThis.document = fakeDoc;
+      globalThis.window = {
+        devicePixelRatio: 1,
+        innerWidth: 1280,
+        innerHeight: 720,
+        document: fakeDoc,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+      console.warn = (...a) => consoleIssues.push(`console.warn: ${a.map(String).join(' ')}`);
+      console.error = (...a) => consoleIssues.push(`console.error: ${a.map(String).join(' ')}`);
+
+      const { createServer } = await import('vite');
+      server = await createServer({
+        root: ROOT,
+        appType: 'custom',
+        server: { middlewareMode: true, hmr: false, watch: null },
+        optimizeDeps: { noDiscovery: true, include: [] },
+        logLevel: 'error',
+      });
+
+      const THREE = await import('three');
+      const [
+        { CampusTerrain },
+        { CampusBuilder },
+        { WeatherSystem },
+        { buildRegion: buildCentralCampus },
+        { buildRegion: buildNorthCampus },
+        { buildRegion: buildEngQuad },
+        { buildRegion: buildAgQuadAthletics },
+        { buildRegion: buildWestCollegetown },
+        { buildStreetscape },
+        { buildAllSectors, getSectorBuildingOverrides },
+        { optimizeStaticGroup, freezeStaticTransforms, markAnimatedObjects },
+      ] = await Promise.all([
+        server.ssrLoadModule('/src/world/terrain.js'),
+        server.ssrLoadModule('/src/world/campusBuilder.js'),
+        server.ssrLoadModule('/src/systems/weather.js'),
+        server.ssrLoadModule('/src/world/regions/centralCampus.js'),
+        server.ssrLoadModule('/src/world/regions/northCampus.js'),
+        server.ssrLoadModule('/src/world/regions/engQuad.js'),
+        server.ssrLoadModule('/src/world/regions/agQuadAthletics.js'),
+        server.ssrLoadModule('/src/world/regions/westCollegetown.js'),
+        server.ssrLoadModule('/src/world/streetscape.js'),
+        server.ssrLoadModule('/src/world/sectors/index.js'),
+        server.ssrLoadModule('/src/world/optimizer.js'),
+      ]);
+
+      const campusData = campus || readJson('public/data/cornell_campus.json');
+      const buildingCatalog = { ...(buildingCatalogRaw || readJson('public/data/building_catalog.json')) };
+      const sectorOverrides = getSectorBuildingOverrides();
+      for (const [bName, bSpec] of Object.entries(sectorOverrides)) {
+        buildingCatalog[bName] = { ...(buildingCatalog[bName] || {}), ...bSpec };
+      }
+
+      const scene = new THREE.Scene();
+      const terrain = new CampusTerrain(campusData.terrain, campusData.waters);
+      if (terrain.terrainMesh) terrain.terrainMesh.userData.noBatch = true;
+      optimizeStaticGroup(terrain.group, { shadowRadiusThreshold: 9999, chunkSize: 320 });
+      freezeStaticTransforms(terrain.group);
+      scene.add(terrain.group);
+
+      const campusBuilder = new CampusBuilder(campusData, terrain, buildingCatalog);
+      if (campusBuilder._detailMats?.roofFlash) campusBuilder._detailMats.roofFlash.userData.noBake = true;
+      optimizeStaticGroup(campusBuilder.group, { shadowRadiusThreshold: 8.5, chunkSize: 360 });
+      freezeStaticTransforms(campusBuilder.group);
+      scene.add(campusBuilder.group);
+
+      const weather = new WeatherSystem(scene, terrain, campusBuilder);
+
+      const makeSignTexture = (text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128) => {
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const c2d = c.getContext('2d');
+        c2d.fillStyle = bg;
+        c2d.fillRect(0, 0, w, h);
+        c2d.fillStyle = fg;
+        c2d.fillText(text, w / 2, h / 2);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      };
+
+      const animatables = [];
+      const ctx = {
+        scene,
+        getHeight: (x, z) => terrain.getHeight(x, z),
+        makeSignTexture,
+        animatables,
+        nightLights: weather.nightLights,
+      };
+
+      const builders = [
+        ['centralCampus', buildCentralCampus],
+        ['northCampus', buildNorthCampus],
+        ['engQuad', buildEngQuad],
+        ['agQuadAthletics', buildAgQuadAthletics],
+        ['westCollegetown', buildWestCollegetown],
+        ['streetscape', buildStreetscape],
+        ['sectors', buildAllSectors],
+      ];
+      const regionGroups = [];
+      for (const [name, fn] of builders) {
+        try {
+          const res = fn(ctx);
+          if (res?.group) {
+            if (fn === buildStreetscape) {
+              optimizeStaticGroup(res.group, { shadowRadiusThreshold: 5.5, chunkSize: 240 });
+              freezeStaticTransforms(res.group);
+            } else if (fn !== buildAllSectors) {
+              regionGroups.push(res.group);
+            }
+            if (!res.group.parent) scene.add(res.group);
+          }
+        } catch (err) {
+          fail(`${name}: ${err?.message || String(err)}`);
+        }
+      }
+
+      markAnimatedObjects(regionGroups, animatables);
+      for (const rg of regionGroups) {
+        optimizeStaticGroup(rg, { shadowRadiusThreshold: 5.5 });
+        freezeStaticTransforms(rg);
+      }
+      weather.apply();
+
+      const qualities = ['high', 'med', 'eco'];
+      const weathers = ['clear', 'rain', 'winter'];
+      const seasons = ['spring', 'autumn', 'winter'];
+      const hours = [0, 5.5, 13.25, 18.75, 22.5];
+      const playerPos = new THREE.Vector3(0, terrain.getHeight(0, 0) + 1.7, 0);
+      let stateCount = 0;
+      let elapsed = 0;
+      for (const q of qualities) {
+        weather.setQualityTier(q);
+        for (const w of weathers) {
+          weather.setWeather(w);
+          for (const s of seasons) {
+            weather.setSeason(s);
+            for (const h of hours) {
+              stateCount++;
+              elapsed += 0.05;
+              const tag = `${q}/${w}/${s}/${h}h`;
+              try {
+                weather.setTimeOfDay(h);
+                weather.update(0.016, playerPos, elapsed);
+              } catch (err) {
+                fail(`weather (${tag}): ${err?.message || String(err)}`);
+                continue;
+              }
+              const sp = weather.sun?.position;
+              if (
+                !Number.isFinite(weather.sun?.intensity) ||
+                !Number.isFinite(weather.hemi?.intensity) ||
+                !Number.isFinite(scene.fog?.density) ||
+                !Number.isFinite(weather.sun?.shadow?.bias) ||
+                !sp ||
+                !Number.isFinite(sp.x) ||
+                !Number.isFinite(sp.y) ||
+                !Number.isFinite(sp.z)
+              ) {
+                fail(`non-finite lighting value at ${tag}`);
+              }
+              const wState = weather.getState();
+              for (let i = 0; i < animatables.length; i++) {
+                const a = animatables[i];
+                if (typeof a?.update !== 'function') continue;
+                try {
+                  a.update(elapsed, 0.016, wState);
+                } catch (err) {
+                  fail(`animatable[${i}] (${tag}): ${err?.message || String(err)}`);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      let hemiCount = 0;
+      let dirCount = 0;
+      let bannedLightCount = 0;
+      scene.traverse((obj) => {
+        if (obj.isPointLight || obj.isSpotLight || obj.isRectAreaLight) {
+          bannedLightCount++;
+          fail(`disallowed light in scene: ${obj.type} (${obj.name || 'unnamed'})`);
+        } else if (obj.isHemisphereLight) {
+          hemiCount++;
+        } else if (obj.isDirectionalLight) {
+          dirCount++;
+        }
+      });
+      if (hemiCount !== 1) fail(`expected 1 HemisphereLight, got ${hemiCount}`);
+      if (dirCount !== 1) fail(`expected 1 DirectionalLight, got ${dirCount}`);
+
+      for (const issue of consoleIssues) fail(issue);
+
+      return `${stateCount} states swept, 0 Point/Spot/RectArea lights`;
+    } finally {
+      if (server) await server.close();
+      console.warn = prevWarn;
+      console.error = prevError;
+      if (hasPrevDoc) globalThis.document = prevDocument;
+      else delete globalThis.document;
+      if (hasPrevWin) globalThis.window = prevWindow;
+      else delete globalThis.window;
+    }
+  });
 }
 
 function requireNonEmptyFile(rel, fail) {
@@ -239,10 +524,10 @@ function requireNonEmptyFile(rel, fail) {
   else if (stat.size === 0) fail(`${rel} is empty`);
 }
 
-function verifyBuild() {
+async function verifyBuild() {
   console.log('Build checks');
 
-  check('dist/index.html asset paths', (fail) => {
+  await check('dist/index.html asset paths', (fail) => {
     if (!fs.existsSync(path.join(ROOT, 'dist/index.html'))) {
       throw new Error('dist/index.html is missing (run "npm run build")');
     }
@@ -274,7 +559,7 @@ function verifyBuild() {
     return `${assetRefs.length} asset link(s) and 2 data preload(s) verified`;
   });
 
-  check('dist/assets bundles', (fail) => {
+  await check('dist/assets bundles', (fail) => {
     const dir = path.join(ROOT, 'dist/assets');
     if (!fs.existsSync(dir)) throw new Error('dist/assets is missing (run "npm run build")');
     const files = fs.readdirSync(dir);
@@ -318,7 +603,7 @@ function verifyBuild() {
     return `${js.length} js (max ${(maxBytes / 1000).toFixed(1)} kB, total ${(totalJsBytes / 1000).toFixed(1)} kB), ${css.length} css (total ${(totalCssBytes / 1000).toFixed(1)} kB)`;
   });
 
-  check('dist/data files', (fail) => {
+  await check('dist/data files', (fail) => {
     for (const name of ['cornell_campus.json', 'building_catalog.json']) {
       const distRel = `dist/data/${name}`;
       const pubRel = `public/data/${name}`;
@@ -333,8 +618,8 @@ function verifyBuild() {
   });
 }
 
-if (!args.includes('--build-only')) verifyData();
-if (!args.includes('--data-only')) verifyBuild();
+if (!args.includes('--build-only')) await verifyData();
+if (!args.includes('--data-only')) await verifyBuild();
 
 if (failedChecks) {
   console.error(`\nVerification failed: ${failedChecks} check(s)`);

@@ -3126,6 +3126,430 @@ export function buildStreetscape(ctx) {
   }
 
   // =========================================================================
+  // Arts Quad Study Circles: static quilts, books & coffee + 24 instanced seated students
+  // =========================================================================
+  {
+    const studyCircles = [
+      { cx: -11, cz: -190, count: 5, rot: 0.3 },
+      { cx: 34, cz: -172, count: 5, rot: -0.4 },
+      { cx: -13, cz: -98, count: 5, rot: 0.9 },
+      { cx: 36, cz: -92, count: 5, rot: 0.1 },
+      { cx: 8, cz: -225, count: 4, rot: -0.7 },
+    ];
+    const SEAT_RADIUS = 1.55;
+    const STUDY_COUNT = studyCircles.reduce((sum, c) => sum + c.count, 0);
+
+    const QUILT_CELLS = 8;
+    const quiltMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    const quiltPalettes = [
+      ['#B31B1B', '#edeae2'],
+      ['#233b5d', '#cbc4b6'],
+      ['#2e5b3a', '#edeae2'],
+      ['#4a5160', '#B31B1B'],
+      ['#B31B1B', '#242830'],
+    ];
+    const coverMats = [redMat, recycleBlueMat, slateMat, limestoneMat];
+    const quiltCol = new THREE.Color();
+
+    const buildQuilt = ({ cx, cz, rot }, palette) => {
+      const geo = new THREE.PlaneGeometry(4.2, 4.2, QUILT_CELLS, QUILT_CELLS).toNonIndexed();
+      geo.rotateX(-Math.PI / 2);
+      geo.rotateY(rot);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const wx = cx + pos.getX(i);
+        const wz = cz + pos.getZ(i);
+        pos.setXYZ(i, wx, getHeight(wx, wz) + 0.05, wz);
+        const cell = Math.floor(i / 6); // two triangles per quilt patch
+        const patch = (Math.floor(cell / QUILT_CELLS) + (cell % QUILT_CELLS)) % 2;
+        quiltCol.set(palette[patch]).toArray(colors, i * 3);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      const quilt = new THREE.Mesh(geo, quiltMat);
+      quilt.receiveShadow = true;
+      group.add(quilt);
+    };
+
+    const bookGeo = new THREE.BoxGeometry(0.34, 0.06, 0.25);
+    const cupGeo = new THREE.CylinderGeometry(0.05, 0.038, 0.14, 8);
+    const lidGeo = new THREE.CylinderGeometry(0.054, 0.054, 0.02, 8);
+    studyCircles.forEach((circle, cIdx) => {
+      buildQuilt(circle, quiltPalettes[cIdx]);
+      for (let s = 0; s < 2; s++) {
+        const ang = circle.rot + s * Math.PI + 0.5;
+        const bx = circle.cx + Math.cos(ang) * 0.38;
+        const bz = circle.cz + Math.sin(ang) * 0.38;
+        const by = getHeight(bx, bz) + 0.05;
+        for (let b = 0; b < 3 - s; b++) {
+          const book = new THREE.Mesh(bookGeo, coverMats[(cIdx + s + b) % coverMats.length]);
+          book.position.set(bx, by + 0.025 + b * 0.06, bz);
+          book.rotation.y = ang + b * 0.35;
+          group.add(book);
+        }
+      }
+      for (let c = 0; c < 3; c++) {
+        const ang = circle.rot + 1.6 + c * 2.1;
+        const px = circle.cx + Math.cos(ang) * 0.72;
+        const pz = circle.cz + Math.sin(ang) * 0.72;
+        const py = getHeight(px, pz) + 0.05;
+        const cup = new THREE.Mesh(cupGeo, whiteMat);
+        cup.position.set(px, py + 0.065, pz);
+        group.add(cup);
+        const lid = new THREE.Mesh(lidGeo, c === 0 ? redMat : slateMat);
+        lid.position.set(px, py + 0.143, pz);
+        group.add(lid);
+      }
+    });
+
+    // Vertex tints multiply the per-instance colour, so one draw call keeps dark jeans under bright hoodies
+    const tinted = (geo, hex) => {
+      const c = new THREE.Color(hex);
+      const count = geo.attributes.position.count;
+      const arr = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) c.toArray(arr, i * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      return geo;
+    };
+    const shifted = (geo, x, y, z, rx = 0, ry = 0) => {
+      geo.rotateX(rx);
+      geo.rotateY(ry);
+      geo.translate(x, y, z);
+      return geo;
+    };
+
+    // Cross-legged sitter facing +Z, origin on the ground under the hips
+    const bodyGeo = mergeGeometries([
+      tinted(shifted(new THREE.BoxGeometry(0.19, 0.19, 0.52), -0.2, 0.085, 0.18, 0, -0.5), '#3d4452'),
+      tinted(shifted(new THREE.BoxGeometry(0.19, 0.19, 0.52), 0.2, 0.085, 0.18, 0, 0.5), '#3d4452'),
+      tinted(shifted(new THREE.BoxGeometry(0.62, 0.15, 0.17), 0, 0.065, 0.42), '#343a46'),
+      tinted(shifted(new THREE.BoxGeometry(0.42, 0.56, 0.27), 0, 0.42, 0, 0.1), '#ffffff'),
+      tinted(shifted(new THREE.BoxGeometry(0.11, 0.42, 0.12), -0.255, 0.44, 0.13, -0.75), '#e4e4e4'),
+      tinted(shifted(new THREE.BoxGeometry(0.11, 0.42, 0.12), 0.255, 0.44, 0.13, -0.75), '#e4e4e4'),
+    ]);
+    const HEAD_Y = 0.72;
+    const headGeo = shifted(new THREE.SphereGeometry(0.15, 9, 7), 0, 0.13, 0.03);
+    // Hinged open laptop / book: base slab in front of the sitter with the lid facing back at them
+    const propGeo = mergeGeometries([
+      tinted(shifted(new THREE.BoxGeometry(0.36, 0.03, 0.25), 0, 0.02, 0), '#ffffff'),
+      tinted(shifted(new THREE.BoxGeometry(0.36, 0.25, 0.025), 0, 0.14, 0.155, 0.28), '#ffffff'),
+      tinted(shifted(new THREE.PlaneGeometry(0.31, 0.2), 0, 0.143, 0.138, 0.28, Math.PI), '#7f95ab'),
+    ]);
+
+    const studyGroup = new THREE.Group();
+    studyGroup.name = 'ArtsQuadStudyCircles';
+    studyGroup.userData.dynamic = true;
+    group.add(studyGroup);
+
+    const bodyMesh = new THREE.InstancedMesh(
+      bodyGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), STUDY_COUNT
+    );
+    const headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial(), STUDY_COUNT);
+    const propMesh = new THREE.InstancedMesh(
+      propGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), STUDY_COUNT
+    );
+    bodyMesh.castShadow = true;
+    headMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    studyGroup.add(bodyMesh, headMesh, propMesh);
+
+    const hoodieColors = ['#B31B1B', '#edeae2', '#4a5160', '#233b5d', '#8f1f24', '#2e5b3a', '#d9b45b', '#8a6f9e'];
+    const skinColors = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
+    const propColors = ['#aeb5bc', '#e8e4da', '#3a3f49', '#c9b58c'];
+
+    const studyDummy = new THREE.Object3D();
+    studyDummy.rotation.order = 'YXZ';
+    const sitters = [];
+    studyCircles.forEach(({ cx, cz, count, rot }) => {
+      for (let k = 0; k < count; k++) {
+        const i = sitters.length;
+        const ang = rot + (k / count) * Math.PI * 2;
+        const x = cx + Math.cos(ang) * SEAT_RADIUS;
+        const z = cz + Math.sin(ang) * SEAT_RADIUS;
+        const y = getHeight(x, z) + 0.05;
+        const yaw = Math.atan2(cx - x, cz - z);
+        sitters.push({ x, y, z, yaw, phase: i * 1.7, freq: 0.7 + (i % 5) * 0.13 });
+
+        studyDummy.position.set(x, y, z);
+        studyDummy.rotation.set(0, yaw, 0);
+        studyDummy.updateMatrix();
+        bodyMesh.setMatrixAt(i, studyDummy.matrix);
+
+        const px = x + Math.sin(yaw) * 0.66;
+        const pz = z + Math.cos(yaw) * 0.66;
+        studyDummy.position.set(px, getHeight(px, pz) + 0.05, pz);
+        studyDummy.updateMatrix();
+        propMesh.setMatrixAt(i, studyDummy.matrix);
+
+        bodyMesh.setColorAt(i, quiltCol.set(hoodieColors[(i * 3) % hoodieColors.length]));
+        headMesh.setColorAt(i, quiltCol.set(skinColors[(i * 5 + 1) % skinColors.length]));
+        propMesh.setColorAt(i, quiltCol.set(propColors[i % propColors.length]));
+      }
+    });
+
+    const STUDY_TICK = 1 / 20;
+    let studyClock = STUDY_TICK;
+    const updateStudyCircles = (elapsed, dt) => {
+      studyClock += dt || 0;
+      if (studyClock < STUDY_TICK) return;
+      studyClock = 0;
+      const t = elapsed || 0;
+      for (let i = 0; i < STUDY_COUNT; i++) {
+        const s = sitters[i];
+        const nod = 0.2 + Math.sin(t * s.freq + s.phase) * 0.12;
+        const glance = Math.sin(t * s.freq * 0.37 + s.phase * 2.3) * 0.34;
+        studyDummy.position.set(s.x, s.y + HEAD_Y, s.z);
+        studyDummy.rotation.set(nod, s.yaw + glance, 0);
+        studyDummy.updateMatrix();
+        headMesh.setMatrixAt(i, studyDummy.matrix);
+      }
+      headMesh.instanceMatrix.needsUpdate = true;
+    };
+    updateStudyCircles(0, 0);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateStudyCircles });
+    }
+  }
+
+  // =========================================================================
+  // Ho Plaza ClubFest Entry Arch (static) & 10 Swaying Club Feather Flags (2 InstancedMeshes)
+  // =========================================================================
+  {
+    const archZ = 121;
+    const pillarXs = [-40.2, -31];
+    const archX = (pillarXs[0] + pillarXs[1]) / 2;
+    const span = pillarXs[1] - pillarXs[0];
+    const highGround = Math.max(...pillarXs.map((px) => getHeight(px, archZ)));
+    const bannerH = 2.6;
+    const bannerBottom = highGround + 4.1;
+    const archTop = bannerBottom + bannerH + 0.35;
+
+    const addArchBox = (w, h, d, mat, x, y, z, rotZ = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      m.rotation.z = rotZ;
+      m.castShadow = true;
+      group.add(m);
+    };
+
+    const TRUSS_HALF = 0.27;
+    pillarXs.forEach((px) => {
+      const base = getHeight(px, archZ) - 0.25;
+      const h = archTop - base;
+      addArchBox(1.05, 0.62, 1.05, stoneMat, px, base + 0.31, archZ);
+      for (const ox of [-TRUSS_HALF, TRUSS_HALF]) {
+        for (const oz of [-TRUSS_HALF, TRUSS_HALF]) {
+          addArchBox(0.09, h, 0.09, ironMat, px + ox, base + h / 2, archZ + oz);
+        }
+      }
+      const bays = 7;
+      const bayH = (h - 0.7) / bays;
+      const braceLen = Math.hypot(TRUSS_HALF * 2, bayH);
+      const lean = Math.atan2(TRUSS_HALF * 2, bayH);
+      for (let b = 0; b < bays; b++) {
+        const by = base + 0.65 + bayH * (b + 0.5);
+        for (const oz of [-TRUSS_HALF, TRUSS_HALF]) {
+          addArchBox(0.045, braceLen, 0.045, ironMat, px, by, archZ + oz, b % 2 === 0 ? lean : -lean);
+          addArchBox(TRUSS_HALF * 2, 0.045, 0.045, ironMat, px, by + bayH / 2, archZ + oz);
+        }
+      }
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 9), redMat);
+      finial.position.set(px, archTop + 0.26, archZ);
+      group.add(finial);
+    });
+
+    for (const y of [bannerBottom - 0.14, archTop - 0.1]) {
+      for (const oz of [-TRUSS_HALF, TRUSS_HALF]) {
+        addArchBox(span, 0.1, 0.1, ironMat, archX, y, archZ + oz);
+      }
+    }
+
+    const bannerW = 6.2;
+    const bannerY = bannerBottom + bannerH / 2;
+    addArchBox(bannerW + 0.16, bannerH + 0.1, 0.12, ironMat, archX, bannerY, archZ);
+    const clubfestMat = new THREE.MeshBasicMaterial({
+      map: createSignCanvas(['CORNELL CLUBFEST', '1,000+ STUDENT ORGS', 'HO PLAZA · BIG RED'], '#B31B1B', '#edeae2'),
+    });
+    for (const side of [1, -1]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(bannerW, bannerH), clubfestMat);
+      face.position.set(archX, bannerY, archZ + side * 0.075);
+      if (side < 0) face.rotation.y = Math.PI;
+      group.add(face);
+    }
+
+    const flagSpots = [
+      [-43.2, 98], [-43.2, 120], [-43.2, 142], [-13.5, 98], [-13.5, 113], [-13.5, 142.5],
+      [-26, -87], [-26, -165], [54, -61], [54, -165],
+    ];
+    const FLAG_COUNT = flagSpots.length;
+    const flagsGroup = new THREE.Group();
+    flagsGroup.name = 'ClubFeatherFlags';
+    flagsGroup.userData.dynamic = true;
+    group.add(flagsGroup);
+
+    const FLAG_SINK = 0.3;
+    const poleGeo = new THREE.CylinderGeometry(0.025, 0.045, 4.7, 7);
+    poleGeo.translate(0, 2.35 - FLAG_SINK, 0);
+    const feather = new THREE.Shape();
+    feather.moveTo(0.02, 1.15);
+    feather.lineTo(0.02, 4.38);
+    feather.bezierCurveTo(0.34, 4.62, 0.98, 4.3, 1.0, 3.55);
+    feather.bezierCurveTo(1.02, 2.75, 0.86, 1.95, 0.02, 1.15);
+    const bladeGeo = new THREE.ShapeGeometry(feather, 10);
+
+    const flagPoleMesh = new THREE.InstancedMesh(poleGeo, ironMat, FLAG_COUNT);
+    const flagBladeMesh = new THREE.InstancedMesh(
+      bladeGeo,
+      new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }),
+      FLAG_COUNT
+    );
+    flagBladeMesh.castShadow = true;
+    flagPoleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    flagBladeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    flagsGroup.add(flagPoleMesh, flagBladeMesh);
+
+    const flagColors = ['#B31B1B', '#f4f1ea', '#4a5160'];
+    const flagCol = new THREE.Color();
+    const flags = flagSpots.map(([x, z], i) => {
+      flagBladeMesh.setColorAt(i, flagCol.set(flagColors[i % flagColors.length]));
+      return { x, y: getHeight(x, z), z, yaw: (i % 2) * 0.5 - 0.25, phase: i * 1.9 };
+    });
+
+    const flagDummy = new THREE.Object3D();
+    flagDummy.rotation.order = 'YXZ';
+    const updateFeatherFlags = (elapsed, _dt, wState) => {
+      const t = elapsed || 0;
+      const gust = wState?.weather === 'rain' ? 1.6 : 1.0;
+      for (let i = 0; i < FLAG_COUNT; i++) {
+        const f = flags[i];
+        const sway = Math.sin(t * 1.3 + f.phase) * 0.025 * gust;
+        flagDummy.position.set(f.x, f.y, f.z);
+        flagDummy.rotation.set(sway * 0.6, f.yaw, -0.03 * gust + sway);
+        flagDummy.updateMatrix();
+        flagPoleMesh.setMatrixAt(i, flagDummy.matrix);
+        // The blade swivels a little around its pole on top of the shared lean
+        flagDummy.rotateY((Math.sin(t * 2.1 + f.phase) * 0.22 + Math.sin(t * 5.3 + f.phase * 1.7) * 0.06) * gust);
+        flagDummy.updateMatrix();
+        flagBladeMesh.setMatrixAt(i, flagDummy.matrix);
+      }
+      flagPoleMesh.instanceMatrix.needsUpdate = true;
+      flagBladeMesh.instanceMatrix.needsUpdate = true;
+    };
+    updateFeatherFlags(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateFeatherFlags });
+    }
+  }
+
+  // =========================================================================
+  // 6 High-Density Bike-Rack Hubs: 48 U-hoops & 30 parked bikes (3 InstancedMeshes)
+  // =========================================================================
+  {
+    const HOOPS_PER_HUB = 8;
+    const HOOP_GAP = 0.8;
+    const bikeSlots = [0, 2, 3, 5, 6];
+    // Offsets from the named entrances keep racks out of footprints, paths and existing furniture
+    const hubs = [
+      { x: 31, z: 47, rot: 0 },                    // Olin Library
+      { x: 58, z: -142, rot: Math.PI / 2 },        // Goldwin Smith Hall
+      { x: -48, z: 125.5, rot: Math.PI / 2 },      // Willard Straight Hall
+      { x: -20, z: 62, rot: 0 },                   // Uris Hall
+      { x: 133, z: 365.5, rot: Math.PI / 2 },      // Duffield Hall
+      { x: 614.5, z: -87.2, rot: 0 },              // Mann Library
+    ];
+
+    const placed = (geo, x, y, z, rx = 0) => {
+      geo.rotateX(rx);
+      geo.translate(x, y, z);
+      return geo;
+    };
+    const wheelAt = (z) => {
+      const wheel = new THREE.TorusGeometry(0.31, 0.028, 6, 16);
+      wheel.rotateY(Math.PI / 2);
+      return placed(wheel, 0, 0.34, z);
+    };
+    const tube = (y0, z0, y1, z1, radius = 0.022) => placed(
+      new THREE.CylinderGeometry(radius, radius, Math.hypot(y1 - y0, z1 - z0), 6),
+      0, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(z1 - z0, y1 - y0)
+    );
+
+    // Hoop legs run 0.3 m below grade so sloped entrances never expose a gap
+    const hoopArc = new THREE.TorusGeometry(0.36, 0.032, 6, 12, Math.PI);
+    hoopArc.rotateY(Math.PI / 2);
+    const hoopGeo = mergeGeometries([
+      placed(hoopArc, 0, 0.5, 0),
+      placed(new THREE.CylinderGeometry(0.032, 0.032, 0.8, 6), 0, 0.1, 0.36),
+      placed(new THREE.CylinderGeometry(0.032, 0.032, 0.8, 6), 0, 0.1, -0.36),
+    ]);
+    const WHEEL_Z = 0.52;
+    const bikeFrameGeo = mergeGeometries([
+      tube(0.36, -0.06, 0.82, -0.2),        // seat tube
+      tube(0.36, -0.06, 0.84, 0.34),        // down tube
+      tube(0.78, -0.19, 0.86, 0.34),        // top tube
+      tube(0.34, -WHEEL_Z, 0.36, -0.06),    // chain stay
+      tube(0.34, -WHEEL_Z, 0.78, -0.19),    // seat stay
+      tube(0.34, WHEEL_Z, 0.98, 0.32),      // fork & steerer
+    ]);
+    const bikeDarkGeo = mergeGeometries([
+      wheelAt(WHEEL_Z),
+      wheelAt(-WHEEL_Z),
+      placed(new THREE.BoxGeometry(0.13, 0.05, 0.27), 0, 0.85, -0.21),
+      placed(new THREE.BoxGeometry(0.5, 0.035, 0.035), 0, 1.0, 0.32),
+    ]);
+
+    const hoopMesh = new THREE.InstancedMesh(hoopGeo, brushedSteelMat, hubs.length * HOOPS_PER_HUB);
+    const bikeCount = hubs.length * bikeSlots.length;
+    const bikeFrameMesh = new THREE.InstancedMesh(
+      bikeFrameGeo, new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.25 }), bikeCount
+    );
+    const bikeDarkMesh = new THREE.InstancedMesh(bikeDarkGeo, packMat, bikeCount);
+    hoopMesh.name = 'BikeHubHoops';
+    bikeFrameMesh.name = 'BikeHubFrames';
+    bikeDarkMesh.name = 'BikeHubWheels';
+
+    const bikeColors = ['#B31B1B', '#4a5160', '#edeae2', '#233b5d'];
+    const bikeCol = new THREE.Color();
+    const hubDummy = new THREE.Object3D();
+    hubDummy.rotation.order = 'YXZ';
+    let hoopIdx = 0;
+    let bikeIdx = 0;
+    hubs.forEach(({ x, z, rot }) => {
+      const rowX = Math.cos(rot);
+      const rowZ = -Math.sin(rot);
+      const fwdX = Math.sin(rot);
+      const fwdZ = Math.cos(rot);
+      for (let h = 0; h < HOOPS_PER_HUB; h++) {
+        const off = (h - (HOOPS_PER_HUB - 1) / 2) * HOOP_GAP;
+        const hx = x + rowX * off;
+        const hz = z + rowZ * off;
+        hubDummy.position.set(hx, getHeight(hx, hz), hz);
+        hubDummy.rotation.set(0, rot, 0);
+        hubDummy.updateMatrix();
+        hoopMesh.setMatrixAt(hoopIdx++, hubDummy.matrix);
+
+        if (!bikeSlots.includes(h)) continue;
+        const flip = h % 2 === 0 ? 1 : -1;
+        const bx = hx + rowX * 0.16;
+        const bz = hz + rowZ * 0.16;
+        const front = getHeight(bx + fwdX * WHEEL_Z * flip, bz + fwdZ * WHEEL_Z * flip);
+        const back = getHeight(bx - fwdX * WHEEL_Z * flip, bz - fwdZ * WHEEL_Z * flip);
+        hubDummy.position.set(bx, (front + back) / 2, bz);
+        hubDummy.rotation.set(
+          -Math.atan2(front - back, WHEEL_Z * 2),
+          rot + (flip < 0 ? Math.PI : 0),
+          0.07
+        );
+        hubDummy.updateMatrix();
+        bikeFrameMesh.setMatrixAt(bikeIdx, hubDummy.matrix);
+        bikeDarkMesh.setMatrixAt(bikeIdx, hubDummy.matrix);
+        bikeFrameMesh.setColorAt(bikeIdx, bikeCol.set(bikeColors[bikeIdx % bikeColors.length]));
+        bikeIdx++;
+      }
+    });
+    group.add(hoopMesh, bikeFrameMesh, bikeDarkMesh);
+  }
+
+  // =========================================================================
   // Time-of-Day Glow Ramp for Carriage Lamps, TCAT Shelters & Blue Light Phones
   // =========================================================================
   {

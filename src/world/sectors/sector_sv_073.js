@@ -125,7 +125,7 @@ function makeParkingPermitSignTexture(line1 = 'PERMIT', line2 = 'PARKING') {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_073_central_avenue';
 
@@ -160,6 +160,13 @@ export function buildSector(ctx) {
     emissive: '#ffcf7a',
     emissiveIntensity: 0.15,
     roughness: 0.25,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf7a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   // ---------------------------------------------------------------------------
@@ -675,12 +682,11 @@ export function buildSector(ctx) {
     cap.rotation.y = Math.PI / 4;
     lamp.add(cap);
 
-    if (nightLights && Array.isArray(nightLights)) {
-      const pt = new THREE.PointLight('#ffcf7a', 0, 14, 1.8);
-      pt.position.set(x, y + 4.75, z);
-      group.add(pt);
-      nightLights.push(pt);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), warmHaloMat);
+    halo.position.y = 4.76;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lamp.add(halo);
 
     if (withFireLaneSign) {
       const signMat = new THREE.MeshStandardMaterial({ map: fireLaneTex, roughness: 0.45 });
@@ -802,6 +808,21 @@ export function buildSector(ctx) {
   addConiferTree(-114.5, -136.5, 13.0);      // tall pine behind upper slope trees (real_300)
   addDeciduousTree(-101.8, -112.8, 0.58, 2); // young slope tree (real_180 & real_240 left)
   addDeciduousTree(-106.2, -104.0, 1.18, 0); // large spreading oak on south Libe Slope (real_180 & real_240 left)
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lanternGlassMat.emissiveIntensity += (glowTarget - lanternGlassMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

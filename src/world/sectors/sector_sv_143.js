@@ -150,10 +150,12 @@ function addBox(parent, w, h, d, mat, x, y, z, rotY = 0, castShadow = true) {
   return m;
 }
 
-function addLampPost(parent, nightLights, getH, x, z, darkMetalMat) {
+function addLampPost(parent, lampMats, getH, x, z, darkMetalMat) {
   const y = getH(x, z);
   const g = new THREE.Group();
   g.position.set(x, y, z);
+
+  const { glassMat, haloMat } = lampMats;
 
   // Base pedestal sunk 0.8m
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.35, 10), darkMetalMat);
@@ -172,14 +174,6 @@ function addLampPost(parent, nightLights, getH, x, z, darkMetalMat) {
   collar.position.y = 3.82;
   g.add(collar);
 
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: '#fff4d6',
-    emissive: '#ffcf78',
-    emissiveIntensity: 0.35,
-    roughness: 0.2,
-    transparent: true,
-    opacity: 0.85,
-  });
   const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.14, 0.44, 6), glassMat);
   lantern.position.y = 4.12;
   g.add(lantern);
@@ -192,12 +186,12 @@ function addLampPost(parent, nightLights, getH, x, z, darkMetalMat) {
   finial.position.y = 4.6;
   g.add(finial);
 
-  if (Array.isArray(nightLights)) {
-    const pt = new THREE.PointLight(0xffd48a, 0, 18, 1.6);
-    pt.position.set(0, 4.12, 0);
-    pt.userData.nightIntensity = 12;
-    g.add(pt);
-    nightLights.push(pt);
+  if (haloMat) {
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), haloMat);
+    halo.position.y = 4.12;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    g.add(halo);
   }
 
   parent.add(g);
@@ -343,9 +337,26 @@ function addOrnamentalTree(parent, getH, x, z, scale, barkMat, leafMats, seed = 
 }
 
 export function buildSector(ctx) {
-  const { getHeight, makeSignTexture, nightLights } = ctx;
+  const { getHeight, makeSignTexture } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_143_reservoir_ave';
+
+  const lampGlassMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d6',
+    emissive: '#ffcf78',
+    emissiveIntensity: 0.3,
+    roughness: 0.2,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd48a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lampMats = { glassMat: lampGlassMat, haloMat: warmHaloMat };
 
   // Shared materials matching Street View May 2024 colors
   const buffBrickTex = makeBrickTexture('#cabba0', '#a3957c', false);
@@ -681,9 +692,9 @@ export function buildSector(ctx) {
   // =========================================================================
   // 6. CLASSIC CORNELL CAMPUS LAMP POSTS & RESERVOIR AVE ROADWAY DETAILS
   // =========================================================================
-  addLampPost(group, nightLights, getHeight, 360.6, -175.9, darkIronMat); // Foreground north lamp (sv_0, sv_300)
-  addLampPost(group, nightLights, getHeight, 390.9, -176.7, darkIronMat); // East north lamp (sv_60, sv_120)
-  addLampPost(group, nightLights, getHeight, 342.2, -166.4, darkIronMat); // West south lamp (sv_240, sv_300)
+  addLampPost(group, lampMats, getHeight, 360.6, -175.9, darkIronMat); // Foreground north lamp (sv_0, sv_300)
+  addLampPost(group, lampMats, getHeight, 390.9, -176.7, darkIronMat); // East north lamp (sv_60, sv_120)
+  addLampPost(group, lampMats, getHeight, 342.2, -166.4, darkIronMat); // West south lamp (sv_240, sv_300)
 
   // Orange-and-white striped traffic cone on north lane of Reservoir Ave (sv_60, sv_120)
   const coneX = 376.5;
@@ -704,6 +715,21 @@ export function buildSector(ctx) {
     const mh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 14), manholeMat);
     mh.position.set(mx, my + 0.13, mz);
     group.add(mh);
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlassMat.emissiveIntensity += (glowTarget - lampGlassMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

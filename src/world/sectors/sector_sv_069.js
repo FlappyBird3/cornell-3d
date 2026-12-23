@@ -244,7 +244,7 @@ function buildRealisticTree(x, z, scale, getHeight, trunkMat, leafMats, isPine =
   return g;
 }
 
-function buildCornellLamppost(x, z, getHeight, ironMat, glowMat, nightLights, signTex = null) {
+function buildCornellLamppost(x, z, getHeight, ironMat, glowMat, haloMat, signTex = null) {
   const g = new THREE.Group();
   const y = getHeight(x, z);
   g.position.set(x, y, z);
@@ -285,11 +285,12 @@ function buildCornellLamppost(x, z, getHeight, ironMat, glowMat, nightLights, si
     g.add(signBoard);
   }
 
-  if (nightLights) {
-    const pt = new THREE.PointLight('#ffd284', 0, 15, 2);
-    pt.position.set(x, y + 4.25, z);
-    nightLights.push(pt);
-    g.add(pt);
+  if (haloMat) {
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 8), haloMat);
+    halo.position.y = 4.22;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    g.add(halo);
   }
   return g;
 }
@@ -363,7 +364,7 @@ function buildParkedVehicle(x, z, yaw, kind, colorHex, getHeight, glassMat, tire
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_069';
 
@@ -388,6 +389,13 @@ export function buildSector(ctx) {
     emissive: new THREE.Color('#ffcf78'),
     emissiveIntensity: 1.35,
     roughness: 0.25,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd284,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#4e3c2e', roughness: 0.94 });
   const leafMats = [
@@ -849,15 +857,15 @@ export function buildSector(ctx) {
   {
     const noParkTex = makePermitSignTexture('NO', ['PARKING', 'ANY', 'TIME'], '#b52a35');
     // Prominent west sidewalk lamppost with pink/white No Parking sign (SV 180°, 240°)
-    group.add(buildCornellLamppost(-108.4, -181.5, getHeight, ironMat, lampGlowMat, nightLights, noParkTex));
+    group.add(buildCornellLamppost(-108.4, -181.5, getHeight, ironMat, lampGlowMat, warmHaloMat, noParkTex));
     // North west-verge lamppost (SV 0°)
-    group.add(buildCornellLamppost(-101.6, -217.5, getHeight, ironMat, lampGlowMat, nightLights));
+    group.add(buildCornellLamppost(-101.6, -217.5, getHeight, ironMat, lampGlowMat, warmHaloMat));
     // South west-sidewalk lamppost (SV 180°)
-    group.add(buildCornellLamppost(-107.2, -160.5, getHeight, ironMat, lampGlowMat, nightLights));
+    group.add(buildCornellLamppost(-107.2, -160.5, getHeight, ironMat, lampGlowMat, warmHaloMat));
     // East walkway lamppost north of path (SV 60°, 120°)
-    group.add(buildCornellLamppost(-89.8, -196.4, getHeight, ironMat, lampGlowMat, nightLights));
+    group.add(buildCornellLamppost(-89.8, -196.4, getHeight, ironMat, lampGlowMat, warmHaloMat));
     // East McGraw Hall lawn lamppost (SV 180°)
-    group.add(buildCornellLamppost(-89.4, -165.0, getHeight, ironMat, lampGlowMat, nightLights));
+    group.add(buildCornellLamppost(-89.4, -165.0, getHeight, ironMat, lampGlowMat, warmHaloMat));
   }
 
   // =========================================================================
@@ -890,6 +898,21 @@ export function buildSector(ctx) {
     for (const t of trees) {
       group.add(buildRealisticTree(t.x, t.z, t.s, getHeight, trunkMat, t.pine ? pineMats : leafMats, t.pine));
     }
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

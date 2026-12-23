@@ -561,6 +561,13 @@ export function buildSector(ctx) {
     emissive: '#ffd88a',
     emissiveIntensity: 0.35,
   });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffdca0,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
 
   function addStreetLight(x, z, armYaw) {
     const gy = getH(x, z);
@@ -585,12 +592,12 @@ export function buildSector(ctx) {
     lens.position.set(0, 7.95, 1.75);
     lg.add(lens);
 
-    if (Array.isArray(ctx.nightLights)) {
-      const pt = new THREE.PointLight(0xffdca0, 0, 26, 1.6);
-      pt.position.set(0, 7.7, 1.75);
-      lg.add(pt);
-      ctx.nightLights.push(pt);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), warmHaloMat);
+    halo.position.set(0, 7.88, 1.75);
+    halo.scale.set(1.2, 0.72, 1.2);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lg.add(halo);
 
     group.add(lg);
   }
@@ -851,6 +858,21 @@ export function buildSector(ctx) {
   ];
   for (const [tx, tz, th, cr, sd] of lawnTrees) {
     addOrganicTree(tx, tz, th, cr, sd);
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

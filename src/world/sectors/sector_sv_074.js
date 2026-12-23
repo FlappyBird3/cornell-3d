@@ -105,6 +105,13 @@ export function buildSector(ctx) {
       roughness: 0.25,
       metalness: 0.05,
     }),
+    warmHalo: new THREE.MeshBasicMaterial({
+      color: 0xffbe66,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
     mulch: new THREE.MeshStandardMaterial({ color: 0x4b3829, roughness: 0.96, metalness: 0.0 }),
     pineBark: new THREE.MeshStandardMaterial({ color: 0x4c3728, roughness: 0.94, metalness: 0.0 }),
     oakBark: new THREE.MeshStandardMaterial({ color: 0x3e3229, roughness: 0.95, metalness: 0.0 }),
@@ -315,13 +322,12 @@ export function buildSector(ctx) {
     finial.position.y = 4.74;
     lamp.add(finial);
 
-    // Subtle warm night light
-    if (ctx.nightLights) {
-      const pt = new THREE.PointLight(0xffbe66, 1.4, 16, 1.8);
-      pt.position.set(x, y + 4.2, z);
-      group.add(pt);
-      ctx.nightLights.push(pt);
-    }
+    // Subtle warm dusk/night halo
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), mats.warmHalo);
+    halo.position.y = 4.22;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lamp.add(halo);
 
     group.add(lamp);
   }
@@ -738,6 +744,21 @@ export function buildSector(ctx) {
     }
     group.add(car);
   });
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        mats.warmHalo.opacity += (haloTarget - mats.warmHalo.opacity) * blend;
+        mats.warmHalo.visible = mats.warmHalo.opacity > 0.003;
+        mats.lampGlass.emissiveIntensity += (glowTarget - mats.lampGlass.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

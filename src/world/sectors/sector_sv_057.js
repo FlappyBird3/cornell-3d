@@ -56,7 +56,7 @@ function makeAsphaltTex() {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_057';
 
@@ -75,6 +75,19 @@ export function buildSector(ctx) {
   const postMetalMat = new THREE.MeshStandardMaterial({ color: '#2e3a32', roughness: 0.6, metalness: 0.5 });
   const utilityPoleMat = new THREE.MeshStandardMaterial({ color: '#6b5a49', roughness: 0.94 });
   const wireMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.8 });
+  const lampGlowMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d6',
+    emissive: '#ffcf78',
+    emissiveIntensity: 0.3,
+    roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf78,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   const hedgeMats = [
     new THREE.MeshStandardMaterial({ color: '#2b4f23', roughness: 0.92 }),
     new THREE.MeshStandardMaterial({ color: '#345d2a', roughness: 0.9 }),
@@ -329,22 +342,14 @@ export function buildSector(ctx) {
     addWindow(-187.42, porchY + 2.9, 309.6, 1.85, 0.55, Math.PI / 2, 5, 1);
 
     // Warm porch ceiling lamp
-    const porchBulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 10, 8),
-      new THREE.MeshStandardMaterial({
-        color: '#fff4d6',
-        emissive: new THREE.Color('#ffcf78'),
-        emissiveIntensity: 1.5,
-      })
-    );
+    const porchBulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), lampGlowMat);
     porchBulb.position.set(-185.6, porchY + 3.1, 309.6);
     group.add(porchBulb);
-    if (nightLights) {
-      const pl = new THREE.PointLight(0xffcb78, 0, 14);
-      pl.position.set(-185.4, porchY + 2.9, 309.6);
-      group.add(pl);
-      nightLights.push(pl);
-    }
+    const porchHalo = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), warmHaloMat);
+    porchHalo.position.set(-185.6, porchY + 3.05, 309.6);
+    porchHalo.castShadow = false;
+    porchHalo.receiveShadow = false;
+    group.add(porchHalo);
 
     // Deep overhanging Craftsman eaves + terracotta tile fascia along east wings
     const eaveApproxY = duBaseY + 11.0;
@@ -600,22 +605,14 @@ export function buildSector(ctx) {
     arm.position.set(lx - 0.6, ly + 7.3, lz);
     group.add(arm);
 
-    const lamp = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 10, 8),
-      new THREE.MeshStandardMaterial({
-        color: '#fff3d6',
-        emissive: new THREE.Color('#ffcf78'),
-        emissiveIntensity: 1.5,
-      })
-    );
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), lampGlowMat);
     lamp.position.set(lx - 1.15, ly + 7.15, lz);
     group.add(lamp);
-    if (nightLights) {
-      const sl = new THREE.PointLight(0xffcf78, 0, 24);
-      sl.position.set(lx - 1.15, ly + 6.9, lz);
-      group.add(sl);
-      nightLights.push(sl);
-    }
+    const lampHalo = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), warmHaloMat);
+    lampHalo.position.set(lx - 1.15, ly + 7.12, lz);
+    lampHalo.castShadow = false;
+    lampHalo.receiveShadow = false;
+    group.add(lampHalo);
   }
 
   // Blue recycling bin & brown steel dumpster at north end of driveway (seen in sv_0 & sv_300)
@@ -716,6 +713,21 @@ export function buildSector(ctx) {
   ];
   for (const [tx, tz, th, tr, ts, ms] of northTrees) {
     addDeciduousTree(tx, tz, th, tr, ts, ms);
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

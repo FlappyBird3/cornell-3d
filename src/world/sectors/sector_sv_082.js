@@ -90,7 +90,7 @@ function seededRand(seed) {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_082_roberts_place';
 
@@ -129,6 +129,13 @@ export function buildSector(ctx) {
     emissive: new THREE.Color('#ffcb70'),
     emissiveIntensity: 1.35,
     roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf78,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#2a3946',
@@ -301,12 +308,11 @@ export function buildSector(ctx) {
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), warmGlowMat);
     lantern.position.set(0, 3.34, depth * 0.2);
     pGroup.add(lantern);
-    if (nightLights) {
-      const pt = new THREE.PointLight('#ffca78', 0, 12);
-      pt.position.set(0, 3.25, depth * 0.2);
-      pGroup.add(pt);
-      nightLights.push(pt);
-    }
+    const porchHalo = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), warmHaloMat);
+    porchHalo.position.set(0, 3.32, depth * 0.2);
+    porchHalo.castShadow = false;
+    porchHalo.receiveShadow = false;
+    pGroup.add(porchHalo);
 
     group.add(pGroup);
   }
@@ -617,12 +623,12 @@ export function buildSector(ctx) {
     addMesh(new THREE.CylinderGeometry(0.035, 0.04, 2.2, 6), galvMat, (px + armX) * 0.5, py + 7.2, (pz + armZ) * 0.5, 0, pyaw, Math.PI * 0.46);
     addMesh(new THREE.BoxGeometry(0.32, 0.14, 0.52), galvMat, armX, py + 7.28, armZ, 0, pyaw, 0);
     addMesh(new THREE.SphereGeometry(0.14, 8, 8), warmGlowMat, armX, py + 7.18, armZ);
-    if (nightLights) {
-      const pt = new THREE.PointLight('#ffcf78', 0, 22);
-      pt.position.set(armX, py + 6.8, armZ);
-      group.add(pt);
-      nightLights.push(pt);
-    }
+    const poleHalo = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), warmHaloMat);
+    poleHalo.position.set(armX, py + 7.12, armZ);
+    poleHalo.scale.set(1.2, 0.72, 1.2);
+    poleHalo.castShadow = false;
+    poleHalo.receiveShadow = false;
+    group.add(poleHalo);
     // Yellow safety guy-wire sleeve (matching real_120/real_180/real_240!)
     const gx = px + Math.cos(pyaw) * 1.4;
     const gz = pz - Math.sin(pyaw) * 1.4;
@@ -640,12 +646,11 @@ export function buildSector(ctx) {
     addMesh(new THREE.CylinderGeometry(0.06, 0.11, 4.6, 8), ironMat, lx, ly + 1.7, lz);
     addMesh(new THREE.SphereGeometry(0.22, 10, 8), warmGlowMat, lx, ly + 4.1, lz);
     addMesh(new THREE.ConeGeometry(0.28, 0.18, 8), ironMat, lx, ly + 4.35, lz);
-    if (nightLights) {
-      const pt = new THREE.PointLight('#ffd288', 0, 16);
-      pt.position.set(lx, ly + 4.0, lz);
-      group.add(pt);
-      nightLights.push(pt);
-    }
+    const pedHalo = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 8), warmHaloMat);
+    pedHalo.position.set(lx, ly + 4.1, lz);
+    pedHalo.castShadow = false;
+    pedHalo.receiveShadow = false;
+    group.add(pedHalo);
   }
 
   // =========================================================================
@@ -826,6 +831,21 @@ export function buildSector(ctx) {
   ];
   for (const [sx, sz, cnt, spr] of shrubSpots) {
     addShrubCluster(sx, sz, cnt, spr);
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        warmGlowMat.emissiveIntensity += (glowTarget - warmGlowMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

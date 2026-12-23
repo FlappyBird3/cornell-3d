@@ -382,7 +382,7 @@ function buildShrubCluster(x, z, w, h, d, getHeight, mat) {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_085';
 
@@ -420,6 +420,13 @@ export function buildSector(ctx) {
       emissive: new THREE.Color('#ffd07a'),
       emissiveIntensity: 1.5,
       roughness: 0.2,
+    }),
+    warmHalo: new THREE.MeshBasicMaterial({
+      color: 0xffd288,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     }),
   };
 
@@ -796,12 +803,11 @@ export function buildSector(ctx) {
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.16, 10), mats.darkTrim);
       cap.position.y = 0.55 + h + 0.4;
       lg.add(cap);
-      if (Array.isArray(nightLights)) {
-        const pt = new THREE.PointLight('#ffd288', 1.4, 18);
-        pt.position.set(lx, ly + 0.55 + h + 0.15, lz);
-        nightLights.push(pt);
-        group.add(pt);
-      }
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), mats.warmHalo);
+      halo.position.y = 0.55 + h + 0.16;
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      lg.add(halo);
       group.add(lg);
     };
 
@@ -886,6 +892,21 @@ export function buildSector(ctx) {
     for (const [sx, sz, w, h, d, mat] of shrubs) {
       group.add(buildShrubCluster(sx, sz, w, h, d, getHeight, mat));
     }
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        mats.warmHalo.opacity += (haloTarget - mats.warmHalo.opacity) * blend;
+        mats.warmHalo.visible = mats.warmHalo.opacity > 0.003;
+        mats.lampGlow.emissiveIntensity += (glowTarget - mats.lampGlow.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

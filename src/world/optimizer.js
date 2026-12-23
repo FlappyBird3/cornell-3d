@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const lambertCache = new WeakMap();
+const bakedLambertCache = new Map();
 
 /**
  * Converts matte MeshStandardMaterial (stone, brick, concrete, wood, foliage, roofs)
@@ -10,6 +11,10 @@ const lambertCache = new WeakMap();
  */
 function toFastMaterial(mat) {
   if (!mat || !mat.isMeshStandardMaterial) return mat;
+  if (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile')) return mat;
+  const emHex = mat.emissive ? mat.emissive.getHex() : 0;
+  const emInt = mat.emissiveIntensity ?? 1;
+  if (emHex !== 0 && emInt > 0.01) return mat;
   if (
     (mat.metalness ?? 0) > 0.15 ||
     (mat.roughness ?? 1) < 0.55 ||
@@ -44,6 +49,45 @@ function toFastMaterial(mat) {
   });
   lambertCache.set(mat, lambert);
   return lambert;
+}
+
+function canBakeColor(mat, geometry) {
+  if (!mat || !mat.isMeshLambertMaterial) return false;
+  if (mat.map || mat.alphaMap || mat.emissiveMap) return false;
+  if (mat.transparent) return false;
+  if ((mat.alphaTest ?? 0) !== 0) return false;
+  if (mat.wireframe) return false;
+  if (mat.vertexColors) return false;
+  if (geometry?.attributes?.color) return false;
+  const c = mat.color;
+  if (!c || c.r < 0 || c.r > 1 || c.g < 0 || c.g > 1 || c.b < 0 || c.b > 1) return false;
+  const emHex = mat.emissive ? mat.emissive.getHex() : 0;
+  const emInt = mat.emissiveIntensity ?? 1;
+  if (emHex !== 0 && emInt > 0.01) return false;
+  return true;
+}
+
+function getSharedBakedLambert(mat) {
+  const polyOffset = mat.polygonOffset ? 1 : 0;
+  const key = [
+    mat.side ?? THREE.FrontSide,
+    mat.flatShading ? 1 : 0,
+    mat.fog === false ? 0 : 1,
+    mat.depthWrite === false ? 0 : 1,
+    mat.blending ?? THREE.NormalBlending,
+    polyOffset,
+    polyOffset ? (mat.polygonOffsetFactor ?? 0) : 0,
+    polyOffset ? (mat.polygonOffsetUnits ?? 0) : 0,
+  ].join('|');
+  let shared = bakedLambertCache.get(key);
+  if (!shared) {
+    shared = mat.clone();
+    shared.color.setHex(0xffffff);
+    shared.emissive.setHex(0x000000);
+    shared.vertexColors = true;
+    bakedLambertCache.set(key, shared);
+  }
+  return shared;
 }
 
 function materialKey(mat, castShadow, receiveShadow) {
@@ -166,6 +210,15 @@ function hasDynamicAncestor(obj, stopAt) {
   return Boolean(stopAt?.userData?.dynamic);
 }
 
+function isEffectivelyVisible(obj, stopAt) {
+  let cur = obj;
+  while (cur && cur !== stopAt) {
+    if (cur.visible === false) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
 /**
  * Automatically detects every Object3D whose transform is modified by any
  * procedural animatable callback (across both daytime clear and nighttime rain
@@ -276,6 +329,8 @@ export function optimizeStaticGroup(
   let fastMatteConverted = 0;
   let instancedMeshes = 0;
   let chunksCreated = 0;
+  let hiddenSkipped = 0;
+  let colorBaked = 0;
 
   rootGroup.traverse((obj) => {
     if (obj.isInstancedMesh) {
@@ -329,6 +384,10 @@ export function optimizeStaticGroup(
     if (hasDynamicAncestor(obj, rootGroup)) return;
     if (Array.isArray(obj.material) || !obj.geometry || !obj.material) return;
     if (obj.userData?.noBatch) return;
+    if (!isEffectivelyVisible(obj, rootGroup)) {
+      hiddenSkipped++;
+      return;
+    }
 
     if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
     if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
@@ -345,8 +404,15 @@ export function optimizeStaticGroup(
       worldFootprint = Math.max(tmpSize.x, tmpSize.z);
     }
 
-    const mat = fastMatte ? toFastMaterial(obj.material) : obj.material;
-    if (mat !== obj.material) fastMatteConverted++;
+    let mat = fastMatte ? toFastMaterial(obj.material) : obj.material;
+    const wasConverted = mat !== obj.material;
+    if (wasConverted) fastMatteConverted++;
+    let bakeColor = null;
+    if (wasConverted && canBakeColor(mat, obj.geometry)) {
+      bakeColor = mat.color;
+      mat = getSharedBakedLambert(mat);
+      colorBaked++;
+    }
     const origCastShadow = Boolean(obj.castShadow);
     let castShadow = false;
     if (origCastShadow) {
@@ -362,9 +428,11 @@ export function optimizeStaticGroup(
       }
     }
     const receiveShadow = Boolean(obj.receiveShadow);
+    const renderOrder = obj.renderOrder;
     const colorAttr = obj.geometry.attributes.color;
-    const vcTag = colorAttr ? `vc${colorAttr.itemSize}|` : 'vc0|';
-    const baseKey = vcTag + materialKey(mat, castShadow, receiveShadow);
+    const vcTag = bakeColor ? 'bake|' : colorAttr ? `vc${colorAttr.itemSize}|` : 'vc0|';
+    const matIdTag = bakeColor ? `${mat.uuid}|` : '';
+    const baseKey = `ro${renderOrder}|${vcTag}${matIdTag}${materialKey(mat, castShadow, receiveShadow)}`;
 
     tmpCenter.copy(obj.geometry.boundingSphere.center).applyMatrix4(obj.matrixWorld);
     const cx = tmpCenter.x;
@@ -382,7 +450,19 @@ export function optimizeStaticGroup(
       if (cz > b.maxZ) b.maxZ = cz;
     }
 
-    candidates.push({ obj, mat, castShadow, receiveShadow, baseKey, cx, cz, worldHeight, worldFootprint });
+    candidates.push({
+      obj,
+      mat,
+      castShadow,
+      receiveShadow,
+      renderOrder,
+      bakeColor,
+      baseKey,
+      cx,
+      cz,
+      worldHeight,
+      worldFootprint,
+    });
   });
 
   if (candidates.length === 0) {
@@ -395,6 +475,8 @@ export function optimizeStaticGroup(
       instancedMeshes,
       chunksCreated: 0,
       strippedLights,
+      hiddenSkipped,
+      colorBaked,
     };
     return rootGroup;
   }
@@ -440,6 +522,7 @@ export function optimizeStaticGroup(
         material: c.mat,
         castShadow: c.castShadow,
         receiveShadow: c.receiveShadow,
+        renderOrder: c.renderOrder,
         geoms: [],
       };
       buckets.set(key, bucket);
@@ -457,6 +540,19 @@ export function optimizeStaticGroup(
 
     try {
       const norm = normalizeGeometry(c.obj.geometry, c.obj.matrixWorld, needsUV);
+      if (c.bakeColor) {
+        const count = norm.attributes.position.count;
+        const colors = new Uint16Array(count * 3);
+        const r = Math.round(c.bakeColor.r * 65535);
+        const g = Math.round(c.bakeColor.g * 65535);
+        const b = Math.round(c.bakeColor.b * 65535);
+        for (let i = 0; i < colors.length; i += 3) {
+          colors[i] = r;
+          colors[i + 1] = g;
+          colors[i + 2] = b;
+        }
+        norm.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
+      }
       bucket.geoms.push(norm);
       toRemove.push(c.obj);
     } catch {
@@ -495,6 +591,7 @@ export function optimizeStaticGroup(
     const mesh = new THREE.Mesh(geom, bucket.material);
     mesh.castShadow = bucket.castShadow;
     mesh.receiveShadow = bucket.receiveShadow;
+    mesh.renderOrder = bucket.renderOrder;
     mesh.frustumCulled = true;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
@@ -538,6 +635,8 @@ export function optimizeStaticGroup(
     instancedMeshes,
     chunksCreated,
     strippedLights,
+    hiddenSkipped,
+    colorBaked,
   };
 
   return rootGroup;

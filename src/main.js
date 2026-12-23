@@ -199,6 +199,8 @@ async function init() {
       instancedMeshes: 0,
       chunksCreated: 0,
       strippedLights: 0,
+      hiddenSkipped: 0,
+      colorBaked: 0,
     };
     for (const g of groups) {
       const st = g.userData?.optimizerStats;
@@ -211,6 +213,8 @@ async function init() {
       totals.instancedMeshes += st.instancedMeshes || 0;
       totals.chunksCreated += st.chunksCreated || 0;
       totals.strippedLights += st.strippedLights || 0;
+      totals.hiddenSkipped += st.hiddenSkipped ?? 0;
+      totals.colorBaked += st.colorBaked ?? 0;
     }
     return totals;
   };
@@ -418,11 +422,25 @@ async function init() {
     }),
   };
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  const viewportSize = new THREE.Vector2();
+  let resizePending = false;
+  const applyViewportSize = () => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    if (width <= 0 || height <= 0) return;
+    const dpr = Math.min(window.devicePixelRatio, activeQuality.dprCap);
+    renderer.getSize(viewportSize);
+    const sizeChanged = viewportSize.x !== width || viewportSize.y !== height;
+    const dprChanged = renderer.getPixelRatio() !== dpr;
+    if (!sizeChanged && !dprChanged) return;
+    camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, activeQuality.dprCap));
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (dprChanged) renderer.setPixelRatio(dpr);
+    if (sizeChanged) renderer.setSize(width, height);
+  };
+
+  window.addEventListener('resize', () => {
+    resizePending = true;
   });
 
   setBootProgress(100, 'Far Above Cayuga\'s Waters!');
@@ -446,6 +464,10 @@ async function init() {
 
   function animate() {
     requestAnimationFrame(animate);
+    if (resizePending) {
+      resizePending = false;
+      applyViewportSize();
+    }
     const nowMs = performance.now();
     const rawDt = lastFrameMs === null ? 0 : Math.max(0, (nowMs - lastFrameMs) / 1000);
     lastFrameMs = nowMs;

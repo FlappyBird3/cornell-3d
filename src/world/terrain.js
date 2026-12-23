@@ -245,6 +245,7 @@ export class CampusTerrain {
       uGlintStrength: { value: 0.95 },
       uRainRipples: { value: 0 },
       uIceBlend: { value: 0 },
+      uFoamLight: { value: new THREE.Color('#ffffff') },
       uHorizonColor: this._horizonUniforms.uHorizonColor,
       uHorizonFadeStart: this._horizonUniforms.uHorizonFadeStart,
       uHorizonFadeEnd: this._horizonUniforms.uHorizonFadeEnd,
@@ -258,6 +259,7 @@ export class CampusTerrain {
       uGlintStrength: { value: 1.15 },
       uRainRipples: this._waterUniforms.uRainRipples,
       uIceBlend: this._waterUniforms.uIceBlend,
+      uFoamLight: this._waterUniforms.uFoamLight,
       uHorizonColor: this._horizonUniforms.uHorizonColor,
       uHorizonFadeStart: this._horizonUniforms.uHorizonFadeStart,
       uHorizonFadeEnd: this._horizonUniforms.uHorizonFadeEnd,
@@ -366,6 +368,7 @@ export class CampusTerrain {
       shader.uniforms.uGlintStrength = uniforms.uGlintStrength;
       shader.uniforms.uRainRipples = uniforms.uRainRipples;
       shader.uniforms.uIceBlend = uniforms.uIceBlend;
+      shader.uniforms.uFoamLight = uniforms.uFoamLight;
       shader.uniforms.uHorizonColor = uniforms.uHorizonColor;
       shader.uniforms.uHorizonFadeStart = uniforms.uHorizonFadeStart;
       shader.uniforms.uHorizonFadeEnd = uniforms.uHorizonFadeEnd;
@@ -398,6 +401,7 @@ export class CampusTerrain {
          uniform float uGlintStrength;
          uniform float uRainRipples;
          uniform float uIceBlend;
+         uniform vec3 uFoamLight;
          uniform vec3 uHorizonColor;
          uniform float uHorizonFadeStart;
          uniform float uHorizonFadeEnd;
@@ -449,6 +453,12 @@ export class CampusTerrain {
         `#ifdef USE_NORMALMAP_TANGENTSPACE
            vec2 wUv1 = vNormalMapUv * 1.15 + vec2(uTime * 0.045 * uFlowSpeed, -uTime * 0.085 * uFlowSpeed);
            vec2 wUv2 = vNormalMapUv * 1.85 + vec2(-uTime * 0.052 * uFlowSpeed, -uTime * 0.042 * uFlowSpeed);
+           #ifndef USE_SHORE_FOAM
+             // Warp and counter-rotate both samples so the 24 m tile never lines up into a grid on open water
+             vec2 cayUv = vNormalMapUv + ( vec2( iceNoise( vWorldPos.xz * 0.017 ), iceNoise( vWorldPos.xz * 0.017 + 17.3 ) ) - 0.5 ) * 0.55;
+             wUv1 = mat2( 0.921, -0.389, 0.389, 0.921 ) * cayUv * 1.15 + vec2( uTime * 0.045, -uTime * 0.085 ) * uFlowSpeed;
+             wUv2 = mat2( 0.788, 0.616, -0.616, 0.788 ) * cayUv * 0.73 + vec2( -uTime * 0.052, -uTime * 0.042 ) * uFlowSpeed;
+           #endif
            vec3 mapN1 = texture2D( normalMap, wUv1 ).xyz * 2.0 - 1.0;
            vec3 mapN2 = texture2D( normalMap, wUv2 ).xyz * 2.0 - 1.0;
            vec3 mapN = normalize( vec3( ( mapN1.xy + mapN2.xy ) * 0.65, max( 0.25, ( mapN1.z + mapN2.z ) * 0.5 ) ) );
@@ -466,6 +476,9 @@ export class CampusTerrain {
                float iceDamp = shoreIceMask( vNormalMapUv, vShore );
                mapN.xy *= mix( 1.0, 0.14, iceDamp );
              }
+           #else
+             float cayLane = iceNoise( vWorldPos.xz * vec2( 0.016, 0.0055 ) ) * 0.65 + iceNoise( vWorldPos.xz * vec2( 0.047, 0.019 ) + 5.3 ) * 0.35;
+             mapN.xy *= mix( 0.45, 1.05, smoothstep( 0.30, 0.70, cayLane ) ) * mix( 1.0, 0.6, smoothstep( 120.0, 700.0, length( vWorldPos.xz - cameraPosition.xz ) ) );
            #endif
            normal = normalize( tbn * mapN );
          #endif`
@@ -514,7 +527,7 @@ export class CampusTerrain {
              outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.56, 0.68, 0.82 ) + vec3( 0.010, 0.024, 0.046 ), deepMask * uIceBlend * 0.52 );
              shoreFoam *= ( 1.0 - iceShelf * 0.82 );
            }
-           vec3 foamCol = mix( vec3( 0.86, 0.93, 0.98 ), uSkySheen * 1.15 + vec3( 0.35 ), 0.38 );
+           vec3 foamCol = mix( vec3( 0.86, 0.93, 0.98 ), uSkySheen * 1.15 + vec3( 0.35 ), 0.38 ) * uFoamLight;
            outgoingLight = mix( outgoingLight, foamCol, shoreFoam * 0.72 );
            if ( iceShelf > 0.005 ) {
              float iceGrain = iceNoise( vNormalMapUv * 18.0 + 1.9 );
@@ -1056,7 +1069,7 @@ export class CampusTerrain {
       roughness: 0.18,
       metalness: 0.45,
     });
-    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v3');
+    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v4');
     this.lakeMat = lakeMat;
     const lake = new THREE.Mesh(lakeGeo, lakeMat);
     lake.userData.noBatch = true;
@@ -1217,7 +1230,7 @@ export class CampusTerrain {
       vertexColors: true,
       fog: true,
     });
-    skirtMat.customProgramCacheKey = () => 'cornell-horizon-skirt-v1';
+    skirtMat.customProgramCacheKey = () => 'cornell-horizon-skirt-v2';
     skirtMat.onBeforeCompile = (shader) => {
       shader.uniforms.uSeasonTint = this._terrainUniforms.uSeasonTint;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
@@ -1251,6 +1264,13 @@ export class CampusTerrain {
          float canopyPatch = 0.5 + 0.5 * sin(vWorldPos.x * 0.014 + sin(vWorldPos.z * 0.011) * 1.9);
          diffuseColor.rgb *= mix(vec3(1.0), uSeasonTint, (0.55 + 0.30 * canopyPatch) * hillFactor * (1.0 - uSnowBlend));
          diffuseColor.rgb *= 1.0 - uRainWet * (1.0 - uSnowBlend) * 0.22;
+         // Cayuga shingle beach, keyed to height above the y=-126 waterline so it follows the real shore
+         float cayShore = 1.0 - smoothstep(-900.0, -860.0, vWorldPos.x);
+         if (cayShore > 0.0) {
+           float cayUp = vWorldPos.y + 126.0 + 0.30 * sin(vWorldPos.x * 0.21 + vWorldPos.z * 0.17) + 0.18 * sin(vWorldPos.z * 0.53);
+           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.165, 0.095), cayShore * 0.88 * (1.0 - smoothstep(7.0, 12.0, cayUp)));
+           diffuseColor.rgb *= 1.0 - 0.5 * cayShore * (1.0 - smoothstep(2.4, 4.2, cayUp));
+         }
          if (uSnowBlend > 0.005) {
            vec3 snowHill = mix(vec3(0.66, 0.73, 0.81), vec3(0.86, 0.90, 0.95), 0.45 + 0.55 * hillFactor);
            diffuseColor.rgb = mix(diffuseColor.rgb, snowHill, uSnowBlend * (0.68 + 0.24 * canopyPatch));
@@ -1508,7 +1528,7 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
-    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v5', true);
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v6', true);
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
@@ -3263,6 +3283,10 @@ export class CampusTerrain {
     const flow = weather === 'winter' ? baseFlow : baseFlow * prof.flowMult;
     this._waterUniforms.uFlowSpeed.value = flow;
     this._lakeUniforms.uFlowSpeed.value = flow * 0.42;
+    this._waterUniforms.uFoamLight.value.set(
+      timePreset === 'night' ? '#6a7fa3'
+        : (timePreset === 'sunset' ? '#e8c4ab' : (weather === 'rain' ? '#d3dde6' : '#ffffff'))
+    );
 
     if (timePreset === 'sunset') {
       this._waterUniforms.uSkySheen.value.set(weather === 'rain' ? '#8c8184' : '#f5a673');
@@ -3284,10 +3308,12 @@ export class CampusTerrain {
       this._foamTex.offset.y -= (dt || 0) * 0.55;
     }
     if (this.foamMat) {
+      this.foamMat.color.set('#eef8ff').multiply(this._waterUniforms.uFoamLight.value);
       this.foamMat.opacity = 0.76 + Math.sin(t * 2.4) * 0.08;
     }
     if (this.plungeMat) {
-      this.plungeMat.opacity = 0.68 + Math.sin(t * 2.1 + 1.1) * 0.08;
+      if (this.foamMat) this.plungeMat.color.copy(this.foamMat.color);
+      this.plungeMat.opacity = 0.58 + Math.sin(t * 2.1 + 1.1) * 0.08;
     }
 
     const wind = weather === 'rain' ? 1.85 : (weather === 'winter' ? 0.6 : 1.0);

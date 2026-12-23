@@ -931,6 +931,67 @@ export function buildStreetscape(ctx) {
   addWayfindingSign(260, -528, 0, ['NORTH CAMPUS', "LOUIE'S LUNCH · RISLEY", 'BALCH · MORRISON']);
   addWayfindingSign(-112, 30, Math.PI / 2, ['LIBE SLOPE', 'WEST CAMPUS HOUSES', 'BAKER TOWER']);
 
+  // Cornell Gateway Signs: limestone wall, white coping & a carnelian panel readable from both sides
+  const gatewayFaceMats = [];
+  function addGatewaySign(x, z, rotY, title, subtitle) {
+    const y = getHeight(x, z);
+    const drop = y - minFootprintHeight(x, z, 3.1, 0.6, rotY) + 0.3;
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+    const addBox = (w, h, d, bx, by, mat) => {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      box.position.set(bx, by, 0);
+      box.castShadow = true;
+      g.add(box);
+    };
+    addBox(6.0, 0.4 + drop, 1.0, 0, (0.4 - drop) / 2, stoneMat);
+    addBox(4.8, 1.5, 0.5, 0, 1.15, limestoneMat);
+    addBox(5.0, 0.16, 0.66, 0, 1.98, whiteMat);
+    for (const side of [-1, 1]) {
+      addBox(0.7, 2.1, 0.74, side * 2.65, 1.45, limestoneMat);
+      addBox(0.88, 0.18, 0.92, side * 2.65, 2.59, whiteMat);
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 288;
+    const c = canvas.getContext('2d');
+    c.fillStyle = '#B31B1B';
+    c.fillRect(0, 0, 1024, 288);
+    c.strokeStyle = '#f7f3ea';
+    c.lineWidth = 6;
+    c.strokeRect(16, 16, 992, 256);
+    c.fillStyle = '#ffffff';
+    c.textAlign = 'center';
+    c.font = '700 84px Georgia, "Times New Roman", serif';
+    c.fillText(title, 512, 142, 940);
+    c.font = '600 44px Georgia, "Times New Roman", serif';
+    c.fillText(subtitle, 512, 220, 940);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.5,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveMap: tex,
+      emissiveIntensity: 0.2,
+    });
+    gatewayFaceMats.push(faceMat);
+    for (const side of [1, -1]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.2375), faceMat);
+      face.position.set(0, 1.15, side * 0.262);
+      if (side < 0) face.rotation.y = Math.PI;
+      g.add(face);
+    }
+    group.add(g);
+  }
+  addGatewaySign(-29.5, 302.5, 0, 'Cornell University', 'COLLEGETOWN GATEWAY');
+  addGatewaySign(269.5, -502.5, 0, 'Cornell University', 'NORTH CAMPUS');
+  addGatewaySign(223, -608, 0, 'Risley Hall', 'CORNELL UNIVERSITY'); // between the brick gate pillars
+
   // Statler Terrace Red-Umbrella Cafe Tables along Feeney Way / East Ave (clear of Statler footprint)
   for (let tz = 176; tz <= 204; tz += 7) {
     addPicnicTable(tz >= 204 ? 166 : 171, tz, 0, true);
@@ -1036,24 +1097,13 @@ export function buildStreetscape(ctx) {
   ];
   binSpots.forEach(([bx, bz, rot]) => addWasteStation(bx, bz, rot));
 
-  // Beebe Lake Dam Waterfall & Triphammer Footbridge (matched to Beebe Dam Street View!)
+  // Triphammer Footbridge at the Beebe Lake Dam (matched to Beebe Dam Street View!); terrain.js draws the falls and foam
   {
     const bx = 434, bz = -432;
     const by = getHeight(bx, bz);
     const damGroup = new THREE.Group();
     damGroup.position.set(bx, by, bz);
     damGroup.rotation.y = 0.25;
-    // Concrete dam wall & cascading white-water veil
-    const damWall = new THREE.Mesh(new THREE.BoxGeometry(30, 5.5, 2.4), new THREE.MeshStandardMaterial({ color: '#787d82', roughness: 0.9 }));
-    damWall.position.set(0, -1.5, 0);
-    damGroup.add(damWall);
-    const foamMat = new THREE.MeshStandardMaterial({ color: '#dcebf7', roughness: 0.35, transparent: true, opacity: 0.88 });
-    const cascade = new THREE.Mesh(new THREE.BoxGeometry(27, 4.8, 0.8), foamMat);
-    cascade.position.set(0, -1.3, 1.35);
-    damGroup.add(cascade);
-    const splashPool = new THREE.Mesh(new THREE.BoxGeometry(29, 0.35, 6.5), foamMat);
-    splashPool.position.set(0, -3.6, 4.2);
-    damGroup.add(splashPool);
     // Triphammer pedestrian footbridge deck & steel railings
     const steelMat = new THREE.MeshStandardMaterial({ color: '#aeb5bc', roughness: 0.45, metalness: 0.55 });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(34, 0.5, 3.6), new THREE.MeshStandardMaterial({ color: '#6b6f75', roughness: 0.88 }));
@@ -5107,6 +5157,8 @@ export function buildStreetscape(ctx) {
       lampGlowMat.emissiveIntensity += (lampTarget - lampGlowMat.emissiveIntensity) * alpha;
       shelterGlowMat.emissiveIntensity += (shelterTarget - shelterGlowMat.emissiveIntensity) * alpha;
       blueLightMat.emissiveIntensity += (blueTarget - blueLightMat.emissiveIntensity) * alpha;
+      const gatewayTarget = preset === 'night' ? 0.55 : (preset === 'sunset' ? 0.3 : 0);
+      for (const m of gatewayFaceMats) m.emissiveIntensity += (gatewayTarget - m.emissiveIntensity) * alpha;
       lampGlowMat.emissive.lerp(preset === 'day' ? lampDayCol : lampWarmCol, alpha);
     };
 

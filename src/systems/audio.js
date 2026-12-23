@@ -121,6 +121,17 @@ const CARILLON_PARTIALS = [
 const MCGRAW_TOWER_X = -36.35;
 const MCGRAW_TOWER_Z = 47.79;
 const VALID_SEASONS = new Set(['spring', 'autumn', 'winter']);
+const CHIMES_TITLES = new Map([
+  [CHIMES_ALMA_MATER, 'Alma Mater'],
+  [CHIMES_EVENING_SONG, 'Evening Song'],
+  [CHIMES_JENNIE_MCGRAW, 'Jennie McGraw Rag'],
+]);
+const CHECKPOINT_LADDER = [392, 440, 493.88, 587.33, 659.25, 783.99, 880];
+const HAWK_SOARING_CENTERS = [
+  [-60, -455],
+  [10, -150],
+  [-200, 60],
+];
 
 export class AudioEngine {
   constructor() {
@@ -144,6 +155,7 @@ export class AudioEngine {
     this.vehFilter = null;
     this.vehGain = null;
     this._activeChimeBus = null;
+    this._activeFanfareBus = null;
     this._chimeCycleIdx = 0;
     this._lastChimePreset = null;
     this._rainLevel = 0;
@@ -151,11 +163,13 @@ export class AudioEngine {
     this._breezePhase = 0;
     this._stepParity = 0;
     this._lastAirBrakeTime = -Infinity;
+    this._lastWingFlutterTime = -Infinity;
     this._noiseBuf = null;
     this._lastChimeHour = -1;
     this._ambientCheckAccum = 0;
     this._gorgeCheckAccum = 0;
     this._lifeTimer = 2.8 + Math.random() * 2.5;
+    this._hawkTimer = 12 + Math.random() * 15;
 
     this._bindGestureUnlock();
   }
@@ -582,7 +596,7 @@ export class AudioEngine {
     return score;
   }
 
-  playChimes(notes, gainScale = 1) {
+  playChimes(notes, gainScale = 1, delaySec = 0) {
     if (!this._ensure()) return;
     const now = this.ctx.currentTime;
     const scale = Math.max(0.02, Math.min(1.2, gainScale));
@@ -594,19 +608,7 @@ export class AudioEngine {
     const isConcert = isAutoConcert || score.length > 4;
     let targetBus = this.masterGain;
     if (isConcert) {
-      if (this._activeChimeBus) {
-        const oldBus = this._activeChimeBus;
-        try {
-          oldBus.gain.cancelScheduledValues(now);
-          oldBus.gain.setValueAtTime(Math.max(0.0001, oldBus.gain.value), now);
-          oldBus.gain.linearRampToValueAtTime(0, now + 0.12);
-        } catch (_) {
-          // ignore already-stopped automation
-        }
-        setTimeout(() => {
-          try { oldBus.disconnect(); } catch (_) {}
-        }, 180);
-      }
+      this._fadeBus(this._activeChimeBus, now, 0.12);
       const concertBus = this.ctx.createGain();
       concertBus.gain.setValueAtTime(1.0, now);
       concertBus.connect(this.masterGain);
@@ -615,7 +617,7 @@ export class AudioEngine {
       targetBus = concertBus;
     }
 
-    let cursor = now;
+    let cursor = now + Math.max(0, Number.isFinite(delaySec) ? delaySec : 0);
     for (let idx = 0; idx < score.length; idx++) {
       const entry = score[idx];
       const isObj = entry !== null && typeof entry === 'object';
@@ -672,6 +674,113 @@ export class AudioEngine {
         clapper.start(t0, Math.random() * 1.5, 0.06);
       }
     }
+
+    return isAutoConcert ? CHIMES_TITLES.get(score) : undefined;
+  }
+
+  _fadeBus(bus, now, sec) {
+    if (!bus) return;
+    try {
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+      bus.gain.linearRampToValueAtTime(0, now + sec);
+    } catch (_) {}
+    setTimeout(() => { try { bus.disconnect(); } catch (_) {} }, sec * 1000 + 50);
+  }
+
+  _playBrassNote(freq, t0, dur, vol, dest) {
+    const c = this.ctx;
+    const osc = c.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, t0);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 0.8;
+    lp.frequency.setValueAtTime(freq * 1.4, t0);
+    lp.frequency.exponentialRampToValueAtTime(freq * 4.5, t0 + 0.06);
+    lp.frequency.exponentialRampToValueAtTime(freq * 2.8, t0 + Math.max(0.08, Math.min(dur, 0.24)));
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.025);
+    g.gain.linearRampToValueAtTime(vol * 0.75, t0 + dur);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.09);
+    osc.connect(lp).connect(g).connect(dest);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.12);
+    if (dur > 0.4) {
+      const vib = c.createOscillator();
+      vib.frequency.value = 5.5;
+      const vg = c.createGain();
+      vg.gain.setValueAtTime(0, t0);
+      vg.gain.setValueAtTime(0, t0 + 0.2);
+      vg.gain.linearRampToValueAtTime(4, t0 + 0.35);
+      vib.connect(vg).connect(osc.detune);
+      vib.start(t0);
+      vib.stop(t0 + dur + 0.12);
+    }
+  }
+
+  playFanfare(tier = 'silver') {
+    if (!this._ensure()) return 0;
+    const c = this.ctx;
+    const now = c.currentTime;
+    this._fadeBus(this._activeFanfareBus, now, 0.08);
+    const bus = c.createGain();
+    bus.gain.setValueAtTime(0.5, now);
+    bus.connect(this.masterGain);
+    if (this.chimeEchoIn) {
+      const send = c.createGain();
+      send.gain.value = 0.24;
+      bus.connect(send).connect(this.chimeEchoIn);
+    }
+    this._activeFanfareBus = bus;
+
+    let t = now;
+    const isGold = tier === 'gold';
+    const isBronze = tier === 'bronze';
+    const seq = isGold
+      ? [[N.D4, 0.09], [N.D4, 0.09], [N.D4, 0.09], [N.G4, 0.16], [N.B4, 0.16]]
+      : [[N.D4, isBronze ? 0.13 : 0.12], [N.G4, isBronze ? 0.13 : 0.12], [N.B4, isBronze ? 0.13 : 0.12]];
+    for (const [f, d] of seq) {
+      this._playBrassNote(f, t, d, 0.11, bus);
+      t += d;
+    }
+    const chord = isGold ? [N.G4, N.B4, N.D5, N.G5] : (isBronze ? [N.G4, N.B4] : [N.G4, N.B4, N.D5]);
+    const hold = isGold ? 0.85 : (isBronze ? 0.45 : 0.6);
+    const cv = isGold ? 0.085 : (isBronze ? 0.1 : 0.095);
+    for (const f of chord) this._playBrassNote(f, t, hold, cv, bus);
+
+    if (isGold) {
+      const timp = c.createOscillator();
+      timp.frequency.setValueAtTime(98, t);
+      timp.frequency.exponentialRampToValueAtTime(73, t + 0.35);
+      const tg = c.createGain();
+      tg.gain.setValueAtTime(0.0001, t);
+      tg.gain.exponentialRampToValueAtTime(0.11, t + 0.015);
+      tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      timp.connect(tg).connect(bus);
+      timp.start(t);
+      timp.stop(t + 0.38);
+      if (this._noiseBuf) {
+        const sh = c.createBufferSource();
+        sh.buffer = this._noiseBuf;
+        const hp = c.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 6000;
+        const sg = c.createGain();
+        sg.gain.setValueAtTime(0.0001, t);
+        sg.gain.exponentialRampToValueAtTime(0.025, t + 0.03);
+        sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+        sh.connect(hp).connect(sg).connect(bus);
+        sh.start(t, Math.random() * 1.4, 0.42);
+      }
+    }
+    return (t - now) + hold;
+  }
+
+  playCheckpoint(step = 1) {
+    const f = CHECKPOINT_LADDER[Math.max(0, Math.min(CHECKPOINT_LADDER.length - 1, Math.floor(step) - 1))];
+    this.playChimes([f, f * 1.5], 0.85);
   }
 
   _playBirdChirp(season = 'autumn') {
@@ -723,7 +832,86 @@ export class AudioEngine {
     }
   }
 
+  _playHawkCry(gainScale = 1) {
+    const c = this.ctx;
+    if (!c || c.state !== 'running' || !this.enabled || !this.masterGain) return;
+    const now = c.currentTime;
+    const pk = 0.02 * Math.max(0.05, Math.min(1.5, gainScale));
+    const sweep = (p) => {
+      p.setValueAtTime(2300, now);
+      p.exponentialRampToValueAtTime(2900, now + 0.12);
+      p.setValueAtTime(2900, now + 1.3);
+      p.exponentialRampToValueAtTime(1700, now + 2.2);
+    };
+    const hp = c.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1500;
+    const env = c.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.exponentialRampToValueAtTime(pk, now + 0.04);
+    env.gain.exponentialRampToValueAtTime(pk * 0.55, now + 1.95);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+    hp.connect(env).connect(this.masterGain);
+    if (this.chimeEchoIn) env.connect(this.chimeEchoIn);
+
+    const osc = c.createOscillator();
+    osc.type = 'sawtooth';
+    sweep(osc.frequency);
+    osc.connect(hp);
+    osc.start(now);
+    osc.stop(now + 2.26);
+
+    const lfo = c.createOscillator();
+    lfo.frequency.value = 28;
+    const rg = c.createGain();
+    rg.gain.value = 40;
+    lfo.connect(rg).connect(osc.frequency);
+    lfo.start(now);
+    lfo.stop(now + 2.26);
+
+    if (this._noiseBuf) {
+      const src = c.createBufferSource();
+      src.buffer = this._noiseBuf;
+      src.loop = true;
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 6;
+      sweep(bp.frequency);
+      const ng = c.createGain();
+      ng.gain.value = 0.35;
+      src.connect(bp).connect(ng).connect(hp);
+      src.start(now, Math.random() * 1.2);
+      src.stop(now + 2.26);
+    }
+  }
+
+  playWingFlutter() {
+    const c = this.ctx;
+    if (!c || c.state !== 'running' || !this.enabled || !this.masterGain || !this._noiseBuf) return;
+    const now = c.currentTime;
+    if (now - this._lastWingFlutterTime < 0.5) return;
+    this._lastWingFlutterTime = now;
+    for (let i = 0, off = 0; i < 8; i++) {
+      const t0 = now + off;
+      off += 0.068 + i * 0.008;
+      const src = c.createBufferSource();
+      src.buffer = this._noiseBuf;
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1450 - i * 65 + (Math.random() - 0.5) * 140, t0);
+      bp.Q.value = 1;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.03 * (1 - i / 8)), t0 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.035);
+      src.connect(bp).connect(g).connect(this.masterGain);
+      src.start(t0, Math.random() * 1.4, 0.045);
+    }
+  }
+
   updateAmbient(playerPos, dt) {
+    const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
+    if (cornell && !cornell.audio) cornell.audio = this;
     if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !playerPos) return;
 
     // 0. Gentle Cayuga breeze & rain-patter gust modulation (0.14 Hz drift, zero node allocations)
@@ -744,7 +932,7 @@ export class AudioEngine {
     if (this._gorgeCheckAccum >= 0.25) {
       this._gorgeCheckAccum = 0;
       if (this.gorgeGain) {
-        const wf = (typeof window !== 'undefined' && window.__CORNELL__?.terrain?.waterfalls);
+        const wf = cornell?.terrain?.waterfalls;
         const list = (wf && wf.length) ? wf : FALLBACK_WATERFALLS;
         let minDist = Infinity;
         let nearestY = playerPos.y;
@@ -771,7 +959,6 @@ export class AudioEngine {
     // 2. Soft throttled campus ambient life (spring songbirds, sparser autumn birds, silent in winter)
     this._lifeTimer -= dt;
     if (this._lifeTimer <= 0) {
-      const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
       const grounded = cornell?.player ? cornell.player.grounded : true;
       const weatherType = cornell?.weather?.weather || 'clear';
       const isWinter = season === 'winter' || weatherType === 'winter';
@@ -785,6 +972,25 @@ export class AudioEngine {
           this._playCricketTrill();
         } else {
           this._playBirdChirp(season);
+        }
+      }
+    }
+
+    // 2b. Red-tailed hawk calls near gorge, Arts Quad and Libe Slope soaring centers
+    this._hawkTimer -= dt;
+    if (this._hawkTimer <= 0) {
+      this._hawkTimer = 35 + Math.random() * 40;
+      const weatherType = cornell?.weather?.weather || 'clear';
+      const isRaining = this._rainLevel >= 0.05 || weatherType === 'rain';
+      const preset = cornell?.weather?.timePreset || 'sunset';
+      if (preset !== 'night' && !isRaining) {
+        let minDist = Infinity;
+        for (let i = 0; i < HAWK_SOARING_CENTERS.length; i++) {
+          const d = Math.hypot(playerPos.x - HAWK_SOARING_CENTERS[i][0], playerPos.z - HAWK_SOARING_CENTERS[i][1]);
+          if (d < minDist) minDist = d;
+        }
+        if (minDist <= 320) {
+          this._playHawkCry(1 / (1 + minDist / 90));
         }
       }
     }

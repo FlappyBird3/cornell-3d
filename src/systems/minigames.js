@@ -9,6 +9,8 @@ const HEIST_BEST_STORAGE_KEY = 'cornell3d_heist_best_v1';
 const LOUIES_BEST_STORAGE_KEY = 'cornell3d_louies_best_v1';
 
 const MEDAL_LABELS = { gold: 'GOLD MEDAL', silver: 'SILVER MEDAL', bronze: 'BRONZE MEDAL' };
+const MEDAL_COLORS = { gold: '#f2c14e', silver: '#d7dde5', bronze: '#c98246' };
+const CONFETTI_CAP = 160;
 
 const BADGE_LABELS = {
   'lore-hunter': 'Lore Hunter',
@@ -160,6 +162,7 @@ export class MinigameManager {
     this.eggBeacons = [];
     this._buildEasterEggs();
     this._setupBurstPool();
+    this._setupConfetti();
 
     // 1997 McGraw Tower Pumpkin Heist state
     this.heist = {
@@ -302,6 +305,8 @@ export class MinigameManager {
     this.heist.plantedPumpkin.visible = false;
     this.louiesRun.bestSec = null;
     this._announcedBadges.clear();
+    if (this._confettiMesh) this._confettiMesh.visible = false;
+    this._confettiActive = false;
 
     this.hud.updateEggCount(0, CORNELL_EASTER_EGGS.length);
     this._syncHeistStatus();
@@ -479,8 +484,6 @@ export class MinigameManager {
       y,
       z,
       cooldownUntil: -Infinity,
-      concertIdx: 0,
-      titles: ['Alma Mater', 'Evening Song', 'Jennie McGraw Rag'],
     };
   }
 
@@ -531,6 +534,101 @@ export class MinigameManager {
       slot.mesh.scale.setScalar(1 + easeOut * 4.2);
       slot.mat.opacity = (1 - p) * 0.9;
     }
+  }
+
+  _setupConfetti() {
+    const mesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.24, 0.13),
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+      CONFETTI_CAP
+    );
+    mesh.name = 'VictoryConfetti';
+    mesh.frustumCulled = mesh.castShadow = mesh.receiveShadow = mesh.visible = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const col = new THREE.Color('#ffffff');
+    for (let i = 0; i < CONFETTI_CAP; i++) mesh.setColorAt(i, col);
+    mesh.instanceColor.needsUpdate = true;
+    this.scene.add(mesh);
+    this._confettiMesh = mesh;
+    this._cfD = new THREE.Object3D();
+    this._cfC = col;
+    this._confettiActive = false;
+    this._cfN = this._cfT = 0;
+    this._cfP = new Float32Array(CONFETTI_CAP * 3);
+    this._cfV = new Float32Array(CONFETTI_CAP * 3);
+    this._cfR = new Float32Array(CONFETTI_CAP * 3);
+    this._cfS = new Float32Array(CONFETTI_CAP * 2);
+    this._cfL = new Float32Array(CONFETTI_CAP);
+    this._cfPh = new Float32Array(CONFETTI_CAP);
+  }
+
+  _triggerConfetti(x, y, z, tier = 'silver') {
+    const mesh = this._confettiMesh;
+    if (!mesh) return;
+    const red = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const n = red ? 30 : (tier === 'gold' ? 160 : (tier === 'bronze' ? 70 : 110));
+    const col = this._cfC, d = this._cfD;
+    for (let i = 0; i < n; i++) {
+      const i3 = i * 3, i2 = i * 2;
+      const px = x + ((i & 1) ? 1.6 : -1.6) + (Math.random() - 0.5) * 0.4;
+      const py = y + 1.2 + Math.random() * 0.3;
+      const pz = z + (Math.random() - 0.5) * 0.4;
+      const th = Math.random() * 6.283, ph = Math.random() * 0.61, sp = 7 + Math.random() * 6, spS = Math.sin(ph) * sp;
+      this._cfP[i3] = px; this._cfP[i3 + 1] = py; this._cfP[i3 + 2] = pz;
+      this._cfV[i3] = Math.cos(th) * spS; this._cfV[i3 + 1] = Math.cos(ph) * sp; this._cfV[i3 + 2] = Math.sin(th) * spS;
+      this._cfR[i3] = Math.random() * 6.28; this._cfR[i3 + 1] = Math.random() * 6.28; this._cfR[i3 + 2] = Math.random() * 6.28;
+      this._cfS[i2] = (Math.random() - 0.5) * 14; this._cfS[i2 + 1] = (Math.random() - 0.5) * 14;
+      this._cfL[i] = 3.0 + Math.random() * 1.2;
+      this._cfPh[i] = Math.random() * 6.28;
+      const r = i / n;
+      mesh.setColorAt(i, col.set(tier === 'gold'
+        ? (r < 0.55 ? '#B31B1B' : (r < 0.8 ? '#ffffff' : '#f2c14e'))
+        : (r < 0.55 ? '#B31B1B' : (r < 0.9 ? '#ffffff' : '#e8e3d8'))));
+      d.position.set(px, py, pz);
+      d.rotation.set(this._cfR[i3], this._cfR[i3 + 1], this._cfR[i3 + 2]);
+      d.scale.setScalar(1);
+      d.updateMatrix();
+      mesh.setMatrixAt(i, d.matrix);
+    }
+    mesh.count = n;
+    mesh.visible = mesh.instanceColor.needsUpdate = mesh.instanceMatrix.needsUpdate = this._confettiActive = true;
+    this._cfN = n;
+    this._cfT = 0;
+  }
+
+  _updateConfetti(dt) {
+    const mesh = this._confettiMesh;
+    if (!this._confettiActive || !mesh?.visible) return;
+    const sdt = Math.min(dt || 0, 0.1), age = (this._cfT += sdt), d = this._cfD;
+    const dH = Math.exp(-3.2 * sdt), dV = Math.exp(-2.2 * sdt);
+    let alive = 0;
+    for (let i = 0; i < this._cfN; i++) {
+      let life = this._cfL[i] - sdt;
+      this._cfL[i] = life;
+      if (life <= 0) {
+        d.scale.setScalar(0); d.updateMatrix(); mesh.setMatrixAt(i, d.matrix);
+        continue;
+      }
+      alive++;
+      const i3 = i * 3, i2 = i * 2, ph = this._cfPh[i];
+      let vx = this._cfV[i3] * dH, vy = this._cfV[i3 + 1] - 9 * sdt, vz = this._cfV[i3 + 2] * dH;
+      vy = vy < -1.8 ? vy + (-1.8 - vy) * Math.min(1, sdt * 6) : vy * dV;
+      let px = this._cfP[i3] + (vx + Math.sin(age * 3.8 + ph) * 0.85) * sdt;
+      let py = this._cfP[i3 + 1] + vy * sdt;
+      let pz = this._cfP[i3 + 2] + (vz + Math.cos(age * 3.1 + ph) * 0.85) * sdt;
+      const gy = this.terrain.getHeight(px, pz);
+      if (py - gy < 3 && py < gy + 0.05) { py = gy + 0.05; vy = 0; vx *= 0.5; vz *= 0.5; }
+      this._cfP[i3] = px; this._cfP[i3 + 1] = py; this._cfP[i3 + 2] = pz;
+      this._cfV[i3] = vx; this._cfV[i3 + 1] = vy; this._cfV[i3 + 2] = vz;
+      this._cfR[i3] += this._cfS[i2] * sdt; this._cfR[i3 + 1] += this._cfS[i2 + 1] * sdt;
+      d.position.set(px, py, pz);
+      d.rotation.set(this._cfR[i3], this._cfR[i3 + 1], this._cfR[i3 + 2]);
+      d.scale.setScalar(life < 0.5 ? life * 2 : 1);
+      d.updateMatrix();
+      mesh.setMatrixAt(i, d.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (!alive) mesh.visible = this._confettiActive = false;
   }
 
   _createObjectiveBeacon() {
@@ -1315,8 +1413,9 @@ export class MinigameManager {
     this._lastTime = t;
     const pPos = this.player.pos;
 
-    // Update pooled pickup/checkpoint burst rings
+    // Update pooled pickup/checkpoint burst rings & victory confetti
     this._updateBursts(dt);
+    this._updateConfetti(dt);
 
     // Animate, distance-cull & check Easter Egg collectibles
     for (const b of this.eggBeacons) {
@@ -1383,11 +1482,7 @@ export class MinigameManager {
         cp.blackRing.rotation.z = -t * 0.5;
         if (t >= cp.cooldownUntil && distSq < 4.5 * 4.5 && Math.abs(pPos.y - cp.y) < 8) {
           cp.cooldownUntil = t + 25.0;
-          const songTitle = cp.titles[cp.concertIdx % cp.titles.length];
-          cp.concertIdx = (cp.concertIdx + 1) % cp.titles.length;
-          if (this.audio?.playChimes) {
-            this.audio.playChimes();
-          }
+          const songTitle = this.audio?.playChimes?.() || 'Cornell Chimes';
           this._triggerBurst(cp.x, cp.y, cp.z, '#ffffff');
           this.hud.addChat('CHIMES', `McGraw Tower Chimes live concert: "${songTitle}" ringing across campus!`, true);
           this.hud.showBanner('MCGRAW TOWER CHIMES', 'LIVE CARILLON CONCERT', '21 bronze bells ringing across Cayuga Lake');
@@ -1483,6 +1578,8 @@ export class MinigameManager {
           this.heist.searchlights.forEach((s) => { s.pivot.visible = false; });
           this._objectiveBeacon.group.visible = false;
           this._triggerBurst(this.heist.targetPos.x, this.heist.targetPos.y, this.heist.targetPos.z, '#ff6d00');
+          this._triggerBurst(pPos.x, pPos.y, pPos.z, MEDAL_COLORS.gold);
+          this._triggerConfetti(pPos.x, pPos.y, pPos.z, 'gold');
 
           const secs = this.heist.timer.toFixed(1);
           const pbNote = this._recordBest(this.heist, Number(secs));
@@ -1494,7 +1591,8 @@ export class MinigameManager {
             `PLANTED IN ${secs}s`,
             `The 1997 Pumpkin now crowns McGraw Tower! Go Big Red! [${pbNote}]${badgeNote}`
           );
-          this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99]);
+          const lead = this.audio.playFanfare?.('gold') || 0;
+          this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99], 0.8, lead * 0.85);
           this._syncHeistStatus();
         }
       }
@@ -1521,6 +1619,9 @@ export class MinigameManager {
         this._triggerBurst(this.louiesRun.targetPos.x, this.louiesRun.targetPos.y - 1.2, this.louiesRun.targetPos.z, '#ef3340');
         const secs = this.louiesRun.timer.toFixed(1);
         const pbNote = this._recordBest(this.louiesRun, Number(secs));
+        const tier = pbNote === 'NEW BEST!' ? 'gold' : 'silver';
+        this._triggerBurst(pPos.x, pPos.y, pPos.z, MEDAL_COLORS[tier]);
+        this._triggerConfetti(pPos.x, pPos.y, pPos.z, tier);
         writeStorage(LOUIES_BEST_STORAGE_KEY, this.louiesRun.bestSec);
         this.hud.addChat('LOUIES', `Fresh Cajun fries & chicken parm sub served in ${secs}s (${pbNote})!`, true);
         const badgeNote = this._announceNewBadges();
@@ -1529,7 +1630,7 @@ export class MinigameManager {
           `ORDER UP IN ${secs}s`,
           `Cajun fries & milkshake secured before 3 AM! [${pbNote}]${badgeNote}`
         );
-        this.audio.playPickup();
+        this.audio.playFanfare?.(tier);
         this.hud.updateMissionCard({ active: false });
       } else {
         this.hud.updateMissionCard({
@@ -1604,11 +1705,14 @@ export class MinigameManager {
               this._saveChallengeBests();
             }
             this._syncPadVisuals();
-            const medalNote = MEDAL_LABELS[getMedal(elapsed, cfg.parSec)];
+            const medal = getMedal(elapsed, cfg.parSec) || 'bronze';
+            const medalNote = MEDAL_LABELS[medal];
             const beatPar = elapsed <= cfg.parSec;
             const parNote = beatPar ? `PAR ${cfg.parSec}s BEATEN` : `PAR ${cfg.parSec}s`;
             const pbNote = isNewBest ? ' · NEW BEST!' : ` · BEST ${prevBest.toFixed(1)}s`;
 
+            this._triggerBurst(pPos.x, pPos.y, pPos.z, MEDAL_COLORS[medal]);
+            this._triggerConfetti(pPos.x, pPos.y, pPos.z, medal);
             this._deactivateAllMissions({ setCooldown: true });
             this.hud.updateMissionCard({ active: false });
             this.hud.addChat(
@@ -1623,7 +1727,8 @@ export class MinigameManager {
               `${cfg.victoryLore} [${medalNote} · ${parNote}${pbNote}]${badgeNote}`,
               5200
             );
-            this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25]);
+            const lead = this.audio.playFanfare?.(medal) || 0;
+            this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25], 0.8, lead * 0.85);
             return;
           }
 
@@ -1631,7 +1736,7 @@ export class MinigameManager {
 
           // Advance to next checkpoint
           this._syncChallengeBeacons();
-          this.audio.playPickup();
+          this.audio.playCheckpoint?.(this.challenge.checkpointIdx);
           const nextCp = cps[this.challenge.checkpointIdx];
           if (cfg.autoJetpack && nextCp?.isAerial && this.player.mode !== 'jetpack') {
             this.player.setMode('jetpack');

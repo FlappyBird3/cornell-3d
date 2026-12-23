@@ -75,6 +75,11 @@
     <!-- Top-Right Tour, Photo & Settings Toggle & Drawer (Zero Keybinds Needed) -->
     <div id="settings-wrap">
       <div class="top-right-btns">
+        <button type="button" id="btn-search" title="Search 230+ Cornell Buildings (/)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke-linecap="round"/></svg>
+          <span>SEARCH</span>
+          <kbd class="top-kbd">/</kbd>
+        </button>
         <button type="button" id="btn-tour" title="Guided Campus Tour (G)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="currentColor" fill-opacity="0.25"/></svg>
           <span>TOUR</span>
@@ -127,6 +132,7 @@
         <div class="set-sec">
           <div class="set-lbl">CAMPUS ACTIONS</div>
           <div class="set-col">
+            <button type="button" class="set-action" id="btn-search-menu"><span class="set-action-label">Search 230+ Buildings</span><kbd class="set-kbd">/</kbd></button>
             <button type="button" class="set-action" id="btn-tour-menu"><span class="set-action-label">Guided Campus Tour</span><kbd class="set-kbd">G</kbd></button>
             <button type="button" class="set-action" id="btn-teleport"><span class="set-action-label">Fast Travel Map</span><kbd class="set-kbd">M</kbd></button>
             <button type="button" class="set-action" id="btn-louies-run"><span class="set-action-label">Louie's Lunch Midnight Run</span><kbd class="set-kbd">L</kbd></button>
@@ -274,6 +280,35 @@
       </button>
     </div>
 
+    <!-- Building Search Command Palette Modal -->
+    <div class="modal-backdrop" id="search-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="search-modal-title">
+      <div class="modal-box search-box">
+        <div class="modal-head">
+          <span id="search-modal-title">CORNELL BUILDING DIRECTORY · 230 BUILDINGS</span>
+          <span id="search-count" class="search-count">230 / 230</span>
+          <button type="button" class="modal-close" id="search-close" aria-label="Close Building Search">✕</button>
+        </div>
+        <div class="search-input-wrap">
+          <svg class="search-input-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke-linecap="round"/></svg>
+          <input type="search" id="building-search-input" placeholder="Search 230 buildings, aliases, regions, or styles..." autocomplete="off" spellcheck="false" aria-label="Search Cornell buildings" aria-controls="search-results" />
+          <button type="button" id="building-search-clear" class="search-clear" title="Clear search" aria-label="Clear search" style="display:none">✕</button>
+        </div>
+        <div id="search-filters" class="search-filters" role="tablist" aria-label="Filter by building category">
+          <button type="button" class="search-chip active" role="tab" aria-selected="true" data-search-cat="all">ALL</button>
+          <button type="button" class="search-chip" role="tab" aria-selected="false" data-search-cat="landmark">LANDMARK</button>
+          <button type="button" class="search-chip" role="tab" aria-selected="false" data-search-cat="academic">ACADEMIC</button>
+          <button type="button" class="search-chip" role="tab" aria-selected="false" data-search-cat="dorm">RESIDENCE</button>
+          <button type="button" class="search-chip" role="tab" aria-selected="false" data-search-cat="historic">HISTORIC</button>
+          <button type="button" class="search-chip" role="tab" aria-selected="false" data-search-cat="modern">MODERN</button>
+        </div>
+        <div class="search-body">
+          <div id="search-results" class="search-results" role="listbox" aria-label="Matching buildings"></div>
+          <aside id="search-detail" class="search-detail" aria-live="polite"></aside>
+        </div>
+        <div class="search-foot">↑↓ Navigate · Enter Teleport · Tab Filter · Esc Close</div>
+      </div>
+    </div>
+
     <!-- Fast-Travel / Teleport Modal -->
     <div class="modal-backdrop" id="teleport-modal" style="display:none">
       <div class="modal-box">
@@ -315,6 +350,7 @@
           <div><kbd>L</kbd></div><div>Start Louie's Lunch Midnight Run</div>
           <div><kbd>R</kbd></div><div>Cycle Weather (Clear / Rain / Winter)</div>
           <div><kbd>T</kbd></div><div>Cycle Time (Day / Sunset / Night)</div>
+          <div><kbd>/</kbd> / <kbd>Ctrl+K</kbd></div><div>Search 230+ Buildings &amp; Teleport</div>
           <div><kbd>M</kbd></div><div>Fast Travel Map</div>
           <div><kbd>G</kbd></div><div>Guided Campus Tour</div>
           <div><kbd>[</kbd> / <kbd>]</kbd></div><div>Tour Prev / Next Stop</div>

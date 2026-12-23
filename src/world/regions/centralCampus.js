@@ -44,6 +44,60 @@ function makeGableRoof(spanX, lengthZ, peakH, mat) {
   return mesh;
 }
 
+function addMasonryGable(parent, {
+  span,
+  peak,
+  thickness = 0.24,
+  x = 0,
+  y = 0,
+  z = 0,
+  rotY = 0,
+  mat,
+  copingMat,
+  wallH,
+}) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+
+  const gableMesh = makeGableRoof(span, thickness, peak, mat);
+  const uv = gableMesh.geometry.attributes && gableMesh.geometry.attributes.uv;
+  if (uv) {
+    const divU = span || 1;
+    const divV = wallH || peak || 1;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) / divU, uv.getY(i) / divV);
+    }
+    uv.needsUpdate = true;
+  }
+  g.add(gableMesh);
+
+  const slopeLen = Math.hypot(span / 2, peak) + 0.3;
+  const slopeAngle = Math.atan2(peak, span / 2);
+  const copingGeo = new THREE.BoxGeometry(slopeLen, 0.22, 0.5);
+  for (const side of [-1, 1]) {
+    const coping = new THREE.Mesh(copingGeo, copingMat);
+    coping.position.set(side * (span / 4), peak / 2 + 0.08, 0);
+    coping.rotation.z = -side * slopeAngle;
+    enableShadows(coping, true, true);
+    g.add(coping);
+  }
+
+  parent.add(g);
+  return g;
+}
+
+function softenHalo(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHaloN = normalize(normalMatrix * normal);\nvHaloV = normalize(-mvPosition.xyz);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <opaque_fragment>', 'float haloF = clamp(dot(normalize(vHaloN), normalize(vHaloV)), 0.0, 1.0);\ndiffuseColor.a *= haloF * haloF * haloF;\n#include <opaque_fragment>');
+  };
+}
+
 function makeArchShape(w, h, style = 'round') {
   const shape = new THREE.Shape();
   const hw = w * 0.5;
@@ -482,15 +536,26 @@ function makeRoseWindowTexture(ctx) {
 
 function makeSignMaterial(ctx, text, bg, fg, w = 512, h = 128) {
   const tex = ctx.makeSignTexture ? ctx.makeSignTexture(text, bg, fg, w, h) : null;
-  return new THREE.MeshStandardMaterial({
+  const hsl = { h: 0, s: 0, l: 0 };
+  new THREE.Color(bg).getHSL(hsl);
+  const isLightStone = hsl.l > 0.5;
+  const mat = new THREE.MeshStandardMaterial({
     map: tex || undefined,
     color: tex ? 0xffffff : bg,
     emissive: tex ? new THREE.Color(0xfff1d6) : new THREE.Color(bg),
     emissiveMap: tex || undefined,
-    emissiveIntensity: 0.22,
-    roughness: 0.55,
+    emissiveIntensity: isLightStone ? 0.12 : 0.22,
+    roughness: 0.5,
     metalness: 0.05,
   });
+  if (activeNightEmissiveMats) {
+    activeNightEmissiveMats.push(
+      isLightStone
+        ? { mat, day: 0.12, sunset: 0.2, night: 0.34 }
+        : { mat, day: 0.22, sunset: 0.62, night: 0.95 }
+    );
+  }
+  return mat;
 }
 
 function addStepsWithRails(parent, stepMat, railMat, {
@@ -586,6 +651,7 @@ function addStonePlanter(parent, stoneMat, foliageMat, x, y, z) {
 }
 
 let activeWarmHaloMat = null;
+let activeNightEmissiveMats = null;
 
 function addHaloSphere(parent, radius, mat, x, y, z, scaleX = 1, scaleY = 1, scaleZ = 1, segsW = 12, segsH = 8) {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, segsW, segsH), mat);
@@ -889,6 +955,7 @@ export function buildRegion(ctx) {
 
   const anchors = {};
   const nightEmissiveMats = [];
+  activeNightEmissiveMats = nightEmissiveMats;
   const lampBannerPivots = [];
   let mcgrawClockMat = null;
   let hoCobbleMat = null;
@@ -976,6 +1043,7 @@ export function buildRegion(ctx) {
       roughness: 0.86,
       metalness: 0.04,
     }),
+    brickDark: new THREE.MeshStandardMaterial({ color: 0x3b2a27, roughness: 0.86 }),
     usFlag: new THREE.MeshStandardMaterial({
       map: makeUSFlagTexture() || undefined,
       color: 0xffffff,
@@ -1066,6 +1134,7 @@ export function buildRegion(ctx) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
+  softenHalo(warmHaloMat);
   const amberHaloMat = new THREE.MeshBasicMaterial({
     color: 0xff9c33,
     transparent: true,
@@ -1073,6 +1142,7 @@ export function buildRegion(ctx) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
+  softenHalo(amberHaloMat);
   activeWarmHaloMat = warmHaloMat;
 
   // =========================================================================
@@ -1702,7 +1772,6 @@ export function buildRegion(ctx) {
     const olinSignY = ctx.getHeight(x - 30.0, z - 16.0) - y;
     addBox(olin, 0.55, 1.35, 3.8, mats.llenrocStone, -30.0, olinSignY + 0.55, -16.0);
     const olinSignMat = makeSignMaterial(ctx, 'OLIN LIBRARY', '#2d2a26', '#f2ece0', 512, 128);
-    nightEmissiveMats.push({ mat: olinSignMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const olinSign = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.82, 3.4), olinSignMat);
     olinSign.position.set(-30.26, olinSignY + 0.72, -16.0);
     olin.add(olinSign);
@@ -1757,7 +1826,6 @@ export function buildRegion(ctx) {
     addBox(ezra, 2.5, 0.3, 2.5, mats.granite, 0, 3.25, 0.25);
     // Inscribed bronze plaque
     const ezraPlaqueMat = makeSignMaterial(ctx, 'EZRA CORNELL', '#3f3021', '#e8d5a8', 512, 128);
-    nightEmissiveMats.push({ mat: ezraPlaqueMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const ezraPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.72, 0.12), ezraPlaqueMat);
     ezraPlaque.position.set(0, 2.05, 1.38);
     ezra.add(ezraPlaque);
@@ -1807,7 +1875,6 @@ export function buildRegion(ctx) {
     addBox(adw, 3.6, 0.55, 3.6, mats.granite, 0, 0.85, 0);
     addBox(adw, 2.6, 1.9, 2.6, mats.stoneTrim, 0, 2.05, 0);
     const adwPlaqueMat = makeSignMaterial(ctx, 'A. D. WHITE', '#3f3021', '#e8d5a8', 512, 128);
-    nightEmissiveMats.push({ mat: adwPlaqueMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const adwPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.7, 0.12), adwPlaqueMat);
     adwPlaque.position.set(0, 2.05, 1.32);
     adw.add(adwPlaque);
@@ -2322,6 +2389,19 @@ export function buildRegion(ctx) {
     for (let mz = -4.2; mz <= 4.2; mz += 2.1) {
       addBox(wsh, 0.9, 1.0, 1.1, mats.stoneTrim, 9.95, 17.0, mz);
     }
+    for (const sz of [-5.0, 5.0]) {
+      for (const mx of [3.8, 5.9, 8.0]) {
+        addBox(wsh, 1.1, 1.0, 0.9, mats.stoneTrim, mx, 17.0, sz);
+      }
+    }
+    for (const pz of [-5.05, 5.05]) {
+      addBox(wsh, 0.7, 2.0, 0.7, mats.limestone, 10.0, 17.4, pz);
+      const pinCone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.5, 4), mats.limestone);
+      pinCone.position.set(10.0, 19.15, pz);
+      pinCone.rotation.y = Math.PI / 4;
+      enableShadows(pinCone);
+      wsh.add(pinCone);
+    }
 
     // North & South projecting Collegiate Gothic gables with stone coping
     for (const gz of [-12.5, 12.5]) {
@@ -2344,6 +2424,33 @@ export function buildRegion(ctx) {
       metalness: 0.35,
     });
     nightEmissiveMats.push({ mat: darkGlassMat, day: 0.06, sunset: 0.68, night: 1.15 });
+    for (const gz of [-12.5, 12.5]) {
+      addMasonryGable(wsh, {
+        span: 9.2,
+        peak: 4.5,
+        x: 10.93,
+        y: 11.5,
+        z: gz,
+        rotY: Math.PI / 2,
+        mat: mats.stoneBuff,
+        copingMat: mats.limestone,
+        wallH: 11.5,
+      });
+      addArchedWindow(wsh, {
+        x: 11.13,
+        y: 13.2,
+        z: gz,
+        rotY: Math.PI / 2,
+        w: 0.95,
+        h: 2.0,
+        style: 'lancet',
+        glassMat: darkGlassMat,
+        frameMat: mats.limestone,
+        mullionMat: mats.stoneTrim,
+      });
+      addBox(wsh, 0.6, 0.5, 0.6, mats.limestone, 10.9, 11.6, gz - 4.65);
+      addBox(wsh, 0.6, 0.5, 0.6, mats.limestone, 10.9, 11.6, gz + 4.65);
+    }
     for (const wz of [-12.5, 0, 12.5]) {
       const isMain = wz === 0;
       const wH = isMain ? 7.6 : 4.8;
@@ -2450,7 +2557,6 @@ export function buildRegion(ctx) {
       addBox(wsh, 0.16, 2.95, 0.12, mats.darkBronze, 12.26, okenGround + 1.65, mz, false, false);
     }
     const okenSignMat = makeSignMaterial(ctx, 'OKENSHIELDS', '#111111', '#FFFFFF', 512, 128);
-    nightEmissiveMats.push({ mat: okenSignMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const okenSign = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 4.4), okenSignMat);
     okenSign.position.set(12.2, okenGround + 3.95, 12.5);
     wsh.add(okenSign);
@@ -2472,7 +2578,6 @@ export function buildRegion(ctx) {
     addBox(hoSignGroup, 0.7, 1.6, 5.2, mats.llenrocStone, 0, 0.55, 0);
     addBox(hoSignGroup, 0.84, 0.16, 5.35, mats.stoneTrim, 0, 1.38, 0);
     const hoSignMat = makeSignMaterial(ctx, 'HO PLAZA', '#B31B1B', '#FFFFFF', 512, 128);
-    nightEmissiveMats.push({ mat: hoSignMat, day: 0.22, sunset: 0.62, night: 0.95 });
     const hoBoard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 4.8), hoSignMat);
     hoBoard.position.set(0, 2.1, 0);
     enableShadows(hoBoard);
@@ -2533,20 +2638,132 @@ export function buildRegion(ctx) {
     addBox(sage, 12.9, 0.32, 24.9, mats.stoneTrim, 1.5, 5.4, 0);
     addBox(sage, 13.0, 0.42, 25.0, mats.stoneTrim, 1.5, 11.35, 0);
 
-    // Steep dark-slate pitched roofs
-    const naveRoof = makeGableRoof(16.0, 29.0, 7.2, mats.roofSlate);
+    // Polychrome Victorian Gothic dark brick & limestone banding on nave and transept
+    for (const bandY of [3.3, 7.5, 9.6]) {
+      addBox(sage, 28.06, 0.16, 15.06, mats.brickDark, 0, bandY, 0, false, true);
+      addBox(sage, 28.06, 0.10, 15.06, mats.limestone, 0, bandY + 0.17, 0, false, true);
+      addBox(sage, 12.56, 0.16, 24.56, mats.brickDark, 1.5, bandY, 0, false, true);
+      addBox(sage, 12.56, 0.10, 24.56, mats.limestone, 1.5, bandY + 0.17, 0, false, true);
+    }
+
+    // Steep dark-slate pitched roofs shortened inside the masonry gables
+    const naveRoof = makeGableRoof(16.0, 27.8, 7.2, mats.roofSlate);
     naveRoof.rotation.y = Math.PI / 2;
     naveRoof.position.set(0, 11.5, 0);
     sage.add(naveRoof);
 
-    const transeptRoof = makeGableRoof(13.5, 25.5, 6.8, mats.roofSlate);
+    const transeptRoof = makeGableRoof(13.5, 24.2, 6.8, mats.roofSlate);
     transeptRoof.position.set(1.5, 11.5, 0);
     sage.add(transeptRoof);
 
-    // Buttresses & lancet stained-glass windows along the nave
+    // Brick masonry gables with stone coping on west/east nave and north/south transept ends
+    addMasonryGable(sage, {
+      span: 15.0,
+      peak: 6.75,
+      thickness: 0.3,
+      x: -13.9,
+      y: 11.5,
+      z: 0,
+      rotY: -Math.PI / 2,
+      mat: mats.brickRed,
+      copingMat: mats.stoneTrim,
+      wallH: 10.5,
+    });
+    addMasonryGable(sage, {
+      span: 15.0,
+      peak: 6.75,
+      thickness: 0.3,
+      x: 13.9,
+      y: 11.5,
+      z: 0,
+      rotY: Math.PI / 2,
+      mat: mats.brickRed,
+      copingMat: mats.stoneTrim,
+      wallH: 10.5,
+    });
+    addMasonryGable(sage, {
+      span: 12.5,
+      peak: 6.3,
+      thickness: 0.3,
+      x: 1.5,
+      y: 11.5,
+      z: 12.15,
+      rotY: 0,
+      mat: mats.brickRed,
+      copingMat: mats.stoneTrim,
+      wallH: 10.5,
+    });
+    addMasonryGable(sage, {
+      span: 12.5,
+      peak: 6.3,
+      thickness: 0.3,
+      x: 1.5,
+      y: 11.5,
+      z: -12.15,
+      rotY: Math.PI,
+      mat: mats.brickRed,
+      copingMat: mats.stoneTrim,
+      wallH: 10.5,
+    });
+
+    // Transept end triple stained-glass lancets & gable oculus windows
+    const transeptOculusGeo = new THREE.CircleGeometry(0.8, 20);
+    const transeptOculusRingGeo = new THREE.TorusGeometry(0.88, 0.12, 6, 20);
+    for (const side of [1, -1]) {
+      const rotY = side > 0 ? 0 : Math.PI;
+      const tz = side * 12.33;
+      addArchedWindow(sage, {
+        x: 1.5,
+        y: 6.9,
+        z: tz,
+        rotY,
+        w: 1.6,
+        h: 5.4,
+        style: 'lancet',
+        glassMat: mats.stainedGlass,
+        frameMat: mats.stoneTrim,
+        mullionMat: mats.darkBronze,
+        framePad: 0.2,
+        frameDepth: 0.16,
+      });
+      for (const lx of [-0.7, 3.7]) {
+        addArchedWindow(sage, {
+          x: lx,
+          y: 6.3,
+          z: tz,
+          rotY,
+          w: 1.1,
+          h: 4.0,
+          style: 'lancet',
+          glassMat: mats.stainedGlass,
+          frameMat: mats.stoneTrim,
+          mullionMat: mats.darkBronze,
+          framePad: 0.18,
+          frameDepth: 0.16,
+        });
+      }
+      const oculus = new THREE.Mesh(transeptOculusGeo, mats.stainedGlass);
+      oculus.position.set(1.5, 13.6, side * 12.36);
+      oculus.rotation.y = rotY;
+      sage.add(oculus);
+      const oculusRing = new THREE.Mesh(transeptOculusRingGeo, mats.stoneTrim);
+      oculusRing.position.set(1.5, 13.6, side * 12.36);
+      oculusRing.rotation.y = rotY;
+      sage.add(oculusRing);
+    }
+
+    // Stepped nave buttresses with sloped stone caps & lancet stained-glass windows along the nave
+    const buttressCapGeo = new THREE.BoxGeometry(0.95, 0.22, 1.35);
     for (const bx of [-10.5, -5.5, 8.5, 12.0]) {
-      addBox(sage, 0.9, 10.0, 1.2, mats.stoneTrim, bx, 5.8, 7.7);
-      addBox(sage, 0.9, 10.0, 1.2, mats.stoneTrim, bx, 5.8, -7.7);
+      for (const side of [1, -1]) {
+        addBox(sage, 0.9, 10.0, 1.2, mats.stoneTrim, bx, 5.8, side * 7.7);
+        const cap = new THREE.Mesh(buttressCapGeo, mats.stoneTrim);
+        cap.position.set(bx, 10.95, side * 7.75);
+        cap.rotation.x = side * 0.5;
+        enableShadows(cap, true, true);
+        sage.add(cap);
+        addBox(sage, 1.05, 4.6, 0.5, mats.stoneTrim, bx, 1.3, side * 8.45);
+      }
     }
     for (const wx of [-8.0, 10.2]) {
       addArchedWindow(sage, {
@@ -2591,13 +2808,23 @@ export function buildRegion(ctx) {
     });
     nightEmissiveMats.push({ mat: roseMat, day: 0.45, sunset: 1.05, night: 1.4 });
     const roseRing = new THREE.Mesh(new THREE.TorusGeometry(3.22, 0.22, 8, 24), mats.stoneTrim);
-    roseRing.position.set(-14.08, 9.2, 0);
+    roseRing.position.set(-14.30, 9.2, 0);
     roseRing.rotation.y = -Math.PI / 2;
     sage.add(roseRing);
     const roseMesh = new THREE.Mesh(new THREE.CircleGeometry(3.08, 24), roseMat);
-    roseMesh.position.set(-14.15, 9.2, 0);
+    roseMesh.position.set(-14.36, 9.2, 0);
     roseMesh.rotation.y = -Math.PI / 2;
     sage.add(roseMesh);
+    // Alternating limestone and dark-brick voussoir ring framing the Rose Window
+    const voussoirGeo = new THREE.BoxGeometry(0.12, 0.5, 0.42);
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      const v = new THREE.Mesh(voussoirGeo, i % 2 === 0 ? mats.limestone : mats.brickDark);
+      v.position.set(-14.12, 9.2 + Math.sin(ang) * 3.65, Math.cos(ang) * 3.65);
+      v.rotation.x = -ang;
+      enableShadows(v, false, true);
+      sage.add(v);
+    }
     // West gable peak stone finial cross
     addCyl(sage, 0.08, 0.14, 1.5, 6, mats.stoneTrim, -14.2, 19.3, 0);
     addBox(sage, 0.14, 0.14, 0.85, mats.stoneTrim, -14.2, 19.65, 0, false, false);
@@ -2651,8 +2878,12 @@ export function buildRegion(ctx) {
     });
     addCampusBench(sage, mats.benchWood, mats.darkBronze, -17.5, ctx.getHeight(x - 17.5, z + 5.2) - y, 5.2, Math.PI / 2);
 
-    // Slender Gothic steeple rising from the crossing with belfry louvres & corner pinnacles
+    // Slender Gothic steeple rising from the crossing with belfry louvres, polychrome bands & corner pinnacles
     addBox(sage, 4.6, 17.5, 4.6, mats.brickRed, -4.5, 9.5, -8.5);
+    for (const sBandY of [7.5, 11.0, 17.2]) {
+      addBox(sage, 4.66, 0.16, 4.66, mats.brickDark, -4.5, sBandY, -8.5, false, true);
+      addBox(sage, 4.66, 0.10, 4.66, mats.limestone, -4.5, sBandY + 0.17, -8.5, false, true);
+    }
     addBox(sage, 4.9, 0.35, 4.9, mats.stoneTrim, -4.5, 13.5, -8.5);
     // Belfry louvre slits on all 4 steeple faces
     addBox(sage, 1.3, 2.8, 4.74, mats.darkBronze, -4.5, 15.8, -8.5, false, false);
@@ -4899,8 +5130,8 @@ export function buildRegion(ctx) {
             : (timePreset === 'sunset' ? (item.sunset ?? item.day) : item.day);
           item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * lerpAlpha;
         }
-        const warmHaloTarget = isNight ? 0.20 : (timePreset === 'sunset' ? 0.11 : 0);
-        const amberHaloTarget = isNight ? 0.24 : (timePreset === 'sunset' ? 0.13 : 0);
+        const warmHaloTarget = isNight ? 0.42 : (timePreset === 'sunset' ? 0.24 : 0);
+        const amberHaloTarget = isNight ? 0.46 : (timePreset === 'sunset' ? 0.26 : 0);
         warmHaloMat.opacity += (warmHaloTarget - warmHaloMat.opacity) * lerpAlpha;
         amberHaloMat.opacity += (amberHaloTarget - amberHaloMat.opacity) * lerpAlpha;
 
@@ -4913,6 +5144,7 @@ export function buildRegion(ctx) {
   }
 
   activeWarmHaloMat = null;
+  activeNightEmissiveMats = null;
   ctx.scene.add(group);
   return { group, anchors };
 }

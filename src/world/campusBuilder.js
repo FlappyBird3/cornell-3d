@@ -1613,97 +1613,286 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
 }
 
 function createRoadTexture() {
-  const S = 256;
+  const S = 512;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
   const ctx = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = S;
+  cb.height = S;
+  const bctx = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = S;
+  cr.height = S;
+  const rctx = cr.getContext('2d');
+
   // Weathered Ithaca asphalt base (matched to Campus Rd & Feeney Way Street View)
   ctx.fillStyle = '#4a4d54';
   ctx.fillRect(0, 0, S, S);
-  // Deterministic fine mineral aggregate grain
+  bctx.fillStyle = 'rgb(128,128,128)';
+  bctx.fillRect(0, 0, S, S);
+  // Matte aggregate asphalt baseline roughness (rgb 234)
+  rctx.fillStyle = 'rgb(234,234,234)';
+  rctx.fillRect(0, 0, S, S);
+
   let seed = 4219;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 3600; i++) {
+
+  // Multi-scale crushed traprock aggregate specks in diffuse, bump, and roughness
+  for (let i = 0; i < 11000; i++) {
     const gx = Math.floor(rand() * S);
     const gy = Math.floor(rand() * S);
-    const bright = rand() > 0.5;
-    ctx.fillStyle = bright ? 'rgba(220,224,230,0.08)' : 'rgba(18,20,24,0.12)';
-    ctx.fillRect(gx, gy, rand() > 0.7 ? 2 : 1, rand() > 0.7 ? 2 : 1);
+    const r = rand();
+    const sz = r > 0.86 ? 3 : (r > 0.48 ? 2 : 1);
+    const bright = rand() > 0.48;
+    ctx.fillStyle = bright ? 'rgba(224,228,236,0.10)' : 'rgba(16,18,22,0.15)';
+    ctx.fillRect(gx, gy, sz, sz);
+    const bv = bright ? Math.floor(156 + rand() * 58) : Math.floor(68 + rand() * 44);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(gx, gy, sz, sz);
+    const rv = Math.floor(225 + rand() * 18);
+    rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rctx.fillRect(gx, gy, sz, sz);
   }
-  // Subtle darkened tire-track wheel paths in both travel lanes
-  for (const wx of [50, 84, 172, 206]) {
-    const g = ctx.createLinearGradient(wx - 14, 0, wx + 14, 0);
+
+  // Subtle transverse tar-sealed hairline cracks
+  for (let k = 0; k < 4; k++) {
+    let cy = Math.floor((k + 0.35 + rand() * 0.3) * (S / 4)) % S;
+    let cx = Math.floor(rand() * S);
+    const span = 120 + Math.floor(rand() * 210);
+    ctx.strokeStyle = 'rgba(20,22,26,0.42)';
+    ctx.lineWidth = 1.6;
+    bctx.strokeStyle = 'rgb(44,44,44)';
+    bctx.lineWidth = 2.0;
+    rctx.strokeStyle = 'rgb(162,162,162)';
+    rctx.lineWidth = 2.0;
+    ctx.beginPath();
+    bctx.beginPath();
+    rctx.beginPath();
+    ctx.moveTo(cx, cy);
+    bctx.moveTo(cx, cy);
+    rctx.moveTo(cx, cy);
+    for (let s = 0; s < span; s += 14) {
+      cx = (cx + 14) % S;
+      cy = Math.max(2, Math.min(S - 2, cy + (rand() - 0.5) * 7));
+      if (cx < 14) {
+        ctx.moveTo(cx, cy);
+        bctx.moveTo(cx, cy);
+        rctx.moveTo(cx, cy);
+      } else {
+        ctx.lineTo(cx, cy);
+        bctx.lineTo(cx, cy);
+        rctx.lineTo(cx, cy);
+      }
+    }
+    ctx.stroke();
+    bctx.stroke();
+    rctx.stroke();
+  }
+
+  // Polished tire-track wheel paths in both travel lanes (darker diffuse, smoother roughness rgb 168-186)
+  for (const wx of [100, 168, 344, 412]) {
+    const g = ctx.createLinearGradient(wx - 28, 0, wx + 28, 0);
     g.addColorStop(0, 'rgba(22,24,28,0)');
-    g.addColorStop(0.5, 'rgba(22,24,28,0.18)');
+    g.addColorStop(0.5, 'rgba(22,24,28,0.20)');
     g.addColorStop(1, 'rgba(22,24,28,0)');
     ctx.fillStyle = g;
-    ctx.fillRect(wx - 14, 0, 28, S);
+    ctx.fillRect(wx - 28, 0, 56, S);
+
+    const rg = rctx.createLinearGradient(wx - 28, 0, wx + 28, 0);
+    rg.addColorStop(0, 'rgba(176,176,176,0)');
+    rg.addColorStop(0.32, 'rgba(182,182,182,0.72)');
+    rg.addColorStop(0.5, 'rgba(170,170,170,0.92)');
+    rg.addColorStop(0.68, 'rgba(182,182,182,0.72)');
+    rg.addColorStop(1, 'rgba(176,176,176,0)');
+    rctx.fillStyle = rg;
+    rctx.fillRect(wx - 28, 0, 56, S);
   }
-  // Crisp white exclusive bike-lane edge stripes
-  ctx.fillStyle = 'rgba(242,244,248,0.88)';
-  ctx.fillRect(12, 0, 5, S);
-  ctx.fillRect(S - 17, 0, 5, S);
+
+  // Crisp white exclusive bike-lane edge stripes (slightly raised thermoplastic, smoother rgb 148)
+  ctx.fillStyle = 'rgba(242,244,248,0.90)';
+  ctx.fillRect(24, 0, 10, S);
+  ctx.fillRect(S - 34, 0, 10, S);
+  bctx.fillStyle = 'rgb(154,154,154)';
+  bctx.fillRect(24, 0, 10, S);
+  bctx.fillRect(S - 34, 0, 10, S);
+  rctx.fillStyle = 'rgb(148,148,148)';
+  rctx.fillRect(24, 0, 10, S);
+  rctx.fillRect(S - 34, 0, 10, S);
+
   // Double yellow centerlines
   ctx.fillStyle = '#e8ba32';
-  ctx.fillRect(120, 0, 5, S);
-  ctx.fillRect(131, 0, 5, S);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  ctx.fillRect(240, 0, 10, S);
+  ctx.fillRect(262, 0, 10, S);
+  bctx.fillStyle = 'rgb(154,154,154)';
+  bctx.fillRect(240, 0, 10, S);
+  bctx.fillRect(262, 0, 10, S);
+  rctx.fillStyle = 'rgb(148,148,148)';
+  rctx.fillRect(240, 0, 10, S);
+  rctx.fillRect(262, 0, 10, S);
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 4;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = 4;
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+
+  return { map, bumpMap, roughnessMap };
 }
 
 function createSidewalkTexture() {
-  const S = 256;
+  const S = 512;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
   const ctx = c.getContext('2d');
-  // Brushed Ithaca campus concrete base
-  ctx.fillStyle = '#aba89f';
+  const cb = document.createElement('canvas');
+  cb.width = S;
+  cb.height = S;
+  const bctx = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = S;
+  cr.height = S;
+  const rctx = cr.getContext('2d');
+
+  // Recessed dark mortar / expansion joint bed
+  ctx.fillStyle = '#5a5c5c';
   ctx.fillRect(0, 0, S, S);
-  // Deterministic fine brushed concrete grain
+  bctx.fillStyle = 'rgb(68,68,68)';
+  bctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = 'rgb(245,245,245)';
+  rctx.fillRect(0, 0, S, S);
+
   let seed = 9187;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let i = 0; i < 2400; i++) {
+
+  // Ithaca bluestone / flagstone palette (warm-gray & blue-gray mineral tones)
+  const slabPalette = ['#9c9ea0', '#8f969c', '#a6a39a', '#969ba0', '#a09e97', '#8b9196'];
+  const borderPalette = ['#959799', '#8c9094', '#9e9b93', '#909498'];
+  const borderW = 54;
+  const joint = 4;
+  const innerX0 = borderW + joint;
+  const innerW = S - 2 * innerX0;
+
+  const paintSlab = (x, y, w, h, color, bumpBase, roughBase) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+    bctx.fillStyle = `rgb(${bumpBase},${bumpBase},${bumpBase})`;
+    bctx.fillRect(x, y, w, h);
+    rctx.fillStyle = `rgb(${roughBase},${roughBase},${roughBase})`;
+    rctx.fillRect(x, y, w, h);
+    // Crisp stone top-edge bevel highlight
+    ctx.fillStyle = 'rgba(244,244,240,0.16)';
+    ctx.fillRect(x, y, w, 2);
+    ctx.fillRect(x, y, 2, h);
+    ctx.fillStyle = 'rgba(28,32,36,0.18)';
+    ctx.fillRect(x, y + h - 2, w, 2);
+  };
+
+  // Dressed bluestone border strips along left & right edges
+  const borderRows = 4;
+  const borderRowH = S / borderRows;
+  for (let row = 0; row < borderRows; row++) {
+    const y = row * borderRowH + joint * 0.5;
+    const h = borderRowH - joint;
+    const cL = borderPalette[Math.floor(rand() * borderPalette.length)];
+    const cR = borderPalette[Math.floor(rand() * borderPalette.length)];
+    const bL = Math.floor(198 + rand() * 24);
+    const bR = Math.floor(198 + rand() * 24);
+    paintSlab(joint * 0.5, y, borderW - joint, h, cL, bL, 184);
+    paintSlab(S - borderW + joint * 0.5, y, borderW - joint, h, cR, bR, 184);
+  }
+
+  // Staggered coursed Ithaca bluestone flagstone slabs across the interior walkway
+  const courseCount = 8;
+  const courseH = S / courseCount;
+  for (let row = 0; row < courseCount; row++) {
+    const y = row * courseH + joint * 0.5;
+    const h = courseH - joint;
+    const splits = row % 2 === 0 ? [0, 0.36, 0.68, 1] : [0, 0.24, 0.58, 0.84, 1];
+    for (let k = 0; k < splits.length - 1; k++) {
+      const sx = innerX0 + Math.round(splits[k] * innerW) + (k === 0 ? 0 : joint * 0.5);
+      const ex = innerX0 + Math.round(splits[k + 1] * innerW) - (k === splits.length - 2 ? 0 : joint * 0.5);
+      const w = Math.max(8, ex - sx);
+      const col = slabPalette[Math.floor(rand() * slabPalette.length)];
+      const bumpBase = Math.floor(195 + rand() * 34);
+      const roughBase = Math.floor(200 + rand() * 27);
+      paintSlab(sx, y, w, h, col, bumpBase, roughBase);
+    }
+  }
+
+  // Split-face bluestone mineral grain across slabs
+  for (let i = 0; i < 6500; i++) {
     const gx = Math.floor(rand() * S);
     const gy = Math.floor(rand() * S);
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,252,244,0.07)' : 'rgba(42,40,36,0.08)';
-    ctx.fillRect(gx, gy, 2, 1);
+    const bright = rand() > 0.48;
+    ctx.fillStyle = bright ? 'rgba(250,248,242,0.08)' : 'rgba(34,38,44,0.09)';
+    ctx.fillRect(gx, gy, 3, 2);
+    const bv = bright ? Math.floor(210 + rand() * 24) : Math.floor(172 + rand() * 22);
+    bctx.fillStyle = `rgba(${bv},${bv},${bv},0.35)`;
+    bctx.fillRect(gx, gy, 3, 2);
   }
-  // Subtle bluestone / weathered edge shading along outer walkway margins
-  const leftGrad = ctx.createLinearGradient(0, 0, 22, 0);
-  leftGrad.addColorStop(0, 'rgba(66,70,74,0.28)');
-  leftGrad.addColorStop(1, 'rgba(66,70,74,0)');
+
+  // Subtle damp/weathered outer walkway margin shading
+  const leftGrad = ctx.createLinearGradient(0, 0, 44, 0);
+  leftGrad.addColorStop(0, 'rgba(52,58,64,0.26)');
+  leftGrad.addColorStop(1, 'rgba(52,58,64,0)');
   ctx.fillStyle = leftGrad;
-  ctx.fillRect(0, 0, 22, S);
-  const rightGrad = ctx.createLinearGradient(S - 22, 0, S, 0);
-  rightGrad.addColorStop(0, 'rgba(66,70,74,0)');
-  rightGrad.addColorStop(1, 'rgba(66,70,74,0.28)');
+  ctx.fillRect(0, 0, 44, S);
+  const rightGrad = ctx.createLinearGradient(S - 44, 0, S, 0);
+  rightGrad.addColorStop(0, 'rgba(52,58,64,0)');
+  rightGrad.addColorStop(1, 'rgba(52,58,64,0.26)');
   ctx.fillStyle = rightGrad;
-  ctx.fillRect(S - 22, 0, 22, S);
-  // Crisp transverse concrete expansion joints every 64px
-  for (let y = 0; y < S; y += 64) {
-    ctx.fillStyle = 'rgba(48,46,42,0.38)';
-    ctx.fillRect(0, y, S, 2);
-    ctx.fillStyle = 'rgba(245,242,235,0.22)';
-    ctx.fillRect(0, y + 2, S, 1.5);
+  ctx.fillRect(S - 44, 0, 44, S);
+
+  // Reinforce transverse expansion joints every 128px
+  for (let y = 0; y < S; y += 128) {
+    ctx.fillStyle = 'rgba(40,42,44,0.44)';
+    ctx.fillRect(0, y, S, 3);
+    bctx.fillStyle = 'rgb(64,64,64)';
+    bctx.fillRect(0, y, S, 3);
+    rctx.fillStyle = 'rgb(246,246,246)';
+    rctx.fillRect(0, y, S, 3);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 4;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = 4;
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+
+  return { map, bumpMap, roughnessMap };
 }
 
 // Coursed Ithaca Llenroc bluestone ashlar texture for hillside retaining plinths & foundations
@@ -1872,74 +2061,205 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
   return geo;
 }
 
-// Procedural roof surface texture (slate shingles, standing-seam metal, or flat gravel/membrane)
+// Procedural roof surface texture (slate shingles, standing-seam metal, oxidized copper, or flat gravel/membrane)
 function createRoofTexture(kind) {
+  const S = 512;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = S;
+  c.height = S;
   const ctx = c.getContext('2d');
   const cb = document.createElement('canvas');
-  cb.width = 256;
-  cb.height = 256;
+  cb.width = S;
+  cb.height = S;
   const bctx = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = S;
+  cr.height = S;
+  const rctx = cr.getContext('2d');
+
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, S, S);
   bctx.fillStyle = 'rgb(180,180,180)';
-  bctx.fillRect(0, 0, 256, 256);
+  bctx.fillRect(0, 0, S, S);
+  rctx.fillStyle = 'rgb(210,210,210)';
+  rctx.fillRect(0, 0, S, S);
+
+  let seed = kind === 'slate' ? 1337 : (kind === 'metal' ? 2749 : (kind === 'copper' ? 5197 : 7919));
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
 
   if (kind === 'slate') {
-    // Coursed Ithaca slate shingles with subtle tonal variation & horizontal shadow lines
-    const shades = ['#f4f4f4', '#e6e6e6', '#ededed', '#dedede', '#f0f0f0'];
-    const bShades = ['rgb(220,220,220)', 'rgb(198,198,198)', 'rgb(212,212,212)', 'rgb(190,190,190)', 'rgb(216,216,216)'];
-    bctx.fillStyle = 'rgb(96,96,96)';
-    bctx.fillRect(0, 0, 256, 256);
-    for (let y = 0; y < 256; y += 16) {
-      const off = ((y / 16) % 2) * 16;
-      for (let x = -16; x < 256; x += 32) {
-        const si = ((x * 3 + y * 5) >>> 4) % shades.length;
+    // Staggered Ithaca split-slate courses with per-shingle tonal, bump, and roughness variance
+    const shades = ['#f6f6f7', '#e0e2e6', '#eceef0', '#d4d7dc', '#f1f2f4', '#e5e7eb'];
+    bctx.fillStyle = 'rgb(74,74,74)';
+    bctx.fillRect(0, 0, S, S);
+    rctx.fillStyle = 'rgb(232,232,232)';
+    rctx.fillRect(0, 0, S, S);
+    const courseH = 32;
+    const tileW = 64;
+    for (let y = 0; y < S; y += courseH) {
+      const off = ((y / courseH) % 2) * (tileW * 0.5);
+      for (let x = -tileW; x < S + tileW; x += tileW) {
+        const sx = x + off;
+        const si = Math.floor(rand() * shades.length);
+        const bv = Math.floor(184 + rand() * 48);
+        const rv = Math.floor(165 + rand() * 64);
         ctx.fillStyle = shades[si];
-        ctx.fillRect(x + off + 1, y + 1, 30, 14);
-        bctx.fillStyle = bShades[si];
-        bctx.fillRect(x + off + 1, y + 1, 30, 13);
+        ctx.fillRect(sx + 2, y + 2, tileW - 3, courseH - 5);
+        // Subtle vertical split-slate cleavage gradient
+        const g = ctx.createLinearGradient(0, y + 2, 0, y + courseH - 3);
+        g.addColorStop(0, 'rgba(255,255,255,0.08)');
+        g.addColorStop(1, 'rgba(0,0,0,0.10)');
+        ctx.fillStyle = g;
+        ctx.fillRect(sx + 2, y + 2, tileW - 3, courseH - 5);
+
+        bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bctx.fillRect(sx + 2, y + 2, tileW - 3, courseH - 6);
+        rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rctx.fillRect(sx + 2, y + 2, tileW - 3, courseH - 5);
       }
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillRect(0, y + 14, 256, 2);
-      bctx.fillStyle = 'rgb(70,70,70)';
-      bctx.fillRect(0, y + 14, 256, 2);
+      // Crisp lap-shadow undercut at the bottom of each course
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(0, y + courseH - 4, S, 4);
+      bctx.fillStyle = 'rgb(54,54,54)';
+      bctx.fillRect(0, y + courseH - 4, S, 4);
+      rctx.fillStyle = 'rgb(238,238,238)';
+      rctx.fillRect(0, y + courseH - 4, S, 4);
+    }
+    // Fine split-slate mineral grain
+    for (let i = 0; i < 4000; i++) {
+      const gx = Math.floor(rand() * S);
+      const gy = Math.floor(rand() * S);
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)';
+      ctx.fillRect(gx, gy, 3, 1);
     }
   } else if (kind === 'metal') {
-    // Standing-seam architectural metal roofing ribs
-    for (let x = 0; x < 256; x += 16) {
-      ctx.fillStyle = (x % 32 === 0) ? '#f6f6f6' : '#ebebeb';
-      ctx.fillRect(x, 0, 14, 256);
-      ctx.fillStyle = 'rgba(0,0,0,0.24)';
-      ctx.fillRect(x + 14, 0, 2, 256);
-      ctx.fillStyle = 'rgba(255,255,255,0.22)';
-      ctx.fillRect(x + 13, 0, 1, 256);
-      bctx.fillStyle = 'rgb(164,164,164)';
-      bctx.fillRect(x, 0, 12, 256);
-      bctx.fillStyle = 'rgb(236,236,236)';
-      bctx.fillRect(x + 12, 0, 2, 256);
-      bctx.fillStyle = 'rgb(88,88,88)';
-      bctx.fillRect(x + 14, 0, 2, 256);
+    // Standing-seam architectural metal panels with oil-canning subtlety and raised lock-seam ridges
+    const panW = 32;
+    for (let x = 0; x < S; x += panW) {
+      const panShade = (x % (panW * 2) === 0) ? '#f7f8fa' : '#eaecef';
+      const panGrad = ctx.createLinearGradient(x, 0, x + panW - 6, 0);
+      panGrad.addColorStop(0, panShade);
+      panGrad.addColorStop(0.45, '#ffffff');
+      panGrad.addColorStop(1, '#e4e7ec');
+      ctx.fillStyle = panGrad;
+      ctx.fillRect(x, 0, panW - 5, S);
+
+      // Subtle oil-canning tonal wave down the pan
+      for (let y = 0; y < S; y += 64) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
+        ctx.fillRect(x + 2, y, panW - 9, 64);
+      }
+
+      // Seam highlight + shadow crevice
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.fillRect(x + panW - 6, 0, 2, S);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(x + panW - 4, 0, 4, S);
+
+      // Bump: flat pan -> raised lock-seam crest -> recessed shadow slot
+      bctx.fillStyle = 'rgb(156,156,156)';
+      bctx.fillRect(x, 0, panW - 7, S);
+      bctx.fillStyle = 'rgb(242,242,242)';
+      bctx.fillRect(x + panW - 7, 0, 3, S);
+      bctx.fillStyle = 'rgb(76,76,76)';
+      bctx.fillRect(x + panW - 4, 0, 4, S);
+
+      // Roughness: satin pans (112-145), shinier seam crests (88), matte crevices (210)
+      const panR = Math.floor(112 + rand() * 34);
+      rctx.fillStyle = `rgb(${panR},${panR},${panR})`;
+      rctx.fillRect(x, 0, panW - 7, S);
+      rctx.fillStyle = 'rgb(88,88,88)';
+      rctx.fillRect(x + panW - 7, 0, 3, S);
+      rctx.fillStyle = 'rgb(210,210,210)';
+      rctx.fillRect(x + panW - 4, 0, 4, S);
+    }
+  } else if (kind === 'copper') {
+    // Oxidized verdigris standing-seam copper ribs with vertical turquoise-mint oxide washes over bronze-copper seams
+    const panW = 32;
+    for (let x = 0; x < S; x += panW) {
+      const panGrad = ctx.createLinearGradient(x, 0, x + panW - 6, 0);
+      panGrad.addColorStop(0, '#d8efe6');
+      panGrad.addColorStop(0.5, '#eaf7f2');
+      panGrad.addColorStop(1, '#cde6dc');
+      ctx.fillStyle = panGrad;
+      ctx.fillRect(x, 0, panW - 6, S);
+
+      // Vertical turquoise-mint oxide wash streaks
+      for (let s = 0; s < 5; s++) {
+        const sx = x + 2 + Math.floor(rand() * (panW - 10));
+        const sw = 2 + Math.floor(rand() * 4);
+        ctx.fillStyle = rand() > 0.45 ? 'rgba(130,214,192,0.24)' : 'rgba(176,138,104,0.16)';
+        ctx.fillRect(sx, 0, sw, S);
+      }
+
+      // Warm burnished bronze-copper standing-seam ridge + dark crevice
+      ctx.fillStyle = '#e8ba90';
+      ctx.fillRect(x + panW - 7, 0, 3, S);
+      ctx.fillStyle = 'rgba(42,36,30,0.34)';
+      ctx.fillRect(x + panW - 4, 0, 4, S);
+
+      bctx.fillStyle = 'rgb(154,154,154)';
+      bctx.fillRect(x, 0, panW - 7, S);
+      bctx.fillStyle = 'rgb(240,240,240)';
+      bctx.fillRect(x + panW - 7, 0, 3, S);
+      bctx.fillStyle = 'rgb(74,74,74)';
+      bctx.fillRect(x + panW - 4, 0, 4, S);
+
+      // Matte oxidized pans (195-225) vs smoother burnished copper seams (95-120)
+      const panR = Math.floor(195 + rand() * 31);
+      const seamR = Math.floor(95 + rand() * 26);
+      rctx.fillStyle = `rgb(${panR},${panR},${panR})`;
+      rctx.fillRect(x, 0, panW - 7, S);
+      rctx.fillStyle = `rgb(${seamR},${seamR},${seamR})`;
+      rctx.fillRect(x + panW - 7, 0, 3, S);
+      rctx.fillStyle = 'rgb(228,228,228)';
+      rctx.fillRect(x + panW - 4, 0, 4, S);
+    }
+    // Mottled patina speckling
+    for (let i = 0; i < 3200; i++) {
+      const gx = Math.floor(rand() * S);
+      const gy = Math.floor(rand() * S);
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(218,248,238,0.14)' : 'rgba(92,138,122,0.12)';
+      ctx.fillRect(gx, gy, 3, 5);
     }
   } else {
-    // Flat architectural membrane / ballast gravel seams
-    for (let y = 0; y < 256; y += 64) {
-      ctx.fillStyle = 'rgba(0,0,0,0.12)';
-      ctx.fillRect(0, y, 256, 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.fillRect(0, y + 2, 256, 1);
-      bctx.fillStyle = 'rgb(100,100,100)';
-      bctx.fillRect(0, y, 256, 2);
-      bctx.fillStyle = 'rgb(206,206,206)';
-      bctx.fillRect(0, y + 2, 256, 1.5);
+    // Flat architectural membrane with granular ballast gravel and lap seams
+    rctx.fillStyle = 'rgb(232,232,232)';
+    rctx.fillRect(0, 0, S, S);
+    for (let i = 0; i < 9000; i++) {
+      const gx = Math.floor(rand() * S);
+      const gy = Math.floor(rand() * S);
+      const sz = rand() > 0.72 ? 3 : 2;
+      const bright = rand() > 0.5;
+      ctx.fillStyle = bright ? 'rgba(255,255,255,0.12)' : 'rgba(28,30,34,0.14)';
+      ctx.fillRect(gx, gy, sz, sz);
+      const bv = bright ? Math.floor(196 + rand() * 44) : Math.floor(118 + rand() * 42);
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bctx.fillRect(gx, gy, sz, sz);
+      const rv = Math.floor(215 + rand() * 31);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(gx, gy, sz, sz);
     }
-    for (let x = 0; x < 256; x += 64) {
-      ctx.fillStyle = 'rgba(0,0,0,0.08)';
-      ctx.fillRect(x, 0, 2, 256);
-      bctx.fillStyle = 'rgb(108,108,108)';
-      bctx.fillRect(x, 0, 2, 256);
+    for (let y = 0; y < S; y += 128) {
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(0, y, S, 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.fillRect(0, y + 3, S, 2);
+      bctx.fillStyle = 'rgb(92,92,92)';
+      bctx.fillRect(0, y, S, 3);
+      bctx.fillStyle = 'rgb(214,214,214)';
+      bctx.fillRect(0, y + 3, S, 2);
+      rctx.fillStyle = 'rgb(242,242,242)';
+      rctx.fillRect(0, y, S, 3);
+    }
+    for (let x = 0; x < S; x += 128) {
+      ctx.fillStyle = 'rgba(0,0,0,0.10)';
+      ctx.fillRect(x, 0, 3, S);
+      bctx.fillStyle = 'rgb(104,104,104)';
+      bctx.fillRect(x, 0, 3, S);
     }
   }
 
@@ -1954,7 +2274,14 @@ function createRoofTexture(kind) {
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.anisotropy = 4;
   bumpMap.colorSpace = THREE.NoColorSpace;
-  return { map, bumpMap };
+
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = 4;
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+
+  return { map, bumpMap, roughnessMap };
 }
 
 // Build a pitched hip / mansard / gable / barrel roof directly over an arbitrary polygon footprint
@@ -2166,6 +2493,8 @@ export class CampusBuilder {
     this.windowMaterials = [];
     this.facadeCache = new Map();
     this.roadMaterial = null;
+    this.pathMaterial = null;
+    this._roofTextures = null;
     this.foliageMesh = null;
     this.foliageMat = null;
     this.buildingColliders = [];
@@ -2250,21 +2579,28 @@ export class CampusBuilder {
     const roadTex = createRoadTexture();
     const sidewalkTex = createSidewalkTexture();
     this.roadMaterial = new THREE.MeshStandardMaterial({
-      map: roadTex,
-      roughness: 0.85,
+      map: roadTex.map,
+      bumpMap: roadTex.bumpMap,
+      bumpScale: 0.035,
+      roughnessMap: roadTex.roughnessMap,
+      roughness: 1.0,
       metalness: 0.08,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
     const pathMat = new THREE.MeshStandardMaterial({
-      map: sidewalkTex,
-      roughness: 0.90,
+      map: sidewalkTex.map,
+      bumpMap: sidewalkTex.bumpMap,
+      bumpScale: 0.04,
+      roughnessMap: sidewalkTex.roughnessMap,
+      roughness: 1.0,
       metalness: 0.04,
       polygonOffset: true,
       polygonOffsetFactor: -0.5,
       polygonOffsetUnits: -0.5,
     });
+    this.pathMaterial = pathMat;
     const curbMat = new THREE.MeshLambertMaterial({
       color: '#4b4c4a',
     });
@@ -2894,22 +3230,37 @@ export class CampusBuilder {
     const roofTextures = {
       slate: createRoofTexture('slate'),
       metal: createRoofTexture('metal'),
+      copper: createRoofTexture('copper'),
       flat: createRoofTexture('flat'),
+    };
+    this._roofTextures = roofTextures;
+
+    const isCopperHex = (hex) => {
+      if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return g > r + 10 && g >= b - 8;
     };
 
     const getRoofMat = (hex, roofStyle = 'hip') => {
-      const kind = (roofStyle === 'barrel' || roofStyle === 'modern_cantilever')
-        ? 'metal'
-        : (roofStyle === 'flat_parapet' ? 'flat' : 'slate');
+      const kind = isCopperHex(hex)
+        ? 'copper'
+        : ((roofStyle === 'barrel' || roofStyle === 'modern_cantilever')
+          ? 'metal'
+          : (roofStyle === 'flat_parapet' ? 'flat' : 'slate'));
       const key = `${hex}|${kind}`;
       if (!roofMatCache.has(key)) {
+        const bumpScale = kind === 'slate' ? 0.09 : (kind === 'copper' ? 0.08 : (kind === 'metal' ? 0.075 : 0.06));
+        const metalness = kind === 'metal' ? 0.52 : (kind === 'copper' ? 0.48 : (kind === 'slate' ? 0.12 : 0.04));
         roofMatCache.set(key, new THREE.MeshStandardMaterial({
           color: hex,
           map: roofTextures[kind].map,
           bumpMap: roofTextures[kind].bumpMap,
-          bumpScale: 0.06,
-          roughness: kind === 'metal' ? 0.45 : (kind === 'flat' ? 0.9 : 0.78),
-          metalness: kind === 'metal' ? 0.35 : 0.08,
+          bumpScale,
+          roughnessMap: roofTextures[kind].roughnessMap,
+          roughness: 1.0,
+          metalness,
           side: THREE.DoubleSide,
           polygonOffset: kind === 'flat',
           polygonOffsetFactor: kind === 'flat' ? -0.5 : 0,
@@ -3901,7 +4252,16 @@ export class CampusBuilder {
       // Georgian Revival white wooden octagonal cupola with copper dome (anchored strictly on interior roof deck!)
       const mvrPt = findInteriorRoofPoint(b.p, 3.0, 3.0) || [cx, cz];
       const whiteMat = new THREE.MeshLambertMaterial({ color: '#f2eee4' });
-      const copperMat = new THREE.MeshStandardMaterial({ color: '#4d8a76', roughness: 0.48, metalness: 0.38 });
+      const copperTex = this._roofTextures?.copper;
+      const copperMat = new THREE.MeshStandardMaterial({
+        color: '#4d8a76',
+        map: copperTex?.map || null,
+        bumpMap: copperTex?.bumpMap || null,
+        bumpScale: 0.08,
+        roughnessMap: copperTex?.roughnessMap || null,
+        roughness: 1.0,
+        metalness: 0.48,
+      });
       const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 4.4, 8), whiteMat);
       base.position.set(mvrPt[0], eaveY + 4.8, mvrPt[1]);
       this.group.add(base);
@@ -4487,8 +4847,12 @@ export class CampusBuilder {
 
   setWeatherVisuals(weather) {
     if (this.roadMaterial) {
-      this.roadMaterial.roughness = weather === 'rain' ? 0.22 : (weather === 'winter' ? 0.72 : 0.85);
-      this.roadMaterial.metalness = weather === 'rain' ? 0.42 : 0.08;
+      this.roadMaterial.roughness = weather === 'rain' ? 0.36 : (weather === 'winter' ? 0.82 : 1.0);
+      this.roadMaterial.metalness = weather === 'rain' ? 0.32 : 0.08;
+    }
+    if (this.pathMaterial) {
+      this.pathMaterial.roughness = weather === 'rain' ? 0.44 : (weather === 'winter' ? 0.88 : 1.0);
+      this.pathMaterial.metalness = weather === 'rain' ? 0.22 : 0.04;
     }
     if (this.foliageMat) {
       this.foliageMat.color.set(weather === 'winter' ? '#d4e2ef' : '#ffffff');

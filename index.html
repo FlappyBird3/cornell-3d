@@ -433,6 +433,15 @@
           <button type="button" class="search-chip" role="tab" aria-selected="false" data-search-cat="historic">HISTORIC</button>
           <button type="button" class="search-chip" role="tab" aria-selected="false" data-search-cat="modern">MODERN</button>
         </div>
+        <div id="search-region-filters" class="search-region-filters" role="tablist" aria-label="Filter by campus region">
+          <button type="button" class="search-region-chip active" role="tab" aria-selected="true" data-search-region="all">ALL</button>
+          <button type="button" class="search-region-chip" role="tab" aria-selected="false" data-search-region="central">CENTRAL</button>
+          <button type="button" class="search-region-chip" role="tab" aria-selected="false" data-search-region="eng">ENG</button>
+          <button type="button" class="search-region-chip" role="tab" aria-selected="false" data-search-region="ag">AG</button>
+          <button type="button" class="search-region-chip" role="tab" aria-selected="false" data-search-region="north">NORTH</button>
+          <button type="button" class="search-region-chip" role="tab" aria-selected="false" data-search-region="west">WEST</button>
+          <button type="button" class="search-region-chip" role="tab" aria-selected="false" data-search-region="collegetown">COLLEGETOWN</button>
+        </div>
         <div class="search-body">
           <div id="search-results" class="search-results" role="listbox" aria-label="Matching buildings"></div>
           <aside id="search-detail" class="search-detail" aria-live="polite"></aside>
@@ -456,6 +465,7 @@
               <button type="button" class="map-chip active" data-map-layer="landmarks" aria-pressed="true">LANDMARKS</button>
               <button type="button" class="map-chip active" data-map-layer="challenges" aria-pressed="true">CHALLENGES</button>
               <button type="button" class="map-chip active" data-map-layer="lore" aria-pressed="true">LORE</button>
+              <button type="button" class="map-chip active" data-map-layer="passport" aria-pressed="true">PASSPORT</button>
             </div>
             <div class="map-controls" role="group" aria-label="Map Zoom Controls">
               <button type="button" class="map-ctrl-btn" id="map-zoom-in" title="Zoom In">+</button>
@@ -473,9 +483,29 @@
               </div>
               <div class="map-disc-bar"><div class="map-disc-fill" id="map-discovery-fill"></div></div>
             </div>
+            <div class="map-passport-card" id="map-passport-card">
+              <div class="map-disc-head">
+                <span id="map-passport-label">PASSPORT 0/12</span>
+                <span class="map-disc-hint">STAMPS</span>
+              </div>
+              <div class="map-disc-bar"><div class="map-disc-fill" id="map-passport-fill"></div></div>
+              <div class="map-passport-actions">
+                <button type="button" class="map-passport-btn primary" id="btn-map-next-stamp">NEXT UNSTAMPED</button>
+                <button type="button" class="map-passport-btn" id="btn-map-open-passport">STAMP BOOK</button>
+              </div>
+            </div>
             <div class="map-side-lbl">CAMPUS PRECINCTS</div>
             <div class="map-precincts" id="map-precincts"></div>
-            <div class="map-side-lbl">LANDMARK TELEPORTS</div>
+            <div class="map-side-lbl map-side-lbl-row"><span>LANDMARK TELEPORTS</span><span id="map-tp-count" class="map-tp-count">16 / 16</span></div>
+            <div class="map-region-pills" id="map-region-filters" role="group" aria-label="Filter map by campus region">
+              <button type="button" class="map-region-pill active" data-map-region="all" aria-pressed="true">ALL</button>
+              <button type="button" class="map-region-pill" data-map-region="central" aria-pressed="false">CENTRAL</button>
+              <button type="button" class="map-region-pill" data-map-region="eng" aria-pressed="false">ENG</button>
+              <button type="button" class="map-region-pill" data-map-region="ag" aria-pressed="false">AG</button>
+              <button type="button" class="map-region-pill" data-map-region="north" aria-pressed="false">NORTH</button>
+              <button type="button" class="map-region-pill" data-map-region="west" aria-pressed="false">WEST</button>
+              <button type="button" class="map-region-pill" data-map-region="collegetown" aria-pressed="false">COLLEGETOWN</button>
+            </div>
             <div class="teleport-grid" id="teleport-grid"></div>
           </aside>
         </div>

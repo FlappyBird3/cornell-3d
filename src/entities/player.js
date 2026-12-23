@@ -109,6 +109,15 @@ export class PlayerController {
     this._emote = { active: null, lastName: null, elapsed: 0, duration: 0, blend: 0 };
     this._airBrakeCooldown = 0;
 
+    // Coyote time, jump buffering, sprint ignition & slope posture state
+    this._coyoteTimer = 0;
+    this._jumpBufferTimer = 0;
+    this._prevJumpUp = false;
+    this._wasSprinting = false;
+    this._sprintBurstCooldown = 0;
+    this._sprintLean = 0;
+    this._slopePosture = 0;
+
     // Slope, banking, suspension & squash-and-stretch state
     this._pitch = 0;
     this._roll = 0;
@@ -1243,6 +1252,7 @@ export class PlayerController {
 
   setMode(mode) {
     if (!MODE_CONFIG[mode]) return;
+    const prevMode = this.mode;
     this.mode = mode;
     for (const m of Object.values(this.models)) m.group.visible = false;
 
@@ -1252,20 +1262,39 @@ export class PlayerController {
     this._setTaillightBrake(this.models.tcat, false);
     this.audio?.setVehicleMotion?.(mode, 0, false);
 
+    // Seamless momentum handoff between grounded modes and jetpack
+    if (mode === 'jetpack' && prevMode !== 'jetpack') {
+      this.vel.set(-Math.sin(this.yaw) * this.speed, 0, -Math.cos(this.yaw) * this.speed);
+    } else if (prevMode === 'jetpack' && mode !== 'jetpack') {
+      const nextCfg = MODE_CONFIG[mode];
+      const fwdSpd = -Math.sin(this.yaw) * this.vel.x - Math.cos(this.yaw) * this.vel.z;
+      this.speed = clamp(fwdSpd, -nextCfg.maxSpeed, nextCfg.sprintSpeed);
+    }
+
     if (mode === 'walk' || mode === 'jetpack') {
       this.models.bear.group.visible = true;
       if (this.models.bear.jetpackGroup) {
         this.models.bear.jetpackGroup.visible = true;
       }
-      if (mode === 'jetpack' && this.grounded) {
-        this.vy = 14;
-        this.grounded = false;
-        this._squashY = 1.16;
-        this._squashVel = 1.2;
-        this._earBounce = 1.0;
-        this._spawnDustBurst(this.pos.x, this.pos.y, this.pos.z, 8, 3.0);
-        this._spawnLandingRing(this.pos.x, this.pos.y, this.pos.z, 3.0, 0xf7dda8);
-        this.audio?.playJump?.(true);
+      if (mode === 'jetpack') {
+        if (this.grounded) {
+          this.vy = 14;
+          this.grounded = false;
+          this._squashY = 1.16;
+          this._squashVel = 1.2;
+          this._earBounce = 1.0;
+          this._spawnDustBurst(this.pos.x, this.pos.y, this.pos.z, 8, 3.0);
+          this._spawnLandingRing(this.pos.x, this.pos.y, this.pos.z, 3.0, 0xf7dda8);
+          this.audio?.playJump?.(true);
+        } else if (prevMode !== 'jetpack') {
+          this.vy = Math.max(this.vy, 11.5);
+          this._squashY = 1.14;
+          this._squashVel = 1.1;
+          this._earBounce = 0.9;
+          this._spawnDualExhaust(0.145, 0.82, 0.34, 3.6, -2.8, true);
+          this._spawnDualExhaust(0.145, 0.82, 0.34, 2.8, -2.2, false);
+          this.audio?.playJump?.(true);
+        }
       }
     } else if (this.models[mode]) {
       this._emote.active = null;
@@ -1387,6 +1416,17 @@ export class PlayerController {
     }
     b.group.position.y += (targetBobY - b.group.position.y) * damp10;
     b.group.rotation.z += (targetBearRoll - b.group.rotation.z) * damp8;
+
+    // Forward sprint torso lean & Libe Slope uphill/downhill posture
+    const targetSprintLean = (this.mode === 'walk' && this.grounded && boost && forward > 0.05)
+      ? -0.14 * clamp(absSpd / 16, 0, 1)
+      : 0;
+    const targetSlopePosture = (this.mode === 'walk' && this.grounded)
+      ? clamp(-this._slope.pitch * 0.35, -0.14, 0.10)
+      : 0;
+    this._sprintLean += (targetSprintLean - this._sprintLean) * damp8;
+    this._slopePosture += (targetSlopePosture - this._slopePosture) * damp8;
+    b.group.rotation.x = this._sprintLean + this._slopePosture;
 
     // 3. Limbs: jetpack superhero stabilizing pose vs lively stride vs airborne jump
     if (isFlying) {
@@ -1552,6 +1592,13 @@ export class PlayerController {
     this._dustCooldown = Math.max(0, this._dustCooldown - dt);
     this._carExhaustCooldown = Math.max(0, this._carExhaustCooldown - dt);
     this._airBrakeCooldown = Math.max(0, this._airBrakeCooldown - dt);
+    this._sprintBurstCooldown = Math.max(0, this._sprintBurstCooldown - dt);
+    if (jumpUp && !this._prevJumpUp) {
+      this._jumpBufferTimer = 0.12;
+    } else {
+      this._jumpBufferTimer = Math.max(0, this._jumpBufferTimer - dt);
+    }
+    this._prevJumpUp = jumpUp;
     let braking = false;
 
     if (this._emote.active && (boost || jumpUp || descend || Math.abs(this.speed) > 4.5)) {
@@ -1559,6 +1606,9 @@ export class PlayerController {
     }
 
     if (this.mode === 'jetpack') {
+      this._coyoteTimer = 0;
+      this._jumpBufferTimer = 0;
+      this._wasSprinting = false;
       // Free 3D jetpack flight with hover stabilization, X-key air-brake & ground-effect cushion
       this.yaw += turn * cfg.turnSpeed * dt;
       if (this.cameraMode === 'firstPerson' && Math.abs(turn) > 0.01 && !this.dragging) {
@@ -1702,8 +1752,15 @@ export class PlayerController {
         this.camYaw += diff * Math.min(1, dt * 3.5);
       }
 
-      const targetSpeed = forward * maxSpd;
-      const rate = Math.abs(targetSpeed) > Math.abs(this.speed) ? cfg.accel : cfg.accel * 1.45;
+      const gradeScale = (this.mode === 'walk' && this.grounded)
+        ? clamp(1 - this._slope.pitch * 0.45, 0.84, 1.12)
+        : 1.0;
+      const targetSpeed = forward * maxSpd * gradeScale;
+      const isCounterSteer = this.mode === 'walk' && forward !== 0 && Math.abs(this.speed) > 0.25
+        && Math.sign(forward) !== Math.sign(this.speed);
+      const rate = isCounterSteer
+        ? cfg.accel * 2.4
+        : (Math.abs(targetSpeed) > Math.abs(this.speed) ? cfg.accel : cfg.accel * 1.45);
       const dv = targetSpeed - this.speed;
       this.speed += Math.sign(dv) * Math.min(Math.abs(dv), rate * dt);
 
@@ -1713,9 +1770,32 @@ export class PlayerController {
       this.pos.z += fwdZ * this.speed * dt;
 
       const groundY = this.terrain.getHeight(this.pos.x, this.pos.z);
-      if (jumpUp && this.grounded && (this.mode === 'walk' || this.mode === 'bike' || this.mode === 'dragon')) {
+
+      // Walk-mode sprint ignition feel (subtle squash impulse + 4-particle dust puff)
+      const isSprintingNow = this.mode === 'walk' && this.grounded && boost && Math.abs(forward) > 0.05;
+      if (isSprintingNow && !this._wasSprinting && this._sprintBurstCooldown <= 0) {
+        this._sprintBurstCooldown = 0.6;
+        this._squashY = 0.93;
+        this._squashVel = -0.6;
+        this._spawnDustBurst(this.pos.x, groundY, this.pos.z, 4, 2.0);
+      }
+      this._wasSprinting = isSprintingNow;
+
+      // Coyote time & jump input buffering for walk, bike & dragon modes
+      const canJumpMode = this.mode === 'walk' || this.mode === 'bike' || this.mode === 'dragon';
+      if (this.grounded && canJumpMode) {
+        this._coyoteTimer = 0.12;
+      } else {
+        this._coyoteTimer = Math.max(0, this._coyoteTimer - dt);
+      }
+
+      let didJump = false;
+      if (canJumpMode && this._jumpBufferTimer > 0 && this._coyoteTimer > 0) {
         this.vy = this.mode === 'dragon' ? 18 : 10.5;
         this.grounded = false;
+        this._coyoteTimer = 0;
+        this._jumpBufferTimer = 0;
+        didJump = true;
         this._squashY = 1.16;
         this._squashVel = 1.25;
         this._earBounce = 1.0;
@@ -1723,8 +1803,18 @@ export class PlayerController {
         this.audio?.playJump?.(false);
       }
 
-      if (!this.grounded || this.pos.y > groundY + 0.05) {
-        this.vy -= 28 * dt;
+      // Downhill slope snap prevents micro-hopping on Libe Slope; variable jump height & apex hang in walk mode
+      const slopeSnapTol = 0.28 + Math.abs(this.speed) * 0.008;
+      if (wasGrounded && !didJump && this.pos.y > groundY && (this.pos.y - groundY) <= slopeSnapTol) {
+        this.pos.y = groundY;
+        this.vy = 0;
+        this.grounded = true;
+      } else if (!this.grounded || this.pos.y > groundY + 0.05) {
+        if (this.mode === 'walk' && !jumpUp && this.vy > 4.2) {
+          this.vy *= Math.exp(-9.5 * dt);
+        }
+        const grav = (this.mode === 'walk' && Math.abs(this.vy) < 2.2) ? 22 : 28;
+        this.vy -= grav * dt;
         this.pos.y += this.vy * dt;
         if (this.pos.y <= groundY) {
           this.pos.y = groundY;

@@ -287,6 +287,9 @@ body.flyover-active #lookat-pill {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+body.flyover-active #tour-card {
+  display: none !important;
+}
 
 /* Top-Center Live Cinematic Flyover Status Pill */
 #flyover-pill {
@@ -299,6 +302,7 @@ body.flyover-active #lookat-pill {
   align-items: center;
   gap: 9px;
   max-width: calc(100vw - 32px);
+  overflow: hidden;
   background: var(--panel-solid);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -310,6 +314,18 @@ body.flyover-active #lookat-pill {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+}
+#flyover-pill::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--red-bright);
+  transform: scaleX(var(--flyover-progress, 0));
+  transform-origin: left center;
+  pointer-events: none;
 }
 #flyover-pill.visible {
   opacity: 1;
@@ -331,6 +347,8 @@ body.flyover-active #lookat-pill {
   50% { opacity: 0.4; transform: scale(0.8); }
 }
 .flyover-text {
+  min-width: 0;
+  flex: 1 1 auto;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -340,6 +358,7 @@ body.flyover-active #lookat-pill {
   text-overflow: ellipsis;
 }
 #btn-flyover-exit {
+  flex-shrink: 0;
   background: var(--red);
   border: 1px solid rgba(255, 255, 255, 0.38);
   color: #fff;

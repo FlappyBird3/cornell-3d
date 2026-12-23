@@ -221,18 +221,18 @@ const GUIDED_TOUR_STOPS = [
     title: 'McGraw Tower',
     x: -55,
     z: 95,
-    yaw: 0.35,
-    pitch: 0.24,
+    yaw: -0.38,
+    pitch: 0.14,
     meta: 'Built 1891 · 173 ft · Central Campus',
     chimes: true,
     story: 'Home to the 21 Cornell Chimes played three times daily by student Chimesmasters from the 161-step belfry. Its spire was also the site of the legendary unsolved 1997 Halloween pumpkin prank.',
   },
   {
     title: 'Ho Plaza & Willard Straight Hall',
-    x: -60,
-    z: 122,
-    yaw: 0.65,
-    pitch: 0.26,
+    x: -45,
+    z: 138,
+    yaw: 1.40,
+    pitch: 0.20,
     meta: 'Opened 1925 · Student Union',
     story: "Central Campus's main pedestrian artery, framed by Willard Straight Hall—one of America's earliest collegiate student unions. Stop by Okenshields dining hall or the terrace steps between classes.",
   },
@@ -248,18 +248,18 @@ const GUIDED_TOUR_STOPS = [
   {
     title: 'Fall Creek Gorge',
     x: -25,
-    z: -415,
+    z: -375,
     yaw: 0,
-    pitch: 0.26,
+    pitch: 0.24,
     meta: 'Suspension Bridge · 138 ft Above Gorge',
     story: 'Glacial-carved Devonian shale gorge spanned by the swaying Suspension Bridge linking Central and North Campus. The dramatic cliffs and cascades below inspired the local motto "Ithaca is Gorges."',
   },
   {
     title: 'Gates Hall & Bowers CIS',
-    x: 270,
-    z: 375,
-    yaw: -1.05,
-    pitch: 0.26,
+    x: 258,
+    z: 372,
+    yaw: -0.68,
+    pitch: 0.22,
     meta: 'Morphosis 2014 · Leers Weinzapfel 2025',
     story: "Cornell's computing precinct pairing Gates Hall's canted steel mesh with the Ann S. Bowers CIS building. An elevated skybridge frames Bowers CIS Green at the heart of campus computing.",
   },
@@ -267,26 +267,26 @@ const GUIDED_TOUR_STOPS = [
     title: 'Schoellkopf Field',
     x: 505,
     z: 430,
-    yaw: 0,
-    pitch: 0.28,
+    yaw: -0.85,
+    pitch: 0.24,
     meta: 'Built 1915 · The Crescent',
     story: 'Hillside stadium whose signature Crescent grandstand has anchored Cornell athletics for over a century. It hosts Big Red Football, lacrosse, and Commencement each May.',
   },
   {
     title: 'Beebe Lake',
-    x: 575,
-    z: -395,
-    yaw: -0.5,
-    pitch: 0.24,
+    x: 545,
+    z: -345,
+    yaw: -0.55,
+    pitch: 0.22,
     meta: 'Sackett Footbridge 1929 · Botanic Trail',
     story: 'Serene glacial-fed reservoir along Fall Creek crossed by the stone Sackett Footbridge and ringed by a 1-mile woodland trail. Just beyond its eastern shore lie the Cornell Botanic Gardens.',
   },
   {
     title: 'Collegetown',
-    x: -135,
-    z: 635,
-    yaw: Math.PI,
-    pitch: 0.26,
+    x: -54,
+    z: 636,
+    yaw: 3.05,
+    pitch: 0.22,
     meta: 'College Ave · Cascadilla Gorge',
     story: 'Bustling student neighborhood south of Cascadilla Gorge where College Avenue climbs into East Hill. Home to Collegetown Bagels (CTB), late-night eats, and generations of off-campus life.',
   },
@@ -577,6 +577,9 @@ export class CampusHUD {
     this.wpPills = [];
 
     this._lastFlyoverActive = null;
+    this._lastFlyoverChapterTitle = null;
+    this._lastFlyoverProgress = null;
+    this._defaultFlyoverText = this._el.flyoverText?.textContent || 'FLYOVER ACTIVE — press any key or click to explore';
     this._lastCamMode = null;
     this._lastEmoteActive = null;
     this._lastEmoteAvail = null;
@@ -663,6 +666,7 @@ export class CampusHUD {
       flyoverBtn: byId('btn-flyover'),
       flyoverMenuBtn: byId('btn-flyover-menu'),
       flyoverPill: byId('flyover-pill'),
+      flyoverText: byId('flyover-pill')?.querySelector('.flyover-text') || null,
       flyoverExitBtn: byId('btn-flyover-exit'),
       quickControls: byId('quick-controls'),
       camModeBtn: byId('btn-camera-mode'),
@@ -1282,6 +1286,7 @@ export class CampusHUD {
       b.className = 'tp-btn';
       b.innerHTML = `<div class="tp-name">${spot.name}<span class="tp-check" title="Region discovered">✓</span></div><div class="tp-desc">${spot.desc}</div>`;
       b.addEventListener('click', () => {
+        this._stopFlyoverIfActive();
         if (this.tourActive) this.stopTour();
         this.player.teleport(spot.x, spot.z, spot.yaw);
         this._miniPulseAt = performance.now();
@@ -2128,6 +2133,7 @@ export class CampusHUD {
     const spot = this._computeBuildingFrontSpot(entry);
     const dist = Math.round(Math.hypot(spot.x - this.player.pos.x, spot.z - this.player.pos.z));
     this.closeSearchPalette();
+    this._stopFlyoverIfActive();
     if (this.tourActive) this.stopTour();
     this.player.camPitch = 0.24;
     this.player.teleport(spot.x, spot.z, spot.yaw);
@@ -2156,6 +2162,7 @@ export class CampusHUD {
         <button class="egg-tp">GO</button>
       `;
       row.querySelector('.egg-tp').addEventListener('click', () => {
+        this._stopFlyoverIfActive();
         if (this.tourActive) this.stopTour();
         this.player.teleport(egg.x, egg.z + 8, 0);
         document.getElementById('eggs-modal').style.display = 'none';
@@ -2173,6 +2180,11 @@ export class CampusHUD {
     this._syncEmoteUI();
   }
 
+  _stopFlyoverIfActive() {
+    window.__CORNELL__?.stopFlyover?.();
+    this._syncFlyoverUI(false);
+  }
+
   _syncFlyoverUI(active) {
     const isOn = Boolean(active);
     if (this._lastFlyoverActive === isOn) return;
@@ -2188,6 +2200,16 @@ export class CampusHUD {
     }
     if (this._el.flyoverPill) {
       this._el.flyoverPill.classList.toggle('visible', isOn);
+      if (!isOn) {
+        if (this._lastFlyoverProgress !== '0') {
+          this._lastFlyoverProgress = '0';
+          this._el.flyoverPill.style.setProperty('--flyover-progress', '0');
+        }
+        if (this._el.flyoverText && this._lastFlyoverChapterTitle !== '') {
+          this._lastFlyoverChapterTitle = '';
+          this._el.flyoverText.textContent = this._defaultFlyoverText;
+        }
+      }
     }
   }
 
@@ -2415,6 +2437,7 @@ export class CampusHUD {
   }
 
   startTour(idx = 0) {
+    this._stopFlyoverIfActive();
     this._closeAllModals();
     this.tourActive = true;
     this._tourAutoElapsed = 0;
@@ -2431,6 +2454,7 @@ export class CampusHUD {
     this.tourIdx = next;
     this._tourAutoElapsed = 0;
     const stop = GUIDED_TOUR_STOPS[next];
+    this.player.camZoom = 1.0;
     this.player.teleport(stop.x, stop.z, stop.yaw);
     this._tourTargetPitch = stop.pitch;
     if (stop.chimes && this.audio?.playChimes) {
@@ -2549,6 +2573,7 @@ export class CampusHUD {
       e.stopPropagation();
       const pt = this._minimapClientToWorld(e.clientX, e.clientY);
       if (!pt) return;
+      this._stopFlyoverIfActive();
       if (this.tourActive) this.stopTour();
       this.player.teleport(pt.worldX, pt.worldZ, this.player.camYaw);
       this._miniPulseAt = performance.now();
@@ -3174,6 +3199,23 @@ export class CampusHUD {
 
     const flyoverActive = Boolean(window.__CORNELL__?.isFlyoverActive?.());
     this._syncFlyoverUI(flyoverActive);
+    if (flyoverActive) {
+      const fState = window.__CORNELL__?.getFlyoverState?.();
+      if (fState) {
+        const title = fState.chapterTitle || '';
+        if (this._el.flyoverText && title !== this._lastFlyoverChapterTitle) {
+          this._lastFlyoverChapterTitle = title;
+          this._el.flyoverText.textContent = title ? `FLYOVER · ${title}` : this._defaultFlyoverText;
+        }
+        const progStr = Number.isFinite(fState.progress)
+          ? Math.max(0, Math.min(1, fState.progress)).toFixed(3)
+          : '0.000';
+        if (this._el.flyoverPill && progStr !== this._lastFlyoverProgress) {
+          this._lastFlyoverProgress = progStr;
+          this._el.flyoverPill.style.setProperty('--flyover-progress', progStr);
+        }
+      }
+    }
     this._syncCameraModeUI();
     this._syncEmoteUI();
     this._syncOutfitUI();
@@ -3533,6 +3575,7 @@ export class CampusHUD {
   _handleCampusMapClick(clientX, clientY) {
     const pt = this._mapClientToWorld(clientX, clientY);
     if (!pt) return;
+    this._stopFlyoverIfActive();
     if (this.tourActive) this.stopTour();
 
     const hitPass = this._findPassportNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
@@ -4168,6 +4211,7 @@ export class CampusHUD {
         startBtn.textContent = 'START';
         startBtn.addEventListener('click', () => {
           this.closeRecordsModal();
+          this._stopFlyoverIfActive();
           if (this.tourActive) this.stopTour();
           const cp0 = cfg?.checkpoints?.[0];
           if (cp0) {
@@ -4353,6 +4397,7 @@ export class CampusHUD {
         tpBtn.style.marginTop = '5px';
         tpBtn.textContent = 'TELEPORT';
         tpBtn.addEventListener('click', () => {
+          this._stopFlyoverIfActive();
           if (this.tourActive) this.stopTour();
           this.player.teleport(s.tx, s.tz, s.yaw);
           this._miniPulseAt = performance.now();
@@ -4375,6 +4420,7 @@ export class CampusHUD {
         tpBtn.className = 'passport-tp-btn';
         tpBtn.textContent = 'TELEPORT';
         tpBtn.addEventListener('click', () => {
+          this._stopFlyoverIfActive();
           if (this.tourActive) this.stopTour();
           this.player.teleport(s.tx, s.tz, s.yaw);
           this._miniPulseAt = performance.now();

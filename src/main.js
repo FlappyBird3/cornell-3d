@@ -219,18 +219,19 @@ async function init() {
     return totals;
   };
 
-  // Cinematic Reel Flyover Mode (zero-GC closed dual-spline tour across 6 Cornell chapters)
+  // Cinematic Reel Flyover Mode (zero-GC closed dual-spline tour across 9 Cornell chapters)
   const flyoverPt = (x, yOff, z) => new THREE.Vector3(x, terrain.getHeight(x, z) + yOff, z);
   const flyoverCamCurve = new THREE.CatmullRomCurve3(
     [
       flyoverPt(-88, 62, 145),   // 1. McGraw Tower & Ho Plaza
       flyoverPt(-245, 58, 95),   // 2. Libe Slope & Cayuga Overlook
-      flyoverPt(-105, 56, -455), // 3. Fall Creek Gorge & Suspension Bridge
-      flyoverPt(455, 48, -460),  // 4. Beebe Lake & Sackett Footbridge
-      flyoverPt(650, 56, -155),  // 5. Ag Quad & Mann Library
-      flyoverPt(595, 64, 515),   // 6a. Schoellkopf Field
-      flyoverPt(305, 58, 490),   // 6b. Gates & Bowers CIS
-      flyoverPt(105, 58, -145),  // 6c. Arts Quad return arc
+      flyoverPt(-215, 62, -210), // 3. Johnson Museum & West Ridge
+      flyoverPt(-105, 62, -455), // 4. Fall Creek Gorge & Suspension Bridge
+      flyoverPt(455, 56, -460),  // 5. Beebe Lake & Sackett Footbridge
+      flyoverPt(650, 58, -155),  // 6. Ag Quad & Mann Library
+      flyoverPt(595, 64, 515),   // 7. Schoellkopf Field
+      flyoverPt(305, 58, 490),   // 8. Gates Hall & Bowers CIS
+      flyoverPt(105, 58, -145),  // 9. Arts Quad & Stone Row
     ],
     true,
     'centripetal'
@@ -239,6 +240,7 @@ async function init() {
     [
       flyoverPt(-36.35, 34, 47.79),
       flyoverPt(-135, 8, 65),
+      flyoverPt(-105, 18, -285),
       flyoverPt(-25, 10, -415),
       flyoverPt(565, 4, -395),
       flyoverPt(545, 10, -75),
@@ -251,20 +253,64 @@ async function init() {
   );
   const FLYOVER_CHAPTERS = [
     { startT: 0.0, title: 'MCGRAW TOWER & HO PLAZA', sub: 'Central Campus · Chimes & Clocktower' },
-    { startT: 0.125, title: 'LIBE SLOPE & CAYUGA OVERLOOK', sub: 'West Campus · Ithaca Valley Panorama' },
-    { startT: 0.25, title: 'FALL CREEK GORGE', sub: 'Suspension Bridge & Cascading Falls' },
-    { startT: 0.375, title: 'BEEBE LAKE & SACKETT FOOTBRIDGE', sub: 'North Campus · Glacial Lake & Trails' },
-    { startT: 0.5, title: 'AG QUAD & MANN LIBRARY', sub: 'CALS · Historic Agricultural Quadrangle' },
-    { startT: 0.625, title: 'SCHOELLKOPF, CIS & ARTS QUAD', sub: 'Crescent Stadium · Bowers CIS · Arts Quad' },
+    { startT: 0.047, title: 'LIBE SLOPE & CAYUGA OVERLOOK', sub: 'West Campus · Ithaca Valley Panorama' },
+    { startT: 0.130, title: 'JOHNSON MUSEUM & WEST RIDGE', sub: 'Arts Overlook · Cayuga Lake Ridge' },
+    { startT: 0.205, title: 'FALL CREEK GORGE', sub: 'Suspension Bridge & Cascading Falls' },
+    { startT: 0.358, title: 'BEEBE LAKE & SACKETT FOOTBRIDGE', sub: 'North Campus · Glacial Lake & Trails' },
+    { startT: 0.458, title: 'AG QUAD & MANN LIBRARY', sub: 'CALS · Historic Agricultural Quadrangle' },
+    { startT: 0.641, title: 'SCHOELLKOPF FIELD', sub: 'Athletics · The Crescent Stadium' },
+    { startT: 0.724, title: 'GATES HALL & BOWERS CIS', sub: 'Computing Precinct · Skybridge & Green' },
+    { startT: 0.904, title: 'ARTS QUAD & STONE ROW', sub: 'Historic Core · Morrill, McGraw & White' },
   ];
   const FLYOVER_LOOP_SECS = 72;
   const FLYOVER_EASE_SECS = 1.2;
+
+  // Precomputed OSM building AABBs + roof topY for zero-GC flyover clearance enforcement
+  const flyoverBuildingBounds = [];
+  for (const b of (campusData.buildings || [])) {
+    const pts = b.p;
+    if (!Array.isArray(pts) || pts.length < 3) continue;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    let maxGroundY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const px = pts[i][0];
+      const pz = pts[i][1];
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (pz < minZ) minZ = pz;
+      if (pz > maxZ) maxZ = pz;
+      const gy = terrain.getHeight(px, pz);
+      if (gy > maxGroundY) maxGroundY = gy;
+    }
+    if (Array.isArray(b.c) && b.c.length >= 2) {
+      const cgy = terrain.getHeight(b.c[0], b.c[1]);
+      if (cgy > maxGroundY) maxGroundY = cgy;
+    }
+    flyoverBuildingBounds.push({
+      minX,
+      maxX,
+      minZ,
+      maxZ,
+      topY: maxGroundY + (b.h || 10),
+    });
+  }
 
   let flyoverActive = false;
   let flyoverElapsed = 0;
   let flyoverEase = 0;
   let flyoverBank = 0;
+  let flyoverClearanceLift = 0;
   let flyoverChapterIdx = -1;
+
+  const flyoverState = {
+    active: false,
+    progress: 0,
+    chapterIndex: -1,
+    chapterTitle: '',
+  };
 
   const flyoverAnchorPos = new THREE.Vector3();
   const flyoverCamPos = new THREE.Vector3();
@@ -286,6 +332,7 @@ async function init() {
     flyoverElapsed = 0;
     flyoverEase = 0;
     flyoverBank = 0;
+    flyoverClearanceLift = 0;
     flyoverChapterIdx = -1;
     flyoverStartPos.copy(camera.position);
     flyoverStartQuat.copy(camera.quaternion);
@@ -302,6 +349,7 @@ async function init() {
   const stopFlyover = () => {
     if (!flyoverActive) return false;
     flyoverActive = false;
+    flyoverClearanceLift = 0;
     audio.setWindLevel(0);
     camera.fov = 58;
     camera.updateProjectionMatrix();
@@ -315,14 +363,38 @@ async function init() {
 
   const toggleFlyover = () => (flyoverActive ? stopFlyover() : startFlyover());
   const isFlyoverActive = () => flyoverActive;
+  const getFlyoverState = () => {
+    flyoverState.active = flyoverActive;
+    flyoverState.progress = flyoverActive ? (flyoverElapsed / FLYOVER_LOOP_SECS) % 1 : 0;
+    flyoverState.chapterIndex = flyoverChapterIdx;
+    flyoverState.chapterTitle = flyoverChapterIdx >= 0 ? FLYOVER_CHAPTERS[flyoverChapterIdx].title : '';
+    return flyoverState;
+  };
 
   const updateFlyover = (dt) => {
     flyoverElapsed += dt;
     const u = (flyoverElapsed / FLYOVER_LOOP_SECS) % 1;
-    flyoverCamCurve.getPointAt(u, flyoverCamPos);
-    const minCamY = terrain.getHeight(flyoverCamPos.x, flyoverCamPos.z) + 12;
-    if (flyoverCamPos.y < minCamY) flyoverCamPos.y = minCamY;
-    flyoverLookCurve.getPointAt(u, flyoverLookPos);
+    const paramT = flyoverCamCurve.getUtoTmapping(u);
+    flyoverCamCurve.getPoint(paramT, flyoverCamPos);
+    flyoverLookCurve.getPoint(paramT, flyoverLookPos);
+
+    let nearbyBuildingTopY = -Infinity;
+    const cx = flyoverCamPos.x;
+    const cz = flyoverCamPos.z;
+    for (let i = 0; i < flyoverBuildingBounds.length; i++) {
+      const b = flyoverBuildingBounds[i];
+      if (cx >= b.minX - 10 && cx <= b.maxX + 10 && cz >= b.minZ - 10 && cz <= b.maxZ + 10) {
+        if (b.topY > nearbyBuildingTopY) nearbyBuildingTopY = b.topY;
+      }
+    }
+    const minCamY = Math.max(terrain.getHeight(cx, cz) + 18, nearbyBuildingTopY + 10);
+    const targetLift = Math.max(0, minCamY - flyoverCamPos.y);
+    const liftRate = targetLift > flyoverClearanceLift ? 10.0 : 3.5;
+    flyoverClearanceLift += (targetLift - flyoverClearanceLift) * (1 - Math.exp(-liftRate * dt));
+    if (flyoverCamPos.y + flyoverClearanceLift < minCamY) {
+      flyoverClearanceLift = minCamY - flyoverCamPos.y;
+    }
+    flyoverCamPos.y += flyoverClearanceLift;
 
     flyoverCamCurve.getTangentAt(u, flyoverTangent);
     flyoverCamCurve.getTangentAt((u + 0.012) % 1, flyoverNextTangent);
@@ -413,6 +485,7 @@ async function init() {
     startFlyover,
     stopFlyover,
     isFlyoverActive,
+    getFlyoverState,
     getStats: () => ({
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,

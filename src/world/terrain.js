@@ -75,6 +75,71 @@ const WET_SHEEN = { day: 0.22, sunset: 0.26, night: 0.12 };
 
 const SKIRT_COLOR = { winter: '#9fb2c7', rain: '#25303b', sunset: '#2c2734', night: '#0d1526', day: '#233328' };
 
+const VALID_SEASONS = new Set(['spring', 'autumn', 'winter']);
+
+const SEASON_TERRAIN_PROFILES = {
+  autumn: {
+    turfTint: '#e5cf9c',
+    leafScatter: 0.85,
+    reedColor: '#c8a96e',
+    skirtDay: '#3d3324',
+    skirtSunset: '#3c2b26',
+    skirtNight: '#121524',
+    grassDay: '#d9c07b',
+    grassSunset: '#e8bd74',
+    grassNight: '#848da6',
+    grassRain: '#9ea37c',
+    tipDay: '#f2b84b',
+    tipSunset: '#ffaa4a',
+    tipDayStrength: 0.16,
+    tipSunsetStrength: 0.36,
+    waterColor: '#23699b',
+    waterEmissive: '#0a2740',
+    lakeColor: '#143d63',
+    flowMult: 1.0,
+  },
+  spring: {
+    turfTint: '#a6e09e',
+    leafScatter: 0.0,
+    reedColor: '#c6f0aa',
+    skirtDay: '#24422a',
+    skirtSunset: '#2c3138',
+    skirtNight: '#0d1826',
+    grassDay: '#a8eb98',
+    grassSunset: '#d4e29a',
+    grassNight: '#7896b3',
+    grassRain: '#84b08c',
+    tipDay: '#dff888',
+    tipSunset: '#ffd478',
+    tipDayStrength: 0.14,
+    tipSunsetStrength: 0.34,
+    waterColor: '#2e88bd',
+    waterEmissive: '#0d334d',
+    lakeColor: '#1c527a',
+    flowMult: 1.18,
+  },
+  winter: {
+    turfTint: '#cfdce8',
+    leafScatter: 0.0,
+    reedColor: '#c7ab7c',
+    skirtDay: '#4b5a6b',
+    skirtSunset: '#3f3d4f',
+    skirtNight: '#0f1829',
+    grassDay: '#c6d6e6',
+    grassSunset: '#d4c9d6',
+    grassNight: '#7689ab',
+    grassRain: '#9aaab8',
+    tipDay: '#e2f0ff',
+    tipSunset: '#f0d8d0',
+    tipDayStrength: 0.08,
+    tipSunsetStrength: 0.14,
+    waterColor: '#36759c',
+    waterEmissive: '#112f45',
+    lakeColor: '#1f4969',
+    flowMult: 0.85,
+  },
+};
+
 const smoothstep = (e0, e1, x) => {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
@@ -192,6 +257,9 @@ export class CampusTerrain {
       uTipGlowStrength: { value: 0.0 },
       uRainDroop: { value: 0.0 },
     };
+    this.season = 'autumn'; // 'spring' | 'autumn' | 'winter'
+    this._weather = 'clear';
+    this._tmpWaterCol = new THREE.Color();
     this._terrainUniforms = {
       uSnowBlend: { value: 0 },
       uRainWet: { value: 0 },
@@ -199,6 +267,8 @@ export class CampusTerrain {
       uSkySheen: this._waterUniforms.uSkySheen,
       uWetSheenStrength: { value: WET_SHEEN.sunset },
       uSnowSparkle: { value: SNOW_EMISSIVE.sunset.sparkle },
+      uSeasonTint: { value: new THREE.Color(SEASON_TERRAIN_PROFILES.autumn.turfTint) },
+      uAutumnLeafScatter: { value: SEASON_TERRAIN_PROFILES.autumn.leafScatter },
     };
     this._timePreset = 'sunset';
     this._mistUniforms = null;
@@ -921,7 +991,7 @@ export class CampusTerrain {
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v2';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v3';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
       shader.uniforms.uRainWet = this._terrainUniforms.uRainWet;
@@ -929,6 +999,8 @@ export class CampusTerrain {
       shader.uniforms.uSkySheen = this._terrainUniforms.uSkySheen;
       shader.uniforms.uWetSheenStrength = this._terrainUniforms.uWetSheenStrength;
       shader.uniforms.uSnowSparkle = this._terrainUniforms.uSnowSparkle;
+      shader.uniforms.uSeasonTint = this._terrainUniforms.uSeasonTint;
+      shader.uniforms.uAutumnLeafScatter = this._terrainUniforms.uAutumnLeafScatter;
 
       shader.vertexShader =
         'attribute float aCliff;\nvarying float vCliff;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNormal;\n' +
@@ -947,6 +1019,8 @@ export class CampusTerrain {
          uniform vec3 uSkySheen;
          uniform float uWetSheenStrength;
          uniform float uSnowSparkle;
+         uniform vec3 uSeasonTint;
+         uniform float uAutumnLeafScatter;
          varying float vCliff;
          varying vec3 vWorldPos;
          varying vec3 vWorldNormal;
@@ -1014,6 +1088,18 @@ export class CampusTerrain {
            totalEmissiveRadiance *= 1.0 - 0.6 * rockMask;
          }
          float groundFlat = smoothstep(0.84, 0.99, rockUp);
+         float turfMask = groundFlat * (1.0 - rockMask) * (1.0 - uSnowBlend);
+         if (turfMask > 0.005) {
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uSeasonTint, turfMask);
+           if (uAutumnLeafScatter > 0.005) {
+             float leafPatch = groundNoise(vWorldPos.xz * 0.14 + 3.7) * 0.55
+               + groundNoise(vWorldPos.xz * 0.48 + 19.2) * 0.45;
+             float leafSpeck = smoothstep(0.56, 0.78, leafPatch);
+             float leafHue = groundNoise(vWorldPos.xz * 0.31 + 41.1);
+             vec3 leafCol = mix(vec3(0.56, 0.20, 0.07), vec3(0.76, 0.46, 0.11), leafHue);
+             diffuseColor.rgb = mix(diffuseColor.rgb, leafCol, leafSpeck * 0.48 * uAutumnLeafScatter * turfMask);
+           }
+         }
          float wetAmount = uRainWet * (1.0 - uSnowBlend);
          float puddle = 0.0;
          if (wetAmount > 0.005) {
@@ -2292,9 +2378,61 @@ export class CampusTerrain {
     this.group.add(grassMesh);
   }
 
+  setSeason(season) {
+    if (typeof season !== 'string') return this.season;
+    const s = season.trim().toLowerCase();
+    if (!VALID_SEASONS.has(s)) return this.season;
+    this.season = s;
+    const prof = SEASON_TERRAIN_PROFILES[s] || SEASON_TERRAIN_PROFILES.autumn;
+    this._terrainUniforms.uSeasonTint.value.set(prof.turfTint);
+    this._terrainUniforms.uAutumnLeafScatter.value = prof.leafScatter;
+    this._applySeasonalGrassMood(this._weather, this._timePreset);
+    this._applyTerrainSurfaceShading();
+    this._updateWaterAppearance();
+    return this.season;
+  }
+
+  _applySeasonalGrassMood(weather, timePreset) {
+    const prof = SEASON_TERRAIN_PROFILES[this.season] || SEASON_TERRAIN_PROFILES.autumn;
+    if (weather === 'rain') {
+      this._grassUniforms.uGrassTint.value.set(prof.grassRain);
+      this._grassUniforms.uTipGlowColor.value.set('#9ab5a8');
+      this._grassUniforms.uTipGlowStrength.value = 0.04;
+      this._grassUniforms.uRainDroop.value = 0.35;
+      this._dryColor.set(timePreset === 'night' ? '#e8eef6' : '#ffffff');
+    } else if (weather === 'winter' || this.season === 'winter') {
+      this._grassUniforms.uGrassTint.value.set(
+        timePreset === 'night' ? prof.grassNight : (timePreset === 'sunset' ? prof.grassSunset : prof.grassDay)
+      );
+      this._grassUniforms.uTipGlowColor.value.set(timePreset === 'sunset' ? prof.tipSunset : prof.tipDay);
+      this._grassUniforms.uTipGlowStrength.value = timePreset === 'sunset' ? prof.tipSunsetStrength : prof.tipDayStrength;
+      this._grassUniforms.uRainDroop.value = 0.0;
+      this._dryColor.set(timePreset === 'night' ? '#e8eef6' : '#ffffff');
+    } else if (timePreset === 'night') {
+      this._grassUniforms.uGrassTint.value.set(prof.grassNight);
+      this._grassUniforms.uTipGlowColor.value.set('#8fb2e6');
+      this._grassUniforms.uTipGlowStrength.value = 0.10;
+      this._grassUniforms.uRainDroop.value = 0.0;
+      this._dryColor.set('#e8eef6');
+    } else if (timePreset === 'sunset') {
+      this._grassUniforms.uGrassTint.value.set(prof.grassSunset);
+      this._grassUniforms.uTipGlowColor.value.set(prof.tipSunset);
+      this._grassUniforms.uTipGlowStrength.value = prof.tipSunsetStrength;
+      this._grassUniforms.uRainDroop.value = 0.0;
+      this._dryColor.set('#fff7ea');
+    } else {
+      this._grassUniforms.uGrassTint.value.set(prof.grassDay);
+      this._grassUniforms.uTipGlowColor.value.set(prof.tipDay);
+      this._grassUniforms.uTipGlowStrength.value = prof.tipDayStrength;
+      this._grassUniforms.uRainDroop.value = 0.0;
+      this._dryColor.set('#ffffff');
+    }
+  }
+
   _applyTerrainSurfaceShading() {
     if (!this.terrainMesh?.material) return;
     const mat = this.terrainMesh.material;
+    const prof = SEASON_TERRAIN_PROFILES[this.season] || SEASON_TERRAIN_PROFILES.autumn;
     const wetFactor = this.currentRainWet * (1 - this.currentSnow * 0.85);
     mat.color.copy(this._dryColor).lerp(this._wetColor, wetFactor);
 
@@ -2316,30 +2454,44 @@ export class CampusTerrain {
     this.cobbleMesh?.material.color.set(stoneTint);
     this.gorgeOutcropMesh?.material.color.set(stoneTint);
     if (this.reedMesh) {
-      this.reedMesh.material.color.set(this.currentSnow > 0.35 ? '#c7ab7c' : '#ffffff');
+      this.reedMesh.material.color.set(this.currentSnow > 0.35 ? '#c7ab7c' : prof.reedColor);
     }
-    const skirtMood = snowy ? 'winter' : (rainy ? 'rain' : this._timePreset);
-    this.skirtMat?.color.set(SKIRT_COLOR[skirtMood] || SKIRT_COLOR.day);
+    if (this.skirtMat) {
+      if (snowy) {
+        this.skirtMat.color.set(SKIRT_COLOR.winter);
+      } else if (rainy) {
+        this.skirtMat.color.set(SKIRT_COLOR.rain);
+      } else if (this._timePreset === 'night') {
+        this.skirtMat.color.set(prof.skirtNight);
+      } else if (this._timePreset === 'sunset') {
+        this.skirtMat.color.set(prof.skirtSunset);
+      } else {
+        this.skirtMat.color.set(prof.skirtDay);
+      }
+    }
   }
 
   _updateWaterAppearance() {
+    const prof = SEASON_TERRAIN_PROFILES[this.season] || SEASON_TERRAIN_PROFILES.autumn;
     const icy = this.currentSnow > 0.5 ? Math.min(1, (this.currentSnow - 0.5) * 2) : 0;
     if (this.waterMat) {
       this.waterMat.normalScale.setScalar(0.28 + this.currentRainWet * 0.16 - icy * 0.10);
-      this.waterMat.color.set('#2c82b5').lerp(new THREE.Color('#6e8fa6'), icy);
-      this.waterMat.emissive.set('#0c2f48').lerp(new THREE.Color('#294459'), icy);
+      this.waterMat.color.set(prof.waterColor).lerp(this._tmpWaterCol.set('#6e8fa6'), icy);
+      this.waterMat.emissive.set(prof.waterEmissive).lerp(this._tmpWaterCol.set('#294459'), icy);
       this.waterMat.roughness = 0.14 + icy * 0.26;
     }
     if (this.lakeMat) {
       this.lakeMat.normalScale.setScalar(0.24 + this.currentRainWet * 0.14 - icy * 0.08);
-      this.lakeMat.color.set('#1a4a6e').lerp(new THREE.Color('#4d6e87'), icy);
+      this.lakeMat.color.set(prof.lakeColor).lerp(this._tmpWaterCol.set('#4d6e87'), icy);
       this.lakeMat.roughness = 0.18 + icy * 0.26;
     }
   }
 
   update(dt, t, playerPos, weather, timePreset) {
     this._waterUniforms.uTime.value = t;
-    const flow = weather === 'rain' ? 1.35 : (weather === 'winter' ? 0.45 : 1.0);
+    const prof = SEASON_TERRAIN_PROFILES[this.season] || SEASON_TERRAIN_PROFILES.autumn;
+    const baseFlow = weather === 'rain' ? 1.35 : (weather === 'winter' ? 0.45 : 1.0);
+    const flow = weather === 'winter' ? baseFlow : baseFlow * prof.flowMult;
     this._waterUniforms.uFlowSpeed.value = flow;
     this._lakeUniforms.uFlowSpeed.value = flow * 0.42;
 
@@ -2397,6 +2549,7 @@ export class CampusTerrain {
   }
 
   setAtmosphereMood(weather, timePreset, sunDir) {
+    this._weather = weather;
     this._timePreset = timePreset;
     this.setSunDirection(sunDir);
     const glintSet = WATER_GLINT[weather] || WATER_GLINT.clear;
@@ -2408,37 +2561,7 @@ export class CampusTerrain {
     this._terrainUniforms.uWetSheenStrength.value = WET_SHEEN[timePreset] ?? WET_SHEEN.day;
     this._terrainUniforms.uSnowSparkle.value = (SNOW_EMISSIVE[timePreset] || SNOW_EMISSIVE.day).sparkle;
 
-    if (weather === 'rain') {
-      this._grassUniforms.uGrassTint.value.set('#8da890');
-      this._grassUniforms.uTipGlowColor.value.set('#9ab5a8');
-      this._grassUniforms.uTipGlowStrength.value = 0.04;
-      this._grassUniforms.uRainDroop.value = 0.35;
-      this._dryColor.set(timePreset === 'night' ? '#e8eef6' : '#ffffff');
-    } else if (weather === 'winter') {
-      this._grassUniforms.uGrassTint.value.set('#c6d6e6');
-      this._grassUniforms.uTipGlowColor.value.set('#e2f0ff');
-      this._grassUniforms.uTipGlowStrength.value = 0.08;
-      this._grassUniforms.uRainDroop.value = 0.0;
-      this._dryColor.set(timePreset === 'night' ? '#e8eef6' : '#ffffff');
-    } else if (timePreset === 'night') {
-      this._grassUniforms.uGrassTint.value.set('#788db3');
-      this._grassUniforms.uTipGlowColor.value.set('#8fb2e6');
-      this._grassUniforms.uTipGlowStrength.value = 0.10;
-      this._grassUniforms.uRainDroop.value = 0.0;
-      this._dryColor.set('#e8eef6');
-    } else if (timePreset === 'sunset') {
-      this._grassUniforms.uGrassTint.value.set('#ead9a8');
-      this._grassUniforms.uTipGlowColor.value.set('#ffba68');
-      this._grassUniforms.uTipGlowStrength.value = 0.34;
-      this._grassUniforms.uRainDroop.value = 0.0;
-      this._dryColor.set('#fff7ea');
-    } else {
-      this._grassUniforms.uGrassTint.value.set('#ffffff');
-      this._grassUniforms.uTipGlowColor.value.set('#d8f09c');
-      this._grassUniforms.uTipGlowStrength.value = 0.10;
-      this._grassUniforms.uRainDroop.value = 0.0;
-      this._dryColor.set('#ffffff');
-    }
+    this._applySeasonalGrassMood(weather, timePreset);
     this._applyTerrainSurfaceShading();
   }
 

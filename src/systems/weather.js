@@ -291,6 +291,79 @@ const SNOWFLAKE_MOODS = {
   night: { color: '#b8d0f2', opacity: 0.78 },
 };
 
+const VALID_SEASONS = new Set(['spring', 'autumn', 'winter']);
+
+// Subtle per-season clear-sky atmospheric & Finger Lakes ridge grading
+const SEASON_PROFILES = {
+  autumn: {
+    zenithTint: '#2b5ea8', zenithWeight: 0.14,
+    midTint: '#7a9ec9', midWeight: 0.12,
+    horizonTint: '#ebd1ad', horizonWeight: 0.22,
+    fogTint: '#e8cfa9', fogWeight: 0.20,
+    sunTint: '#ffd99e', sunWeight: 0.16,
+    sunGlowTint: '#ffbe70', sunGlowWeight: 0.20,
+    ridgeNearDay: '#734427', ridgeFarDay: '#b07b58',
+    ridgeNearSunset: '#4d262b', ridgeFarSunset: '#9c5646',
+    ridgeWeight: 0.58,
+  },
+  spring: {
+    zenithTint: '#1c6bd4', zenithWeight: 0.18,
+    midTint: '#63b4eb', midWeight: 0.16,
+    horizonTint: '#cdece3', horizonWeight: 0.22,
+    fogTint: '#cceae0', fogWeight: 0.18,
+    sunTint: '#fff9e6', sunWeight: 0.10,
+    sunGlowTint: '#fff0c4', sunGlowWeight: 0.10,
+    ridgeNearDay: '#3e7356', ridgeFarDay: '#7fb3ad',
+    ridgeNearSunset: '#36324d', ridgeFarSunset: '#7c6978',
+    ridgeWeight: 0.52,
+  },
+  winter: {
+    zenithTint: '#365882', zenithWeight: 0.28,
+    midTint: '#7c9bbf', midWeight: 0.28,
+    horizonTint: '#d6e3f0', horizonWeight: 0.34,
+    fogTint: '#d4e2ef', fogWeight: 0.32,
+    sunTint: '#e6f0ff', sunWeight: 0.26,
+    sunGlowTint: '#dce9fa', sunGlowWeight: 0.24,
+    ridgeNearDay: '#8a9eb5', ridgeFarDay: '#bacad9',
+    ridgeNearSunset: '#7c6f88', ridgeFarSunset: '#b59ba6',
+    ridgeWeight: 0.68,
+  },
+};
+
+const TREE_SPECIES_MESH_NAMES = [
+  ['maple', 'trees-maple-crowns'],
+  ['elm', 'trees-elm-crowns'],
+  ['ornamental', 'trees-ornamental-crowns'],
+  ['hemlock', 'trees-hemlock-crowns'],
+];
+
+const SEASON_FOLIAGE_PALETTES = {
+  autumn: {
+    maple: ['#c82e24', '#dc5a1e', '#e39224', '#a82020'],
+    elm: ['#d9a52e', '#c88b26', '#e2b646'],
+    ornamental: ['#9e3a2e', '#b85a32', '#7c2430'],
+    hemlock: ['#1f3a29', '#264531', '#1b3224'],
+  },
+  spring: {
+    maple: ['#3f8c46', '#4fa150', '#357a3c', '#5eb058'],
+    elm: ['#4b9846', '#5ba650', '#3e853c'],
+    ornamentalBlossom: ['#f2c4d0', '#f5efe6', '#eab0c2'],
+    ornamentalGreen: ['#58a152', '#498f46', '#62ab59'],
+    hemlock: ['#2d5e3a', '#356b43', '#265232'],
+  },
+  winter: {
+    maple: ['#9aa8b8', '#b6c4d2', '#8e9cad'],
+    elm: ['#9aa8b8', '#b0bfd0', '#8b99aa'],
+    ornamental: ['#a2b0bf', '#b6c4d2', '#92a0b0'],
+    hemlock: ['#6d858c', '#7c969e', '#5e757c'],
+  },
+};
+
+const LEAF_SEASON_PALETTES = {
+  autumn: ['#c82e24', '#dc5a1e', '#e39224', '#d9721e', '#a82020'],
+  spring: ['#f6cfd8', '#f9f3eb', '#efb8c7', '#fce3ea'],
+};
+
 const WEATHER_QUALITY_TIERS = {
   high: {
     shadowMapSize: 2048,
@@ -328,6 +401,12 @@ export class WeatherSystem {
     this.campus = campus;
 
     this.weather = 'clear'; // 'clear' | 'rain' | 'winter'
+    this.season = 'autumn'; // 'spring' | 'autumn' | 'winter'
+    this._nonWinterSeason = 'autumn';
+    this._explicitWinterSeason = false;
+    this._treeCrownCache = null;
+    this._appliedFoliageSeason = null;
+    this._appliedLeafSeason = null;
     this.timeHours = TIME_PRESET_HOURS.sunset; // 0..24 continuous hours (18.75 = sunset default)
     this.timePreset = deriveTimePreset(this.timeHours); // 'day' | 'sunset' | 'night'
     this._currentSunPos = [-440, 108, -90];
@@ -345,6 +424,20 @@ export class WeatherSystem {
     this._cHemiGround = new THREE.Color();
     this._cTmp = new THREE.Color();
     this._cTmp2 = new THREE.Color();
+    // Non-strobing rainstorm sheet-lightning state (0 PointLights/SpotLights/RectAreaLights)
+    this._lightningCooldown = 8 + Math.random() * 6;
+    this._lightningAge = -1;
+    this._lightningDuration = 0.24;
+    this._lightningStrength = 0;
+    this._thunderTimer = -1;
+    this._thunderIntensity = 0;
+    this._lightningActive = false;
+    this._baseSkyMid = new THREE.Color();
+    this._baseSkyHorizon = new THREE.Color();
+    this._baseHemiIntensity = 1.0;
+    this._baseSunIntensity = 1.0;
+    this._baseCloudEmissiveIntensity = 0.28;
+    this._lightningTint = new THREE.Color('#c4d8f5');
     this._qualityTier = 'med'; // 'high' | 'med' | 'eco'
     this._shadowFrustumHalf = WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
     this._cloudFrame = 0;
@@ -417,6 +510,12 @@ export class WeatherSystem {
     this._activeMoteCount = this.moteCount;
     this.moteMesh = this._createAtmosphereMotes();
     scene.add(this.moteMesh);
+
+    // Seasonal drifting autumn leaves / spring blossom petals (1 draw call)
+    this.leafCount = 420;
+    this._activeLeafCount = this.leafCount;
+    this.leafMesh = this._createSeasonalLeaves();
+    scene.add(this.leafMesh);
 
     this.apply();
   }
@@ -979,7 +1078,7 @@ export class WeatherSystem {
 
   _getEnvCacheKey() {
     const bucket = (Math.round(this.timeHours * 2) / 2) % 24;
-    return `${bucket.toFixed(1)}|${this.weather}`;
+    return `${bucket.toFixed(1)}|${this.weather}|${this.season}`;
   }
 
   _updateEnvironment(renderer, finalizeEnv = true) {
@@ -1058,33 +1157,314 @@ export class WeatherSystem {
   _createSnow() {
     const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(this.snowCount * 3);
+    const sizes = new Float32Array(this.snowCount);
+    const phases = new Float32Array(this.snowCount);
     this._snowSpeeds = new Float32Array(this.snowCount);
+    this._snowLayers = new Uint8Array(this.snowCount);
     for (let i = 0; i < this.snowCount; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 220;
       pos[i * 3 + 1] = Math.random() * 100;
       pos[i * 3 + 2] = (Math.random() - 0.5) * 220;
-      this._snowSpeeds[i] = 0.75 + Math.random() * 0.55;
+      phases[i] = Math.random() * Math.PI * 2;
+      // 3 depth-layered flake classes: 0 = fine distant snow veil, 1 = medium flurry, 2 = crisp foreground flakes
+      const r = Math.random();
+      if (r < 0.45) {
+        this._snowLayers[i] = 0;
+        sizes[i] = 0.58 + Math.random() * 0.28;
+        this._snowSpeeds[i] = 0.58 + Math.random() * 0.28;
+      } else if (r < 0.83) {
+        this._snowLayers[i] = 1;
+        sizes[i] = 0.95 + Math.random() * 0.40;
+        this._snowSpeeds[i] = 0.86 + Math.random() * 0.34;
+      } else {
+        this._snowLayers[i] = 2;
+        sizes[i] = 1.48 + Math.random() * 0.52;
+        this._snowSpeeds[i] = 1.12 + Math.random() * 0.38;
+      }
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
 
-    const flakeTex = this._makeRadialSpriteTexture([
-      [0, 'rgba(255, 255, 255, 1.0)'],
-      [0.42, 'rgba(245, 250, 255, 0.85)'],
-      [0.75, 'rgba(230, 242, 255, 0.25)'],
-      [1, 'rgba(220, 238, 255, 0)'],
-    ], 64);
+    this._snowUniforms = {
+      uTime: this.skyUniforms.uTime,
+      uColor: { value: new THREE.Color('#ffffff') },
+      uOpacity: { value: 0.9 },
+      uPixelRatio: { value: 1.0 },
+    };
 
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this._snowUniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying float vTwinkle;
+        varying float vDepthAlpha;
+        void main() {
+          vec3 p = position;
+          p.x += sin(uTime * 1.45 + aPhase) * 0.35;
+          p.z += cos(uTime * 1.18 + aPhase * 1.3) * 0.28;
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          float dist = max(6.0, -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+          gl_PointSize = clamp(aSize * uPixelRatio * (180.0 / dist), 1.6, 16.0);
+          vTwinkle = 0.82 + 0.18 * sin(uTime * (1.8 + fract(aPhase * 2.7) * 2.2) + aPhase);
+          vDepthAlpha = smoothstep(145.0, 28.0, dist) * smoothstep(2.5, 9.0, dist);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying float vTwinkle;
+        varying float vDepthAlpha;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          if (d > 1.0) discard;
+          float soft = (1.0 - smoothstep(0.18, 1.0, d));
+          float core = 1.0 - smoothstep(0.0, 0.55, d);
+          float alpha = (soft * 0.72 + core * 0.28) * vTwinkle * vDepthAlpha * uOpacity;
+          if (alpha < 0.02) discard;
+          gl_FragColor = vec4(uColor, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    return pts;
+  }
+
+  _createLeafTexture(size = 64) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const c = size * 0.5;
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate(-0.35);
+    const grad = ctx.createRadialGradient(-size * 0.06, -size * 0.06, size * 0.04, 0, 0, size * 0.44);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.75, 'rgba(248, 244, 236, 0.94)');
+    grad.addColorStop(1, 'rgba(235, 228, 215, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, -size * 0.42);
+    ctx.quadraticCurveTo(size * 0.30, -size * 0.12, size * 0.18, size * 0.18);
+    ctx.quadraticCurveTo(0, size * 0.42, 0, size * 0.44);
+    ctx.quadraticCurveTo(0, size * 0.42, -size * 0.18, size * 0.18);
+    ctx.quadraticCurveTo(-size * 0.30, -size * 0.12, 0, -size * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _createSeasonalLeaves() {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(this.leafCount * 3);
+    const colors = new Float32Array(this.leafCount * 3);
+    this._leafSeeds = new Float32Array(this.leafCount * 3);
+    for (let i = 0; i < this.leafCount; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 150;
+      pos[i * 3 + 1] = Math.random() * 38;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 150;
+      this._leafSeeds[i * 3] = Math.random() * Math.PI * 2;     // phase
+      this._leafSeeds[i * 3 + 1] = 0.65 + Math.random() * 0.75; // fall speed scale
+      this._leafSeeds[i * 3 + 2] = 0.6 + Math.random() * 0.9;   // flutter/sway amp
+      colors[i * 3] = 1;
+      colors[i * 3 + 1] = 1;
+      colors[i * 3 + 2] = 1;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const leafTex = this._createLeafTexture(64);
     const mat = new THREE.PointsMaterial({
-      map: flakeTex,
+      map: leafTex,
+      vertexColors: true,
       color: '#ffffff',
-      size: 0.92,
+      size: 1.05,
       sizeAttenuation: true,
       transparent: true,
-      opacity: 0.9,
-      alphaTest: 0.02,
+      opacity: 0.92,
+      alphaTest: 0.05,
       depthWrite: false,
     });
-    return new THREE.Points(geo, mat);
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    return pts;
+  }
+
+  _updateLeafColors(effectiveSeason) {
+    if (!this.leafMesh?.geometry) return;
+    if (effectiveSeason === 'winter') return;
+    if (this._appliedLeafSeason === effectiveSeason) return;
+    const paletteHex = LEAF_SEASON_PALETTES[effectiveSeason];
+    if (!paletteHex) return;
+    const palette = paletteHex.map((h) => new THREE.Color(h));
+    const colAttr = this.leafMesh.geometry.attributes.color;
+    const arr = colAttr.array;
+    const tmp = this._cTmp;
+    for (let i = 0; i < this.leafCount; i++) {
+      const pick = palette[i % palette.length];
+      const shade = 0.86 + (((i * 29) % 19) / 18) * 0.24;
+      tmp.copy(pick).multiplyScalar(shade);
+      arr[i * 3] = tmp.r;
+      arr[i * 3 + 1] = tmp.g;
+      arr[i * 3 + 2] = tmp.b;
+    }
+    colAttr.needsUpdate = true;
+    this._appliedLeafSeason = effectiveSeason;
+  }
+
+  _ensureTreeCrownCache() {
+    if (this._treeCrownCache || !this.campus?.group) return this._treeCrownCache;
+    const cache = [];
+    for (const [species, meshName] of TREE_SPECIES_MESH_NAMES) {
+      const mesh = this.campus.group.getObjectByName(meshName);
+      if (!mesh || !mesh.isInstancedMesh) continue;
+      const count = mesh.count || 0;
+      const hashes = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        // Deterministic per-tree [0, 1) hash
+        const v = Math.sin((i + 1) * 12.9898 + species.length * 78.233) * 43758.5453;
+        hashes[i] = v - Math.floor(v);
+      }
+      cache.push({ species, mesh, count, hashes });
+    }
+    if (cache.length > 0) {
+      this._treeCrownCache = cache;
+    }
+    return this._treeCrownCache;
+  }
+
+  _applySeasonalFoliage(effectiveSeason) {
+    const cache = this._ensureTreeCrownCache();
+    if (!cache || !cache.length) return;
+    if (this._appliedFoliageSeason === effectiveSeason) return;
+    const specPalettes = SEASON_FOLIAGE_PALETTES[effectiveSeason] || SEASON_FOLIAGE_PALETTES.autumn;
+    const col = this._cTmp;
+
+    for (let s = 0; s < cache.length; s++) {
+      const { species, mesh, count, hashes } = cache[s];
+      if (effectiveSeason === 'spring' && species === 'ornamental') {
+        const blossoms = specPalettes.ornamentalBlossom.map((h) => new THREE.Color(h));
+        const greens = specPalettes.ornamentalGreen.map((h) => new THREE.Color(h));
+        for (let i = 0; i < count; i++) {
+          const h = hashes[i];
+          const isBlossom = h < 0.45;
+          const list = isBlossom ? blossoms : greens;
+          const idx = Math.floor(((h * 31.7) % 1) * list.length);
+          const shade = 0.90 + ((h * 17.3) % 1) * 0.20;
+          col.copy(list[idx]).multiplyScalar(shade);
+          mesh.setColorAt(i, col);
+        }
+      } else {
+        const hexList = specPalettes[species] || specPalettes.maple;
+        const colors = hexList.map((h) => new THREE.Color(h));
+        for (let i = 0; i < count; i++) {
+          const h = hashes[i];
+          const idx = Math.min(colors.length - 1, Math.floor(h * colors.length));
+          const shade = 0.88 + ((h * 19.7) % 1) * 0.24;
+          col.copy(colors[idx]).multiplyScalar(shade);
+          mesh.setColorAt(i, col);
+        }
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    this._appliedFoliageSeason = effectiveSeason;
+  }
+
+  _resetLightningState() {
+    if (this._lightningActive) {
+      if (this.skyUniforms) {
+        this.skyUniforms.uMidColor.value.copy(this._baseSkyMid);
+        this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon);
+      }
+      this.hemi.intensity = this._baseHemiIntensity;
+      this.sun.intensity = this._baseSunIntensity;
+      if (this.cloudMat) {
+        this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity;
+      }
+    }
+    this._lightningActive = false;
+    this._lightningAge = -1;
+    this._thunderTimer = -1;
+    this._lightningCooldown = 8 + Math.random() * 6;
+  }
+
+  _updateLightning(dt) {
+    if (this.weather !== 'rain') {
+      if (this._lightningActive || this._thunderTimer >= 0) {
+        this._resetLightningState();
+      }
+      return;
+    }
+
+    if (this._thunderTimer > 0) {
+      this._thunderTimer -= dt;
+      if (this._thunderTimer <= 0) {
+        this._thunderTimer = -1;
+        if (typeof window !== 'undefined') {
+          window.__CORNELL__?.audio?.playThunder?.(this._thunderIntensity);
+        }
+      }
+    }
+
+    if (this._lightningAge >= 0) {
+      this._lightningAge += dt;
+      if (this._lightningAge >= this._lightningDuration) {
+        if (this.skyUniforms) {
+          this.skyUniforms.uMidColor.value.copy(this._baseSkyMid);
+          this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon);
+        }
+        this.hemi.intensity = this._baseHemiIntensity;
+        this.sun.intensity = this._baseSunIntensity;
+        if (this.cloudMat) {
+          this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity;
+        }
+        this._lightningAge = -1;
+        this._lightningActive = false;
+      } else {
+        const p = this._lightningAge / this._lightningDuration;
+        // Soft non-strobing double-pulse sheet-lightning envelope
+        const pulse1 = Math.exp(-Math.pow((p - 0.22) / 0.14, 2));
+        const pulse2 = 0.68 * Math.exp(-Math.pow((p - 0.64) / 0.18, 2));
+        const fadeOut = 1.0 - smoothstep01((p - 0.80) / 0.20);
+        const env = Math.min(1.0, (pulse1 + pulse2) * fadeOut) * this._lightningStrength;
+
+        if (this.skyUniforms) {
+          this.skyUniforms.uMidColor.value.copy(this._baseSkyMid).lerp(this._lightningTint, env * 0.42);
+          this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon).lerp(this._lightningTint, env * 0.48);
+        }
+        this.hemi.intensity = this._baseHemiIntensity + env * 0.82;
+        this.sun.intensity = this._baseSunIntensity + env * 1.08;
+        if (this.cloudMat) {
+          this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity + env * 0.60;
+        }
+      }
+      return;
+    }
+
+    this._lightningCooldown -= dt;
+    if (this._lightningCooldown <= 0) {
+      this._lightningCooldown = 10 + Math.random() * 8;
+      this._lightningDuration = 0.22 + Math.random() * 0.04;
+      this._lightningStrength = 0.55 + Math.random() * 0.30;
+      this._lightningAge = 0;
+      this._lightningActive = true;
+      this._thunderIntensity = Math.min(1.0, 0.50 + this._lightningStrength * 0.50);
+      this._thunderTimer = 0.7 + (1.0 - this._lightningStrength) * 1.6;
+    }
   }
 
   _createAtmosphereMotes() {
@@ -1123,8 +1503,42 @@ export class WeatherSystem {
   }
 
   setWeather(mode) {
+    const prevWeather = this.weather;
     this.weather = mode;
+    if (mode === 'winter') {
+      if (this.season !== 'winter') {
+        this._nonWinterSeason = this.season;
+      }
+      this.season = 'winter';
+    } else if (prevWeather === 'winter' && !this._explicitWinterSeason && this.season === 'winter') {
+      this.season = this._nonWinterSeason || 'autumn';
+    }
+    if (mode !== 'rain') {
+      this._resetLightningState();
+    }
     this.apply({ finalizeEnv: true });
+  }
+
+  setSeason(season) {
+    if (typeof season !== 'string') return this.season;
+    const s = season.trim().toLowerCase();
+    if (!VALID_SEASONS.has(s)) return this.season;
+    this.season = s;
+    if (s === 'winter') {
+      this._explicitWinterSeason = true;
+    } else {
+      this._nonWinterSeason = s;
+      this._explicitWinterSeason = false;
+      if (this.weather === 'winter') {
+        this.weather = 'clear';
+      }
+    }
+    this.apply({ finalizeEnv: true });
+    return this.season;
+  }
+
+  getSeason() {
+    return this.season;
   }
 
   setTimePreset(preset) {
@@ -1236,6 +1650,10 @@ export class WeatherSystem {
     if (this.moteMesh?.geometry) {
       this.moteMesh.geometry.setDrawRange(0, this._activeMoteCount);
     }
+    this._activeLeafCount = cfg.showMotes ? Math.max(1, Math.floor(this.leafCount * cfg.particleScale)) : 0;
+    if (this.leafMesh?.geometry) {
+      this.leafMesh.geometry.setDrawRange(0, this._activeLeafCount);
+    }
 
     this.apply();
     if (this._renderer) {
@@ -1247,6 +1665,7 @@ export class WeatherSystem {
   getState() {
     return {
       weather: this.weather,
+      season: this.season,
       timePreset: this.timePreset,
       clock: formatHoursClock(this.timeHours),
       isNight: this.timePreset === 'night',
@@ -1281,6 +1700,19 @@ export class WeatherSystem {
     const shadowRadius = lerpNum(a.shadowRadius, b.shadowRadius, t);
     this._currentExposure = lerpNum(a.exposure, b.exposure, t);
     this._currentEnvIntensity = lerpNum(a.envIntensity, b.envIntensity, t);
+
+    const effectiveSeason = (this.weather === 'winter' || this.season === 'winter') ? 'winter' : this.season;
+    const seasonProfile = SEASON_PROFILES[effectiveSeason] || SEASON_PROFILES.autumn;
+    const dayScale = isNight ? 0.18 : (this.timePreset === 'sunset' ? 0.72 : 1.0);
+
+    if (this.weather === 'clear') {
+      zenithColor.lerp(this._cTmp.set(seasonProfile.zenithTint), seasonProfile.zenithWeight * dayScale);
+      midColor.lerp(this._cTmp.set(seasonProfile.midTint), seasonProfile.midWeight * dayScale);
+      horizonColor.lerp(this._cTmp.set(seasonProfile.horizonTint), seasonProfile.horizonWeight * dayScale);
+      fogColor.lerp(this._cTmp.set(seasonProfile.fogTint), seasonProfile.fogWeight * dayScale);
+      sunColor.lerp(this._cTmp.set(seasonProfile.sunTint), seasonProfile.sunWeight * dayScale);
+      sunGlowColor.lerp(this._cTmp.set(seasonProfile.sunGlowTint), seasonProfile.sunGlowWeight * dayScale);
+    }
 
     if (this.weather === 'rain') {
       const rz = isNight ? '#0d121c' : '#2c3645';
@@ -1348,6 +1780,14 @@ export class WeatherSystem {
       if (this.weather === 'clear') {
         lerpColorHex(a.ridgeNear, b.ridgeNear, t, this.skyUniforms.uRidgeColorNear.value);
         lerpColorHex(a.ridgeFar, b.ridgeFar, t, this.skyUniforms.uRidgeColorFar.value);
+        if (!isNight) {
+          const isSunsetBand = this.timePreset === 'sunset';
+          const rNear = isSunsetBand ? seasonProfile.ridgeNearSunset : seasonProfile.ridgeNearDay;
+          const rFar = isSunsetBand ? seasonProfile.ridgeFarSunset : seasonProfile.ridgeFarDay;
+          const rW = seasonProfile.ridgeWeight * dayScale;
+          this.skyUniforms.uRidgeColorNear.value.lerp(this._cTmp.set(rNear), rW);
+          this.skyUniforms.uRidgeColorFar.value.lerp(this._cTmp.set(rFar), rW);
+        }
         this.skyUniforms.uRidgeStrength.value = lerpNum(a.ridgeStrength, b.ridgeStrength, t);
         lerpColorHex(a.cirrus, b.cirrus, t, this.skyUniforms.uCirrusColor.value);
         this.skyUniforms.uCirrusStrength.value = lerpNum(a.cirrusStrength, b.cirrusStrength, t);
@@ -1381,9 +1821,24 @@ export class WeatherSystem {
       }
     }
 
-    if (this.snowMesh?.material) {
-      lerpColorHex(a.snowColor, b.snowColor, t, this.snowMesh.material.color);
-      this.snowMesh.material.opacity = lerpNum(a.snowOpacity, b.snowOpacity, t);
+    if (this._snowUniforms) {
+      lerpColorHex(a.snowColor, b.snowColor, t, this._snowUniforms.uColor.value);
+      this._snowUniforms.uOpacity.value = lerpNum(a.snowOpacity, b.snowOpacity, t);
+    }
+
+    if (this.leafMesh) {
+      const showLeaves = qCfg.showMotes && this._activeLeafCount > 0 && (
+        (effectiveSeason === 'autumn' && this.weather !== 'winter') ||
+        (effectiveSeason === 'spring' && this.weather === 'clear')
+      );
+      this.leafMesh.visible = showLeaves;
+      if (showLeaves) {
+        this._updateLeafColors(effectiveSeason);
+        if (this.leafMesh.material) {
+          this.leafMesh.material.size = effectiveSeason === 'spring' ? 0.82 : 1.08;
+          this.leafMesh.material.opacity = isNight ? 0.58 : (effectiveSeason === 'spring' ? 0.84 : 0.92);
+        }
+      }
     }
 
     // Match rain streak color & opacity to continuous time of day
@@ -1452,21 +1907,40 @@ export class WeatherSystem {
 
     this.campus.setNightGlow(windowGlow);
     this.campus.setWeatherVisuals(this.weather);
+    this._applySeasonalFoliage(effectiveSeason);
     if (this.campus?.foliageMat) {
-      if (this.weather === 'winter') {
+      if (effectiveSeason === 'winter') {
         this.campus.foliageMat.color.set('#d4e2ef');
         this.campus.foliageMat.roughness = 0.82;
       } else if (this.weather === 'rain') {
-        this.campus.foliageMat.color.set('#96b3a0');
+        this.campus.foliageMat.color.set(effectiveSeason === 'autumn' ? '#b8a898' : '#96b3a0');
         this.campus.foliageMat.roughness = 0.56;
       } else {
         lerpColorHex(a.foliageTint, b.foliageTint, t, this.campus.foliageMat.color);
         this.campus.foliageMat.roughness = isNight ? 0.88 : 0.85;
       }
     }
-    this.terrain.setSnowBlend(this.weather === 'winter' ? 0.92 : 0.0);
+    this.terrain?.setSeason?.(effectiveSeason);
+    if (typeof window !== 'undefined') {
+      window.__CORNELL__?.audio?.setSeason?.(effectiveSeason);
+    }
+    this.terrain.setSnowBlend(this.weather === 'winter' ? 0.92 : (this.season === 'winter' ? 0.62 : 0.0));
     this.terrain.setRainWetness(this.weather === 'rain' ? 1.0 : 0.0);
     this.terrain.setAtmosphereMood?.(this.weather, this.timePreset, this._sunDir);
+
+    // Capture exact baseline values for rainstorm sheet-lightning flashes
+    if (this.skyUniforms) {
+      this._baseSkyMid.copy(this.skyUniforms.uMidColor.value);
+      this._baseSkyHorizon.copy(this.skyUniforms.uHorizonColor.value);
+    }
+    this._baseHemiIntensity = this.hemi.intensity;
+    this._baseSunIntensity = this.sun.intensity;
+    this._baseCloudEmissiveIntensity = this.cloudMat ? this.cloudMat.emissiveIntensity : 0.28;
+    if (this.weather !== 'rain') {
+      this._lightningActive = false;
+      this._lightningAge = -1;
+      this._thunderTimer = -1;
+    }
 
     const maxLights = qCfg.maxNightLights;
     const lightScale = Math.max(0, Math.min(1, windowGlow * 0.88));
@@ -1548,7 +2022,12 @@ export class WeatherSystem {
     this.sun.target.updateMatrixWorld();
 
     this.skyUniforms.uTime.value = t;
-    if (this._renderer) this._starUniforms.uPixelRatio.value = this._renderer.getPixelRatio();
+    if (this._renderer) {
+      const dpr = this._renderer.getPixelRatio();
+      this._starUniforms.uPixelRatio.value = dpr;
+      if (this._snowUniforms) this._snowUniforms.uPixelRatio.value = dpr;
+    }
+    this._updateLightning(dt);
 
     // Keep sky dome & stars centered on the player
     if (this.skyDome) {
@@ -1616,16 +2095,21 @@ export class WeatherSystem {
       this.snowMesh.position.set(playerPos.x, Math.max(-10, playerPos.y - 18), playerPos.z);
       const pos = this.snowMesh.geometry.attributes.position;
       const arr = pos.array;
-      const baseFall = 11.5 * dt;
+      const baseFall = 10.8 * dt;
       const count = this._activeSnowCount;
-      const gustX = (Math.sin(t * 0.37) * 1.5 + Math.sin(t * 0.83 + 2.1) * 0.7) * dt;
-      const gustZ = Math.sin(t * 0.29 + 0.9) * 0.9 * dt;
+      const layers = this._snowLayers;
+      const gustX = (Math.sin(t * 0.37) * 1.8 + Math.sin(t * 0.83 + 2.1) * 0.95) * dt;
+      const gustZ = (Math.sin(t * 0.29 + 0.9) * 1.15 + Math.cos(t * 0.61) * 0.55) * dt;
       for (let i = 0; i < count; i++) {
-        let y = arr[i * 3 + 1] - baseFall * this._snowSpeeds[i];
+        const layer = layers ? layers[i] : 1;
+        const spd = this._snowSpeeds[i];
+        const eddyScale = layer === 0 ? 0.65 : (layer === 1 ? 1.05 : 1.45);
+        let y = arr[i * 3 + 1] - baseFall * spd;
         if (y < 0) y += 100;
         arr[i * 3 + 1] = y;
-        let x = arr[i * 3] + Math.sin(t * 1.3 + i * 0.7) * 1.8 * dt + gustX * this._snowSpeeds[i];
-        let z = arr[i * 3 + 2] + Math.cos(t * 1.1 + i * 0.5) * 1.1 * dt + gustZ;
+        const swirl = Math.sin(t * (1.1 + layer * 0.35) + i * 0.7 + y * 0.06);
+        let x = arr[i * 3] + swirl * 1.9 * eddyScale * dt + gustX * spd * eddyScale;
+        let z = arr[i * 3 + 2] + Math.cos(t * (0.95 + layer * 0.25) + i * 0.5) * 1.25 * eddyScale * dt + gustZ * eddyScale;
         if (x < -110) x += 220;
         else if (x > 110) x -= 220;
         if (z < -110) z += 220;
@@ -1652,6 +2136,37 @@ export class WeatherSystem {
         else if (y < 0) y += 34;
         if (z > 70) z -= 140;
         else if (z < -70) z += 140;
+        arr[i * 3] = x;
+        arr[i * 3 + 1] = y;
+        arr[i * 3 + 2] = z;
+      }
+      pos.needsUpdate = true;
+    }
+
+    if (this.leafMesh && this.leafMesh.visible && this._activeLeafCount > 0) {
+      this.leafMesh.position.set(playerPos.x, Math.max(-6, playerPos.y - 8), playerPos.z);
+      const pos = this.leafMesh.geometry.attributes.position;
+      const arr = pos.array;
+      const seeds = this._leafSeeds;
+      const count = this._activeLeafCount;
+      const isSpring = this.season === 'spring';
+      const baseFall = (isSpring ? 1.55 : (this.weather === 'rain' ? 3.4 : 2.35)) * dt;
+      const breezeX = (Math.sin(t * 0.42) * 1.8 + Math.sin(t * 0.91 + 1.2) * 0.8) * (isSpring ? 0.65 : 1.0) * dt;
+      const breezeZ = Math.cos(t * 0.34 + 0.7) * (isSpring ? 0.8 : 1.25) * dt;
+      for (let i = 0; i < count; i++) {
+        const phase = seeds[i * 3];
+        const spd = seeds[i * 3 + 1];
+        const amp = seeds[i * 3 + 2];
+        const flutter = Math.sin(t * (isSpring ? 1.4 : 2.2) * spd + phase);
+        let x = arr[i * 3] + breezeX * spd + flutter * 1.35 * amp * dt;
+        let y = arr[i * 3 + 1] - baseFall * spd + Math.cos(t * 1.9 + phase) * 0.32 * dt;
+        let z = arr[i * 3 + 2] + breezeZ * spd + Math.cos(t * 1.6 * spd + phase * 1.3) * 1.05 * amp * dt;
+        if (y < 0) y += 38;
+        else if (y > 38) y -= 38;
+        if (x > 75) x -= 150;
+        else if (x < -75) x += 150;
+        if (z > 75) z -= 150;
+        else if (z < -75) z += 150;
         arr[i * 3] = x;
         arr[i * 3 + 1] = y;
         arr[i * 3 + 2] = z;

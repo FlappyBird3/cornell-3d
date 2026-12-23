@@ -2849,20 +2849,100 @@ export function buildRegion(ctx) {
       }
     }
 
-    // Sloped bluestone approach aprons extending 4m beyond z = ±17 down into hNorth and hSouth
-    for (const dir of [-1, 1]) {
-      const yEnd = dir < 0 ? hNorth : hSouth;
-      const apronLen = 4.2;
-      const drop = Math.min(-0.1, (yEnd - deckY) - 0.25);
-      const tilt = Math.atan2(drop, apronLen) * dir;
-      const az = dir * (17.0 + apronLen / 2 - 0.1);
+    // Grounded north approach viaduct landing + deep shale pier + stepped gorge-trail stairway (replaces 75-deg cliff apron)
+    {
+      const landLen = 3.4;
+      const landZ = -(17.0 + landLen / 2);
+      const landDeck = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.45, landLen), mat.bluestone);
+      landDeck.position.set(0, 0.275, landZ);
+      landDeck.receiveShadow = true;
+      gorge.add(landDeck);
+
+      const pierBotLocal = Math.min(hNorth, gorgeBottom) - deckY - 3.0;
+      const pierH = Math.max(8.0, 0.05 - pierBotLocal);
+      const northPier = new THREE.Mesh(new THREE.BoxGeometry(8.8, pierH, landLen + 0.4), mat.shale);
+      northPier.position.set(0, pierBotLocal + pierH / 2, landZ);
+      northPier.castShadow = true;
+      northPier.receiveShadow = true;
+      gorge.add(northPier);
+
+      // Continue Llenroc parapet & wrought-iron railing along both sides of the north landing
+      for (const rx of [-4.22, 4.22]) {
+        const lParapet = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.15, landLen), mat.llenroc);
+        lParapet.position.set(rx, 1.05, landZ);
+        gorge.add(lParapet);
+        const lCoping = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.18, landLen + 0.12), mat.limestone);
+        lCoping.position.set(rx, 1.68, landZ);
+        gorge.add(lCoping);
+        const lRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, landLen), mat.darkMetal);
+        lRail.position.set(rx, 2.08, landZ);
+        gorge.add(lRail);
+      }
+
+      // Stepped bluestone gorge-trail stairway descending cleanly from north landing toward the north rim
+      const stairSteps = 16;
+      const stepRun = 0.54;
+      const stairStartZ = -(17.0 + landLen);
+      const ySlopeFar = getH(gx, gz + stairStartZ - stairSteps * stepRun);
+      const targetLocalY = Math.max(Math.min(hNorth, ySlopeFar) - deckY, -10.5);
+      const totalDrop = Math.max(2.0, 0.5 - targetLocalY);
+      const stepRise = totalDrop / stairSteps;
+      const stairBotLocal = Math.min(hNorth, ySlopeFar) - deckY - 3.0;
+      for (let s = 0; s < stairSteps; s++) {
+        const sz = stairStartZ - (s + 0.5) * stepRun;
+        const sTop = 0.5 - (s + 1) * stepRise;
+        const sH = Math.max(1.2, sTop - stairBotLocal);
+        const tread = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.18, stepRun + 0.05), mat.bluestone);
+        tread.position.set(0, sTop - 0.09, sz);
+        tread.receiveShadow = true;
+        gorge.add(tread);
+        const riserBase = new THREE.Mesh(new THREE.BoxGeometry(3.88, sH, stepRun + 0.02), mat.llenroc);
+        riserBase.position.set(0, stairBotLocal + sH / 2, sz);
+        gorge.add(riserBase);
+      }
+      // Wrought-iron handrails & posts flanking the north gorge-trail stairway
+      const stairLen = stairSteps * stepRun;
+      const stairDiag = Math.hypot(stairLen, totalDrop);
+      const stairPitch = Math.atan2(totalDrop, stairLen);
+      const stairMidZ = stairStartZ - stairLen / 2;
+      const stairMidY = 0.5 - totalDrop / 2;
+      for (const sx of [-1.92, 1.92]) {
+        const hRail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, stairDiag), mat.darkMetal);
+        hRail.position.set(sx, stairMidY + 1.05, stairMidZ);
+        hRail.rotation.x = -stairPitch;
+        gorge.add(hRail);
+        const mRail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, stairDiag), mat.darkMetal);
+        mRail.position.set(sx, stairMidY + 0.58, stairMidZ);
+        mRail.rotation.x = -stairPitch;
+        gorge.add(mRail);
+        for (let p = 0; p <= stairSteps; p += 4) {
+          const pz = stairStartZ - p * stepRun;
+          const py = 0.5 - p * stepRise;
+          const sPost = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.1, 0.06), mat.darkMetal);
+          sPost.position.set(sx, py + 0.55, pz);
+          gorge.add(sPost);
+        }
+      }
+    }
+
+    // Gently-graded south approach apron rising smoothly onto -26.75m south rim without diving underground
+    {
+      const apronLen = 4.6;
+      const ySouthFar = getH(gx, gz + 17.0 + apronLen);
+      const maxRise = apronLen * 0.24; // ~13.5 degrees max
+      const deltaY = Math.max(-maxRise, Math.min(maxRise, ySouthFar - deckY));
+      const rx = -Math.atan2(deltaY, apronLen);
+      const az = 17.0 + apronLen / 2 - 0.1;
       const apron = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.45, apronLen + 0.3), mat.bluestone);
-      apron.position.set(0, 0.28 + drop / 2, az);
-      apron.rotation.x = -tilt;
+      apron.position.set(0, 0.28 + deltaY / 2, az);
+      apron.rotation.x = rx;
       apron.receiveShadow = true;
       gorge.add(apron);
-      const apronSkirt = new THREE.Mesh(new THREE.BoxGeometry(8.6, 4.0, apronLen), mat.shale);
-      apronSkirt.position.set(0, drop - 1.8, az);
+      const skirtBot = Math.min(0, deltaY) - 4.0;
+      const skirtTop = Math.min(0.1, deltaY);
+      const skirtH = Math.max(3.5, skirtTop - skirtBot);
+      const apronSkirt = new THREE.Mesh(new THREE.BoxGeometry(8.6, skirtH, apronLen), mat.shale);
+      apronSkirt.position.set(0, skirtBot + skirtH / 2, az);
       gorge.add(apronSkirt);
     }
 
@@ -2916,16 +2996,25 @@ export function buildRegion(ctx) {
       opacity: 0.88,
     });
 
-    const fallBaseLocalY = gorgeBottom - deckY;
-    const fallsMain = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 13.5), fallsMat);
-    fallsMain.position.set(-10.5, fallBaseLocalY + 6.5, -4);
+    // Ground plunge pool, waterfall sheet, mist & shale ledges directly to local waterfall DEM (~-55.53m, zero floating)
+    const plungeDEM = Math.min(getH(gx - 12.5, gz - 4), getH(gx - 10.5, gz - 4));
+    const fallBaseLocalY = plungeDEM - deckY;
+    const fallMainH = Math.max(13.5, (gorgeBottom - plungeDEM) + 13.5);
+    const fallsMain = new THREE.Mesh(new THREE.PlaneGeometry(8.5, fallMainH), fallsMat);
+    fallsMain.position.set(-10.5, fallBaseLocalY + fallMainH * 0.5, -4);
     fallsMain.rotation.y = Math.PI / 2;
     gorge.add(fallsMain);
 
-    const fallsTier = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 7.5), fallsMat);
-    fallsTier.position.set(-14.2, fallBaseLocalY + 3.2, -3.5);
+    const fallsTier = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 8.5), fallsMat);
+    fallsTier.position.set(-14.2, fallBaseLocalY + 4.0, -3.5);
     fallsTier.rotation.y = Math.PI / 2;
     gorge.add(fallsTier);
+
+    // 2.4m submerged Devonian shale stone basin skirt grounding the plunge pool solidly into the gorge floor
+    const poolBasin = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.9, 2.4, 16), mat.shale);
+    poolBasin.position.set(-12.5, fallBaseLocalY - 1.15, -4);
+    poolBasin.receiveShadow = true;
+    gorge.add(poolBasin);
 
     const pool = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8.2, 0.5, 16), poolMat);
     pool.position.set(-12.5, fallBaseLocalY + 0.1, -4);
@@ -3006,13 +3095,18 @@ export function buildRegion(ctx) {
     {
       const ovX = gx - 7.8;
       const ovZ = gz - 19.5;
-      const ovY = getH(ovX, ovZ);
+      // Sample all 4 corners + center DEM so deck top clears uphill terrain (+0.25m) & pier penetrates >=2.5m below west drop
+      const ovDEM = sampleFootprintDEM(ovX, ovZ, 6.5, 4.4, 0);
+      const ovDeckTopWorld = ovDEM.maxDEM + 0.25;
+      const ovOriginY = ovDeckTopWorld - 0.2;
       const ovGroup = new THREE.Group();
-      ovGroup.position.set(ovX, ovY, ovZ);
+      ovGroup.position.set(ovX, ovOriginY, ovZ);
 
-      // Deep grounded Llenroc stone cantilever pier (sunk 4.0m into gorge rim slope) & bluestone deck
-      const ovBase = new THREE.Mesh(new THREE.BoxGeometry(6.3, 4.2, 4.2), mat.llenroc);
-      ovBase.position.set(0, -2.06, 0);
+      // Deep grounded Llenroc stone cantilever pier sunk to minCornerH - 2.5m (zero west drop-off overhang)
+      const pierBotLocal = (ovDEM.minDEM - 2.5) - ovOriginY;
+      const pierH = Math.max(4.2, -0.08 - pierBotLocal);
+      const ovBase = new THREE.Mesh(new THREE.BoxGeometry(6.3, pierH, 4.2), mat.llenroc);
+      ovBase.position.set(0, pierBotLocal + pierH / 2, 0);
       ovBase.castShadow = true;
       ovBase.receiveShadow = true;
       ovGroup.add(ovBase);
@@ -3103,8 +3197,9 @@ export function buildRegion(ctx) {
       ovGroup.add(kioskPanel);
 
       group.add(ovGroup);
+      // Re-seat overlook bench cleanly atop the bluestone terrace deck (zero burial)
+      addCampusBench(group, gx - 9.0, gz - 19.6, 0, false, ovDeckTopWorld);
     }
-    addCampusBench(group, gx - 9.0, gz - 19.6, 0, true);
   }
 
   // =========================================================================
@@ -4371,27 +4466,291 @@ export function buildRegion(ctx) {
   }
 
   // =========================================================================
-  // 11. FALL CREEK / CORNELL SUSPENSION BRIDGE APPROACH OVERLOOKS
-  //     South approach (-120.8, -404) & North approach (-119.8, -495)
+  // 11. REAL 83.3m OSM FALL CREEK SUSPENSION BRIDGE SPAN & APPROACH OVERLOOKS
+  //     Span from (-120.77, -408.17) to (-119.79, -491.42) — dressed cleanly
+  //     above campusBuilder.js slab (deck top -17.75m) with twin 12.5m steel
+  //     H-frame cable towers, catenary cables, suspenders, Warren truss,
+  //     1.45m 4-cable railings & grounded bluestone approach overlooks.
   // =========================================================================
   {
+    const xS = -120.77;
+    const zS = -408.17;
+    const xN = -119.79;
+    const zN = -491.42;
+    const midX = (xS + xN) * 0.5;
+    const midZ = (zS + zN) * 0.5;
+    const spanLen = Math.hypot(xN - xS, zN - zS);
+    const halfSpan = spanLen * 0.5;
+    const yaw = Math.atan2(xN - xS, zN - zS);
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const deckTopY = -17.75; // ~0.19m proud of campusBuilder.js slab (-17.94m), zero z-fighting
+    const toBridgeWorld = (lx, lz) => [midX + lx * cosY + lz * sinY, midZ - lx * sinY + lz * cosY];
+
+    const suspBridge = new THREE.Group();
+    suspBridge.name = 'OSMFallCreekSuspensionBridge';
+    suspBridge.position.set(midX, deckTopY, midZ);
+    suspBridge.rotation.y = yaw;
+
+    // Timber-and-steel pedestrian deck surface (top at local y = 0.00 = -17.75m world)
+    const deckSurf = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.2, spanLen), mat.wood);
+    deckSurf.position.set(0, -0.1, 0);
+    deckSurf.castShadow = true;
+    deckSurf.receiveShadow = true;
+    suspBridge.add(deckSurf);
+    for (const sx of [-1.82, 1.82]) {
+      const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.44, spanLen), mat.charcoal);
+      stringer.position.set(sx, -0.18, 0);
+      stringer.castShadow = true;
+      suspBridge.add(stringer);
+    }
+
+    // Under-deck steel Warren stiffening truss along both deck edges (x = ±1.88) with InstancedMesh diagonals
+    const trussTopY = -0.22;
+    const trussBotY = -1.48;
+    const bayLen = 2.6;
+    const bayCount = Math.floor(spanLen / bayLen);
+    const diagLen = Math.hypot(bayLen, trussTopY - trussBotY);
+    const diagMatrices = [];
+    const dummy = new THREE.Object3D();
+    for (const sx of [-1.88, 1.88]) {
+      const topChord = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, spanLen), mat.charcoal);
+      topChord.position.set(sx, trussTopY, 0);
+      suspBridge.add(topChord);
+      const botChord = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, spanLen), mat.charcoal);
+      botChord.position.set(sx, trussBotY, 0);
+      suspBridge.add(botChord);
+      for (let i = 0; i < bayCount; i++) {
+        const z0 = -halfSpan + i * bayLen;
+        const z1 = z0 + bayLen;
+        const up = i % 2 === 0;
+        const y0 = up ? trussBotY : trussTopY;
+        const y1 = up ? trussTopY : trussBotY;
+        dummy.position.set(sx, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+        dummy.rotation.set(Math.atan2(z1 - z0, y1 - y0), 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        diagMatrices.push(dummy.matrix.clone());
+      }
+    }
+    for (let pz = -halfSpan + bayLen; pz <= halfSpan - bayLen; pz += bayLen * 2) {
+      const floorStrut = new THREE.Mesh(new THREE.BoxGeometry(3.76, 0.14, 0.14), mat.charcoal);
+      floorStrut.position.set(0, trussBotY, pz);
+      suspBridge.add(floorStrut);
+    }
+    const warrenInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.11, diagLen, 0.11),
+      mat.darkMetal,
+      diagMatrices.length
+    );
+    diagMatrices.forEach((m, idx) => warrenInst.setMatrixAt(idx, m));
+    warrenInst.instanceMatrix.needsUpdate = true;
+    suspBridge.add(warrenInst);
+
+    // 1.45m black steel 4-cable gorge safety railings with InstancedMesh vertical posts
+    const railPostMatrices = [];
+    for (const sx of [-1.76, 1.76]) {
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, spanLen), mat.darkMetal);
+      topRail.position.set(sx, 1.45, 0);
+      suspBridge.add(topRail);
+      for (const cy of [1.12, 0.76, 0.38]) {
+        const cable = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, spanLen), mat.steel);
+        cable.position.set(sx, cy, 0);
+        suspBridge.add(cable);
+      }
+      for (let pz = -halfSpan + 1.2; pz <= halfSpan - 1.2; pz += 2.4) {
+        dummy.position.set(sx, 0.725, pz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        railPostMatrices.push(dummy.matrix.clone());
+      }
+    }
+    const railPostInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.08, 1.45, 0.08),
+      mat.darkMetal,
+      railPostMatrices.length
+    );
+    railPostMatrices.forEach((m, idx) => railPostInst.setMatrixAt(idx, m));
+    railPostInst.instanceMatrix.needsUpdate = true;
+    suspBridge.add(railPostInst);
+
+    // Twin 12.5m riveted dark-charcoal steel H-frame cable towers at ±27m with 3 tiers of lattice X-bracing & deep pier footings to -60m
+    const towerZ = 27.0;
+    const towerH = 12.5;
+    for (const tz of [-towerZ, towerZ]) {
+      const [twx, twz] = toBridgeWorld(0, tz);
+      const towerDEM = getH(twx, twz);
+      const footingBotLocal = Math.min(-60.0, towerDEM - 4.0) - deckTopY;
+      const footingH = Math.max(20.0, -0.25 - footingBotLocal);
+      const pierFoot = new THREE.Mesh(new THREE.BoxGeometry(5.2, footingH, 2.8), mat.concrete);
+      pierFoot.position.set(0, footingBotLocal + footingH * 0.5, tz);
+      pierFoot.castShadow = true;
+      pierFoot.receiveShadow = true;
+      suspBridge.add(pierFoot);
+      const shaleSkirt = new THREE.Mesh(new THREE.BoxGeometry(6.0, footingH * 0.45, 3.4), mat.shale);
+      shaleSkirt.position.set(0, footingBotLocal + footingH * 0.225, tz);
+      suspBridge.add(shaleSkirt);
+
+      for (const sx of [-1.95, 1.95]) {
+        const pedBase = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.55, 0.98), mat.charcoal);
+        pedBase.position.set(sx, 0.06, tz);
+        pedBase.castShadow = true;
+        suspBridge.add(pedBase);
+        const pedCollar = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.34, 0.74), mat.darkMetal);
+        pedCollar.position.set(sx, 0.46, tz);
+        suspBridge.add(pedCollar);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.48, towerH, 0.48), mat.charcoal);
+        leg.position.set(sx, towerH * 0.5 - 0.15, tz);
+        leg.castShadow = true;
+        suspBridge.add(leg);
+        const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.38, 0.85), mat.carnelian);
+        saddle.position.set(sx, towerH - 0.15, tz);
+        saddle.castShadow = true;
+        suspBridge.add(saddle);
+      }
+      const tierYs = [3.6, 6.2, 8.8, towerH - 0.9];
+      for (const ty of tierYs) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.34, 0.34), mat.charcoal);
+        beam.position.set(0, ty, tz);
+        beam.castShadow = true;
+        suspBridge.add(beam);
+      }
+      for (let tIdx = 0; tIdx < tierYs.length - 1; tIdx++) {
+        const yBot = tierYs[tIdx];
+        const yTop = tierYs[tIdx + 1];
+        const dy = yTop - yBot;
+        const dx = 3.9;
+        const bLen = Math.hypot(dx, dy);
+        const ang = Math.atan2(dy, dx);
+        for (const dir of [-1, 1]) {
+          const brace = new THREE.Mesh(new THREE.BoxGeometry(bLen, 0.15, 0.15), mat.darkMetal);
+          brace.position.set(0, (yBot + yTop) * 0.5, tz);
+          brace.rotation.z = dir * ang;
+          suspBridge.add(brace);
+        }
+      }
+      // Cornell crest plates at top portal beam
+      const crestWhite = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.68, 0.46), mat.white);
+      crestWhite.position.set(0, towerH - 0.9, tz);
+      suspBridge.add(crestWhite);
+      const crestRed = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.36, 0.5), mat.carnelian);
+      crestRed.position.set(0, towerH - 0.9, tz);
+      suspBridge.add(crestRed);
+    }
+
+    // Dual sweeping TubeGeometry catenary main cables (7.8m sag), rim anchorages sunk 4m into DEM & InstancedMesh suspenders/clamps
+    const cableSag = 7.8;
+    const saddleY = towerH - 0.12;
+    const anchorZ = halfSpan + 3.2;
+    const catenaryY = (pz) => {
+      if (Math.abs(pz) <= towerZ) {
+        const u = pz / towerZ;
+        return saddleY - cableSag * (1 - u * u);
+      }
+      const u = (Math.abs(pz) - towerZ) / (anchorZ - towerZ);
+      return saddleY * (1 - u) + 0.65 * u;
+    };
+
+    const suspRodMatrices = [];
+    const suspClampMatrices = [];
+    for (const sx of [-1.95, 1.95]) {
+      const pts = [];
+      const samples = 40;
+      for (let i = 0; i <= samples; i++) {
+        const pz = -anchorZ + (i / samples) * (anchorZ * 2);
+        pts.push(new THREE.Vector3(sx, catenaryY(pz), pz));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const cableMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 52, 0.12, 8, false), mat.steel);
+      cableMesh.castShadow = true;
+      suspBridge.add(cableMesh);
+
+      for (let pz = -halfSpan + 2.5; pz <= halfSpan - 2.5; pz += 2.5) {
+        if (Math.abs(Math.abs(pz) - towerZ) < 1.2) continue;
+        const cy = catenaryY(pz);
+        const rodH = Math.max(0.4, cy - 0.08);
+        dummy.position.set(sx, 0.08 + rodH * 0.5, pz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, rodH, 1);
+        dummy.updateMatrix();
+        suspRodMatrices.push(dummy.matrix.clone());
+
+        dummy.position.set(sx, cy, pz);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        suspClampMatrices.push(dummy.matrix.clone());
+      }
+    }
+    const suspRodInst = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.036, 0.036, 1, 6),
+      mat.steel,
+      suspRodMatrices.length
+    );
+    suspRodMatrices.forEach((m, idx) => suspRodInst.setMatrixAt(idx, m));
+    suspRodInst.instanceMatrix.needsUpdate = true;
+    suspBridge.add(suspRodInst);
+
+    const suspClampInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.24, 0.28, 0.3),
+      mat.darkMetal,
+      suspClampMatrices.length
+    );
+    suspClampMatrices.forEach((m, idx) => suspClampInst.setMatrixAt(idx, m));
+    suspClampInst.instanceMatrix.needsUpdate = true;
+    suspBridge.add(suspClampInst);
+
+    // Heavy sloped Llenroc/concrete anchorage blocks at both rims (sunk 4m into DEM)
+    for (const dir of [-1, 1]) {
+      const az = dir * anchorZ;
+      const [awx, awz] = toBridgeWorld(0, az);
+      const ancDEM = getH(awx, awz);
+      const ancBotLocal = Math.min(ancDEM - 4.0, deckTopY - 4.5) - deckTopY;
+      const ancH = Math.max(4.5, 0.65 - ancBotLocal);
+      const ancBlock = new THREE.Mesh(new THREE.BoxGeometry(5.8, ancH, 3.4), mat.llenroc);
+      ancBlock.position.set(0, ancBotLocal + ancH * 0.5, az);
+      ancBlock.castShadow = true;
+      ancBlock.receiveShadow = true;
+      suspBridge.add(ancBlock);
+      const slopeCap = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.36, 3.6), mat.concrete);
+      slopeCap.position.set(0, 0.68, az);
+      slopeCap.rotation.x = dir * 0.22;
+      suspBridge.add(slopeCap);
+      for (const sx of [-1.95, 1.95]) {
+        const splay = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.78, 1.15), mat.darkMetal);
+        splay.position.set(sx, 0.8, dir * (anchorZ - 0.55));
+        splay.rotation.x = dir * 0.42;
+        suspBridge.add(splay);
+      }
+    }
+
+    group.add(suspBridge);
+
+    // Grounded South (-120.8, -404.0) & North (-119.8, -495.0) bluestone approach overlooks flush to bridge ends (0 PointLights)
     const approaches = [
       { x: -120.8, z: -404.0, rotY: 0, label: 'FALL CREEK · SUSPENSION BRIDGE' },
       { x: -119.8, z: -495.0, rotY: Math.PI, label: 'CORNELL HEIGHTS · FALL CREEK' },
     ];
     for (const ap of approaches) {
-      const ay = getH(ap.x, ap.z);
+      const apDEM = sampleFootprintDEM(ap.x, ap.z, 7.2, 4.6, ap.rotY);
+      const apDeckTop = Math.max(deckTopY, apDEM.maxDEM + 0.08);
       const apGroup = new THREE.Group();
-      apGroup.position.set(ap.x, ay, ap.z);
+      apGroup.position.set(ap.x, apDeckTop, ap.z);
       apGroup.rotation.y = ap.rotY;
 
-      // Grounded bluestone overlook apron
-      const apron = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.2, 4.6), mat.bluestone);
-      apron.position.y = -0.95;
-      apron.receiveShadow = true;
-      apGroup.add(apron);
+      // Grounded bluestone overlook deck + deep Llenroc foundation plinth sunk >=2.5m below minDEM
+      const plinthBotLocal = (apDEM.minDEM - 2.5) - apDeckTop;
+      const plinthH = Math.max(2.4, -0.22 - plinthBotLocal);
+      const apronPlinth = new THREE.Mesh(new THREE.BoxGeometry(7.0, plinthH, 4.4), mat.llenroc);
+      apronPlinth.position.y = plinthBotLocal + plinthH * 0.5;
+      apronPlinth.receiveShadow = true;
+      apGroup.add(apronPlinth);
+      const apronDeck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.24, 4.6), mat.bluestone);
+      apronDeck.position.y = -0.12;
+      apronDeck.receiveShadow = true;
+      apGroup.add(apronDeck);
 
-      // Paired Llenroc stone gateway piers with Indiana limestone caps & globe lanterns
+      // Paired Llenroc stone gateway piers with limestone caps & dusk-responsive period globe lanterns (0 PointLights)
       for (const px of [-2.85, 2.85]) {
         const pier = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.4, 1.15), mat.llenroc);
         pier.position.set(px, 1.2, -1.5);
@@ -4400,21 +4759,45 @@ export function buildRegion(ctx) {
         const cap = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.22, 1.35), mat.limestone);
         cap.position.set(px, 2.5, -1.5);
         apGroup.add(cap);
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.14, 8), mat.darkMetal);
+        collar.position.set(px, 2.66, -1.5);
+        apGroup.add(collar);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), mat.lampGlobe);
-        globe.position.set(px, 2.86, -1.5);
+        globe.position.set(px, 2.9, -1.5);
         apGroup.add(globe);
+        const halo = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 8), mat.lampHalo);
+        halo.position.set(px, 2.9, -1.5);
+        apGroup.add(halo);
+        const weatherCap = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.2, 8), mat.darkMetal);
+        weatherCap.position.set(px, 3.16, -1.5);
+        apGroup.add(weatherCap);
       }
 
-      // Black steel gorge rim safety railing flanking the approach
+      // 3-sided black steel gorge rim safety railing with mid-rails (side runs + gorge-facing returns clear of portal)
       for (const sx of [-3.4, 3.4]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 4.2), mat.darkMetal);
-        rail.position.set(sx, 1.12, 0.4);
-        apGroup.add(rail);
-        for (const sz of [-1.2, 0.4, 2.0]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.15, 6), mat.darkMetal);
-          post.position.set(sx, 0.56, sz);
+        const topSide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 4.4), mat.darkMetal);
+        topSide.position.set(sx, 1.32, 0.0);
+        apGroup.add(topSide);
+        const midSide = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 4.4), mat.darkMetal);
+        midSide.position.set(sx, 0.72, 0.0);
+        apGroup.add(midSide);
+        for (const sz of [-2.15, -0.7, 0.75, 2.15]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.34, 6), mat.darkMetal);
+          post.position.set(sx, 0.67, sz);
           apGroup.add(post);
         }
+        // Gorge-facing return railing from outer corner to bridge portal edge (±1.85..±3.4)
+        const retSign = Math.sign(sx);
+        const retX = retSign * 2.62;
+        const retTop = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.08), mat.darkMetal);
+        retTop.position.set(retX, 1.32, -2.15);
+        apGroup.add(retTop);
+        const retMid = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.055, 0.055), mat.darkMetal);
+        retMid.position.set(retX, 0.72, -2.15);
+        apGroup.add(retMid);
+        const retPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.34, 6), mat.darkMetal);
+        retPost.position.set(retSign * 1.85, 0.67, -2.15);
+        apGroup.add(retPost);
       }
 
       group.add(apGroup);
@@ -4645,81 +5028,180 @@ export function buildRegion(ctx) {
   // 13. STEWART AVENUE GORGE BRIDGE APPROACHES
   //     13a. Cascadilla Gorge Bridge North (-405.8, 487.5) & South (-416.2, 560.5)
   //          (Cleanly outside sector_sv_016 bridge deck & brick aprons)
-  //     13b. Fall Creek Gorge Bridge South (-430.5, -452.0) & North (-425.5, -536.0)
+  //     13b. Fall Creek Gorge Bridge South (-430.5, -452.0) & North (-425.2, -516.5)
+  //          (Aligned with real OSM Fall Creek bridge portal; every pier & terrace
+  //           individually DEM-grounded with zero floating or burial)
   // =========================================================================
   {
+    const buildGroundedStewartPier = (apGroup, ap, ay, px, pierW, pierH, plaqueText) => {
+      const cosR = Math.cos(ap.rotY);
+      const sinR = Math.sin(ap.rotY);
+      const pwx = ap.x + px * cosR;
+      const pwz = ap.z - px * sinR;
+      const pierDEM = getH(pwx, pwz);
+      const baseLocalY = Math.max(0, pierDEM - ay);
+      const plinthBotLocal = Math.min(pierDEM, ay) - ay - 2.5;
+      const plinthTopLocal = baseLocalY + 0.25;
+      const plinthH = Math.max(2.2, plinthTopLocal - plinthBotLocal);
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(pierW + 0.32, plinthH, pierW + 0.32), mat.bluestone);
+      plinth.position.set(px, plinthBotLocal + plinthH * 0.5, 0);
+      plinth.receiveShadow = true;
+      apGroup.add(plinth);
+
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(pierW, pierH, pierW), mat.llenroc);
+      pier.position.set(px, plinthTopLocal + pierH * 0.5, 0);
+      pier.castShadow = true;
+      apGroup.add(pier);
+
+      const capY = plinthTopLocal + pierH + 0.13;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(pierW + 0.24, 0.26, pierW + 0.24), mat.limestone);
+      cap.position.set(px, capY, 0);
+      apGroup.add(cap);
+
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.16, 8), mat.darkMetal);
+      collar.position.set(px, capY + 0.2, 0);
+      apGroup.add(collar);
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.27, 8, 8), mat.lampGlobe);
+      globe.position.set(px, capY + 0.44, 0);
+      apGroup.add(globe);
+      const weatherCap = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.22, 8), mat.darkMetal);
+      weatherCap.position.set(px, capY + 0.74, 0);
+      apGroup.add(weatherCap);
+
+      // Short Llenroc approach wingwall extending away from the bridge portal (-Z in local frame)
+      const wingLen = 2.4;
+      const wingZ = -pierW * 0.5 - wingLen * 0.5;
+      const wwx = ap.x + px * cosR + wingZ * sinR;
+      const wwz = ap.z - px * sinR + wingZ * cosR;
+      const wingDEM = getH(wwx, wwz);
+      const wingBotLocal = Math.min(wingDEM, pierDEM, ay) - ay - 2.5;
+      const wingTopLocal = Math.max(plinthTopLocal + 1.15, wingDEM - ay + 1.05);
+      const wingH = Math.max(2.0, wingTopLocal - wingBotLocal);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.68, wingH, wingLen), mat.llenroc);
+      wing.position.set(px, wingBotLocal + wingH * 0.5, wingZ);
+      wing.castShadow = true;
+      wing.receiveShadow = true;
+      apGroup.add(wing);
+      const wingCap = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.18, wingLen + 0.12), mat.limestone);
+      wingCap.position.set(px, wingTopLocal + 0.09, wingZ);
+      apGroup.add(wingCap);
+
+      // Flush bronze gorge plaque on inner roadway-facing pier face
+      if (plaqueText) {
+        const signSide = px > 0 ? -1 : 1;
+        const pTex = getFittedSignTexture(plaqueText, '#382a18', '#f0dcad', 384, 96);
+        const pMat = new THREE.MeshStandardMaterial({
+          map: pTex,
+          emissive: '#f0dcad',
+          emissiveMap: pTex,
+          emissiveIntensity: 0.18,
+          roughness: 0.42,
+          metalness: 0.45,
+        });
+        signMaterials.push(pMat);
+        const pFrame = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.96), mat.bronze);
+        pFrame.position.set(px + signSide * (pierW * 0.5 + 0.03), plinthTopLocal + pierH * 0.56, 0);
+        apGroup.add(pFrame);
+        const pFace = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.34), pMat);
+        pFace.position.set(px + signSide * (pierW * 0.5 + 0.065), plinthTopLocal + pierH * 0.56, 0);
+        pFace.rotation.y = signSide > 0 ? Math.PI / 2 : -Math.PI / 2;
+        apGroup.add(pFace);
+      }
+    };
+
     const stewartCascadillaApproaches = [
       { x: -405.8, z: 487.5, rotY: 0.15, label: 'STEWART AVE · CASCADILLA GORGE', isNorth: true },
       { x: -416.2, z: 560.5, rotY: Math.PI + 0.15, label: 'CASCADILLA GORGE · OVERLOOK', isNorth: false },
     ];
     for (const ap of stewartCascadillaApproaches) {
       const ay = getH(ap.x, ap.z);
+      const cosR = Math.cos(ap.rotY);
+      const sinR = Math.sin(ap.rotY);
+      const toWorld = (lx, lz) => [ap.x + lx * cosR + lz * sinR, ap.z - lx * sinR + lz * cosR];
+
       const apGroup = new THREE.Group();
       apGroup.position.set(ap.x, ay, ap.z);
       apGroup.rotation.y = ap.rotY;
 
-      // Paired Llenroc stone gateway piers flanking Stewart Ave sidewalks (±7.6m keeps 8m road + sidewalks open)
-      for (const px of [-7.6, 7.6]) {
-        const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.65, 2.2, 1.65), mat.bluestone);
-        plinth.position.set(px, -0.85, 0);
-        plinth.receiveShadow = true;
-        apGroup.add(plinth);
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.65, 1.32), mat.llenroc);
-        pier.position.set(px, 1.32, 0);
-        pier.castShadow = true;
-        apGroup.add(pier);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.26, 1.56), mat.limestone);
-        cap.position.set(px, 2.74, 0);
-        apGroup.add(cap);
-        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.16, 8), mat.darkMetal);
-        collar.position.set(px, 2.92, 0);
-        apGroup.add(collar);
-        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), mat.lampGlobe);
-        globe.position.set(px, 3.16, 0);
-        apGroup.add(globe);
-        const weatherCap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 8), mat.darkMetal);
-        weatherCap.position.set(px, 3.46, 0);
-        apGroup.add(weatherCap);
-      }
+      // Paired individually-grounded Llenroc stone gateway piers flanking Stewart Ave sidewalks (±7.6m)
+      buildGroundedStewartPier(apGroup, ap, ay, -7.6, 1.32, 2.65, 'CASCADILLA GORGE');
+      buildGroundedStewartPier(apGroup, ap, ay, 7.6, 1.32, 2.65, 'STEWART AVE BRIDGE');
 
-      // East-side bluestone gorge-rim overlook terrace looking into Cascadilla Gorge
+      // East-side bluestone gorge-rim overlook terrace elevated cleanly above local DEM (zero burial!)
       const lookX = ap.isNorth ? 11.4 : -11.4;
-      const terrace = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.8, 6.2), mat.bluestone);
-      terrace.position.set(lookX, -1.25, 0.6);
-      terrace.receiveShadow = true;
-      apGroup.add(terrace);
+      const [twx, twz] = toWorld(lookX, 0.6);
+      const tDEM = sampleFootprintDEM(twx, twz, 5.4, 6.4, ap.rotY);
+      const deckTopWorld = tDEM.maxDEM + 0.18;
+      const deckTopLocal = deckTopWorld - ay;
+      const plinthBotLocal = (tDEM.minDEM - 2.5) - ay;
+      const plinthH = Math.max(2.8, (deckTopLocal - 0.24) - plinthBotLocal);
 
-      // Black steel 3-sided gorge-rim safety railing (front + east/west return railings with mid-rails)
+      const terracePlinth = new THREE.Mesh(new THREE.BoxGeometry(5.2, plinthH, 6.2), mat.llenroc);
+      terracePlinth.position.set(lookX, plinthBotLocal + plinthH * 0.5, 0.6);
+      terracePlinth.castShadow = true;
+      terracePlinth.receiveShadow = true;
+      apGroup.add(terracePlinth);
+      const terraceDeck = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.26, 6.4), mat.bluestone);
+      terraceDeck.position.set(lookX, deckTopLocal - 0.13, 0.6);
+      terraceDeck.receiveShadow = true;
+      apGroup.add(terraceDeck);
+
+      // Black steel 3-sided gorge-rim safety railing with InstancedMesh balusters seated atop deckTopLocal
+      const railTopY = deckTopLocal + 1.12;
+      const railMidY = deckTopLocal + 0.62;
+      const postMidY = deckTopLocal + 0.57;
+      const balPositions = [];
+
       const rail = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.08, 0.08), mat.darkMetal);
-      rail.position.set(lookX, 1.12, 3.55);
+      rail.position.set(lookX, railTopY, 3.55);
       apGroup.add(rail);
       const midRail = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.06, 0.06), mat.darkMetal);
-      midRail.position.set(lookX, 0.62, 3.55);
+      midRail.position.set(lookX, railMidY, 3.55);
       apGroup.add(midRail);
       for (const rx of [-2.45, 0, 2.45]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.15, 6), mat.darkMetal);
-        post.position.set(lookX + rx, 0.56, 3.55);
+        post.position.set(lookX + rx, postMidY, 3.55);
         apGroup.add(post);
+      }
+      for (let bxOff = -2.25; bxOff <= 2.26; bxOff += 0.35) {
+        balPositions.push([lookX + bxOff, postMidY, 3.55]);
       }
       for (const sx of [-2.45, 2.45]) {
         const sideTop = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 5.9), mat.darkMetal);
-        sideTop.position.set(lookX + sx, 1.12, 0.6);
+        sideTop.position.set(lookX + sx, railTopY, 0.6);
         apGroup.add(sideTop);
         const sideMid = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 5.9), mat.darkMetal);
-        sideMid.position.set(lookX + sx, 0.62, 0.6);
+        sideMid.position.set(lookX + sx, railMidY, 0.6);
         apGroup.add(sideMid);
         for (const rz of [-2.35, 0.6]) {
           const sPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.15, 6), mat.darkMetal);
-          sPost.position.set(lookX + sx, 0.56, rz);
+          sPost.position.set(lookX + sx, postMidY, rz);
           apGroup.add(sPost);
         }
+        for (let bzOff = -2.15; bzOff <= 3.35; bzOff += 0.38) {
+          balPositions.push([lookX + sx, postMidY, bzOff]);
+        }
       }
+      const stewBalInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.032, 1.08, 0.032),
+        mat.darkMetal,
+        balPositions.length
+      );
+      const sbMat4 = new THREE.Matrix4();
+      for (let i = 0; i < balPositions.length; i++) {
+        const [bx, by, bz] = balPositions[i];
+        sbMat4.makeTranslation(bx, by, bz);
+        stewBalInst.setMatrixAt(i, sbMat4);
+      }
+      stewBalInst.instanceMatrix.needsUpdate = true;
+      apGroup.add(stewBalInst);
 
       group.add(apGroup);
 
-      // World-grounded overlook bench, monument sign & Eastern Hemlock framing
-      const eastX = ap.x + 11.2;
-      addCampusBench(group, eastX, ap.z - (ap.isNorth ? 1.4 : -1.4), Math.PI / 2, false);
+      // Re-seat overlook bench cleanly onto terrace deck top (zero burial!), plus sign & conifers
+      const [bwx, bwz] = toWorld(lookX, -0.8);
+      addCampusBench(group, bwx, bwz, ap.rotY + Math.PI / 2, false, deckTopWorld);
       if (ap.isNorth) {
         addCornellSign(group, ap.x + 11.6, ap.z - 5.2, 0.15, ap.label);
       }
@@ -4727,10 +5209,10 @@ export function buildRegion(ctx) {
       addEvergreenPine(group, ap.x - 13.5, ap.z + (ap.isNorth ? -3.5 : 3.5), 11.6, 2.6);
     }
 
-    // 13b. Stewart Avenue / Fall Creek Gorge Bridge South & North Approaches
+    // 13b. Stewart Avenue / Fall Creek Gorge Bridge South (-430.5, -452.0) & North (-425.2, -516.5 at real OSM bridge portal)
     const stewartFallCreek = [
       { x: -430.5, z: -452.0, rotY: -0.08, withSign: true },
-      { x: -425.5, z: -536.0, rotY: Math.PI - 0.08, withSign: false },
+      { x: -425.2, z: -516.5, rotY: Math.PI - 0.08, withSign: false },
     ];
     for (const ap of stewartFallCreek) {
       const ay = getH(ap.x, ap.z);
@@ -4738,28 +5220,9 @@ export function buildRegion(ctx) {
       apGroup.position.set(ap.x, ay, ap.z);
       apGroup.rotation.y = ap.rotY;
 
-      for (const px of [-7.4, 7.4]) {
-        const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.55, 2.2, 1.55), mat.bluestone);
-        plinth.position.set(px, -0.85, 0);
-        plinth.receiveShadow = true;
-        apGroup.add(plinth);
-        const pier = new THREE.Mesh(new THREE.BoxGeometry(1.24, 2.5, 1.24), mat.llenroc);
-        pier.position.set(px, 1.25, 0);
-        pier.castShadow = true;
-        apGroup.add(pier);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.24, 1.46), mat.limestone);
-        cap.position.set(px, 2.58, 0);
-        apGroup.add(cap);
-        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.15, 8), mat.darkMetal);
-        collar.position.set(px, 2.74, 0);
-        apGroup.add(collar);
-        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), mat.lampGlobe);
-        globe.position.set(px, 2.96, 0);
-        apGroup.add(globe);
-        const weatherCap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.2, 8), mat.darkMetal);
-        weatherCap.position.set(px, 3.24, 0);
-        apGroup.add(weatherCap);
-      }
+      // Ground every individual pier to its own world (wx, wz) DEM (zero floating at -46.58m SW pier!)
+      buildGroundedStewartPier(apGroup, ap, ay, -7.4, 1.24, 2.5, 'FALL CREEK GORGE');
+      buildGroundedStewartPier(apGroup, ap, ay, 7.4, 1.24, 2.5, 'STEWART AVE BRIDGE');
 
       group.add(apGroup);
       if (ap.withSign) {

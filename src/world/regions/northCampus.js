@@ -3230,6 +3230,17 @@ export function buildRegion(ctx) {
       }
     }
 
+    // 8 stepped concrete arch-thrust skewback bearing pedestals at the springings of all 4 arch ribs
+    const springY = archYAt(0);
+    for (const rx of ribXs) {
+      for (const endSign of [-1, 1]) {
+        const sz = endSign * (archSpan / 2);
+        addBox(bridge, 1.55, 2.2, 2.3, mat.concrete, rx, springY - 0.85, sz + endSign * 0.55, true);
+        addBox(bridge, 1.28, 1.05, 1.55, mat.concrete, rx, springY + 0.15, sz + endSign * 0.25, true);
+        addBox(bridge, 1.02, 0.34, 1.05, mat.charcoal, rx, springY + 0.24, sz - endSign * 0.05, false);
+      }
+    }
+
     // Two mid-span cantilevered pedestrian gorge overlook bump-outs (x = ±6.8, z = 0, 6m long)
     for (const sign of [-1, 1]) {
       const ovX = sign * 6.84;
@@ -3244,13 +3255,21 @@ export function buildRegion(ctx) {
           mat.jetBlack
         );
       }
-      // Ornamental railing wrapping the 3 outer edges of each overlook
+      // Tall 2.25m ornamental gorge safety railing wrapping the 3 outer edges of each overlook
       const outerX = sign * 7.48;
-      for (const [ry, thick] of [[1.78, 0.14], [1.12, 0.12], [0.45, 0.1]]) {
+      for (const [ry, thick] of [[2.25, 0.14], [1.65, 0.11], [1.05, 0.11], [0.45, 0.1]]) {
         addBox(bridge, thick, thick, 6.08, mat.jetBlack, outerX, ry, 0, false);
         addBox(bridge, 1.56, thick, thick, mat.jetBlack, sign * 6.72, ry, -3.0, false);
         addBox(bridge, 1.56, thick, thick, mat.jetBlack, sign * 6.72, ry, 3.0, false);
       }
+      // Flush brushed-steel interpretive gorge plaque mounted inside each mid-span overlook
+      const ovLabel = sign < 0
+        ? 'FALL CREEK GORGE · SUSPENSION BRIDGE VIEW'
+        : 'FALL CREEK GORGE · TRIPHAMMER FALLS VIEW';
+      const ovPlaque = makeSignPanel(1.68, 0.44, ovLabel, '#262b30', '#f4f6f8', 448, 96, mat.steel);
+      ovPlaque.position.set(sign * 7.36, 1.28, 0);
+      ovPlaque.rotation.y = -sign * Math.PI / 2;
+      bridge.add(ovPlaque);
     }
 
     // Llenroc stone & limestone gateway approach piers at north & south bridge ends
@@ -3267,7 +3286,7 @@ export function buildRegion(ctx) {
     bridgeSign.position.set(6.25, 1.65, halfSpan - 0.50);
     bridge.add(bridgeSign);
 
-    // Tall Cornell gorge-bridge ornamental black steel safety fencing (split around mid-span overlooks) & 6 period lamp posts
+    // Tall 2.25m Cornell gorge-bridge ornamental black steel safety fencing (split around mid-span overlooks) & 6 period lamp posts
     const picketPositions = [];
     for (const sign of [-1, 1]) {
       const sx = sign * 5.95;
@@ -3276,27 +3295,28 @@ export function buildRegion(ctx) {
       const runCenter = 3.0 + runLen / 2;
       for (const rzSign of [-1, 1]) {
         const cz = rzSign * runCenter;
-        addBox(bridge, 0.14, 0.14, runLen, mat.jetBlack, sx, 1.78, cz, false);
-        addBox(bridge, 0.12, 0.12, runLen, mat.jetBlack, sx, 1.12, cz, false);
+        addBox(bridge, 0.14, 0.14, runLen, mat.jetBlack, sx, 2.25, cz, false);
+        addBox(bridge, 0.11, 0.11, runLen, mat.jetBlack, sx, 1.65, cz, false);
+        addBox(bridge, 0.11, 0.11, runLen, mat.jetBlack, sx, 1.05, cz, false);
         addBox(bridge, 0.1, 0.1, runLen, mat.jetBlack, sx, 0.45, cz, false);
       }
       for (let dz = -halfSpan + 2.2; dz <= halfSpan - 2.2; dz += 1.6) {
         if (Math.abs(dz) < 2.95) continue;
-        picketPositions.push([sx, 0.96, dz]);
+        picketPositions.push([sx, 1.19, dz]);
       }
       // Overlook bump-out perimeter pickets
       for (let dz = -3.0; dz <= 3.01; dz += 1.2) {
-        picketPositions.push([sign * 7.48, 0.96, dz]);
+        picketPositions.push([sign * 7.48, 1.19, dz]);
       }
       for (const rz of [-3.0, 3.0]) {
-        picketPositions.push([sign * 6.72, 0.96, rz]);
+        picketPositions.push([sign * 6.72, 1.19, rz]);
       }
       for (const lz of [-16, 0, 16]) {
         addLampPost(bridge, lz === 0 ? sign * 7.35 : sx, 0.28, lz, 4.2);
       }
     }
     const picketInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.07, 1.65, 0.07),
+      new THREE.BoxGeometry(0.07, 2.12, 0.07),
       mat.jetBlack,
       picketPositions.length
     );
@@ -3309,26 +3329,72 @@ export function buildRegion(ctx) {
     picketInst.instanceMatrix.needsUpdate = true;
     bridge.add(picketInst);
 
-    // Sloped concrete approach aprons & Llenroc wingwalls extending 4m into real terrain at both rims
+    // Grounded north abutment viaduct pier & gently-graded south approach transition (zero >15-deg cliff-ramps)
     for (const dir of [-1, 1]) {
-      const apronLen = 4.2;
+      const apronLen = 4.6;
       const zFar = z + dir * (halfSpan + apronLen);
       const yFar = getH(x, zFar);
-      const drop = Math.min(-0.12, (yFar - deckY) - 0.2);
-      const tilt = Math.atan2(drop, apronLen) * dir;
+      const rawDelta = yFar - deckY;
       const apronCenterZ = dir * (halfSpan + apronLen / 2 - 0.1);
-      const apron = addBox(bridge, 12.2, 0.55, apronLen + 0.3, mat.concrete, 0, drop / 2 - 0.22, apronCenterZ, true);
-      apron.rotation.x = -tilt;
-      const apronRoad = addBox(bridge, 8.0, 0.12, apronLen + 0.2, mat.asphalt, 0, drop / 2 + 0.08, apronCenterZ, false);
-      apronRoad.rotation.x = -tilt;
-      // Under-apron concrete skirt grounding into gorge rim
-      addBox(bridge, 12.0, 4.0, apronLen, mat.concrete, 0, drop - 2.0, apronCenterZ, false);
-      // Flanking Llenroc stone wingwalls
-      for (const sign of [-1, 1]) {
-        const wing = addBox(bridge, 0.85, 2.2, apronLen, mat.llenroc, sign * 6.25, drop / 2 + 0.25, apronCenterZ, true);
-        wing.rotation.x = -tilt * 0.6;
-        const wingCap = addBox(bridge, 1.02, 0.18, apronLen + 0.1, mat.limestone, sign * 6.25, drop / 2 + 1.38, apronCenterZ, false);
-        wingCap.rotation.x = -tilt * 0.6;
+
+      if (dir < 0 && rawDelta < -1.2) {
+        // North rim drops sharply into gorge slope: build grounded stepped concrete/Llenroc viaduct pier sunk to gorgeFloorY - 2m
+        const gentleDrop = -0.36; // ~4.5-degree smooth viaduct grade
+        const rx = -dir * Math.atan2(gentleDrop, apronLen);
+        const apron = addBox(bridge, 12.2, 0.85, apronLen + 0.3, mat.concrete, 0, gentleDrop / 2 - 0.38, apronCenterZ, true);
+        apron.rotation.x = rx;
+        const apronRoad = addBox(bridge, 8.0, 0.12, apronLen + 0.2, mat.asphalt, 0, gentleDrop / 2 + 0.06, apronCenterZ, false);
+        apronRoad.rotation.x = rx;
+        for (const sign of [-1, 1]) {
+          const sw = addBox(bridge, 1.96, 0.28, apronLen + 0.2, mat.limestone, sign * 5.14, gentleDrop / 2 + 0.12, apronCenterZ, true);
+          sw.rotation.x = rx;
+        }
+        // Massive stepped concrete & Llenroc north viaduct pier sunk 2m below gorgeFloorY
+        const pierBotLocal = Math.min(gorgeFloorY, yFar) - deckY - 2.0;
+        const vPierH = Math.max(8.0, -0.55 - pierBotLocal);
+        addBox(bridge, 12.6, vPierH, apronLen + 0.6, mat.concrete, 0, pierBotLocal + vPierH / 2, apronCenterZ, true);
+        addBox(bridge, 13.6, vPierH * 0.45, apronLen + 1.4, mat.gorgeStone, 0, pierBotLocal + vPierH * 0.225, apronCenterZ, false);
+        // Graded Llenroc stone wingwalls & limestone caps integrated solidly into the viaduct pier
+        const wingBotLocal = Math.min(yFar, gorgeFloorY) - deckY - 2.0;
+        const wingTopLocal = gentleDrop / 2 + 1.38;
+        const wingH = Math.max(3.2, wingTopLocal - wingBotLocal);
+        for (const sign of [-1, 1]) {
+          addBox(bridge, 0.95, wingH, apronLen + 0.3, mat.llenroc, sign * 6.25, wingBotLocal + wingH / 2, apronCenterZ, true);
+          const wingCap = addBox(bridge, 1.12, 0.2, apronLen + 0.4, mat.limestone, sign * 6.25, wingTopLocal + 0.1, apronCenterZ, false);
+          wingCap.rotation.x = rx;
+          // Continue top safety rail along the north viaduct apron edge
+          const vRail = addBox(bridge, 0.12, 0.12, apronLen, mat.jetBlack, sign * 6.25, wingTopLocal + 0.85, apronCenterZ, false);
+          vRail.rotation.x = rx;
+          for (const rzOff of [-1.4, 0, 1.4]) {
+            addBox(bridge, 0.08, 0.72, 0.08, mat.jetBlack, sign * 6.25, wingTopLocal + 0.48, apronCenterZ + rzOff, false);
+          }
+        }
+      } else {
+        // South bank rises above deckY: clamp pitch cleanly <= 13 degrees so roadway rises smoothly onto terrain
+        const maxDelta = apronLen * 0.23; // ~13 degrees max
+        const deltaY = Math.max(-maxDelta, Math.min(maxDelta, rawDelta));
+        const rx = -dir * Math.atan2(deltaY, apronLen);
+        const apron = addBox(bridge, 12.2, 0.65, apronLen + 0.3, mat.concrete, 0, deltaY / 2 - 0.28, apronCenterZ, true);
+        apron.rotation.x = rx;
+        const apronRoad = addBox(bridge, 8.0, 0.12, apronLen + 0.2, mat.asphalt, 0, deltaY / 2 + 0.06, apronCenterZ, false);
+        apronRoad.rotation.x = rx;
+        for (const sign of [-1, 1]) {
+          const sw = addBox(bridge, 1.96, 0.28, apronLen + 0.2, mat.limestone, sign * 5.14, deltaY / 2 + 0.12, apronCenterZ, true);
+          sw.rotation.x = rx;
+        }
+        // Deep concrete under-apron foundation skirt grounded well below terrain & deck
+        const skirtBot = Math.min(0, deltaY, yFar - deckY) - 3.5;
+        const skirtTop = Math.min(0, deltaY) - 0.25;
+        const skirtH = Math.max(3.0, skirtTop - skirtBot);
+        addBox(bridge, 12.0, skirtH, apronLen, mat.concrete, 0, skirtBot + skirtH / 2, apronCenterZ, false);
+        // Flanking Llenroc stone wingwalls rising with the south approach & grounded deep below deck
+        for (const sign of [-1, 1]) {
+          const wingH = 2.6 + Math.max(0, deltaY);
+          const wing = addBox(bridge, 0.9, wingH, apronLen + 0.2, mat.llenroc, sign * 6.25, deltaY / 2 + 0.15, apronCenterZ, true);
+          wing.rotation.x = rx * 0.7;
+          const wingCap = addBox(bridge, 1.08, 0.2, apronLen + 0.3, mat.limestone, sign * 6.25, deltaY / 2 + wingH / 2 + 0.22, apronCenterZ, false);
+          wingCap.rotation.x = rx * 0.7;
+        }
       }
     }
 
@@ -3415,8 +3481,12 @@ export function buildRegion(ctx) {
 
     // Twin iconic steel H-frame towers with riveted base pedestals & 3 vertical tiers of lattice X-bracing
     for (const tz of [-towerZ, towerZ]) {
-      // Concrete footing under each tower
-      addBox(bridge, 4.8, pierH * 0.65, 2.2, mat.concrete, 0, -pierH * 0.325 - 0.2, tz, true);
+      // Deep concrete & Llenroc footing sunk all the way to gorgeFloorY - 2m (zero floating)
+      const towerDEM = getH(x, z + tz);
+      const footingBotY = Math.min(gorgeFloorY, towerDEM) - deckY - 2.0;
+      const footingH = Math.max(4.0, -0.2 - footingBotY);
+      addBox(bridge, 4.8, footingH, 2.4, mat.concrete, 0, footingBotY + footingH / 2, tz, true);
+      addBox(bridge, 5.2, 1.15, 2.8, mat.gorgeStone, 0, -0.8, tz, true);
       for (const sx of [-1.85, 1.85]) {
         // Riveted base pedestal
         addBox(bridge, 0.96, 0.55, 0.96, mat.charcoal, sx, 0.05, tz, true);
@@ -3452,15 +3522,20 @@ export function buildRegion(ctx) {
     const cableSag = 7.4;
     const saddleY = towerH - 0.15;
     const anchorZ = halfSpan + 2.4;
+    const anchorTopNorth = Math.max(0.55, getH(x, z - anchorZ) - deckY + 0.45);
+    const anchorTopSouth = Math.max(0.55, getH(x, z + anchorZ) - deckY + 0.45);
     const catenaryY = (pz) => {
       if (Math.abs(pz) <= towerZ) {
         const u = pz / towerZ;
         return saddleY - cableSag * (1 - u * u);
       }
       const u = (Math.abs(pz) - towerZ) / (anchorZ - towerZ);
-      return saddleY * (1 - u) + 0.55 * u;
+      const endY = pz < 0 ? anchorTopNorth : anchorTopSouth;
+      return saddleY * (1 - u) + endY * u;
     };
 
+    const clampMatrices = [];
+    const cDummy = new THREE.Object3D();
     for (const sx of [-1.85, 1.85]) {
       const pts = [];
       const samples = 28;
@@ -3474,51 +3549,127 @@ export function buildRegion(ctx) {
       cableMesh.castShadow = true;
       bridge.add(cableMesh);
 
-      // Vertical suspender rods from main cable to deck
+      // Vertical suspender rods from main cable to deck + steel cable clamp collars
       for (let pz = -towerZ + 2.5; pz <= towerZ - 2.5; pz += 2.5) {
         const cy = catenaryY(pz);
         const rodH = Math.max(0.4, cy - 0.1);
         addCyl(bridge, 0.035, 0.035, rodH, 6, mat.steel, sx, 0.1 + rodH / 2, pz, false);
+        cDummy.position.set(sx, cy, pz);
+        cDummy.rotation.set(0, 0, 0);
+        cDummy.updateMatrix();
+        clampMatrices.push(cDummy.matrix.clone());
       }
     }
+    const clampInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.24, 0.26, 0.3),
+      mat.jetBlack,
+      clampMatrices.length
+    );
+    clampMatrices.forEach((m, idx) => clampInst.setMatrixAt(idx, m));
+    clampInst.instanceMatrix.needsUpdate = true;
+    bridge.add(clampInst);
 
-    // Heavy sloped Llenroc/concrete cable anchorage blocks, 4 gateway lanterns (0 PointLights) & bluestone approach ramps
+    // Heavy sloped Llenroc/concrete cable anchorage blocks, 4 gateway lanterns (0 PointLights) & grounded approaches
+    let southPierBaseTop = 0;
     for (const dir of [-1, 1]) {
       const az = dir * anchorZ;
-      // Heavy anchorage block sunk into rim
-      addBox(bridge, 5.4, 4.4, 3.0, mat.llenroc, 0, -1.6, az, true);
-      const slopeCap = addBox(bridge, 5.6, 0.35, 3.2, mat.concrete, 0, 0.55, az, true);
+      const anchorDEM = getH(x, z + az);
+      const anchorBotY = Math.min(anchorDEM - deckY - 3.0, -3.5);
+      const anchorTopY = dir < 0 ? anchorTopNorth : anchorTopSouth;
+      const anchorH = Math.max(4.4, anchorTopY - anchorBotY);
+      // Heavy anchorage block dynamically sunk >=3m below local DEM (zero floating at -45.14m north rim)
+      addBox(bridge, 5.4, anchorH, 3.0, mat.llenroc, 0, anchorBotY + anchorH / 2, az, true);
+      const slopeCap = addBox(bridge, 5.6, 0.35, 3.2, mat.concrete, 0, anchorTopY + 0.02, az, true);
       slopeCap.rotation.x = dir * 0.22;
       // Dark-steel cable splay housings
       for (const sx of [-1.85, 1.85]) {
-        const splay = addBox(bridge, 0.62, 0.72, 1.05, mat.jetBlack, sx, 0.68, dir * (anchorZ - 0.5), true);
+        const splay = addBox(bridge, 0.62, 0.72, 1.05, mat.jetBlack, sx, anchorTopY + 0.14, dir * (anchorZ - 0.5), true);
         splay.rotation.x = dir * 0.42;
       }
 
-      // 4 dusk-responsive Cornell period gateway lanterns (pier + collar + lampGlobe + cap, 0 PointLights)
+      // 4 dusk-responsive Cornell period gateway lanterns dynamically elevated above local DEM (0 PointLights)
       const lz = dir * (halfSpan + 0.6);
       for (const px of [-2.1, 2.1]) {
-        addBox(bridge, 0.78, 2.4, 0.78, mat.llenroc, px, 0.25, lz, true);
-        addBox(bridge, 0.94, 0.18, 0.94, mat.limestone, px, 1.52, lz, true);
-        addCyl(bridge, 0.16, 0.2, 0.14, 8, mat.jetBlack, px, 1.66, lz, false);
+        const pierDEM = getH(x + px, z + lz);
+        const pBaseTop = Math.max(0.0, pierDEM - deckY + 0.18);
+        if (dir > 0 && px > 0) southPierBaseTop = pBaseTop;
+        const pBot = Math.min(-1.0, pierDEM - deckY - 2.6);
+        const pShaftTop = pBaseTop + 1.45;
+        const pShaftH = Math.max(2.4, pShaftTop - pBot);
+        addBox(bridge, 0.78, pShaftH, 0.78, mat.llenroc, px, pBot + pShaftH / 2, lz, true);
+        addBox(bridge, 0.94, 0.18, 0.94, mat.limestone, px, pShaftTop + 0.09, lz, true);
+        addCyl(bridge, 0.16, 0.2, 0.14, 8, mat.jetBlack, px, pShaftTop + 0.24, lz, false);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat.lampGlobe);
-        globe.position.set(px, 1.9, lz);
+        globe.position.set(px, pShaftTop + 0.48, lz);
         bridge.add(globe);
         const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 8), mat.jetBlack);
-        cap.position.set(px, 2.16, lz);
+        cap.position.set(px, pShaftTop + 0.74, lz);
         bridge.add(cap);
       }
 
-      // Grounded bluestone approach ramp/step transition meeting yN / yS cleanly
-      const yEnd = dir < 0 ? yN : yS;
-      const rampLen = 3.6;
-      const targetY = Math.min(-0.15, (yEnd - deckY) - 0.3);
-      const rampTilt = Math.atan2(targetY, rampLen) * dir;
-      const rampZ = dir * (halfSpan + rampLen / 2 - 0.05);
-      const ramp = addBox(bridge, 3.4, 0.3, rampLen + 0.2, mat.bluestone, 0, targetY / 2 - 0.05, rampZ, true);
-      ramp.rotation.x = -rampTilt;
-      addBox(bridge, 3.4, 3.2, rampLen, mat.gorgeStone, 0, targetY - 1.6, rampZ, false);
+      if (dir < 0) {
+        // North approach drops -7.24m to yN=-46.78: replace 64.5-deg cliff-ramp with grounded stone landing + stairway
+        const landLen = 2.4;
+        const landZ = -(halfSpan + landLen / 2);
+        const landBot = Math.min(yN, gorgeFloorY) - deckY - 2.5;
+        const landH = Math.max(4.0, -0.05 - landBot);
+        addBox(bridge, 3.6, 0.28, landLen, mat.bluestone, 0, -0.04, landZ, true);
+        addBox(bridge, 3.6, landH, landLen, mat.llenroc, 0, landBot + landH / 2, landZ, true);
+
+        const stairSteps = 14;
+        const stepRun = 0.52;
+        const stairEndZ = -(halfSpan + landLen + stairSteps * stepRun);
+        const yStairEnd = Math.min(yN, getH(x, z + stairEndZ));
+        const totalDrop = Math.max(1.2, deckY - yStairEnd);
+        const stepRise = totalDrop / stairSteps;
+        const stairBotY = yStairEnd - deckY - 2.8;
+        for (let s = 0; s < stairSteps; s++) {
+          const sz = -(halfSpan + landLen + (s + 0.5) * stepRun);
+          const sTop = -(s + 1) * stepRise;
+          const sH = Math.max(0.8, sTop - stairBotY);
+          addBox(bridge, 3.2, 0.16, stepRun + 0.04, mat.bluestone, 0, sTop - 0.08, sz, true);
+          addBox(bridge, 3.1, sH, stepRun + 0.02, mat.llenroc, 0, stairBotY + sH / 2, sz, false);
+        }
+        // Dark-steel stair handrails & posts flanking both sides of the north stairway
+        const stairLen = stairSteps * stepRun;
+        const stairDiag = Math.hypot(stairLen, totalDrop);
+        const stairPitch = Math.atan2(totalDrop, stairLen);
+        const stairMidZ = -(halfSpan + landLen + stairLen / 2);
+        const stairMidY = -totalDrop / 2;
+        for (const sx of [-1.62, 1.62]) {
+          // Landing side rails
+          addBox(bridge, 0.08, 0.08, landLen, mat.jetBlack, sx, 1.15, landZ, false);
+          addBox(bridge, 0.08, 1.15, 0.08, mat.jetBlack, sx, 0.58, -(halfSpan + landLen), false);
+          // Sloped stair handrail
+          const hRail = addBox(bridge, 0.08, 0.08, stairDiag, mat.jetBlack, sx, stairMidY + 1.05, stairMidZ, false);
+          hRail.rotation.x = -stairPitch;
+          for (let p = 2; p <= stairSteps; p += 3) {
+            const pz = -(halfSpan + landLen + p * stepRun);
+            const py = -p * stepRise;
+            addBox(bridge, 0.07, 1.08, 0.07, mat.jetBlack, sx, py + 0.54, pz, false);
+          }
+        }
+      } else {
+        // South approach rises onto -35.95m south rim: gently-graded bluestone ramp clamped <= 14 degrees
+        const rampLen = 4.2;
+        const yEnd = getH(x, z + halfSpan + rampLen);
+        const maxDelta = rampLen * 0.24; // ~13.5 deg max
+        const deltaY = Math.max(-maxDelta, Math.min(maxDelta, yEnd - deckY));
+        const rx = -Math.atan2(deltaY, rampLen);
+        const rampZ = halfSpan + rampLen / 2 - 0.05;
+        const ramp = addBox(bridge, 3.6, 0.3, rampLen + 0.2, mat.bluestone, 0, deltaY / 2 - 0.05, rampZ, true);
+        ramp.rotation.x = rx;
+        const baseBot = Math.min(-2.5, yEnd - deckY - 3.0);
+        const baseTop = Math.min(0, deltaY) - 0.1;
+        const baseH = Math.max(2.6, baseTop - baseBot);
+        addBox(bridge, 3.5, baseH, rampLen, mat.gorgeStone, 0, baseBot + baseH / 2, rampZ, false);
+      }
     }
+
+    // Flush-mounted FALL CREEK SUSPENSION BRIDGE plaque on south-east gateway pier face
+    const suspSign = makeSignPanel(1.36, 0.34, 'FALL CREEK SUSPENSION BRIDGE', '#2B2B2B', '#FFFFFF', 448, 96, mat.limestone);
+    suspSign.position.set(2.1, southPierBaseTop + 0.92, halfSpan + 1.02);
+    bridge.add(suspSign);
 
     group.add(bridge);
     anchors.suspensionBridge = new THREE.Vector3(x, deckY + 3, z);
@@ -4092,7 +4243,7 @@ export function buildRegion(ctx) {
     }
 
     group.add(beebe);
-    anchors.sackettBridge = new THREE.Vector3(sx, deckY + 2.5, sz);
+    anchors.sackettBridge = new THREE.Vector3(sx, yMid + 2.5, sz);
     anchors.beebeLake = new THREE.Vector3(gx, gy + 2.5, gz);
   }
 
@@ -4164,17 +4315,36 @@ export function buildRegion(ctx) {
     overlook.rotation.y = 0.25;
 
     // West & East Llenroc stone overlook terraces at both ends of the 34m Triphammer Footbridge (z = -5.0)
-    let westTy = 1.35;
+    const cosR = Math.cos(0.25);
+    const sinR = Math.sin(0.25);
+    const toWorldXZ = (lx, lz) => [bx + lx * cosR + lz * sinR, bz - lx * sinR + lz * cosR];
+    const balusterPositions = [];
+
+    let westTy = 1.48;
     for (const side of [-1, 1]) {
       const tx = side * 19.6;
       const tz = -5.0;
-      const wx = bx + tx * Math.cos(0.25) + tz * Math.sin(0.25);
-      const wz = bz - tx * Math.sin(0.25) + tz * Math.cos(0.25);
-      const ty = Math.max(getH(wx, wz) - by, 1.35);
+      // Sample all 4 corners + center DEM so retaining plinths penetrate >= 2.5m below every corner (zero floating)
+      let minCornerH = Infinity;
+      let centerH = getH(...toWorldXZ(tx, tz));
+      for (const fx of [-2.8, 0, 2.8]) {
+        for (const fz of [-3.2, 0, 3.2]) {
+          const h = getH(...toWorldXZ(tx + fx, tz + fz));
+          if (h < minCornerH) minCornerH = h;
+        }
+      }
+      // Raise ty to 1.48 so bluestone deck top (ty + 0.37 = 1.85) meets streetscape.js Triphammer Footbridge flush
+      const ty = Math.max(centerH - by, 1.48);
       if (side === -1) westTy = ty;
 
-      // Grounded stone terrace platform sunk 4m into gorge rim
-      addBox(overlook, 5.4, 4.4, 6.2, mat.llenroc, tx, ty - 2.0, tz, true);
+      const plinthBot = minCornerH - by - 2.5;
+      const plinthTop = ty + 0.13;
+      const plinthH = Math.max(4.4, plinthTop - plinthBot);
+      addBox(overlook, 5.4, plinthH, 6.2, mat.llenroc, tx, plinthBot + plinthH / 2, tz, true);
+      // Stepped battered stone buttress skirt reinforcing the deep gorge retaining plinth
+      addBox(overlook, 6.0, plinthH * 0.52, 6.8, mat.gorgeStone, tx, plinthBot + plinthH * 0.26, tz, false);
+      addBox(overlook, 5.7, plinthH * 0.28, 6.5, mat.llenroc, tx, plinthBot + plinthH * 0.52, tz, false);
+      // Bluestone terrace deck (top at ty + 0.37 = 1.85 local)
       addBox(overlook, 5.6, 0.24, 6.4, mat.bluestone, tx, ty + 0.25, tz, true);
 
       // Stone corner piers at bridge entry
@@ -4183,11 +4353,30 @@ export function buildRegion(ctx) {
         addBox(overlook, 1.15, 0.2, 1.15, mat.limestone, tx - side * 2.1, ty + 1.9, tz + dz, true);
       }
 
-      // Brushed non-corrosive aluminum overlook railing along the falls-facing (+Z) edge
-      addBox(overlook, 5.2, 0.09, 0.09, mat.aluminum, tx, ty + 1.38, tz + 2.95, false);
-      addBox(overlook, 5.2, 0.07, 0.07, mat.aluminum, tx, ty + 0.85, tz + 2.95, false);
-      for (const rx of [-2.2, -0.75, 0.75, 2.2]) {
-        addBox(overlook, 0.08, 1.15, 0.08, mat.aluminum, tx + rx, ty + 0.85, tz + 2.95, false);
+      // Brushed non-corrosive aluminum 3-rail safety fencing wrapping falls-facing (+Z) AND outer gorge (±X) edges
+      const railYs = [
+        [ty + 1.38, 0.09],
+        [ty + 1.0, 0.065],
+        [ty + 0.64, 0.065],
+      ];
+      for (const [ry, thick] of railYs) {
+        // Falls-facing +Z edge
+        addBox(overlook, 5.28, thick, thick, mat.aluminum, tx, ry, tz + 2.95, false);
+        // Outer gorge drop-off ±X edge
+        addBox(overlook, thick, thick, 5.96, mat.aluminum, tx + side * 2.62, ry, tz, false);
+      }
+      // Corner & intermediate posts + instanced vertical balusters
+      for (const rx of [-2.62, -0.88, 0.88, 2.62]) {
+        addBox(overlook, 0.08, 1.05, 0.08, mat.aluminum, tx + rx, ty + 0.88, tz + 2.95, false);
+      }
+      for (let bxOff = -2.4; bxOff <= 2.41; bxOff += 0.32) {
+        balusterPositions.push([tx + bxOff, ty + 0.88, tz + 2.95]);
+      }
+      for (const rz of [-2.95, -1.0, 1.0, 2.95]) {
+        addBox(overlook, 0.08, 1.05, 0.08, mat.aluminum, tx + side * 2.62, ty + 0.88, tz + rz, false);
+      }
+      for (let bzOff = -2.75; bzOff <= 2.76; bzOff += 0.32) {
+        balusterPositions.push([tx + side * 2.62, ty + 0.88, tz + bzOff]);
       }
 
       // Overlook bench & period lamp post
@@ -4198,14 +4387,46 @@ export function buildRegion(ctx) {
       for (const sx of [-0.8, 0.8]) addBox(b, 0.08, 0.52, 0.55, mat.darkBronze, sx, 0.24, -0.02, false);
       overlook.add(b);
       addLampPost(overlook, tx + side * 2.1, ty + 0.36, tz - 2.3, 3.9);
+
+      // Grounded 4-step bluestone trailhead transition on the east terrace connecting to Beebe Lake loop trail
+      if (side === 1) {
+        const trailStepCount = 4;
+        for (let s = 0; s < trailStepCount; s++) {
+          const sz = tz - 3.2 - (s + 0.5) * 0.56;
+          const sTop = ty + 0.22 - s * 0.18;
+          const sDEM = getH(...toWorldXZ(tx, sz));
+          const sBot = Math.min(sDEM - by - 2.0, sTop - 1.4);
+          const sH = Math.max(0.8, sTop - sBot);
+          addBox(overlook, 3.4, 0.16, 0.58, mat.bluestone, tx, sTop - 0.08, sz, true);
+          addBox(overlook, 3.3, sH, 0.56, mat.llenroc, tx, sBot + sH / 2, sz, false);
+        }
+      }
     }
 
-    // Interpretive historical plaque on the west overlook terrace facing the falls (anchored to westTy)
-    const plaque = makeSignPanel(3.4, 0.62, 'TRIPHAMMER FALLS · BEEBE LAKE DAM', '#2B2B2B', '#FFFFFF', 448, 64, mat.limestone);
-    plaque.position.set(-19.6, westTy + 1.38, -2.1);
+    // Instanced vertical brushed-aluminum balusters for both overlook terraces
+    const tripBalInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.032, 0.98, 0.032),
+      mat.aluminum,
+      balusterPositions.length
+    );
+    const tbMat4 = new THREE.Matrix4();
+    for (let i = 0; i < balusterPositions.length; i++) {
+      const [px, py, pz] = balusterPositions[i];
+      tbMat4.makeTranslation(px, py, pz);
+      tripBalInst.setMatrixAt(i, tbMat4);
+    }
+    tripBalInst.instanceMatrix.needsUpdate = true;
+    overlook.add(tripBalInst);
+
+    // Interpretive historical plaque on an angled dark-bronze lectern stand set back at tz + 1.6 (-3.4), clear of railing (-2.05)
+    const lecternZ = -5.0 + 1.6;
+    const plaque = makeSignPanel(2.8, 0.56, 'TRIPHAMMER FALLS · BEEBE LAKE DAM', '#2B2B2B', '#FFFFFF', 448, 64, mat.darkBronze);
+    plaque.position.set(-19.6, westTy + 1.26, lecternZ);
+    plaque.rotation.x = -0.35;
     overlook.add(plaque);
-    for (const sx of [-1.2, 1.2]) {
-      addCyl(overlook, 0.05, 0.05, 1.2, 6, mat.darkBronze, -19.6 + sx, westTy + 0.72, -2.1, false);
+    for (const sx of [-1.05, 1.05]) {
+      addCyl(overlook, 0.045, 0.055, 0.88, 6, mat.darkBronze, -19.6 + sx, westTy + 0.80, lecternZ, false);
+      addBox(overlook, 0.18, 0.06, 0.18, mat.darkBronze, -19.6 + sx, westTy + 0.39, lecternZ, false);
     }
 
     group.add(overlook);

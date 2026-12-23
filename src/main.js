@@ -87,6 +87,7 @@ async function init() {
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
+  renderer.info.autoReset = false;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, activeQuality.cameraFar);
@@ -99,12 +100,17 @@ async function init() {
 
   setBootProgress(58, 'Constructing 710 architectural Cornell buildings & 1,539 roads...');
   const campus = new CampusBuilder(campusData, terrain, buildingCatalog);
+  if (campus._detailMats?.roofFlash) campus._detailMats.roofFlash.userData.noBake = true;
   optimizeStaticGroup(campus.group, { shadowRadiusThreshold: 8.5, chunkSize: 360 });
   freezeStaticTransforms(campus.group);
   scene.add(campus.group);
 
   const weather = new WeatherSystem(scene, terrain, campus);
   if (typeof weather.initEnvironment === 'function') weather.initEnvironment(renderer);
+  canvas.addEventListener('webglcontextrestored', () => {
+    weather.rebuildEnvironment();
+    renderer.shadowMap.needsUpdate = true;
+  });
   const audio = new AudioEngine();
 
   setBootProgress(78, 'Assembling Cornell landmarks & Easter eggs...');
@@ -118,18 +124,19 @@ async function init() {
     nightLights: weather.nightLights,
   };
 
+  const runtimeErrors = [];
   const builders = [
-    buildCentralCampus,
-    buildNorthCampus,
-    buildEngQuad,
-    buildAgQuadAthletics,
-    buildWestCollegetown,
-    buildStreetscape,
-    buildAllSectors,
+    ['centralCampus', buildCentralCampus],
+    ['northCampus', buildNorthCampus],
+    ['engQuad', buildEngQuad],
+    ['agQuadAthletics', buildAgQuadAthletics],
+    ['westCollegetown', buildWestCollegetown],
+    ['streetscape', buildStreetscape],
+    ['sectors', buildAllSectors],
   ];
   const regionGroups = [];
   let streetscapeGroup = null;
-  for (const fn of builders) {
+  for (const [regionName, fn] of builders) {
     try {
       const res = fn(ctx);
       if (res?.group) {
@@ -144,7 +151,8 @@ async function init() {
       }
       if (res?.anchors) Object.assign(anchors, res.anchors);
     } catch (err) {
-      console.error('Region build error:', err);
+      console.error(`Region build error (${regionName}):`, err);
+      runtimeErrors.push({ region: regionName, message: err?.message || String(err) });
     }
   }
   // Automatically detect every animated mesh across all 5 landmark regions, then batch all static landmark geometry
@@ -201,6 +209,7 @@ async function init() {
       strippedLights: 0,
       hiddenSkipped: 0,
       colorBaked: 0,
+      geometriesDisposed: 0,
     };
     for (const g of groups) {
       const st = g.userData?.optimizerStats;
@@ -215,6 +224,7 @@ async function init() {
       totals.strippedLights += st.strippedLights || 0;
       totals.hiddenSkipped += st.hiddenSkipped ?? 0;
       totals.colorBaked += st.colorBaked ?? 0;
+      totals.geometriesDisposed += st.geometriesDisposed ?? 0;
     }
     return totals;
   };
@@ -358,6 +368,7 @@ async function init() {
     updateSectorVisibility(player.pos);
     renderer.shadowMap.needsUpdate = true;
     lastShadowX = Infinity;
+    lastShadowY = Infinity;
     lastShadowZ = Infinity;
     return false;
   };
@@ -498,6 +509,7 @@ async function init() {
       pixelRatio: renderer.getPixelRatio(),
       shadowMapSize: weather.sun?.shadow?.mapSize?.x || 0,
       optimizer: getOptimizerSummary(),
+      runtimeErrors,
     }),
   };
 
@@ -537,9 +549,11 @@ async function init() {
   let elapsed = 0;
   let frameCount = 0;
   let lastShadowX = Infinity;
+  let lastShadowY = Infinity;
   let lastShadowZ = Infinity;
   let lastTimePreset = weather.timePreset;
   let lastWeather = weather.weather;
+  const brokenAnimatables = new Set();
   updateSectorVisibility(player.pos);
 
   function animate() {
@@ -573,16 +587,19 @@ async function init() {
     }
 
     // Smart shadow-map updates: only re-rasterize shadows when active anchor/sun moves or time/weather changes
+    const shadowY = weather.sun.target.position.y;
     const dxS = activeAnchor.x - lastShadowX;
+    const dyS = shadowY - lastShadowY;
     const dzS = activeAnchor.z - lastShadowZ;
     if (
-      dxS * dxS + dzS * dzS > activeQuality.shadowMoveDistSq ||
+      dxS * dxS + dyS * dyS + dzS * dzS > activeQuality.shadowMoveDistSq ||
       weather.timePreset !== lastTimePreset ||
       weather.weather !== lastWeather ||
       frameCount <= 3
     ) {
       renderer.shadowMap.needsUpdate = true;
       lastShadowX = activeAnchor.x;
+      lastShadowY = shadowY;
       lastShadowZ = activeAnchor.z;
       lastTimePreset = weather.timePreset;
       lastWeather = weather.weather;
@@ -591,12 +608,21 @@ async function init() {
     const wState = weather.getState();
     for (let i = 0; i < animatables.length; i++) {
       const a = animatables[i];
-      if (typeof a.update === 'function') a.update(elapsed, dt, wState);
+      if (!a || brokenAnimatables.has(a) || typeof a.update !== 'function') continue;
+      try {
+        a.update(elapsed, dt, wState);
+      } catch (err) {
+        brokenAnimatables.add(a);
+        const label = a.name || `animatable[${i}]`;
+        console.error(`Animatable update error (${label}):`, err);
+        runtimeErrors.push({ region: label, message: err?.message || String(err) });
+      }
     }
 
     // Unclamped frame delta so the telemetry badge can report real FPS below 20
     perfInfo.dt = rawDt;
     hud.update(camera, minigames.getActiveWaypoint(), perfInfo);
+    renderer.info.reset();
     renderer.render(scene, camera);
   }
 

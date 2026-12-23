@@ -103,7 +103,7 @@ function makeNoParkingTexture() {
   return tex;
 }
 
-function addRibbonSidewalk(group, pts, width, getHeight, mat, curbMat) {
+function addRibbonSidewalk(group, pts, width, getHeight, mat, curbMat, curbOffset = width * 0.5 + 0.06) {
   for (let i = 0; i < pts.length - 1; i++) {
     const [x1, z1] = pts[i];
     const [x2, z2] = pts[i + 1];
@@ -138,7 +138,7 @@ function addRibbonSidewalk(group, pts, width, getHeight, mat, curbMat) {
         const curb = new THREE.Mesh(new THREE.BoxGeometry(0.18, slabH + 0.04, subLen), curbMat);
         const nx = Math.cos(yaw);
         const nz = -Math.sin(yaw);
-        curb.position.set(mx - nx * (width * 0.5 + 0.06), my + 0.16 - slabH * 0.5, mz - nz * (width * 0.5 + 0.06));
+        curb.position.set(mx - nx * curbOffset, my + 0.16 - slabH * 0.5, mz - nz * curbOffset);
         curb.rotation.order = 'YXZ';
         curb.rotation.y = yaw;
         curb.rotation.x = -pitch;
@@ -276,16 +276,26 @@ function addShrubCluster(group, x, z, getHeight, radius, height, seed, leafMats)
   group.add(g);
 }
 
-function addParkedCar(group, x, z, yaw, bodyHex, isSuv, getHeight) {
-  const y = getHeight(x, z);
-  const car = new THREE.Group();
-  car.position.set(x, y + 0.04, z);
-  car.rotation.y = yaw;
+// Seat a vehicle on the DEM plane under its four wheels; `lift` is the paving height above grade
+function seatVehicle(getHeight, vehicle, x, z, yaw, halfTrack, halfBase, lift) {
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const wheelY = (lx, lz) => getHeight(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+  const fl = wheelY(-halfTrack, halfBase);
+  const fr = wheelY(halfTrack, halfBase);
+  const rl = wheelY(-halfTrack, -halfBase);
+  const rr = wheelY(halfTrack, -halfBase);
+  vehicle.position.set(x, (fl + fr + rl + rr) / 4 + lift, z);
+  vehicle.rotation.order = 'YXZ';
+  vehicle.rotation.set(
+    -Math.atan((fl + fr - rl - rr) / (4 * halfBase)),
+    yaw,
+    Math.atan((fr + rr - fl - rl) / (4 * halfTrack))
+  );
+}
 
-  // Match longitudinal road slope
-  const fY = getHeight(x + Math.sin(yaw) * 2.0, z + Math.cos(yaw) * 2.0);
-  const bY = getHeight(x - Math.sin(yaw) * 2.0, z - Math.cos(yaw) * 2.0);
-  car.rotation.x = -Math.atan2(fY - bY, 4.0);
+function addParkedCar(group, x, z, yaw, bodyHex, isSuv, getHeight) {
+  const car = new THREE.Group();
 
   const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.32, metalness: 0.38 });
   const glassMat = new THREE.MeshStandardMaterial({ color: '#1f2833', roughness: 0.15, metalness: 0.55 });
@@ -299,6 +309,7 @@ function addParkedCar(group, x, z, yaw, bodyHex, isSuv, getHeight) {
   const lowerH = isSuv ? 0.82 : 0.68;
   const cabinH = isSuv ? 0.68 : 0.56;
   const cabinLen = isSuv ? 2.55 : 2.15;
+  seatVehicle(getHeight, car, x, z, yaw, wid * 0.48, len * 0.31, 0.31);
 
   const lower = new THREE.Mesh(new THREE.BoxGeometry(wid, lowerH, len), bodyMat);
   lower.position.y = 0.34 + lowerH * 0.5;
@@ -430,19 +441,20 @@ export function buildSector(ctx) {
   ];
 
   // 1. Concrete sidewalks & raised curbs along both sides of Stewart Ave
-  // East sidewalk curving cleanly around Stewart Ave / South Ave corner (stays outside w=8m road)
+  // East sidewalk follows the OSM footpath line around the Stewart Ave / South Ave corner; its curb stands
+  // in the narrow verge between footpath (w=2.4m) and road (w=8m)
   const eastSidewalkPts = [
-    [-423.2, 291.8],
-    [-415.0, 304.2],
-    [-407.0, 316.5],
-    [-400.6, 325.8],
-    [-397.4, 329.2],
-    [-392.8, 331.4],
-    [-386.2, 332.0],
-    [-378.8, 331.0],
-    [-372.8, 329.0],
+    [-421.8, 291.1],
+    [-413.8, 303.3],
+    [-405.8, 315.5],
+    [-400.1, 324.2],
+    [-395.9, 327.0],
+    [-391.0, 328.5],
+    [-386.6, 328.8],
+    [-382.3, 329.1],
+    [-376.0, 327.0],
   ];
-  addRibbonSidewalk(group, eastSidewalkPts, 1.75, getHeight, sidewalkMat, curbMat);
+  addRibbonSidewalk(group, eastSidewalkPts, 1.75, getHeight, sidewalkMat, curbMat, 1.34);
 
   // West sidewalk along Stewart Ave (separated from curb by narrow grass verge)
   const westSidewalkPts = [
@@ -463,18 +475,18 @@ export function buildSector(ctx) {
     [-411.5, 303.2],
     [-403.8, 314.8],
     [-398.4, 322.8],
-    [-394.8, 326.5],
-    [-389.6, 328.4],
-    [-382.5, 328.4],
-    [-374.5, 326.5],
+    [-395.1, 325.2],
+    [-390.6, 326.5],
+    [-382.6, 327.1],
+    [-374.0, 324.3],
   ];
   addRetainingWall(group, retainingWallPts, 1.35, 0.58, getHeight, bluestoneMat, wallCapMat);
 
-  // 3. Parked cars along the east curb of Stewart Ave (Angles 0°, 60°, 300°)
+  // 3. Parked cars along the east curb of Stewart Ave, standing on its raised asphalt (Angles 0°, 60°, 300°)
   const roadYawNNW = Math.atan2(-22.5, -34.7);
-  addParkedCar(group, -406.8, 318.8, roadYawNNW, '#eef0f2', true, getHeight);  // White SUV
-  addParkedCar(group, -410.4, 313.2, roadYawNNW, '#4a1e24', true, getHeight);  // Dark maroon SUV
-  addParkedCar(group, -416.0, 304.6, roadYawNNW, '#8c2328', false, getHeight); // Red sedan
+  addParkedCar(group, -407.2, 319.05, roadYawNNW, '#eef0f2', true, getHeight);  // White SUV
+  addParkedCar(group, -410.8, 313.45, roadYawNNW, '#4a1e24', true, getHeight);  // Dark maroon SUV
+  addParkedCar(group, -416.4, 304.85, roadYawNNW, '#8c2328', false, getHeight); // Red sedan
 
   // 4. East lawn mature trees, sapling & corner shrub behind bluestone wall (Angles 0°, 60°, 120°)
   const eastTrees = [
@@ -492,7 +504,7 @@ export function buildSector(ctx) {
   // Conical young tree right behind the stone wall in 60° view
   addConicalSapling(group, -393.5, 322.2, getHeight, 7.6, trunkMat, leafMats[0]);
   // Dense shrub at curved retaining wall corner (60° & 120°)
-  addShrubCluster(group, -384.0, 327.0, getHeight, 2.4, 2.8, 21, leafMats);
+  addShrubCluster(group, -384.0, 323.6, getHeight, 2.4, 2.8, 21, leafMats);
 
   // 5. Dense wooded west embankment / ravine forest (Angles 180°, 240°, 300°, 0°)
   const westTrees = [
@@ -542,9 +554,9 @@ export function buildSector(ctx) {
   }
 
   // 7. Roadside signage, campus streetlamp & fire hydrant
-  // "NO PARKING" sign on east grass strip (0° & 60°)
+  // "NO PARKING" sign on the lawn just behind the bluestone wall (0° & 60°)
   {
-    const sx = -400.2, sz = 324.8;
+    const sx = -397.9, sz = 322.1;
     const sy = getHeight(sx, sz);
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.6, 6), metalMat);
     post.position.set(sx, sy + 1.0, sz);
@@ -647,11 +659,11 @@ export function buildSector(ctx) {
 
   // 8. Dense roadside hedge & evergreen backdrop across SE intersection (Angles 120° & 180°)
   const hedgePts = [
-    [-385.5, 362.5],
-    [-381.0, 359.5],
-    [-376.5, 356.2],
-    [-372.0, 353.0],
-    [-367.5, 350.0],
+    [-380.0, 368.0],
+    [-377.4, 363.4],
+    [-375.0, 359.4],
+    [-371.5, 357.0],
+    [-366.8, 356.6],
   ];
   hedgePts.forEach(([hx, hz], idx) => {
     addShrubCluster(group, hx, hz, getHeight, 2.5, 2.5, 80 + idx, leafMats);
@@ -663,7 +675,7 @@ export function buildSector(ctx) {
   {
     const px = -410.4, pz = 359.8;
     const py = getHeight(px, pz);
-    const porchSink = 2.4;
+    const porchSink = 3.6;
     const darkSidingMat = new THREE.MeshStandardMaterial({ color: '#4d463e', roughness: 0.88 });
     const trimWhiteMat = new THREE.MeshStandardMaterial({ color: '#e8e4da', roughness: 0.72 });
     const roofDarkMat = new THREE.MeshStandardMaterial({ color: '#33363b', roughness: 0.85 });

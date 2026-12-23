@@ -314,11 +314,26 @@ export function buildSector(ctx) {
     group.add(sGroup);
   }
 
+  // Seat a vehicle on the DEM plane under its four wheels; `lift` is the paving height above grade
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, halfBase, lift) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
+    vehicle.position.set(x, (fl + fr + rl + rr) / 4 + lift, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(
+      -Math.atan((fl + fr - rl - rr) / (4 * halfBase)),
+      yaw,
+      Math.atan((fr + rr - fl - rl) / (4 * halfTrack))
+    );
+  }
+
   function addParkedCar(x, z, yaw, bodyColor, isMinivan = false) {
-    const y = getHeight(x, z);
     const car = new THREE.Group();
-    car.position.set(x, y + 0.06, z);
-    car.rotation.y = yaw;
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.32, metalness: 0.45 });
     const tireMat = new THREE.MeshStandardMaterial({ color: '#1a1c1f', roughness: 0.9 });
@@ -328,6 +343,7 @@ export function buildSector(ctx) {
     const len = isMinivan ? 4.85 : 4.4;
     const wid = isMinivan ? 1.92 : 1.82;
     const bodyH = isMinivan ? 0.82 : 0.68;
+    seatVehicle(car, x, z, yaw, wid / 2 - 0.05, len * 0.32, 0.02);
 
     // Lower body
     const lower = new THREE.Mesh(new THREE.BoxGeometry(wid, bodyH, len), bodyMat);
@@ -369,37 +385,45 @@ export function buildSector(ctx) {
 
   // =========================================================================
   // 1. SOUTH-SIDE CONCRETE SIDEWALK & CURB ALONG THURSTON AVENUE
-  //    (Runs along south edge of road, offset 4.2m..5.7m from centerline)
+  //    (Runs along south edge of road, offset 4.2m..5.7m from centerline, easing 0.35m further out and
+  //    ending before Thurston Avenue bends south at the last centerline point)
   // =========================================================================
   {
     const steps = 28;
+    const walkEnd = 0.955;
     for (let i = 0; i < steps; i++) {
-      const s0 = i / steps;
-      const s1 = (i + 1) / steps;
+      const s0 = (i / steps) * walkEnd;
+      const s1 = ((i + 1) / steps) * walkEnd;
       const sm = (s0 + s1) * 0.5;
+      const ease = 0.35 * Math.max(0, Math.min(1, (sm - 0.6) / 0.15));
       const p0 = sampleRoad(s0);
       const p1 = sampleRoad(s1);
       const pm = sampleRoad(sm);
       const segLen = Math.hypot(p1.x - p0.x, p1.z - p0.z) + 0.14;
 
       // Sidewalk slab (offset 4.95m south of centerline, width 1.45m, sunk 1.6m)
-      const sx = pm.x - pm.nx * 4.95;
-      const sz = pm.z - pm.nz * 4.95;
+      const sx = pm.x - pm.nx * (4.95 + ease);
+      const sz = pm.z - pm.nz * (4.95 + ease);
       const sy = getHeight(sx, sz);
+      const gradeAt = (off) => {
+        const ya = getHeight(p0.x - pm.nx * off, p0.z - pm.nz * off);
+        const yb = getHeight(p1.x - pm.nx * off, p1.z - pm.nz * off);
+        return -Math.atan2(yb - ya, segLen - 0.14);
+      };
       const slabH = 1.75;
       const slab = new THREE.Mesh(new THREE.BoxGeometry(1.45, slabH, segLen), concreteMat);
       slab.position.set(sx, sy + 0.14 - slabH / 2, sz);
-      slab.rotation.y = pm.yaw;
+      slab.rotation.set(gradeAt(4.95 + ease), pm.yaw, 0, 'YXZ');
       slab.receiveShadow = true;
       group.add(slab);
 
       // Raised concrete curb along road edge (offset 4.18m south)
-      const cx = pm.x - pm.nx * 4.18;
-      const cz = pm.z - pm.nz * 4.18;
+      const cx = pm.x - pm.nx * (4.18 + ease);
+      const cz = pm.z - pm.nz * (4.18 + ease);
       const cy = getHeight(cx, cz);
       const curb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.82, segLen), curbMat);
       curb.position.set(cx, cy + 0.18 - 0.91, cz);
-      curb.rotation.y = pm.yaw;
+      curb.rotation.set(gradeAt(4.18 + ease), pm.yaw, 0, 'YXZ');
       curb.receiveShadow = true;
       group.add(curb);
     }
@@ -649,9 +673,16 @@ export function buildSector(ctx) {
 
     // Gray utility box on east corner (visible in SV 120° & 180°)
     const utilBox = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.1, 0.85), utilBoxMat);
-    utilBox.position.set(7.35, 0.55, -0.8);
+    const utilX = fx + 7.35 * Math.cos(houseYaw) - 0.8 * Math.sin(houseYaw);
+    const utilZ = fz - 7.35 * Math.sin(houseYaw) - 0.8 * Math.cos(houseYaw);
+    const utilTop = getHeight(utilX, utilZ) - fy + 0.1; // pad top, local to hGroup
+    utilBox.position.set(7.35, utilTop + 0.55, -0.8);
     utilBox.castShadow = true;
     hGroup.add(utilBox);
+    const utilPad = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.7, 1.05), concreteMat);
+    utilPad.position.set(7.35, utilTop - 0.35, -0.8);
+    utilPad.receiveShadow = true;
+    hGroup.add(utilPad);
 
     // Timber Carport immediately west of 119 Thurston Ave (local x ≈ -9.8, z ≈ -1.4)
     const cpX = -9.8;

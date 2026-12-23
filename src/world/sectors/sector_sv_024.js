@@ -481,9 +481,13 @@ export function buildSector(ctx) {
     for (const [bx, bz] of [[-351.2, -251.4], [-349.8, -250.6]]) {
       const by = getHeight(bx, bz);
       const bin = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.05, 0.62), matDarkMetal);
-      bin.position.set(bx, by + 0.52, bz);
+      bin.position.set(bx, by + 0.05 + 0.525, bz);
       bin.castShadow = true;
       group.add(bin);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.5, 0.82), matDarkConcrete);
+      pad.position.set(bx, by + 0.05 - 0.25, bz);
+      pad.receiveShadow = true;
+      group.add(pad);
     }
   }
   buildFacadeDetails();
@@ -763,18 +767,34 @@ export function buildSector(ctx) {
   // ---------------------------------------------------------------------------
   // 6. Parked Vehicles (strictly off McGraw Place asphalt, in apartment drive/apron)
   // ---------------------------------------------------------------------------
+  // Seat a vehicle on the DEM plane under its four wheels; `lift` is the paving height above grade
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, halfBase, lift) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
+    vehicle.position.set(x, (fl + fr + rl + rr) / 4 + lift, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(
+      -Math.atan((fl + fr - rl - rr) / (4 * halfBase)),
+      yaw,
+      Math.atan((fr + rr - fl - rl) / (4 * halfTrack))
+    );
+  }
+
   function addParkedCar(x, z, yaw, bodyHex, isPickup = false) {
     if (distToMcGrawPlace(x, z) < 5.2) return;
-    const y = getHeight(x, z);
     const car = new THREE.Group();
-    car.position.set(x, y, z);
-    car.rotation.y = yaw;
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.35, metalness: 0.45 });
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: 0.9 });
 
     const len = isPickup ? 5.1 : 4.4;
     const w = 1.92;
+    seatVehicle(car, x, z, yaw, w * 0.48, len * 0.32, 0);
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(w, 0.72, len), bodyMat);
     chassis.position.y = 0.64;
     chassis.castShadow = true;
@@ -820,7 +840,7 @@ export function buildSector(ctx) {
   addParkedCar(-369.2, -254.5, 0.52, 0xb82222, true);
   addParkedCar(-371.8, -257.8, 0.52, 0x242c38, false);
   // Silver SUV parked off-road along east apartment side
-  addParkedCar(-320.2, -245.5, -0.58, 0x9fa6ac, false);
+  addParkedCar(-321.0, -245.5, -0.58, 0x9fa6ac, false);
 
   // Smooth day / sunset / night fade for lamp lenses & additive halos
   if (Array.isArray(ctx?.animatables)) {

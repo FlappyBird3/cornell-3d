@@ -179,6 +179,39 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   for (let mz = -12; mz <= 12; mz += 6) {
     addBox(g, 0.24, lowerH, 0.22, shared.steelDark, -12.08, lowerH / 2 + 0.3, mz, false, false);
   }
+  // Morphosis diagonal steel-skin mullions (InstancedMesh) across lower 2-story recessed glass (N, S, W faces)
+  const lowerDiagCount = 8 * 2 * 2 + 4 * 2;
+  const lowerDiagInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.18, 9.5, 0.2),
+    shared.steelDark,
+    lowerDiagCount
+  );
+  const ldDummy = new THREE.Object3D();
+  let ldIdx = 0;
+  for (let bi = 0; bi < 8; bi++) {
+    const bx = -6.5 + bi * 5;
+    for (const sz of [16.12, -16.12]) {
+      for (const tilt of [0.5, -0.5]) {
+        ldDummy.position.set(bx, lowerH / 2 + 0.3, sz);
+        ldDummy.rotation.set(0, 0, tilt);
+        ldDummy.scale.set(1, 1, 1);
+        ldDummy.updateMatrix();
+        lowerDiagInst.setMatrixAt(ldIdx++, ldDummy.matrix);
+      }
+    }
+  }
+  for (let bi = 0; bi < 4; bi++) {
+    const bz = -9 + bi * 6;
+    for (const tilt of [0.56, -0.56]) {
+      ldDummy.position.set(-12.12, lowerH / 2 + 0.3, bz);
+      ldDummy.rotation.set(tilt, Math.PI / 2, 0);
+      ldDummy.scale.set(1, 1, 1);
+      ldDummy.updateMatrix();
+      lowerDiagInst.setMatrixAt(ldIdx++, ldDummy.matrix);
+    }
+  }
+  lowerDiagInst.instanceMatrix.needsUpdate = true;
+  g.add(lowerDiagInst);
   // Floors 3-5 full-length upper glass volume cantilevering dramatically west over the plaza!
   addBox(g, 68, upperH, 34, shared.glassCool, 0, lowerH + upperH / 2 + 0.3, 0, true, true);
 
@@ -469,9 +502,50 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   addBox(g, 4.5, 9.4, 16.5, shared.glassAtrium, -13.5, 3.5, 0, true, true);
   addBox(g, 0.5, 9.0, 12.0, morphosisOrangeMat, -11.4, 3.5, -3.5, false, false);
 
-  // Rooftop skylight atrium monitor & mechanical penthouse
+  // Rooftop mechanical penthouse & faceted glazed Morphosis atrium skylight monitor
   addBox(g, 26, 2.8, 14, exoskeletonMat, 10, 23.2, -2, true, true);
-  addBox(g, 18, 1.6, 7.5, morphosisOrangeMat, -10, 22.8, 2, false, false);
+  const skyMon = new THREE.Group();
+  skyMon.position.set(-10, 22.3, 1.5);
+  // Asymmetric faceted glazed skylight prism with warm Morphosis orange interior baffle & cool glass facets
+  const skyShape = new THREE.Shape();
+  skyShape.moveTo(-4.6, 0);
+  skyShape.lineTo(4.6, 0);
+  skyShape.lineTo(3.8, 2.45);
+  skyShape.lineTo(-1.2, 3.25);
+  skyShape.lineTo(-4.6, 1.55);
+  skyShape.closePath();
+  const skyPrismGeo = new THREE.ExtrudeGeometry(skyShape, { depth: 19.6, bevelEnabled: false });
+  skyPrismGeo.translate(0, 0, -9.8);
+  skyPrismGeo.rotateY(Math.PI / 2);
+  const skyGlass = new THREE.Mesh(skyPrismGeo, coolGlassGlowMat);
+  skyMon.add(skyGlass);
+  // Recessed sunset-orange atrium lightwell baffle inside the skylight monitor
+  addBox(skyMon, 17.6, 1.35, 6.2, morphosisOrangeMat, 0, 0.82, 0, false, false);
+  // Dark-steel perimeter curb & diagrid skylight framing ribs (InstancedMesh, 0 PointLights)
+  addBox(skyMon, 20.2, 0.38, 9.6, shared.steelDark, 0, 0.15, 0, true, false);
+  const skyRibCount = 7;
+  const skyRibInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.22, 9.4), shared.steelDark, skyRibCount * 2);
+  const srDummy = new THREE.Object3D();
+  let srIdx = 0;
+  for (let ri = 0; ri < skyRibCount; ri++) {
+    const rx = -8.4 + (ri / (skyRibCount - 1)) * 16.8;
+    // Transverse arch-chord rib across top ridge
+    srDummy.position.set(rx, 2.55, 0.4);
+    srDummy.rotation.set(0.16, 0, 0);
+    srDummy.scale.set(1, 1, 1);
+    srDummy.updateMatrix();
+    skyRibInst.setMatrixAt(srIdx++, srDummy.matrix);
+    // Diagonal diagrid steel strut across skylight slope
+    srDummy.position.set(rx, 2.48, 0.4);
+    srDummy.rotation.set(0.16, ri % 2 === 0 ? 0.34 : -0.34, 0);
+    srDummy.scale.set(1, 1, 1.04);
+    srDummy.updateMatrix();
+    skyRibInst.setMatrixAt(srIdx++, srDummy.matrix);
+  }
+  skyRibInst.instanceMatrix.needsUpdate = true;
+  skyMon.add(skyRibInst);
+  addBox(skyMon, 19.9, 0.22, 0.24, shared.steelDark, 0, 3.28, -1.2, false, false);
+  g.add(skyMon);
 
   // Crisp "BILL & MELINDA GATES HALL" fascia sign mounted cleanly in front of lower west cantilever fascia
   const gatesSignMat = createSignMaterial(ctx, 'BILL & MELINDA GATES HALL', '#111111', '#FFFFFF', 896, 128, 0.65);
@@ -916,6 +990,57 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
       addBox(g, 0.9, 0.1, atrD - 1.2, brushedAlumMat, atrCx - atrW / 2 - 0.48, my + 0.25, atrCz, true, false);
     }
   }
+  // Exterior brushed-aluminum vertical cable-truss tension mullions & spider-fitting transom nodes (InstancedMesh)
+  const cableWestZs = [-9.5, -7.5, -3.5, -1.5, 2.5, 4.5, 8.5, 10.5, 14.5, 16.5, 20.5, 22.5];
+  const cableSouthXs = [-14, -8, -2, 4, 10, 16];
+  const cableTotal = cableWestZs.length + cableSouthXs.length;
+  const cableMullions = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.045, 0.045, atrH + 0.15, 6),
+    brushedAlumMat,
+    cableTotal
+  );
+  const spiderYs = [2.4, 4.8, 7.2, 9.6, 12.0, 14.4];
+  const spiderNodes = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.24, 0.24, 0.24),
+    brushedAlumMat,
+    cableTotal * spiderYs.length
+  );
+  const cDummy = new THREE.Object3D();
+  let cmIdx = 0;
+  let spIdx = 0;
+  const westCableX = atrCx - atrW / 2 - 0.16;
+  for (const cz of cableWestZs) {
+    cDummy.position.set(westCableX, atrH / 2 + 0.6, cz);
+    cDummy.rotation.set(0, 0, 0);
+    cDummy.scale.set(1, 1, 1);
+    cDummy.updateMatrix();
+    cableMullions.setMatrixAt(cmIdx++, cDummy.matrix);
+    for (const sy of spiderYs) {
+      cDummy.position.set(westCableX + 0.04, sy, cz);
+      cDummy.rotation.set(Math.PI / 4, 0, 0);
+      cDummy.scale.set(1, 1, 1);
+      cDummy.updateMatrix();
+      spiderNodes.setMatrixAt(spIdx++, cDummy.matrix);
+    }
+  }
+  const southCableZ = atrCz + atrD / 2 + 0.16;
+  for (const sx of cableSouthXs) {
+    cDummy.position.set(sx, atrH / 2 + 0.6, southCableZ);
+    cDummy.rotation.set(0, 0, 0);
+    cDummy.scale.set(1, 1, 1);
+    cDummy.updateMatrix();
+    cableMullions.setMatrixAt(cmIdx++, cDummy.matrix);
+    for (const sy of spiderYs) {
+      cDummy.position.set(sx, sy, southCableZ - 0.04);
+      cDummy.rotation.set(0, 0, Math.PI / 4);
+      cDummy.scale.set(1, 1, 1);
+      cDummy.updateMatrix();
+      spiderNodes.setMatrixAt(spIdx++, cDummy.matrix);
+    }
+  }
+  cableMullions.instanceMatrix.needsUpdate = true;
+  spiderNodes.instanceMatrix.needsUpdate = true;
+  g.add(cableMullions, spiderNodes);
 
   // Dual-slope translucent glass clerestory roof seated flush on truss top chords
   const roofWest = new THREE.Mesh(new THREE.PlaneGeometry(atrW / 2 + 0.6, atrD + 0.6), atriumGlassMat);
@@ -1100,6 +1225,89 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
     addBox(g, 0.06, 0.82, 0.06, brushedAlumMat, -20.05, by + 0.41, bz, false, false);
     addBox(g, 0.06, 0.82, 0.06, brushedAlumMat, -20.75, by + 0.41, bz, false, false);
   }
+
+  // Mattin's Cafe Outdoor Patio on NW/West atrium forecourt (local x=-21.2..-27.6, z=-11.5..+0.8)
+  const patCx = -24.4;
+  const patCz = -5.35;
+  const patW = 6.4;
+  const patD = 12.3;
+  const patTopY = gy(patCx, patCz) + 0.16;
+  const patMinG = Math.min(
+    gy(patCx - patW / 2, patCz - patD / 2),
+    gy(patCx + patW / 2, patCz - patD / 2),
+    gy(patCx - patW / 2, patCz + patD / 2),
+    gy(patCx + patW / 2, patCz + patD / 2)
+  );
+  const patBotY = patMinG - 1.1;
+  const patH = Math.max(1.2, patTopY - patBotY);
+  addBox(g, patW, patH, patD, shared.bluestone, patCx, patBotY + patH / 2, patCz, false, true);
+  addBox(g, patW + 0.24, 0.14, patD + 0.24, shared.limestone, patCx, patTopY - 0.04, patCz, false, true);
+  // Low limestone & warm-wood perimeter seat wall along West & North patio edges
+  addBox(g, 0.56, 0.52, patD - 0.6, shared.limestone, patCx - patW / 2 + 0.28, patTopY + 0.26, patCz, true, true);
+  addBox(g, 0.44, 0.08, patD - 0.9, shared.warmWood, patCx - patW / 2 + 0.28, patTopY + 0.56, patCz, true, true);
+  addBox(g, patW - 0.6, 0.52, 0.56, shared.limestone, patCx, patTopY + 0.26, patCz - patD / 2 + 0.28, true, true);
+  addBox(g, patW - 0.9, 0.08, 0.44, shared.warmWood, patCx, patTopY + 0.56, patCz - patD / 2 + 0.28, true, true);
+  // 4 outdoor cafe tables with alternating Carnelian & crisp-white market umbrellas and stools
+  const patioTableGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.07, 12);
+  const patioStoolGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.06, 10);
+  const patioUmbGeo = new THREE.ConeGeometry(1.42, 0.56, 8);
+  const patioTables = [
+    [-23.1, -9.2, shared.carnelian],
+    [-25.6, -6.5, shared.crispWhite],
+    [-23.1, -3.8, shared.carnelian],
+    [-25.6, -1.2, shared.crispWhite],
+  ];
+  for (const [tx, tz, uMat] of patioTables) {
+    const tGrp = new THREE.Group();
+    tGrp.position.set(tx, patTopY + 0.03, tz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.48, 8), brushedAlumMat);
+    pole.position.y = 1.24;
+    enableShadows(pole, true, false);
+    tGrp.add(pole);
+    const tTop = new THREE.Mesh(patioTableGeo, shared.warmWood);
+    tTop.position.y = 0.76;
+    enableShadows(tTop, true, true);
+    tGrp.add(tTop);
+    const umb = new THREE.Mesh(patioUmbGeo, uMat);
+    umb.position.y = 2.44;
+    enableShadows(umb, true, false);
+    tGrp.add(umb);
+    for (const sx of [-0.88, 0.88]) {
+      const sSeat = new THREE.Mesh(patioStoolGeo, shared.warmWood);
+      sSeat.position.set(sx, 0.48, 0);
+      tGrp.add(sSeat);
+      addBox(tGrp, 0.08, 0.46, 0.08, shared.steelDark, sx, 0.23, 0, false, false);
+    }
+    g.add(tGrp);
+  }
+  // "MATTIN'S CAFE · PATIO" A-frame menu board at south patio entrance
+  const menuMat = createSignMaterial(ctx, "MATTIN'S CAFE · PATIO", '#1b1d22', '#ffe4b5', 384, 192, 0.28);
+  nightEmissives.push({ mat: menuMat, day: 0.16, night: 0.85 });
+  const aFrame = new THREE.Group();
+  aFrame.position.set(-22.4, patTopY + 0.04, 0.25);
+  aFrame.rotation.y = -0.35;
+  for (const side of [-1, 1]) {
+    const leg = addBox(aFrame, 0.78, 1.05, 0.05, shared.warmWood, 0, 0.5, side * 0.2, true, false);
+    leg.rotation.x = -side * 0.2;
+    const mFace = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.78), menuMat);
+    mFace.position.set(0, 0.04, side * 0.032);
+    if (side < 0) mFace.rotation.y = Math.PI;
+    leg.add(mFace);
+  }
+  g.add(aFrame);
+  // 2 sleek dark-steel patio light standards with warm emissive globes + warmHalo (0 PointLights)
+  for (const pz of [-10.6, -0.1]) {
+    const px = -27.0;
+    addBox(g, 0.12, 3.6, 0.12, shared.steelDark, px, patTopY + 1.8, pz, true, false);
+    addBox(g, 0.6, 0.08, 0.1, shared.steelDark, px + 0.24, patTopY + 3.55, pz, false, false);
+    const pGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), warmTableGlowMat);
+    pGlobe.position.set(px + 0.48, patTopY + 3.4, pz);
+    g.add(pGlobe);
+    const pHalo = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), shared.warmHalo);
+    pHalo.position.set(px + 0.48, patTopY + 3.4, pz);
+    enableShadows(pHalo, false, false);
+    g.add(pHalo);
+  }
   // Cornell Blue Light emergency phone at SW corner of Duffield West Plaza
   const blY = gy(-23.2, wEntZ + 11.2);
   addBox(g, 0.34, 2.8, 0.34, shared.jetBlack, -23.2, blY + 1.35, wEntZ + 11.2, true, false);
@@ -1256,11 +1464,114 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   plaque.rotation.y = Math.PI;
   sundial.add(plaque);
 
-  // Dial plate (brushed steel/limestone disc with hour ticks)
-  const dialPlate = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.1, 0.22, 16), shared.silverPanel);
+  // 4 inlaid cardinal compass medallions (N/E/S/W) on the outer plaza rings
+  const bronzeMat = new THREE.MeshStandardMaterial({
+    color: 0x9c7a3c,
+    roughness: 0.32,
+    metalness: 0.78,
+  });
+  const giltMat = new THREE.MeshStandardMaterial({
+    color: 0xe8c468,
+    emissive: new THREE.Color(0xc89632),
+    emissiveIntensity: 0.25,
+    roughness: 0.24,
+    metalness: 0.84,
+  });
+  nightEmissives.push({ mat: giltMat, day: 0.2, night: 0.95 });
+
+  for (const [label, mx, mz] of [
+    ['N', 0, -12.6],
+    ['E', 12.6, 0],
+    ['S', 0, 12.6],
+    ['W', -12.6, 0],
+  ]) {
+    const medRim = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.96, 0.06, 20), bronzeMat);
+    medRim.position.set(mx, 0.41, mz);
+    g.add(medRim);
+    const medMat = createSignMaterial(ctx, label, '#231e18', '#f0cf7b', 128, 128, 0.16);
+    nightEmissives.push({ mat: medMat, day: 0.14, night: 0.7 });
+    const medFace = new THREE.Mesh(new THREE.CircleGeometry(0.8, 20), medMat);
+    medFace.rotation.x = -Math.PI / 2;
+    medFace.position.set(mx, 0.445, mz);
+    g.add(medFace);
+  }
+
+  // Dial plate (brushed steel/limestone disc with crisp Roman-numeral & analemma CanvasTexture)
+  const dialPlate = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.1, 0.22, 24), shared.silverPanel);
   dialPlate.position.y = 1.3;
   enableShadows(dialPlate);
   sundial.add(dialPlate);
+
+  let dialFaceTex = null;
+  if (typeof document !== 'undefined') {
+    const ds = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = ds;
+    canvas.height = ds;
+    const c2d = canvas.getContext('2d');
+    if (c2d) {
+      const r = ds / 2;
+      c2d.fillStyle = '#c9ccd0';
+      c2d.beginPath();
+      c2d.arc(r, r, r - 2, 0, Math.PI * 2);
+      c2d.fill();
+      // Aged bronze outer & inner chapter rings
+      c2d.strokeStyle = '#6f5528';
+      c2d.lineWidth = 14;
+      c2d.beginPath();
+      c2d.arc(r, r, r - 12, 0, Math.PI * 2);
+      c2d.stroke();
+      c2d.lineWidth = 4;
+      c2d.beginPath();
+      c2d.arc(r, r, r - 76, 0, Math.PI * 2);
+      c2d.stroke();
+      // Roman numerals around chapter ring
+      const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+      c2d.fillStyle = '#241e15';
+      c2d.font = '700 32px Georgia, serif';
+      c2d.textAlign = 'center';
+      c2d.textBaseline = 'middle';
+      for (let hi = 0; hi < 12; hi++) {
+        const ha = (hi / 12) * Math.PI * 2 - Math.PI / 2;
+        c2d.fillText(romans[hi], r + Math.cos(ha) * (r - 45), r + Math.sin(ha) * (r - 45));
+      }
+      // Figure-8 solar analemma curve across inner dial
+      c2d.strokeStyle = '#8b2323';
+      c2d.lineWidth = 4.5;
+      c2d.beginPath();
+      for (let step = 0; step <= 64; step++) {
+        const th = (step / 64) * Math.PI * 2;
+        const ax = r + Math.sin(th * 2) * 38;
+        const ay = r - Math.sin(th) * 112;
+        if (step === 0) c2d.moveTo(ax, ay);
+        else c2d.lineTo(ax, ay);
+      }
+      c2d.stroke();
+      // Compass crosshairs & Ithaca latitude engraving
+      c2d.strokeStyle = '#6f5528';
+      c2d.lineWidth = 2.5;
+      c2d.beginPath();
+      c2d.moveTo(r, 82);
+      c2d.lineTo(r, ds - 82);
+      c2d.moveTo(82, r);
+      c2d.lineTo(ds - 82, r);
+      c2d.stroke();
+      c2d.fillStyle = '#4e3c1e';
+      c2d.font = '700 16px sans-serif';
+      c2d.fillText('42.45° N · 76.48° W', r, ds - 96);
+      dialFaceTex = new THREE.CanvasTexture(canvas);
+    }
+  }
+  const dialFaceMat = new THREE.MeshStandardMaterial({
+    color: dialFaceTex ? 0xffffff : 0xc9ccd0,
+    map: dialFaceTex,
+    roughness: 0.36,
+    metalness: 0.52,
+  });
+  const dialFaceMesh = new THREE.Mesh(new THREE.CircleGeometry(2.01, 32), dialFaceMat);
+  dialFaceMesh.rotation.x = -Math.PI / 2;
+  dialFaceMesh.position.y = 1.415;
+  sundial.add(dialFaceMesh);
 
   // 12 radial hour markers around the dial
   const tickGeo = new THREE.BoxGeometry(0.08, 0.06, 0.45);
@@ -1295,6 +1606,38 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   armillary.rotation.x = 0.74; // ~42.4 degrees for Ithaca latitude
   enableShadows(armillary);
   sundial.add(armillary);
+
+  // Perpendicular bronze meridian armillary ring (North-South YZ plane)
+  const meridianRing = new THREE.Mesh(new THREE.TorusGeometry(1.88, 0.085, 8, 28), bronzeMat);
+  meridianRing.position.y = 2.85;
+  meridianRing.rotation.y = Math.PI / 2;
+  enableShadows(meridianRing);
+  sundial.add(meridianRing);
+
+  // Gilt arrow-tipped polar axis rod aligned to Ithaca's 42.45°N latitude
+  const polarAxis = new THREE.Group();
+  polarAxis.position.set(0, 2.85, 0);
+  polarAxis.rotation.x = -(Math.PI / 2 - 0.741);
+  const axisShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 4.35, 8), giltMat);
+  enableShadows(axisShaft, true, false);
+  polarAxis.add(axisShaft);
+  const axisHead = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.44, 6), giltMat);
+  axisHead.position.y = 2.3;
+  polarAxis.add(axisHead);
+  const axisTail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.04), giltMat);
+  axisTail.position.y = -2.1;
+  polarAxis.add(axisTail);
+  sundial.add(polarAxis);
+
+  // Subtle warm-gold gnomon time-of-day indicator sweeping across the dial face
+  const dialPointer = new THREE.Group();
+  dialPointer.position.set(0, 1.455, 0);
+  addBox(dialPointer, 0.06, 0.035, 1.55, giltMat, 0, 0, -0.78, false, false);
+  const ptrTip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), giltMat);
+  ptrTip.position.set(0, 0.02, -1.55);
+  dialPointer.add(ptrTip);
+  sundial.add(dialPointer);
+  animatedRefs.sundialPointer = dialPointer;
 
   // Solar-arc glowing orb indicator on the armillary ring (animated with timeOfDay)
   const orbMat = new THREE.MeshStandardMaterial({
@@ -2239,15 +2582,18 @@ export function buildRegion(ctx) {
         animatedRefs.rhodesBeaconMat.emissiveIntensity = dayVal + (nightVal - dayVal) * beaconGlow;
       }
 
-      // 4. Sundial solar-arc orb subtly tracks timeOfDay
+      // 4. Sundial solar-arc orb & warm-gold gnomon time-of-day indicator track timeOfDay
+      const tod = state && typeof state.timeOfDay === 'number' ? state.timeOfDay : 0.5;
+      const arc = (tod * Math.PI * 2) % (Math.PI * 2);
       if (animatedRefs.sundialOrb) {
-        const tod = state && typeof state.timeOfDay === 'number' ? state.timeOfDay : 0.5;
-        const arc = (tod * Math.PI * 2) % (Math.PI * 2);
         animatedRefs.sundialOrb.position.set(
           Math.sin(arc) * 1.45,
           2.85 + Math.cos(arc) * 1.15,
           Math.cos(arc) * 0.9
         );
+      }
+      if (animatedRefs.sundialPointer) {
+        animatedRefs.sundialPointer.rotation.y = -arc;
       }
 
       // 4b. Duffield Expansion Tower Crane gently slews in the Ithaca breeze
@@ -2613,6 +2959,40 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
       addBox(eg, len - 1.4, 0.07, 0.16, warmLobbyGlowMat, 0, maxH + 3.55, 0.36, false, false);
     }
 
+    // Cantilevered upper-story warm cedar-slat soffit overhang & exposed glulam beams wrapping L-courtyard
+    if (opts.upperTimberOverhang) {
+      const ovDepth = 2.6;
+      const ovY = eaveY - 0.18;
+      addBox(eg, len + 0.4, 0.24, ovDepth, champagneFinMat, 0, ovY + 0.26, ovDepth / 2 + 0.12, true, true);
+      const uSlatCount = Math.max(12, Math.floor((len - 0.8) / 0.5));
+      const uSlats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.09, ovDepth - 0.26), cedarTimberMat, uSlatCount);
+      for (let s = 0; s < uSlatCount; s++) {
+        const sx = -len / 2 + 0.5 + (s / (uSlatCount - 1)) * (len - 1.0);
+        bDummy.position.set(sx, ovY + 0.08, ovDepth / 2 + 0.12);
+        bDummy.rotation.set(0, 0, 0);
+        bDummy.scale.set(1, 1, 1);
+        bDummy.updateMatrix();
+        uSlats.setMatrixAt(s, bDummy.matrix);
+      }
+      uSlats.instanceMatrix.needsUpdate = true;
+      eg.add(uSlats);
+
+      const uBeamCount = Math.max(4, Math.floor((len - 1.2) / 3.4) + 1);
+      const uBeams = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.26, ovDepth - 0.2), shared.warmWood, uBeamCount);
+      uBeams.castShadow = true;
+      for (let k = 0; k < uBeamCount; k++) {
+        const gx = -len / 2 + 0.8 + (k / (uBeamCount - 1)) * (len - 1.6);
+        bDummy.position.set(gx, ovY - 0.08, ovDepth / 2 + 0.1);
+        bDummy.rotation.set(0, 0, 0);
+        bDummy.scale.set(1, 1, 1);
+        bDummy.updateMatrix();
+        uBeams.setMatrixAt(k, bDummy.matrix);
+      }
+      uBeams.instanceMatrix.needsUpdate = true;
+      eg.add(uBeams);
+      addBox(eg, len - 1.2, 0.07, 0.18, warmLobbyGlowMat, 0, ovY + 0.02, 0.55, false, false);
+    }
+
     g.add(eg);
   };
 
@@ -2620,8 +3000,73 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   decorateBowersEdge(366.4, 358.9, 368.3, 418.6, { finSpacing: 3.3, phase: 0.4 });                    // East facade
   decorateBowersEdge(368.3, 418.6, 299.3, 450.5, { finSpacing: 3.1, phase: 1.2, timberBase: true });  // SE facade
   decorateBowersEdge(299.3, 450.5, 289.6, 429.5, { finSpacing: 2.8, phase: 2.0, timberBase: true });  // SW Hoy Rd main prow
-  decorateBowersEdge(289.6, 429.5, 345.5, 403.8, { finSpacing: 3.0, phase: 0.8, timberBase: true });  // NW courtyard south wing
-  decorateBowersEdge(345.5, 403.8, 344.1, 359.6, { finSpacing: 3.2, phase: 1.7, timberBase: true });  // West courtyard east wing
+  decorateBowersEdge(289.6, 429.5, 345.5, 403.8, { finSpacing: 3.0, phase: 0.8, timberBase: true, upperTimberOverhang: true });  // NW courtyard south wing
+  decorateBowersEdge(345.5, 403.8, 344.1, 359.6, { finSpacing: 3.2, phase: 1.7, timberBase: true, upperTimberOverhang: true });  // West courtyard east wing
+
+  // Timber-louvered rooftop clerestory monitor atop Bowers CIS East Wing
+  const clere = new THREE.Group();
+  clere.position.set(355.8, eaveY + 0.05, 386.5);
+  clere.rotation.y = -0.032;
+  const clW = 11.4;
+  const clH = 2.6;
+  const clD = 26.0;
+  addBox(clere, clW, clH, clD, shared.glassAtrium, 0, clH / 2, 0, true, false);
+  addBox(clere, clW - 1.2, clH - 0.6, clD - 1.2, warmLobbyGlowMat, 0, clH / 2, 0, false, false);
+  addBox(clere, clW + 1.2, 0.36, clD + 1.2, champagneFinMat, 0, clH + 0.18, 0, true, true);
+  // Instanced warm cedar vertical louvers wrapping East & West clerestory faces
+  const clLouverPerSide = 22;
+  const clLouvers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, clH - 0.1, 0.34), cedarTimberMat, clLouverPerSide * 2);
+  const clDummy = new THREE.Object3D();
+  let clIdx = 0;
+  for (const sx of [-clW / 2 - 0.16, clW / 2 + 0.16]) {
+    for (let i = 0; i < clLouverPerSide; i++) {
+      const lz = -clD / 2 + 0.6 + (i / (clLouverPerSide - 1)) * (clD - 1.2);
+      clDummy.position.set(sx, clH / 2, lz);
+      clDummy.rotation.set(0, 0.25, 0);
+      clDummy.scale.set(1, 1, 1);
+      clDummy.updateMatrix();
+      clLouvers.setMatrixAt(clIdx++, clDummy.matrix);
+    }
+  }
+  clLouvers.instanceMatrix.needsUpdate = true;
+  clere.add(clLouvers);
+  g.add(clere);
+
+  // Terrain-grounded tiered limestone & warm-cedar amphitheater seating steps along Bowers NW ramble facing Bowers Green
+  const nwDx = 345.5 - 289.6;
+  const nwDz = 403.8 - 429.5;
+  const nwLen = Math.hypot(nwDx, nwDz);
+  const nwUx = nwDx / nwLen;
+  const nwUz = nwDz / nwLen;
+  const nwNx = nwDz / nwLen;
+  const nwNz = -nwDx / nwLen;
+  const nwRotY = Math.atan2(nwNx, nwNz);
+  const ampMidX = 289.6 + nwDx * 0.46 + nwNx * 3.8;
+  const ampMidZ = 429.5 + nwDz * 0.46 + nwNz * 3.8;
+  const ampBaseY = ctx.getHeight(ampMidX, ampMidZ);
+  const ampGrp = new THREE.Group();
+  ampGrp.position.set(ampMidX, ampBaseY, ampMidZ);
+  ampGrp.rotation.y = nwRotY;
+  const ampCos = Math.cos(nwRotY);
+  const ampSin = Math.sin(nwRotY);
+  const ampGy = (lx, lz) => ctx.getHeight(ampMidX + lx * ampCos + lz * ampSin, ampMidZ - lx * ampSin + lz * ampCos) - ampBaseY;
+
+  for (let tier = 0; tier < 4; tier++) {
+    const tz = -1.35 + tier * 0.92;
+    const tierTopOffset = 0.46 * (4 - tier);
+    for (let seg = -1; seg <= 1; seg++) {
+      const lx = seg * 5.8;
+      const gH = Math.min(ampGy(lx - 2.8, tz), ampGy(lx + 2.8, tz), ampGy(lx, tz + 0.45));
+      const topY = Math.max(ampGy(lx, tz) + 0.32, tierTopOffset * 0.65);
+      const botY = gH - 0.85;
+      const h = Math.max(0.65, topY - botY);
+      addBox(ampGrp, 5.76, h, 0.9, shared.limestone, lx, botY + h / 2, tz, true, true);
+      addBox(ampGrp, 5.64, 0.09, 0.72, cedarTimberMat, lx, topY + 0.045, tz - 0.04, true, true);
+      // Recessed dusk-responsive step-edge glow strip under each cedar bench lip (0 PointLights)
+      addBox(ampGrp, 5.4, 0.045, 0.06, warmLobbyGlowMat, lx, topY - 0.02, tz + 0.43, false, false);
+    }
+  }
+  g.add(ampGrp);
 
   // Cantilevered West/SW Main Entry Overlook Terrace & Warm Timber-Slat Canopy facing Hoy Rd
   const entX = 294.45;

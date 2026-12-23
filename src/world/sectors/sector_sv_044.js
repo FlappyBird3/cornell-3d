@@ -190,10 +190,10 @@ export function buildSector(ctx) {
   // 2. WEST AVENUE CURBS, WEST SIDEWALK, PARKING FENCE & WOODEN BOLLARDS
   // -------------------------------------------------------------------------
   {
-    // Granite curb along east edge of West Ave (x = -241.3, z = 382..450)
+    // Granite curb along east edge of West Ave (x = -240.5, z = 382..450)
     for (let z = 384; z <= 448; z += 4) {
-      const y = getHeight(-241.3, z);
-      addBox(0.32, 0.9, 4.05, mats.granite, -241.3, y - 0.28, z, 0, false);
+      const y = getHeight(-240.5, z);
+      addBox(0.32, 0.9, 4.05, mats.granite, -240.5, y - 0.10, z, 0, false);
     }
 
     // West concrete sidewalk + granite curb + grass verge (z = 420..451)
@@ -433,10 +433,20 @@ export function buildSector(ctx) {
   // 6. PARKED VEHICLES (104 WEST AVE LOT, RED PICKUP & UPPER HILLSIDE LOT)
   // -------------------------------------------------------------------------
   function addVehicle(x, z, ry, bodyHex, type = 'sedan') {
-    const y = getHeight(x, z);
+    const halfTrack = 0.88;
+    const halfBase = 1.38;
+    const cosY = Math.cos(ry);
+    const sinY = Math.sin(ry);
+    const fl = getHeight(x - halfTrack * cosY + halfBase * sinY, z + halfTrack * sinY + halfBase * cosY);
+    const fr = getHeight(x + halfTrack * cosY + halfBase * sinY, z - halfTrack * sinY + halfBase * cosY);
+    const rl = getHeight(x - halfTrack * cosY - halfBase * sinY, z + halfTrack * sinY - halfBase * cosY);
+    const rr = getHeight(x + halfTrack * cosY - halfBase * sinY, z - halfTrack * sinY - halfBase * cosY);
     const car = new THREE.Group();
-    car.position.set(x, y, z);
+    car.position.set(x, (fl + fr + rl + rr) * 0.25 + 0.04, z);
+    car.rotation.order = 'YXZ';
     car.rotation.y = ry;
+    car.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+    car.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.35, metalness: 0.45 });
     const isPickup = type === 'pickup';
@@ -514,8 +524,10 @@ export function buildSector(ctx) {
   for (const [cx, cz, cry, col, t] of eastLotCars) {
     addVehicle(cx, cz, cry, col, t);
     // White parking stall stripe & concrete wheel stop
-    const sy = getHeight(cx, cz);
-    addBox(4.6, 0.04, 0.12, mats.paintWhite, cx, sy + 0.03, cz - 1.7, 0, false);
+    const yL = getHeight(cx - 2.3, cz - 1.7);
+    const yR = getHeight(cx + 2.3, cz - 1.7);
+    const stripe = addBox(4.6, 0.04, 0.12, mats.paintWhite, cx, (yL + yR) * 0.5 + 0.04, cz - 1.7, 0, false);
+    stripe.rotation.z = Math.atan2(yR - yL, 4.6);
     addBox(0.22, 0.16, 1.85, mats.concrete, cx + 2.1, getHeight(cx + 2.1, cz) + 0.06, cz, 0, false);
   }
 
@@ -529,14 +541,16 @@ export function buildSector(ctx) {
   ];
   for (const [cx, cz, cry, col, t] of westLotCars) {
     addVehicle(cx, cz, cry, col, t);
-    const sy = getHeight(cx, cz);
-    addBox(4.6, 0.04, 0.12, mats.paintWhite, cx, sy + 0.03, cz - 1.7, 0, false);
+    const yL = getHeight(cx - 2.3, cz - 1.7);
+    const yR = getHeight(cx + 2.3, cz - 1.7);
+    const stripe = addBox(4.6, 0.04, 0.12, mats.paintWhite, cx, (yL + yR) * 0.5 + 0.04, cz - 1.7, 0, false);
+    stripe.rotation.z = Math.atan2(yR - yL, 4.6);
   }
 
   // Upper hillside lot cars visible at top of the concrete stairs (SV 120/180)
-  addVehicle(-226.8, 430.5, -Math.PI * 0.46, 0x23272e, 'suv');
-  addVehicle(-226.5, 434.2, -Math.PI * 0.48, 0xa8aeb5, 'sedan');
-  addVehicle(-226.4, 438.0, -Math.PI * 0.47, 0x3a495c, 'sedan');
+  addVehicle(-228.5, 430.5, -Math.PI * 0.46, 0x23272e, 'suv');
+  addVehicle(-228.3, 434.2, -Math.PI * 0.48, 0xa8aeb5, 'sedan');
+  addVehicle(-228.2, 438.0, -Math.PI * 0.47, 0x3a495c, 'sedan');
 
   // -------------------------------------------------------------------------
   // 7. COURTYARD & STREETSCAPE PLACEFULNESS AROUND (-263.1, 418.7)

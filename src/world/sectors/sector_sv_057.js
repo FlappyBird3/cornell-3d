@@ -199,12 +199,22 @@ export function buildSector(ctx) {
     group.add(m);
   }
 
-  // Helper: parked car (SUV or sedan)
+  // Helper: parked car (SUV or sedan) with 4-wheel DEM seating
   function addParkedCar(x, z, rotY, colorHex, isSuv = true) {
-    const gy = getHeight(x, z);
+    const halfTrack = 0.90;
+    const halfBase = 1.40;
+    const cosY = Math.cos(rotY);
+    const sinY = Math.sin(rotY);
+    const fl = getHeight(x - halfTrack * cosY + halfBase * sinY, z + halfTrack * sinY + halfBase * cosY);
+    const fr = getHeight(x + halfTrack * cosY + halfBase * sinY, z - halfTrack * sinY + halfBase * cosY);
+    const rl = getHeight(x - halfTrack * cosY - halfBase * sinY, z + halfTrack * sinY - halfBase * cosY);
+    const rr = getHeight(x + halfTrack * cosY - halfBase * sinY, z - halfTrack * sinY - halfBase * cosY);
     const cg = new THREE.Group();
-    cg.position.set(x, gy + 0.08, z);
+    cg.position.set(x, (fl + fr + rl + rr) * 0.25 + 0.07, z);
+    cg.rotation.order = 'YXZ';
     cg.rotation.y = rotY;
+    cg.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+    cg.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.45 });
     const tireMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 });
@@ -394,7 +404,7 @@ export function buildSector(ctx) {
     }
   }
   addTrimmedHedge(-182.85, 313.6, 322.2, 1.55, 1.45); // South wing hedge
-  addTrimmedHedge(-183.15, 297.3, 305.4, 1.5, 1.35);  // North wing hedge
+  addTrimmedHedge(-183.85, 297.3, 305.4, 1.5, 1.35);  // North wing hedge
   addShrub(-183.25, 323.2, 1.3, 1.1, 1.3, 1);         // SE corner bush
 
   // Narrow asphalt footpath along south side of Delta Upsilon (seen in sv_240)
@@ -449,26 +459,36 @@ export function buildSector(ctx) {
     bayMesh.receiveShadow = true;
     group.add(bayMesh);
 
-    // White painted parking stall lines along east side
+    // White painted parking stall lines along east side (tilted to local DEM slope)
+    const eastCos = Math.cos(0.22);
+    const eastSin = Math.sin(0.22);
     for (let i = 0; i < 11; i++) {
       const sz = 299.5 + i * 3.2;
       const t = (sz - 297.5) / 36;
       const sx = -173.6 + t * 5.2;
-      const sy = getHeight(sx, sz) + 0.11;
+      const yL = getHeight(sx - 2.2 * eastCos, sz + 2.2 * eastSin);
+      const yR = getHeight(sx + 2.2 * eastCos, sz - 2.2 * eastSin);
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.03, 0.11), stripeMat);
-      stripe.position.set(sx, sy, sz);
+      stripe.position.set(sx, (yL + yR) * 0.5 + 0.09, sz);
+      stripe.rotation.order = 'YXZ';
       stripe.rotation.y = 0.22;
+      stripe.rotation.z = Math.atan2(yR - yL, 4.4);
       group.add(stripe);
     }
 
-    // White painted stall lines along south-east bay edge (seen in sv_120 & sv_180)
-    for (let i = 0; i < 4; i++) {
-      const sx = -169.5 + i * 3.1;
-      const sz = 342.8;
-      const sy = getHeight(sx, sz) + 0.11;
+    // White painted stall lines along south-east bay edge (clear of South Ave & road#466)
+    const seCos = Math.cos(0.12);
+    const seSin = Math.sin(0.12);
+    for (let i = 0; i < 2; i++) {
+      const sx = -163.3 + i * 3.1;
+      const sz = 339.2;
+      const yB = getHeight(sx - 2.1 * seSin, sz - 2.1 * seCos);
+      const yF = getHeight(sx + 2.1 * seSin, sz + 2.1 * seCos);
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 4.2), stripeMat);
-      stripe.position.set(sx, sy, sz);
+      stripe.position.set(sx, (yB + yF) * 0.5 + 0.09, sz);
+      stripe.rotation.order = 'YXZ';
       stripe.rotation.y = 0.12;
+      stripe.rotation.x = -Math.atan2(yF - yB, 4.2);
       group.add(stripe);
     }
   }
@@ -478,7 +498,7 @@ export function buildSector(ctx) {
   addParkedCar(-167.8, 329.8, 1.25, '#a8afb8', true);   // Silver station wagon/SUV (sv_120 & sv_180)
   addParkedCar(-166.6, 333.2, 1.25, '#a62626', true);   // Red SUV next to it (sv_120 & sv_180)
   addParkedCar(-161.2, 339.8, 0.95, '#22262b', false);  // Dark black sedan (SE corner, sv_120 & sv_180)
-  addParkedCar(-164.8, 343.2, 0.15, '#b9c0c8', false);  // Silver sedan (south edge, sv_120 & sv_180)
+  addParkedCar(-163.5, 338.2, 0.15, '#b9c0c8', false);  // Silver sedan (south edge, sv_120 & sv_180)
 
   // =========================================================================
   // 4. CURBED GRASSY ISLAND, SIGNAGE, UTILITY POLES, DUMPSTERS & LAMP

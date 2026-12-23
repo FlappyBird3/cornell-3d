@@ -382,10 +382,20 @@ function addBasketballHoop(group, x, z, baseY, facingYaw) {
 }
 
 function addSedanCar(group, getHeight, x, z, yaw, bodyColor = '#b7bec6') {
-  const y = getHeight(x, z);
+  const halfTrack = 0.92;
+  const halfBase = 1.35;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const fl = getHeight(x - halfTrack * cosY + halfBase * sinY, z + halfTrack * sinY + halfBase * cosY);
+  const fr = getHeight(x + halfTrack * cosY + halfBase * sinY, z - halfTrack * sinY + halfBase * cosY);
+  const rl = getHeight(x - halfTrack * cosY - halfBase * sinY, z + halfTrack * sinY - halfBase * cosY);
+  const rr = getHeight(x + halfTrack * cosY - halfBase * sinY, z - halfTrack * sinY - halfBase * cosY);
   const car = new THREE.Group();
-  car.position.set(x, y + 0.05, z);
+  car.position.set(x, (fl + fr + rl + rr) * 0.25 + 0.32, z);
+  car.rotation.order = 'YXZ';
   car.rotation.y = yaw;
+  car.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+  car.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
 
   const paintMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.32, metalness: 0.62 });
   const glassMat = new THREE.MeshStandardMaterial({ color: '#26313d', roughness: 0.15, metalness: 0.7 });
@@ -535,11 +545,11 @@ export function buildSector(ctx) {
 
   // Concrete sidewalk & curb along west edge of Noyes service drive
   const noyesWalkPts = [
-    [-257.6, 162.0],
-    [-257.5, 172.0],
-    [-257.4, 182.0],
-    [-257.5, 192.0],
-    [-258.2, 198.0],
+    [-258.4, 162.0],
+    [-258.4, 172.0],
+    [-258.3, 182.0],
+    [-258.3, 192.0],
+    [-258.4, 198.0],
   ];
   addCurbRibbon(group, getHeight, noyesWalkPts, 1.9, 0.14, concreteMat, 0.02);
 
@@ -582,29 +592,31 @@ export function buildSector(ctx) {
   // 2. TRIANGULAR GRASS MEDIAN ISLAND, CURB NOSE, BOULDERS & "NO ENTRY" SIGN
   //    (between Noyes service drive R18 and Campus Rd west sidewalk R649)
   // =========================================================================
-  const westSidewalkPts = [
+  const westSidewalkNorthPts = [
     [-241.0, 174.5],
     [-240.0, 180.5],
     [-241.0, 185.5],
     [-243.5, 190.2],
     [-246.8, 195.2],
     [-249.1, 198.9],
-    [-250.7, 202.2],
-    [-252.6, 206.6],
+    [-250.6, 201.4],
+  ];
+  addCurbRibbon(group, getHeight, westSidewalkNorthPts, 2.1, 0.15, concreteMat, 0.02);
+
+  const westSidewalkSouthPts = [
     [-255.6, 213.2],
     [-260.8, 225.2],
     [-265.2, 235.5],
   ];
-  addCurbRibbon(group, getHeight, westSidewalkPts, 2.1, 0.15, concreteMat, 0.02);
+  addCurbRibbon(group, getHeight, westSidewalkSouthPts, 2.1, 0.15, concreteMat, 0.02);
 
   // Concrete curb outlining the west/south tip of the median island
   const islandCurbPts = [
     [-251.8, 176.0],
     [-251.9, 184.0],
     [-251.9, 192.0],
-    [-251.7, 198.5],
-    [-251.2, 201.4],
-    [-250.3, 201.6],
+    [-251.5, 198.5],
+    [-250.6, 201.4],
     [-249.2, 199.4],
   ];
   addCurbRibbon(group, getHeight, islandCurbPts, 0.24, 0.18, graniteCurbMat, 0.03);
@@ -674,15 +686,15 @@ export function buildSector(ctx) {
   //    TALL COBRA STREETLIGHT & DENSE WOODLAND SLOPE (sv_060, sv_120, sv_180)
   // =========================================================================
   const eastCurbPts = [
-    [-228.8, 188.2],
-    [-232.6, 191.5],
-    [-236.0, 195.2],
-    [-238.5, 198.8],
-    [-240.8, 202.8],
-    [-243.4, 208.0],
-    [-246.2, 214.5],
-    [-250.2, 223.8],
-    [-254.6, 234.0],
+    [-227.6, 189.3],
+    [-231.4, 192.7],
+    [-234.8, 196.4],
+    [-237.3, 200.0],
+    [-239.6, 204.0],
+    [-242.3, 209.0],
+    [-245.5, 215.2],
+    [-249.6, 224.2],
+    [-254.0, 234.3],
   ];
   addCurbRibbon(group, getHeight, eastCurbPts, 0.24, 0.18, graniteCurbMat, 0.03);
 

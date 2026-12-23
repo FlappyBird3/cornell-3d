@@ -51,8 +51,10 @@ function toFastMaterial(mat) {
   return lambert;
 }
 
-function canBakeColor(mat, geometry) {
+function canBakeColor(mat, geometry, obj) {
   if (!mat || !mat.isMeshLambertMaterial) return false;
+  if (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile')) return false;
+  if (mat.userData?.noBake || obj?.userData?.noBake) return false;
   if (mat.map || mat.alphaMap || mat.emissiveMap) return false;
   if (mat.transparent) return false;
   if ((mat.alphaTest ?? 0) !== 0) return false;
@@ -114,6 +116,9 @@ function materialKey(mat, castShadow, receiveShadow) {
   const roughId = mat.roughnessMap ? mat.roughnessMap.uuid : 'norough';
   const metalId = mat.metalnessMap ? mat.metalnessMap.uuid : 'nometal';
   const alphaId = mat.alphaMap ? mat.alphaMap.uuid : 'noalpha';
+  const shaderHook = typeof mat.customProgramCacheKey === 'function'
+    ? mat.customProgramCacheKey()
+    : (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ? mat.uuid : 'std');
 
   return [
     mat.type,
@@ -141,6 +146,7 @@ function materialKey(mat, castShadow, receiveShadow) {
     roughId,
     metalId,
     alphaId,
+    shaderHook,
     castShadow ? 1 : 0,
     receiveShadow ? 1 : 0,
   ].join('|');
@@ -408,7 +414,7 @@ export function optimizeStaticGroup(
     const wasConverted = mat !== obj.material;
     if (wasConverted) fastMatteConverted++;
     let bakeColor = null;
-    if (wasConverted && canBakeColor(mat, obj.geometry)) {
+    if (canBakeColor(mat, obj.geometry, obj)) {
       bakeColor = mat.color;
       mat = getSharedBakedLambert(mat);
       colorBaked++;
@@ -423,7 +429,8 @@ export function optimizeStaticGroup(
         const tooFlat = worldHeight < minShadowHeight;
         const tooTranslucent =
           pruneTransparentShadows && Boolean(mat.transparent) && (mat.opacity ?? 1) < 0.55;
-        castShadow = !(tooSmall || tooFlat || tooTranslucent);
+        const isTallVerticalFeature = worldHeight >= 2.4 && worldRadius >= 1.4;
+        castShadow = !tooFlat && !tooTranslucent && (!tooSmall || isTallVerticalFeature);
         if (!castShadow) prunedShadowCasters++;
       }
     }
@@ -477,6 +484,7 @@ export function optimizeStaticGroup(
       strippedLights,
       hiddenSkipped,
       colorBaked,
+      geometriesDisposed: 0,
     };
     return rootGroup;
   }
@@ -564,6 +572,22 @@ export function optimizeStaticGroup(
     if (mesh.parent) mesh.parent.remove(mesh);
   }
 
+  const retainedGeoms = new Set();
+  rootGroup.traverse((obj) => {
+    if (obj.geometry) retainedGeoms.add(obj.geometry);
+  });
+  const disposedGeoms = new Set();
+  for (const mesh of toRemove) {
+    const g = mesh.geometry;
+    if (g && !retainedGeoms.has(g) && !disposedGeoms.has(g) && !g.userData?.shared) {
+      try {
+        g.dispose();
+        disposedGeoms.add(g);
+      } catch { /* ignore */ }
+    }
+  }
+  const geometriesDisposed = disposedGeoms.size;
+
   const pruneEmpty = (node) => {
     for (let i = node.children.length - 1; i >= 0; i--) {
       const ch = node.children[i];
@@ -637,6 +661,7 @@ export function optimizeStaticGroup(
     strippedLights,
     hiddenSkipped,
     colorBaked,
+    geometriesDisposed,
   };
 
   return rootGroup;

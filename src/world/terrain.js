@@ -79,13 +79,13 @@ const VALID_SEASONS = new Set(['spring', 'autumn', 'winter']);
 
 const SEASON_TERRAIN_PROFILES = {
   autumn: {
-    turfTint: '#e5cf9c',
+    turfTint: '#d8d69e',
     leafScatter: 0.85,
     reedColor: '#c8a96e',
     skirtDay: '#3d3324',
     skirtSunset: '#3c2b26',
     skirtNight: '#121524',
-    grassDay: '#d9c07b',
+    grassDay: '#d2c87e',
     grassSunset: '#e8bd74',
     grassNight: '#848da6',
     grassRain: '#9ea37c',
@@ -99,13 +99,13 @@ const SEASON_TERRAIN_PROFILES = {
     flowMult: 1.0,
   },
   spring: {
-    turfTint: '#a6e09e',
+    turfTint: '#9ee896',
     leafScatter: 0.0,
     reedColor: '#c6f0aa',
     skirtDay: '#24422a',
     skirtSunset: '#2c3138',
     skirtNight: '#0d1826',
-    grassDay: '#a8eb98',
+    grassDay: '#a4f090',
     grassSunset: '#d4e29a',
     grassNight: '#7896b3',
     grassRain: '#84b08c',
@@ -1277,7 +1277,7 @@ export class CampusTerrain {
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v4';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v5';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._terrainUniforms.uTime;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
@@ -1430,11 +1430,15 @@ export class CampusTerrain {
 
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `if (wetAmount > 0.005 || uSnowBlend > 0.005) {
+        `float directLit = smoothstep(0.01, 0.16, dot(reflectedLight.directDiffuse, vec3(0.3333)));
+         if (uSnowBlend < 0.99) {
+           float clearGradeWeight = (1.0 - uSnowBlend) * (1.0 - wetAmount * 0.7);
+           outgoingLight *= mix(vec3(1.0), mix(vec3(0.92, 0.96, 1.04), vec3(1.04, 1.02, 0.97), directLit), clearGradeWeight);
+         }
+         if (wetAmount > 0.005 || uSnowBlend > 0.005) {
            vec3 wV = normalize(cameraPosition - vWorldPos);
            vec3 wN = normalize(vWorldNormal);
            float wNdotH = max(dot(wN, normalize(normalize(uSunDir) + wV)), 0.0);
-           float directLit = smoothstep(0.01, 0.16, dot(reflectedLight.directDiffuse, vec3(0.3333)));
            if (wetAmount > 0.005) {
              if (puddle > 0.04 && uRainActive > 0.01) {
                float pFoot = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z));
@@ -2431,6 +2435,12 @@ export class CampusTerrain {
     }
     cobbleMesh.instanceMatrix.needsUpdate = true;
     if (cobbleMesh.instanceColor) cobbleMesh.instanceColor.needsUpdate = true;
+    if (placements.length > 0) {
+      try {
+        cobbleMesh.computeBoundingSphere();
+        cobbleMesh.computeBoundingBox();
+      } catch { /* ignore */ }
+    }
 
     this._cobblePlacements = placements.map((p) => ({ x: p.x, z: p.z, r: 0.35 }));
     this.cobbleMesh = cobbleMesh;
@@ -2720,6 +2730,12 @@ export class CampusTerrain {
     }
     reedMesh.instanceMatrix.needsUpdate = true;
     if (reedMesh.instanceColor) reedMesh.instanceColor.needsUpdate = true;
+    if (placements.length > 0) {
+      try {
+        reedMesh.computeBoundingSphere();
+        reedMesh.computeBoundingBox();
+      } catch { /* ignore */ }
+    }
 
     this._reedPlacements = placements.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
     this.reedMesh = reedMesh;
@@ -2824,6 +2840,15 @@ export class CampusTerrain {
       outcrops.setColorAt(i, tint.multiplyScalar(0.9 + p.shade * 0.25));
     });
 
+    outcrops.instanceMatrix.needsUpdate = true;
+    if (outcrops.instanceColor) outcrops.instanceColor.needsUpdate = true;
+    if (placements.length > 0) {
+      try {
+        outcrops.computeBoundingSphere();
+        outcrops.computeBoundingBox();
+      } catch { /* ignore */ }
+    }
+
     this._gorgeOutcrops = placements;
     this.gorgeOutcropMesh = outcrops;
     this.group.add(outcrops);
@@ -2852,6 +2877,12 @@ export class CampusTerrain {
     mesh.count = kept.length;
     mesh.instanceMatrix.needsUpdate = true;
     if (hasColor) mesh.instanceColor.needsUpdate = true;
+    if (mesh.count > 0) {
+      try {
+        mesh.computeBoundingSphere();
+        mesh.computeBoundingBox();
+      } catch { /* ignore */ }
+    }
     return kept;
   }
 
@@ -2874,6 +2905,12 @@ export class CampusTerrain {
       mesh.count = kept.length;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor.needsUpdate = true;
+      if (mesh.count > 0) {
+        try {
+          mesh.computeBoundingSphere();
+          mesh.computeBoundingBox();
+        } catch { /* ignore */ }
+      }
     }
     if (this.grassMesh && this._grassPlacements) {
       this._grassPlacements = this._compactInstancedMesh(this.grassMesh, this._grassPlacements, isBlocked);
@@ -2948,7 +2985,7 @@ export class CampusTerrain {
       vertexColors: true,
       side: THREE.DoubleSide,
     });
-    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v2';
+    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v3';
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._grassUniforms.uTime;
       shader.uniforms.uWindStrength = this._grassUniforms.uWindStrength;
@@ -2990,7 +3027,8 @@ export class CampusTerrain {
       );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `outgoingLight += uTipGlowColor * uTipGlowStrength * smoothstep(0.45, 1.0, vGrassH);
+        `float gDirectLit = smoothstep(0.02, 0.18, dot(reflectedLight.directDiffuse, vec3(0.3333)));
+         outgoingLight += uTipGlowColor * uTipGlowStrength * smoothstep(0.45, 1.0, vGrassH) * gDirectLit;
          #include <opaque_fragment>`
       );
     };
@@ -3052,7 +3090,7 @@ export class CampusTerrain {
     const grassMesh = new THREE.InstancedMesh(tuftGeo, grassMat, placements.length);
     grassMesh.castShadow = false;
     grassMesh.receiveShadow = true;
-    grassMesh.frustumCulled = false;
+    grassMesh.frustumCulled = true;
 
     const dummy = new THREE.Object3D();
     const tmpCol = new THREE.Color();
@@ -3075,6 +3113,12 @@ export class CampusTerrain {
     }
     grassMesh.instanceMatrix.needsUpdate = true;
     if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
+    if (placements.length > 0) {
+      try {
+        grassMesh.computeBoundingSphere();
+        grassMesh.computeBoundingBox();
+      } catch { /* ignore */ }
+    }
 
     this._grassPlacements = placements.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
     this.grassMesh = grassMesh;

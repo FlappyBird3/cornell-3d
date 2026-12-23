@@ -345,11 +345,8 @@ export function buildSector(ctx) {
   };
 
   // Helper: parked vehicle (pickup truck or SUV)
-  const addVehicle = (x, z, yaw, isPickup = false, paintMat = truckPaintMat) => {
-    const y = getHeight(x, z);
+  const addVehicle = (x, z, yaw, isPickup = false, paintMat = truckPaintMat, surfaceY = getHeight) => {
     const v = new THREE.Group();
-    v.position.set(x, y + 0.04, z);
-    v.rotation.y = yaw;
 
     const length = isPickup ? 5.5 : 4.5;
     const width = 2.02;
@@ -388,6 +385,19 @@ export function buildSector(ctx) {
     // 4 wheels
     const wx = length * 0.31;
     const wz = width * 0.48;
+
+    // Seat the vehicle on the plane through its four wheel contacts
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => surfaceY(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const nn = wheelY(-wx, -wz);
+    const np = wheelY(-wx, wz);
+    const pn = wheelY(wx, -wz);
+    const pp = wheelY(wx, wz);
+    v.position.set(x, (nn + np + pn + pp) / 4 + 0.04, z);
+    v.rotation.order = 'YXZ';
+    v.rotation.set(-Math.atan((np + pp - nn - pn) / (4 * wz)), yaw, Math.atan((pn + pp - nn - np) / (4 * wx)));
+
     for (const sx of [-wx, wx]) {
       for (const sz of [-wz, wz]) {
         const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 12), tireMat);
@@ -657,7 +667,17 @@ export function buildSector(ctx) {
         hoop.position.set(0, 0.42, (i - 2) * 0.62);
         hoop.castShadow = true;
         rack.add(hoop);
+        for (const lx of [-0.36, 0.36]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.56, 6), darkMetalMat);
+          leg.position.set(lx, 0.14, (i - 2) * 0.62);
+          leg.castShadow = true;
+          rack.add(leg);
+        }
       }
+      const baseRail = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.16, 3.2), darkMetalMat);
+      baseRail.position.y = -0.04;
+      baseRail.receiveShadow = true;
+      rack.add(baseRail);
       group.add(rack);
     }
 
@@ -712,7 +732,15 @@ export function buildSector(ctx) {
     }
 
     // Dark SUV parked along south curb of pull-off bay (sv_120 & sv_180)
-    addVehicle(30.2, 325.6, 0.04, false, suvPaintMat);
+    const bermSurfaceY = (wx, wz) => {
+      const lx = wx - 9.0;
+      const lz = wz - 331.4;
+      if (Math.abs(lx) > 24.01 || Math.abs(lz) > 4.21) return getHeight(wx, wz);
+      const u = Math.max(0, 1 - (lz / 4.2) ** 2);
+      const endTaper = Math.max(0, Math.min(1, 1 - Math.max(0, (Math.abs(lx) - 18) / 6)));
+      return getHeight(wx, wz) + 0.65 * u * endTaper + 0.04;
+    };
+    addVehicle(30.2, 328.2, 0.04, false, suvPaintMat, bermSurfaceY);
 
     // Granite curb along south edge of pull-off road (starts east of pull-off entrance mouth)
     addGroundedBox(38.0, 1.8, 0.32, 23.0, 327.0, 0.2, curbMat);
@@ -723,14 +751,9 @@ export function buildSector(ctx) {
       bermGeo.rotateX(-Math.PI / 2);
       const pos = bermGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
-        const lx = pos.getX(i);
-        const lz = pos.getZ(i);
-        const wx = lx + 9.0;
-        const wz = lz + 331.4;
-        const u = Math.max(0, 1 - (lz / 4.2) ** 2);
-        const endTaper = Math.max(0, Math.min(1, 1 - Math.max(0, (Math.abs(lx) - 18) / 6)));
-        const crown = 0.65 * u * endTaper;
-        pos.setXYZ(i, wx, getHeight(wx, wz) + crown + 0.04, wz);
+        const wx = pos.getX(i) + 9.0;
+        const wz = pos.getZ(i) + 331.4;
+        pos.setXYZ(i, wx, bermSurfaceY(wx, wz), wz);
       }
       bermGeo.computeVertexNormals();
       const berm = new THREE.Mesh(bermGeo, grassBermMat);

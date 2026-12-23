@@ -416,9 +416,28 @@ export function buildStreetscape(ctx) {
     group.add(hoGroup);
   }
 
+  // Helper: Minimum terrain height across a rotated rectangular footprint (for steep-slope grounding)
+  function minFootprintHeight(x, z, hx, hz, rotY = 0) {
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    let minY = getHeight(x, z);
+    for (const sx of [-hx, hx]) {
+      for (const sz of [-hz, hz]) {
+        const wx = x + sx * c + sz * s;
+        const wz = z - sx * s + sz * c;
+        const hy = getHeight(wx, wz);
+        if (hy < minY) minY = hy;
+      }
+    }
+    return minY;
+  }
+
   // Helper: Outdoor Picnic Table + optional Cornell Red Umbrella (grounded cleanly on terrain)
   function addPicnicTable(x, z, rotY = 0, withUmbrella = false) {
     const y = getHeight(x, z);
+    const minY = minFootprintHeight(x, z, 0.85, 0.85, rotY);
+    const drop = Math.max(0.22, y - minY + 0.18);
+    const legH = 0.78 + drop;
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = rotY;
@@ -434,8 +453,8 @@ export function buildStreetscape(ctx) {
       g.add(bench);
     }
     for (const lx of [-0.78, 0.78]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.0, 1.7), ironMat);
-      leg.position.set(lx, 0.28, 0);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, legH, 1.7), ironMat);
+      leg.position.set(lx, 0.78 - legH / 2, 0);
       g.add(leg);
     }
     if (withUmbrella) {
@@ -453,6 +472,9 @@ export function buildStreetscape(ctx) {
   // Helper: Authentic Wooden-Slat & Cast-Iron Cornell Campus Bench (zero floating on slopes)
   function addBench(x, z, rotY = 0) {
     const y = getHeight(x, z);
+    const minY = minFootprintHeight(x, z, 0.92, 0.25, rotY);
+    const drop = Math.max(0.22, y - minY + 0.18);
+    const legH = 0.46 + drop;
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = rotY;
@@ -472,11 +494,11 @@ export function buildStreetscape(ctx) {
       bSlat.castShadow = true;
       g.add(bSlat);
     }
-    // Cast-iron end frames with embedded legs (-0.22 below terrain), backrest uprights & armrests
+    // Cast-iron end frames with slope-adapted embedded legs, backrest uprights & armrests
     for (const lx of [-0.88, 0.88]) {
       for (const fz of [-0.21, 0.21]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.68, 0.065), ironMat);
-        leg.position.set(lx, 0.12, fz);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.065, legH, 0.065), ironMat);
+        leg.position.set(lx, 0.46 - legH / 2, fz);
         g.add(leg);
       }
       const seatBar = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.06, 0.52), ironMat);
@@ -561,10 +583,13 @@ export function buildStreetscape(ctx) {
   // Helper: Cornell Blue Light Emergency Phone Tower (grounded plinth, faceplate & emissive beacon)
   function addBlueLight(x, z) {
     const y = getHeight(x, z);
+    const minY = minFootprintHeight(x, z, 0.25, 0.25, 0);
+    const drop = Math.max(0.22, y - minY + 0.18);
+    const plinthH = 0.25 + drop;
     const g = new THREE.Group();
     g.position.set(x, y, z);
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.46, 0.5), limestoneMat);
-    plinth.position.y = 0.02;
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.5, plinthH, 0.5), limestoneMat);
+    plinth.position.y = 0.25 - plinthH / 2;
     g.add(plinth);
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.75, 0.3), ironMat);
     post.position.y = 1.56;
@@ -629,12 +654,15 @@ export function buildStreetscape(ctx) {
   // Helper: Authentic Cornell Wayfinding Monolith (dark slate + pale limestone plinth/cap + Carnelian red accents)
   function addWayfindingSign(x, z, rotY, lines) {
     const y = getHeight(x, z);
+    const minY = minFootprintHeight(x, z, 0.62, 0.24, rotY);
+    const drop = Math.max(0.34, y - minY + 0.18);
+    const baseH = 0.38 + drop;
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = rotY;
-    // Pale limestone plinth embedded -0.35m below terrain so zero floating on slopes
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.72, 0.48), limestoneMat);
-    base.position.y = 0.02;
+    // Pale limestone plinth embedded below lowest terrain corner so zero floating on slopes
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.24, baseH, 0.48), limestoneMat);
+    base.position.y = 0.38 - baseH / 2;
     g.add(base);
     // Dark architectural slate monolith body
     const body = new THREE.Mesh(new THREE.BoxGeometry(1.06, 2.26, 0.28), slateMat);
@@ -667,12 +695,15 @@ export function buildStreetscape(ctx) {
   // Helper: Cornell TCAT Bus Shelter (grounded concrete pad, glass windscreens, slatted bench, route map & TCAT blade)
   function addTcatShelter(x, z, rotY = 0) {
     const y = getHeight(x, z);
+    const minY = minFootprintHeight(x, z, 2.5, 1.25, rotY);
+    const drop = Math.max(0.38, y - minY + 0.18);
+    const padH = 0.08 + drop;
     const g = new THREE.Group();
     g.position.set(x, y, z);
     g.rotation.y = rotY;
-    // Level concrete pad extending -0.38m into terrain
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.46, 2.5), limestoneMat);
-    pad.position.set(0, -0.15, 0);
+    // Level concrete pad extending below lowest terrain corner
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(5.0, padH, 2.5), limestoneMat);
+    pad.position.set(0, 0.08 - padH / 2, 0);
     pad.receiveShadow = true;
     g.add(pad);
     // Tempered glass back wall & side windscreens with steel mullions
@@ -733,8 +764,9 @@ export function buildStreetscape(ctx) {
     mapFace.position.set(0, 1.56, -0.72);
     g.add(mapFace);
     // Dedicated TCAT bus stop blade signpost beside shelter
-    const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.85, 6), ironMat);
-    signPost.position.set(2.65, 1.18, 0.88);
+    const postH = 2.605 + drop;
+    const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, postH, 6), ironMat);
+    signPost.position.set(2.65, 2.605 - postH / 2, 0.88);
     g.add(signPost);
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.78, 0.05), brushedSteelMat);
     blade.position.set(2.65, 2.25, 0.88);
@@ -752,11 +784,14 @@ export function buildStreetscape(ctx) {
   // Helper: Cornell Paired Trash & Recycling Waste Station (concrete pad + dark Trash & blue Recycle hoods)
   function addWasteStation(x, z, rotY = 0) {
     const y = getHeight(x, z);
+    const minY = minFootprintHeight(x, z, 0.87, 0.46, rotY);
+    const drop = Math.max(0.30, y - minY + 0.18);
+    const padH = 0.06 + drop;
     const bg = new THREE.Group();
     bg.position.set(x, y, z);
     bg.rotation.y = rotY;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.36, 0.92), limestoneMat);
-    pad.position.set(0, -0.12, 0);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.74, padH, 0.92), limestoneMat);
+    pad.position.set(0, 0.06 - padH / 2, 0);
     bg.add(pad);
     const units = [
       { dx: -0.43, hoodMat: slateMat, badgeMat: trashBadgeMat },
@@ -816,7 +851,7 @@ export function buildStreetscape(ctx) {
   // Ho Plaza & Central Ave streetlamps + benches
   for (let z = 65; z <= 220; z += 22) {
     addStreetLamp(-45, z, z % 44 === 0);
-    addStreetLamp(-12, z, false);
+    addStreetLamp(z >= 210 ? -14 : -12, z, false);
     if (z % 44 === 0) addBench(-42, z + 6, Math.PI / 2);
   }
 
@@ -885,7 +920,7 @@ export function buildStreetscape(ctx) {
   addTcatShelter(145, 195, Math.PI / 2);    // Statler Hall / East Ave
   addTcatShelter(152, -115, Math.PI / 2);   // Goldwin Smith / East Ave
   addTcatShelter(242, -525, 0);             // Risley / Thurston Ave
-  addTcatShelter(-92, 650, Math.PI / 2);    // Collegetown / College Ave
+  addTcatShelter(-88, 650, Math.PI / 2);    // Collegetown / College Ave
   addTcatShelter(-255, 65, 0);              // West Campus / Baker Flagpole
 
   // Cornell Slate, Limestone & Carnelian-Red Wayfinding Monoliths
@@ -898,11 +933,11 @@ export function buildStreetscape(ctx) {
 
   // Statler Terrace Red-Umbrella Cafe Tables along Feeney Way / East Ave (clear of Statler footprint)
   for (let tz = 176; tz <= 204; tz += 7) {
-    addPicnicTable(171, tz, 0, true);
+    addPicnicTable(tz >= 204 ? 166 : 171, tz, 0, true);
   }
 
   // Collegetown Bagels (CTB) Outdoor Patio Cafe Tables & College Ave Streetlamps (clear of Sheldon Court)
-  const ctbTables = [[-78, 625], [-76, 628], [-70, 670], [-74, 670]];
+  const ctbTables = [[-78, 625], [-76, 628], [-80, 668], [-82, 664]];
   ctbTables.forEach(([tx, tz], i) => addPicnicTable(tx, tz, 0.15, i % 2 === 0));
   const ctbLamps = [[-64, 625], [-64, 634], [-61, 643], [-61, 652], [-61, 661], [-64, 670]];
   ctbLamps.forEach(([lx, lz]) => addStreetLamp(lx, lz));
@@ -970,10 +1005,10 @@ export function buildStreetscape(ctx) {
   const shrubMat2 = new THREE.MeshStandardMaterial({ color: '#4c773c', roughness: 0.92, flatShading: true });
   const shrubGeo = new THREE.IcosahedronGeometry(1.0, 1);
   const shrubClusters = [
-    [65, 118], [72, 115], [58, 122],     // Day Hall & Sage Chapel entrance
+    [65, 118], [72, 115], [52, 114],     // Day Hall & Sage Chapel entrance
     [-55, 140], [-42, 145], [-68, 125],  // Willard Straight & Ho Plaza
     [-46, -120], [-46, -60], [60, -100], // Arts Quad Stone Row & Goldwin Smith
-    [195, 185], [195, 200],              // Statler Hotel terrace
+    [168, 178], [168, 214],              // Statler Hotel terrace
     [255, 290], [275, 290],              // Gates & Duffield
     [265, -515], [405, -595],            // Risley & Balch North Campus
     [-255, 45], [-255, -25],             // West Campus Baker Tower
@@ -997,22 +1032,9 @@ export function buildStreetscape(ctx) {
   const binSpots = [
     [67, 124, 0], [-38, 152, Math.PI / 2], [-18, 120, -Math.PI / 2], [18, -80, 0],
     [178, 197, -Math.PI / 2], [260, 295, 0], [417, -23, 0], [-76, 629, Math.PI / 2],
-    [145, 200, Math.PI / 2], [152, -110, Math.PI / 2], [247, -525, 0], [535, -82, 0],
+    [145, 198, Math.PI / 2], [152, -110, Math.PI / 2], [247, -525, 0], [535, -82, 0],
   ];
   binSpots.forEach(([bx, bz, rot]) => addWasteStation(bx, bz, rot));
-
-  // Distant Cayuga Lake shimmering blue valley vista visible from Libe Slope & Johnson Museum (matched to Johnson Museum Street View!)
-  {
-    const lakeMat = new THREE.MeshStandardMaterial({
-      color: '#2e6396',
-      roughness: 0.22,
-      metalness: 0.38,
-    });
-    const cayugaLake = new THREE.Mesh(new THREE.PlaneGeometry(1800, 3200), lakeMat);
-    cayugaLake.rotation.x = -Math.PI / 2;
-    cayugaLake.position.set(-1550, -18, -1450);
-    group.add(cayugaLake);
-  }
 
   // Beebe Lake Dam Waterfall & Triphammer Footbridge (matched to Beebe Dam Street View!)
   {
@@ -1055,7 +1077,7 @@ export function buildStreetscape(ctx) {
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3826', roughness: 0.95 });
   const pineSpots = [
     [-215, 25], [-200, 58], [-185, 85], [-225, 78], [-170, 42], [-210, -15],
-    [-195, -55], [390, -455], [465, -445], [350, -420],
+    [-195, -55], [390, -455], [465, -412], [350, -420],
   ];
   pineSpots.forEach(([px, pz], idx) => {
     const py = getHeight(px, pz);
@@ -1089,7 +1111,7 @@ export function buildStreetscape(ctx) {
 
   // Engineering Quad White Praxair Liquid Nitrogen Cryo Tank behind Kimball/Bard Hall (matched to Street View!)
   {
-    const tx = 148, tz = 382;
+    const tx = 126, tz = 392;
     const ty = getHeight(tx, tz);
     const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 7.6, 14), whiteMat);
     tank.position.set(tx, ty + 3.8, tz);
@@ -1134,10 +1156,10 @@ export function buildStreetscape(ctx) {
   // Parked Campus Cars & Cornell Facilities Vehicles along Collegetown, Tower Rd & Campus Rd (matched to Street View!)
   const carColors = ['#e8ebef', '#b31b1b', '#2b394d', '#585f69', '#8c949e', '#1e2229'];
   const parkedCars = [
-    [-76, 608, 0], [-76, 616, 0], [-76, 624, 0],     // College Ave Collegetown
-    [162, 378, 0.4], [168, 381, 0.4],                // Engineering Quad service lot
-    [438, 224, Math.PI / 2], [446, 224, Math.PI / 2],// Garden Ave / Campus Rd
-    [872, 18, 0.2], [878, 20, 0.2], [884, 22, 0.2],  // Tower Rd / Dairy Bar lot
+    [-64, 605, 0], [-64, 613, 0], [-76, 624, 0],     // College Ave Collegetown
+    [184, 319, 0.05], [191, 319, 0.05],              // Campus Rd south shoulder
+    [415, 300, Math.PI / 2], [422, 300, Math.PI / 2],// Campus Rd north shoulder
+    [852, 42, 0.05], [859, 42, 0.05], [866, 42, 0.05], // Tower Rd shoulder
   ];
   parkedCars.forEach(([cx, cz, rot], i) => {
     const cy = getHeight(cx, cz) + 0.28;
@@ -1257,10 +1279,10 @@ export function buildStreetscape(ctx) {
     const rawLoops = [
       { count: 6, pts: [[-18, -42], [14, -110], [46, -185], [46, -65], [14, -110], [-18, -195]] }, // Arts Quad Diagonals
       { count: 4, pts: [[-18, -42], [48, -42], [48, -210], [-18, -210]] },                          // Arts Quad Perimeter
-      { count: 8, pts: [[-30, 72], [-28, 110], [-30, 148], [-24, 185], [-18, 145], [-20, 95]] },    // Ho Plaza Promenade
+      { count: 8, yOffset: 0.12, pts: [[-30, 72], [-28, 110], [-30, 148], [-24, 185], [-18, 145], [-20, 95]] }, // Ho Plaza Promenade
       { count: 6, pts: [[78, 330], [118, 330], [122, 395], [82, 395]] },                             // Engineering Quad Sundial Lawn
       { count: 4, pts: [[480, -88], [545, -88], [625, -85], [625, -62], [555, -60], [485, -68]] },   // Ag Quad Walkways
-      { count: 4, pts: [[245, -525], [285, -525], [325, -545], [325, -560], [280, -540], [248, -536]] }, // North Campus / Louie's Walk
+      { count: 4, pts: [[300, -520], [330, -530], [335, -555], [305, -555], [298, -538]] },          // North Campus / Louie's Walk
       { count: 6, pts: [[490, -372], [530, -350], [575, -328], [625, -296], [580, -338], [525, -360]] }, // Beebe Lake South-Shore Trail
     ];
 
@@ -1282,7 +1304,7 @@ export function buildStreetscape(ctx) {
         segs[i].prev = segs[(i - 1 + n) % n];
         segs[i].next = segs[(i + 1) % n];
       }
-      return { count: loop.count, segs, totalLen };
+      return { count: loop.count, segs, totalLen, yOffset: loop.yOffset || 0 };
     });
 
     const agents = [];
@@ -1459,7 +1481,7 @@ export function buildStreetscape(ctx) {
 
         const x = seg.x0 + seg.ux * localD + nx * a.lateral;
         const z = seg.z0 + seg.uz * localD + nz * a.lateral;
-        const y = getHeight(x, z);
+        const y = getHeight(x, z) + a.loop.yOffset;
 
         const targetYaw = Math.atan2(seg.ux * a.dir, seg.uz * a.dir);
         if (!a.yawInit || stepDt === 0) {
@@ -1750,7 +1772,7 @@ export function buildStreetscape(ctx) {
   {
     const poleMat = new THREE.MeshStandardMaterial({ color: '#8e959c', roughness: 0.5, metalness: 0.6 });
     const lampBankMat = new THREE.MeshStandardMaterial({ color: '#eef4ff', emissive: '#dbe8ff', emissiveIntensity: 0.4 });
-    [[540, 330], [540, 415], [635, 330], [635, 415]].forEach(([fx, fz]) => {
+    [[540, 330], [524, 415], [635, 330], [635, 415]].forEach(([fx, fz]) => {
       const fy = getHeight(fx, fz);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.45, 34, 6), poleMat);
       pole.position.set(fx, fy + 17, fz);
@@ -1870,7 +1892,7 @@ export function buildStreetscape(ctx) {
 
   // Deep Burgundy Flowering Ornamental Shrubs along Tower Rd & North Campus (matched to Tower Rd Street View!)
   const plumMat = new THREE.MeshStandardMaterial({ color: '#5c2432', roughness: 0.9, flatShading: true });
-  [[950, 72], [935, 72], [920, 72], [620, -640], [590, -630], [-36, 158]].forEach(([px, pz]) => {
+  [[950, 80], [935, 80], [920, 80], [620, -640], [590, -630], [-36, 158]].forEach(([px, pz]) => {
     const py = getHeight(px, pz);
     const bush = new THREE.Mesh(shrubGeo, plumMat);
     bush.scale.set(1.6, 1.0, 1.5);
@@ -1880,7 +1902,7 @@ export function buildStreetscape(ctx) {
   });
 
   // Physical Sciences Building Courtyard Raised Limestone Planters & Japanese Maples (matched to Street View!)
-  [[204, -184], [204, -198], [218, -192]].forEach(([px, pz]) => {
+  [[198, -184], [198, -198], [198, -191]].forEach(([px, pz]) => {
     const py = getHeight(px, pz);
     const planter = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.85, 4.4), stoneMat);
     planter.position.set(px, py + 0.42, pz);
@@ -1898,7 +1920,7 @@ export function buildStreetscape(ctx) {
 
   // Collegetown Side-Street Wooden Utility Poles along Dryden Rd & Oak Ave (matched to 117 Oak Ave Street View!)
   const poleWoodMat = new THREE.MeshStandardMaterial({ color: '#6b5e50', roughness: 0.94 });
-  [[-42, 620], [-12, 622], [18, 616], [48, 608], [78, 598]].forEach(([ux, uz]) => {
+  [[-52, 622], [-12, 622], [18, 616], [48, 608], [78, 605]].forEach(([ux, uz]) => {
     const uy = getHeight(ux, uz);
     const upole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 9.5, 6), poleWoodMat);
     upole.position.set(ux, uy + 4.75, uz);
@@ -4252,11 +4274,20 @@ export function buildStreetscape(ctx) {
           }
         }
         const localD = d - seg.start;
+        const cx = seg.x0 + seg.ux * localD;
+        const cz = seg.z0 + seg.uz * localD;
         // Right-hand curb offset: forward (ux, 0, uz) x up (0, 1, 0) = (-uz, 0, ux)
-        const x = seg.x0 + seg.ux * localD - seg.uz * CURB_OFFSET;
-        const z = seg.z0 + seg.uz * localD + seg.ux * CURB_OFFSET;
+        const x = cx - seg.uz * CURB_OFFSET;
+        const z = cz + seg.ux * CURB_OFFSET;
+        const nx = -seg.uz * 4.0;
+        const nz = seg.ux * 4.0;
+        const roadY = Math.max(
+          getHeight(cx, cz),
+          getHeight(cx - nx, cz - nz),
+          getHeight(cx + nx, cz + nz)
+        ) + 0.28;
         sx[k] = x;
-        sy[k] = getHeight(x, z) + 0.14;
+        sy[k] = Math.max(roadY, getHeight(x, z)) + 0.02;
         sz[k] = z;
       }
       const sample = (d, out) => {
@@ -4281,8 +4312,12 @@ export function buildStreetscape(ctx) {
       [397, 44], [387, 44], [232, 47], [161, 48],
     ];
     const LOOP_B_PTS = [
-      [151.3, 47.0], [148.4, -24.7], [140.1, -246.4], [145.3, -312.6], [173.7, -346.6],
-      [145.3, -312.6], [140.1, -246.4], [148.4, -24.7],
+      [151.3, 47.0], [148.4, -24.7], [142.0, -187.3], [140.1, -246.4],
+      [139.2, -280.3], [140.0, -292.1], [142.5, -304.9], [145.3, -312.6],
+      [151.1, -323.0], [158.4, -332.4], [164.7, -338.9], [173.7, -346.6],
+      [164.7, -338.9], [158.4, -332.4], [151.1, -323.0], [145.3, -312.6],
+      [142.5, -304.9], [140.0, -292.1], [139.2, -280.3], [140.1, -246.4],
+      [142.0, -187.3], [148.4, -24.7],
     ];
     const LOOP_C_PTS = [
       [397.1, 43.7], [488.9, 44.4], [623.5, 45.7], [746.5, 47.0],
@@ -4545,7 +4580,7 @@ export function buildStreetscape(ctx) {
       { x: -138, z: 42, rot: 0.08, palette: ['#2e5b3a', '#edeae2', '#1d3c26'] },
       { x: -124, z: 50, rot: -0.12, palette: ['#8f2328', '#f0e8da', '#363c48'] },
       { x: -134, z: 114, rot: 0.16, palette: ['#B31B1B', '#d8d0c0', '#2b3442'] },
-      { x: -126, z: 126, rot: -0.10, palette: ['#354f6b', '#edeae2', '#a83232'] },
+      { x: -134, z: 126, rot: -0.10, palette: ['#354f6b', '#edeae2', '#a83232'] },
     ];
 
     const CELLS = 4;
@@ -4650,16 +4685,31 @@ export function buildStreetscape(ctx) {
     const loungers = [];
     const lDummy = new THREE.Object3D();
     lDummy.rotation.order = 'YXZ';
+    const UP_VEC = new THREE.Vector3(0, 1, 0);
+    const lNorm = new THREE.Vector3();
+    const lQAlign = new THREE.Quaternion();
+    const lQYaw = new THREE.Quaternion();
+    const lQAnim = new THREE.Quaternion();
+    const lAnimEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+    const lHeadOff = new THREE.Vector3();
+    const computeTerrainNormal = (x, z, out) => out.set(
+      getHeight(x - 1, z) - getHeight(x + 1, z),
+      2,
+      getHeight(x, z - 1) - getHeight(x, z + 1)
+    ).normalize();
 
     blanketSpots.forEach((sp, bIdx) => {
       const cosR = Math.cos(sp.rot);
       const sinR = Math.sin(sp.rot);
 
-      // Place blanket prop cluster near center-downhill edge
+      // Place blanket prop cluster near center-downhill edge, aligned to local terrain normal
       const px = sp.x + (-0.28 * cosR - 0.56 * sinR);
       const pz = sp.z + (-0.28 * sinR + 0.56 * cosR);
+      computeTerrainNormal(px, pz, lNorm);
+      lQAlign.setFromUnitVectors(UP_VEC, lNorm);
+      lQYaw.setFromAxisAngle(UP_VEC, sp.rot + bIdx * 0.7);
       lDummy.position.set(px, getHeight(px, pz) + 0.06, pz);
-      lDummy.rotation.set(0, sp.rot + bIdx * 0.7, 0);
+      lDummy.quaternion.copy(lQAlign).multiply(lQYaw);
       lDummy.scale.setScalar(1);
       lDummy.updateMatrix();
       loungePropMesh.setMatrixAt(bIdx, lDummy.matrix);
@@ -4671,13 +4721,18 @@ export function buildStreetscape(ctx) {
         const sx = sp.x + (ox * cosR - oz * sinR);
         const sz = sp.z + (ox * sinR + oz * cosR);
         const sy = getHeight(sx, sz) + 0.07;
-        // Face west (-X) overlooking Cayuga Lake
+        // Face west (-X) overlooking Cayuga Lake, pitched flush with local terrain normal
         const yaw = -Math.PI / 2 + yawJitter + sp.rot * 0.4;
+        computeTerrainNormal(sx, sz, lNorm);
+        lQAlign.setFromUnitVectors(UP_VEC, lNorm);
+        lQYaw.setFromAxisAngle(UP_VEC, yaw);
+        const qBase = lQAlign.clone().multiply(lQYaw);
         loungers.push({
           x: sx,
           y: sy,
           z: sz,
           yaw,
+          qBase,
           phase: idx * 1.37,
           freq: 0.55 + (idx % 5) * 0.11,
         });
@@ -4707,16 +4762,19 @@ export function buildStreetscape(ctx) {
         const headTurn = Math.sin(t * lg.freq * 0.52 + lg.phase * 1.9) * 0.36;
         const headNod = -0.06 + Math.sin(t * lg.freq * 0.8 + lg.phase) * 0.08;
 
+        lAnimEuler.set(sway * 0.6, 0, sway);
+        lQAnim.setFromEuler(lAnimEuler);
         lDummy.position.set(lg.x, lg.y, lg.z);
-        lDummy.rotation.set(sway * 0.6, lg.yaw, sway);
+        lDummy.quaternion.copy(lg.qBase).multiply(lQAnim);
         lDummy.scale.setScalar(1);
         lDummy.updateMatrix();
         loungeBodyMesh.setMatrixAt(i, lDummy.matrix);
 
-        const sinY = Math.sin(lg.yaw);
-        const cosY = Math.cos(lg.yaw);
-        lDummy.position.set(lg.x - sinY * 0.24, lg.y + 0.67, lg.z - cosY * 0.24);
-        lDummy.rotation.set(headNod, lg.yaw + headTurn, sway * 0.5);
+        lHeadOff.set(0, 0.67, -0.24).applyQuaternion(lg.qBase);
+        lAnimEuler.set(headNod, headTurn, sway * 0.5);
+        lQAnim.setFromEuler(lAnimEuler);
+        lDummy.position.set(lg.x + lHeadOff.x, lg.y + lHeadOff.y, lg.z + lHeadOff.z);
+        lDummy.quaternion.copy(lg.qBase).multiply(lQAnim);
         lDummy.updateMatrix();
         loungeHeadMesh.setMatrixAt(i, lDummy.matrix);
       }

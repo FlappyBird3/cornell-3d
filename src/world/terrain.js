@@ -1508,10 +1508,13 @@ export class CampusTerrain {
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
+    const foamTex = this._createCascadeFoamTexture(128);
+    this._foamTex = foamTex;
     const foamMat = new THREE.MeshBasicMaterial({
-      color: '#e6f5ff',
+      color: '#eef8ff',
+      map: foamTex,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.84,
       side: THREE.DoubleSide,
       depthWrite: false,
       polygonOffset: true,
@@ -1649,11 +1652,13 @@ export class CampusTerrain {
       const j = Math.round((z - this.zMin) / this.cellZ);
       return levelAt.has(j * this.cols + c);
     };
-    // Creek ribbons: one continuous 3-vertex cross-section strip per creek (left bank, center, right bank)
+    // Creek ribbons: continuous 5-vertex cross-section strip per creek (tight bank foam margins, deep center channel)
     this.waterfalls = [];
     const foamPos = [];
     const foamUv = [];
     const foamIdx = [];
+    const crossT = [-1.0, -0.62, 0.0, 0.62, 1.0];
+    const crossShore = [1.0, 0.16, 0.0, 0.16, 1.0];
     for (const s of this.streams) {
       const positions = [];
       const uvs = [];
@@ -1662,21 +1667,22 @@ export class CampusTerrain {
       const wet = s.pts.map((p) => !covered(p[0], p[1]));
       s.pts.forEach((p, i) => {
         const [nx, nz] = s.normals[i];
-        const lx = p[0] - nx * s.halfW, lz = p[1] - nz * s.halfW;
-        const rx = p[0] + nx * s.halfW, rz = p[1] + nz * s.halfW;
-        // Edges tuck just under the bank wherever the DEM dips below the surface (no floating lips)
-        const ly = Math.min(s.lvl[i], this.getHeight(lx, lz) - 0.2);
-        const ry = Math.min(s.lvl[i], this.getHeight(rx, rz) - 0.2);
-        positions.push(lx, ly, lz, p[0], s.lvl[i], p[1], rx, ry, rz);
         const v = s.dist[i] * WATER_UV_SCALE;
-        uvs.push(0, v, s.halfW * WATER_UV_SCALE, v, s.halfW * 2 * WATER_UV_SCALE, v);
-        ribbonShores.push(1.0, 0.0, 1.0);
+        for (let k = 0; k < 5; k++) {
+          const t = crossT[k];
+          const px = p[0] + nx * s.halfW * t;
+          const pz = p[1] + nz * s.halfW * t;
+          // Outer bank edges tuck under the gorge walls; inner channel sits cleanly at water level
+          const py = (k === 0 || k === 4) ? Math.min(s.lvl[i], this.getHeight(px, pz) - 0.2) : s.lvl[i];
+          positions.push(px, py, pz);
+          uvs.push((t + 1.0) * s.halfW * WATER_UV_SCALE, v);
+          ribbonShores.push(crossShore[k]);
+        }
         if (i > 0 && wet[i] && wet[i - 1]) {
-          const a = (i - 1) * 3;
-          indices.push(
-            a, a + 1, a + 3, a + 3, a + 1, a + 4,
-            a + 1, a + 2, a + 4, a + 4, a + 2, a + 5
-          );
+          const a = (i - 1) * 5;
+          for (let q = 0; q < 4; q++) {
+            indices.push(a + q, a + q + 1, a + 5 + q, a + 5 + q, a + q + 1, a + 5 + q + 1);
+          }
         }
       });
       if (indices.length) {
@@ -1696,8 +1702,9 @@ export class CampusTerrain {
         const [nx, nz] = s.normals[i];
         const p = s.pts[i];
         const k = foamPos.length / 3;
+        const fv = s.dist[i] * 0.22;
         foamPos.push(p[0] - nx * fw, s.lvl[i] + 0.05, p[1] - nz * fw, p[0] + nx * fw, s.lvl[i] + 0.05, p[1] + nz * fw);
-        foamUv.push(0, 0, 1, 0);
+        foamUv.push(0, fv, 1, fv);
         if (prevFoam >= 0) foamIdx.push(prevFoam, prevFoam + 1, k, k, prevFoam + 1, k + 1);
         prevFoam = k;
       }
@@ -1739,6 +1746,61 @@ export class CampusTerrain {
       geo.setIndex(foamIdx);
       addWater(geo, foamMat, 1);
     }
+  }
+
+  _createCascadeFoamTexture(size = 128) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+
+    // Base aerated veil with soft lateral edge fade
+    const baseGrad = ctx.createLinearGradient(0, 0, size, 0);
+    baseGrad.addColorStop(0.0, 'rgba(224, 244, 255, 0.0)');
+    baseGrad.addColorStop(0.16, 'rgba(232, 247, 255, 0.38)');
+    baseGrad.addColorStop(0.5, 'rgba(246, 252, 255, 0.62)');
+    baseGrad.addColorStop(0.84, 'rgba(232, 247, 255, 0.38)');
+    baseGrad.addColorStop(1.0, 'rgba(224, 244, 255, 0.0)');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Seamlessly tiling longitudinal whitewater plumes & foam streaks
+    let seed = 51731;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 42; i++) {
+      const u = 0.12 + rand() * 0.76;
+      const lateralFade = Math.sin(u * Math.PI);
+      const cx = u * size;
+      const cy = rand() * size;
+      const rx = (0.018 + rand() * 0.055) * size;
+      const ry = (0.14 + rand() * 0.28) * size;
+      const alpha = (0.30 + rand() * 0.55) * lateralFade;
+      for (const oy of [-size, 0, size]) {
+        const g = ctx.createRadialGradient(cx, cy + oy, 0, cx, cy + oy, 1);
+        g.addColorStop(0.0, `rgba(255, 255, 255, ${alpha.toFixed(3)})`);
+        g.addColorStop(0.55, `rgba(230, 246, 255, ${(alpha * 0.45).toFixed(3)})`);
+        g.addColorStop(1.0, 'rgba(218, 240, 255, 0.0)');
+        ctx.save();
+        ctx.translate(cx, cy + oy);
+        ctx.scale(rx, ry);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
   }
 
   _createPlungeTexture(size = 128) {
@@ -2370,6 +2432,7 @@ export class CampusTerrain {
     cobbleMesh.instanceMatrix.needsUpdate = true;
     if (cobbleMesh.instanceColor) cobbleMesh.instanceColor.needsUpdate = true;
 
+    this._cobblePlacements = placements.map((p) => ({ x: p.x, z: p.z, r: 0.35 }));
     this.cobbleMesh = cobbleMesh;
     this.group.add(cobbleMesh);
   }
@@ -2658,6 +2721,7 @@ export class CampusTerrain {
     reedMesh.instanceMatrix.needsUpdate = true;
     if (reedMesh.instanceColor) reedMesh.instanceColor.needsUpdate = true;
 
+    this._reedPlacements = placements.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
     this.reedMesh = reedMesh;
     this.group.add(reedMesh);
   }
@@ -2765,25 +2829,61 @@ export class CampusTerrain {
     this.group.add(outcrops);
   }
 
-  // Drops outcrops for which isBlocked(x, z, radius) is true (trails, stairs & foundations are only known to the campus builder)
-  removeGorgeOutcrops(isBlocked) {
-    const mesh = this.gorgeOutcropMesh;
-    if (!mesh) return;
+  _compactInstancedMesh(mesh, placements, isBlocked) {
+    if (!mesh || !Array.isArray(placements) || !placements.length) return placements || [];
     const matrix = new THREE.Matrix4();
+    const hasColor = Boolean(mesh.instanceColor);
     const tint = new THREE.Color();
     const kept = [];
-    this._gorgeOutcrops.forEach((p, i) => {
-      if (isBlocked(p.x, p.z, Math.max(p.sx, p.sz))) return;
-      mesh.getMatrixAt(i, matrix);
-      mesh.getColorAt(i, tint);
-      mesh.setMatrixAt(kept.length, matrix);
-      mesh.setColorAt(kept.length, tint);
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      if (isBlocked(p.x, p.z, p.r)) continue;
+      const dst = kept.length;
+      if (dst !== i) {
+        mesh.getMatrixAt(i, matrix);
+        mesh.setMatrixAt(dst, matrix);
+        if (hasColor) {
+          mesh.getColorAt(i, tint);
+          mesh.setColorAt(dst, tint);
+        }
+      }
       kept.push(p);
-    });
-    this._gorgeOutcrops = kept;
+    }
     mesh.count = kept.length;
     mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor.needsUpdate = true;
+    if (hasColor) mesh.instanceColor.needsUpdate = true;
+    return kept;
+  }
+
+  // Drops outcrops, quad grass, shoreline reeds & cobbles for which isBlocked(x, z, radius) is true
+  removeGorgeOutcrops(isBlocked) {
+    const mesh = this.gorgeOutcropMesh;
+    if (mesh) {
+      const matrix = new THREE.Matrix4();
+      const tint = new THREE.Color();
+      const kept = [];
+      this._gorgeOutcrops.forEach((p, i) => {
+        if (isBlocked(p.x, p.z, Math.max(p.sx, p.sz))) return;
+        mesh.getMatrixAt(i, matrix);
+        mesh.getColorAt(i, tint);
+        mesh.setMatrixAt(kept.length, matrix);
+        mesh.setColorAt(kept.length, tint);
+        kept.push(p);
+      });
+      this._gorgeOutcrops = kept;
+      mesh.count = kept.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+    }
+    if (this.grassMesh && this._grassPlacements) {
+      this._grassPlacements = this._compactInstancedMesh(this.grassMesh, this._grassPlacements, isBlocked);
+    }
+    if (this.reedMesh && this._reedPlacements) {
+      this._reedPlacements = this._compactInstancedMesh(this.reedMesh, this._reedPlacements, isBlocked);
+    }
+    if (this.cobbleMesh && this._cobblePlacements) {
+      this._cobblePlacements = this._compactInstancedMesh(this.cobbleMesh, this._cobblePlacements, isBlocked);
+    }
   }
 
   _buildQuadGrass() {
@@ -2976,6 +3076,7 @@ export class CampusTerrain {
     grassMesh.instanceMatrix.needsUpdate = true;
     if (grassMesh.instanceColor) grassMesh.instanceColor.needsUpdate = true;
 
+    this._grassPlacements = placements.map((p) => ({ x: p.x, z: p.z, r: 0.45 }));
     this.grassMesh = grassMesh;
     this.group.add(grassMesh);
   }
@@ -3134,6 +3235,9 @@ export class CampusTerrain {
     if (this.waterTex) {
       this.waterTex.offset.y = -((t * 0.035 * flow) % 1);
       this.waterTex.offset.x = Math.sin(t * 0.25) * 0.04;
+    }
+    if (this._foamTex) {
+      this._foamTex.offset.y -= (dt || 0) * 0.55;
     }
     if (this.foamMat) {
       this.foamMat.opacity = 0.76 + Math.sin(t * 2.4) * 0.08;

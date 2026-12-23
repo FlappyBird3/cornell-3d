@@ -1043,6 +1043,38 @@ export function buildRegion(ctx) {
     parent.add(bench);
   }
 
+  function addShared(parent, geometry, material, x, y, z, cast = true, receive = true) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = receive;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  const adirondackGeo = {
+    seat: new THREE.BoxGeometry(0.62, 0.05, 0.6),
+    back: new THREE.BoxGeometry(0.62, 0.8, 0.05),
+    arm: new THREE.BoxGeometry(0.13, 0.04, 0.72),
+    leg: new THREE.BoxGeometry(0.07, 0.6, 0.07),
+  };
+
+  // Local +Z is the direction the sitter faces
+  function addAdirondackChair(parent, material, x, y, z, rotY = 0) {
+    const chair = new THREE.Group();
+    chair.position.set(x, y, z);
+    chair.rotation.y = rotY;
+    addShared(chair, adirondackGeo.seat, material, 0, 0.32, 0).rotation.x = -0.14;
+    addShared(chair, adirondackGeo.back, material, 0, 0.68, -0.34).rotation.x = -0.35;
+    for (const side of [-1, 1]) {
+      addShared(chair, adirondackGeo.arm, material, side * 0.38, 0.55, 0);
+      for (const lz of [-0.28, 0.28]) {
+        addShared(chair, adirondackGeo.leg, material, side * 0.35, 0.23, lz);
+      }
+    }
+    parent.add(chair);
+  }
+
   function addBikeRack(parent, x, z, rotY = 0, loops = 3) {
     const rack = new THREE.Group();
     rack.position.set(x, getH(x, z), z);
@@ -1681,7 +1713,7 @@ export function buildRegion(ctx) {
 
   // =========================================================================
   // 2. BAKER FLAGPOLE MEMORIAL PLAZA (x = -265, z = -35)
-  //    Radius kept <= 3.1m so plaza stays clear of Founders Hall (x_max = -268.9)
+  //    Seat-wall arc stays open to the west so the plaza clears Founders Hall (x_max = -268.9)
   // =========================================================================
   {
     const fx = -265;
@@ -1726,11 +1758,14 @@ export function buildRegion(ctx) {
     poleGroup.add(finial);
 
     const flagTex = getFittedSignTexture('CORNELL', '#B31B1B', '#FFFFFF', 256, 128);
+    // Hoist edge at the local origin so the flag swings from the mast
+    const flagGeo = new THREE.PlaneGeometry(4.6, 2.6, 6, 1);
+    flagGeo.translate(2.3, 0, 0);
     const flag = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.6, 2.6, 6, 1),
+      flagGeo,
       new THREE.MeshStandardMaterial({ map: flagTex, side: THREE.DoubleSide })
     );
-    flag.position.set(2.3, 21.4, 0);
+    flag.position.set(0, 21.4, 0);
     poleGroup.add(flag);
 
     ctx.animatables.push({
@@ -1738,7 +1773,61 @@ export function buildRegion(ctx) {
         flag.rotation.y = Math.sin(t * 2.4) * 0.22;
       },
     });
+
+    // Semicircular gathering terrace: paving, seat walls & lantern piers around an east-facing entrance.
+    // Slab top face is y = 0; angle a maps to local (cos a, sin a) in x,z.
+    const makeArcSlabGeo = (inner, outer, depth, a0, a1) => {
+      const shape = new THREE.Shape();
+      shape.absarc(0, 0, outer, a0, a1, false);
+      shape.absarc(0, 0, inner, a1, a0, true);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 24 });
+      geo.rotateX(Math.PI / 2);
+      return geo;
+    };
+    const rad = THREE.MathUtils.degToRad;
+    addShared(poleGroup, makeArcSlabGeo(3.0, 4.75, 1.4, rad(-75), rad(103)), mat.bluestone, 0, 0.24, 0, false, true);
+    for (const [d0, d1] of [[-72, -14], [14, 100]]) {
+      addShared(poleGroup, makeArcSlabGeo(4.0, 4.5, 1.6, rad(d0), rad(d1)), mat.llenroc, 0, 0.66, 0);
+      addShared(poleGroup, makeArcSlabGeo(3.94, 4.56, 0.1, rad(d0), rad(d1)), mat.limestone, 0, 0.76, 0);
+    }
+    const pierGeo = new THREE.BoxGeometry(0.62, 1.9, 0.62);
+    const pierCapGeo = new THREE.BoxGeometry(0.78, 0.12, 0.78);
+    const pierGlobeGeo = new THREE.SphereGeometry(0.2, 10, 8);
+    const pierHaloGeo = new THREE.SphereGeometry(0.55, 10, 8);
+    for (const deg of [-72, -14, 14, 100]) {
+      const a = rad(deg);
+      const px = Math.cos(a) * 4.25;
+      const pz = Math.sin(a) * 4.25;
+      addShared(poleGroup, pierGeo, mat.llenroc, px, 0.35, pz).rotation.y = -a;
+      addShared(poleGroup, pierCapGeo, mat.limestone, px, 1.36, pz).rotation.y = -a;
+      addShared(poleGroup, pierGlobeGeo, mat.lampGlobe, px, 1.62, pz, false, false);
+      addShared(poleGroup, pierHaloGeo, mat.lampHalo, px, 1.62, pz, false, false);
+    }
     group.add(poleGroup);
+
+    // East link to the West Ave sidewalk
+    const linkLen = 3.6;
+    const linkRise = getH(-258.9 + linkLen / 2, fz) - getH(-258.9 - linkLen / 2, fz);
+    addShared(group, new THREE.BoxGeometry(linkLen, 1.2, 2.0), mat.bluestone, -258.9, getH(-258.9, fz) + 0.08 - 0.6, fz, false, true)
+      .rotation.z = Math.atan2(linkRise, linkLen);
+
+    // South lawn: chairs facing the flagpole & picnic blankets
+    [[-265.4, -26.6], [-263.9, -25.8], [-262.3, -25.8], [-260.9, -26.6]].forEach(([cx, cz], i) => {
+      addAdirondackChair(group, i % 2 === 0 ? mat.carnelian : mat.white, cx, getH(cx, cz), cz, Math.atan2(fx - cx, fz - cz));
+    });
+    for (const [bx, bz, blanketMat] of [[-264.2, -22.6, mat.carnelian], [-261.4, -22.8, mat.navyAwning]]) {
+      const blanketGeo = new THREE.PlaneGeometry(2.0, 1.6, 4, 4);
+      blanketGeo.rotateX(-Math.PI / 2);
+      const pos = blanketGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const wx = pos.getX(i) + bx;
+        const wz = pos.getZ(i) + bz;
+        pos.setXYZ(i, wx, getH(wx, wz) + 0.07, wz);
+      }
+      blanketGeo.computeVertexNormals();
+      addShared(group, blanketGeo, blanketMat, 0, 0, 0, false, true);
+    }
 
     // West Campus Gothic stepped lantern walk connecting Baker Flagpole Plaza (-265, -35) to Baker Tower / War Memorial (-276, -86)
     addSteppedStonePath(group, -266.2, -38.8, -276.0, -84.5, 2.3, { stepRun: 1.5, postInterval: 4, handrails: true });
@@ -2310,15 +2399,36 @@ export function buildRegion(ctx) {
     // 4b. West Campus House Courtyards (Cook, Becker, Rose, Bethe, Keeton)
     //     Grounded bluestone gathering terraces, limestone seat walls, bistro tables & specimen trees
     //     All centers verified 14.6m-19.3m clear of surrounding building footprints
+    //     lift: extra height to clear the Gothics Way lawn mound (Cook) & the service road surface (Rose)
     const houseCourtyards = [
-      { name: 'Cook', bannerLabel: 'ALICE COOK', bannerBg: '#B31B1B', x: -363, z: -86, rotY: 0.15, accent: mat.carnelian },
+      { name: 'Cook', bannerLabel: 'ALICE COOK', bannerBg: '#B31B1B', x: -363, z: -86, rotY: 0.15, lift: 0.9, accent: mat.carnelian },
       { name: 'Becker', bannerLabel: 'CARL BECKER', bannerBg: '#214D38', x: -344, z: -34, rotY: -0.1, accent: mat.forestAwning },
-      { name: 'Rose', bannerLabel: 'FLORA ROSE', bannerBg: '#B31B1B', x: -306, z: -10, rotY: 0.2, accent: mat.carnelian },
+      { name: 'Rose', bannerLabel: 'FLORA ROSE', bannerBg: '#B31B1B', x: -306, z: -10, rotY: 0.2, lift: 0.25, accent: mat.carnelian },
       { name: 'Bethe', bannerLabel: 'HANS BETHE', bannerBg: '#1F3654', x: -318, z: 162, rotY: 0.0, accent: mat.navyAwning },
       { name: 'Keeton', bannerLabel: 'WM. KEETON', bannerBg: '#214D38', x: -360, z: 142, rotY: 0.12, accent: mat.forestAwning },
     ];
+    const chairSeatGeo = new THREE.BoxGeometry(0.44, 0.05, 0.44);
+    const chairBackGeo = new THREE.BoxGeometry(0.44, 0.42, 0.05);
+    const chairLegGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.46, 5);
+    const fireBowlGeo = new THREE.CylinderGeometry(0.52, 0.34, 0.36, 12);
+    const fireRingGeo = new THREE.TorusGeometry(0.54, 0.06, 6, 16);
+    fireRingGeo.rotateX(Math.PI / 2);
+    const emberGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.05, 12);
+    const flameGeo = new THREE.ConeGeometry(0.09, 0.32, 5);
+    const fireHaloGeo = new THREE.SphereGeometry(0.8, 10, 8);
     for (const c of houseCourtyards) {
-      const cy = getH(c.x, c.z);
+      // Raise the terrace so the sloping lawn never cuts through the paving
+      let maxGround = -Infinity;
+      const cosR = Math.cos(c.rotY);
+      const sinR = Math.sin(c.rotY);
+      for (let i = 0; i <= 8; i++) {
+        for (let j = 0; j <= 8; j++) {
+          const lx = -4.4 + i * 1.1;
+          const lz = -4.4 + j * 1.1;
+          maxGround = Math.max(maxGround, getH(c.x + lx * cosR + lz * sinR, c.z - lx * sinR + lz * cosR));
+        }
+      }
+      const cy = Math.max(getH(c.x, c.z), maxGround - 0.02) + (c.lift ?? 0);
       const court = new THREE.Group();
       court.position.set(c.x, cy, c.z);
       court.rotation.y = c.rotY;
@@ -2369,6 +2479,36 @@ export function buildRegion(ctx) {
         canopy.position.set(tx, 2.74, tz);
         canopy.castShadow = true;
         court.add(canopy);
+
+        for (const a of [0.5, 2.6, 4.7]) {
+          const chair = new THREE.Group();
+          chair.position.set(tx + Math.cos(a), 0, tz + Math.sin(a));
+          chair.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
+          addShared(chair, chairSeatGeo, mat.darkMetal, 0, 0.54, 0);
+          addShared(chair, chairBackGeo, mat.darkMetal, 0, 0.78, -0.2);
+          for (const lx of [-0.18, 0.18]) {
+            for (const lz of [-0.18, 0.18]) {
+              addShared(chair, chairLegGeo, mat.darkMetal, lx, 0.31, lz, false, false);
+            }
+          }
+          court.add(chair);
+        }
+      }
+
+      // Fire-bowl circle in the south-west quadrant
+      const bowlX = -2.0;
+      const bowlZ = 2.5;
+      addShared(court, fireBowlGeo, mat.charcoal, bowlX, 0.26, bowlZ);
+      addShared(court, fireRingGeo, mat.limestone, bowlX, 0.44, bowlZ);
+      addShared(court, emberGeo, mat.warmGlow, bowlX, 0.43, bowlZ, false, false);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 2.4;
+        const r = i === 0 ? 0 : 0.17;
+        addShared(court, flameGeo, mat.warmGlow, bowlX + Math.cos(a) * r, 0.58, bowlZ + Math.sin(a) * r, false, false);
+      }
+      addShared(court, fireHaloGeo, mat.lampHalo, bowlX, 0.7, bowlZ, false, false);
+      for (const [ax, az, chairMat] of [[-0.75, 2.9, c.accent], [-1.9, 3.8, mat.wood], [-2.95, 1.65, mat.wood]]) {
+        addAdirondackChair(court, chairMat, ax, 0.08, az, Math.atan2(bowlX - ax, bowlZ - az));
       }
 
       // 4 slender dark-metal corner poles + overhead festoon string lights across the House courtyard (0 PointLights)

@@ -302,6 +302,7 @@ async function init() {
   const stopFlyover = () => {
     if (!flyoverActive) return false;
     flyoverActive = false;
+    audio.setWindLevel(0);
     camera.fov = 58;
     camera.updateProjectionMatrix();
     player._snapCamera?.();
@@ -397,6 +398,7 @@ async function init() {
   window.__CORNELL__ = {
     player,
     weather,
+    audio,
     minigames,
     hud,
     terrain,
@@ -406,6 +408,7 @@ async function init() {
     ready: true,
     setQuality,
     getQuality,
+    getSoundscape: () => audio.getSoundscapeState?.() ?? null,
     toggleFlyover,
     startFlyover,
     stopFlyover,
@@ -479,6 +482,8 @@ async function init() {
     if (flyoverActive) {
       updateFlyover(dt);
       activeAnchor = flyoverAnchorPos;
+      audio.updateAmbient(flyoverAnchorPos, dt);
+      audio.setWindLevel(0.28);
     } else {
       player.update(dt, elapsed);
     }

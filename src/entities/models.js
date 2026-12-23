@@ -838,6 +838,116 @@ export function createTouchdownBear() {
   jpStatusCore.position.set(0, 0.04, 0.062);
   jetpackGroup.add(jpStatusCore);
 
+  // 3-segment fuel/thrust status LED bar above jpStatusCore (emerald, amber, carnelian)
+  const jpLedBezel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.145, 0.032, 0.018),
+    gunmetalMat
+  );
+  jpLedBezel.position.set(0, 0.098, 0.062);
+  jetpackGroup.add(jpLedBezel);
+
+  const jpLedColors = [0x1ce076, 0xffb000, 0xff2b2b];
+  for (let i = 0; i < jpLedColors.length; i++) {
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: jpLedColors[i],
+      emissive: jpLedColors[i],
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+      metalness: 0.2,
+    });
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.016, 0.012), ledMat);
+    led.position.set((i - 1) * 0.044, 0.098, 0.069);
+    led.userData.noShadow = true;
+    jetpackGroup.add(led);
+  }
+
+  // Twin circular pressure-gauge dials near the top of the chassis bridge
+  const gaugeDialMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.offWhite,
+    roughness: 0.35,
+    metalness: 0.05,
+  });
+  const gaugeNeedleMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.carnelianBright,
+    emissive: 0xff2b2b,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+  for (const s of [-1, 1]) {
+    const bezel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.025, 0.016, 12),
+      gunmetalMat
+    );
+    bezel.rotation.x = Math.PI / 2;
+    bezel.position.set(s * 0.054, 0.142, 0.062);
+    jetpackGroup.add(bezel);
+
+    const dialFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.02, 12),
+      gaugeDialMat
+    );
+    dialFace.position.set(s * 0.054, 0.142, 0.071);
+    dialFace.userData.noShadow = true;
+    jetpackGroup.add(dialFace);
+
+    const needle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.004, 0.016, 0.003),
+      gaugeNeedleMat
+    );
+    needle.position.set(s * 0.054 + s * 0.003, 0.145, 0.073);
+    needle.rotation.z = s * -0.55;
+    needle.userData.noShadow = true;
+    jetpackGroup.add(needle);
+  }
+
+  // Recessed chassis side air-intake slats & mini Cornell 'C' plate on jpCore
+  const jpCrestTex = createCornellCTexture({
+    bgColor: '#B31B1B',
+    fgColor: '#FFFFFF',
+    ringColor: '#FFFFFF',
+    size: 128,
+  });
+  const jpCrestPlate = new THREE.Mesh(
+    new THREE.CircleGeometry(0.036, 16),
+    new THREE.MeshStandardMaterial({
+      map: jpCrestTex,
+      roughness: 0.35,
+      metalness: 0.15,
+    })
+  );
+  jpCrestPlate.position.set(0, -0.055, 0.064);
+  jetpackGroup.add(jpCrestPlate);
+
+  for (const s of [-1, 1]) {
+    const intakeRecess = new THREE.Mesh(
+      new THREE.BoxGeometry(0.012, 0.13, 0.065),
+      blackMat
+    );
+    intakeRecess.position.set(s * 0.119, -0.05, 0.01);
+    jetpackGroup.add(intakeRecess);
+
+    for (let k = 0; k < 4; k++) {
+      const slat = new THREE.Mesh(
+        new THREE.BoxGeometry(0.016, 0.012, 0.058),
+        gunmetalMat
+      );
+      slat.position.set(s * 0.123, -0.095 + k * 0.03, 0.01);
+      slat.rotation.z = s * 0.25;
+      jetpackGroup.add(slat);
+    }
+
+    // Rear lower cooling vent slats flanking the 'C' plate
+    for (let k = 0; k < 3; k++) {
+      const backSlat = new THREE.Mesh(
+        new THREE.BoxGeometry(0.034, 0.009, 0.01),
+        gunmetalMat
+      );
+      backSlat.position.set(s * 0.072, -0.115 + k * 0.022, 0.062);
+      backSlat.rotation.x = 0.28;
+      jetpackGroup.add(backSlat);
+    }
+  }
+
   // Black harness straps wrapping over shoulders & waist
   for (const s of [-1, 1]) {
     const strapTop = new THREE.Mesh(
@@ -863,6 +973,25 @@ export function createTouchdownBear() {
   jetpackGroup.add(waistBelt);
 
   // Twin brushed-silver / black fuel canisters with Carnelian Red racing stripes
+  const nozzleThroatMat = new THREE.MeshStandardMaterial({
+    color: 0xff8c3a,
+    emissive: 0xff6a1a,
+    emissiveIntensity: 1.5,
+    roughness: 0.25,
+    metalness: 0.3,
+  });
+
+  // Crossover chrome fuel manifold bridge linking both canister manifolds
+  jetpackGroup.add(
+    createTube(
+      new THREE.Vector3(-0.088, 0.355, 0.03),
+      new THREE.Vector3(0.088, 0.355, 0.03),
+      0.011,
+      silverMat,
+      8
+    )
+  );
+
   const flames = [];
   for (const s of [-1, 1]) {
     const cx = s * 0.145;
@@ -873,6 +1002,24 @@ export function createTouchdownBear() {
     );
     canister.position.set(cx, 0.02, 0.03);
     jetpackGroup.add(canister);
+
+    // Upper & lower dark gunmetal clamp rings around each canister
+    for (const cy of [0.185, -0.135]) {
+      const clampRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.091, 0.011, 8, 18),
+        gunmetalMat
+      );
+      clampRing.rotation.x = Math.PI / 2;
+      clampRing.position.set(cx, cy, 0.03);
+      jetpackGroup.add(clampRing);
+
+      const clampBridge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.022, 0.03),
+        gunmetalMat
+      );
+      clampBridge.position.set(s * 0.098, cy, 0.025);
+      jetpackGroup.add(clampBridge);
+    }
 
     const topDome = new THREE.Mesh(
       new THREE.SphereGeometry(0.088, 14, 10),
@@ -887,6 +1034,20 @@ export function createTouchdownBear() {
     );
     valve.position.set(cx, 0.34, 0.03);
     jetpackGroup.add(valve);
+
+    // Brushed-chrome fuel manifold tubes from canister valve to central chassis bridge
+    const valveTop = new THREE.Vector3(cx, 0.355, 0.03);
+    const manifoldElbow = new THREE.Vector3(s * 0.088, 0.355, 0.03);
+    const bridgePort = new THREE.Vector3(s * 0.072, 0.168, 0.032);
+    jetpackGroup.add(createTube(valveTop, manifoldElbow, 0.012, silverMat, 8));
+    jetpackGroup.add(createTube(manifoldElbow, bridgePort, 0.012, silverMat, 8));
+
+    const elbowJoint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.016, 8, 8),
+      gunmetalMat
+    );
+    elbowJoint.position.copy(manifoldElbow);
+    jetpackGroup.add(elbowJoint);
 
     // Carnelian Red racing stripe & white trim ring
     const redBand = new THREE.Mesh(
@@ -903,6 +1064,14 @@ export function createTouchdownBear() {
     whiteBand.position.set(cx, 0.11, 0.03);
     jetpackGroup.add(whiteBand);
 
+    // Stepped thruster nozzle heat-shield collar
+    const nozzleCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.078, 0.068, 0.046, 14),
+      blackMat
+    );
+    nozzleCollar.position.set(cx, -0.195, 0.03);
+    jetpackGroup.add(nozzleCollar);
+
     // Tapered thruster nozzle
     const nozzle = new THREE.Mesh(
       new THREE.CylinderGeometry(0.058, 0.086, 0.14, 14),
@@ -911,6 +1080,22 @@ export function createTouchdownBear() {
     nozzle.position.set(cx, -0.26, 0.03);
     jetpackGroup.add(nozzle);
 
+    // 4 radial thruster cooling vanes per nozzle
+    for (let v = 0; v < 4; v++) {
+      const ang = (v * Math.PI) / 2 + Math.PI / 4;
+      const vane = new THREE.Mesh(
+        new THREE.BoxGeometry(0.011, 0.105, 0.03),
+        gunmetalMat
+      );
+      vane.position.set(
+        cx + Math.cos(ang) * 0.076,
+        -0.265,
+        0.03 + Math.sin(ang) * 0.076
+      );
+      vane.rotation.y = -ang + Math.PI / 2;
+      jetpackGroup.add(vane);
+    }
+
     const nozzleRim = new THREE.Mesh(
       new THREE.TorusGeometry(0.082, 0.012, 8, 16),
       blackMat
@@ -918,6 +1103,16 @@ export function createTouchdownBear() {
     nozzleRim.rotation.x = Math.PI / 2;
     nozzleRim.position.set(cx, -0.33, 0.03);
     jetpackGroup.add(nozzleRim);
+
+    // Warm-amber emissive inner nozzle throat ring
+    const nozzleThroat = new THREE.Mesh(
+      new THREE.TorusGeometry(0.056, 0.009, 8, 16),
+      nozzleThroatMat
+    );
+    nozzleThroat.rotation.x = Math.PI / 2;
+    nozzleThroat.position.set(cx, -0.322, 0.03);
+    nozzleThroat.userData.noShadow = true;
+    jetpackGroup.add(nozzleThroat);
 
     // Plasma flame cone (initially hidden, scaled dynamically when flying)
     const flame = createFlameCone({ radius: 0.072, height: 0.56 });
@@ -1152,6 +1347,111 @@ export function createBikeModel() {
   frameAccent.position.set(0, 0.56, -0.20);
   group.add(frameAccent);
 
+  // Curved matte-black front & rear mudguard fenders (partial TorusGeometry)
+  const frontFender = new THREE.Mesh(
+    new THREE.TorusGeometry(wheelRadius + 0.024, 0.019, 8, 18, Math.PI * 0.58),
+    matteBlackMat
+  );
+  frontFender.rotation.y = Math.PI / 2;
+  frontFender.rotation.z = -0.18;
+  frontFender.scale.set(1, 1, 1.35);
+  frontFender.position.set(0, wheelRadius, frontZ);
+  group.add(frontFender);
+
+  const rearFender = new THREE.Mesh(
+    new THREE.TorusGeometry(wheelRadius + 0.024, 0.019, 8, 20, Math.PI * 0.82),
+    matteBlackMat
+  );
+  rearFender.rotation.y = Math.PI / 2;
+  rearFender.rotation.z = 0.22;
+  rearFender.scale.set(1, 1, 1.35);
+  rearFender.position.set(0, wheelRadius, rearZ);
+  group.add(rearFender);
+
+  // Handlebar brake levers
+  for (const s of [-1, 1]) {
+    const brakeClamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.024, 0.026, 0.028),
+      matteBlackMat
+    );
+    brakeClamp.position.set(s * 0.175, stemTop.y - 0.004, stemTop.z - 0.012);
+    group.add(brakeClamp);
+
+    const brakeLever = new THREE.Mesh(
+      new THREE.BoxGeometry(0.085, 0.01, 0.014),
+      chromeMat
+    );
+    brakeLever.position.set(s * 0.215, stemTop.y - 0.014, stemTop.z - 0.036);
+    brakeLever.rotation.y = s * 0.24;
+    group.add(brakeLever);
+  }
+
+  // Down-tube water-bottle cage holding a white Cornell water bottle
+  const bottleGroup = new THREE.Group();
+  bottleGroup.position.set(0, 0.535, -0.11);
+  bottleGroup.rotation.x = 0.94;
+  group.add(bottleGroup);
+
+  const bottleCageBase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.045, 0.15, 0.012),
+    matteBlackMat
+  );
+  bottleCageBase.position.set(0, 0, -0.028);
+  bottleGroup.add(bottleCageBase);
+
+  for (const cy of [-0.04, 0.035]) {
+    const cageRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.036, 0.004, 6, 12),
+      matteBlackMat
+    );
+    cageRing.rotation.x = Math.PI / 2;
+    cageRing.position.set(0, cy, 0.012);
+    bottleGroup.add(cageRing);
+  }
+
+  const bottleBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.032, 0.165, 12),
+    whiteMat
+  );
+  bottleBody.position.set(0, 0.008, 0.012);
+  bottleGroup.add(bottleBody);
+
+  const bottleStripe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.033, 0.033, 0.038, 12),
+    frameRedMat
+  );
+  bottleStripe.position.set(0, 0.01, 0.012);
+  bottleGroup.add(bottleStripe);
+
+  const bottleCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.028, 0.028, 10),
+    frameRedMat
+  );
+  bottleCap.position.set(0, 0.102, 0.012);
+  bottleGroup.add(bottleCap);
+
+  // Chain guard strip from chainring to rear axle
+  group.add(
+    createTube(
+      new THREE.Vector3(0.064, bb.y + 0.045, bb.z + 0.02),
+      new THREE.Vector3(0.062, rearAxle.y + 0.025, rearAxle.z - 0.02),
+      0.018,
+      matteBlackMat,
+      8
+    )
+  );
+
+  // Tucked rear kickstand on left chainstay
+  group.add(
+    createTube(
+      new THREE.Vector3(-0.045, bb.y - 0.01, bb.z + 0.15),
+      new THREE.Vector3(-0.075, 0.21, rearZ - 0.08),
+      0.009,
+      matteBlackMat,
+      6
+    )
+  );
+
   enableShadows(group);
 
   return {
@@ -1286,7 +1586,59 @@ export function createCarModel() {
     );
     rearFender.position.set(s * 0.82, 0.76, 1.28);
     group.add(rearFender);
+
+    // Sculpted dark wheel-well arch moldings
+    for (const wz of [-1.32, 1.28]) {
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(wheelRadius + 0.065, 0.026, 8, 18, Math.PI),
+        blackMat
+      );
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(s * 0.96, wheelRadius + 0.015, wz);
+      group.add(arch);
+    }
+
+    // Chrome side-view wing mirrors mounted on both doors
+    const mirrorStalk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.015, 0.09, 8),
+      chromeMat
+    );
+    mirrorStalk.position.set(s * 0.84, 1.01, -0.20);
+    mirrorStalk.rotation.z = -s * 0.38;
+    group.add(mirrorStalk);
+
+    const mirrorPod = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 10, 8),
+      chromeMat
+    );
+    mirrorPod.scale.set(1.15, 0.75, 1.45);
+    mirrorPod.position.set(s * 0.905, 1.055, -0.20);
+    group.add(mirrorPod);
+
+    // Chrome door handles
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.036, 0.032, 0.16),
+      chromeMat
+    );
+    handle.position.set(s * 0.855, 0.88, 0.44);
+    group.add(handle);
   }
+
+  // Chrome hood spear ornament
+  const hoodOrnamentBase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.034, 0.055, 0.12),
+    chromeMat
+  );
+  hoodOrnamentBase.position.set(0, 1.095, -1.78);
+  group.add(hoodOrnamentBase);
+
+  const hoodSpear = new THREE.Mesh(
+    new THREE.ConeGeometry(0.024, 0.24, 8),
+    chromeMat
+  );
+  hoodSpear.rotation.x = -Math.PI / 2;
+  hoodSpear.position.set(0, 1.115, -1.86);
+  group.add(hoodSpear);
 
   // Rear deck / trunk
   const rearDeck = new THREE.Mesh(
@@ -1375,6 +1727,45 @@ export function createCarModel() {
   );
   dash.position.set(0, 0.90, -0.32);
   group.add(dash);
+
+  // Twin dashboard speedometer dials with subtle emissive needles
+  const dialFaceMat = new THREE.MeshStandardMaterial({
+    color: 0x0e1218,
+    roughness: 0.4,
+    metalness: 0.2,
+  });
+  const dialNeedleMat = new THREE.MeshStandardMaterial({
+    color: 0xff5a2a,
+    emissive: 0xff4518,
+    emissiveIntensity: 1.1,
+    roughness: 0.25,
+  });
+  for (const dx of [-0.44, -0.28]) {
+    const bezel = new THREE.Mesh(
+      new THREE.TorusGeometry(0.062, 0.009, 8, 16),
+      chromeMat
+    );
+    bezel.position.set(dx, 0.93, -0.175);
+    bezel.userData.noShadow = true;
+    group.add(bezel);
+
+    const face = new THREE.Mesh(
+      new THREE.CircleGeometry(0.058, 16),
+      dialFaceMat
+    );
+    face.position.set(dx, 0.93, -0.176);
+    face.userData.noShadow = true;
+    group.add(face);
+
+    const needle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.007, 0.044, 0.004),
+      dialNeedleMat
+    );
+    needle.position.set(dx + 0.01, 0.94, -0.172);
+    needle.rotation.z = dx < -0.35 ? -0.55 : 0.45;
+    needle.userData.noShadow = true;
+    group.add(needle);
+  }
 
   // Dual leather seats
   for (const s of [-1, 1]) {
@@ -1656,6 +2047,53 @@ export function createTcatBusModel() {
   acFront.position.set(0, 3.18, -2.10);
   group.add(acFront);
 
+  // Roof safety hatches + twin radio whip antennas
+  for (const hz of [-0.88, 2.55]) {
+    const hatchFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.06, 0.72),
+      blackMat
+    );
+    hatchFrame.position.set(0, 3.14, hz);
+    group.add(hatchFrame);
+
+    const hatchLid = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.045, 0.64),
+      roofPodMat
+    );
+    hatchLid.position.set(0, 3.175, hz);
+    group.add(hatchLid);
+  }
+
+  for (const s of [-1, 1]) {
+    const antBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.036, 0.06, 8),
+      blackMat
+    );
+    antBase.position.set(s * 0.72, 3.14, -3.45);
+    group.add(antBase);
+
+    const antWhip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.007, 0.011, 0.72, 6),
+      blackMat
+    );
+    antWhip.position.set(s * 0.72, 3.48, -3.36);
+    antWhip.rotation.x = 0.24;
+    group.add(antWhip);
+  }
+
+  // Matte-black wheel-well arch skirts over all 4 wheels
+  for (const s of [-1, 1]) {
+    for (const wz of [-2.75, 2.55]) {
+      const skirtArch = new THREE.Mesh(
+        new THREE.TorusGeometry(wheelRadius + 0.085, 0.048, 8, 18, Math.PI),
+        blackMat
+      );
+      skirtArch.rotation.y = Math.PI / 2;
+      skirtArch.position.set(s * 1.245, wheelRadius + 0.02, wz);
+      group.add(skirtArch);
+    }
+  }
+
   // Carnelian Red Cornell transit stripe wrapping sides & rear
   const sideStripe = new THREE.Mesh(
     new THREE.BoxGeometry(2.56, 0.34, 8.78),
@@ -1716,6 +2154,30 @@ export function createTcatBusModel() {
     group.add(doorGlass);
   }
 
+  // Curbside (+X) glowing amber route-number '30' LED strip above front door (flush at x <= 1.275)
+  const curbsideRouteTex = createTcatMarqueeTexture('30');
+  const curbsideRouteBezel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.016, 0.24, 0.62),
+    blackMat
+  );
+  curbsideRouteBezel.position.set(1.264, 2.74, -3.58);
+  group.add(curbsideRouteBezel);
+
+  const curbsideRouteScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.54, 0.18),
+    new THREE.MeshStandardMaterial({
+      map: curbsideRouteTex,
+      emissive: 0xffa800,
+      emissiveMap: curbsideRouteTex,
+      emissiveIntensity: 1.45,
+      roughness: 0.2,
+    })
+  );
+  curbsideRouteScreen.position.set(1.274, 2.74, -3.58);
+  curbsideRouteScreen.rotation.y = Math.PI / 2;
+  curbsideRouteScreen.userData.noShadow = true;
+  group.add(curbsideRouteScreen);
+
   // Wide wrap-around front windshield
   const windshield = new THREE.Mesh(
     new THREE.BoxGeometry(2.26, 1.18, 0.06),
@@ -1723,6 +2185,15 @@ export function createTcatBusModel() {
   );
   windshield.position.set(0, 1.92, -4.38);
   group.add(windshield);
+
+  // Front windshield visor brow
+  const visorBrow = new THREE.Mesh(
+    new THREE.BoxGeometry(2.38, 0.075, 0.20),
+    blackMat
+  );
+  visorBrow.position.set(0, 2.51, -4.45);
+  visorBrow.rotation.x = 0.20;
+  group.add(visorBrow);
 
   // Twin windshield wipers
   for (const s of [-1, 1]) {
@@ -2063,7 +2534,7 @@ export function createDragonRocketModel() {
     group.add(emblem);
   }
 
-  // Holographic windscreen visor, clip-on handlebars & saddle
+  // Holographic windscreen visor, clip-on handlebars, HUD dash console & saddle
   const visor = new THREE.Mesh(
     new THREE.BoxGeometry(0.34, 0.22, 0.42),
     visorMat
@@ -2071,6 +2542,43 @@ export function createDragonRocketModel() {
   visor.position.set(0, 1.02, -0.62);
   visor.rotation.x = -0.58;
   group.add(visor);
+
+  // Angled handlebar HUD dash console with subtle emerald telemetry bar
+  const hudDash = new THREE.Group();
+  hudDash.position.set(0, 0.96, -0.45);
+  hudDash.rotation.x = -0.55;
+  group.add(hudDash);
+
+  const hudHousing = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.095, 0.036),
+    gunmetalMat
+  );
+  hudDash.add(hudHousing);
+
+  const hudScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.18, 0.065),
+    new THREE.MeshStandardMaterial({
+      color: 0x091612,
+      roughness: 0.2,
+      metalness: 0.4,
+    })
+  );
+  hudScreen.position.z = 0.019;
+  hudScreen.userData.noShadow = true;
+  hudDash.add(hudScreen);
+
+  const hudTelemetryBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.145, 0.016, 0.005),
+    new THREE.MeshStandardMaterial({
+      color: 0x16b860,
+      emissive: 0x16b860,
+      emissiveIntensity: 1.35,
+      roughness: 0.2,
+    })
+  );
+  hudTelemetryBar.position.set(0, 0.008, 0.021);
+  hudTelemetryBar.userData.noShadow = true;
+  hudDash.add(hudTelemetryBar);
 
   for (const s of [-1, 1]) {
     const handle = new THREE.Mesh(
@@ -2080,6 +2588,49 @@ export function createDragonRocketModel() {
     handle.rotation.z = Math.PI / 2 - s * 0.18;
     handle.position.set(s * 0.26, 0.96, -0.42);
     group.add(handle);
+
+    // Side footpegs
+    const peg = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.14, 8),
+      gunmetalMat
+    );
+    peg.rotation.z = Math.PI / 2;
+    peg.position.set(s * 0.30, 0.43, 0.18);
+    group.add(peg);
+
+    const pegGrip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.022, 0.08, 8),
+      jetBlackMat
+    );
+    pegGrip.rotation.z = Math.PI / 2;
+    pegGrip.position.set(s * 0.34, 0.43, 0.18);
+    group.add(pegGrip);
+  }
+
+  // Braided chrome coolant tubes linking upper spine to rear thruster pods + rear aero diffuser strakes
+  const chromeCoolantMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.chrome,
+    roughness: 0.22,
+    metalness: 0.9,
+  });
+  for (const s of [-1, 1]) {
+    group.add(
+      createTube(
+        new THREE.Vector3(s * 0.16, 0.80, 0.34),
+        new THREE.Vector3(s * 0.22, 0.67, 0.72),
+        0.016,
+        chromeCoolantMat,
+        8
+      )
+    );
+
+    const diffuserStrake = new THREE.Mesh(
+      new THREE.BoxGeometry(0.024, 0.16, 0.52),
+      gunmetalMat
+    );
+    diffuserStrake.position.set(s * 0.21, 0.28, 0.98);
+    diffuserStrake.rotation.x = 0.16;
+    group.add(diffuserStrake);
   }
 
   const saddle = new THREE.Mesh(

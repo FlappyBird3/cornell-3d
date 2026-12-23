@@ -132,6 +132,19 @@ const HAWK_SOARING_CENTERS = [
   [10, -150],
   [-200, 60],
 ];
+const BEEBE_LAKE_ANCHORS = [
+  [505, -425],
+  [640, -370],
+  [790, -340],
+];
+const COLLEGETOWN_ANCHORS = [
+  [-135, 635],
+  [-92, 616],
+];
+const QUAD_ANCHORS = [
+  [10, -135],
+  [560, -75],
+];
 
 export class AudioEngine {
   constructor() {
@@ -150,6 +163,10 @@ export class AudioEngine {
     this.windGain = null;
     this.windFilter = null;
     this.gorgeGain = null;
+    this.lakeGain = null;
+    this.lakeFilter = null;
+    this.townGain = null;
+    this.townFilter = null;
     this.chimeEchoIn = null;
     this.vehOsc = null;
     this.vehFilter = null;
@@ -161,6 +178,7 @@ export class AudioEngine {
     this._rainLevel = 0;
     this._windInputLevel = 0;
     this._breezePhase = 0;
+    this._lakeWavePhase = 0;
     this._stepParity = 0;
     this._lastAirBrakeTime = -Infinity;
     this._lastWingFlutterTime = -Infinity;
@@ -170,6 +188,17 @@ export class AudioEngine {
     this._gorgeCheckAccum = 0;
     this._lifeTimer = 2.8 + Math.random() * 2.5;
     this._hawkTimer = 12 + Math.random() * 15;
+    this._soundscapeState = {
+      activeZone: 'campus',
+      weights: {
+        gorge: 0,
+        lake: 0,
+        collegetown: 0,
+        quad: 0,
+      },
+      enabled: this.enabled,
+      season: this.season,
+    };
 
     this._bindGestureUnlock();
   }
@@ -295,6 +324,35 @@ export class AudioEngine {
     gorgeSrc.connect(gorgeLp).connect(gorgeBp).connect(this.gorgeGain).connect(this.masterGain);
     gorgeSrc.start();
 
+    // 4b. Spatial Beebe Lake shoreline water-lapping ambient bus (shared noise buffer)
+    const lakeSrc = this.ctx.createBufferSource();
+    lakeSrc.buffer = buf;
+    lakeSrc.loop = true;
+    const lakeLp = this.ctx.createBiquadFilter();
+    lakeLp.type = 'lowpass';
+    lakeLp.frequency.value = 620;
+    this.lakeFilter = this.ctx.createBiquadFilter();
+    this.lakeFilter.type = 'bandpass';
+    this.lakeFilter.frequency.value = 360;
+    this.lakeFilter.Q.value = 1.05;
+    this.lakeGain = this.ctx.createGain();
+    this.lakeGain.gain.value = 0;
+    lakeSrc.connect(lakeLp).connect(this.lakeFilter).connect(this.lakeGain).connect(this.masterGain);
+    lakeSrc.start();
+
+    // 4c. Spatial Collegetown café / College Ave street hum bus (shared noise buffer)
+    const townSrc = this.ctx.createBufferSource();
+    townSrc.buffer = buf;
+    townSrc.loop = true;
+    this.townFilter = this.ctx.createBiquadFilter();
+    this.townFilter.type = 'bandpass';
+    this.townFilter.frequency.value = 360;
+    this.townFilter.Q.value = 0.7;
+    this.townGain = this.ctx.createGain();
+    this.townGain.gain.value = 0;
+    townSrc.connect(this.townFilter).connect(this.townGain).connect(this.masterGain);
+    townSrc.start();
+
     // 5. Reusable McGraw Tower acoustic echo bus (0.26s delay + 1800Hz lowpass + 0.28 feedback)
     this.chimeEchoIn = this.ctx.createGain();
     this.chimeEchoIn.gain.value = 1.0;
@@ -412,6 +470,8 @@ export class AudioEngine {
         if (this.jetSubGain) this._smoothParam(this.jetSubGain.gain, 0, now, 0.04);
         if (this.windGain) this._smoothParam(this.windGain.gain, 0, now, 0.04);
         if (this.gorgeGain) this._smoothParam(this.gorgeGain.gain, 0, now, 0.04);
+        if (this.lakeGain) this._smoothParam(this.lakeGain.gain, 0, now, 0.04);
+        if (this.townGain) this._smoothParam(this.townGain.gain, 0, now, 0.04);
         if (this.rainGain) this._smoothParam(this.rainGain.gain, 0, now, 0.04);
         if (this.rainPatterGain) this._smoothParam(this.rainPatterGain.gain, 0, now, 0.04);
       } else {
@@ -421,13 +481,29 @@ export class AudioEngine {
         if (this.rainPatterGain) {
           this._smoothParam(this.rainPatterGain.gain, Math.min(0.022, this._rainLevel * 0.018), now, 0.18);
         }
+        if (this.lakeGain) {
+          const lw = this._soundscapeState.weights.lake;
+          this._smoothParam(this.lakeGain.gain, Math.min(0.042, 0.042 * lw), now, 0.18);
+        }
+        if (this.townGain) {
+          const tw = this._soundscapeState.weights.collegetown;
+          this._smoothParam(this.townGain.gain, Math.min(0.026, 0.026 * tw), now, 0.18);
+        }
+        this._gorgeCheckAccum = 0.25;
         this._applyWindBus(now);
         if (this.ctx.state === 'suspended') {
           this.ctx.resume().catch(() => {});
         }
       }
     }
+    this._soundscapeState.enabled = this.enabled;
     return this.enabled;
+  }
+
+  getSoundscapeState() {
+    this._soundscapeState.enabled = this.enabled;
+    this._soundscapeState.season = this._getEffectiveSeason();
+    return this._soundscapeState;
   }
 
   setJetpackThrust(level, boost = false, hovering = false) {
@@ -783,22 +859,27 @@ export class AudioEngine {
     this.playChimes([f, f * 1.5], 0.85);
   }
 
-  _playBirdChirp(season = 'autumn') {
+  _playBirdChirp(season = 'autumn', quadWeight = 0) {
     if (!this.ctx || !this.masterGain || !this.enabled) return;
     const now = this.ctx.currentTime;
     const isSpring = season === 'spring';
     const isAutumn = season === 'autumn';
+    const qw = Math.max(0, Math.min(1, quadWeight || 0));
     const baseFreq = (isSpring ? 2450 : 2150) + Math.random() * 950;
-    const vol = (0.011 + Math.random() * 0.006) * (isSpring ? 1.12 : (isAutumn ? 0.72 : 1.0));
-    const notes = isSpring ? (Math.random() < 0.65 ? 3 : 2) : 2;
+    const baseVol = (0.011 + Math.random() * 0.006) * (isSpring ? 1.12 : (isAutumn ? 0.72 : 1.0));
+    const vol = Math.min(0.022, baseVol * (1 + qw * 0.28));
+    let notes = isSpring ? (Math.random() < 0.65 ? 3 : 2) : 2;
+    if (qw > 0.2) {
+      notes = Math.min(4, Math.max(2, notes + (Math.random() < qw ? 1 : 0)));
+    }
 
     for (let n = 0; n < notes; n++) {
       const t0 = now + n * (0.105 + Math.random() * 0.045);
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
-      const fStart = baseFreq * (n === 0 ? 1.0 : (n === 1 ? 1.18 : 1.28));
-      const fEnd = fStart * (n === 0 ? 1.24 : (n === 1 ? 0.92 : 1.14));
+      const fStart = baseFreq * (n === 0 ? 1.0 : (n === 1 ? 1.18 : (n === 2 ? 1.28 : 1.12)));
+      const fEnd = fStart * (n === 0 ? 1.24 : (n === 1 ? 0.92 : (n === 2 ? 1.14 : 1.22)));
       osc.frequency.setValueAtTime(fStart, t0);
       osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.075);
 
@@ -914,9 +995,11 @@ export class AudioEngine {
     if (cornell && !cornell.audio) cornell.audio = this;
     if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !playerPos) return;
 
-    // 0. Gentle Cayuga breeze & rain-patter gust modulation (0.14 Hz drift, zero node allocations)
+    // 0. Gentle Cayuga breeze, Beebe Lake wave phase & rain-patter gust modulation (zero node allocations)
     this._breezePhase += dt * (2 * Math.PI * 0.14);
     if (this._breezePhase > Math.PI * 200) this._breezePhase -= Math.PI * 200;
+    this._lakeWavePhase += dt * (2 * Math.PI * 0.24);
+    if (this._lakeWavePhase > Math.PI * 200) this._lakeWavePhase -= Math.PI * 200;
     const nowCtx = this.ctx.currentTime;
     this._applyWindBus(nowCtx);
     if (this.rainPatterGain && this._rainLevel > 0.01) {
@@ -927,10 +1010,18 @@ export class AudioEngine {
 
     const season = this._getEffectiveSeason();
 
-    // 1. Spatial Fall Creek / Beebe Lake / Cascadilla Gorge waterfall proximity (every 0.25s)
+    // 1. Spatial soundscape zone weights (Fall Creek/Cascadilla Gorge, Beebe Lake, Collegetown, Arts/Ag Quads)
     this._gorgeCheckAccum += dt;
     if (this._gorgeCheckAccum >= 0.25) {
       this._gorgeCheckAccum = 0;
+      const preset = cornell?.weather?.timePreset || 'sunset';
+      const groundY = cornell?.terrain?.getHeight
+        ? cornell.terrain.getHeight(playerPos.x, playerPos.z)
+        : playerPos.y;
+      const altAboveGround = Math.max(0, playerPos.y - (groundY + 4));
+      const zoneAltAtten = 1 / (1 + altAboveGround / 45);
+
+      let gorgeWeight = 0;
       if (this.gorgeGain) {
         const wf = cornell?.terrain?.waterfalls;
         const list = (wf && wf.length) ? wf : FALLBACK_WATERFALLS;
@@ -950,28 +1041,104 @@ export class AudioEngine {
           const altAbove = Math.max(0, playerPos.y - (nearestY + 4));
           const altAtten = 1 / (1 + altAbove / 45);
           const seasonMult = season === 'spring' ? 1.15 : (season === 'winter' ? 0.82 : 1.0);
+          gorgeWeight = Math.min(1, horizAtten * altAtten);
           targetGorge = Math.min(0.086, 0.075 * horizAtten * altAtten * seasonMult);
         }
         this._smoothParam(this.gorgeGain.gain, targetGorge, nowCtx, 0.35);
       }
+
+      // Beebe Lake shoreline lapping water (radius 230m, 0.25x in winter, ~0.24 Hz wave modulation)
+      let lakeMinDist = Infinity;
+      for (let i = 0; i < BEEBE_LAKE_ANCHORS.length; i++) {
+        const d = Math.hypot(playerPos.x - BEEBE_LAKE_ANCHORS[i][0], playerPos.z - BEEBE_LAKE_ANCHORS[i][1]);
+        if (d < lakeMinDist) lakeMinDist = d;
+      }
+      let lakeWeight = 0;
+      if (lakeMinDist < 230) {
+        const horiz = 1 - lakeMinDist / 230;
+        lakeWeight = horiz * horiz * zoneAltAtten;
+      }
+      const lakeSeasonMult = season === 'winter' ? 0.25 : 1.0;
+      const lakeWave = 0.5 + 0.5 * Math.sin(this._lakeWavePhase);
+      const effectiveLakeWeight = lakeWeight * lakeSeasonMult;
+      if (this.lakeGain) {
+        const targetLake = Math.min(0.042, 0.042 * effectiveLakeWeight * (0.68 + 0.32 * lakeWave));
+        this._smoothParam(this.lakeGain.gain, targetLake, nowCtx, 0.32);
+      }
+      if (this.lakeFilter) {
+        const lakeFreq = 280 + 180 * lakeWave; // 280-460 Hz gentle shoreline lap
+        this._smoothParam(this.lakeFilter.frequency, lakeFreq, nowCtx, 0.25);
+      }
+
+      // Collegetown café / College Ave street hum (radius 210m, 0.45x at night)
+      let townMinDist = Infinity;
+      for (let i = 0; i < COLLEGETOWN_ANCHORS.length; i++) {
+        const d = Math.hypot(playerPos.x - COLLEGETOWN_ANCHORS[i][0], playerPos.z - COLLEGETOWN_ANCHORS[i][1]);
+        if (d < townMinDist) townMinDist = d;
+      }
+      let townWeight = 0;
+      if (townMinDist < 210) {
+        const horiz = 1 - townMinDist / 210;
+        townWeight = horiz * horiz * zoneAltAtten * (preset === 'night' ? 0.45 : 1.0);
+      }
+      if (this.townGain) {
+        const targetTown = Math.min(0.026, 0.026 * townWeight);
+        this._smoothParam(this.townGain.gain, targetTown, nowCtx, 0.35);
+      }
+      if (this.townFilter) {
+        const townFreq = 280 + 180 * (0.5 + 0.5 * Math.sin(this._breezePhase * 0.65)); // warm 220-540 Hz hum
+        this._smoothParam(this.townFilter.frequency, townFreq, nowCtx, 0.35);
+      }
+
+      // Arts Quad & Ag Quad lush lawn proximity (radius 155m)
+      let quadMinDist = Infinity;
+      for (let i = 0; i < QUAD_ANCHORS.length; i++) {
+        const d = Math.hypot(playerPos.x - QUAD_ANCHORS[i][0], playerPos.z - QUAD_ANCHORS[i][1]);
+        if (d < quadMinDist) quadMinDist = d;
+      }
+      let quadWeight = 0;
+      if (quadMinDist < 155) {
+        const horiz = 1 - quadMinDist / 155;
+        quadWeight = horiz * horiz * zoneAltAtten;
+      }
+
+      const st = this._soundscapeState;
+      st.weights.gorge = gorgeWeight;
+      st.weights.lake = effectiveLakeWeight;
+      st.weights.collegetown = townWeight;
+      st.weights.quad = quadWeight;
+      st.enabled = this.enabled;
+      st.season = season;
+
+      let activeZone = 'campus';
+      let maxW = 0.12;
+      if (gorgeWeight > maxW) { maxW = gorgeWeight; activeZone = 'gorge'; }
+      if (effectiveLakeWeight > maxW) { maxW = effectiveLakeWeight; activeZone = 'lake'; }
+      if (townWeight > maxW) { maxW = townWeight; activeZone = 'collegetown'; }
+      if (quadWeight > maxW) { maxW = quadWeight; activeZone = 'quad'; }
+      st.activeZone = activeZone;
     }
 
-    // 2. Soft throttled campus ambient life (spring songbirds, sparser autumn birds, silent in winter)
+    // 2. Soft throttled campus ambient life (spring songbirds, Arts/Ag Quad chorus, sparser autumn birds, silent in winter)
     this._lifeTimer -= dt;
     if (this._lifeTimer <= 0) {
       const grounded = cornell?.player ? cornell.player.grounded : true;
       const weatherType = cornell?.weather?.weather || 'clear';
       const isWinter = season === 'winter' || weatherType === 'winter';
       const isRaining = this._rainLevel >= 0.05 || weatherType === 'rain';
-      this._lifeTimer = season === 'spring'
-        ? (2.8 + Math.random() * 2.6)
-        : (season === 'autumn' ? (5.0 + Math.random() * 4.2) : (3.5 + Math.random() * 3.0));
+      const preset = cornell?.weather?.timePreset || 'sunset';
+      const quadWeight = this._soundscapeState.weights.quad;
+      const inLushQuad = grounded && !isRaining && !isWinter && preset !== 'night' && quadWeight > 0.2;
+      this._lifeTimer = inLushQuad
+        ? (1.9 + Math.random() * 1.5)
+        : (season === 'spring'
+          ? (2.8 + Math.random() * 2.6)
+          : (season === 'autumn' ? (5.0 + Math.random() * 4.2) : (3.5 + Math.random() * 3.0)));
       if (grounded && !isRaining && !isWinter) {
-        const preset = cornell?.weather?.timePreset || 'sunset';
         if (preset === 'night') {
           this._playCricketTrill();
         } else {
-          this._playBirdChirp(season);
+          this._playBirdChirp(season, quadWeight);
         }
       }
     }
@@ -1069,9 +1236,22 @@ export class AudioEngine {
         src.start(now, Math.random() * 1.5, 0.065);
       } else {
         filt.type = 'bandpass';
-        const scuffBase = (isSprint ? 920 : 720) * (isFirstPerson ? 0.92 : 1.0);
+        const zone = this._soundscapeState?.activeZone || 'campus';
+        let zoneBase = isSprint ? 920 : 720;
+        let zoneQ = isFirstPerson ? 1.15 : 1.4;
+        if (zone === 'quad') {
+          zoneBase = isSprint ? 610 : 540;
+          zoneQ = 1.05;
+        } else if (zone === 'collegetown') {
+          zoneBase = isSprint ? 1140 : 1010;
+          zoneQ = 1.7;
+        } else if (zone === 'lake' || zone === 'gorge') {
+          zoneBase = isSprint ? 880 : 790;
+          zoneQ = 1.35;
+        }
+        const scuffBase = zoneBase * (isFirstPerson ? 0.92 : 1.0);
         filt.frequency.setValueAtTime(scuffBase * variance, now);
-        filt.Q.value = isFirstPerson ? 1.15 : 1.4;
+        filt.Q.value = zoneQ;
         ng.gain.setValueAtTime(0.0001, now);
         ng.gain.exponentialRampToValueAtTime(vol * 0.7, now + 0.008);
         ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
@@ -1305,6 +1485,41 @@ export class AudioEngine {
         osc.start(now);
         osc.stop(now + 0.48);
       }
+      return;
+    }
+
+    if (mode === 'dragon') {
+      // Crisp futuristic dual-harmonic Dragon Day Rocket Cycle pulse horn (A4 -> E5 through 2200 Hz resonant bandpass)
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2200, now);
+      bp.Q.value = 2.2;
+      const bus = this.ctx.createGain();
+      bus.gain.setValueAtTime(0.0001, now);
+      bus.gain.exponentialRampToValueAtTime(0.062, now + 0.018);
+      bus.gain.setValueAtTime(0.056, now + 0.16);
+      bus.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      bp.connect(bus).connect(this.masterGain);
+
+      const oscTri = this.ctx.createOscillator();
+      oscTri.type = 'triangle';
+      oscTri.frequency.setValueAtTime(N.A4, now);
+      oscTri.frequency.exponentialRampToValueAtTime(N.E5, now + 0.14);
+      oscTri.detune.setValueAtTime(7, now);
+      oscTri.connect(bp);
+      oscTri.start(now);
+      oscTri.stop(now + 0.29);
+
+      const oscSine = this.ctx.createOscillator();
+      oscSine.type = 'sine';
+      oscSine.frequency.setValueAtTime(N.A4 * 2, now);
+      oscSine.frequency.exponentialRampToValueAtTime(N.E5 * 2, now + 0.14);
+      oscSine.detune.setValueAtTime(-6, now);
+      const sg = this.ctx.createGain();
+      sg.gain.value = 0.65;
+      oscSine.connect(sg).connect(bp);
+      oscSine.start(now);
+      oscSine.stop(now + 0.29);
       return;
     }
 

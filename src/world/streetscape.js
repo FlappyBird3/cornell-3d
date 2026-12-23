@@ -2752,6 +2752,7 @@ export function buildStreetscape(ctx) {
   {
     const fg = new THREE.Group();
     fg.name = 'ArtsQuadFrisbee';
+    fg.userData.dynamic = true;
     wildlifeGroup.add(fg);
     const col = new THREE.Color();
     const tp = (geo, hex, tx, ty, tz, rx = 0, rz = 0) => {
@@ -2773,70 +2774,207 @@ export function buildStreetscape(ctx) {
       tp(new THREE.CylinderGeometry(0.08, 0.07, 0.82, 6), '#2b3442', 0.11, 0.41, 0),
       tp(new THREE.BoxGeometry(0.4, 0.58, 0.22), '#ffffff', 0, 1.11, 0),
       tp(new THREE.SphereGeometry(0.145, 7, 5), '#d8a484', 0, 1.56, 0),
-      tp(new THREE.CylinderGeometry(0.055, 0.05, 0.52, 6), '#ffffff', -0.27, 1.12, 0.08, -0.35, 0.12),
-      tp(new THREE.CylinderGeometry(0.055, 0.05, 0.52, 6), '#ffffff', 0.27, 1.12, 0.12, -0.55, -0.12),
+      tp(new THREE.CylinderGeometry(0.055, 0.05, 0.54, 6), '#ffffff', -0.27, 1.14, 0.10, -0.45, 0.14),
+      tp(new THREE.CylinderGeometry(0.055, 0.05, 0.54, 6), '#ffffff', 0.27, 1.16, 0.16, -0.72, -0.16),
     ];
     const sGeo = mergeGeometries(pts, false);
     for (const p of pts) p.dispose();
-    const sMesh = new THREE.InstancedMesh(sGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), 3);
+
+    const tossDefs = [
+      {
+        coords: [[14, -250], [34, -262], [30, -238]],
+        colors: ['#B31B1B', '#edeae2', '#28446b'],
+        curve: 1.25,
+        holdDur: 0.72,
+        speed: 11.5,
+        initT: 0,
+      },
+      {
+        coords: [[4, -128], [26, -138]],
+        colors: ['#B31B1B', '#edeae2'],
+        curve: -1.35,
+        holdDur: 0.68,
+        speed: 11.8,
+        initT: 0.42,
+      },
+    ];
+
+    const totalPlayers = tossDefs.reduce((acc, td) => acc + td.coords.length, 0);
+    const sMesh = new THREE.InstancedMesh(sGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), totalPlayers);
     sMesh.frustumCulled = sMesh.castShadow = sMesh.receiveShadow = false;
     sMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    ['#B31B1B', '#edeae2', '#28446b'].forEach((h, i) => sMesh.setColorAt(i, col.set(h)));
+
+    const discGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.036, 14);
+    const discMat = new THREE.MeshLambertMaterial({ color: '#B31B1B' });
+
+    const TRAIL_PER_TOSS = 10;
+    const trailGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.024, 8);
+    const trailMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+    });
+    const trailMesh = new THREE.InstancedMesh(trailGeo, trailMat, tossDefs.length * TRAIL_PER_TOSS);
+    trailMesh.frustumCulled = trailMesh.castShadow = trailMesh.receiveShadow = false;
+    trailMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (let ti = 0; ti < tossDefs.length * TRAIL_PER_TOSS; ti++) {
+      const isWhite = (ti % 2) === 1;
+      trailMesh.setColorAt(ti, col.set(isWhite ? '#ffffff' : '#e63946'));
+    }
+    trailMesh.instanceColor.needsUpdate = true;
+    fg.add(sMesh, trailMesh);
+
+    const tosses = [];
+    let pCursor = 0;
+    for (let tIdx = 0; tIdx < tossDefs.length; tIdx++) {
+      const td = tossDefs[tIdx];
+      const disc = new THREE.Mesh(discGeo, discMat);
+      disc.castShadow = disc.receiveShadow = false;
+      fg.add(disc);
+      const players = td.coords.map(([x, z], localIdx) => {
+        const idx = pCursor++;
+        sMesh.setColorAt(idx, col.set(td.colors[localIdx % td.colors.length]));
+        return { x, z, y: getHeight(x, z), yaw: 0, idx };
+      });
+      tosses.push({
+        players,
+        disc,
+        curve: td.curve,
+        holdDur: td.holdDur,
+        speed: td.speed,
+        trailBase: tIdx * TRAIL_PER_TOSS,
+        h: 0,
+        tg: 1 % players.length,
+        fly: 0,
+        t: td.initT,
+        fd: 1.8,
+        hop: 0,
+        throwAnim: 0,
+        lastThrower: 0,
+      });
+    }
     sMesh.instanceColor.needsUpdate = true;
-    fg.add(sMesh);
 
-    const disc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.16, 0.03, 14),
-      new THREE.MeshLambertMaterial({ color: '#B31B1B' })
-    );
-    disc.castShadow = disc.receiveShadow = false;
-    fg.add(disc);
-
-    const fp = [[14, -250], [34, -262], [30, -238]].map(([x, z]) => ({ x, z, y: getHeight(x, z), yaw: 0 }));
-    const fs = { h: 0, tg: 1, fly: 0, t: 0, fd: 1.8, hop: 0 };
     const d = new THREE.Object3D();
+    d.rotation.order = 'YXZ';
     const updateFrisbee = (el, dt, w) => {
       const hide = w?.timePreset === 'night' || w?.weather === 'rain' || w?.weather === 'winter' || w?.weather === 'snow';
       fg.visible = !hide;
       if (hide) return;
       const sdt = Math.min(dt || 0, 0.1);
-      fs.t += sdt;
-      if (!fs.fly && fs.t >= 0.8) {
-        fs.fly = 1; fs.t = 0;
-        fs.fd = Math.hypot(fp[fs.tg].x - fp[fs.h].x, fp[fs.tg].z - fp[fs.h].z) / 11;
-      } else if (fs.fly && fs.t >= fs.fd) {
-        fs.h = fs.tg; fs.tg = (fs.h + 1) % 3; fs.fly = 0; fs.t = 0; fs.hop = 0.35;
-      }
-      if (fs.hop > 0) fs.hop = Math.max(0, fs.hop - sdt);
-      let dx, dy, dz;
-      const hopY = fs.hop > 0 ? Math.sin((fs.hop / 0.35) * Math.PI) * 0.25 : 0;
-      if (!fs.fly) {
-        const h = fp[fs.h];
-        dx = h.x + Math.sin(h.yaw) * 0.38; dy = h.y + 1.24 + hopY; dz = h.z + Math.cos(h.yaw) * 0.38;
-        disc.rotation.set(0.08, (el || 0) * 2, 0);
-      } else {
-        const u = Math.min(1, fs.t / fs.fd), a = fp[fs.h], b = fp[fs.tg];
-        const sx = b.x - a.x, sz = b.z - a.z, len = Math.hypot(sx, sz) || 1, cv = Math.sin(u * Math.PI) * 1.1;
-        dx = a.x + sx * u - (sz / len) * cv;
-        dz = a.z + sz * u + (sx / len) * cv;
-        dy = a.y + (b.y - a.y) * u + 1.26 + Math.sin(u * Math.PI) * 1.4;
-        disc.rotation.y += sdt * 18; disc.rotation.x = 0.12; disc.rotation.z = Math.cos(u * Math.PI) * 0.16;
-      }
-      disc.position.set(dx, dy, dz);
-      const al = sdt > 0 ? 1 - Math.exp(-8 * sdt) : 1;
-      for (let i = 0; i < 3; i++) {
-        const p = fp[i];
-        const lx = (!fs.fly && i === fs.h) ? fp[fs.tg].x : dx;
-        const lz = (!fs.fly && i === fs.h) ? fp[fs.tg].z : dz;
-        const wy = Math.atan2(lx - p.x, lz - p.z);
-        p.yaw += Math.atan2(Math.sin(wy - p.yaw), Math.cos(wy - p.yaw)) * al;
-        d.position.set(p.x, p.y + (i === fs.h ? hopY : 0), p.z);
-        d.rotation.set(0, p.yaw, 0);
-        d.scale.setScalar(1);
-        d.updateMatrix();
-        sMesh.setMatrixAt(i, d.matrix);
+      const al = sdt > 0 ? 1 - Math.exp(-8.5 * sdt) : 1;
+
+      for (let ti = 0; ti < tosses.length; ti++) {
+        const ts = tosses[ti];
+        const fp = ts.players;
+        const pCount = fp.length;
+        ts.t += sdt;
+
+        if (!ts.fly && ts.t >= ts.holdDur) {
+          ts.fly = 1;
+          ts.t = 0;
+          ts.lastThrower = ts.h;
+          ts.throwAnim = 0.45;
+          ts.fd = Math.max(0.9, Math.hypot(fp[ts.tg].x - fp[ts.h].x, fp[ts.tg].z - fp[ts.h].z) / ts.speed);
+        } else if (ts.fly && ts.t >= ts.fd) {
+          ts.h = ts.tg;
+          ts.tg = (ts.h + 1) % pCount;
+          ts.fly = 0;
+          ts.t = 0;
+          ts.hop = 0.42;
+        }
+        if (ts.hop > 0) ts.hop = Math.max(0, ts.hop - sdt);
+        if (ts.throwAnim > 0) ts.throwAnim = Math.max(0, ts.throwAnim - sdt);
+
+        const hopP = ts.hop > 0 ? Math.sin((ts.hop / 0.42) * Math.PI) : 0;
+        const hopY = hopP * 0.36;
+        const throwP = ts.throwAnim > 0 ? Math.sin((ts.throwAnim / 0.45) * Math.PI) : 0;
+
+        let dx, dy, dz;
+        if (!ts.fly) {
+          const h = fp[ts.h];
+          const windup = Math.sin((ts.t / ts.holdDur) * Math.PI) * 0.14;
+          dx = h.x + Math.sin(h.yaw) * (0.42 + windup);
+          dy = h.y + 1.26 + hopY;
+          dz = h.z + Math.cos(h.yaw) * (0.42 + windup);
+          ts.disc.rotation.set(0.08, (el || 0) * 2.2 + ti, 0);
+          for (let k = 0; k < TRAIL_PER_TOSS; k++) {
+            d.position.set(dx, dy, dz);
+            d.rotation.set(0, 0, 0);
+            d.scale.setScalar(0);
+            d.updateMatrix();
+            trailMesh.setMatrixAt(ts.trailBase + k, d.matrix);
+          }
+        } else {
+          const u = Math.min(1, ts.t / ts.fd);
+          const a = fp[ts.h], b = fp[ts.tg];
+          const sx = b.x - a.x, sz = b.z - a.z, len = Math.hypot(sx, sz) || 1;
+          const cv = Math.sin(u * Math.PI) * ts.curve;
+          dx = a.x + sx * u - (sz / len) * cv;
+          dz = a.z + sz * u + (sx / len) * cv;
+          dy = a.y + (b.y - a.y) * u + 1.28 + Math.sin(u * Math.PI) * 2.4;
+          ts.disc.rotation.y += sdt * 22;
+          ts.disc.rotation.x = 0.14 + Math.cos(u * Math.PI) * 0.12;
+          ts.disc.rotation.z = Math.cos(u * Math.PI) * 0.24 * (ts.curve >= 0 ? 1 : -1);
+
+          for (let k = 0; k < TRAIL_PER_TOSS; k++) {
+            const tu = u - (k + 1) * 0.055;
+            if (tu > 0.01) {
+              const tcv = Math.sin(tu * Math.PI) * ts.curve;
+              const tx = a.x + sx * tu - (sz / len) * tcv;
+              const tz = a.z + sz * tu + (sx / len) * tcv;
+              const ty = a.y + (b.y - a.y) * tu + 1.28 + Math.sin(tu * Math.PI) * 2.4;
+              const sc = Math.max(0.28, 1.0 - k * 0.078);
+              d.position.set(tx, ty, tz);
+              d.rotation.set(0.1, 0, Math.cos(tu * Math.PI) * 0.2);
+              d.scale.setScalar(sc);
+            } else {
+              d.position.set(dx, dy, dz);
+              d.rotation.set(0, 0, 0);
+              d.scale.setScalar(0);
+            }
+            d.updateMatrix();
+            trailMesh.setMatrixAt(ts.trailBase + k, d.matrix);
+          }
+        }
+        ts.disc.position.set(dx, dy, dz);
+
+        for (let i = 0; i < pCount; i++) {
+          const p = fp[i];
+          const lx = (!ts.fly && i === ts.h) ? fp[ts.tg].x : dx;
+          const lz = (!ts.fly && i === ts.h) ? fp[ts.tg].z : dz;
+          const wy = Math.atan2(lx - p.x, lz - p.z);
+          p.yaw += Math.atan2(Math.sin(wy - p.yaw), Math.cos(wy - p.yaw)) * al;
+
+          let pitch = 0;
+          let roll = 0;
+          let pyOff = 0;
+          if (!ts.fly && i === ts.h) {
+            pyOff = hopY;
+            const holdFrac = Math.min(1, ts.t / ts.holdDur);
+            pitch = hopP > 0 ? -0.18 * hopP : -0.16 * Math.sin(holdFrac * Math.PI);
+            roll = 0.08 * Math.sin(holdFrac * Math.PI);
+          } else if (ts.fly && i === ts.lastThrower && throwP > 0) {
+            pitch = 0.34 * throwP;
+            roll = -0.14 * throwP;
+          } else if (ts.fly && i === ts.tg) {
+            const u = Math.min(1, ts.t / ts.fd);
+            if (u > 0.72) {
+              const readyP = Math.sin(((u - 0.72) / 0.28) * Math.PI);
+              pitch = 0.14 * readyP;
+              pyOff = 0.10 * readyP;
+            }
+          }
+
+          d.position.set(p.x, p.y + pyOff, p.z);
+          d.rotation.set(pitch, p.yaw, roll);
+          d.scale.setScalar(1);
+          d.updateMatrix();
+          sMesh.setMatrixAt(p.idx, d.matrix);
+        }
       }
       sMesh.instanceMatrix.needsUpdate = true;
+      trailMesh.instanceMatrix.needsUpdate = true;
     };
     updateFrisbee(0, 0, null);
     if (Array.isArray(ctx.animatables)) ctx.animatables.push({ update: updateFrisbee });
@@ -4370,6 +4508,523 @@ export function buildStreetscape(ctx) {
     updateCyclists(0, 0.016, { timePreset: 'day' });
     if (Array.isArray(ctx.animatables)) {
       ctx.animatables.push({ update: updateCyclists });
+    }
+  }
+
+  // =========================================================================
+  // Sunny-Day Libe Slope Loungers & Sunset-Watching Blankets (6 blankets, 18 students)
+  // =========================================================================
+  {
+    const loungeGroup = new THREE.Group();
+    loungeGroup.name = 'LibeSlopeLoungers';
+    loungeGroup.userData.dynamic = true;
+    group.add(loungeGroup);
+
+    const lCol = new THREE.Color();
+    const lPart = (geo, hex, tx, ty, tz, rx = 0, ry = 0, rz = 0) => {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      if (g !== geo) geo.dispose();
+      if (g.attributes.uv) g.deleteAttribute('uv');
+      if (rx) g.rotateX(rx);
+      if (ry) g.rotateY(ry);
+      if (rz) g.rotateZ(rz);
+      g.translate(tx, ty, tz);
+      g.computeVertexNormals();
+      const n = g.attributes.position.count;
+      const a = new Float32Array(n * 3);
+      lCol.set(hex);
+      for (let i = 0; i < n; i++) lCol.toArray(a, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      return g;
+    };
+
+    // 6 collision-free spots on upper-mid Libe Slope overlooking Cayuga Lake
+    const blanketSpots = [
+      { x: -136, z: 12, rot: 0.14, palette: ['#B31B1B', '#edeae2', '#801515'] },
+      { x: -128, z: 28, rot: -0.18, palette: ['#233b5d', '#e6dfd3', '#B31B1B'] },
+      { x: -138, z: 42, rot: 0.08, palette: ['#2e5b3a', '#edeae2', '#1d3c26'] },
+      { x: -124, z: 50, rot: -0.12, palette: ['#8f2328', '#f0e8da', '#363c48'] },
+      { x: -134, z: 114, rot: 0.16, palette: ['#B31B1B', '#d8d0c0', '#2b3442'] },
+      { x: -126, z: 126, rot: -0.10, palette: ['#354f6b', '#edeae2', '#a83232'] },
+    ];
+
+    const CELLS = 4;
+    const blanketGeos = [];
+    for (let bi = 0; bi < blanketSpots.length; bi++) {
+      const sp = blanketSpots[bi];
+      const geo = new THREE.PlaneGeometry(3.0, 2.2, CELLS, CELLS).toNonIndexed();
+      if (geo.attributes.uv) geo.deleteAttribute('uv');
+      geo.rotateX(-Math.PI / 2);
+      geo.rotateY(sp.rot);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const wx = sp.x + pos.getX(i);
+        const wz = sp.z + pos.getZ(i);
+        pos.setXYZ(i, wx, getHeight(wx, wz) + 0.06, wz);
+        const cell = Math.floor(i / 6);
+        const row = Math.floor(cell / CELLS);
+        const colIdx = cell % CELLS;
+        const cKey = (row % 2 === 0 && colIdx % 2 === 0) ? 0 : ((row + colIdx) % 2 === 1 ? 1 : 2);
+        lCol.set(sp.palette[cKey]).toArray(colors, i * 3);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+      blanketGeos.push(geo);
+    }
+    const mergedBlanketsGeo = mergeGeometries(blanketGeos, false);
+    for (const g of blanketGeos) g.dispose();
+    const blanketsMesh = new THREE.Mesh(
+      mergedBlanketsGeo,
+      new THREE.MeshLambertMaterial({ vertexColors: true })
+    );
+    blanketsMesh.receiveShadow = true;
+    loungeGroup.add(blanketsMesh);
+
+    // Merged reclined/propped-up student body + legs + propped arms (white upper body for per-instance hoodie tint)
+    const bodyParts = [
+      // Reclined hoodie torso leaning back watching sunset
+      lPart(new THREE.BoxGeometry(0.42, 0.54, 0.22), '#ffffff', 0, 0.34, -0.10, -0.44, 0, 0),
+      // Extended denim/dark legs stretched downhill toward Cayuga Lake
+      lPart(new THREE.CylinderGeometry(0.085, 0.072, 0.68, 6), '#2a3342', -0.11, 0.14, 0.34, Math.PI / 2 - 0.18, 0.08, 0),
+      lPart(new THREE.CylinderGeometry(0.085, 0.072, 0.68, 6), '#2a3342', 0.11, 0.15, 0.32, Math.PI / 2 - 0.26, -0.08, 0),
+      // Propped-back arms resting on the blanket
+      lPart(new THREE.CylinderGeometry(0.052, 0.046, 0.48, 6), '#ffffff', -0.24, 0.24, -0.28, 0.48, 0, 0.14),
+      lPart(new THREE.CylinderGeometry(0.052, 0.046, 0.48, 6), '#ffffff', 0.24, 0.24, -0.28, 0.48, 0, -0.14),
+    ];
+    const loungeBodyGeo = mergeGeometries(bodyParts, false);
+    for (const p of bodyParts) p.dispose();
+
+    const loungeHeadGeo = new THREE.SphereGeometry(0.145, 7, 6);
+
+    // Casual blanket props (open book + iced coffee cup + acoustic guitar silhouette)
+    const propParts = [
+      // Open book
+      lPart(new THREE.BoxGeometry(0.32, 0.035, 0.22), '#31445c', -0.22, 0.02, 0.06, 0, 0.24, 0),
+      lPart(new THREE.BoxGeometry(0.28, 0.022, 0.19), '#f4efe6', -0.22, 0.042, 0.06, 0, 0.24, 0),
+      // Iced coffee cup with straw
+      lPart(new THREE.CylinderGeometry(0.046, 0.035, 0.14, 7), '#c99b68', 0.16, 0.07, 0.18),
+      lPart(new THREE.CylinderGeometry(0.049, 0.049, 0.018, 7), '#f2f0ea', 0.16, 0.145, 0.18),
+      lPart(new THREE.CylinderGeometry(0.008, 0.008, 0.09, 5), '#26734d', 0.17, 0.19, 0.18, 0, 0, -0.14),
+      // Acoustic guitar resting on blanket
+      lPart(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 10), '#b97a42', 0.22, 0.05, -0.18),
+      lPart(new THREE.BoxGeometry(0.07, 0.04, 0.42), '#5c3a21', 0.22, 0.06, -0.50),
+    ];
+    const loungePropGeo = mergeGeometries(propParts, false);
+    for (const p of propParts) p.dispose();
+
+    const LOUNGER_COUNT = blanketSpots.length * 3; // 18
+    const PROP_COUNT = blanketSpots.length; // 6
+    const loungeBodyMesh = new THREE.InstancedMesh(
+      loungeBodyGeo,
+      new THREE.MeshLambertMaterial({ vertexColors: true }),
+      LOUNGER_COUNT
+    );
+    const loungeHeadMesh = new THREE.InstancedMesh(
+      loungeHeadGeo,
+      new THREE.MeshLambertMaterial(),
+      LOUNGER_COUNT
+    );
+    const loungePropMesh = new THREE.InstancedMesh(
+      loungePropGeo,
+      new THREE.MeshLambertMaterial({ vertexColors: true }),
+      PROP_COUNT
+    );
+
+    [loungeBodyMesh, loungeHeadMesh, loungePropMesh].forEach((m) => {
+      m.frustumCulled = false;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      loungeGroup.add(m);
+    });
+
+    const loungeHoodies = ['#B31B1B', '#edeae2', '#28446b', '#2e5b3a', '#d9a441', '#4a5160', '#9E1616', '#c96f53'];
+    const loungeSkins = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
+    const seatOffsets = [
+      [-0.86, -0.22, 0.24],
+      [0.02, 0.28, -0.08],
+      [0.86, -0.18, -0.28],
+    ];
+
+    const loungers = [];
+    const lDummy = new THREE.Object3D();
+    lDummy.rotation.order = 'YXZ';
+
+    blanketSpots.forEach((sp, bIdx) => {
+      const cosR = Math.cos(sp.rot);
+      const sinR = Math.sin(sp.rot);
+
+      // Place blanket prop cluster near center-downhill edge
+      const px = sp.x + (-0.28 * cosR - 0.56 * sinR);
+      const pz = sp.z + (-0.28 * sinR + 0.56 * cosR);
+      lDummy.position.set(px, getHeight(px, pz) + 0.06, pz);
+      lDummy.rotation.set(0, sp.rot + bIdx * 0.7, 0);
+      lDummy.scale.setScalar(1);
+      lDummy.updateMatrix();
+      loungePropMesh.setMatrixAt(bIdx, lDummy.matrix);
+      loungePropMesh.setColorAt(bIdx, lCol.set('#ffffff'));
+
+      for (let s = 0; s < 3; s++) {
+        const idx = loungers.length;
+        const [ox, oz, yawJitter] = seatOffsets[s];
+        const sx = sp.x + (ox * cosR - oz * sinR);
+        const sz = sp.z + (ox * sinR + oz * cosR);
+        const sy = getHeight(sx, sz) + 0.07;
+        // Face west (-X) overlooking Cayuga Lake
+        const yaw = -Math.PI / 2 + yawJitter + sp.rot * 0.4;
+        loungers.push({
+          x: sx,
+          y: sy,
+          z: sz,
+          yaw,
+          phase: idx * 1.37,
+          freq: 0.55 + (idx % 5) * 0.11,
+        });
+        loungeBodyMesh.setColorAt(idx, lCol.set(loungeHoodies[(idx * 3 + bIdx) % loungeHoodies.length]));
+        loungeHeadMesh.setColorAt(idx, lCol.set(loungeSkins[(idx * 5 + 2) % loungeSkins.length]));
+      }
+    });
+    loungeBodyMesh.instanceColor.needsUpdate = true;
+    loungeHeadMesh.instanceColor.needsUpdate = true;
+    loungePropMesh.instanceColor.needsUpdate = true;
+    loungePropMesh.instanceMatrix.needsUpdate = true;
+
+    const LOUNGE_TICK = 1 / 20;
+    let loungeClock = LOUNGE_TICK;
+    const updateLibeLoungers = (elapsed, dt, wState) => {
+      const hide = wState?.timePreset === 'night' || wState?.weather === 'rain' || wState?.weather === 'winter' || wState?.weather === 'snow';
+      loungeGroup.visible = !hide;
+      if (hide) return;
+      loungeClock += dt || 0;
+      if (loungeClock < LOUNGE_TICK) return;
+      loungeClock = 0;
+      const t = elapsed || 0;
+
+      for (let i = 0; i < LOUNGER_COUNT; i++) {
+        const lg = loungers[i];
+        const sway = Math.sin(t * lg.freq + lg.phase) * 0.045;
+        const headTurn = Math.sin(t * lg.freq * 0.52 + lg.phase * 1.9) * 0.36;
+        const headNod = -0.06 + Math.sin(t * lg.freq * 0.8 + lg.phase) * 0.08;
+
+        lDummy.position.set(lg.x, lg.y, lg.z);
+        lDummy.rotation.set(sway * 0.6, lg.yaw, sway);
+        lDummy.scale.setScalar(1);
+        lDummy.updateMatrix();
+        loungeBodyMesh.setMatrixAt(i, lDummy.matrix);
+
+        const sinY = Math.sin(lg.yaw);
+        const cosY = Math.cos(lg.yaw);
+        lDummy.position.set(lg.x - sinY * 0.24, lg.y + 0.67, lg.z - cosY * 0.24);
+        lDummy.rotation.set(headNod, lg.yaw + headTurn, sway * 0.5);
+        lDummy.updateMatrix();
+        loungeHeadMesh.setMatrixAt(i, lDummy.matrix);
+      }
+      loungeBodyMesh.instanceMatrix.needsUpdate = true;
+      loungeHeadMesh.instanceMatrix.needsUpdate = true;
+    };
+    updateLibeLoungers(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateLibeLoungers });
+    }
+  }
+
+  // =========================================================================
+  // Big Red Marching Band Rehearsal Vignette on Schoellkopf Field
+  // =========================================================================
+  {
+    const bandBaseY = getHeight(505, 431) + 0.38;
+
+    // Grounded sideline rehearsal sign at (481, 444)
+    {
+      const signGroup = new THREE.Group();
+      signGroup.name = 'BigRedBandSidelineSign';
+      const sy = getHeight(481, 444);
+      signGroup.position.set(481, sy, 444);
+      signGroup.rotation.y = Math.PI / 2;
+
+      const postGeo = new THREE.CylinderGeometry(0.055, 0.06, 2.35, 8);
+      const postL = new THREE.Mesh(postGeo, ironMat);
+      postL.position.set(-1.05, 1.175, 0);
+      const postR = new THREE.Mesh(postGeo, ironMat);
+      postR.position.set(1.05, 1.175, 0);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.34, 1.24, 0.14), redMat);
+      frame.position.set(0, 1.72, 0);
+
+      const bandSignTex = createSignCanvas(
+        ['BIG RED MARCHING BAND', 'SCHOELLKOPF REHEARSAL', 'ONLY REAL BAND IN THE IVY'],
+        '#141519',
+        '#B31B1B'
+      );
+      const bandSignMat = new THREE.MeshBasicMaterial({ map: bandSignTex });
+      const faceF = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 1.08), bandSignMat);
+      faceF.position.set(0, 1.72, 0.08);
+      const faceB = new THREE.Mesh(new THREE.PlaneGeometry(2.16, 1.08), bandSignMat);
+      faceB.position.set(0, 1.72, -0.08);
+      faceB.rotation.y = Math.PI;
+      signGroup.add(postL, postR, frame, faceF, faceB);
+      group.add(signGroup);
+    }
+
+    const bandGroup = new THREE.Group();
+    bandGroup.name = 'BigRedMarchingBand';
+    bandGroup.userData.dynamic = true;
+    group.add(bandGroup);
+
+    const bCol = new THREE.Color();
+    const bPart = (geo, hex, tx, ty, tz, rx = 0, ry = 0, rz = 0) => {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      if (g !== geo) geo.dispose();
+      if (g.attributes.uv) g.deleteAttribute('uv');
+      if (rx) g.rotateX(rx);
+      if (ry) g.rotateY(ry);
+      if (rz) g.rotateZ(rz);
+      g.translate(tx, ty, tz);
+      g.computeVertexNormals();
+      const n = g.attributes.position.count;
+      const a = new Float32Array(n * 3);
+      bCol.set(hex);
+      for (let i = 0; i < n; i++) bCol.toArray(a, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      return g;
+    };
+
+    const sharedBandMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+    // (1) Merged Carnelian Red uniform torso + dark trousers + white cross-belts + tall plumed shako
+    const uniformParts = [
+      // Dark trousers
+      bPart(new THREE.CylinderGeometry(0.08, 0.072, 0.80, 6), '#1d222b', -0.11, 0.40, 0),
+      bPart(new THREE.CylinderGeometry(0.08, 0.072, 0.80, 6), '#1d222b', 0.11, 0.40, 0),
+      // Carnelian Red marching jacket
+      bPart(new THREE.BoxGeometry(0.44, 0.58, 0.24), '#B31B1B', 0, 1.09, 0),
+      // White cross-belts
+      bPart(new THREE.BoxGeometry(0.06, 0.58, 0.26), '#f5f3ed', 0, 1.09, 0, 0, 0, 0.52),
+      bPart(new THREE.BoxGeometry(0.06, 0.58, 0.26), '#f5f3ed', 0, 1.09, 0, 0, 0, -0.52),
+      // Raised sleeves holding instruments
+      bPart(new THREE.CylinderGeometry(0.056, 0.05, 0.48, 6), '#B31B1B', -0.27, 1.16, 0.18, -0.95, 0, 0.10),
+      bPart(new THREE.CylinderGeometry(0.056, 0.05, 0.48, 6), '#B31B1B', 0.27, 1.16, 0.18, -0.95, 0, -0.10),
+      // Tall plumed shako hat
+      bPart(new THREE.CylinderGeometry(0.138, 0.126, 0.26, 8), '#B31B1B', 0, 1.75, 0),
+      bPart(new THREE.CylinderGeometry(0.132, 0.132, 0.04, 8), '#f5f3ed', 0, 1.66, 0),
+      bPart(new THREE.BoxGeometry(0.16, 0.03, 0.12), '#14161a', 0, 1.63, 0.12),
+      bPart(new THREE.CylinderGeometry(0.038, 0.018, 0.24, 6), '#ffffff', 0, 1.98, 0.02),
+    ];
+    const uniformGeo = mergeGeometries(uniformParts, false);
+    for (const p of uniformParts) p.dispose();
+
+    const bandHeadGeo = new THREE.SphereGeometry(0.142, 7, 6);
+
+    // (3a) Gold Sousaphone / brass bell geometry (12 in front & back rows)
+    const sousaParts = [
+      bPart(new THREE.TorusGeometry(0.28, 0.048, 6, 12), '#e3b63a', 0.04, 1.18, 0.04, 0, Math.PI / 4, 0),
+      bPart(new THREE.CylinderGeometry(0.26, 0.08, 0.34, 10), '#f4cf58', 0.16, 1.66, 0.26, Math.PI / 2 - 0.18, 0, 0),
+    ];
+    const sousaGeo = mergeGeometries(sousaParts, false);
+    for (const p of sousaParts) p.dispose();
+
+    // (3b) White/Carnelian snare drum geometry (6 in middle row 1)
+    const drumParts = [
+      bPart(new THREE.CylinderGeometry(0.22, 0.22, 0.24, 12), '#f5f3ed', 0, 0.96, 0.36),
+      bPart(new THREE.CylinderGeometry(0.23, 0.23, 0.035, 12), '#B31B1B', 0, 1.07, 0.36),
+      bPart(new THREE.CylinderGeometry(0.23, 0.23, 0.035, 12), '#B31B1B', 0, 0.85, 0.36),
+      bPart(new THREE.CylinderGeometry(0.014, 0.014, 0.32, 5), '#d4b283', -0.09, 1.12, 0.34, 0.35, 0, -0.45),
+      bPart(new THREE.CylinderGeometry(0.014, 0.014, 0.32, 5), '#d4b283', 0.09, 1.12, 0.34, 0.35, 0, 0.45),
+    ];
+    const drumGeo = mergeGeometries(drumParts, false);
+    for (const p of drumParts) p.dispose();
+
+    // (3c) Gold trumpet / mellophone geometry (6 in middle row 2)
+    const trumpetParts = [
+      bPart(new THREE.CylinderGeometry(0.025, 0.025, 0.52, 6), '#e3b63a', 0, 1.38, 0.42, Math.PI / 2, 0, 0),
+      bPart(new THREE.CylinderGeometry(0.11, 0.028, 0.18, 8), '#f4cf58', 0, 1.38, 0.72, Math.PI / 2, 0, 0),
+    ];
+    const trumpetGeo = mergeGeometries(trumpetParts, false);
+    for (const p of trumpetParts) p.dispose();
+
+    const BAND_ROWS = 4;
+    const BAND_COLS = 6;
+    const BAND_COUNT = BAND_ROWS * BAND_COLS; // 24
+
+    const bandBodyMesh = new THREE.InstancedMesh(uniformGeo, sharedBandMat, BAND_COUNT);
+    const bandHeadMesh = new THREE.InstancedMesh(bandHeadGeo, new THREE.MeshLambertMaterial(), BAND_COUNT);
+    const sousaMesh = new THREE.InstancedMesh(sousaGeo, sharedBandMat, 12);
+    const drumMesh = new THREE.InstancedMesh(drumGeo, sharedBandMat, 6);
+    const trumpetMesh = new THREE.InstancedMesh(trumpetGeo, sharedBandMat, 6);
+
+    [bandBodyMesh, bandHeadMesh, sousaMesh, drumMesh, trumpetMesh].forEach((m) => {
+      m.frustumCulled = false;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      bandGroup.add(m);
+    });
+
+    const bandSkins = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
+    const marchers = [];
+    let sousaIdx = 0;
+    let drumIdx = 0;
+    let trumpetIdx = 0;
+
+    for (let r = 0; r < BAND_ROWS; r++) {
+      for (let c = 0; c < BAND_COLS; c++) {
+        const idx = r * BAND_COLS + c;
+        const mx = 493 + c * 4.8; // 493..517 (within 491..519)
+        const mz = 440 + r * 5.2; // 440..455.6 (within 438..458)
+        let instType = 'sousa';
+        let instIdx = 0;
+        if (r === 0 || r === 3) {
+          instType = 'sousa';
+          instIdx = sousaIdx++;
+        } else if (r === 1) {
+          instType = 'drum';
+          instIdx = drumIdx++;
+        } else {
+          instType = 'trumpet';
+          instIdx = trumpetIdx++;
+        }
+        marchers.push({ x: mx, z: mz, r, c, phase: (r + c) * 0.25, instType, instIdx });
+        bandHeadMesh.setColorAt(idx, bCol.set(bandSkins[(idx * 5 + r) % bandSkins.length]));
+      }
+    }
+    bandHeadMesh.instanceColor.needsUpdate = true;
+
+    // Drum Major on raised Carnelian/white conductor podium at (505, 434.5) facing south (+Z)
+    const podiumGroup = new THREE.Group();
+    podiumGroup.position.set(505, bandBaseY, 434.5);
+    const podStep = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.24, 1.8), whiteMat);
+    podStep.position.y = 0.12;
+    const podTop = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.50, 1.35), redMat);
+    podTop.position.y = 0.49;
+    const podTrim = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.06, 1.42), whiteMat);
+    podTrim.position.y = 0.74;
+    podiumGroup.add(podStep, podTop, podTrim);
+
+    const dmBody = new THREE.Mesh(uniformGeo, sharedBandMat);
+    dmBody.scale.setScalar(1.06);
+    dmBody.position.set(0, 0.77, 0);
+    const dmHead = new THREE.Mesh(bandHeadGeo, new THREE.MeshLambertMaterial({ color: '#d8a682' }));
+    dmHead.scale.setScalar(1.06);
+    dmHead.position.set(0, 0.77 + 1.54 * 1.06, 0);
+    podiumGroup.add(dmBody, dmHead);
+
+    // Spinning Drum Major baton / mace
+    const batonPivot = new THREE.Group();
+    batonPivot.position.set(-0.34, 0.77 + 1.42, 0.34);
+    const batonParts = [
+      bPart(new THREE.CylinderGeometry(0.022, 0.022, 1.38, 6), '#e5e9ef', 0, 0, 0),
+      bPart(new THREE.SphereGeometry(0.075, 7, 6), '#f4cf58', 0, 0.72, 0),
+      bPart(new THREE.ConeGeometry(0.055, 0.16, 6), '#B31B1B', 0, -0.74, 0, Math.PI, 0, 0),
+    ];
+    const batonGeo = mergeGeometries(batonParts, false);
+    for (const p of batonParts) p.dispose();
+    const batonMesh = new THREE.Mesh(batonGeo, sharedBandMat);
+    batonPivot.add(batonMesh);
+    podiumGroup.add(batonPivot);
+    bandGroup.add(podiumGroup);
+
+    // 4 animated Carnelian/white color-guard flags flanking left & right wings (x = 488, 522)
+    const flagPoleGeo = new THREE.CylinderGeometry(0.022, 0.022, 2.55, 6);
+    flagPoleGeo.translate(0, 1.275, 0);
+    const flagClothParts = [
+      bPart(new THREE.PlaneGeometry(1.12, 0.42), '#B31B1B', 0.56, 2.28, 0),
+      bPart(new THREE.PlaneGeometry(1.12, 0.40), '#f5f3ed', 0.56, 1.87, 0),
+    ];
+    const flagClothGeo = mergeGeometries(flagClothParts, false);
+    for (const p of flagClothParts) p.dispose();
+    const flagClothMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+
+    const colorGuardSpots = [
+      [488, 443, 0],
+      [488, 453, 1.57],
+      [522, 443, 3.14],
+      [522, 453, 4.71],
+    ];
+    const colorGuards = colorGuardSpots.map(([fx, fz, ph]) => {
+      const fg = new THREE.Group();
+      fg.position.set(fx, bandBaseY, fz);
+      const guardBody = new THREE.Mesh(uniformGeo, sharedBandMat);
+      const guardHead = new THREE.Mesh(bandHeadGeo, new THREE.MeshLambertMaterial({ color: '#c58c64' }));
+      guardHead.position.y = 1.54;
+      fg.rotation.y = Math.PI;
+      fg.add(guardBody, guardHead);
+
+      const polePivot = new THREE.Group();
+      polePivot.position.set(0.28, 1.05, 0.24);
+      const pole = new THREE.Mesh(flagPoleGeo, whiteMat);
+      const cloth = new THREE.Mesh(flagClothGeo, flagClothMat);
+      polePivot.add(pole, cloth);
+      fg.add(polePivot);
+
+      bandGroup.add(fg);
+      return { fg, polePivot, ph, baseX: fx, baseZ: fz };
+    });
+
+    const bDummy = new THREE.Object3D();
+    bDummy.rotation.order = 'YXZ';
+    const updateMarchingBand = (elapsed, _dt, wState) => {
+      const hide = wState?.timePreset === 'night' || wState?.weather === 'rain' || wState?.weather === 'winter' || wState?.weather === 'snow';
+      bandGroup.visible = !hide;
+      if (hide) return;
+      const t = elapsed || 0;
+      // 120 BPM (~2 Hz cadence)
+      const beatRad = t * Math.PI * 2;
+      const stepBounce = Math.abs(Math.sin(beatRad)) * 0.16;
+      const stepSway = Math.sin(beatRad) * 0.085;
+      const hornSway = Math.sin(beatRad * 0.5) * 0.14;
+
+      for (let i = 0; i < BAND_COUNT; i++) {
+        const m = marchers[i];
+        const b = Math.abs(Math.sin(beatRad + m.phase * 0.15)) * 0.16;
+        const sway = Math.sin(beatRad + m.phase * 0.15) * 0.08;
+        const yaw = Math.PI + hornSway * 0.6;
+
+        bDummy.position.set(m.x, bandBaseY + b, m.z);
+        bDummy.rotation.set(0.05 * Math.sin(beatRad * 2), yaw, sway);
+        bDummy.scale.setScalar(1);
+        bDummy.updateMatrix();
+        bandBodyMesh.setMatrixAt(i, bDummy.matrix);
+
+        if (m.instType === 'sousa') {
+          sousaMesh.setMatrixAt(m.instIdx, bDummy.matrix);
+        } else if (m.instType === 'drum') {
+          drumMesh.setMatrixAt(m.instIdx, bDummy.matrix);
+        } else {
+          trumpetMesh.setMatrixAt(m.instIdx, bDummy.matrix);
+        }
+
+        bDummy.position.set(m.x, bandBaseY + 1.54 + b, m.z);
+        bDummy.rotation.set(0, yaw, sway * 0.5);
+        bDummy.updateMatrix();
+        bandHeadMesh.setMatrixAt(i, bDummy.matrix);
+      }
+      bandBodyMesh.instanceMatrix.needsUpdate = true;
+      bandHeadMesh.instanceMatrix.needsUpdate = true;
+      sousaMesh.instanceMatrix.needsUpdate = true;
+      drumMesh.instanceMatrix.needsUpdate = true;
+      trumpetMesh.instanceMatrix.needsUpdate = true;
+
+      // Drum Major conducting & spinning baton
+      dmBody.position.y = 0.77 + stepBounce * 0.65;
+      dmHead.position.y = 0.77 + 1.54 * 1.06 + stepBounce * 0.65;
+      batonPivot.position.y = 0.77 + 1.44 + Math.sin(beatRad * 2) * 0.16;
+      batonPivot.rotation.set(0.32 * Math.sin(beatRad), Math.cos(beatRad) * 0.25, t * 7.5);
+
+      // Color-guard figure-8 flag wave
+      for (let i = 0; i < colorGuards.length; i++) {
+        const cg = colorGuards[i];
+        const a = beatRad * 0.5 + cg.ph;
+        cg.fg.position.y = bandBaseY + stepBounce * 0.5;
+        cg.polePivot.rotation.set(
+          Math.sin(a) * 0.62,
+          Math.sin(a * 2) * 0.42,
+          Math.cos(a) * 0.55 + stepSway
+        );
+      }
+    };
+    updateMarchingBand(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateMarchingBand });
     }
   }
 

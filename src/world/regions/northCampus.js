@@ -2121,7 +2121,7 @@ export function buildRegion(ctx) {
       ]) {
         const tx = front.mx + front.nx * nOff + front.ux * uOff;
         const tz = front.mz + front.nz * nOff + front.uz * uOff;
-        addCafeTableWithUmbrella(morrison, tx, tz, front.rotY, umbMat);
+        addCafeTableWithUmbrella(morrison, tx, tz, front.rotY, umbMat, pCy + 0.16);
       }
       const mL1x = pCx - front.ux * 7.8;
       const mL1z = pCz - front.uz * 7.8;
@@ -2210,6 +2210,78 @@ export function buildRegion(ctx) {
       sign.position.set(0, 4.05, 2.62);
       ent.add(sign);
       morrison.add(ent);
+    }
+
+    // Rear garden entrance on NE wall facing Ganedago (world 458.96, -881.72, yaw 2.390)
+    const rearLx = 458.96 - x;
+    const rearLz = -881.72 - z;
+    const rearYaw = 2.390;
+    const rCos = Math.cos(rearYaw);
+    const rSin = Math.sin(rearYaw);
+    const rearGy = ground(rearLx + rSin * 2.5, rearLz + rCos * 2.5);
+    const rearEnt = new THREE.Group();
+    rearEnt.position.set(rearLx, rearGy, rearLz);
+    rearEnt.rotation.y = rearYaw;
+    addBox(rearEnt, 5.6, 0.35, 2.6, mat.darkBronze, 0, 3.6, 1.3, true);
+    addTimberCanopySoffit(rearEnt, 5.6, 2.6, 3.4, 1.3);
+    addBox(rearEnt, 2.6, 2.6, 0.2, mat.darkGlass, 0, 1.84, 0.14, false);
+    addBox(rearEnt, 0.1, 2.65, 0.24, mat.darkBronze, 0, 1.84, 0.18, false);
+    const rMinY = Math.min(
+      ...[[-2.9, 0], [2.9, 0], [-2.9, 2.4], [2.9, 2.4]].map(
+        ([kx, kz]) => ground(rearLx + kx * rCos + kz * rSin, rearLz - kx * rSin + kz * rCos) - rearGy
+      )
+    );
+    const rLandBot = Math.min(-0.2, rMinY - 0.5);
+    const rLandH = 0.54 - rLandBot;
+    addBox(rearEnt, 5.8, rLandH, 2.4, mat.bluestone, 0, 0.54 - rLandH * 0.5, 1.2, true);
+    addStoop(rearEnt, 0, 0, 2.4, 0, 3.6);
+    morrison.add(rearEnt);
+
+    // Ground-storey glazing bays along exposed Morrison Hall elevations (>= 14 m), following grade
+    const gBays = [];
+    forEachEdge(hall.pts, 14, (e) => {
+      const endInset = 2.4;
+      const usable = e.len - endInset * 2;
+      if (usable < 0) return;
+      const count = Math.max(1, Math.floor(usable / 3.8) + 1);
+      const step = count > 1 ? usable / (count - 1) : 0;
+      for (let k = 0; k < count; k++) {
+        const t = endInset + (count > 1 ? k * step : usable * 0.5);
+        const px = e.a[0] + e.ux * t;
+        const pz = e.a[1] + e.uz * t;
+        if (pointInPoly(px + x + e.nx * 1.0, pz + z + e.nz * 1.0, MORRISON_DINING_FOOTPRINT)) continue;
+        if (hallFront && Math.hypot(px - hallFront.mx, pz - hallFront.mz) < 4.0) continue;
+        if (Math.hypot(px - rearLx, pz - rearLz) < 4.0) continue;
+        const gy = ground(px, pz);
+        gBays.push({ x: px, y: gy + 1.9, z: pz, nx: e.nx, nz: e.nz, rotY: e.rotY });
+      }
+    });
+    if (gBays.length > 0) {
+      const gGlassInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 2.3, 0.14), mat.darkGlass, gBays.length);
+      const gMulInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 2.36, 0.2), mat.charcoal, gBays.length);
+      const gSillInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.14, 0.28), mat.precastTrim, gBays.length);
+      const gDummy = new THREE.Object3D();
+      for (let i = 0; i < gBays.length; i++) {
+        const b = gBays[i];
+        gDummy.rotation.set(0, b.rotY, 0);
+        gDummy.scale.set(1, 1, 1);
+
+        gDummy.position.set(b.x + b.nx * 0.22, b.y, b.z + b.nz * 0.22);
+        gDummy.updateMatrix();
+        gGlassInst.setMatrixAt(i, gDummy.matrix);
+
+        gDummy.position.set(b.x + b.nx * 0.25, b.y, b.z + b.nz * 0.25);
+        gDummy.updateMatrix();
+        gMulInst.setMatrixAt(i, gDummy.matrix);
+
+        gDummy.position.set(b.x + b.nx * 0.24, b.y - 1.22, b.z + b.nz * 0.24);
+        gDummy.updateMatrix();
+        gSillInst.setMatrixAt(i, gDummy.matrix);
+      }
+      gGlassInst.instanceMatrix.needsUpdate = true;
+      gMulInst.instanceMatrix.needsUpdate = true;
+      gSillInst.instanceMatrix.needsUpdate = true;
+      morrison.add(gGlassInst, gMulInst, gSillInst);
     }
 
     group.add(morrison);
@@ -2847,7 +2919,16 @@ export function buildRegion(ctx) {
       for (const dx of [-0.85, 0, 0.85]) {
         addBox(e, 0.08, 2.75, 0.28, mat.darkBronze, dx, 1.85, 0.19, false);
       }
-      addBox(e, 7.8, 0.7, 3.0, mat.bluestone, 0, 0.15, 1.5, true);
+      const cR = Math.cos(rotY);
+      const sR = Math.sin(rotY);
+      const minCornerLocalY = Math.min(
+        ...[[-3.9, 0], [3.9, 0], [-3.9, 3.0], [3.9, 3.0]].map(
+          ([kx, kz]) => getH(cx + lx + kx * cR + kz * sR, cz + lz - kx * sR + kz * cR) - (cy + ey)
+        )
+      );
+      const landBot = Math.min(-0.2, minCornerLocalY - 0.4);
+      const landH = 0.5 - landBot;
+      addBox(e, 7.8, landH, 3.0, mat.bluestone, 0, 0.5 - landH * 0.5, 1.5, true);
       addStoop(e, 0, 0, 3.0, 0, 4.2, mat.bluestone, mat.steel);
       const sign = makeSignPanel(5.2, 0.62, label, '#2B2B2B', '#FFFFFF', 448, 56, mat.darkBronze);
       sign.position.set(0, 4.35, 3.24);
@@ -2867,8 +2948,8 @@ export function buildRegion(ctx) {
       ncre.add(sw);
     }
 
-    // 1. Barbara McClintock Hall — courtyard entry flush on its N facade (world ~800, -638.5)
-    addNCREEntry(16.0, 61.5, Math.PI, 'BARBARA MCCLINTOCK HALL');
+    // 1. Barbara McClintock Hall — courtyard entry flush on its N facade
+    addNCREEntry(16.0, 61.2, 3.063, 'BARBARA MCCLINTOCK HALL');
     addLlenrocSeatWall(8.8, 51.0, 5.2, 0.08);
     addLlenrocSeatWall(23.2, 51.0, 5.2, -0.08);
     addMonumentSign(ncre, 2.0, 52.0, Math.PI - 0.15, 'BARBARA MCCLINTOCK HALL', '#2B2B2B', '#FFFFFF', 4.4);
@@ -2879,19 +2960,19 @@ export function buildRegion(ctx) {
     addBench(ncre, 8.0, 46.5, 0);
     addBench(ncre, 18.0, 46.5, 0);
 
-    // 2. Hu Shih Hall — courtyard entry flush on its S courtyard facade (world ~773, -772)
-    addNCREEntry(-11.0, -72.0, 0.35, 'HU SHIH HALL');
+    // 2. Hu Shih Hall — courtyard entry flush on its real S courtyard facade (world 764.2, -760.5)
+    addNCREEntry(-19.8, -60.5, -0.3457, 'HU SHIH HALL');
     addMonumentSign(ncre, -2.0, -56.0, 0.2, 'HU SHIH HALL', '#2B2B2B', '#FFFFFF', 3.6);
     addBikeRackRow(ncre, 16.0, -56.0, 0, 8);
     addParkedBikes(ncre, 16.0, -56.0, 0, 4, 8);
-    addPlanter(ncre, -15.5, -65.0, 0, 1.7, 1.7);
-    addPlanter(ncre, -5.0, -67.0, 0, 1.7, 1.7);
+    addPlanter(ncre, -25.5, -59.9, 0, 1.7, 1.7);
+    addPlanter(ncre, -15.8, -56.4, 0, 1.7, 1.7);
     addBench(ncre, 4.0, -50.5, Math.PI);
     addBench(ncre, 14.0, -50.5, Math.PI);
 
     // 3. Ruth Bader Ginsburg Hall (South & North) — courtyard entries flush on E facades
-    addNCREEntry(-34.0, 28.0, Math.PI / 2 - 0.32, 'RUTH BADER GINSBURG HALL');
-    addNCREEntry(-19.5, -20.0, Math.PI / 2 - 0.32, 'RUTH BADER GINSBURG HALL');
+    addNCREEntry(-35.6, 27.5, Math.PI / 2 - 0.32, 'RUTH BADER GINSBURG HALL');
+    addNCREEntry(-19.15, -19.9, Math.PI / 2 - 0.32, 'RUTH BADER GINSBURG HALL');
     addMonumentSign(ncre, -22.0, 6.0, Math.PI / 2, 'RUTH BADER GINSBURG HALL', '#2B2B2B', '#FFFFFF', 4.6);
     addBikeRackRow(ncre, -24.0, 16.5, Math.PI / 2, 8);
     addParkedBikes(ncre, -24.0, 16.5, Math.PI / 2, 4, 8);

@@ -3455,7 +3455,7 @@ export function buildStreetscape(ctx) {
       { x: -48, z: 125.5, rot: Math.PI / 2 },      // Willard Straight Hall
       { x: -20, z: 62, rot: 0 },                   // Uris Hall
       { x: 133, z: 365.5, rot: Math.PI / 2 },      // Duffield Hall
-      { x: 619, z: -91, rot: 0 },                  // Mann Library
+      { x: 614.5, z: -87.2, rot: 0 },              // Mann Library
     ];
 
     const placed = (geo, x, y, z, rx = 0) => {

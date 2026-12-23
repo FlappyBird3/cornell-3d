@@ -58,7 +58,7 @@ function makeYellowPedSignTex() {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, makeSignTexture, nightLights } = ctx;
+  const { getHeight, makeSignTexture } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_022';
 
@@ -91,6 +91,13 @@ export function buildSector(ctx) {
     emissive: new THREE.Color('#ffcf78'),
     emissiveIntensity: 1.35,
     roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd28a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   // Helper: place box sunk into terrain by `sink` meters
@@ -185,7 +192,7 @@ export function buildSector(ctx) {
   }
 
   // Helper: Cornell campus acorn street lamp
-  function addStreetLamp(x, z, withLight = false) {
+  function addStreetLamp(x, z, _withLight = false) {
     const y = getHeight(x, z);
     const lGroup = new THREE.Group();
     lGroup.position.set(x, y - 0.5, z);
@@ -212,12 +219,11 @@ export function buildSector(ctx) {
     cap.position.y = 5.26;
     lGroup.add(cap);
 
-    if (withLight && Array.isArray(nightLights)) {
-      const pl = new THREE.PointLight('#ffd28a', 0, 18, 1.8);
-      pl.position.set(x, y + 4.4, z);
-      group.add(pl);
-      nightLights.push(pl);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), warmHaloMat);
+    halo.position.y = 4.95;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lGroup.add(halo);
     group.add(lGroup);
   }
 
@@ -368,12 +374,12 @@ export function buildSector(ctx) {
       const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 8), lampGlowMat);
       bulb.position.set(0, 3.42, 0.2);
       entryGroup.add(bulb);
-      if (Array.isArray(nightLights)) {
-        const pl = new THREE.PointLight('#ffd08a', 0, 14, 1.8);
-        pl.position.set(ex, ey + 3.2, ez);
-        group.add(pl);
-        nightLights.push(pl);
-      }
+      const entryHalo = new THREE.Mesh(new THREE.SphereGeometry(1.55, 12, 8), warmHaloMat);
+      entryHalo.position.set(0, 3.15, 0.2);
+      entryHalo.scale.set(1.25, 0.65, 1.0);
+      entryHalo.castShadow = false;
+      entryHalo.receiveShadow = false;
+      entryGroup.add(entryHalo);
 
       group.add(entryGroup);
     }
@@ -677,6 +683,22 @@ export function buildSector(ctx) {
   ];
   for (const [tx, tz, sc, sd] of trees) {
     addMatureTree(tx, tz, sc, sd);
+  }
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

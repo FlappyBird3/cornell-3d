@@ -190,7 +190,7 @@ function addSegmentedStrip(parent, pts, getHeight, { width, height, sink, mat, y
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_020_mcgraw_place';
 
@@ -230,6 +230,20 @@ export function buildSector(ctx) {
     emissive: new THREE.Color('#1888ff'),
     emissiveIntensity: 2.2,
     roughness: 0.15,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd488,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const blueHaloMat = new THREE.MeshBasicMaterial({
+    color: 0x2090ff,
+    transparent: true,
+    opacity: 0.08,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   // =========================================================================
@@ -313,12 +327,12 @@ export function buildSector(ctx) {
     lens.position.set(0, -0.10, 0.95);
     armGroup.add(lens);
 
-    if (nightLights) {
-      const pt = new THREE.PointLight('#ffd488', 0, 22, 1.8);
-      pt.position.set(0, -0.35, 0.95);
-      armGroup.add(pt);
-      nightLights.push(pt);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), warmHaloMat);
+    halo.position.set(0, -0.18, 0.95);
+    halo.scale.set(1.2, 0.72, 1.2);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    armGroup.add(halo);
 
     lamp.add(armGroup);
     group.add(lamp);
@@ -384,12 +398,11 @@ export function buildSector(ctx) {
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), blueBeaconMat);
     beacon.position.set(bx, by + 2.9, bz);
     group.add(beacon);
-    if (nightLights) {
-      const bl = new THREE.PointLight('#2090ff', 0, 12, 2);
-      bl.position.set(bx, by + 2.9, bz);
-      group.add(bl);
-      nightLights.push(bl);
-    }
+    const beaconHalo = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), blueHaloMat);
+    beaconHalo.position.set(bx, by + 2.9, bz);
+    beaconHalo.castShadow = false;
+    beaconHalo.receiveShadow = false;
+    group.add(beaconHalo);
   }
 
   // =========================================================================
@@ -689,6 +702,26 @@ export function buildSector(ctx) {
 
   // Parked car tucked on the wide east side-loop turnout near Phi Gamma Delta (-367.5, -356.2)
   addParkedCar(-367.5, -356.2, 0.52, '#3d4f63');
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+        const blueHaloTarget = isNight ? 0.34 : (isSunset ? 0.2 : 0.08);
+        const blueGlowTarget = isNight ? 2.7 : (isSunset ? 2.0 : 1.2);
+        blueHaloMat.opacity += (blueHaloTarget - blueHaloMat.opacity) * blend;
+        blueBeaconMat.emissiveIntensity += (blueGlowTarget - blueBeaconMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

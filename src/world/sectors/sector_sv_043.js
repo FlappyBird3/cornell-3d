@@ -226,6 +226,20 @@ export function buildSector(ctx) {
     group.add(tree);
   }
 
+  const diffuserMat = new THREE.MeshStandardMaterial({
+    color: '#f7eed2',
+    emissive: '#ffdf9a',
+    emissiveIntensity: 0.25,
+    roughness: 0.35,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffdca0,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
   // Helper: Cornell dark-bronze saucer/mushroom pedestrian lamp post
   function addCampusLamp(x, z, opts = {}) {
     const y = getH(x, z);
@@ -252,14 +266,11 @@ export function buildSector(ctx) {
       const head = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.16, 0.32), bronzeMat);
       head.position.set(-0.75, poleH + 0.02, 0);
       lamp.add(head);
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.24), diffuserMat);
+      lens.position.set(-0.75, poleH - 0.07, 0);
+      lamp.add(lens);
     } else {
       // Classic Cornell inverted-cone diffuser & saucer cap
-      const diffuserMat = new THREE.MeshStandardMaterial({
-        color: '#f7eed2',
-        emissive: '#ffdf9a',
-        emissiveIntensity: 0.25,
-        roughness: 0.35,
-      });
       const globe = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.13, 0.34, 12), diffuserMat);
       globe.position.y = poleH + 0.22;
       lamp.add(globe);
@@ -278,13 +289,12 @@ export function buildSector(ctx) {
       lamp.add(sign);
     }
 
-    if (ctx.nightLights && !opts.noLight) {
-      const pt = new THREE.PointLight('#ffdca0', 0, 16);
-      pt.position.set(x, y + poleH + 0.1, z);
-      pt.userData.nightIntensity = 4.5;
-      ctx.nightLights.push(pt);
-      group.add(pt);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(opts.tall ? 1.05 : 0.68, 10, 8), warmHaloMat);
+    if (opts.tall) halo.position.set(-0.75, poleH - 0.16, 0);
+    else halo.position.set(0, poleH + 0.22, 0);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lamp.add(halo);
 
     group.add(lamp);
   }
@@ -674,13 +684,16 @@ export function buildSector(ctx) {
     lintel.position.set(-1.4, 5.15, -0.45);
     breezeway.add(lintel);
 
-    if (ctx.nightLights) {
-      const entryLight = new THREE.PointLight('#ffe0a8', 0, 14);
-      entryLight.position.set(bwX - 1.4, bwY + 4.4, bwZ - 1.2);
-      entryLight.userData.nightIntensity = 5.0;
-      ctx.nightLights.push(entryLight);
-      group.add(entryLight);
-    }
+    // Recessed warm soffit bar & entry glow
+    const soffitBar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.24), diffuserMat);
+    soffitBar.position.set(-1.4, 4.82, -0.55);
+    breezeway.add(soffitBar);
+    const entryHalo = new THREE.Mesh(new THREE.SphereGeometry(1.65, 12, 8), warmHaloMat);
+    entryHalo.position.set(-1.4, 4.35, -0.85);
+    entryHalo.scale.set(1.3, 0.65, 0.9);
+    entryHalo.castShadow = false;
+    entryHalo.receiveShadow = false;
+    breezeway.add(entryHalo);
 
     group.add(breezeway);
 
@@ -911,6 +924,22 @@ export function buildSector(ctx) {
 
   // Mature spreading oak/maple on upper slope NE toward West Ave (sv_000, sv_060)
   addDeciduousTree(-255.8, 84.5, 1.05, 9, true);
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        diffuserMat.emissiveIntensity += (glowTarget - diffuserMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

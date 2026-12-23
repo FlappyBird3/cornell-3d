@@ -158,7 +158,7 @@ function makeBluestoneTexture() {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_017_thurston';
 
@@ -193,6 +193,13 @@ export function buildSector(ctx) {
     emissive: new THREE.Color('#ffd078'),
     emissiveIntensity: 1.5,
     roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd288,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   const trunkMats = [
@@ -755,12 +762,12 @@ export function buildSector(ctx) {
         bulb.rotation.y = pr.yaw;
         group.add(bulb);
 
-        if (nightLights) {
-          const pl = new THREE.PointLight('#ffd288', 0, 26, 1.8);
-          pl.position.set(lx, ly - 0.3, lz);
-          group.add(pl);
-          nightLights.push(pl);
-        }
+        const halo = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 8), warmHaloMat);
+        halo.position.set(lx, ly - 0.08, lz);
+        halo.scale.set(1.25, 0.72, 1.25);
+        halo.castShadow = false;
+        halo.receiveShadow = false;
+        group.add(halo);
       }
 
       poleTops.push({ x: px, y: py + poleH - 0.65, z: pz, nx: pr.nx, nz: pr.nz });
@@ -895,6 +902,22 @@ export function buildSector(ctx) {
     addShrubCluster(-415.0, -711.8, 1.5, 3);
     addShrubCluster(-369.5, -695.0, 1.6, 3);
     addShrubCluster(-360.5, -690.2, 1.5, 3);
+  }
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

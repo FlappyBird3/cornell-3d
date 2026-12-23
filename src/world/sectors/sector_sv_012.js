@@ -231,8 +231,22 @@ export function buildSector(ctx) {
     group.add(sGroup);
   }
 
+  const diffuserMat = new THREE.MeshStandardMaterial({
+    color: '#fff4dc',
+    emissive: '#ffcf78',
+    emissiveIntensity: 0.7,
+    roughness: 0.3,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffdca0,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
   // Helper: contemporary dark Cornell West Campus pedestrian pole lamp
-  function addCampusLamp(x, z, height = 4.2, withPointLight = false) {
+  function addCampusLamp(x, z, height = 4.2, _withLight = false) {
     const y = getH(x, z);
     const lGroup = new THREE.Group();
     lGroup.position.set(x, y - 0.6, z);
@@ -250,22 +264,15 @@ export function buildSector(ctx) {
     cap.position.y = height + 0.62;
     lGroup.add(cap);
 
-    const diffuserMat = new THREE.MeshStandardMaterial({
-      color: '#fff4dc',
-      emissive: '#ffcf78',
-      emissiveIntensity: 0.7,
-      roughness: 0.3,
-    });
     const diffuser = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.24, 10), diffuserMat);
     diffuser.position.y = height + 0.46;
     lGroup.add(diffuser);
 
-    if (withPointLight && ctx.nightLights) {
-      const pl = new THREE.PointLight('#ffdca0', 0, 18, 1.6);
-      pl.position.set(x, y + height - 0.1, z);
-      group.add(pl);
-      ctx.nightLights.push(pl);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.66, 10, 8), warmHaloMat);
+    halo.position.y = height + 0.46;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lGroup.add(halo);
     group.add(lGroup);
   }
 
@@ -804,6 +811,22 @@ export function buildSector(ctx) {
     [-421.8, 201.5, 1.0], [-425.0, 209.0, 1.2],
   ]) {
     addShrub(x, z, s);
+  }
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        diffuserMat.emissiveIntensity += (glowTarget - diffuserMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

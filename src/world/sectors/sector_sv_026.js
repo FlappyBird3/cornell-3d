@@ -473,17 +473,41 @@ export function buildSector(ctx) {
     post.position.set(lx, ly + 1.8, lz);
     post.castShadow = true;
     group.add(post);
-    const globe = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0xf6f0dc, emissive: 0xffd28a, emissiveIntensity: 0.25, roughness: 0.3 })
-    );
+    const globeMat = new THREE.MeshStandardMaterial({
+      color: 0xf6f0dc,
+      emissive: 0xffd28a,
+      emissiveIntensity: 0.25,
+      roughness: 0.3,
+    });
+    const warmHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xffcf87,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), globeMat);
     globe.position.set(lx, ly + 4.15, lz);
     group.add(globe);
-    if (Array.isArray(ctx.nightLights)) {
-      const nl = new THREE.PointLight(0xffcf87, 0, 18, 1.8);
-      nl.position.set(lx, ly + 4.2, lz);
-      group.add(nl);
-      ctx.nightLights.push(nl);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), warmHaloMat);
+    halo.position.set(lx, ly + 4.15, lz);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    group.add(halo);
+    // Smooth day / sunset / night fade for lamp lenses & additive halos
+    if (Array.isArray(ctx?.animatables)) {
+      ctx.animatables.push({
+        update(_t, dt, state) {
+          const isNight = Boolean(state?.isNight);
+          const isSunset = !isNight && state?.timePreset === 'sunset';
+          const blend = Math.min(1, (dt || 0.016) * 3.5);
+          const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+          const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+          warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+          warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+          globeMat.emissiveIntensity += (glowTarget - globeMat.emissiveIntensity) * blend;
+        },
+      });
     }
   }
 

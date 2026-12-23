@@ -402,7 +402,7 @@ function addPowerWire(group, p1, p2, sag, mat) {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_014_stewart_ave';
 
@@ -594,14 +594,35 @@ export function buildSector(ctx) {
       emissiveIntensity: 1.3,
       roughness: 0.2,
     });
+    const warmHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xffcf80,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
     const globe = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), glowMat);
     globe.position.set(lx - 0.75, ly + 5.32, lz + 0.42);
     group.add(globe);
-    if (Array.isArray(nightLights)) {
-      const pt = new THREE.PointLight('#ffcf80', 0, 18, 2);
-      pt.position.set(lx - 0.75, ly + 5.1, lz + 0.42);
-      group.add(pt);
-      nightLights.push(pt);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.78, 10, 8), warmHaloMat);
+    halo.position.set(lx - 0.75, ly + 5.32, lz + 0.42);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    group.add(halo);
+    // Smooth day / sunset / night fade for lamp lenses & additive halos
+    if (Array.isArray(ctx?.animatables)) {
+      ctx.animatables.push({
+        update(_t, dt, state) {
+          const isNight = Boolean(state?.isNight);
+          const isSunset = !isNight && state?.timePreset === 'sunset';
+          const blend = Math.min(1, (dt || 0.016) * 3.5);
+          const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+          const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+          warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+          warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+          glowMat.emissiveIntensity += (glowTarget - glowMat.emissiveIntensity) * blend;
+        },
+      });
     }
   }
 

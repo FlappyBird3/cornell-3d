@@ -845,6 +845,48 @@ export function buildRegion(ctx) {
   const arcadeLanterns = new THREE.InstancedMesh(arcadeLanternGeo, mats.warmLamp, arcSegments);
   const lanternDummy = new THREE.Object3D();
 
+  // Instanced classical Roman colonnade loggia & arcade trim for all 14 Crescent segments
+  const loggiaH = 3.8;
+  const colsPerSeg = 4; // two Tuscan column pairs per curved arcade bay
+  const totalLoggiaCols = arcSegments * colsPerSeg;
+  const loggiaColShafts = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.24, 0.29, loggiaH - 0.62, 10),
+    mats.creamStone,
+    totalLoggiaCols
+  );
+  const loggiaColBases = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.76, 0.32, 0.76),
+    mats.creamStone,
+    totalLoggiaCols
+  );
+  const loggiaColCaps = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.84, 0.32, 0.84),
+    mats.creamStone,
+    totalLoggiaCols
+  );
+  loggiaColShafts.castShadow = true;
+  loggiaColShafts.receiveShadow = true;
+
+  const baseOuterR = baseRadius + 10 * 2.55;
+  const baseArchR = (baseOuterR * (arcSpan / arcSegments) + 0.45) * 0.28;
+  const archivoltInst = new THREE.InstancedMesh(
+    new THREE.TorusGeometry(baseArchR + 0.14, 0.22, 6, 16, Math.PI),
+    mats.creamStone,
+    arcSegments
+  );
+  const pilasterBaseInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(3.45, 1.35, 1.85),
+    mats.creamStone,
+    arcSegments
+  );
+  const pilasterCapInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(3.45, 0.85, 1.85),
+    mats.creamStone,
+    arcSegments
+  );
+  const instDummy = new THREE.Object3D();
+  let colIdx = 0;
+
   for (let s = 0; s < arcSegments; s++) {
     const theta = -arcSpan / 2 + ((s + 0.5) / arcSegments) * arcSpan;
     const segAngle = arcSpan / arcSegments;
@@ -878,6 +920,10 @@ export function buildRegion(ctx) {
     const outerW = outerR * segAngle + 0.45;
     const wallH = 16.8 + centerNorm * 5.2;
     const wallX = 10 * 2.55 + 0.8;
+    // Continuous terrain-sunk East exterior limestone base plinth (-2.7m depth) + water-table ledge
+    placeMesh(segGroup, new THREE.BoxGeometry(3.6, 3.85, outerW + 0.35), mats.limestone, wallX + 0.45, -0.78, 0);
+    placeMesh(segGroup, new THREE.BoxGeometry(3.88, 0.32, outerW + 0.42), mats.creamStone, wallX + 0.48, 1.18, 0, false);
+
     placeMesh(segGroup, new THREE.BoxGeometry(2.2, wallH, outerW), mats.limestone, wallX, wallH / 2 - 0.1, 0);
     // Recessed dark Roman-coliseum arched arcade opening on the East exterior face (true semicircular arch)
     const archW = outerW * 0.56;
@@ -899,17 +945,61 @@ export function buildRegion(ctx) {
     placeMesh(segGroup, new THREE.BoxGeometry(0.65, 0.42, 0.55), mats.creamStone, wallX + 1.02, archBaseY + archRectH, -(archW * 0.5 + 0.22), false);
     placeMesh(segGroup, new THREE.BoxGeometry(0.65, 0.42, 0.55), mats.creamStone, wallX + 1.02, archBaseY + archRectH, archW * 0.5 + 0.22, false);
     placeMesh(segGroup, new THREE.BoxGeometry(0.7, 0.85, 0.72), mats.creamStone, wallX + 1.04, archBaseY + archRectH + archR + 0.12, 0, false);
-    // Classical limestone cornice & parapet coping
+    // Classical limestone mid-cornice dividing main arcade from upper colonnade loggia
     placeMesh(segGroup, new THREE.BoxGeometry(2.8, 0.85, outerW + 0.1), mats.creamStone, wallX, wallH + 0.25, 0);
     // Vertical stone buttress pier between arcade bays
     placeMesh(segGroup, new THREE.BoxGeometry(3.0, wallH + 1.1, 1.35), mats.warmStone, wallX + 0.2, wallH / 2 + 0.35, outerW / 2 - 0.35);
     // Upper Carnelian Red frieze band facing the field
     placeMesh(segGroup, new THREE.BoxGeometry(0.4, 1.35, outerW), mats.carnelian, wallX - 1.15, wallH - 1.2, 0, false);
 
-    // Waving Big Red pennants along top rim (every 3rd segment)
+    // Upper classical Roman colonnade loggia: recessed dark gallery backing + continuous entablature frieze
+    const loggiaBaseY = wallH + 0.68;
+    placeMesh(segGroup, new THREE.BoxGeometry(0.9, loggiaH, outerW * 0.96), mats.arcadeVoid, wallX - 0.35, loggiaBaseY + loggiaH * 0.5, 0, false);
+    placeMesh(segGroup, new THREE.BoxGeometry(2.65, 0.92, outerW + 0.16), mats.creamStone, wallX + 0.05, loggiaBaseY + loggiaH + 0.46, 0);
+    placeMesh(segGroup, new THREE.BoxGeometry(2.95, 0.36, outerW + 0.24), mats.limestone, wallX + 0.05, loggiaBaseY + loggiaH + 1.06, 0);
+
+    // Helper to convert segment-local (lx, ly, lz) into stadium-local world coordinates
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const setSegTransform = (lx, ly, lz, extraRotY = 0) => {
+      const rTotal = baseRadius + lx;
+      instDummy.position.set(
+        arcCenterX + cosT * rTotal - sinT * lz,
+        ly,
+        sinT * rTotal + cosT * lz
+      );
+      instDummy.rotation.set(0, -theta + extraRotY, 0);
+      instDummy.scale.set(1, 1, 1);
+      instDummy.updateMatrix();
+    };
+
+    // Instanced paired Tuscan limestone columns along the upper loggia
+    const colOffsets = [-outerW * 0.34, -outerW * 0.13, outerW * 0.13, outerW * 0.34];
+    for (const cz of colOffsets) {
+      setSegTransform(wallX + 0.72, loggiaBaseY + 0.16, cz);
+      loggiaColBases.setMatrixAt(colIdx, instDummy.matrix);
+      setSegTransform(wallX + 0.72, loggiaBaseY + loggiaH * 0.5, cz);
+      loggiaColShafts.setMatrixAt(colIdx, instDummy.matrix);
+      setSegTransform(wallX + 0.72, loggiaBaseY + loggiaH - 0.16, cz);
+      loggiaColCaps.setMatrixAt(colIdx, instDummy.matrix);
+      colIdx++;
+    }
+
+    // Instanced semicircular limestone archivolt trim ring framing exterior Roman arcade arch
+    setSegTransform(wallX + 1.08, archBaseY + archRectH, 0, Math.PI / 2);
+    archivoltInst.setMatrixAt(s, instDummy.matrix);
+
+    // Instanced engaged pilaster base & capital on exterior buttress pier
+    setSegTransform(wallX + 0.25, 0.55, outerW / 2 - 0.35);
+    pilasterBaseInst.setMatrixAt(s, instDummy.matrix);
+    setSegTransform(wallX + 0.25, wallH - 0.15, outerW / 2 - 0.35);
+    pilasterCapInst.setMatrixAt(s, instDummy.matrix);
+
+    // Waving Big Red pennants along top rim of colonnade loggia (every 3rd segment)
     if (s % 3 === 1) {
-      placeMesh(segGroup, new THREE.CylinderGeometry(0.08, 0.1, 5.2, 6), mats.crispWhite, wallX, wallH + 3.0, 0, false);
-      const flag = placeMesh(segGroup, pennantGeo, pennantMat, wallX, wallH + 4.6, 0.1, false);
+      const poleBase = loggiaBaseY + loggiaH + 1.2;
+      placeMesh(segGroup, new THREE.CylinderGeometry(0.08, 0.1, 5.2, 6), mats.crispWhite, wallX, poleBase + 2.6, 0, false);
+      const flag = placeMesh(segGroup, pennantGeo, pennantMat, wallX, poleBase + 4.2, 0.1, false);
       wavingFlags.push({ mesh: flag, phase: s * 0.9 });
     }
 
@@ -925,7 +1015,14 @@ export function buildRegion(ctx) {
 
     crescent.add(segGroup);
   }
+  loggiaColShafts.instanceMatrix.needsUpdate = true;
+  loggiaColBases.instanceMatrix.needsUpdate = true;
+  loggiaColCaps.instanceMatrix.needsUpdate = true;
+  archivoltInst.instanceMatrix.needsUpdate = true;
+  pilasterBaseInst.instanceMatrix.needsUpdate = true;
+  pilasterCapInst.instanceMatrix.needsUpdate = true;
   arcadeLanterns.instanceMatrix.needsUpdate = true;
+  stadium.add(loggiaColShafts, loggiaColBases, loggiaColCaps, archivoltInst, pilasterBaseInst, pilasterCapInst);
   stadium.add(arcadeLanterns);
   stadium.add(crescent);
 
@@ -1286,11 +1383,66 @@ export function buildRegion(ctx) {
   // Stone water-table base & projecting Llenroc buttresses between N/S drill-hall windows
   placeMesh(barton, new THREE.BoxGeometry(115.2, 1.35, 67.2), mats.limestone, 0, 1.0, 0);
   const buttressGeo = new THREE.BoxGeometry(1.35, 12.2, 1.1);
+  // Sloped limestone weathering cap shape for all 26 N/S buttresses
+  const buttCapShape = new THREE.Shape();
+  buttCapShape.moveTo(-0.62, 0);
+  buttCapShape.lineTo(0.62, 0);
+  buttCapShape.lineTo(0.62, 0.22);
+  buttCapShape.lineTo(-0.62, 0.72);
+  buttCapShape.closePath();
+  const buttCapGeo = new THREE.ExtrudeGeometry(buttCapShape, { depth: 1.56, bevelEnabled: false });
+  buttCapGeo.translate(0, 0, -0.78);
+  buttCapGeo.rotateY(Math.PI / 2);
+  const buttCapInst = new THREE.InstancedMesh(buttCapGeo, mats.creamStone, 26);
+  buttCapInst.castShadow = true;
+  buttCapInst.receiveShadow = true;
+  const bartonDummy = new THREE.Object3D();
+  let buttIdx = 0;
   for (let i = -6; i <= 6; i++) {
     const bx = i * 7.5;
     placeMesh(barton, buttressGeo, mats.limestone, bx, 6.3, 33.4);
     placeMesh(barton, buttressGeo, mats.limestone, bx, 6.3, -33.4);
+    bartonDummy.position.set(bx, 12.38, 33.42);
+    bartonDummy.rotation.set(0, 0, 0);
+    bartonDummy.scale.set(1, 1, 1);
+    bartonDummy.updateMatrix();
+    buttCapInst.setMatrixAt(buttIdx++, bartonDummy.matrix);
+    bartonDummy.position.set(bx, 12.38, -33.42);
+    bartonDummy.rotation.set(0, Math.PI, 0);
+    bartonDummy.updateMatrix();
+    buttCapInst.setMatrixAt(buttIdx++, bartonDummy.matrix);
   }
+  buttCapInst.instanceMatrix.needsUpdate = true;
+  barton.add(buttCapInst);
+
+  // Continuous N/S limestone corbel cornice, corbel brackets & instanced crenellated parapet merlons between corner turrets
+  for (const sideZ of [-1, 1]) {
+    placeMesh(barton, new THREE.BoxGeometry(100.2, 0.65, 1.05), mats.creamStone, 0, 12.32, sideZ * 33.22);
+    placeMesh(barton, new THREE.BoxGeometry(100.0, 0.3, 0.72), mats.limestone, 0, 11.86, sideZ * 33.15, false);
+  }
+  const eaveMerlonCount = 37;
+  const eaveMerlons = new THREE.InstancedMesh(new THREE.BoxGeometry(1.52, 1.05, 0.76), mats.limestone, eaveMerlonCount * 2);
+  const eaveCorbels = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.48, 0.52), mats.creamStone, eaveMerlonCount * 2);
+  eaveMerlons.castShadow = true;
+  eaveMerlons.receiveShadow = true;
+  let mIdx = 0;
+  for (let i = 0; i < eaveMerlonCount; i++) {
+    const mx = -48.6 + (i / (eaveMerlonCount - 1)) * 97.2;
+    for (const sideZ of [-1, 1]) {
+      bartonDummy.position.set(mx, 13.12, sideZ * 33.15);
+      bartonDummy.rotation.set(0, 0, 0);
+      bartonDummy.scale.set(1, 1, 1);
+      bartonDummy.updateMatrix();
+      eaveMerlons.setMatrixAt(mIdx, bartonDummy.matrix);
+      bartonDummy.position.set(mx, 11.62, sideZ * 33.28);
+      bartonDummy.updateMatrix();
+      eaveCorbels.setMatrixAt(mIdx, bartonDummy.matrix);
+      mIdx++;
+    }
+  }
+  eaveMerlons.instanceMatrix.needsUpdate = true;
+  eaveCorbels.instanceMatrix.needsUpdate = true;
+  barton.add(eaveMerlons, eaveCorbels);
 
   // Massive vaulted arched drill hall roof (spans 66m N-S, runs 110m E-W)
   const bartonR = 39.0;
@@ -1309,6 +1461,54 @@ export function buildRegion(ctx) {
   const bartonVaultY = 12.2 - Math.cos(bartonArc / 2) * bartonR;
   placeMesh(barton, bartonVaultGeo, mats.slateRoof, 0, bartonVaultY, 0);
 
+  // East & West barrel-vault gable ends (x = ±55): Llenroc stone tympanum walls + tripartite arched armory lunette windows
+  const halfArc = bartonArc / 2;
+  const tympShape = new THREE.Shape();
+  const chordZ = Math.sin(halfArc) * bartonR;
+  const chordY = Math.cos(halfArc) * bartonR;
+  tympShape.moveTo(-chordZ, chordY);
+  tympShape.absarc(0, 0, bartonR, Math.PI / 2 + halfArc, Math.PI / 2 - halfArc, true);
+  tympShape.closePath();
+  const tympGeo = new THREE.ExtrudeGeometry(tympShape, { depth: 1.1, bevelEnabled: false });
+  tympGeo.rotateY(Math.PI / 2);
+  const gableCopingGeo = new THREE.TorusGeometry(bartonR + 0.34, 0.44, 6, 24, bartonArc);
+  const centerLunetteArchGeo = new THREE.TorusGeometry(4.65, 0.38, 6, 18, Math.PI);
+  const sideLunetteArchGeo = new THREE.TorusGeometry(2.75, 0.3, 6, 14, Math.PI);
+  for (const endSign of [-1, 1]) {
+    const endX = endSign * 55.0;
+    placeMesh(barton, tympGeo, mats.warmStone, endX - (endSign > 0 ? 1.05 : 0.05), bartonVaultY, 0);
+    const coping = new THREE.Mesh(gableCopingGeo, mats.creamStone);
+    coping.position.set(endX, bartonVaultY, 0);
+    coping.rotation.y = Math.PI / 2;
+    coping.rotation.z = (Math.PI - bartonArc) / 2;
+    barton.add(coping);
+
+    // Tripartite arched armory lunette windows on each gable tympanum
+    const faceX = endX + endSign * 0.22;
+    // Central tall arched lunette
+    placeMesh(barton, new THREE.BoxGeometry(0.32, 9.8, 9.0), mats.archedGlass, faceX, 18.8, 0, false);
+    placeMesh(barton, new THREE.BoxGeometry(0.5, 0.36, 9.8), mats.creamStone, faceX + endSign * 0.08, 13.78, 0, false);
+    for (const mz of [-2.25, 2.25]) {
+      placeMesh(barton, new THREE.BoxGeometry(0.42, 9.8, 0.34), mats.creamStone, faceX + endSign * 0.1, 18.8, mz, false);
+    }
+    placeMesh(barton, new THREE.BoxGeometry(0.42, 0.32, 9.2), mats.creamStone, faceX + endSign * 0.1, 19.2, 0, false);
+    const cArch = new THREE.Mesh(centerLunetteArchGeo, mats.creamStone);
+    cArch.position.set(faceX + endSign * 0.12, 23.7, 0);
+    cArch.rotation.y = Math.PI / 2;
+    barton.add(cArch);
+
+    // Flanking side arched armory lunettes
+    for (const sz of [-10.4, 10.4]) {
+      placeMesh(barton, new THREE.BoxGeometry(0.32, 6.8, 5.2), mats.archedGlass, faceX, 17.2, sz, false);
+      placeMesh(barton, new THREE.BoxGeometry(0.48, 0.32, 5.8), mats.creamStone, faceX + endSign * 0.08, 13.68, sz, false);
+      placeMesh(barton, new THREE.BoxGeometry(0.4, 6.8, 0.28), mats.creamStone, faceX + endSign * 0.1, 17.2, sz, false);
+      const sArch = new THREE.Mesh(sideLunetteArchGeo, mats.creamStone);
+      sArch.position.set(faceX + endSign * 0.12, 20.6, sz);
+      sArch.rotation.y = Math.PI / 2;
+      barton.add(sArch);
+    }
+  }
+
   // Exterior arched steel structural ribs along the vaulted roof
   const ribArcGeo = new THREE.TorusGeometry(bartonR + 0.22, 0.36, 6, 20, bartonArc);
   for (let i = -4; i <= 4; i++) {
@@ -1325,6 +1525,35 @@ export function buildRegion(ctx) {
   // Lower arched multi-pane drill-hall windows along North & South stone walls
   makeWindowGrid(barton, mats.archedGlass, 12, 1, 82.5, 0, 3.2, 5.4, 0.35, 0, 6.7, 33.1, 0, mats.creamStone);
   makeWindowGrid(barton, mats.archedGlass, 12, 1, 82.5, 0, 3.2, 5.4, 0.35, 0, 6.7, -33.1, 0, mats.creamStone);
+  // Projecting semicircular limestone archivolt surrounds & keystones over all 24 N/S arched drill-hall windows
+  const bartonArchivolts = new THREE.InstancedMesh(
+    new THREE.TorusGeometry(1.72, 0.22, 6, 16, Math.PI),
+    mats.creamStone,
+    24
+  );
+  const bartonKeystones = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.56, 0.78, 0.48),
+    mats.creamStone,
+    24
+  );
+  let winIdx = 0;
+  for (let ix = 0; ix < 12; ix++) {
+    const ox = -41.25 + ix * 7.5;
+    for (const sideZ of [-1, 1]) {
+      bartonDummy.position.set(ox, 7.82, sideZ * 33.28);
+      bartonDummy.rotation.set(0, 0, 0);
+      bartonDummy.scale.set(1, 1, 1);
+      bartonDummy.updateMatrix();
+      bartonArchivolts.setMatrixAt(winIdx, bartonDummy.matrix);
+      bartonDummy.position.set(ox, 7.82 + 1.74, sideZ * 33.34);
+      bartonDummy.updateMatrix();
+      bartonKeystones.setMatrixAt(winIdx, bartonDummy.matrix);
+      winIdx++;
+    }
+  }
+  bartonArchivolts.instanceMatrix.needsUpdate = true;
+  bartonKeystones.instanceMatrix.needsUpdate = true;
+  barton.add(bartonArchivolts, bartonKeystones);
 
   // Grand stone entrance portal on North facade (steps, triple bronze rails, recessed bronze/glass doors)
   placeMesh(barton, new THREE.BoxGeometry(16, 10.8, 4.0), mats.limestone, 0, 5.5, -34.6);
@@ -1739,22 +1968,100 @@ export function buildRegion(ctx) {
   const porte = new THREE.Group();
   porte.position.set(-18.5, 0, 0);
   statler.add(porte);
+  const pGy = (lx, lz) => getH(statlerX - 18.5 + lx, statlerZ + lz) - statlerY;
 
-  // Sleek steel-and-glass canopy deck supported by exposed concrete arrival pylon & slender steel columns
-  placeMesh(porte, new THREE.BoxGeometry(9.8, 0.65, 14.0), mats.steel, 0, 5.55, 0);
-  placeMesh(porte, new THREE.BoxGeometry(8.8, 0.25, 12.8), mats.mullionGlass, 0, 5.9, 0, false);
-  // Sculptural exposed concrete pylon in a landscaped median island on the West side
-  placeMesh(porte, new THREE.BoxGeometry(1.6, 5.4, 3.6), mats.concrete, -3.9, 2.7, 0);
-  addPlanter(porte, -3.9, 0.1, -3.8, 1.9, 3.2, mats.graniteStep, mats.soil, mats.foliage);
-  addPlanter(porte, -3.9, 0.1, 3.8, 1.9, 3.2, mats.graniteStep, mats.soil, mats.foliage);
+  // Sleek steel-and-glass canopy deck with exposed structural steel purlins & instanced cedar-slat soffit
+  placeMesh(porte, new THREE.BoxGeometry(9.8, 0.62, 14.0), mats.steel, 0, 5.55, 0);
+  placeMesh(porte, new THREE.BoxGeometry(8.8, 0.22, 12.8), mats.mullionGlass, 0, 5.9, 0, false);
+  // Exposed structural steel purlin ribs across glazed canopy deck
+  const purlinCount = 7;
+  const purlinInst = new THREE.InstancedMesh(new THREE.BoxGeometry(9.2, 0.16, 0.22), mats.steel, purlinCount);
+  const porteDummy = new THREE.Object3D();
+  for (let i = 0; i < purlinCount; i++) {
+    const pz = -5.7 + (i / (purlinCount - 1)) * 11.4;
+    porteDummy.position.set(0, 6.02, pz);
+    porteDummy.rotation.set(0, 0, 0);
+    porteDummy.scale.set(1, 1, 1);
+    porteDummy.updateMatrix();
+    purlinInst.setMatrixAt(i, porteDummy.matrix);
+  }
+  purlinInst.instanceMatrix.needsUpdate = true;
+  porte.add(purlinInst);
+  for (const rx of [-2.8, 2.8]) {
+    placeMesh(porte, new THREE.BoxGeometry(0.2, 0.22, 13.0), mats.steel, rx, 6.0, 0, false);
+  }
+
+  // Instanced warm wood-slat underside soffit beneath porte-cochère canopy
+  const slatCount = 34;
+  const soffitSlats = new THREE.InstancedMesh(new THREE.BoxGeometry(8.8, 0.08, 0.18), mats.wood, slatCount);
+  for (let i = 0; i < slatCount; i++) {
+    const sz = -6.05 + (i / (slatCount - 1)) * 12.1;
+    porteDummy.position.set(0, 5.21, sz);
+    porteDummy.rotation.set(0, 0, 0);
+    porteDummy.scale.set(1, 1, 1);
+    porteDummy.updateMatrix();
+    soffitSlats.setMatrixAt(i, porteDummy.matrix);
+  }
+  soffitSlats.instanceMatrix.needsUpdate = true;
+  porte.add(soffitSlats);
+
+  // Two recessed linear emissive downlight cove strips + subtle dusk/night additive glow
+  for (const cx of [-2.2, 2.2]) {
+    placeMesh(porte, new THREE.BoxGeometry(0.22, 0.06, 11.8), mats.warmLamp, cx, 5.17, 0, false);
+    placeMesh(porte, new THREE.BoxGeometry(0.55, 0.08, 12.0), sconceHaloMat, cx, 5.1, 0, false);
+  }
+
+  // Sculptural exposed concrete arrival pylon & median granite curb island sunk -1.8m into terrain
+  const pylonG = pGy(-3.9, 0);
+  const pylonBot = pylonG - 1.8;
+  const pylonH = 5.55 - pylonBot;
+  placeMesh(porte, new THREE.BoxGeometry(1.6, pylonH, 3.6), mats.concrete, -3.9, pylonBot + pylonH / 2, 0);
+  placeMesh(porte, new THREE.BoxGeometry(2.85, 2.04, 11.6), mats.graniteStep, -3.9, pylonG - 0.8, 0);
+  addPlanter(porte, -3.9, pGy(-3.9, -3.8) + 0.15, -3.8, 1.9, 3.2, mats.graniteStep, mats.soil, mats.foliage);
+  addPlanter(porte, -3.9, pGy(-3.9, 3.8) + 0.15, 3.8, 1.9, 3.2, mats.graniteStep, mats.soil, mats.foliage);
+
+  // 4 steel canopy columns sunk -1.8m into terrain-grounded granite curb islands
   for (const [px, pz] of [
     [-3.8, -6.2],
     [-3.8, 6.2],
     [3.8, -6.2],
     [3.8, 6.2],
   ]) {
-    placeMesh(porte, new THREE.CylinderGeometry(0.28, 0.34, 5.4, 10), mats.steel, px, 2.7, pz);
+    const cg = pGy(px, pz);
+    const colBot = cg - 1.8;
+    const colH = 5.55 - colBot;
+    placeMesh(porte, new THREE.CylinderGeometry(0.28, 0.34, colH, 10), mats.steel, px, colBot + colH / 2, pz);
+    placeMesh(porte, new THREE.CylinderGeometry(0.62, 0.68, 2.0, 10), mats.graniteStep, px, cg - 0.78, pz);
   }
+
+  // Terrain-grounded curved circular granite arrival curbing & drop-off apron along the East Ave slope
+  const curbSegs = 12;
+  for (let i = 0; i < curbSegs; i++) {
+    const t0 = -1 + (2 * i) / curbSegs;
+    const t1 = -1 + (2 * (i + 1)) / curbSegs;
+    const tm = (t0 + t1) * 0.5;
+    const z0 = t0 * 11.5;
+    const z1 = t1 * 11.5;
+    const x0 = -7.2 - Math.cos(t0 * Math.PI * 0.5) * 3.1;
+    const x1 = -7.2 - Math.cos(t1 * Math.PI * 0.5) * 3.1;
+    const mx = (x0 + x1) * 0.5;
+    const mz = (z0 + z1) * 0.5;
+    const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.14;
+    const yaw = Math.atan2(x1 - x0, z1 - z0);
+    const cg = pGy(mx, mz);
+    const curb = placeMesh(porte, new THREE.BoxGeometry(0.46, 2.0, segLen), mats.graniteStep, mx, cg - 0.82, mz);
+    curb.rotation.y = yaw;
+    // Paved drop-off drive lane segment grounded between outer curb and lobby island
+    const laneX = (mx + 2.8) * 0.5;
+    const laneW = Math.max(3.6, 2.8 - mx);
+    const laneG = pGy(laneX, mz);
+    const lane = placeMesh(porte, new THREE.BoxGeometry(laneW, 1.85, segLen + 0.1), mats.asphalt, laneX, laneG - 0.88, mz, false);
+    lane.rotation.y = yaw * 0.35;
+    // Inner granite drop-off curb flanking the lobby steps
+    const innerG = pGy(3.25, tm * 10.5);
+    placeMesh(porte, new THREE.BoxGeometry(0.42, 1.98, 1.95), mats.graniteStep, 3.25, innerG - 0.8, tm * 10.5);
+  }
+
   // Signature Carnelian Red hotel awning extending from lobby under porte-cochère
   const awning = placeMesh(porte, new THREE.BoxGeometry(5.2, 0.3, 7.6), mats.carnelian, 1.6, 4.15, 0);
   awning.rotation.z = 0.14;
@@ -1781,8 +2088,57 @@ export function buildRegion(ctx) {
     glassMat: mats.mullionGlass,
     lampMat: mats.warmLamp,
   });
-  addBench(porte, 2.4, 0.1, -8.2, Math.PI / 2, mats.wood, mats.jetBlack);
-  addBench(porte, 2.4, 0.1, 8.2, Math.PI / 2, mats.wood, mats.jetBlack);
+
+  // Cylindrical bronze-and-glass revolving door vestibule drum inside the stoop frame
+  const revGroup = new THREE.Group();
+  revGroup.position.set(3.85, 0.45, 0);
+  placeMesh(revGroup, new THREE.CylinderGeometry(1.36, 1.36, 2.95, 16, 1, true), mats.mullionGlass, 0, 1.48, 0, false);
+  placeMesh(revGroup, new THREE.CylinderGeometry(1.44, 1.44, 0.18, 16), mats.bronze, 0, 3.0, 0);
+  placeMesh(revGroup, new THREE.CylinderGeometry(1.44, 1.44, 0.14, 16), mats.bronze, 0, 0.07, 0);
+  placeMesh(revGroup, new THREE.CylinderGeometry(0.11, 0.11, 2.95, 10), mats.bronze, 0, 1.48, 0, false);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    placeMesh(revGroup, new THREE.BoxGeometry(0.08, 2.95, 0.08), mats.bronze, Math.cos(a) * 1.38, 1.48, Math.sin(a) * 1.38, false);
+  }
+  placeMesh(revGroup, new THREE.BoxGeometry(2.55, 2.75, 0.06), mats.mullionGlass, 0, 1.48, 0, false);
+  placeMesh(revGroup, new THREE.BoxGeometry(0.06, 2.75, 2.55), mats.mullionGlass, 0, 1.48, 0, false);
+  porte.add(revGroup);
+
+  // Grounded bronze-trimmed valet podium beside the drop-off lane
+  const valG = pGy(1.85, -4.4);
+  const valet = new THREE.Group();
+  valet.position.set(1.85, valG, -4.4);
+  placeMesh(valet, new THREE.BoxGeometry(1.2, 1.6, 0.9), mats.graniteStep, 0, -0.72, 0);
+  placeMesh(valet, new THREE.BoxGeometry(0.92, 1.15, 0.62), mats.steel, 0, 0.65, 0);
+  const valetTop = placeMesh(valet, new THREE.BoxGeometry(1.02, 0.08, 0.72), mats.bronze, 0, 1.24, 0);
+  valetTop.rotation.z = 0.14;
+  placeMesh(valet, new THREE.BoxGeometry(0.96, 0.08, 0.66), mats.bronze, 0, 0.12, 0, false);
+  placeMesh(valet, new THREE.BoxGeometry(0.55, 0.06, 0.08), mats.warmLamp, -0.2, 1.3, 0, false);
+  porte.add(valet);
+
+  // Twin flanking flagpoles (US & Cornell Carnelian pennants) beside the arrival pylon
+  const usFlagMat = new THREE.MeshStandardMaterial({
+    color: 0x1c3f7a,
+    emissive: new THREE.Color(0x1c3f7a),
+    emissiveIntensity: 0.05,
+    roughness: 0.48,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+  for (const [fz, fMat, phase] of [
+    [-7.8, usFlagMat, 0.6],
+    [7.8, pennantMat, 2.1],
+  ]) {
+    const fg = pGy(-4.35, fz);
+    placeMesh(porte, new THREE.CylinderGeometry(0.48, 0.55, 1.8, 8), mats.graniteStep, -4.35, fg - 0.72, fz);
+    placeMesh(porte, new THREE.CylinderGeometry(0.065, 0.105, 9.6, 8), mats.crispWhite, -4.35, fg + 4.0, fz);
+    placeMesh(porte, new THREE.SphereGeometry(0.15, 8, 6), mats.bronze, -4.35, fg + 8.88, fz, false);
+    const poleFlag = placeMesh(porte, pennantGeo, fMat, -4.35, fg + 7.9, fz + 0.08, false);
+    wavingFlags.push({ mesh: poleFlag, phase });
+  }
+
+  addBench(porte, 2.4, pGy(2.4, -8.2) + 0.05, -8.2, Math.PI / 2, mats.wood, mats.jetBlack);
+  addBench(porte, 2.4, pGy(2.4, 8.2) + 0.05, 8.2, Math.PI / 2, mats.wood, mats.jetBlack);
 
   anchors.statlerHotel = new THREE.Vector3(statlerX, statlerY, statlerZ);
 

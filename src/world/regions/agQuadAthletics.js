@@ -1,10 +1,45 @@
 import * as THREE from 'three';
 
 function createSignMaterial(ctx, text, bg, fg, w = 512, h = 128, emissiveIntensity = 0.35) {
-  w = Math.max(w, Math.ceil(text.length * Math.round(h * 0.36) * 0.6 + 48));
   let tex = null;
-  if (ctx && typeof ctx.makeSignTexture === 'function') {
-    tex = ctx.makeSignTexture(text, bg, fg, w, h);
+  if (h > w && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = fg;
+    g.lineWidth = Math.max(4, Math.round(w * 0.035));
+    g.strokeRect(10, 10, w - 20, h - 20);
+    g.fillStyle = fg;
+    g.fillRect(18, 22, w - 36, 8);
+    g.fillRect(18, h - 30, w - 36, 8);
+    const words = text.split(/\s+/).filter(Boolean);
+    const lines = [];
+    for (const word of words) {
+      if (lines.length > 0 && (lines[lines.length - 1] + ' ' + word).length <= 9) {
+        lines[lines.length - 1] += ' ' + word;
+      } else {
+        lines.push(word);
+      }
+    }
+    const maxLineLen = Math.max(4, ...lines.map((l) => l.length));
+    const fontSize = Math.min(Math.floor((w - 36) / (maxLineLen * 0.62)), Math.floor((h - 90) / Math.max(1, lines.length) * 0.68));
+    g.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const lineStep = (h - 96) / Math.max(1, lines.length);
+    for (let i = 0; i < lines.length; i++) {
+      g.fillText(lines[i], w / 2, 48 + lineStep * (i + 0.5));
+    }
+    tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+  } else {
+    w = Math.max(w, Math.ceil(text.length * Math.round(h * 0.36) * 0.6 + 48));
+    if (ctx && typeof ctx.makeSignTexture === 'function') {
+      tex = ctx.makeSignTexture(text, bg, fg, w, h);
+    }
   }
   if (tex) {
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -1275,6 +1310,110 @@ export function buildRegion(ctx) {
   // Glowing "LYNAH RINK · BIG RED HOCKEY" banner on West entrance
   const lynahBannerMat = registerSign('LYNAH RINK · BIG RED HOCKEY', '#B31B1B', '#FFFFFF', 1024, 144, 0.4);
   placeMesh(lynah, new THREE.BoxGeometry(0.25, 2.2, 18.5), lynahBannerMat, -33.3, 8.2, 0, false);
+
+  // Iconic Big Red Hockey vertical championship banners along twin West brick stair towers
+  const westTowerBanners = [
+    { z: -13.15, text: '1967 · 1970 NCAA', bg: '#B31B1B', fg: '#FFFFFF' },
+    { z: -9.65, text: 'LYNAH FAITHFUL', bg: '#FFFFFF', fg: '#B31B1B' },
+    { z: 9.65, text: 'ECAC HOCKEY', bg: '#FFFFFF', fg: '#B31B1B' },
+    { z: 13.15, text: 'BIG RED HOCKEY', bg: '#B31B1B', fg: '#FFFFFF' },
+  ];
+  for (const tb of westTowerBanners) {
+    const bMat = registerSign(tb.text, tb.bg, tb.fg, 192, 512, 0.34);
+    placeMesh(lynah, new THREE.BoxGeometry(0.1, 4.1, 1.05), bMat, -32.78, 6.2, tb.z, false);
+    for (const by of [8.32, 4.08]) {
+      placeMesh(lynah, new THREE.BoxGeometry(0.65, 0.08, 1.18), mats.jetBlack, -32.55, by, tb.z, false);
+    }
+  }
+  // 6 alternating Carnelian/White exterior hockey banners on North & South concrete pilasters
+  const sideBannerCarnelian = registerSign('BIG RED HOCKEY', '#B31B1B', '#FFFFFF', 192, 512, 0.3);
+  const sideBannerWhite = registerSign('CORNELL HOCKEY', '#FFFFFF', '#B31B1B', 192, 512, 0.3);
+  const sidePilasterXs = [-16, 0, 16];
+  for (let pi = 0; pi < sidePilasterXs.length; pi++) {
+    const px = sidePilasterXs[pi];
+    const bMat = pi % 2 === 0 ? sideBannerCarnelian : sideBannerWhite;
+    for (const sz of [-17.75, 17.75]) {
+      const signDir = sz > 0 ? 1 : -1;
+      placeMesh(lynah, new THREE.BoxGeometry(1.15, 4.2, 0.1), bMat, px, 5.4, sz, false);
+      for (const by of [7.58, 3.22]) {
+        placeMesh(lynah, new THREE.BoxGeometry(1.28, 0.08, 0.52), mats.jetBlack, px, by, sz - signDir * 0.22, false);
+      }
+    }
+  }
+
+  // West box-office ticket window, projecting Carnelian-and-steel awning hood & recessed soffit downlights
+  placeMesh(lynah, new THREE.BoxGeometry(1.35, 0.32, 4.6), mats.carnelian, -33.85, 3.25, 5.8);
+  placeMesh(lynah, new THREE.BoxGeometry(1.42, 0.08, 4.72), mats.steel, -33.85, 3.06, 5.8, false);
+  const boxOfficeSignMat = registerSign('TICKETS · BOX OFFICE', '#111111', '#FFFFFF', 512, 96, 0.38);
+  placeMesh(lynah, new THREE.BoxGeometry(0.1, 0.44, 4.2), boxOfficeSignMat, -34.56, 3.28, 5.8, false);
+  placeMesh(lynah, new THREE.BoxGeometry(0.2, 1.35, 3.6), mats.mullionGlass, -33.28, 2.25, 5.8, false);
+  placeMesh(lynah, new THREE.BoxGeometry(0.65, 0.12, 3.9), mats.steel, -33.48, 1.52, 5.8, false);
+  for (const dz of [-7.5, -3.5, 0, 3.5, 7.5]) {
+    placeMesh(lynah, new THREE.CylinderGeometry(0.2, 0.2, 0.08, 10), mats.warmLamp, -33.25, 6.4, dz, false);
+    placeMesh(lynah, new THREE.SphereGeometry(0.55, 8, 6), sconceHaloMat, -33.25, 6.32, dz, false);
+  }
+
+  // Grounded West game-day bluestone/concrete gathering plaza bridging stoop and Rubber Fish monument
+  const lynahPlazaY = getH(lynahX - 36.25, lynahZ) - lynahY;
+  placeMesh(lynah, new THREE.BoxGeometry(6.5, 1.65, 25.0), mats.concrete, -36.25, lynahPlazaY - 0.8, 0);
+  placeMesh(lynah, new THREE.BoxGeometry(6.65, 0.08, 25.15), mats.graniteStep, -36.25, lynahPlazaY + 0.03, 0, false);
+
+  // Center-ice faceoff circle & red-line inlay decal (polygonOffset prevents z-fighting)
+  const iceWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f7fb,
+    roughness: 0.42,
+    metalness: 0.04,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const iceRedMat = new THREE.MeshStandardMaterial({
+    color: 0xb31b1b,
+    roughness: 0.45,
+    metalness: 0.06,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const faceoffY = lynahPlazaY + 0.09;
+  placeMesh(lynah, new THREE.CylinderGeometry(2.1, 2.1, 0.025, 24), iceRedMat, -36.2, faceoffY, -1.5, false);
+  placeMesh(lynah, new THREE.CylinderGeometry(1.92, 1.92, 0.03, 24), iceWhiteMat, -36.2, faceoffY + 0.004, -1.5, false);
+  placeMesh(lynah, new THREE.CylinderGeometry(0.32, 0.32, 0.035, 16), iceRedMat, -36.2, faceoffY + 0.008, -1.5, false);
+  placeMesh(lynah, new THREE.BoxGeometry(0.18, 0.032, 5.4), iceRedMat, -36.2, faceoffY + 0.006, -1.5, false);
+
+  // Twin tapered steel flagpoles with waving Carnelian pennants animated via wavingFlags
+  for (const [fi, fz] of [[0, -9.5], [1, 10.5]]) {
+    const poleY = getH(lynahX - 38.8, lynahZ + fz) - lynahY;
+    placeMesh(lynah, new THREE.CylinderGeometry(0.38, 0.48, 1.1, 8), mats.limestone, -38.8, poleY - 0.3, fz);
+    placeMesh(lynah, new THREE.CylinderGeometry(0.065, 0.12, 8.6, 8), mats.steel, -38.8, poleY + 4.4, fz);
+    placeMesh(lynah, new THREE.SphereGeometry(0.14, 8, 8), mats.bronze, -38.8, poleY + 8.78, fz, false);
+    const poleFlag = placeMesh(lynah, pennantGeo, pennantMat, -38.8, poleY + 8.15, fz + 0.08, false);
+    wavingFlags.push({ mesh: poleFlag, phase: 2.4 + fi * 1.3 });
+  }
+
+  // 4 game-day plaza bollards with dusk halos (0 PointLights)
+  const lynahBolPostGeo = new THREE.CylinderGeometry(0.1, 0.12, 0.94, 8);
+  const lynahBolLensGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.18, 8);
+  const lynahBolHaloGeo = new THREE.SphereGeometry(0.45, 8, 6);
+  for (const [bx, bz] of [[-39.0, -5.8], [-39.0, 0.6], [-34.4, -7.8], [-34.4, 8.2]]) {
+    const bly = getH(lynahX + bx, lynahZ + bz) - lynahY;
+    placeMesh(lynah, new THREE.BoxGeometry(0.36, 0.6, 0.36), mats.darkConcrete, bx, bly - 0.24, bz, false);
+    placeMesh(lynah, lynahBolPostGeo, mats.steel, bx, bly + 0.48, bz);
+    placeMesh(lynah, lynahBolLensGeo, mats.warmLamp, bx, bly + 0.98, bz, false);
+    placeMesh(lynah, new THREE.CylinderGeometry(0.12, 0.12, 0.08, 8), mats.carnelian, bx, bly + 1.1, bz, false);
+    placeMesh(lynah, lynahBolHaloGeo, sconceHaloMat, bx, bly + 0.98, bz, false);
+  }
+
+  // Grounded "LYNAH FAITHFUL · EST. 1957" championship plaque kiosk beside the Rubber Fish pedestal
+  const kioskX = -38.2;
+  const kioskZ = 8.4;
+  const kioskY = getH(lynahX + kioskX, lynahZ + kioskZ) - lynahY;
+  placeMesh(lynah, new THREE.BoxGeometry(0.95, 1.4, 2.2), mats.limestone, kioskX, kioskY - 0.35, kioskZ);
+  placeMesh(lynah, new THREE.BoxGeometry(0.32, 1.75, 1.95), mats.darkConcrete, kioskX, kioskY + 1.15, kioskZ);
+  placeMesh(lynah, new THREE.BoxGeometry(0.42, 0.16, 2.15), mats.carnelian, kioskX, kioskY + 2.08, kioskZ, false);
+  const lynahKioskMat = registerSign('LYNAH FAITHFUL · EST. 1957', '#B31B1B', '#FFFFFF', 512, 128, 0.34);
+  placeMesh(lynah, new THREE.BoxGeometry(0.08, 0.72, 1.76), lynahKioskMat, kioskX - 0.18, kioskY + 1.25, kioskZ, false);
+  placeMesh(lynah, new THREE.BoxGeometry(0.08, 0.72, 1.76), lynahKioskMat, kioskX + 0.18, kioskY + 1.25, kioskZ, false);
 
   // Playful GIANT GLOWING RUBBER FISH Easter Egg pedestal out front (Cornell vs. Harvard tradition!)
   const fishX = lynahX - 38;
@@ -3415,8 +3554,49 @@ export function buildRegion(ctx) {
     for (let fx = -7.2; fx <= 7.2; fx += 2.4) {
       placeMesh(vet, new THREE.BoxGeometry(0.24, 10.8, 0.52), mats.steel, fx, 5.6, -14.6, false);
     }
-    // Horizontal steel transom bar at second-story atrium gallery
+    // Horizontal steel transom bar & exterior solar brise-soleil louver band at second-story gallery (y = 5.45)
     placeMesh(vet, new THREE.BoxGeometry(17.2, 0.36, 0.55), mats.steel, 0, 5.4, -14.6, false);
+    for (let bi = 0; bi < 3; bi++) {
+      placeMesh(vet, new THREE.BoxGeometry(16.8, 0.08, 0.28), mats.steel, 0, 5.3 + bi * 0.18, -14.95 - bi * 0.14, false);
+    }
+    placeMesh(vet, new THREE.BoxGeometry(16.6, 0.05, 0.72), mats.greenhouseGlass, 0, 5.56, -15.1, false);
+    for (let ox = -7.2; ox <= 7.2; ox += 2.4) {
+      placeMesh(vet, new THREE.BoxGeometry(0.1, 0.42, 0.85), mats.steel, ox, 5.48, -15.0, false);
+    }
+    // Warm-wood interior ceiling ribs/baffles beneath the cantilevered soffit (y = 10.6)
+    for (let rz = -17.0; rz <= -12.2; rz += 0.96) {
+      placeMesh(vet, new THREE.BoxGeometry(16.8, 0.22, 0.16), mats.wood, 0, 10.6, rz, false);
+    }
+    // Raised longitudinal glazed skylight monitor atop the cantilevered atrium roof (y = 11.7..13.5, z = -5.8)
+    placeMesh(vet, new THREE.BoxGeometry(12.4, 1.62, 13.5), mats.mullionGlass, 0, 12.48, -5.8, false);
+    placeMesh(vet, new THREE.BoxGeometry(13.2, 0.28, 14.3), mats.zinc, 0, 13.42, -5.8);
+    for (let smx = -6.0; smx <= 6.01; smx += 2.4) {
+      placeMesh(vet, new THREE.BoxGeometry(0.14, 1.68, 0.22), mats.steel, smx, 12.5, -12.58, false);
+      placeMesh(vet, new THREE.BoxGeometry(0.14, 1.68, 0.22), mats.steel, smx, 12.5, 0.98, false);
+    }
+    for (let smz = -11.8; smz <= 0.21; smz += 2.4) {
+      placeMesh(vet, new THREE.BoxGeometry(0.22, 1.68, 0.14), mats.steel, -6.22, 12.5, smz, false);
+      placeMesh(vet, new THREE.BoxGeometry(0.22, 1.68, 0.14), mats.steel, 6.22, 12.5, smz, false);
+    }
+
+    // Angled structural steel V-columns supporting the cantilevered zinc overhang over Lefty's Plaza
+    const vetUp = new THREE.Vector3(0, 1, 0);
+    for (const cx of [-7.6, -3.8, 3.8, 7.6]) {
+      const cz = -17.35;
+      const footY = getH(vx + cx, vz + cz) - vy;
+      placeMesh(vet, new THREE.BoxGeometry(0.86, 2.2, 0.86), mats.limestone, cx, footY - 0.8, cz);
+      const basePt = new THREE.Vector3(cx, footY + 0.3, cz);
+      for (const side of [-1, 1]) {
+        const topPt = new THREE.Vector3(cx + side * 0.92, 10.95, cz + 0.35);
+        const dir = new THREE.Vector3().subVectors(topPt, basePt);
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, dir.length(), 8), mats.steel);
+        strut.position.copy(basePt).add(topPt).multiplyScalar(0.5);
+        strut.quaternion.setFromUnitVectors(vetUp, dir.normalize());
+        strut.castShadow = true;
+        strut.receiveShadow = true;
+        vet.add(strut);
+      }
+    }
 
     // Grounded Lefty's Plaza stone terrace & Tower Rd entrance stoop
     const vetEntryY = getH(vx, vz - 16.5) - vy;
@@ -3448,6 +3628,42 @@ export function buildRegion(ctx) {
     addBench(vet, -6.5, getH(vx - 6.5, vz - 20.5) - vy, -20.5, 0, mats.wood, mats.jetBlack);
     addBench(vet, 6.5, getH(vx + 6.5, vz - 20.5) - vy, -20.5, 0, mats.wood, mats.jetBlack);
     addBikeRack(vet, -14.5, getH(vx - 14.5, vz - 18.8) - vy, -18.8, 0, 6, mats.steel, mats.concrete);
+
+    // 2 stepped/terraced limestone amphitheater seat-walls flanking Lefty's Plaza with timber bench slats
+    for (const side of [-1, 1]) {
+      const sx = side * 10.3;
+      const upperY = getH(vx + sx, vz - 20.1) - vy;
+      const lowerY = getH(vx + sx, vz - 21.4) - vy;
+      placeMesh(vet, new THREE.BoxGeometry(4.6, 3.0, 1.05), mats.limestone, sx, upperY - 0.95, -20.1);
+      placeMesh(vet, new THREE.BoxGeometry(4.75, 0.12, 1.15), mats.creamStone, sx, upperY + 0.58, -20.1, false);
+      placeMesh(vet, new THREE.BoxGeometry(4.2, 0.09, 0.62), mats.wood, sx, upperY + 0.68, -20.1, false);
+      placeMesh(vet, new THREE.BoxGeometry(4.6, 2.8, 1.05), mats.limestone, sx, lowerY - 1.1, -21.35);
+      placeMesh(vet, new THREE.BoxGeometry(4.75, 0.12, 1.15), mats.creamStone, sx, lowerY + 0.32, -21.35, false);
+    }
+
+    // Grounded Cornell Vet School bronze medallion monument pedestal on Lefty's Plaza forecourt (local x=0, z=-22.2)
+    const monY = getH(vx, vz - 22.2) - vy;
+    placeMesh(vet, new THREE.BoxGeometry(3.4, 2.4, 1.35), mats.limestone, 0, monY - 0.85, -22.2);
+    placeMesh(vet, new THREE.BoxGeometry(3.55, 0.16, 1.48), mats.creamStone, 0, monY + 0.4, -22.2, false);
+    placeMesh(vet, new THREE.BoxGeometry(2.85, 1.18, 0.68), mats.darkConcrete, 0, monY + 1.06, -22.2);
+    placeMesh(vet, new THREE.BoxGeometry(2.96, 0.14, 0.78), mats.bronze, 0, monY + 1.7, -22.2, false);
+    const vetMedallion = placeMesh(vet, new THREE.CylinderGeometry(0.32, 0.32, 0.08, 16), mats.bronze, 0, monY + 1.98, -22.2, false);
+    vetMedallion.rotation.x = Math.PI / 2;
+    const plazaSignMat = registerSign("TAKODA'S RUN · LEFTY'S PLAZA", '#1A1E22', '#E8D4A2', 512, 96, 0.25);
+    placeMesh(vet, new THREE.BoxGeometry(2.65, 0.56, 0.08), plazaSignMat, 0, monY + 1.06, -22.58, false);
+
+    // 4 sleek dark-steel architectural plaza bollards with dusk halos (0 PointLights)
+    const vetBollardPostGeo = new THREE.CylinderGeometry(0.1, 0.12, 0.96, 8);
+    const vetBollardLensGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.18, 8);
+    const vetBollardHaloGeo = new THREE.SphereGeometry(0.45, 8, 6);
+    for (const bx of [-13.0, -5.8, 5.8, 13.0]) {
+      const bly = getH(vx + bx, vz - 19.5) - vy;
+      placeMesh(vet, new THREE.BoxGeometry(0.38, 0.8, 0.38), mats.limestone, bx, bly - 0.35, -19.5, false);
+      placeMesh(vet, vetBollardPostGeo, mats.steel, bx, bly + 0.5, -19.5);
+      placeMesh(vet, vetBollardLensGeo, mats.warmLamp, bx, bly + 1.0, -19.5, false);
+      placeMesh(vet, new THREE.CylinderGeometry(0.12, 0.12, 0.08, 8), mats.steel, bx, bly + 1.13, -19.5, false);
+      placeMesh(vet, vetBollardHaloGeo, sconceHaloMat, bx, bly + 1.0, -19.5, false);
+    }
     anchors.vetSchool = new THREE.Vector3(vx, vy, vz - 18);
   }
 
@@ -3860,35 +4076,136 @@ export function buildRegion(ctx) {
       placeMesh(botanic, new THREE.BoxGeometry(1.55, 0.24, 1.55), mats.creamStone, gx, gy + 2.48, -15.5);
     }
 
-    // Geometric herb garden planting beds with colorful botanical shrub accents & grounded limestone walkway pavers
-    const bloomMats = [mats.foliageLight, mats.berrySwirl, mats.goalpostYellow, mats.carnelian];
+    // Stepped Finger Lakes limestone entry terrace, retaining seat-curbs & bioswale strip (z = -4.5..-7.8)
+    const terraceY = getH(bgx, bgz - 6.15) - bgy;
+    placeMesh(botanic, new THREE.BoxGeometry(22.0, 2.6, 3.3), mats.warmStone, 0, terraceY - 1.25, -6.15);
+    placeMesh(botanic, new THREE.BoxGeometry(22.3, 0.14, 3.55), mats.creamStone, 0, terraceY + 0.08, -6.15, false);
+    for (const side of [-1, 1]) {
+      // Low limestone retaining seat-curbs flanking the central entrance stoop
+      placeMesh(botanic, new THREE.BoxGeometry(6.2, 0.62, 0.56), mats.warmStone, side * 7.8, terraceY + 0.38, -7.65);
+      placeMesh(botanic, new THREE.BoxGeometry(6.35, 0.12, 0.66), mats.creamStone, side * 7.8, terraceY + 0.72, -7.65, false);
+      placeMesh(botanic, new THREE.BoxGeometry(0.56, 0.62, 3.1), mats.warmStone, side * 10.75, terraceY + 0.38, -6.15);
+      placeMesh(botanic, new THREE.BoxGeometry(0.66, 0.12, 3.25), mats.creamStone, side * 10.75, terraceY + 0.72, -6.15, false);
+      // Bioswale rain-garden sedge & river-stone strip fronting the terrace
+      const swaleY = getH(bgx + side * 7.6, bgz - 8.55) - bgy;
+      placeMesh(botanic, new THREE.BoxGeometry(5.6, 0.6, 1.05), mats.soil, side * 7.6, swaleY - 0.24, -8.55, false);
+      for (let si = -2; si <= 2; si++) {
+        const tuft = placeMesh(
+          botanic,
+          new THREE.DodecahedronGeometry(0.36, 0),
+          si % 2 === 0 ? mats.foliage : mats.foliageLight,
+          side * 7.6 + si * 1.05,
+          swaleY + 0.18,
+          -8.55,
+          false
+        );
+        tuft.scale.set(1.2, 0.7, 0.9);
+      }
+    }
+
+    // 4 low bronze/steel garden path bollards flanking the walkway pavers (0 PointLights)
+    const bollardPostGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.92, 8);
+    const bollardLensGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.18, 8);
+    const bollardCapGeo = new THREE.ConeGeometry(0.15, 0.1, 8);
+    const bollardHaloGeo = new THREE.SphereGeometry(0.42, 8, 6);
+    for (const bx of [-2.4, 2.4]) {
+      for (const bz of [-7.2, -12.8]) {
+        const bly = getH(bgx + bx, bgz + bz) - bgy;
+        placeMesh(botanic, new THREE.BoxGeometry(0.36, 0.5, 0.36), mats.warmStone, bx, bly - 0.18, bz, false);
+        placeMesh(botanic, bollardPostGeo, mats.bronze, bx, bly + 0.48, bz);
+        placeMesh(botanic, bollardLensGeo, mats.warmLamp, bx, bly + 0.96, bz, false);
+        placeMesh(botanic, bollardCapGeo, mats.steel, bx, bly + 1.1, bz, false);
+        placeMesh(botanic, bollardHaloGeo, sconceHaloMat, bx, bly + 0.96, bz, false);
+      }
+    }
+
+    // Geometric herb garden planting beds with stepped second stone tier & single InstancedMesh seasonal perennials
     const bedCoords = [
       [-10.2, -10.2],
       [10.2, -10.2],
       [-11.8, -3.2],
       [11.8, -3.2],
     ];
+    const perennialPalette = [
+      new THREE.Color(0x9a7ad6), // lavender
+      new THREE.Color(0xe8b923), // goldenrod
+      new THREE.Color(0xc82838), // crimson bee balm
+      new THREE.Color(0xf5eedc), // cream
+    ];
+    const perennialMatrices = [];
+    const perennialColors = [];
+    const tmpPerennialMat4 = new THREE.Matrix4();
+    const tmpPerennialScale = new THREE.Vector3();
+    const tmpPerennialPos = new THREE.Vector3();
+    const tmpPerennialQuat = new THREE.Quaternion();
     for (let bi = 0; bi < bedCoords.length; bi++) {
       const [bx, bz] = bedCoords[bi];
       const by = getH(bgx + bx, bgz + bz) - bgy;
+      // Lower stone tier
       placeMesh(botanic, new THREE.BoxGeometry(5.6, 1.2, 3.6), mats.warmStone, bx, by - 0.3, bz);
+      placeMesh(botanic, new THREE.BoxGeometry(5.76, 0.1, 3.76), mats.creamStone, bx, by + 0.32, bz, false);
       placeMesh(botanic, new THREE.BoxGeometry(5.0, 0.25, 3.0), mats.soil, bx, by + 0.28, bz, false);
+      // Stepped upper stone tier
+      placeMesh(botanic, new THREE.BoxGeometry(3.8, 0.52, 2.15), mats.warmStone, bx, by + 0.58, bz);
+      placeMesh(botanic, new THREE.BoxGeometry(3.94, 0.09, 2.28), mats.creamStone, bx, by + 0.86, bz, false);
+      placeMesh(botanic, new THREE.BoxGeometry(3.4, 0.16, 1.75), mats.soil, bx, by + 0.85, bz, false);
       for (let oi = 0; oi < 3; oi++) {
-        const ox = (oi - 1) * 1.4;
+        const ox = (oi - 1) * 1.15;
         const bushMat = oi === 1 ? mats.foliageLight : mats.foliage;
-        const bush = placeMesh(botanic, new THREE.DodecahedronGeometry(0.85, 1), bushMat, bx + ox, by + 0.92, bz);
-        bush.scale.set(1.15, 0.72, 1.05);
-        // Colorful botanical bloom accent clusters
-        const accentMat = bloomMats[(bi + oi) % bloomMats.length];
-        placeMesh(botanic, new THREE.DodecahedronGeometry(0.32, 0), accentMat, bx + ox * 0.85, by + 1.15, bz - 0.55, false);
+        const bush = placeMesh(botanic, new THREE.DodecahedronGeometry(0.68, 1), bushMat, bx + ox, by + 1.28, bz);
+        bush.scale.set(1.12, 0.72, 1.0);
+      }
+      // Collect perennial flower clusters around both lower and upper tiers
+      for (let fi = 0; fi < 14; fi++) {
+        const isUpper = fi < 6;
+        const angle = (fi / (isUpper ? 6 : 8)) * Math.PI * 2 + bi * 0.7;
+        const rx = isUpper ? 1.25 : 2.1;
+        const rz = isUpper ? 0.58 : 1.18;
+        const fx = bx + Math.cos(angle) * rx;
+        const fz = bz + Math.sin(angle) * rz;
+        const fy = by + (isUpper ? 1.12 : 0.58) + ((fi * 3) % 3) * 0.06;
+        const s = isUpper ? 0.26 : 0.22;
+        tmpPerennialPos.set(fx, fy, fz);
+        tmpPerennialScale.set(s * 1.2, s * 0.85, s * 1.2);
+        tmpPerennialMat4.compose(tmpPerennialPos, tmpPerennialQuat, tmpPerennialScale);
+        perennialMatrices.push(tmpPerennialMat4.clone());
+        perennialColors.push(perennialPalette[(bi + fi) % perennialPalette.length]);
       }
     }
+    if (perennialMatrices.length > 0) {
+      const perennialInst = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(1.0, 0),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.02 }),
+        perennialMatrices.length
+      );
+      for (let i = 0; i < perennialMatrices.length; i++) {
+        perennialInst.setMatrixAt(i, perennialMatrices[i]);
+        perennialInst.setColorAt(i, perennialColors[i]);
+      }
+      perennialInst.instanceMatrix.needsUpdate = true;
+      if (perennialInst.instanceColor) perennialInst.instanceColor.needsUpdate = true;
+      botanic.add(perennialInst);
+    }
+
+    // Robison Herb Garden central octagonal limestone terrace ring & bronze sundial centerpiece (local x=0, z=-10.2)
+    const sundialY = getH(bgx, bgz - 10.2) - bgy;
+    placeMesh(botanic, new THREE.CylinderGeometry(2.55, 2.75, 1.4, 8), mats.warmStone, 0, sundialY - 0.62, -10.2);
+    placeMesh(botanic, new THREE.CylinderGeometry(2.65, 2.65, 0.1, 8), mats.creamStone, 0, sundialY + 0.12, -10.2, false);
+    placeMesh(botanic, new THREE.CylinderGeometry(0.68, 0.82, 0.34, 8), mats.warmStone, 0, sundialY + 0.32, -10.2);
+    placeMesh(botanic, new THREE.CylinderGeometry(0.32, 0.42, 1.15, 8), mats.creamStone, 0, sundialY + 1.04, -10.2);
+    placeMesh(botanic, new THREE.CylinderGeometry(0.56, 0.48, 0.14, 8), mats.creamStone, 0, sundialY + 1.66, -10.2);
+    placeMesh(botanic, new THREE.CylinderGeometry(0.46, 0.46, 0.06, 16), mats.bronze, 0, sundialY + 1.76, -10.2, false);
+    const gnomon = placeMesh(botanic, new THREE.BoxGeometry(0.05, 0.42, 0.38), mats.bronze, 0, sundialY + 1.96, -10.2, false);
+    gnomon.rotation.x = -0.35;
+
     // Grounded limestone walkway pavers linking Forest Home Dr gateway piers (-15.5) to the Nevin entrance stoop (-4.8)
     for (let pz = -14.8; pz <= -5.6; pz += 1.55) {
+      if (Math.abs(pz + 10.2) < 2.2) continue; // Octagonal sundial terrace occupies center
       const py = getH(bgx, bgz + pz) - bgy;
       placeMesh(botanic, new THREE.BoxGeometry(3.4, 0.26, 1.22), mats.graniteStep, 0, py + 0.02, pz, false);
     }
-    // Timber botanical arbor pergola along the West garden walk
+
+    // Vine-draped timber botanical arbor pergola along the West garden walk (local x=-14.5, z=-1.5..5.5)
     const pergY = getH(bgx - 14.5, bgz + 2.0) - bgy;
     for (const pz of [-1.5, 5.5]) {
       placeMesh(botanic, new THREE.BoxGeometry(0.24, 3.4, 0.24), mats.wood, -16.2, pergY + 1.4, pz);
@@ -3899,6 +4216,115 @@ export function buildRegion(ctx) {
     for (let rz = -1.4; rz <= 5.4; rz += 0.85) {
       placeMesh(botanic, new THREE.BoxGeometry(4.2, 0.16, 0.14), mats.wood, -14.5, pergY + 3.35, rz, false);
     }
+    // Climbing foliage clusters along posts & rafters + hanging wisteria blooms
+    const wisteriaMat = new THREE.MeshStandardMaterial({ color: 0x9b7ed9, roughness: 0.78, metalness: 0.02 });
+    const vineClusterGeo = new THREE.DodecahedronGeometry(0.55, 0);
+    const wisteriaDropGeo = new THREE.ConeGeometry(0.16, 0.62, 6);
+    for (const px of [-16.2, -12.8]) {
+      for (const pz of [-1.5, 5.5]) {
+        for (let vy = 1.0; vy <= 2.9; vy += 0.85) {
+          const v = placeMesh(botanic, vineClusterGeo, vy > 2.0 ? mats.foliageLight : mats.foliage, px, pergY + vy, pz, false);
+          v.scale.set(0.75, 0.85, 0.75);
+        }
+      }
+    }
+    for (let vz = -1.2; vz <= 5.2; vz += 1.05) {
+      for (const vx of [-15.8, -14.5, -13.2]) {
+        const canopy = placeMesh(
+          botanic,
+          vineClusterGeo,
+          (Math.round(vz * 2) + Math.round(vx)) % 2 === 0 ? mats.foliage : mats.foliageLight,
+          vx,
+          pergY + 3.55,
+          vz,
+          false
+        );
+        canopy.scale.set(1.25, 0.48, 1.1);
+      }
+      // Hanging purple & cream wisteria bloom racemes beneath rafters
+      for (const [wx, isCream] of [[-15.4, false], [-14.5, true], [-13.6, false]]) {
+        const drop = placeMesh(
+          botanic,
+          wisteriaDropGeo,
+          isCream ? mats.vanillaSwirl : wisteriaMat,
+          wx,
+          pergY + 2.95,
+          vz + (isCream ? 0.2 : -0.15),
+          false
+        );
+        drop.rotation.x = Math.PI;
+      }
+    }
+    // Grounded bluestone flagstones & centered bench beneath the West pergola
+    for (let fz = -1.6; fz <= 5.6; fz += 1.2) {
+      const fy = getH(bgx - 14.5, bgz + fz) - bgy;
+      placeMesh(botanic, new THREE.BoxGeometry(2.6, 0.36, 0.96), mats.graniteStep, -14.5, fy - 0.12, fz, false);
+    }
+    addBench(botanic, -14.5, getH(bgx - 14.5, bgz + 2.0) - bgy + 0.05, 2.0, Math.PI / 2, mats.wood, mats.jetBlack);
+
+    // Pounder Heritage Vegetable Garden (East walk, local x=13.5..17.2, z=-1.0..6.0 inside east wall at x=18.6)
+    const cropLeafGeo = new THREE.DodecahedronGeometry(0.28, 0);
+    for (const [bi, hz] of [[0, 0.2], [1, 2.6], [2, 5.0]]) {
+      const hy = getH(bgx + 15.4, bgz + hz) - bgy;
+      placeMesh(botanic, new THREE.BoxGeometry(3.1, 0.95, 1.55), mats.wood, 15.4, hy + 0.05, hz);
+      placeMesh(botanic, new THREE.BoxGeometry(2.85, 0.2, 1.32), mats.soil, 15.4, hy + 0.48, hz, false);
+      for (let cx = -1.0; cx <= 1.01; cx += 0.66) {
+        for (const cz of [-0.34, 0.34]) {
+          const leaf = placeMesh(
+            botanic,
+            cropLeafGeo,
+            (bi + Math.round(cx * 3)) % 2 === 0 ? mats.foliage : mats.foliageLight,
+            15.4 + cx,
+            hy + 0.72,
+            hz + cz,
+            false
+          );
+          leaf.scale.set(1.1, 0.75, 1.0);
+        }
+      }
+    }
+    // Arched timber garden trellis arbor gate at north entry of Pounder Heritage Garden (x=15.4, z=-1.2)
+    const arborY = getH(bgx + 15.4, bgz - 1.2) - bgy;
+    for (const ax of [14.1, 16.7]) {
+      placeMesh(botanic, new THREE.BoxGeometry(0.18, 2.9, 0.18), mats.wood, ax, arborY + 1.15, -1.2);
+      placeMesh(botanic, new THREE.BoxGeometry(0.18, 2.9, 0.18), mats.wood, ax, arborY + 1.15, -0.55);
+      for (let ty = 0.6; ty <= 2.2; ty += 0.52) {
+        placeMesh(botanic, new THREE.BoxGeometry(0.1, 0.08, 0.65), mats.wood, ax, arborY + ty, -0.88, false);
+      }
+    }
+    for (const az of [-1.2, -0.55]) {
+      const arch = placeMesh(botanic, new THREE.TorusGeometry(1.3, 0.08, 6, 14, Math.PI), mats.wood, 15.4, arborY + 2.55, az, false);
+      arch.castShadow = true;
+    }
+    for (let ai = 1; ai <= 5; ai++) {
+      const ang = (ai / 6) * Math.PI;
+      placeMesh(
+        botanic,
+        new THREE.BoxGeometry(0.08, 0.08, 0.85),
+        mats.wood,
+        15.4 + Math.cos(ang) * 1.3,
+        arborY + 2.55 + Math.sin(ang) * 1.3,
+        -0.88,
+        false
+      );
+    }
+    // Climbing foliage accent over the arbor
+    for (const [vx, vy] of [[14.2, 2.6], [15.4, 3.85], [16.6, 2.6]]) {
+      const v = placeMesh(botanic, vineClusterGeo, mats.foliageLight, vx, arborY + vy, -0.88, false);
+      v.scale.set(0.75, 0.55, 0.75);
+    }
+    // Angled bronze Cornell Botanic Gardens interpretive trail map lectern
+    const lecX = 13.5;
+    const lecZ = -0.35;
+    const lecY = getH(bgx + lecX, bgz + lecZ) - bgy;
+    placeMesh(botanic, new THREE.BoxGeometry(0.72, 0.6, 0.52), mats.warmStone, lecX, lecY - 0.22, lecZ, false);
+    placeMesh(botanic, new THREE.CylinderGeometry(0.07, 0.09, 1.05, 8), mats.bronze, lecX, lecY + 0.52, lecZ);
+    const pounderSignMat = registerSign('POUNDER HERITAGE GARDEN', '#2B3A2C', '#F4F1EA', 512, 128, 0.22);
+    const lecFrame = placeMesh(botanic, new THREE.BoxGeometry(1.18, 0.08, 0.68), mats.bronze, lecX, lecY + 1.08, lecZ);
+    lecFrame.rotation.x = 0.42;
+    const lecFace = placeMesh(botanic, new THREE.PlaneGeometry(1.06, 0.54), pounderSignMat, lecX, lecY + 1.13, lecZ + 0.02, false);
+    lecFace.rotation.x = -Math.PI / 2 + 0.42;
+
     addBench(botanic, -5.8, getH(bgx - 5.8, bgz - 10.2) - bgy, -10.2, Math.PI / 2, mats.wood, mats.jetBlack);
     addBench(botanic, 5.8, getH(bgx + 5.8, bgz - 10.2) - bgy, -10.2, -Math.PI / 2, mats.wood, mats.jetBlack);
     anchors.botanicGardens = new THREE.Vector3(bgx, bgy, bgz - 14);

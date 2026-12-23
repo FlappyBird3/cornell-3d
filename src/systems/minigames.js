@@ -158,6 +158,9 @@ export class MinigameManager {
     this._beamTex = createVerticalFadeTexture();
     this._glowTex = createRadialGlowTexture();
 
+    // Precomputed OSM building polygon AABBs for deterministic waypoint/chevron grounding
+    this._buildingPolys = this._buildBuildingFootprints();
+
     this.foundEggs = this._loadFoundEggs();
     this.eggBeacons = [];
     this._buildEasterEggs();
@@ -314,6 +317,166 @@ export class MinigameManager {
     this.hud.addChat('SYSTEM', 'Campus progress reset. Every medal, badge and lore spot is up for grabs again!', true);
   }
 
+  _buildBuildingFootprints() {
+    const out = [];
+    const buildings = this.hud?.data?.buildings;
+    if (!Array.isArray(buildings)) return out;
+    for (let i = 0; i < buildings.length; i++) {
+      const pts = buildings[i]?.p;
+      if (!Array.isArray(pts) || pts.length < 3) continue;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let j = 0; j < pts.length; j++) {
+        const px = pts[j][0];
+        const pz = pts[j][1];
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (pz < minZ) minZ = pz;
+        if (pz > maxZ) maxZ = pz;
+      }
+      out.push({ pts, minX, maxX, minZ, maxZ });
+    }
+    return out;
+  }
+
+  _pointInPolygon(x, z, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0];
+      const zi = pts[i][1];
+      const xj = pts[j][0];
+      const zj = pts[j][1];
+      if (((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / (zj - zi) + xi)) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  _nearestBoundaryPoint(x, z, pts) {
+    let bestD2 = Infinity;
+    let bestX = x;
+    let bestZ = z;
+    let bestEx = 1;
+    let bestEz = 0;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const ax = pts[i][0];
+      const az = pts[i][1];
+      const bx = pts[(i + 1) % n][0];
+      const bz = pts[(i + 1) % n][1];
+      const ex = bx - ax;
+      const ez = bz - az;
+      const len2 = ex * ex + ez * ez;
+      if (len2 < 1e-8) continue;
+      let t = ((x - ax) * ex + (z - az) * ez) / len2;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      const qx = ax + ex * t;
+      const qz = az + ez * t;
+      const dx = x - qx;
+      const dz = z - qz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestX = qx;
+        bestZ = qz;
+        bestEx = ex;
+        bestEz = ez;
+      }
+    }
+    return { qx: bestX, qz: bestZ, dist: Math.sqrt(bestD2), ex: bestEx, ez: bestEz };
+  }
+
+  _isPointInsideBuilding(x, z, margin = 0) {
+    const polys = this._buildingPolys;
+    if (!polys || polys.length === 0) return false;
+    for (let i = 0; i < polys.length; i++) {
+      const b = polys[i];
+      if (x < b.minX - margin || x > b.maxX + margin || z < b.minZ - margin || z > b.maxZ + margin) {
+        continue;
+      }
+      if (this._pointInPolygon(x, z, b.pts)) return true;
+      if (margin > 0) {
+        const hit = this._nearestBoundaryPoint(x, z, b.pts);
+        if (hit.dist < margin) return true;
+      }
+    }
+    return false;
+  }
+
+  _resolveWaypointPos(x, z, yOffset = 0) {
+    let rx = x;
+    let rz = z;
+    let bridgeY = null;
+
+    // Bridge-deck & dry-shore overrides for Fall Creek / Beebe Lake waypoints
+    if (Math.hypot(rx - (-25), rz - (-435)) <= 8 && this.anchors.suspensionBridge) {
+      bridgeY = this.anchors.suspensionBridge.y - 2.5;
+    } else if (Math.hypot(rx - 195, rz - (-425)) <= 8 && this.anchors.thurstonBridge) {
+      bridgeY = this.anchors.thurstonBridge.y - 2.0;
+    } else if (Math.hypot(rx - 575, rz - (-410)) <= 8 && this.anchors.sackettBridge) {
+      bridgeY = this.anchors.sackettBridge.y - 2.0;
+    } else if (Math.hypot(rx - 801, rz - (-385)) <= 4) {
+      // Shift submerged botanic-gardens egg onto dry south-east shore
+      rx = 801;
+      rz = -360;
+    }
+
+    const isGround = !yOffset || yOffset <= 4;
+    if (isGround && bridgeY === null && this._buildingPolys && this._buildingPolys.length > 0) {
+      const CLEAR_MARGIN = 2.0;
+      const PUSH_OUT = 3.0;
+      for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        for (let i = 0; i < this._buildingPolys.length; i++) {
+          const b = this._buildingPolys[i];
+          if (
+            rx < b.minX - CLEAR_MARGIN || rx > b.maxX + CLEAR_MARGIN ||
+            rz < b.minZ - CLEAR_MARGIN || rz > b.maxZ + CLEAR_MARGIN
+          ) {
+            continue;
+          }
+          const inside = this._pointInPolygon(rx, rz, b.pts);
+          const hit = this._nearestBoundaryPoint(rx, rz, b.pts);
+          if (!inside && hit.dist >= CLEAR_MARGIN) continue;
+
+          let nx = 0;
+          let nz = 0;
+          if (hit.dist > 1e-4) {
+            if (inside) {
+              nx = (hit.qx - rx) / hit.dist;
+              nz = (hit.qz - rz) / hit.dist;
+            } else {
+              nx = (rx - hit.qx) / hit.dist;
+              nz = (rz - hit.qz) / hit.dist;
+            }
+          } else {
+            const elen = Math.hypot(hit.ex, hit.ez) || 1;
+            nx = hit.ez / elen;
+            nz = -hit.ex / elen;
+          }
+
+          let candX = hit.qx + nx * PUSH_OUT;
+          let candZ = hit.qz + nz * PUSH_OUT;
+          if (this._pointInPolygon(candX, candZ, b.pts)) {
+            candX = hit.qx - nx * PUSH_OUT;
+            candZ = hit.qz - nz * PUSH_OUT;
+          }
+          rx = candX;
+          rz = candZ;
+          moved = true;
+        }
+        if (!moved) break;
+      }
+    }
+
+    const baseY = bridgeY !== null ? bridgeY : this.terrain.getHeight(rx, rz);
+    return { x: rx, y: baseY + (yOffset || 0), z: rz };
+  }
+
   _buildEasterEggs() {
     // Shared geometries across all collectibles (zero PointLights)
     const gemGeo = new THREE.OctahedronGeometry(0.95, 0);
@@ -372,9 +535,10 @@ export class MinigameManager {
     });
 
     CORNELL_EASTER_EGGS.forEach((egg, i) => {
-      const groundY = this.terrain.getHeight(egg.x, egg.z);
+      const resolved = this._resolveWaypointPos(egg.x, egg.z, 0);
+      const groundY = resolved.y;
       const group = new THREE.Group();
-      group.position.set(egg.x, groundY, egg.z);
+      group.position.set(resolved.x, groundY, resolved.z);
 
       const gem = new THREE.Mesh(gemGeo, gemMat);
       gem.position.y = 1.65;
@@ -416,9 +580,9 @@ export class MinigameManager {
         phase: i * 0.7,
         spinAngle: i * 0.7,
         pulsePhase: i * 0.7,
-        worldX: egg.x,
+        worldX: resolved.x,
         worldY: groundY + 1.65,
-        worldZ: egg.z,
+        worldZ: resolved.z,
       });
     });
   }
@@ -790,9 +954,10 @@ export class MinigameManager {
     CORNELL_CHALLENGES.forEach((ch, i) => {
       const start = ch.checkpoints[0];
       if (!start) return;
-      const groundY = this.terrain.getHeight(start.x, start.z);
+      const resolved = this._resolveWaypointPos(start.x, start.z, start.yOffset || 0);
+      const groundY = resolved.y;
       const group = new THREE.Group();
-      group.position.set(start.x, groundY + 0.08, start.z);
+      group.position.set(resolved.x, groundY + 0.08, resolved.z);
 
       const outer = new THREE.Mesh(padOuterGeo, padRedMat);
       group.add(outer);
@@ -812,9 +977,9 @@ export class MinigameManager {
         inner,
         beam,
         phase: i * 1.1,
-        x: start.x,
+        x: resolved.x,
         y: groundY,
-        z: start.z,
+        z: resolved.z,
       });
     });
 
@@ -1077,8 +1242,8 @@ export class MinigameManager {
 
     const basePositions = [
       [-65, 58],
-      [-8, 35],
-      [-45, 12],
+      [-18, 56],
+      [-48, 72],
     ];
     basePositions.forEach(([bx, bz], i) => {
       const by = this.terrain.getHeight(bx, bz) + 0.5;
@@ -1161,11 +1326,10 @@ export class MinigameManager {
     this._deactivateAllMissions();
 
     const resolvedCheckpoints = cfg.checkpoints.map((cp) => {
-      const groundY = this.terrain.getHeight(cp.x, cp.z);
-      const y = groundY + (cp.yOffset || 0);
+      const resolved = this._resolveWaypointPos(cp.x, cp.z, cp.yOffset || 0);
       return {
         label: cp.label,
-        pos: new THREE.Vector3(cp.x, y, cp.z),
+        pos: new THREE.Vector3(resolved.x, resolved.y, resolved.z),
         radius: cp.radius || 11,
         isAerial: Boolean(cp.yOffset && cp.yOffset > 4),
         parShare: 0,
@@ -1304,10 +1468,15 @@ export class MinigameManager {
             const dist = 6 + i * 4;
             const cx = cur.pos.x + ux * dist;
             const cz = cur.pos.z + uz * dist;
+            const ch = this._nextSightline.chevrons[i];
+            if (!isAerialLink && this._isPointInsideBuilding(cx, cz)) {
+              ch.mesh.visible = false;
+              continue;
+            }
             const cy = isAerialLink
               ? cur.pos.y + (next.pos.y - cur.pos.y) * Math.min(1, dist / horizDist)
               : this.terrain.getHeight(cx, cz) + 0.25;
-            const ch = this._nextSightline.chevrons[i];
+            ch.mesh.visible = true;
             ch.mesh.position.set(cx, cy, cz);
             ch.mesh.rotation.set(0, yaw, 0);
             ch.mat.color.set(sightColor);

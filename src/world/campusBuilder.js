@@ -145,6 +145,69 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     ectx.fillRect(x, y, w, h);
   };
 
+  // Multi-stepped molded limestone stringcourse with sunlit lip, ashlar joints, optional dentils, drip undercut & PBR relief
+  const paintStringcourse = (y, bandH, shadowH, hasDentils = false) => {
+    // (2) Cut-stone face
+    ctx.fillStyle = trimHex;
+    ctx.fillRect(0, y, W, bandH);
+    // (1) 2px sunlit upper bevel highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(0, y, W, 2);
+    // Subtle vertical ashlar joint ticks every 56px
+    const jointStep = 56;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let jx = 24; jx < W; jx += jointStep) {
+      ctx.fillRect(jx, y + 1, 1.5, bandH - 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(jx + 1.5, y + 2, 1, bandH - 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      paintPBR(jx, y, 1.5, bandH, 108, 224);
+    }
+    // (5) Matching PBR relief on bctx & rctx
+    paintPBR(0, y, W, 2, 242, 212);
+    paintPBR(0, y + 2, W, Math.max(1, bandH - 2), 234, 212);
+    // (3) Optional classical dentil rhythm blocks along lower edge
+    if (hasDentils) {
+      const dentH = 4;
+      const dentY = y + bandH;
+      for (let dx = 4; dx < W; dx += 16) {
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(dx, dentY, 9, dentH);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillRect(dx, dentY, 9, 1);
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.fillRect(dx + 9, dentY, 7, dentH);
+        paintPBR(dx, dentY, 9, dentH, 238, 212);
+        paintPBR(dx + 9, dentY, 7, dentH, 86, 228);
+      }
+      // (4) Crisp 2px drip-edge undercut + cast shadow gradient below dentils
+      const underY = dentY + dentH;
+      ctx.fillStyle = 'rgba(0,0,0,0.46)';
+      ctx.fillRect(0, underY, W, 2);
+      paintPBR(0, underY, W, 2, 82, 230);
+      const sGrad = ctx.createLinearGradient(0, underY + 2, 0, underY + 2 + shadowH);
+      sGrad.addColorStop(0, 'rgba(0,0,0,0.30)');
+      sGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sGrad;
+      ctx.fillRect(0, underY + 2, W, shadowH);
+      // (6) Mask emissive across band + dentils
+      maskEmissiveRect(0, y, W, bandH + dentH + 2);
+    } else {
+      // (4) Crisp 2px drip-edge undercut + vertical linear-gradient cast shadow
+      const underY = y + bandH;
+      ctx.fillStyle = 'rgba(0,0,0,0.46)';
+      ctx.fillRect(0, underY, W, 2);
+      paintPBR(0, underY, W, 2, 82, 230);
+      const sGrad = ctx.createLinearGradient(0, underY + 2, 0, underY + 2 + shadowH);
+      sGrad.addColorStop(0, 'rgba(0,0,0,0.30)');
+      sGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sGrad;
+      ctx.fillRect(0, underY + 2, W, shadowH);
+      // (6) Mask emissive across band
+      maskEmissiveRect(0, y, W, bandH + 2);
+    }
+  };
+
   // Helper: realistic sky-reflective architectural glass pane with 3D recessed reveal, subtle interior blinds/depth & varied night glow
   const fillGlass = (x, y, w, h, tintTop = '#5b7ea1', tintBot = '#283d54', lit = false, opts = {}) => {
     const {
@@ -509,10 +572,19 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     const fH = H / floors;
     for (let r = 0; r < floors; r++) {
       const y0 = r * fH;
-      // Crisp floor-joint reveal
-      ctx.fillStyle = 'rgba(0,0,0,0.26)';
-      ctx.fillRect(0, y0, W, 4);
-      paintPBR(0, y0, W, 4, 88, 224);
+      // Crisp floor-joint reveal with upper bevel & cast drop shadow
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(0, y0, W, 1.5);
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillRect(0, y0 + 1.5, W, 3.5);
+      const mpGrad = ctx.createLinearGradient(0, y0 + 5, 0, y0 + 12);
+      mpGrad.addColorStop(0, 'rgba(0,0,0,0.22)');
+      mpGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = mpGrad;
+      ctx.fillRect(0, y0 + 5, W, 7);
+      paintPBR(0, y0, W, 1.5, 224, 198);
+      paintPBR(0, y0 + 1.5, W, 3.5, 76, 232);
+      maskEmissiveRect(0, y0, W, 6);
       const wy = y0 + 26;
       const wh = fH - 46;
       const bays = 2;
@@ -568,24 +640,32 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     const fH = H / floors;
     for (let r = 0; r < floors; r++) {
       const y0 = r * fH;
-      // Solid concrete/masonry ribbon band + cast shadow + silver aluminum drip sill
+      // Solid concrete/masonry ribbon band + sharpened drip reveal + silver aluminum drip sill
       ctx.fillStyle = wallHex;
       ctx.fillRect(0, y0, W, 36);
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillRect(0, y0 + 34, W, 4);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(0, y0, W, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.40)';
+      ctx.fillRect(0, y0 + 34, W, 3);
       ctx.fillStyle = '#d4dce3';
-      ctx.fillRect(0, y0 + 38, W, 5);
-      paintPBR(0, y0, W, 36, 224, 228);
-      paintPBR(0, y0 + 38, W, 5, 236, 148);
-      // Continuous teal enameled mid-century spandrel band with panel joints
+      ctx.fillRect(0, y0 + 37, W, 5);
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillRect(0, y0 + 42, W, 2.5);
+      paintPBR(0, y0, W, 34, 224, 228);
+      paintPBR(0, y0 + 34, W, 3, 82, 232);
+      paintPBR(0, y0 + 37, W, 5, 238, 144);
+      maskEmissiveRect(0, y0, W, 43);
+      // Continuous teal enameled mid-century spandrel band with sharpened lower floor-joint reveal
       ctx.fillStyle = '#295b64';
       ctx.fillRect(0, y0 + fH - 34, W, 30);
-      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
       ctx.fillRect(0, y0 + fH - 4, W, 4);
       ctx.fillStyle = '#d4dce3';
       ctx.fillRect(0, y0 + fH - 38, W, 4);
       paintPBR(0, y0 + fH - 34, W, 30, 174, 128);
-      paintPBR(0, y0 + fH - 38, W, 4, 234, 148);
+      paintPBR(0, y0 + fH - 38, W, 4, 236, 144);
+      paintPBR(0, y0 + fH - 4, W, 4, 78, 232);
+      maskEmissiveRect(0, y0 + fH - 38, W, 38);
       // Continuous wrap-around horizontal ribbon glazing
       const wy = y0 + 43;
       const wh = fH - 81;
@@ -633,13 +713,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     const fH = H / floors;
     const cW = W / cols;
     for (let r = 0; r < floors; r++) {
-      ctx.fillStyle = trimHex;
-      ctx.fillRect(0, r * fH, W, 9);
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(0, r * fH, W, 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.fillRect(0, r * fH + 9, W, 5);
-      paintPBR(0, r * fH, W, 9, 236, 218);
+      paintStringcourse(r * fH, 10, 9, false);
 
       for (let col = 0; col < cols; col++) {
         const cx = col * cW + cW * 0.5;
@@ -777,11 +851,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     const fH = H / floors;
     const cW = W / cols;
     for (let r = 0; r < floors; r++) {
-      ctx.fillStyle = trimHex;
-      ctx.fillRect(0, r * fH, W, 8);
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.fillRect(0, r * fH + 8, W, 4);
-      paintPBR(0, r * fH, W, 8, 234, 218);
+      paintStringcourse(r * fH, 9, 8, false);
       for (let col = 0; col < cols; col++) {
         const cx = col * cW + cW * 0.5;
         const bw = cW * 0.54;
@@ -850,13 +920,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     const fH = H / floors;
     const cW = W / cols;
     for (let r = 0; r < floors; r++) {
-      ctx.fillStyle = trimHex;
-      ctx.fillRect(0, r * fH, W, 10);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      ctx.fillRect(0, r * fH, W, 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.32)';
-      ctx.fillRect(0, r * fH + 10, W, 4);
-      paintPBR(0, r * fH, W, 10, 236, 218);
+      paintStringcourse(r * fH, 10, 9, true);
       for (let col = 0; col < cols; col++) {
         const cx = col * cW + cW * 0.5;
         const winW = cW * 0.54;
@@ -1063,6 +1127,9 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     }
     for (let r = 0; r < floors; r++) {
       const y0 = r * fH;
+      if (r === 0 || r === 2) {
+        paintStringcourse(y0, 6, 6, false);
+      }
       for (let col = 0; col < cols; col++) {
         const bx = col * cW + 10;
         const bw = cW - 20;
@@ -1293,11 +1360,9 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     const cW = W / cols;
     for (let r = 0; r < floors; r++) {
       if (r === 1 || r === 3) {
-        ctx.fillStyle = trimHex;
-        ctx.fillRect(0, r * fH, W, 5);
-        ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        ctx.fillRect(0, r * fH + 5, W, 3);
-        paintPBR(0, r * fH, W, 5, 234, 218);
+        paintStringcourse(r * fH, 8, 8, false);
+      } else {
+        paintStringcourse(r * fH, 5, 5, false);
       }
       for (let col = 0; col < cols; col++) {
         const cx = col * cW + cW * 0.5;
@@ -1418,13 +1483,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       paintPBR(px + 21, 0, 3, H, 168, 226);
     }
     for (let r = 0; r < floors; r++) {
-      ctx.fillStyle = trimHex;
-      ctx.fillRect(0, r * fH, W, 10);
-      ctx.fillStyle = 'rgba(255,255,255,0.18)';
-      ctx.fillRect(0, r * fH, W, 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.24)';
-      ctx.fillRect(0, r * fH + 10, W, 5);
-      paintPBR(0, r * fH, W, 10, 236, 218);
+      paintStringcourse(r * fH, 10, 9, true);
       for (let col = 0; col < cols; col++) {
         const cx = col * cW + cW * 0.5;
         const winW = cW * 0.44;
@@ -1657,33 +1716,49 @@ function createPlinthTexture() {
   cb.width = 256;
   cb.height = 256;
   const bctx = cb.getContext('2d');
-  ctx.fillStyle = '#757066';
+  // Deepened recessed mortar bed
+  ctx.fillStyle = '#4e4a42';
   ctx.fillRect(0, 0, 256, 256);
-  bctx.fillStyle = 'rgb(74,74,74)';
+  bctx.fillStyle = 'rgb(52,52,52)';
   bctx.fillRect(0, 0, 256, 256);
-  const tones = ['#837d72', '#6d685f', '#7a756b', '#666259', '#888276'];
-  const bTones = ['rgb(220,220,220)', 'rgb(196,196,196)', 'rgb(210,210,210)', 'rgb(188,188,188)', 'rgb(228,228,228)'];
+  const tones = ['#847d72', '#6a655c', '#797368', '#5e5a51', '#8a8377'];
+  const bTones = ['rgb(224,224,224)', 'rgb(194,194,194)', 'rgb(212,212,212)', 'rgb(184,184,184)', 'rgb(232,232,232)'];
   for (let y = 0; y < 256; y += 16) {
     let x = ((y / 16) % 2) * -22;
     let idx = y;
     while (x < 256) {
       const bw = 28 + ((idx * 19) % 28);
       ctx.fillStyle = tones[idx % tones.length];
-      ctx.fillRect(x + 1, y + 1, bw - 2, 14);
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      ctx.fillRect(x + 1, y + 1, bw - 2, 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.16)';
-      ctx.fillRect(x + 1, y + 13, bw - 2, 2);
+      ctx.fillRect(x + 1.5, y + 1.5, bw - 3, 13);
+      // Sunlit upper chisel bevel & deepened lower shadow undercut
+      ctx.fillStyle = 'rgba(255,255,255,0.09)';
+      ctx.fillRect(x + 1.5, y + 1.5, bw - 3, 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(x + 1.5, y + 12.5, bw - 3, 2.5);
+      // Subtle vertical stone face weathering streaks
+      ctx.fillStyle = (idx % 3 === 0) ? 'rgba(28,26,22,0.10)' : 'rgba(255,248,236,0.04)';
+      ctx.fillRect(x + 4, y + 3, Math.max(4, bw * 0.35), 9);
       bctx.fillStyle = bTones[idx % bTones.length];
-      bctx.fillRect(x + 1.5, y + 1.5, bw - 3, 13);
+      bctx.fillRect(x + 1.5, y + 1.5, bw - 3, 12.5);
       x += bw;
       idx++;
     }
-    ctx.fillStyle = 'rgba(215,208,196,0.22)';
-    ctx.fillRect(0, y, 256, 1.5);
-    bctx.fillStyle = 'rgb(72,72,72)';
-    bctx.fillRect(0, y, 256, 2);
+    // Deep horizontal mortar joint shadow + faint mineral highlight along course lip
+    ctx.fillStyle = 'rgba(22,20,17,0.52)';
+    ctx.fillRect(0, y, 256, 2);
+    ctx.fillStyle = 'rgba(218,210,196,0.16)';
+    ctx.fillRect(0, y + 2, 256, 1);
+    bctx.fillStyle = 'rgb(50,50,50)';
+    bctx.fillRect(0, y, 256, 2.5);
   }
+  // Subtle vertical base weathering / damp-earth contact gradient across lower courses
+  const wGrad = ctx.createLinearGradient(0, 0, 0, 256);
+  wGrad.addColorStop(0, 'rgba(0,0,0,0.10)');
+  wGrad.addColorStop(0.25, 'rgba(0,0,0,0.0)');
+  wGrad.addColorStop(0.75, 'rgba(0,0,0,0.03)');
+  wGrad.addColorStop(1, 'rgba(18,16,12,0.18)');
+  ctx.fillStyle = wGrad;
+  ctx.fillRect(0, 0, 256, 256);
   const map = new THREE.CanvasTexture(c);
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
@@ -1701,10 +1776,13 @@ function createPlinthTexture() {
 }
 
 // Build a world-space UV-mapped wall mesh around a polygon footprint so windows never stretch
-function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0) {
+function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, opts = {}) {
+  const { enableAO = true } = opts || {};
+  const useAO = Boolean(enableAO) && height > 2.6;
   const positions = [];
   const normals = [];
   const uvs = [];
+  const colors = useAO ? [] : null;
 
   const n = pts.length;
   // Determine polygon centroid & winding so normals ALWAYS point outward
@@ -1720,6 +1798,18 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0) 
   cx /= n;
   cz /= n;
   const flip = area < 0;
+
+  const hBot = useAO ? Math.min(1.6, height * 0.22) : 0;
+  const hTop = useAO ? Math.min(0.95, height * 0.14) : 0;
+  const strips = useAO
+    ? [
+        { yA: baseY, yB: baseY + hBot, vA: 0, vB: hBot / tileH, cA: [0.74, 0.73, 0.71], cB: [1.0, 1.0, 1.0] },
+        { yA: baseY + hBot, yB: baseY + height - hTop, vA: hBot / tileH, vB: (height - hTop) / tileH, cA: [1.0, 1.0, 1.0], cB: [1.0, 1.0, 1.0] },
+        { yA: baseY + height - hTop, yB: baseY + height, vA: (height - hTop) / tileH, vB: height / tileH, cA: [1.0, 1.0, 1.0], cB: [0.82, 0.82, 0.84] },
+      ]
+    : [
+        { yA: baseY, yB: baseY + height, vA: 0, vB: height / tileH, cA: null, cB: null },
+      ];
 
   let uAcc = 0;
   for (let i = 0; i < n; i++) {
@@ -1744,29 +1834,41 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0) 
 
     const u0 = uAcc / tileW;
     const u1 = (uAcc + segLen) / tileW;
-    const v0 = 0;
-    const v1 = height / tileH;
     uAcc += segLen;
 
-    const y0 = baseY;
-    const y1 = baseY + height;
-
-    positions.push(
-      x0, y0, z0,
-      x1, y0, z1,
-      x1, y1, z1,
-      x0, y0, z0,
-      x1, y1, z1,
-      x0, y1, z0
-    );
-    for (let k = 0; k < 6; k++) normals.push(nx, 0, nz);
-    uvs.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+    for (const s of strips) {
+      positions.push(
+        x0, s.yA, z0,
+        x1, s.yA, z1,
+        x1, s.yB, z1,
+        x0, s.yA, z0,
+        x1, s.yB, z1,
+        x0, s.yB, z0
+      );
+      for (let k = 0; k < 6; k++) normals.push(nx, 0, nz);
+      uvs.push(u0, s.vA, u1, s.vA, u1, s.vB, u0, s.vA, u1, s.vB, u0, s.vB);
+      if (colors) {
+        const [rA, gA, bA] = s.cA;
+        const [rB, gB, bB] = s.cB;
+        colors.push(
+          rA, gA, bA,
+          rA, gA, bA,
+          rB, gB, bB,
+          rA, gA, bA,
+          rB, gB, bB,
+          rB, gB, bB
+        );
+      }
+    }
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  if (colors) {
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  }
   return geo;
 }
 
@@ -2089,6 +2191,7 @@ export class CampusBuilder {
       emissiveMap,
       emissiveIntensity: 0,
       metalness: isGlassy ? 0.32 : 0.08,
+      vertexColors: true,
       side: THREE.DoubleSide,
     });
     this.facadeCache.set(key, mat);
@@ -2743,7 +2846,41 @@ export class CampusBuilder {
     return defaults[b.s] || defaults.academic;
   }
 
+  _getDetailMats() {
+    if (!this._detailMats) {
+      this._detailMats = {
+        stepStone: new THREE.MeshLambertMaterial({ color: '#8f908a' }),
+        railMetal: new THREE.MeshStandardMaterial({ color: '#3b4048', roughness: 0.35, metalness: 0.78 }),
+        bikeSteel: new THREE.MeshStandardMaterial({ color: '#aeb5bd', roughness: 0.3, metalness: 0.82 }),
+        doorFrame: new THREE.MeshLambertMaterial({ color: '#272a30' }),
+        doorGlass: new THREE.MeshStandardMaterial({
+          color: '#5c82a6',
+          emissive: new THREE.Color('#ffb85c'),
+          emissiveIntensity: 0,
+          roughness: 0.18,
+          metalness: 0.55,
+        }),
+        sconceGlow: new THREE.MeshStandardMaterial({
+          color: '#e8dcc4',
+          emissive: new THREE.Color('#ffbe66'),
+          emissiveIntensity: 0,
+          roughness: 0.35,
+        }),
+        binDark: new THREE.MeshLambertMaterial({ color: '#1b1d22' }),
+        binBlue: new THREE.MeshLambertMaterial({ color: '#1f5ea8' }),
+        hedge: new THREE.MeshLambertMaterial({ color: '#2f5c30' }),
+        hvac: new THREE.MeshLambertMaterial({ color: '#889098' }),
+        plaqueBronze: new THREE.MeshStandardMaterial({ color: '#2d2620', roughness: 0.44, metalness: 0.52 }),
+        roofFlash: new THREE.MeshStandardMaterial({ color: '#2e333a', roughness: 0.48, metalness: 0.55, side: THREE.DoubleSide }),
+        flueClay: new THREE.MeshStandardMaterial({ color: '#8c4a36', roughness: 0.86, metalness: 0.04 }),
+        louverDark: new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.72, metalness: 0.25 }),
+      };
+    }
+    return this._detailMats;
+  }
+
   _buildBuildings() {
+    const dm = this._getDetailMats();
     const plinthTex = createPlinthTexture();
     const plinthMat = new THREE.MeshStandardMaterial({
       map: plinthTex.map,
@@ -2895,7 +3032,7 @@ export class CampusBuilder {
         // Crisp raised perimeter parapet coping wall + overhanging stone coping cap on flat_parapet buildings
         if (roofStyle === 'flat_parapet') {
           const trimM = getTrimMat(trimColor);
-          const parapetGeo = createWallRingGeometry(b.p, eaveY + 0.70, 0.55, 16, 4);
+          const parapetGeo = createWallRingGeometry(b.p, eaveY + 0.70, 0.55, 16, 4, { enableAO: false });
           const parapetMesh = new THREE.Mesh(parapetGeo, trimM);
           parapetMesh.castShadow = true;
           this.group.add(parapetMesh);
@@ -2928,6 +3065,14 @@ export class CampusBuilder {
           }
         }
 
+        // Crisp dark metal perimeter drip-edge fascia flashing on modern_cantilever eaves
+        if (roofStyle === 'modern_cantilever') {
+          const dripGeo = createWallRingGeometry(b.p, eaveY + 0.66, 0.16, 16, 4, { enableAO: false });
+          const dripMesh = new THREE.Mesh(dripGeo, dm.roofFlash);
+          dripMesh.castShadow = true;
+          this.group.add(dripMesh);
+        }
+
         // Rooftop architectural penthouse on larger flat buildings (strictly inside polygon; skip Bowers CIS & Weill Hall)
         const hasBespokeCrown = nameLower.includes('computing and information science') || nameLower.includes('weill hall');
         if (span > 16 && !hasBespokeCrown) {
@@ -2935,13 +3080,54 @@ export class CampusBuilder {
           const pentD = Math.min(12, (maxZ - minZ) * 0.35);
           const pentPt = findInteriorRoofPoint(b.p, pentW * 0.5 + 0.8, pentD * 0.5 + 0.8);
           if (pentPt) {
+            const px = pentPt[0];
+            const pz = pentPt[1];
             const pent = new THREE.Mesh(
               new THREE.BoxGeometry(pentW, 2.8, pentD),
               getTrimMat(trimColor)
             );
-            pent.position.set(pentPt[0], eaveY + 2.1, pentPt[1]);
+            pent.position.set(px, eaveY + 2.1, pz);
             pent.castShadow = true;
             this.group.add(pent);
+
+            // Overhanging dark metal roof flashing cap
+            const pentCap = new THREE.Mesh(
+              new THREE.BoxGeometry(pentW + 0.36, 0.22, pentD + 0.36),
+              dm.roofFlash
+            );
+            pentCap.position.set(px, eaveY + 3.58, pz);
+            pentCap.castShadow = true;
+            this.group.add(pentCap);
+
+            // Recessed horizontal intake louver grilles on opposing faces
+            const louverW = Math.max(1.8, pentW * 0.68);
+            const louverD = Math.max(1.6, pentD * 0.68);
+            for (const sz of [-1, 1]) {
+              for (const lyOff of [-0.32, 0.08, 0.48]) {
+                const strip = new THREE.Mesh(new THREE.BoxGeometry(louverW, 0.16, 0.08), dm.louverDark);
+                strip.position.set(px, eaveY + 2.1 + lyOff, pz + sz * (pentD * 0.5 + 0.02));
+                this.group.add(strip);
+              }
+            }
+            for (const sx of [-1, 1]) {
+              for (const lyOff of [-0.32, 0.08, 0.48]) {
+                const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, louverD), dm.louverDark);
+                strip.position.set(px + sx * (pentW * 0.5 + 0.02), eaveY + 2.1 + lyOff, pz);
+                this.group.add(strip);
+              }
+            }
+
+            // Slender cylindrical exhaust stacks with weather caps atop penthouse
+            const stackOffsets = pentW >= 8 ? [-pentW * 0.22, pentW * 0.22] : [0];
+            for (const sox of stackOffsets) {
+              const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.35, 8), dm.roofFlash);
+              stack.position.set(px + sox, eaveY + 4.35, pz);
+              stack.castShadow = true;
+              this.group.add(stack);
+              const cap = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.24, 8), dm.roofFlash);
+              cap.position.set(px + sox, eaveY + 5.12, pz);
+              this.group.add(cap);
+            }
           }
         }
       } else {
@@ -2957,6 +3143,32 @@ export class CampusBuilder {
         roofMesh.castShadow = true;
         roofMesh.receiveShadow = true;
         this.group.add(roofMesh);
+
+        // Dark metal ridge flashing cap along convex hip/gable/gothic_steep crests matching createPitchedRoofGeometry
+        if (roofStyle === 'hip' || roofStyle === 'gable' || roofStyle === 'gothic_steep') {
+          let rcx = 0, rcz = 0;
+          for (const [px, pz] of b.p) { rcx += px; rcz += pz; }
+          rcx /= b.p.length;
+          rcz /= b.p.length;
+          const spanX = maxX - minX;
+          const spanZ = maxZ - minZ;
+          const bcx = (minX + maxX) * 0.5;
+          const bcz = (minZ + maxZ) * 0.5;
+          const isConcave = !isPointInPolygon(b.p, rcx, rcz) || !isPointInPolygon(b.p, bcx, bcz);
+          if (!isConcave) {
+            const ridgeFactor = roofStyle === 'gable' ? 0.42 : 0.28;
+            const ridgeHalf = Math.max(0, Math.abs(spanX - spanZ) * ridgeFactor);
+            const alongX = spanX >= spanZ;
+            const ridgeLen = Math.max(0.65, ridgeHalf * 2 + 0.35);
+            const ridgeCap = new THREE.Mesh(
+              new THREE.BoxGeometry(alongX ? ridgeLen : 0.30, 0.18, alongX ? 0.30 : ridgeLen),
+              dm.roofFlash
+            );
+            ridgeCap.position.set(rcx, eaveY + 0.68 + ridgeH + 0.06, rcz);
+            ridgeCap.castShadow = true;
+            this.group.add(ridgeCap);
+          }
+        }
       }
 
       // 5. Classical columned portico on buildings that have one (Goldwin Smith faces WEST onto Arts Quad!)
@@ -3031,33 +3243,7 @@ export class CampusBuilder {
     const hasWaterTable = winStyle === 'classical_tall' || winStyle === 'gothic_lancet' || winStyle === 'roman_arched';
 
     // Shared lightweight materials cached on instance so optimizer batches all entrances, dormers & plaque trims!
-    if (!this._detailMats) {
-      this._detailMats = {
-        stepStone: new THREE.MeshLambertMaterial({ color: '#8f908a' }),
-        railMetal: new THREE.MeshStandardMaterial({ color: '#3b4048', roughness: 0.35, metalness: 0.78 }),
-        bikeSteel: new THREE.MeshStandardMaterial({ color: '#aeb5bd', roughness: 0.3, metalness: 0.82 }),
-        doorFrame: new THREE.MeshLambertMaterial({ color: '#272a30' }),
-        doorGlass: new THREE.MeshStandardMaterial({
-          color: '#5c82a6',
-          emissive: new THREE.Color('#ffb85c'),
-          emissiveIntensity: 0,
-          roughness: 0.18,
-          metalness: 0.55,
-        }),
-        sconceGlow: new THREE.MeshStandardMaterial({
-          color: '#e8dcc4',
-          emissive: new THREE.Color('#ffbe66'),
-          emissiveIntensity: 0,
-          roughness: 0.35,
-        }),
-        binDark: new THREE.MeshLambertMaterial({ color: '#1b1d22' }),
-        binBlue: new THREE.MeshLambertMaterial({ color: '#1f5ea8' }),
-        hedge: new THREE.MeshLambertMaterial({ color: '#2f5c30' }),
-        hvac: new THREE.MeshLambertMaterial({ color: '#889098' }),
-        plaqueBronze: new THREE.MeshStandardMaterial({ color: '#2d2620', roughness: 0.44, metalness: 0.52 }),
-      };
-    }
-    const dm = this._detailMats;
+    const dm = this._getDetailMats();
 
     // Determine polygon winding for outward normals
     let area = 0;
@@ -3169,11 +3355,38 @@ export class CampusBuilder {
         }
       }
 
-      // 3D Brick/Stone Chimneys on Tudor & historic residential buildings
-      if (spec.hasChimneys && i === 0 && len >= 10) {
-        const ch = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.6, 1.1), trimMat);
-        ch.position.set((x0 + x1) * 0.5 - nx * 1.8, eaveY + 2.4, (z0 + z1) * 0.5 - nz * 1.8);
-        this.group.add(ch);
+      // 3D Brick/Stone Chimneys with base flashing, corbeled stone crown & twin clay flue pots (strictly inside footprint)
+      const oppEdgeIdx = Math.floor(n / 2);
+      if (spec.hasChimneys && ((i === 0 && len >= 10) || (i === oppEdgeIdx && oppEdgeIdx !== 0 && len >= 18))) {
+        const chX = (x0 + x1) * 0.5 - nx * 1.8;
+        const chZ = (z0 + z1) * 0.5 - nz * 1.8;
+        if (isPointInPolygon(pts, chX, chZ)) {
+          const chGroup = new THREE.Group();
+          chGroup.position.set(chX, eaveY + 0.72, chZ);
+          chGroup.rotation.y = angle;
+          // Dark metal base flashing collar
+          const collar = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 1.36), dm.roofFlash);
+          collar.position.y = 0.12;
+          chGroup.add(collar);
+          // Masonry shaft
+          const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.12, 3.4, 1.12), trimMat);
+          shaft.position.y = 1.82;
+          shaft.castShadow = true;
+          chGroup.add(shaft);
+          // Overhanging corbeled stone crown cap
+          const crown = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.28, 1.38), trimMat);
+          crown.position.y = 3.62;
+          crown.castShadow = true;
+          chGroup.add(crown);
+          // Twin cylindrical terracotta clay flue pots
+          for (const fz of [-0.26, 0.26]) {
+            const flue = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.62, 8), dm.flueClay);
+            flue.position.set(0, 4.04, fz);
+            flue.castShadow = true;
+            chGroup.add(flue);
+          }
+          this.group.add(chGroup);
+        }
       }
 
       // 3D Cantilevered Glass/Metal Entrance Canopy on contemporary buildings
@@ -3430,10 +3643,40 @@ export class CampusBuilder {
           }
         }
         if (validMech) {
+          const mechGroup = new THREE.Group();
+          mechGroup.position.set(mechX, eaveY + 0.76, mechZ);
+          mechGroup.rotation.y = bestEdge.angle;
+
           const mech = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.1, 5.4), dm.hvac);
-          mech.position.set(mechX, eaveY + 1.15, mechZ);
-          mech.rotation.y = bestEdge.angle;
-          this.group.add(mech);
+          mech.position.y = 1.05;
+          mech.castShadow = true;
+          mechGroup.add(mech);
+
+          // Overhanging dark metal flashing cap
+          const mechCap = new THREE.Mesh(new THREE.BoxGeometry(4.46, 0.18, 5.66), dm.roofFlash);
+          mechCap.position.y = 2.18;
+          mechCap.castShadow = true;
+          mechGroup.add(mechCap);
+
+          // Recessed horizontal intake louver grille strips on opposing faces
+          for (const sx of [-2.12, 2.12]) {
+            for (const ly of [0.68, 1.08, 1.48]) {
+              const lStrip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 3.8), dm.louverDark);
+              lStrip.position.set(sx, ly, 0);
+              mechGroup.add(lStrip);
+            }
+          }
+
+          // Slender exhaust stack with weather cap
+          const exStack = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, 1.05, 8), dm.roofFlash);
+          exStack.position.set(0, 2.75, 1.2);
+          exStack.castShadow = true;
+          mechGroup.add(exStack);
+          const exCap = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.20, 8), dm.roofFlash);
+          exCap.position.set(0, 3.35, 1.2);
+          mechGroup.add(exCap);
+
+          this.group.add(mechGroup);
         }
       }
     }
@@ -3577,7 +3820,7 @@ export class CampusBuilder {
       const bShape = ensureShape();
 
       // (1) Crisp 1.55m-tall brushed aluminum parapet/clerestory band extruded directly from b.p + dark cap membrane
-      const bandGeo = createWallRingGeometry(pts, eaveY + 0.70, 1.55, 16, 4);
+      const bandGeo = createWallRingGeometry(pts, eaveY + 0.70, 1.55, 16, 4, { enableAO: false });
       const bandMesh = new THREE.Mesh(bandGeo, metalMat);
       bandMesh.castShadow = true;
       bandMesh.receiveShadow = true;

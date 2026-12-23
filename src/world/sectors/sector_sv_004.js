@@ -872,11 +872,25 @@ export function buildSector(ctx) {
   addDeciduousTree(-468.5, 275.0, 1.22, 29);
 
   // 9. PARKED CARS ALONG EAST CURB OF STEWART AVE (SV 0°, 120°, 180°)
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, zFront, zRear) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, zFront);
+    const fr = wheelY(halfTrack, zFront);
+    const rl = wheelY(-halfTrack, zRear);
+    const rr = wheelY(halfTrack, zRear);
+    const pitchSlope = (fl + fr - rl - rr) / (2 * (zFront - zRear));
+    const rollSlope = (fr + rr - fl - rl) / (4 * halfTrack);
+    const originY = (fl + fr + rl + rr) / 4 - pitchSlope * (zFront + zRear) * 0.5;
+    vehicle.position.set(x, originY, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(-Math.atan(pitchSlope), yaw, Math.atan(rollSlope));
+  }
+
   function addParkedCar(x, z, yaw, bodyHex) {
-    const y = getHeight(x, z);
     const car = new THREE.Group();
-    car.position.set(x, y + 0.04, z);
-    car.rotation.y = yaw;
+    seatVehicle(car, x, z, yaw, 0.84, 1.28, -1.28);
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.34, metalness: 0.45 });
     const glassMat = new THREE.MeshStandardMaterial({ color: '#273544', roughness: 0.16, metalness: 0.55 });
@@ -909,7 +923,7 @@ export function buildSector(ctx) {
   // Red & dark sedans parked north on east curb of Stewart Ave (SV 0°), silver sedan south on east curb (SV 120°/180°)
   addParkedCar(-444.3, 229.0, 0.24, '#b82824');
   addParkedCar(-445.9, 222.5, 0.24, '#2c3340');
-  addParkedCar(-430.9, 281.5, 0.42, '#cfd4da');
+  addParkedCar(-428.0, 282.5, 0.42, '#cfd4da');
 
   // Smooth day / sunset / night fade for lamp lenses & additive halos
   if (Array.isArray(ctx?.animatables)) {

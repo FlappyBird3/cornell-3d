@@ -386,11 +386,24 @@ export function buildSector(ctx) {
   // ---------------------------------------------------------------------------
   // 3. PARKED CARS (Driveway & Edgemoor Lane — matching SV 60°, 120°, 180°, 240°)
   // ---------------------------------------------------------------------------
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, zFront, zRear) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, zFront);
+    const fr = wheelY(halfTrack, zFront);
+    const rl = wheelY(-halfTrack, zRear);
+    const rr = wheelY(halfTrack, zRear);
+    const pitchSlope = (fl + fr - rl - rr) / (2 * (zFront - zRear));
+    const rollSlope = (fr + rr - fl - rl) / (4 * halfTrack);
+    const originY = (fl + fr + rl + rr) / 4 - pitchSlope * (zFront + zRear) * 0.5;
+    vehicle.position.set(x, originY, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(-Math.atan(pitchSlope), yaw, Math.atan(rollSlope));
+  }
+
   function addParkedCar(x, z, yaw, bodyHex, isSUV = false) {
-    const y = getHeight(x, z);
     const car = new THREE.Group();
-    car.position.set(x, y + 0.04, z);
-    car.rotation.y = yaw;
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.32, metalness: 0.45 });
     const tireMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 });
@@ -398,6 +411,7 @@ export function buildSector(ctx) {
     const hCab = isSUV ? 0.64 : 0.52;
     const len = isSUV ? 4.45 : 4.25;
     const w = isSUV ? 1.88 : 1.78;
+    seatVehicle(car, x, z, yaw, w * 0.48, len * 0.31, -len * 0.31);
 
     // Lower body
     const lower = new THREE.Mesh(new THREE.BoxGeometry(w, hBody, len), bodyMat);
@@ -435,11 +449,11 @@ export function buildSector(ctx) {
   addParkedCar(-284.5, 476.0, 1.35, '#8a8e94', true);   // Silver SUV on west parking side
   addParkedCar(-284.3, 482.5, 1.38, '#2b2d30', false);  // Black sedan on west parking side
   addParkedCar(-284.0, 488.8, 1.42, '#5e3532', false);  // Maroon sedan on west parking side
-  addParkedCar(-283.5, 496.5, 1.32, '#9a968c', true);   // Tan/silver SUV at rear of lot
+  addParkedCar(-280.5, 492.5, 1.32, '#9a968c', true);   // Tan/silver SUV at rear of lot
 
   // Street-parked cars on Edgemoor Lane (33m north, SV 60°, 120°, 240°)
-  addParkedCar(-263.5, 458.4, Math.PI / 2 - 0.04, '#9a6840', true);  // Bronze/copper SUV east of driveway
-  addParkedCar(-292.0, 458.8, Math.PI / 2 - 0.04, '#1c2026', true);  // Black SUV west of driveway
+  addParkedCar(-263.5, 459.4, Math.PI / 2 - 0.04, '#9a6840', true);  // Bronze/copper SUV east of driveway
+  addParkedCar(-292.0, 460.2, Math.PI / 2 - 0.04, '#1c2026', true);  // Black SUV west of driveway
 
   // ---------------------------------------------------------------------------
   // 4. EDGEMOOR LANE FRONTAGE (Sidewalk, Fire Hydrant, Sign Pole, Utility Pole)
@@ -497,8 +511,8 @@ export function buildSector(ctx) {
   group.add(signPlate);
 
   // Wooden utility pole on north side of Edgemoor Lane (SV 60° & 120°)
-  const poleX = -261.0;
-  const poleZ = 451.8;
+  const poleX = -264.8;
+  const poleZ = 451.5;
   const poleY = getHeight(poleX, poleZ);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 12.0, 8), matBark);
   pole.position.set(poleX, poleY + 4.5, poleZ); // sunk 1.5m
@@ -517,7 +531,14 @@ export function buildSector(ctx) {
     t.position.set(x, y, z);
 
     const trunkH = 5.4 * scale;
-    const sink = 2.0;
+    const rRoot = 0.65 * scale;
+    const minRootY = Math.min(
+      getHeight(x - rRoot, z - rRoot),
+      getHeight(x + rRoot, z - rRoot),
+      getHeight(x - rRoot, z + rRoot),
+      getHeight(x + rRoot, z + rRoot)
+    );
+    const sink = Math.max(2.0, y - minRootY + 1.2);
     const trunk = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24 * scale, 0.42 * scale, trunkH + sink, 7),
       matBark
@@ -549,8 +570,17 @@ export function buildSector(ctx) {
     const y = getHeight(x, z);
     const t = new THREE.Group();
     t.position.set(x, y, z);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * scale, 0.34 * scale, 6.0 * scale + 2.0, 6), matBark);
-    trunk.position.y = 3.0 * scale - 1.0;
+    const trunkH = 6.0 * scale;
+    const rRoot = 0.65 * scale;
+    const minRootY = Math.min(
+      getHeight(x - rRoot, z - rRoot),
+      getHeight(x + rRoot, z - rRoot),
+      getHeight(x - rRoot, z + rRoot),
+      getHeight(x + rRoot, z + rRoot)
+    );
+    const sink = Math.max(2.0, y - minRootY + 1.2);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * scale, 0.34 * scale, trunkH + sink, 6), matBark);
+    trunk.position.y = (trunkH - sink) * 0.5;
     t.add(trunk);
     for (let i = 0; i < 4; i++) {
       const cone = new THREE.Mesh(

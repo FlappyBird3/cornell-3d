@@ -276,12 +276,27 @@ export function buildSector(ctx) {
     group.add(lGroup);
   }
 
+  // Helper: 4-wheel plane-fitting vehicle DEM seating
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, zFront, zRear) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getH(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, zFront);
+    const fr = wheelY(halfTrack, zFront);
+    const rl = wheelY(-halfTrack, zRear);
+    const rr = wheelY(halfTrack, zRear);
+    const pitchSlope = (fl + fr - rl - rr) / (2 * (zFront - zRear));
+    const rollSlope = (fr + rr - fl - rl) / (4 * halfTrack);
+    const originY = (fl + fr + rl + rr) / 4 - pitchSlope * (zFront + zRear) * 0.5;
+    vehicle.position.set(x, originY, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(-Math.atan(pitchSlope), yaw, Math.atan(rollSlope));
+  }
+
   // Helper: parked car
   function addParkedCar(x, z, yaw, bodyHex, isSUV = false) {
-    const y = getH(x, z);
     const car = new THREE.Group();
-    car.position.set(x, y + 0.04, z);
-    car.rotation.y = yaw;
+    seatVehicle(car, x, z, yaw, 0.86, 1.32, -1.32);
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.35, metalness: 0.45 });
     const glassMat = new THREE.MeshStandardMaterial({ color: '#1f2833', roughness: 0.18, metalness: 0.7 });
@@ -555,9 +570,9 @@ export function buildSector(ctx) {
     }
   }
 
-  // Llenroc stone retaining wall along the Keeton House footpath (-423.4, 186.7 -> -391.4, 177.4)
+  // Llenroc stone retaining wall along the Keeton House footpath (-423.4, 187.0 -> -391.4, 177.5)
   addPolylineStrip(
-    [[-423.0, 184.8], [-408.0, 180.3], [-392.0, 175.6]],
+    [[-423.4, 187.0], [-407.5, 182.2], [-391.4, 177.5]],
     0.55, 1.05, 1.8, llenrocMat
   );
 
@@ -571,8 +586,8 @@ export function buildSector(ctx) {
   const pkLen = Math.hypot(pkDx, pkDz); // ~22.1m
   const pkYaw = Math.atan2(pkDx, pkDz);
   // Outward north-northwest normal toward Mary Ann Wood Dr
-  const pkOutX = pkDz / pkLen;
-  const pkOutZ = -pkDx / pkLen;
+  const pkOutX = -pkDz / pkLen;
+  const pkOutZ = pkDx / pkLen;
 
   // Deep Llenroc stone foundation plinth along north & west facade so no slope gap shows (fixes sim_before_180)
   const pkMidX = (pkX1 + pkX2) * 0.5;
@@ -745,21 +760,38 @@ export function buildSector(ctx) {
     group.add(cap);
   }
 
-  // Bike rack near Keeton south walkway
+  // Bike rack near Keeton south walkway (grounded concrete base rail + vertical hoop legs)
   {
     const rx = -419.8, rz = 187.0;
-    const ry = getH(rx, rz);
+    addPolylineStrip(
+      [[rx - 0.3, rz + 0.09], [rx + 3 * 0.55 + 0.3, rz - 3 * 0.16 - 0.09]],
+      0.85, 0.08, 0.6, concreteMat
+    );
+    const legGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.65, 6);
     for (let i = 0; i < 4; i++) {
+      const hx = rx + i * 0.55;
+      const hz = rz - i * 0.16;
+      const hy = getH(hx, hz);
+      const hoopGroup = new THREE.Group();
+      hoopGroup.position.set(hx, hy, hz);
+      hoopGroup.rotation.y = 1.25;
       const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.03, 6, 12, Math.PI), steelPipeMat);
-      hoop.position.set(rx + i * 0.55, ry + 0.35, rz - i * 0.16);
-      hoop.rotation.y = 1.25;
-      group.add(hoop);
+      hoop.position.y = 0.35;
+      hoop.castShadow = true;
+      hoopGroup.add(hoop);
+      for (const lx of [-0.35, 0.35]) {
+        const leg = new THREE.Mesh(legGeo, steelPipeMat);
+        leg.position.set(lx, 0.025, 0);
+        leg.castShadow = true;
+        hoopGroup.add(leg);
+      }
+      group.add(hoopGroup);
     }
   }
 
   // Parked cars along Mary Ann Wood Dr south curb & Stewart Ave east curb (matching sv_120 & sv_180!)
-  addParkedCar(-403.0, 195.8, -1.32, '#c8ccd2', true);   // Silver SUV on Mary Ann Wood Dr
-  addParkedCar(-393.0, 193.0, -1.36, '#2e405c', false);  // Dark blue sedan on Mary Ann Wood Dr
+  addParkedCar(-402.5, 197.8, -1.32, '#c8ccd2', true);   // Silver SUV on Mary Ann Wood Dr
+  addParkedCar(-392.5, 195.2, -1.36, '#2e405c', false);  // Dark blue sedan on Mary Ann Wood Dr
   addParkedCar(-448.8, 207.5, -0.24, '#c7ccd1', true);   // Silver crossover on Stewart Ave (sv_120)
   addParkedCar(-447.2, 214.5, -0.24, '#243554', true);   // Dark blue SUV on Stewart Ave (sv_120)
   addParkedCar(-445.6, 221.2, -0.24, '#a6332e', false);  // Red sedan on Stewart Ave (sv_120/180)
@@ -771,7 +803,7 @@ export function buildSector(ctx) {
   const keetonSlopeShrubs = [
     [-443.5, 193.5, 1.35], [-439.8, 194.0, 1.5], [-435.5, 192.6, 1.4],
     [-431.2, 191.5, 1.3],  [-427.8, 190.2, 1.2], [-446.5, 187.2, 1.45],
-    [-447.5, 181.5, 1.4],  [-446.8, 175.0, 1.5], [-434.0, 188.5, 1.25],
+    [-447.5, 181.5, 1.4],  [-446.8, 175.0, 1.5], [-434.5, 190.8, 1.25],
   ];
   for (const [x, z, s] of keetonSlopeShrubs) addShrub(x, z, s);
 

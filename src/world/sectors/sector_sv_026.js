@@ -294,12 +294,26 @@ export function buildSector(ctx) {
     group.add(tree);
   }
 
+  // Helper: 4-wheel plane-fitting vehicle DEM seating
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, zFront, zRear) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getH(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, zFront);
+    const fr = wheelY(halfTrack, zFront);
+    const rl = wheelY(-halfTrack, zRear);
+    const rr = wheelY(halfTrack, zRear);
+    const pitchSlope = (fl + fr - rl - rr) / (2 * (zFront - zRear));
+    const rollSlope = (fr + rr - fl - rl) / (4 * halfTrack);
+    const originY = (fl + fr + rl + rr) / 4 - pitchSlope * (zFront + zRear) * 0.5;
+    vehicle.position.set(x, originY, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(-Math.atan(pitchSlope), yaw, Math.atan(rollSlope));
+  }
+
   // Helper: parked vehicle (sedan, minivan, suv, pickup)
   function addVehicle(x, z, yaw, type = 'sedan', bodyHex = 0x9aa0a6) {
-    const y = getH(x, z) + 0.08;
     const car = new THREE.Group();
-    car.position.set(x, y, z);
-    car.rotation.y = yaw;
 
     const matBody = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.36, metalness: 0.35 });
     const dims =
@@ -310,6 +324,8 @@ export function buildSector(ctx) {
           : type === 'suv'
             ? { w: 1.88, len: 4.55, lowerH: 0.74, cabLen: 2.65, cabZ: -0.25, cabH: 0.68 }
             : { w: 1.8, len: 4.45, lowerH: 0.62, cabLen: 2.15, cabZ: -0.15, cabH: 0.56 };
+
+    seatVehicle(car, x, z, yaw, dims.w * 0.46, dims.len * 0.31, -dims.len * 0.31);
 
     // Lower body
     const lower = new THREE.Mesh(new THREE.BoxGeometry(dims.w, dims.lowerH, dims.len), matBody);
@@ -520,8 +536,8 @@ export function buildSector(ctx) {
   ];
   for (const c of northParked) {
     const s = southAveAtX(c.x);
-    // Sit neatly right next to the north curb (offset ~2.85m north)
-    addVehicle(s.x + s.nx * 2.85, s.z + s.nz * 2.85, s.yaw, c.type, c.color);
+    // Sit neatly right next to the north curb (offset ~3.55m north)
+    addVehicle(s.x + s.nx * 3.55, s.z + s.nz * 3.55, s.yaw, c.type, c.color);
   }
 
   // =========================================================================
@@ -548,7 +564,7 @@ export function buildSector(ctx) {
   // Silver Toyota Tacoma pickup truck parallel-parked along south curb (240° & 300° Street View)
   {
     const s = southAveAtX(-354.5);
-    addVehicle(s.x - s.nx * 2.85, s.z - s.nz * 2.85, s.yaw + Math.PI, 'pickup', 0xa6adb5);
+    addVehicle(s.x - s.nx * 3.55, s.z - s.nz * 3.55, s.yaw + Math.PI, 'pickup', 0xa6adb5);
   }
 
   // Tall manicured privet hedge along north yard of Kappa Alpha Theta (180° & 240° Street View)
@@ -598,7 +614,7 @@ export function buildSector(ctx) {
     const az = 367.2;
     const ay = getH(ax, az);
     const apron = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.4, 2.0), matSidewalk);
-    apron.position.set(ax, ay - 0.16, az);
+    apron.position.set(ax, ay + 0.08, az);
     apron.receiveShadow = true;
     group.add(apron);
 
@@ -698,7 +714,7 @@ export function buildSector(ctx) {
     const iz = 362.5;
     const iy = getH(ix, iz);
     const turf = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.1, 0.45, 14), matLawn);
-    turf.position.set(ix, iy - 0.22, iz);
+    turf.position.set(ix, iy - 0.12, iz);
     turf.scale.set(1.26, 1.0, 0.48);
     turf.rotation.y = -0.18;
     turf.receiveShadow = true;
@@ -763,7 +779,7 @@ export function buildSector(ctx) {
   // Dark pickup truck parked on south curb east of island (60° & 120° Street View)
   {
     const s = southAveAtX(-314.5);
-    addVehicle(s.x - s.nx * 2.75, s.z - s.nz * 2.75, s.yaw, 'pickup', 0x26282c);
+    addVehicle(s.x - s.nx * 3.55, s.z - s.nz * 3.55, s.yaw, 'pickup', 0x26282c);
   }
 
   // Pi Kappa Alpha rooftop brick chimneys
@@ -800,10 +816,11 @@ export function buildSector(ctx) {
   // Stewart Ave / South Ave western crosswalk stripes & Stop sign (~34m west of point)
   {
     const s = southAveAtX(-375.5);
-    const cy = getH(s.x, s.z);
     for (let k = -2; k <= 2; k++) {
+      const sx = s.x + s.nx * (k * 1.15);
+      const sz = s.z + s.nz * (k * 1.15);
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 2.2), matWhiteStripe);
-      stripe.position.set(s.x + s.nx * (k * 1.15), cy + 0.04, s.z + s.nz * (k * 1.15));
+      stripe.position.set(sx, getH(sx, sz) + 0.31, sz);
       stripe.rotation.y = s.yaw;
       group.add(stripe);
     }

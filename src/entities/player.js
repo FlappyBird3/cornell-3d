@@ -16,6 +16,45 @@ export const MODE_CONFIG = {
   dragon:  { label: 'DRAGON ROCKET', maxSpeed: 64, sprintSpeed: 96, accel: 75, turnSpeed: 2.6, camDist: 14.5, camH: 5.8 },
 };
 
+export const BEAR_OUTFITS = {
+  hoodie: {
+    id: 'hoodie',
+    shortLabel: 'HOODIE',
+    label: 'CLASSIC CORNELL HOODIE',
+    sub: 'Carnelian Big Red fleece & white C emblem',
+  },
+  hockey: {
+    id: 'hockey',
+    shortLabel: 'HOCKEY',
+    label: 'LYNAH BIG RED HOCKEY',
+    sub: 'Carnelian game jersey & Cornell helmet',
+  },
+  winter: {
+    id: 'winter',
+    shortLabel: 'WINTER',
+    label: 'ITHACA WINTER PUFFER',
+    sub: 'Quilted puffer, striped pom beanie & knit scarf',
+  },
+  grad: {
+    id: 'grad',
+    shortLabel: 'GRAD',
+    label: 'COMMENCEMENT CAP & GOWN',
+    sub: 'Academic robe, Carnelian stole & mortarboard',
+  },
+};
+
+const BEAR_OUTFIT_ORDER = ['hoodie', 'hockey', 'winter', 'grad'];
+const BEAR_OUTFIT_STORAGE_KEY = 'cornell3d_bear_outfit_v1';
+
+const MODE_SHORT_LABEL = {
+  jetpack: 'JETPACK',
+  bike: 'BIKE',
+  car: 'ROADSTER',
+  tcat: 'TCAT 30',
+  dragon: 'DRAGON',
+  walk: 'BEAR',
+};
+
 const SLOPE_HALF_SPAN = {
   walk: 0.65,
   jetpack: 0.65,
@@ -109,6 +148,27 @@ export class PlayerController {
     this._emote = { active: null, lastName: null, elapsed: 0, duration: 0, blend: 0 };
     this._airBrakeCooldown = 0;
 
+    // Zero-GC flight & vehicle telemetry snapshot state
+    this._isBoosting = false;
+    this._isAirBraking = false;
+    this._isBraking = false;
+    this._telemetrySnap = {
+      active: false,
+      mode: 'walk',
+      modeLabel: 'BEAR',
+      mph: 0,
+      speedNorm: 0,
+      altitude: 0,
+      vy: 0,
+      gradePct: 0,
+      boost: false,
+      airBrake: false,
+      braking: false,
+      grounded: true,
+      gear: 'N',
+      flightState: 'HOVER',
+    };
+
     // Coyote time, jump buffering, sprint ignition & slope posture state
     this._coyoteTimer = 0;
     this._jumpBufferTimer = 0;
@@ -167,12 +227,16 @@ export class PlayerController {
     }
     this.models.bear.group.visible = true;
 
-    // Enhance Touchdown Bear with ear references & Cornell knit scarf
+    // Enhance Touchdown Bear with ear references, Cornell knit scarf & 4-outfit wardrobe
     this._bearEars = [];
     this._scarfGroup = null;
     this._scarfTail = null;
     this._scarfTailTip = null;
     this._enhanceTouchdownBear();
+    this.outfit = 'hoodie';
+    this._outfitRig = null;
+    this._gradTasselPivot = null;
+    this._initTouchdownOutfits();
 
     // Upgrade all 4 vehicles with front-wheel steering pivots & Cornell trim
     this._vehicleRig = {
@@ -305,6 +369,388 @@ export class PlayerController {
     this._scarfGroup = scarfGroup;
     this._scarfTail = scarfTail;
     this._scarfTailTip = scarfTailTip;
+  }
+
+  _initTouchdownOutfits() {
+    const bear = this.models.bear;
+    if (!bear || !bear.group || !bear.head || !bear.leftArm || !bear.rightArm) return;
+
+    // Locate the torso child Group near y = 1.13 that is not head/arms/legs/jetpack/scarf
+    const known = new Set([
+      bear.head,
+      bear.leftArm,
+      bear.rightArm,
+      bear.leftLeg,
+      bear.rightLeg,
+      bear.jetpackGroup,
+      this._scarfGroup,
+    ]);
+    let torso = null;
+    for (const child of bear.group.children) {
+      if (child.isGroup && !known.has(child) && Math.abs(child.position.y - 1.13) < 0.25) {
+        torso = child;
+        break;
+      }
+    }
+    if (!torso) return;
+
+    // Identify shared redHoodieMat & redRibMat from torso meshes before cloning
+    let origPrimaryMat = null;
+    let origTrimMat = null;
+    for (const child of torso.children) {
+      if (!child.isMesh || !child.material || !child.material.color) continue;
+      const hex = child.material.color.getHex();
+      if (!origPrimaryMat && hex === 0xb31b1b) origPrimaryMat = child.material;
+      if (!origTrimMat && hex === 0x861111) origTrimMat = child.material;
+    }
+
+    const garmentPrimaryMat = origPrimaryMat
+      ? origPrimaryMat.clone()
+      : new THREE.MeshStandardMaterial({ color: 0xb31b1b, roughness: 0.78, metalness: 0.05 });
+    const garmentTrimMat = origTrimMat
+      ? origTrimMat.clone()
+      : new THREE.MeshStandardMaterial({ color: 0x861111, roughness: 0.85, metalness: 0.05 });
+
+    // Clone garment materials on torso, leftArm & rightArm only (leaves sneakers & jetpack untouched)
+    const hoodieOnlyMeshes = [];
+    const emblemMeshes = [];
+    const rebindGarment = (root) => {
+      for (const child of root.children) {
+        if (!child.isMesh) continue;
+        if (origPrimaryMat && child.material === origPrimaryMat) {
+          child.material = garmentPrimaryMat;
+        } else if (origTrimMat && child.material === origTrimMat) {
+          child.material = garmentTrimMat;
+        }
+      }
+    };
+    rebindGarment(torso);
+    rebindGarment(bear.leftArm);
+    rebindGarment(bear.rightArm);
+
+    for (const child of torso.children) {
+      if (!child.isMesh) continue;
+      const p = child.position;
+      if (child.geometry && child.geometry.type === 'PlaneGeometry') {
+        emblemMeshes.push(child);
+      } else if (
+        // Front kangaroo pocket
+        (p.z < -0.18 && p.y < 0) ||
+        // Front hoodie drawstrings & aglets
+        (p.z < -0.22 && p.y > 0.03 && Math.abs(p.x) > 0.03) ||
+        // Rear hood collar, pouch & lining
+        (p.y >= 0.29 && p.z >= 0.02)
+      ) {
+        hoodieOnlyMeshes.push(child);
+      }
+    }
+
+    // Shared outfit materials (0 lights, zero shadows on decorative attachments)
+    const carnelianMat = new THREE.MeshStandardMaterial({ color: 0xb31b1b, roughness: 0.68, metalness: 0.06 });
+    const carnelianGlossMat = new THREE.MeshStandardMaterial({ color: 0xb31b1b, roughness: 0.28, metalness: 0.18 });
+    const carnelianSatinMat = new THREE.MeshStandardMaterial({ color: 0xc21e1e, roughness: 0.38, metalness: 0.14 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f7f5, roughness: 0.72, metalness: 0.04 });
+    const blackMat = new THREE.MeshStandardMaterial({ color: 0x121216, roughness: 0.82, metalness: 0.06 });
+    const gownBlackMat = new THREE.MeshStandardMaterial({ color: 0x121216, roughness: 0.90, metalness: 0.03 });
+    const pufferMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.58, metalness: 0.08 });
+    const pufferDarkMat = new THREE.MeshStandardMaterial({ color: 0x12151b, roughness: 0.66, metalness: 0.08 });
+    const visorMat = new THREE.MeshStandardMaterial({
+      color: 0x151820,
+      roughness: 0.12,
+      metalness: 0.65,
+      transparent: true,
+      opacity: 0.82,
+    });
+    const silverMat = new THREE.MeshStandardMaterial({ color: 0xd8dee6, roughness: 0.24, metalness: 0.85 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8c252, roughness: 0.36, metalness: 0.58 });
+
+    const makeGroup = (parent, name) => {
+      const g = new THREE.Group();
+      g.name = name;
+      g.visible = false;
+      parent.add(g);
+      return g;
+    };
+
+    const addPart = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+      const m = this._addNoShadowMesh(parent, geo, mat, x, y, z, rx, ry, rz);
+      if (sx !== 1 || sy !== 1 || sz !== 1) m.scale.set(sx, sy, sz);
+      return m;
+    };
+
+    // --- 1. HOCKEY OUTFIT: Lynah Big Red Hockey Jersey + Helmet ---
+    const hockeyTorso = makeGroup(torso, 'OutfitHockeyTorso');
+    const hockeyArmL = makeGroup(bear.leftArm, 'OutfitHockeyArmL');
+    const hockeyArmR = makeGroup(bear.rightArm, 'OutfitHockeyArmR');
+    const hockeyHead = makeGroup(bear.head, 'OutfitHockeyHead');
+
+    // Bold Carnelian / White / Black horizontal lower jersey stripes
+    addPart(hockeyTorso, new THREE.CylinderGeometry(0.273, 0.275, 0.048, 18, 1, true), whiteMat, 0, -0.10, 0, 0, 0, 0, 1.125, 1, 0.865);
+    addPart(hockeyTorso, new THREE.CylinderGeometry(0.274, 0.276, 0.044, 18, 1, true), blackMat, 0, -0.15, 0, 0, 0, 0, 1.125, 1, 0.865);
+    addPart(hockeyTorso, new THREE.CylinderGeometry(0.272, 0.268, 0.042, 18, 1, true), whiteMat, 0, -0.20, 0, 0, 0, 0, 1.12, 1, 0.86);
+
+    // Shoulder yokes (white with crisp black lower trim)
+    addPart(hockeyTorso, new THREE.SphereGeometry(0.286, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), whiteMat, 0, 0.275, 0, 0, 0, 0, 1.155, 0.52, 0.845);
+    addPart(hockeyTorso, new THREE.TorusGeometry(0.262, 0.014, 8, 20), blackMat, 0, 0.255, 0, Math.PI / 2, 0, 0, 1.12, 0.84, 1);
+
+    // V-neck lace-up collar
+    addPart(hockeyTorso, new THREE.TorusGeometry(0.155, 0.028, 8, 18), whiteMat, 0, 0.345, -0.01, Math.PI / 2 + 0.16, 0, 0);
+    for (const s of [-1, 1]) {
+      addPart(hockeyTorso, new THREE.BoxGeometry(0.028, 0.12, 0.024), whiteMat, s * 0.042, 0.275, -0.228, 0.14, 0, s * 0.34);
+    }
+    addPart(hockeyTorso, new THREE.BoxGeometry(0.052, 0.085, 0.016), blackMat, 0, 0.265, -0.222, 0.12, 0, 0);
+    for (const ly of [0.292, 0.268, 0.244]) {
+      addPart(hockeyTorso, new THREE.BoxGeometry(0.054, 0.011, 0.018), whiteMat, 0, ly, -0.232);
+    }
+
+    // Sleeve white/black/white horizontal bands
+    for (const armGrp of [hockeyArmL, hockeyArmR]) {
+      addPart(armGrp, new THREE.CylinderGeometry(0.086, 0.083, 0.042, 12), whiteMat, 0, -0.24, 0);
+      addPart(armGrp, new THREE.CylinderGeometry(0.083, 0.080, 0.036, 12), blackMat, 0, -0.285, 0);
+      addPart(armGrp, new THREE.CylinderGeometry(0.080, 0.077, 0.038, 12), whiteMat, 0, -0.33, 0);
+    }
+
+    // Carnelian Cornell hockey helmet with dark visor on bear.head
+    addPart(hockeyHead, new THREE.SphereGeometry(0.288, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), carnelianGlossMat, 0, 0.305, 0.01, -0.06, 0, 0, 1.07, 1.02, 1.02);
+    addPart(hockeyHead, new THREE.BoxGeometry(0.045, 0.025, 0.38), whiteMat, 0, 0.575, 0.01, -0.04, 0, 0);
+    // Helmet side ear-guard shells & chin strap
+    for (const s of [-1, 1]) {
+      addPart(hockeyHead, new THREE.BoxGeometry(0.038, 0.16, 0.15), carnelianGlossMat, s * 0.295, 0.31, 0.02);
+      addPart(hockeyHead, new THREE.BoxGeometry(0.016, 0.16, 0.024), blackMat, s * 0.255, 0.18, -0.08, 0.2, 0, s * 0.24);
+    }
+    addPart(hockeyHead, new THREE.BoxGeometry(0.16, 0.022, 0.028), blackMat, 0, 0.105, -0.155);
+    // Curved dark tinted hockey visor across eyes
+    addPart(hockeyHead, new THREE.CylinderGeometry(0.275, 0.275, 0.11, 16, 1, true, Math.PI * 0.72, Math.PI * 0.56), visorMat, 0, 0.35, -0.02, 0.06, 0, 0);
+    addPart(hockeyHead, new THREE.TorusGeometry(0.278, 0.010, 6, 16, Math.PI * 0.62), blackMat, 0, 0.405, -0.02, Math.PI / 2 + 0.06, 0, Math.PI * 0.19);
+
+    // --- 2. WINTER OUTFIT: Ithaca Winter Puffer + Knit Pom-Pom Beanie (+ existing animated scarf) ---
+    const winterTorso = makeGroup(torso, 'OutfitWinterTorso');
+    const winterArmL = makeGroup(bear.leftArm, 'OutfitWinterArmL');
+    const winterArmR = makeGroup(bear.rightArm, 'OutfitWinterArmR');
+    const winterHead = makeGroup(bear.head, 'OutfitWinterHead');
+
+    // Quilted horizontal puffer baffle rings on torso
+    for (const [by, rad] of [[-0.18, 0.252], [-0.07, 0.262], [0.04, 0.264], [0.15, 0.258]]) {
+      addPart(winterTorso, new THREE.TorusGeometry(rad, 0.046, 10, 20), pufferMat, 0, by, 0, Math.PI / 2, 0, 0, 1.12, 0.86, 1);
+    }
+    // Carnelian-lined stand collar
+    addPart(winterTorso, new THREE.CylinderGeometry(0.19, 0.21, 0.11, 16), pufferDarkMat, 0, 0.32, 0);
+    addPart(winterTorso, new THREE.TorusGeometry(0.175, 0.024, 8, 18), carnelianMat, 0, 0.365, 0, Math.PI / 2, 0, 0);
+    // Front zipper placket & silver zipper pull
+    addPart(winterTorso, new THREE.BoxGeometry(0.056, 0.56, 0.032), pufferDarkMat, 0, 0.03, -0.246);
+    addPart(winterTorso, new THREE.BoxGeometry(0.012, 0.54, 0.014), silverMat, 0, 0.03, -0.262);
+    addPart(winterTorso, new THREE.BoxGeometry(0.024, 0.038, 0.016), silverMat, 0, 0.24, -0.270);
+
+    // Quilted puffer baffle rings on both sleeves
+    for (const armGrp of [winterArmL, winterArmR]) {
+      for (const [sy, srad] of [[-0.11, 0.088], [-0.23, 0.084], [-0.35, 0.078]]) {
+        addPart(armGrp, new THREE.TorusGeometry(srad, 0.028, 8, 14), pufferMat, 0, sy, 0, Math.PI / 2, 0, 0);
+      }
+    }
+
+    // Carnelian-and-white striped knit pom-pom beanie sitting cleanly between the animated ears
+    addPart(winterHead, new THREE.CylinderGeometry(0.185, 0.205, 0.075, 16), whiteMat, 0, 0.505, 0.0, 0, 0, 0, 1.0, 1, 0.96);
+    addPart(winterHead, new THREE.CylinderGeometry(0.165, 0.185, 0.068, 16), carnelianMat, 0, 0.565, 0.0, 0, 0, 0, 1.0, 1, 0.96);
+    addPart(winterHead, new THREE.SphereGeometry(0.165, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), whiteMat, 0, 0.585, 0.0, 0, 0, 0, 1.0, 0.72, 0.96);
+    addPart(winterHead, new THREE.SphereGeometry(0.068, 12, 10), whiteMat, 0, 0.715, 0.0);
+
+    // --- 3. GRAD OUTFIT: Commencement Cap & Gown + Animated Tassel ---
+    const gradTorso = makeGroup(torso, 'OutfitGradTorso');
+    const gradArmL = makeGroup(bear.leftArm, 'OutfitGradArmL');
+    const gradArmR = makeGroup(bear.rightArm, 'OutfitGradArmR');
+    const gradHead = makeGroup(bear.head, 'OutfitGradHead');
+
+    // Flared lower robe skirt on torso
+    addPart(gradTorso, new THREE.CylinderGeometry(0.272, 0.355, 0.44, 18), gownBlackMat, 0, -0.36, 0, 0, 0, 0, 1.13, 1, 0.87);
+    // Front gown center pleat & collar yoke
+    addPart(gradTorso, new THREE.BoxGeometry(0.036, 0.78, 0.024), blackMat, 0, -0.05, -0.246);
+    addPart(gradTorso, new THREE.TorusGeometry(0.18, 0.034, 8, 18), gownBlackMat, 0, 0.33, 0, Math.PI / 2 + 0.12, 0, 0);
+
+    // Carnelian satin Commencement stole + white & gold honor cords
+    addPart(gradTorso, new THREE.TorusGeometry(0.185, 0.028, 8, 18, Math.PI * 1.25), carnelianSatinMat, 0, 0.34, 0.01, Math.PI / 2 + 0.12, 0, -Math.PI * 0.125);
+    for (const s of [-1, 1]) {
+      addPart(gradTorso, new THREE.BoxGeometry(0.088, 0.56, 0.022), carnelianSatinMat, s * 0.115, 0.02, -0.242, 0.04, 0, s * 0.04);
+      addPart(gradTorso, new THREE.BoxGeometry(0.088, 0.024, 0.024), whiteMat, s * 0.125, -0.245, -0.252, 0.04, 0, s * 0.04);
+      // Gold & white honor cord strands
+      addPart(gradTorso, new THREE.CylinderGeometry(0.009, 0.009, 0.48, 8), goldMat, s * 0.062, 0.06, -0.252, 0.04, 0, s * 0.03);
+      addPart(gradTorso, new THREE.CylinderGeometry(0.007, 0.007, 0.44, 8), whiteMat, s * 0.045, 0.08, -0.250, 0.04, 0, s * 0.02);
+    }
+
+    // Wide bell sleeve cuffs on both arms
+    for (const armGrp of [gradArmL, gradArmR]) {
+      addPart(armGrp, new THREE.CylinderGeometry(0.095, 0.145, 0.24, 14), gownBlackMat, 0, -0.35, 0);
+    }
+
+    // Black square mortarboard cap on bear.head with animated Carnelian-and-gold tassel
+    addPart(gradHead, new THREE.CylinderGeometry(0.185, 0.205, 0.10, 16), gownBlackMat, 0, 0.515, 0, 0, 0, 0, 1.04, 1, 0.98);
+    const mortarBoard = addPart(gradHead, new THREE.BoxGeometry(0.50, 0.022, 0.50), gownBlackMat, 0, 0.575, 0.01, -0.05, Math.PI / 4, 0);
+    addPart(gradHead, new THREE.CylinderGeometry(0.022, 0.022, 0.024, 10), goldMat, 0, 0.592, 0.01);
+
+    // Cord running from center button to right-front corner of mortarboard
+    addPart(gradHead, new THREE.BoxGeometry(0.24, 0.010, 0.010), carnelianSatinMat, 0.12, 0.588, -0.05, 0, 0.44, 0);
+    const tasselPivot = new THREE.Group();
+    tasselPivot.name = 'GradTasselPivot';
+    tasselPivot.position.set(0.22, 0.572, -0.10);
+    addPart(tasselPivot, new THREE.CylinderGeometry(0.008, 0.008, 0.13, 8), carnelianSatinMat, 0, -0.065, 0);
+    addPart(tasselPivot, new THREE.CylinderGeometry(0.018, 0.014, 0.026, 8), goldMat, 0, -0.135, 0);
+    addPart(tasselPivot, new THREE.ConeGeometry(0.024, 0.075, 10), carnelianSatinMat, 0, -0.18, 0);
+    gradHead.add(tasselPivot);
+    this._gradTasselPivot = tasselPivot;
+    void mortarBoard;
+
+    this._outfitRig = {
+      garmentPrimaryMat,
+      garmentTrimMat,
+      hoodieOnlyMeshes,
+      emblemMeshes,
+      groups: {
+        hockey: [hockeyTorso, hockeyArmL, hockeyArmR, hockeyHead],
+        winter: [winterTorso, winterArmL, winterArmR, winterHead],
+        grad: [gradTorso, gradArmL, gradArmR, gradHead],
+      },
+    };
+
+    let savedOutfit = 'hoodie';
+    try {
+      const raw = window.localStorage.getItem(BEAR_OUTFIT_STORAGE_KEY);
+      if (raw && BEAR_OUTFITS[raw]) savedOutfit = raw;
+    } catch {
+      // Ignore storage errors
+    }
+    this.setOutfit(savedOutfit, { persist: false, fx: false });
+  }
+
+  setOutfit(id, { persist = true, fx = true } = {}) {
+    if (!BEAR_OUTFITS[id]) return null;
+    const prev = this.outfit;
+    this.outfit = id;
+
+    const rig = this._outfitRig;
+    if (rig) {
+      if (id === 'winter') {
+        rig.garmentPrimaryMat.color.setHex(0x1a1d24);
+        rig.garmentPrimaryMat.roughness = 0.62;
+        rig.garmentTrimMat.color.setHex(0x12151b);
+        rig.garmentTrimMat.roughness = 0.68;
+      } else if (id === 'grad') {
+        rig.garmentPrimaryMat.color.setHex(0x121216);
+        rig.garmentPrimaryMat.roughness = 0.90;
+        rig.garmentTrimMat.color.setHex(0x0d0d10);
+        rig.garmentTrimMat.roughness = 0.92;
+      } else {
+        // Classic Carnelian palette for 'hoodie' and 'hockey'
+        rig.garmentPrimaryMat.color.setHex(0xb31b1b);
+        rig.garmentPrimaryMat.roughness = id === 'hockey' ? 0.66 : 0.78;
+        rig.garmentTrimMat.color.setHex(0x861111);
+        rig.garmentTrimMat.roughness = id === 'hockey' ? 0.72 : 0.85;
+      }
+
+      const showHoodieParts = id === 'hoodie';
+      for (let i = 0; i < rig.hoodieOnlyMeshes.length; i++) {
+        rig.hoodieOnlyMeshes[i].visible = showHoodieParts;
+      }
+
+      const showEmblems = id === 'hoodie' || id === 'hockey';
+      for (let i = 0; i < rig.emblemMeshes.length; i++) {
+        rig.emblemMeshes[i].visible = showEmblems;
+      }
+
+      for (const [key, grpList] of Object.entries(rig.groups)) {
+        const vis = key === id;
+        for (let i = 0; i < grpList.length; i++) {
+          grpList[i].visible = vis;
+        }
+      }
+    }
+
+    this._syncFirstPersonVisibility();
+
+    if (persist) {
+      try {
+        window.localStorage.setItem(BEAR_OUTFIT_STORAGE_KEY, id);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (fx && prev !== id && this._particles) {
+      this._squashY = 1.15;
+      this._squashVel = 1.1;
+      this._earBounce = Math.max(this._earBounce, 0.85);
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2 + Math.random() * 0.35;
+        const spd = 1.6 + Math.random() * 1.5;
+        const isWhite = (i & 1) === 0;
+        this._spawnParticle(
+          this.pos.x + Math.cos(ang) * 0.32,
+          this.pos.y + 1.35 + Math.random() * 0.45,
+          this.pos.z + Math.sin(ang) * 0.32,
+          Math.cos(ang) * spd,
+          1.7 + Math.random() * 1.6,
+          Math.sin(ang) * spd,
+          0.48 + Math.random() * 0.2,
+          0.20,
+          -0.16,
+          isWhite ? 0.98 : 0.78, isWhite ? 0.98 : 0.14, isWhite ? 0.98 : 0.14,
+          isWhite ? 0.92 : 1.0,  isWhite ? 0.94 : 0.36, isWhite ? 0.98 : 0.28
+        );
+      }
+    }
+
+    return this.outfit;
+  }
+
+  cycleOutfit() {
+    const idx = BEAR_OUTFIT_ORDER.indexOf(this.outfit);
+    const next = BEAR_OUTFIT_ORDER[(idx + 1) % BEAR_OUTFIT_ORDER.length];
+    return this.setOutfit(next, { persist: true, fx: true });
+  }
+
+  getTelemetrySnapshot() {
+    const snap = this._telemetrySnap;
+    const mode = this.mode;
+    const cfg = MODE_CONFIG[mode] || MODE_CONFIG.walk;
+    const absSpd = Math.abs(this.speed);
+
+    snap.active = mode !== 'walk';
+    snap.mode = mode;
+    snap.modeLabel = MODE_SHORT_LABEL[mode] || 'BEAR';
+    snap.mph = Math.round(absSpd * 2.237);
+    snap.speedNorm = clamp(absSpd / cfg.sprintSpeed, 0, 1);
+    snap.altitude = Math.round(this.altitude);
+    snap.vy = Math.round(this.vy);
+    snap.gradePct = Math.round(Math.tan(this._slope.pitch) * 100);
+    snap.boost = this._isBoosting;
+    snap.airBrake = this._isAirBraking;
+    snap.braking = this._isBraking;
+    snap.grounded = this.grounded;
+
+    if (this.speed < -0.5) {
+      snap.gear = 'R';
+    } else if (absSpd < 0.5) {
+      snap.gear = 'N';
+    } else if (this._isBoosting && absSpd >= cfg.maxSpeed * 0.92) {
+      snap.gear = 'OD';
+    } else {
+      const g = clamp(Math.floor((absSpd / cfg.maxSpeed) * 6) + 1, 1, 6);
+      snap.gear = String(g);
+    }
+
+    if (this._isAirBraking) {
+      snap.flightState = 'BRAKE';
+    } else if (this._isBoosting && !this.grounded) {
+      snap.flightState = 'BOOST';
+    } else if (this.vy > 1.5) {
+      snap.flightState = 'CLIMB';
+    } else if (this.vy < -1.5) {
+      snap.flightState = 'DESC';
+    } else if (this.grounded || absSpd < 5) {
+      snap.flightState = 'HOVER';
+    } else {
+      snap.flightState = 'CRUISE';
+    }
+
+    return snap;
   }
 
   _wrapSteerPivot(model, wheelIndex, modeKey) {
@@ -1174,7 +1620,7 @@ export class PlayerController {
     if (!bear) return;
     const hideHead = this.cameraMode === 'firstPerson' && (this.mode === 'walk' || this.mode === 'jetpack');
     if (bear.head) bear.head.visible = !hideHead;
-    if (this._scarfGroup) this._scarfGroup.visible = !hideHead;
+    if (this._scarfGroup) this._scarfGroup.visible = !hideHead && this.outfit === 'winter';
   }
 
   setCameraMode(mode) {
@@ -1571,6 +2017,15 @@ export class PlayerController {
       this._scarfTail.rotation.z += (-turn * 0.28 + Math.cos(t * (rippleFreq * 0.7)) * 0.08 * windStrength - this._scarfTail.rotation.z) * damp8;
       this._scarfTailTip.rotation.x = wave2 + windStrength * 0.18;
     }
+
+    // 7. Graduation mortarboard tassel sway
+    if (this._gradTasselPivot && this.outfit === 'grad') {
+      const wind = clamp((absSpd + (isFlying ? 16 : 0)) / 32, 0, 1.2);
+      const targetRz = clamp(-turn * 0.42 + Math.sin(t * (4.5 + wind * 8)) * (0.08 + wind * 0.22), -0.68, 0.68);
+      const targetRx = clamp(0.08 + wind * 0.52 + Math.cos(t * (5.2 + wind * 7)) * (0.05 + wind * 0.14), -0.3, 0.85);
+      this._gradTasselPivot.rotation.z += (targetRz - this._gradTasselPivot.rotation.z) * damp10;
+      this._gradTasselPivot.rotation.x += (targetRx - this._gradTasselPivot.rotation.x) * damp10;
+    }
   }
 
   update(dt, t) {
@@ -1600,6 +2055,7 @@ export class PlayerController {
     }
     this._prevJumpUp = jumpUp;
     let braking = false;
+    let brakingAir = false;
 
     if (this._emote.active && (boost || jumpUp || descend || Math.abs(this.speed) > 4.5)) {
       this._emote.active = null;
@@ -1621,7 +2077,7 @@ export class PlayerController {
       const fwdX = -Math.sin(this.yaw);
       const fwdZ = -Math.cos(this.yaw);
 
-      const brakingAir = airBrake && !this.grounded;
+      brakingAir = airBrake && !this.grounded;
       const targetVx = brakingAir ? 0 : fwdX * forward * maxSpd;
       const targetVz = brakingAir ? 0 : fwdZ * forward * maxSpd;
       const horizDamp = Math.min(1, dt * (brakingAir ? 12.5 : 5.0));
@@ -2000,6 +2456,11 @@ export class PlayerController {
         }
       }
     }
+
+    // Track live boost / air-brake / braking flags for zero-GC telemetry snapshot
+    this._isAirBraking = brakingAir;
+    this._isBraking = braking;
+    this._isBoosting = boost && !brakingAir && !braking;
 
     // Time-of-day emissive headlight cones, reactive taillights & TCAT cabin glow
     this._updateVehicleLighting(dt, t, braking, boost);

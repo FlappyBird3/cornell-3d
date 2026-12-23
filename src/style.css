@@ -1190,8 +1190,186 @@ body.flyover-active #lookat-pill {
   box-shadow: 0 6px 20px rgba(0,0,0,0.6);
   transition: bottom 0.18s ease;
 }
+body.flight-hud-active #interact-prompt {
+  bottom: 134px;
+}
 body.tour-active #interact-prompt {
   bottom: 256px;
+}
+
+/* Live Flight & Vehicle Telemetry Pill */
+#flight-telemetry-pill {
+  position: fixed;
+  bottom: 82px;
+  left: 50%;
+  transform: translate(-50%, 10px);
+  z-index: 21;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--red-bright);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+#flight-telemetry-pill.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+body.tour-active #flight-telemetry-pill {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+#flight-telemetry-pill.boosting {
+  border-color: rgba(229, 37, 43, 0.72);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), 0 0 18px rgba(229, 37, 43, 0.32);
+}
+#flight-telemetry-pill.braking {
+  border-top-color: #f59e0b;
+}
+.ft-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 11px;
+  gap: 3px;
+}
+.ft-cell + .ft-cell {
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+.ft-mode-cell {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  min-width: 92px;
+}
+.ft-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--red-bright);
+  box-shadow: 0 0 8px var(--red-bright);
+  flex-shrink: 0;
+}
+#flight-telemetry-pill.boosting .ft-dot {
+  background: #ff4b52;
+  box-shadow: 0 0 12px #ff4b52;
+}
+#flight-telemetry-pill.braking .ft-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 10px #f59e0b;
+}
+#ft-mode {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--white);
+  white-space: nowrap;
+}
+.ft-speed-cell {
+  min-width: 78px;
+}
+.ft-alt-cell {
+  min-width: 88px;
+}
+.ft-num-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1;
+}
+.ft-num {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--white);
+  min-width: 28px;
+  text-align: right;
+  display: inline-block;
+}
+.ft-unit {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ft-bar-track {
+  width: 52px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+#ft-bar-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--red-bright);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+#flight-telemetry-pill.boosting #ft-bar-fill {
+  background: #ff4d54;
+  box-shadow: 0 0 8px rgba(229, 37, 43, 0.85);
+}
+.ft-aux {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+  min-width: 68px;
+}
+.ft-gear-cell {
+  align-items: center;
+  min-width: 68px;
+  gap: 2px;
+}
+.ft-gear-lbl {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  line-height: 1;
+}
+.ft-gear {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--white);
+  background: rgba(179, 27, 27, 0.24);
+  border: 1px solid rgba(179, 27, 27, 0.72);
+  padding: 1px 7px;
+  min-width: 48px;
+  text-align: center;
+  line-height: 1.25;
+}
+#flight-telemetry-pill.boosting #ft-gear {
+  background: var(--red-bright);
+  border-color: #ff6b70;
+  color: var(--white);
+  box-shadow: 0 0 12px rgba(229, 37, 43, 0.68);
+}
+#flight-telemetry-pill.braking #ft-gear {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: #f59e0b;
+  color: #fde68a;
+  animation: ftBrakePulse 0.65s ease-in-out infinite alternate;
+}
+@keyframes ftBrakePulse {
+  from { box-shadow: 0 0 4px rgba(245, 158, 11, 0.35); }
+  to { box-shadow: 0 0 12px rgba(229, 37, 43, 0.72); }
 }
 .key-cap {
   background: var(--red);
@@ -2327,6 +2505,7 @@ body.photo-mode #lookat-pill,
 body.photo-mode #flyover-pill,
 body.photo-mode #quick-controls,
 body.photo-mode #telemetry-badge,
+body.photo-mode #flight-telemetry-pill,
 body.photo-mode #tour-card,
 body.photo-mode #discovery-toast,
 body.photo-mode #passport-toast,

@@ -177,6 +177,15 @@
           </div>
         </div>
         <div class="set-sec">
+          <div class="set-lbl">TOUCHDOWN OUTFIT</div>
+          <div class="set-row-4">
+            <button type="button" class="env-btn active" data-outfit="hoodie" aria-pressed="true" title="Classic Cornell Hoodie (U)">HOODIE</button>
+            <button type="button" class="env-btn" data-outfit="hockey" aria-pressed="false" title="Lynah Big Red Hockey Jersey &amp; Helmet (U)">HOCKEY</button>
+            <button type="button" class="env-btn" data-outfit="winter" aria-pressed="false" title="Ithaca Winter Puffer, Beanie &amp; Scarf (U)">WINTER</button>
+            <button type="button" class="env-btn" data-outfit="grad" aria-pressed="false" title="Commencement Cap &amp; Gown (U)">GRAD</button>
+          </div>
+        </div>
+        <div class="set-sec">
           <div class="set-lbl">GRAPHICS QUALITY</div>
           <div class="set-row">
             <button type="button" class="env-btn" data-quality="high" aria-pressed="false" title="High quality (full pixel ratio &amp; draw distance)">HIGH</button>
@@ -314,6 +323,32 @@
         <button type="button" class="tour-btn" id="btn-tour-auto" title="Toggle Auto-Advance">AUTO: OFF</button>
         <button type="button" class="tour-btn primary" id="btn-tour-next" title="Next Stop (])">NEXT ▶</button>
         <button type="button" class="tour-btn" id="btn-tour-exit" title="Exit Guided Tour (Esc)">EXIT</button>
+      </div>
+    </div>
+
+    <!-- Live Flight & Vehicle Telemetry Pill -->
+    <div id="flight-telemetry-pill" role="status" aria-live="off">
+      <div class="ft-cell ft-mode-cell">
+        <span class="ft-dot" aria-hidden="true"></span>
+        <span id="ft-mode">JETPACK</span>
+      </div>
+      <div class="ft-cell ft-speed-cell">
+        <div class="ft-num-row">
+          <span class="ft-num" id="ft-mph">0</span>
+          <span class="ft-unit">MPH</span>
+        </div>
+        <div class="ft-bar-track"><div id="ft-bar-fill"></div></div>
+      </div>
+      <div class="ft-cell ft-alt-cell">
+        <div class="ft-num-row">
+          <span class="ft-num" id="ft-alt">0</span>
+          <span class="ft-unit">m ALT</span>
+        </div>
+        <div class="ft-aux" id="ft-aux">0% GRADE</div>
+      </div>
+      <div class="ft-cell ft-gear-cell">
+        <span class="ft-gear-lbl" id="ft-gear-lbl">GEAR</span>
+        <span class="ft-gear" id="ft-gear">N</span>
       </div>
     </div>
 
@@ -533,6 +568,7 @@
               <div><kbd>O</kbd></div><div>Cinematic Flyover Reel</div>
               <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
               <div><kbd>B</kbd> / <kbd>Y</kbd></div><div>Bear Wave / Cheer Emotes</div>
+              <div><kbd>U</kbd></div><div>Cycle Touchdown Outfit</div>
             </div>
           </div>
           <div class="help-section">

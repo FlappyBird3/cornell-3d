@@ -8,7 +8,7 @@ import {
   PASSPORT_STAMPS,
   PHOTO_FILTERS,
 } from '../data/campusLore.js';
-import { MODE_CONFIG } from '../entities/player.js';
+import { MODE_CONFIG, BEAR_OUTFITS } from '../entities/player.js';
 
 const DISCOVERED_KEY = 'cornell3d_discovered_zones_v1';
 const PASSPORT_KEY = 'cornell3d_passport_stamps_v1';
@@ -532,6 +532,10 @@ export class CampusHUD {
     this._lastCamMode = null;
     this._lastEmoteActive = null;
     this._lastEmoteAvail = null;
+    this._lastOutfit = null;
+    this._ftVisible = null;
+    this._ftBoosting = false;
+    this._ftBraking = false;
     this._activeSeason = 'autumn';
 
     this._initMinimap();
@@ -542,6 +546,7 @@ export class CampusHUD {
     this._syncTimeOfDayUI(false);
     this._syncCameraModeUI();
     this._syncEmoteUI();
+    this._syncOutfitUI();
     this._syncRecordsPill();
     this._startAmbientChat();
     this.updateEggCount(0, CORNELL_EASTER_EGGS.length);
@@ -632,6 +637,14 @@ export class CampusHUD {
       telTris: byId('tel-tris'),
       telAgl: byId('tel-agl'),
       telMsl: byId('tel-msl'),
+      ftPill: byId('flight-telemetry-pill'),
+      ftMode: byId('ft-mode'),
+      ftMph: byId('ft-mph'),
+      ftBarFill: byId('ft-bar-fill'),
+      ftAlt: byId('ft-alt'),
+      ftAux: byId('ft-aux'),
+      ftGearLbl: byId('ft-gear-lbl'),
+      ftGear: byId('ft-gear'),
       chimesStatus: byId('chimes-now-playing'),
       settingsBtn: byId('btn-settings'),
       settingsDrawer: byId('settings-drawer'),
@@ -998,6 +1011,17 @@ export class CampusHUD {
       btn.addEventListener('click', () => {
         this.player.triggerEmote?.(btn.dataset.emote);
         this._syncEmoteUI();
+        btn.blur();
+      });
+    });
+    document.querySelectorAll('[data-outfit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.outfit;
+        const prev = this.player?.outfit;
+        if (this.player.setOutfit?.(id)) {
+          this._syncOutfitUI();
+          if (prev !== id) this._announceOutfit(id);
+        }
         btn.blur();
       });
     });
@@ -1387,6 +1411,14 @@ export class CampusHUD {
         if (!e.repeat) {
           if (this._passportOpen) this.closePassportModal();
           else this.openPassportModal();
+        }
+      } else if (e.code === 'KeyU') {
+        if (!e.repeat && !this.photoMode) {
+          const next = this.player.cycleOutfit?.();
+          if (next) {
+            this._syncOutfitUI();
+            this._announceOutfit(next);
+          }
         }
       } else if (e.code === 'KeyI' || e.code === 'Backquote') {
         if (!e.repeat) this.setTelemetry(!this.showTelemetry);
@@ -2096,6 +2128,70 @@ export class CampusHUD {
       document.querySelectorAll('[data-emote]').forEach((btn) => {
         btn.classList.toggle('active', activeEmote === btn.dataset.emote);
       });
+    }
+  }
+
+  _syncOutfitUI() {
+    const outfit = this.player?.outfit || 'hoodie';
+    if (this._lastOutfit === outfit) return;
+    this._lastOutfit = outfit;
+    document.querySelectorAll('[data-outfit]').forEach((btn) => {
+      const active = btn.dataset.outfit === outfit;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  _announceOutfit(id) {
+    const meta = BEAR_OUTFITS[id];
+    if (!meta) return;
+    this.showBanner('WARDROBE', meta.label, meta.sub, 1600);
+    this.addChat('WARDROBE', `Touchdown is now wearing ${meta.label}.`, true);
+  }
+
+  _updateFlightTelemetry(flyoverActive) {
+    const pill = this._el.ftPill;
+    if (!pill || !this.player?.getTelemetrySnapshot) return;
+    const snap = this.player.getTelemetrySnapshot();
+    const show = Boolean(snap.active && !this.photoMode && !this.tourActive && !flyoverActive);
+
+    if (this._ftVisible !== show) {
+      this._ftVisible = show;
+      pill.classList.toggle('visible', show);
+      document.body.classList.toggle('flight-hud-active', show);
+    }
+    if (!show) return;
+
+    this._setText('ftMode', snap.modeLabel);
+    this._setText('ftMph', String(snap.mph));
+    this._setStyle('ftBarFill', 'transform', `scaleX(${snap.speedNorm.toFixed(3)})`);
+    this._setText('ftAlt', String(snap.altitude));
+
+    if (snap.mode === 'jetpack') {
+      const vyText = snap.vy > 0
+        ? `▲ ${snap.vy} m/s`
+        : (snap.vy < 0 ? `▼ ${Math.abs(snap.vy)} m/s` : 'LEVEL 0 m/s');
+      this._setText('ftAux', vyText);
+      this._setText('ftGearLbl', 'STATE');
+      this._setText('ftGear', snap.flightState);
+    } else {
+      const gradeText = snap.gradePct > 0
+        ? `+${snap.gradePct}% GRADE`
+        : `${snap.gradePct}% GRADE`;
+      this._setText('ftAux', gradeText);
+      this._setText('ftGearLbl', 'GEAR');
+      this._setText('ftGear', snap.gear);
+    }
+
+    const isBoost = Boolean(snap.boost);
+    const isBrake = Boolean(snap.airBrake || snap.braking);
+    if (this._ftBoosting !== isBoost) {
+      this._ftBoosting = isBoost;
+      pill.classList.toggle('boosting', isBoost);
+    }
+    if (this._ftBraking !== isBrake) {
+      this._ftBraking = isBrake;
+      pill.classList.toggle('braking', isBrake);
     }
   }
 
@@ -2969,9 +3065,12 @@ export class CampusHUD {
       this._checkPassportProximity(pos);
     }
 
-    this._syncFlyoverUI(Boolean(window.__CORNELL__?.isFlyoverActive?.()));
+    const flyoverActive = Boolean(window.__CORNELL__?.isFlyoverActive?.());
+    this._syncFlyoverUI(flyoverActive);
     this._syncCameraModeUI();
     this._syncEmoteUI();
+    this._syncOutfitUI();
+    this._updateFlightTelemetry(flyoverActive);
 
     this._updateCompass(camera, activeMissionWp);
     this._updateTelemetry(perf);

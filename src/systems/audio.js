@@ -177,6 +177,8 @@ export class AudioEngine {
     this._lastChimePreset = null;
     this._rainLevel = 0;
     this._windInputLevel = 0;
+    this._windAltNorm = 0;
+    this._windVertNorm = 0;
     this._breezePhase = 0;
     this._lakeWavePhase = 0;
     this._stepParity = 0;
@@ -422,7 +424,8 @@ export class AudioEngine {
       return;
     }
     const lvl = this._windInputLevel;
-    const motionGain = lvl * 0.075;
+    const alt = this._windAltNorm;
+    const vert = this._windVertNorm;
     const breezeAllowed = this._rainLevel <= 0.15;
     const breezeWave = Math.sin(this._breezePhase);
     const season = this._getEffectiveSeason();
@@ -439,13 +442,30 @@ export class AudioEngine {
         breezeGain = 0.011 + breezeWave * 0.004;
       }
     }
-    const targetGain = Math.max(motionGain, breezeGain);
+
+    const motionDrive = Math.max(lvl, alt * 0.55, vert * 0.65);
+    const blendT = Math.max(0, Math.min(1, (motionDrive - 0.05) / 0.35));
+    const rushBlend = blendT * blendT * (3 - 2 * blendT);
+
+    const gustWave = Math.sin(this._breezePhase * 1.45) * 0.6 + Math.sin(this._breezePhase * 2.35 + 1.1) * 0.4;
+    const altGust = gustWave * alt;
+
+    const rawMotionGain = (lvl * 0.068 + alt * 0.012 + vert * 0.014) * (1 + altGust * 0.14);
+    const motionGain = Math.max(0, Math.min(0.085, rawMotionGain));
+    const targetGain = Math.max(
+      0,
+      Math.min(0.085, breezeGain * (1 - rushBlend) + Math.max(breezeGain, motionGain) * rushBlend)
+    );
     this._smoothParam(this.windGain.gain, targetGain, now, 0.14);
+
     if (this.windFilter) {
-      const targetFreq = motionGain >= breezeGain
-        ? (260 + lvl * 680)
-        : breezeFreq;
+      const rushFreq = Math.max(260, Math.min(1080, 280 + lvl * 540 + alt * 175 + vert * 125 + altGust * 80));
+      const targetFreq = Math.max(260, Math.min(1080, breezeFreq + (rushFreq - breezeFreq) * rushBlend));
+      const breezeQ = season === 'winter' ? 1.05 : 0.85;
+      const rushQ = Math.max(0.75, Math.min(1.45, 0.90 + alt * 0.48 - vert * 0.24 + altGust * 0.08));
+      const targetQ = Math.max(0.75, Math.min(1.45, breezeQ + (rushQ - breezeQ) * rushBlend));
       this._smoothParam(this.windFilter.frequency, targetFreq, now, 0.16);
+      this._smoothParam(this.windFilter.Q, targetQ, now, 0.18);
     }
   }
 
@@ -511,6 +531,7 @@ export class AudioEngine {
     const lvl = Math.max(0, Math.min(1, level || 0));
     const now = this.ctx.currentTime;
     const isSteadyHover = !!(hovering && !boost && lvl > 0.02);
+    const vert = this._windVertNorm;
 
     const target = this.enabled
       ? (isSteadyHover
@@ -522,13 +543,17 @@ export class AudioEngine {
     if (this.jetFilter) {
       const freq = isSteadyHover
         ? (185 + lvl * 55)
-        : (220 + lvl * 380 + (boost ? 220 : 0));
+        : (215 + lvl * 385 + (boost ? 220 : 0) + vert * 55);
+      const qVal = isSteadyHover
+        ? 1.32
+        : (boost ? 1.02 : (lvl < 0.25 ? 0.92 : 1.15));
       this._smoothParam(this.jetFilter.frequency, freq, now, isSteadyHover ? 0.12 : 0.08);
+      this._smoothParam(this.jetFilter.Q, qVal, now, 0.12);
     }
     if (this.jetSubOsc && this.jetSubGain) {
       const subFreq = isSteadyHover
         ? (55 + lvl * 13)
-        : (58 + lvl * 28 + (boost ? 19 : 0));
+        : (58 + lvl * 28 + (boost ? 19 : 0) + vert * 6);
       const subTarget = this.enabled && lvl > 0.02
         ? (isSteadyHover
           ? Math.min(0.048, lvl * 0.048)
@@ -650,8 +675,10 @@ export class AudioEngine {
     this._smoothParam(this.vehGain.gain, gain, now, 0.08);
   }
 
-  setWindLevel(level) {
+  setWindLevel(level, altitudeNorm = 0, verticalSpeedNorm = 0) {
     this._windInputLevel = Math.max(0, Math.min(1, level || 0));
+    this._windAltNorm = Math.max(0, Math.min(1, altitudeNorm || 0));
+    this._windVertNorm = Math.max(0, Math.min(1, verticalSpeedNorm || 0));
     if (!this.ctx || !this.windGain) return;
     this._applyWindBus(this.ctx.currentTime);
   }

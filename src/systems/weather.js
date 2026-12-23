@@ -430,7 +430,9 @@ export class WeatherSystem {
     this._cHemiGround = new THREE.Color();
     this._cTmp = new THREE.Color();
     this._cTmp2 = new THREE.Color();
+    this._cTmp3 = new THREE.Color();
     this._cValleyMist = new THREE.Color();
+    this._moodWeights = { dayW: 0, twilightW: 1, nightW: 0 };
     // Smooth dynamic rain wetness state (soak-in & post-rain evaporation)
     this._rainWetness = 0;
     this._rainActive = 0;
@@ -2105,10 +2107,39 @@ export class WeatherSystem {
     };
   }
 
+  _computeMoodWeights(hours) {
+    const h = normalizeHours(hours);
+    const dawnIn = smoothstep01((h - 4.75) / 1.5);
+    const dayIn = smoothstep01((h - 6.75) / 1.75);
+    const duskIn = smoothstep01((h - 16.5) / 1.75);
+    const nightIn = smoothstep01((h - 19.3) / 1.5);
+
+    const rawDay = Math.max(0, Math.min(1, dayIn * (1.0 - duskIn)));
+    const rawNight = Math.max(0, Math.min(1, (1.0 - dawnIn) + nightIn));
+    const rawTwi = Math.max(0, 1.0 - rawDay - rawNight);
+    const sum = rawDay + rawTwi + rawNight || 1.0;
+
+    this._moodWeights.dayW = rawDay / sum;
+    this._moodWeights.twilightW = rawTwi / sum;
+    this._moodWeights.nightW = rawNight / sum;
+    return this._moodWeights;
+  }
+
+  _blend3Hex(dayHex, twiHex, nightHex, w, out) {
+    out.set(dayHex).multiplyScalar(w.dayW);
+    this._cTmp3.set(twiHex).multiplyScalar(w.twilightW);
+    out.add(this._cTmp3);
+    this._cTmp3.set(nightHex).multiplyScalar(w.nightW);
+    out.add(this._cTmp3);
+    return out;
+  }
+
   apply({ finalizeEnv = true } = {}) {
     const { a, b, t } = this._sampleKeyframePair(this.timeHours);
     const isNight = this.timePreset === 'night';
+    const mw = this._computeMoodWeights(this.timeHours);
     const sunPos = this._computeCelestialPos(this.timeHours);
+    this._sunDir.set(sunPos[0], sunPos[1], sunPos[2]).normalize();
 
     const zenithColor = lerpColorHex(a.skyZenith, b.skyZenith, t, this._cZenith);
     const midColor = lerpColorHex(a.skyMid, b.skyMid, t, this._cMid);
@@ -2134,7 +2165,7 @@ export class WeatherSystem {
 
     const effectiveSeason = (this.weather === 'winter' || this.season === 'winter') ? 'winter' : this.season;
     const seasonProfile = SEASON_PROFILES[effectiveSeason] || SEASON_PROFILES.autumn;
-    const dayScale = isNight ? 0.18 : (this.timePreset === 'sunset' ? 0.72 : 1.0);
+    const dayScale = 1.0 * mw.dayW + 0.72 * mw.twilightW + 0.18 * mw.nightW;
 
     if (this.weather === 'clear') {
       zenithColor.lerp(this._cTmp.set(seasonProfile.zenithTint), seasonProfile.zenithWeight * dayScale);
@@ -2146,40 +2177,41 @@ export class WeatherSystem {
     }
 
     if (this.weather === 'rain') {
-      const rz = isNight ? '#0d121c' : '#2c3645';
-      const rm = isNight ? '#131a27' : '#3d4a5b';
-      const rh = isNight ? '#192230' : '#576577';
-      zenithColor.lerp(this._cTmp.set(rz), 0.78);
-      midColor.lerp(this._cTmp.set(rm), 0.78);
-      horizonColor.lerp(this._cTmp.set(rh), 0.80);
+      zenithColor.lerp(this._blend3Hex('#2c3645', '#272f40', '#0d121c', mw, this._cTmp), 0.78);
+      midColor.lerp(this._blend3Hex('#3d4a5b', '#374052', '#131a27', mw, this._cTmp), 0.78);
+      horizonColor.lerp(this._blend3Hex('#576577', '#51596a', '#192230', mw, this._cTmp), 0.80);
       fogColor.copy(horizonColor);
       fogDensity = 0.00118;
 
-      sunColor.lerp(this._cTmp.set(isNight ? '#7a90b0' : '#cfdbe8'), 0.55);
+      sunColor.lerp(this._blend3Hex('#cfdbe8', '#c2c9d6', '#7a90b0', mw, this._cTmp), 0.55);
       sunIntensity *= 0.48;
-      hemiSky.lerp(this._cTmp.set(isNight ? '#35435c' : '#8da2b8'), 0.65);
-      hemiGround.lerp(this._cTmp.set(isNight ? '#1d222e' : '#4c545e'), 0.65);
+      hemiSky.lerp(this._blend3Hex('#8da2b8', '#7c8ea4', '#35435c', mw, this._cTmp), 0.65);
+      hemiGround.lerp(this._blend3Hex('#4c545e', '#434954', '#1d222e', mw, this._cTmp), 0.65);
       hemiIntensity *= 0.92;
       sunGlowStrength *= 0.2;
     } else if (this.weather === 'winter') {
-      const wz = isNight ? '#0f1829' : (this.timePreset === 'sunset' ? '#3a3b64' : '#7b99ba');
-      const wm = isNight ? '#18243a' : (this.timePreset === 'sunset' ? '#8c6982' : '#adc4dc');
-      const wh = isNight ? '#213048' : (this.timePreset === 'sunset' ? '#dfb09d' : '#dce6f0');
-      zenithColor.lerp(this._cTmp.set(wz), 0.62);
-      midColor.lerp(this._cTmp.set(wm), 0.62);
-      horizonColor.lerp(this._cTmp.set(wh), 0.68);
+      zenithColor.lerp(this._blend3Hex('#7b99ba', '#3a3b64', '#0f1829', mw, this._cTmp), 0.62);
+      midColor.lerp(this._blend3Hex('#adc4dc', '#8c6982', '#18243a', mw, this._cTmp), 0.62);
+      horizonColor.lerp(this._blend3Hex('#dce6f0', '#dfb09d', '#213048', mw, this._cTmp), 0.68);
       fogColor.copy(horizonColor);
       fogDensity = 0.00095;
 
-      if (!isNight && this.timePreset === 'day') {
-        sunColor.lerp(this._cTmp.set('#f2f7ff'), 0.55);
+      if (mw.dayW > 0.001) {
+        sunColor.lerp(this._cTmp.set('#f2f7ff'), 0.55 * mw.dayW);
       }
       sunIntensity *= 0.96;
-      hemiSky.lerp(this._cTmp.set(isNight ? '#4c658f' : '#d6e6f7'), 0.5);
-      hemiGround.set(isNight ? '#344054' : '#a6b6c7');
-      hemiIntensity *= (isNight ? 1.05 : 1.08);
+      hemiSky.lerp(this._blend3Hex('#d6e6f7', '#d6cde6', '#4c658f', mw, this._cTmp), 0.5);
+      this._blend3Hex('#a6b6c7', '#979ab2', '#344054', mw, hemiGround);
+      hemiIntensity *= (1.08 * (mw.dayW + mw.twilightW) + 1.05 * mw.nightW);
       sunGlowStrength *= 0.55;
     }
+
+    // Seamless sun <-> moon celestial shadow handoff envelope around 5.5h and 20.5h (+/- 0.45h)
+    const hrs = this.timeHours;
+    const minSwapDist = Math.min(Math.abs(hrs - 5.5), Math.abs(hrs - 20.5));
+    const handoffDip = 1.0 - smoothstep01(minSwapDist / 0.45);
+    sunIntensity *= (1.0 - 0.82 * handoffDip);
+    hemiIntensity += 0.11 * handoffDip;
 
     const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
     fogDensity *= qCfg.fogDensityScale;
@@ -2198,7 +2230,6 @@ export class WeatherSystem {
       this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
     }
 
-    const hrs = this.timeHours;
     const dawnPeak = smoothstep01((hrs - 5.25) / 1.0) * (1.0 - smoothstep01((hrs - 7.0) / 1.5));
     const duskPeak = smoothstep01((hrs - 16.0) / 1.8) * (1.0 - smoothstep01((hrs - 19.25) / 1.0));
     const daySubtle = smoothstep01((hrs - 7.0) / 2.0) * (1.0 - smoothstep01((hrs - 17.5) / 1.5));
@@ -2210,7 +2241,6 @@ export class WeatherSystem {
       this.skyUniforms.uMidColor.value.copy(midColor);
       this.skyUniforms.uHorizonColor.value.copy(horizonColor);
       this.skyUniforms.uGroundColor.value.copy(horizonColor).lerp(hemiGround, 0.45);
-      this._sunDir.set(sunPos[0], sunPos[1], sunPos[2]).normalize();
       this.skyUniforms.uSunDir.value.copy(this._sunDir);
       this.skyUniforms.uSunGlowColor.value.copy(sunGlowColor);
       this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
@@ -2224,32 +2254,43 @@ export class WeatherSystem {
       if (this.weather === 'clear') {
         lerpColorHex(a.ridgeNear, b.ridgeNear, t, this.skyUniforms.uRidgeColorNear.value);
         lerpColorHex(a.ridgeFar, b.ridgeFar, t, this.skyUniforms.uRidgeColorFar.value);
-        if (!isNight) {
-          const isSunsetBand = this.timePreset === 'sunset';
-          const rNear = isSunsetBand ? seasonProfile.ridgeNearSunset : seasonProfile.ridgeNearDay;
-          const rFar = isSunsetBand ? seasonProfile.ridgeFarSunset : seasonProfile.ridgeFarDay;
-          const rW = seasonProfile.ridgeWeight * dayScale;
-          this.skyUniforms.uRidgeColorNear.value.lerp(this._cTmp.set(rNear), rW);
-          this.skyUniforms.uRidgeColorFar.value.lerp(this._cTmp.set(rFar), rW);
+        const nonNightW = mw.dayW + mw.twilightW;
+        if (nonNightW > 0.001) {
+          const twiRatio = mw.twilightW / nonNightW;
+          const rW = seasonProfile.ridgeWeight * dayScale * nonNightW;
+          lerpColorHex(seasonProfile.ridgeNearDay, seasonProfile.ridgeNearSunset, twiRatio, this._cTmp);
+          this.skyUniforms.uRidgeColorNear.value.lerp(this._cTmp, rW);
+          lerpColorHex(seasonProfile.ridgeFarDay, seasonProfile.ridgeFarSunset, twiRatio, this._cTmp);
+          this.skyUniforms.uRidgeColorFar.value.lerp(this._cTmp, rW);
         }
         this.skyUniforms.uRidgeStrength.value = lerpNum(a.ridgeStrength, b.ridgeStrength, t);
         lerpColorHex(a.cirrus, b.cirrus, t, this.skyUniforms.uCirrusColor.value);
         this.skyUniforms.uCirrusStrength.value = lerpNum(a.cirrusStrength, b.cirrusStrength, t);
       } else {
-        const mood = (HORIZON_MOODS[this.weather] || HORIZON_MOODS.clear)[this.timePreset];
-        this.skyUniforms.uRidgeColorNear.value.set(mood.near);
-        this.skyUniforms.uRidgeColorFar.value.set(mood.far);
-        this.skyUniforms.uRidgeStrength.value = mood.ridge;
-        this.skyUniforms.uCirrusColor.value.set(mood.cirrus);
-        this.skyUniforms.uCirrusStrength.value = mood.cirrusStrength;
+        const moods = HORIZON_MOODS[this.weather] || HORIZON_MOODS.clear;
+        const mDay = moods.day;
+        const mSun = moods.sunset;
+        const mNight = moods.night;
+        this._blend3Hex(mDay.near, mSun.near, mNight.near, mw, this.skyUniforms.uRidgeColorNear.value);
+        this._blend3Hex(mDay.far, mSun.far, mNight.far, mw, this.skyUniforms.uRidgeColorFar.value);
+        this.skyUniforms.uRidgeStrength.value =
+          mDay.ridge * mw.dayW + mSun.ridge * mw.twilightW + mNight.ridge * mw.nightW;
+        this._blend3Hex(mDay.cirrus, mSun.cirrus, mNight.cirrus, mw, this.skyUniforms.uCirrusColor.value);
+        this.skyUniforms.uCirrusStrength.value =
+          mDay.cirrusStrength * mw.dayW + mSun.cirrusStrength * mw.twilightW + mNight.cirrusStrength * mw.nightW;
       }
     }
+
+    // Grazing-angle shadow tuning to reduce shadow acne on steep slopes (Libe Slope, gorge walls)
+    const sunElev = Math.max(0, Math.min(1, this._sunDir.y));
+    const grazingFactor = 1.0 - smoothstep01((sunElev - 0.12) / 0.36);
+    const baseShadowRadius = (this.weather === 'rain' || this.weather === 'winter') ? 3.8 : shadowRadius;
 
     this.sun.color.copy(sunColor);
     this.sun.intensity = sunIntensity;
     this.sun.shadow.bias = shadowBias;
-    this.sun.shadow.normalBias = shadowNormalBias;
-    this.sun.shadow.radius = (this.weather === 'rain' || this.weather === 'winter') ? 3.8 : shadowRadius;
+    this.sun.shadow.normalBias = shadowNormalBias + grazingFactor * 0.012;
+    this.sun.shadow.radius = baseShadowRadius + grazingFactor * 0.65;
     this.hemi.color.copy(hemiSky);
     this.hemi.groundColor.copy(hemiGround);
     this.hemi.intensity = hemiIntensity;
@@ -2280,7 +2321,8 @@ export class WeatherSystem {
         this._updateLeafColors(effectiveSeason);
         if (this.leafMesh.material) {
           this.leafMesh.material.size = effectiveSeason === 'spring' ? 0.82 : 1.08;
-          this.leafMesh.material.opacity = isNight ? 0.58 : (effectiveSeason === 'spring' ? 0.84 : 0.92);
+          const dayLeafOp = effectiveSeason === 'spring' ? 0.84 : 0.92;
+          this.leafMesh.material.opacity = dayLeafOp * (1.0 - mw.nightW) + 0.58 * mw.nightW;
         }
       }
     }
@@ -2306,18 +2348,21 @@ export class WeatherSystem {
       this.sunDisc.renderOrder = isNight ? -4 : -6;
       this.sunDisc.scale.setScalar(lerpNum(a.discScale, b.discScale, t));
       lerpColorHex(a.discColor, b.discColor, t, this.sunDiscMat.color);
-      this.sunDiscMat.opacity = rainWeather ? (isNight ? 0.28 : 0.30) : (isNight ? 0.96 : 1.0);
+      const baseDiscOp = rainWeather
+        ? (0.30 * (1.0 - mw.nightW) + 0.28 * mw.nightW)
+        : (1.0 * (1.0 - mw.nightW) + 0.96 * mw.nightW);
+      this.sunDiscMat.opacity = baseDiscOp * (1.0 - 0.55 * handoffDip);
 
       lerpColorHex(a.innerHaloColor, b.innerHaloColor, t, this.sunInnerHaloMat.color);
       const innerBase = lerpNum(a.innerHaloOpacity, b.innerHaloOpacity, t);
-      this.sunInnerHaloMat.opacity = clearWeather ? innerBase : (rainWeather ? innerBase * 0.24 : innerBase * 0.60);
+      this.sunInnerHaloMat.opacity = (clearWeather ? innerBase : (rainWeather ? innerBase * 0.24 : innerBase * 0.60)) * (1.0 - 0.45 * handoffDip);
 
       lerpColorHex(a.outerHaloColor, b.outerHaloColor, t, this.sunHaloMat.color);
       const outerBase = lerpNum(a.outerHaloOpacity, b.outerHaloOpacity, t);
-      this.sunHaloMat.opacity = clearWeather ? outerBase : (rainWeather ? outerBase * 0.22 : outerBase * 0.54);
+      this.sunHaloMat.opacity = (clearWeather ? outerBase : (rainWeather ? outerBase * 0.22 : outerBase * 0.54)) * (1.0 - 0.45 * handoffDip);
 
       if (this.sunStreakHalo && this.sunStreakHaloMat) {
-        const streakFactor = isNight ? 0.0 : goldenPeak;
+        const streakFactor = goldenPeak * (1.0 - mw.nightW);
         const streakWeather = clearWeather ? 1.0 : (rainWeather ? 0.12 : 0.58);
         const streakOpacity = streakFactor * streakWeather * 0.62;
         this.sunStreakHalo.visible = streakOpacity > 0.01;
@@ -2329,15 +2374,15 @@ export class WeatherSystem {
 
     if (this.cloudMat) {
       if (this.weather === 'rain') {
-        this.cloudMat.color.set(isNight ? '#283347' : '#7c8896');
-        this.cloudMat.emissive.set(isNight ? '#172030' : '#5a6674');
+        this._blend3Hex('#7c8896', '#6f7887', '#283347', mw, this.cloudMat.color);
+        this._blend3Hex('#5a6674', '#4f5866', '#172030', mw, this.cloudMat.emissive);
         this.cloudMat.emissiveIntensity = 0.28;
         this.cloudMat.opacity = 0.78;
       } else if (this.weather === 'winter') {
-        this.cloudMat.color.set(isNight ? '#334361' : '#e8eff7');
-        this.cloudMat.emissive.set(isNight ? '#1d2840' : '#b8c9dc');
+        this._blend3Hex('#e8eff7', '#e6d6d8', '#334361', mw, this.cloudMat.color);
+        this._blend3Hex('#b8c9dc', '#b59aa8', '#1d2840', mw, this.cloudMat.emissive);
         this.cloudMat.emissiveIntensity = 0.24;
-        this.cloudMat.opacity = isNight ? 0.68 : 0.88;
+        this.cloudMat.opacity = 0.88 * (mw.dayW + mw.twilightW) + 0.68 * mw.nightW;
       } else {
         lerpColorHex(a.cloudColor, b.cloudColor, t, this.cloudMat.color);
         lerpColorHex(a.cloudEmissive, b.cloudEmissive, t, this.cloudMat.emissive);
@@ -2347,7 +2392,7 @@ export class WeatherSystem {
     }
     if (this._cloudUniforms) {
       if (this.weather === 'rain') {
-        this._cloudUniforms.uCloudRimColor.value.set(isNight ? '#586d8c' : '#96a8ba');
+        this._blend3Hex('#96a8ba', '#8898aa', '#586d8c', mw, this._cloudUniforms.uCloudRimColor.value);
         this._cloudUniforms.uCloudRimStrength.value = 0.04;
       } else if (this.weather === 'winter') {
         lerpColorHex(a.cloudRimColor, b.cloudRimColor, t, this._cloudUniforms.uCloudRimColor.value)
@@ -2371,7 +2416,7 @@ export class WeatherSystem {
         this.campus.foliageMat.roughness = 0.56;
       } else {
         lerpColorHex(a.foliageTint, b.foliageTint, t, this.campus.foliageMat.color);
-        this.campus.foliageMat.roughness = isNight ? 0.88 : 0.85;
+        this.campus.foliageMat.roughness = 0.85 * (1.0 - mw.nightW) + 0.88 * mw.nightW;
       }
     }
     this.terrain?.setSeason?.(effectiveSeason);
@@ -2416,11 +2461,11 @@ export class WeatherSystem {
       : (hrs < 5.25 ? 1.0 - smoothstep01((hrs - 4.5) / 0.75) : 0.0);
     let valleyMistOpacity = 0;
     if (this.weather === 'rain') {
-      valleyMistOpacity = isNight ? 0.24 : 0.42;
-      this._cValleyMist.set(isNight ? '#5e779c' : '#b9cadb');
+      valleyMistOpacity = 0.42 * (mw.dayW + mw.twilightW) + 0.24 * mw.nightW;
+      this._blend3Hex('#b9cadb', '#aebece', '#5e779c', mw, this._cValleyMist);
     } else if (effectiveSeason === 'winter') {
       valleyMistOpacity = Math.max(dawnMistCurve * 0.22, nightMistCurve * 0.10);
-      this._cValleyMist.set(isNight ? '#5c78a3' : '#cfe0f0').lerp(horizonColor, 0.35);
+      this._blend3Hex('#cfe0f0', '#d4c9d6', '#5c78a3', mw, this._cValleyMist).lerp(horizonColor, 0.35);
     } else {
       const dOp = dawnMistCurve * 0.34;
       const nOp = nightMistCurve * 0.14;
@@ -2527,10 +2572,17 @@ export class WeatherSystem {
     this.sun.target.updateMatrixWorld();
 
     this.skyUniforms.uTime.value = t;
-    this.skyUniforms.uAltitudeNorm.value = Math.max(0, Math.min(1, (playerPos.y - 10.0) / 140.0));
+    const terrainGroundY = this.terrain?.getHeight ? this.terrain.getHeight(playerPos.x, playerPos.z) : 0;
+    const agl = Math.max(0, playerPos.y - terrainGroundY);
+    const worldAltT = smoothstep01((playerPos.y - 28.0) / 120.0);
+    const aglAltT = smoothstep01((agl - 14.0) / 96.0);
+    const altClearT = Math.max(worldAltT * 0.65, aglAltT);
+    this.skyUniforms.uAltitudeNorm.value = Math.max(0, Math.min(1, Math.max((playerPos.y - 10.0) / 140.0, agl / 120.0)));
     if (this.scene.fog?.isFogExp2 && Number.isFinite(this._baseFogDensity)) {
-      const altT = smoothstep01((playerPos.y - 25.0) / 115.0);
-      this.scene.fog.density = this._baseFogDensity * (1.0 - 0.14 * altT);
+      const fogClearMax = this.weather === 'rain' ? 0.14 : (this.weather === 'winter' ? 0.20 : 0.30);
+      const targetDensity = this._baseFogDensity * (1.0 - fogClearMax * altClearT);
+      const fogDamp = 1 - Math.exp(-4.5 * Math.min(dt, 0.1));
+      this.scene.fog.density += (targetDensity - this.scene.fog.density) * fogDamp;
     }
     if (this._renderer) {
       const dpr = this._renderer.getPixelRatio();

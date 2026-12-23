@@ -15,15 +15,83 @@ function isPointInPolygon(pts, x, z) {
   return inside;
 }
 
-function isBoxInPolygon(pts, cx, cz, hx, hz) {
-  return isPointInPolygon(pts, cx, cz)
-    && isPointInPolygon(pts, cx - hx, cz - hz)
-    && isPointInPolygon(pts, cx + hx, cz - hz)
-    && isPointInPolygon(pts, cx + hx, cz + hz)
-    && isPointInPolygon(pts, cx - hx, cz + hz);
+function _segmentsProperlyIntersect(ax, az, bx, bz, cx, cz, dx, dz) {
+  const d1 = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+  const d2 = (bx - ax) * (dz - az) - (bz - az) * (dx - ax);
+  if (!((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) return false;
+  const d3 = (dx - cx) * (az - cz) - (dz - cz) * (ax - cx);
+  const d4 = (dx - cx) * (bz - cz) - (dz - cz) * (bx - cx);
+  return (d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0);
 }
 
-function findInteriorRoofPoint(pts, hx, hz) {
+function isBoxInPolygon(pts, cx, cz, hx, hz, angle = 0) {
+  if (!isPointInPolygon(pts, cx, cz)) return false;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  // Three.js Y-rotation convention: local +X = (cosA, -sinA), local +Z = (sinA, cosA)
+  const c0x = cx - hx * cosA - hz * sinA, c0z = cz + hx * sinA - hz * cosA;
+  const c1x = cx + hx * cosA - hz * sinA, c1z = cz - hx * sinA - hz * cosA;
+  const c2x = cx + hx * cosA + hz * sinA, c2z = cz - hx * sinA + hz * cosA;
+  const c3x = cx - hx * cosA + hz * sinA, c3z = cz + hx * sinA + hz * cosA;
+  if (!isPointInPolygon(pts, c0x, c0z)
+    || !isPointInPolygon(pts, c1x, c1z)
+    || !isPointInPolygon(pts, c2x, c2z)
+    || !isPointInPolygon(pts, c3x, c3z)) {
+    return false;
+  }
+  const corners = [[c0x, c0z], [c1x, c1z], [c2x, c2z], [c3x, c3z]];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const px = pts[i][0], pz = pts[i][1];
+    // Reject if any polygon vertex lies strictly inside (or on) the OBB
+    const rdx = px - cx, rdz = pz - cz;
+    const lx = rdx * cosA - rdz * sinA;
+    const lz = rdx * sinA + rdz * cosA;
+    if (Math.abs(lx) <= hx && Math.abs(lz) <= hz) return false;
+
+    const qx = pts[(i + 1) % n][0], qz = pts[(i + 1) % n][1];
+    for (let e = 0; e < 4; e++) {
+      const [ax, az] = corners[e];
+      const [bx, bz] = corners[(e + 1) % 4];
+      if (_segmentsProperlyIntersect(ax, az, bx, bz, px, pz, qx, qz)) return false;
+    }
+  }
+  return true;
+}
+
+function isNonConvexRoofPolygon(pts, cx, cz, bcx, bcz, roofStyle = 'hip') {
+  if (!isPointInPolygon(pts, cx, cz) || !isPointInPolygon(pts, bcx, bcz)) return true;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const px = pts[i][0];
+    const pz = pts[i][1];
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (pz < minZ) minZ = pz;
+    if (pz > maxZ) maxZ = pz;
+    if (!isPointInPolygon(pts, (px + cx) * 0.5, (pz + cz) * 0.5)) return true;
+  }
+  const spanX = maxX - minX;
+  const spanZ = maxZ - minZ;
+  const alongX = spanX >= spanZ;
+  const ridgeHalf = Math.abs(spanX - spanZ) * (roofStyle === 'gable' ? 0.42 : 0.28);
+  const r0x = alongX ? cx - ridgeHalf : cx;
+  const r0z = alongX ? cz : cz - ridgeHalf;
+  const r1x = alongX ? cx + ridgeHalf : cx;
+  const r1z = alongX ? cz : cz + ridgeHalf;
+  if (!isPointInPolygon(pts, r0x, r0z) || !isPointInPolygon(pts, r1x, r1z)) return true;
+  for (let i = 0; i < pts.length; i++) {
+    const px = pts[i][0];
+    const pz = pts[i][1];
+    const useR0 = alongX ? px < cx : pz < cz;
+    const rx = useR0 ? r0x : r1x;
+    const rz = useR0 ? r0z : r1z;
+    if (!isPointInPolygon(pts, (px + rx) * 0.5, (pz + rz) * 0.5)) return true;
+  }
+  return false;
+}
+
+function findInteriorRoofPoint(pts, hx, hz, angle = 0) {
   if (!pts || pts.length < 3) return null;
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   let vx = 0, vz = 0;
@@ -83,12 +151,12 @@ function findInteriorRoofPoint(pts, hx, hz) {
   }
 
   for (const [cx, cz] of candidates) {
-    if (isBoxInPolygon(pts, cx, cz, hx, hz)) return [cx, cz];
+    if (isBoxInPolygon(pts, cx, cz, hx, hz, angle)) return [cx, cz];
   }
   return null;
 }
 
-function findInteriorRoofPoints(pts, hx, hz, maxCount = 3, minSep = 8.0) {
+function findInteriorRoofPoints(pts, hx, hz, maxCount = 3, minSep = 8.0, angle = 0) {
   if (!pts || pts.length < 3 || maxCount <= 0) return [];
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   let vx = 0, vz = 0;
@@ -147,7 +215,7 @@ function findInteriorRoofPoints(pts, hx, hz, maxCount = 3, minSep = 8.0) {
   const minSepSq = minSep * minSep;
   const selected = [];
   for (const [cx, cz] of candidates) {
-    if (!isBoxInPolygon(pts, cx, cz, hx, hz)) continue;
+    if (!isBoxInPolygon(pts, cx, cz, hx, hz, angle)) continue;
     let clear = true;
     for (let i = 0; i < selected.length; i++) {
       const dx = cx - selected[i][0];
@@ -2398,7 +2466,7 @@ function createPitchedRoofGeometry(pts, eaveY, ridgeH, roofStyle) {
   const spanZ = maxZ - minZ;
   const bcx = (minX + maxX) * 0.5;
   const bcz = (minZ + maxZ) * 0.5;
-  const isConcave = !isPointInPolygon(pts, cx, cz) || !isPointInPolygon(pts, bcx, bcz);
+  const isConcave = isNonConvexRoofPolygon(pts, cx, cz, bcx, bcz, roofStyle);
 
   const positions = [];
   const uvs = [];
@@ -3666,6 +3734,7 @@ export class CampusBuilder {
       // 4. Authentic 3D roofline geometry (top of corniceMesh is at eaveY + 0.70, so roof sits cleanly above it!)
       const span = Math.min(maxX - minX, maxZ - minZ);
       const roofMat = getRoofMat(roofColor, roofStyle);
+      const usedPads = [];
       if (roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever') {
         const capGeo = new THREE.ShapeGeometry(shape);
         capGeo.rotateX(-Math.PI / 2);
@@ -3707,8 +3776,8 @@ export class CampusBuilder {
             if (elen < 0.4) continue;
             const enx = edz / elen;
             const enz = -edx / elen;
-            const coping = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, elen + 0.48), trimM);
-            coping.position.set((x0 + x1) * 0.5 + enx * 0.04, eaveY + 1.32, (z0 + z1) * 0.5 + enz * 0.04);
+            const coping = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, Math.max(0.2, elen - 0.08)), trimM);
+            coping.position.set((x0 + x1) * 0.5 + enx * 0.04, eaveY + 1.32 + (pi % 2) * 0.004, (z0 + z1) * 0.5 + enz * 0.04);
             coping.rotation.y = Math.atan2(edx, edz);
             coping.castShadow = true;
             coping.receiveShadow = true;
@@ -3746,12 +3815,14 @@ export class CampusBuilder {
           this.group.add(dripMesh);
         }
 
-        // Rooftop architectural penthouse & silhouettes on larger flat buildings (strictly inside polygon; skip Bowers CIS & Weill Hall)
-        const hasBespokeCrown = nameLower.includes('computing and information science') || nameLower.includes('weill hall');
+        // Rooftop architectural penthouse & silhouettes on larger flat buildings (strictly inside polygon; skip Bowers CIS, Weill, Klarman & Physical Sciences)
+        const hasBespokeCrown = nameLower.includes('computing and information science')
+          || nameLower.includes('weill hall')
+          || nameLower.includes('klarman')
+          || nameLower.includes('physical sciences');
         const isGarage = nameLower.includes('garage');
         if (span > 16 && !hasBespokeCrown) {
           const roofDeckY = eaveY + 0.76;
-          const usedPads = [];
           const pickOpenPad = (hx, hz, minSep = 7.5) => {
             const cands = findInteriorRoofPoints(b.p, hx, hz, 4, minSep);
             const padR = Math.hypot(hx, hz);
@@ -3831,16 +3902,16 @@ export class CampusBuilder {
               const scrD = pentD + 1.4;
               if (isBoxInPolygon(b.p, px, pz, scrW * 0.5 + 0.3, scrD * 0.5 + 0.3)) {
                 for (const slatY of [roofDeckY + 0.75, roofDeckY + 1.45, roofDeckY + 2.15]) {
-                  const sN = new THREE.Mesh(new THREE.BoxGeometry(scrW, 0.18, 0.12), dm.roofFlash);
+                  const sN = new THREE.Mesh(new THREE.BoxGeometry(scrW - 0.20, 0.18, 0.12), dm.roofFlash);
                   sN.position.set(px, slatY, pz - scrD * 0.5);
                   this.group.add(sN);
-                  const sS = new THREE.Mesh(new THREE.BoxGeometry(scrW, 0.18, 0.12), dm.roofFlash);
+                  const sS = new THREE.Mesh(new THREE.BoxGeometry(scrW - 0.20, 0.18, 0.12), dm.roofFlash);
                   sS.position.set(px, slatY, pz + scrD * 0.5);
                   this.group.add(sS);
-                  const sW = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, scrD), dm.roofFlash);
+                  const sW = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, scrD - 0.20), dm.roofFlash);
                   sW.position.set(px - scrW * 0.5, slatY, pz);
                   this.group.add(sW);
-                  const sE = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, scrD), dm.roofFlash);
+                  const sE = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, scrD - 0.20), dm.roofFlash);
                   sE.position.set(px + scrW * 0.5, slatY, pz);
                   this.group.add(sE);
                 }
@@ -3875,8 +3946,8 @@ export class CampusBuilder {
                 duct.position.set(ductX, roofDeckY + 0.62, pz);
                 duct.castShadow = true;
                 this.group.add(duct);
-                const riser = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.9, 0.82), dm.hvac);
-                riser.position.set(px + pentW * 0.5 + ductLen - 0.36, roofDeckY + 0.45, pz);
+                const riser = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.84, 0.76), dm.hvac);
+                riser.position.set(px + pentW * 0.5 + ductLen - 0.37, roofDeckY + 0.42, pz);
                 this.group.add(riser);
               }
             }
@@ -4010,7 +4081,7 @@ export class CampusBuilder {
           const spanZ = maxZ - minZ;
           const bcx = (minX + maxX) * 0.5;
           const bcz = (minZ + maxZ) * 0.5;
-          const isConcave = !isPointInPolygon(b.p, rcx, rcz) || !isPointInPolygon(b.p, bcx, bcz);
+          const isConcave = isNonConvexRoofPolygon(b.p, rcx, rcz, bcx, bcz, roofStyle);
           if (!isConcave) {
             const ridgeFactor = roofStyle === 'gable' ? 0.42 : 0.28;
             const ridgeHalf = Math.max(0, Math.abs(spanX - spanZ) * ridgeFactor);
@@ -4027,52 +4098,90 @@ export class CampusBuilder {
         }
       }
 
-      // 5. Classical columned portico on buildings that have one (Goldwin Smith faces WEST onto Arts Quad!)
+      // 5. Classical columned portico on buildings that have one (attached to real polygon edge; Goldwin Smith faces WEST onto Arts Quad!)
       if (spec.hasPortico && span > 14) {
-        const cx = (minX + maxX) * 0.5;
-        const cz = (minZ + maxZ) * 0.5;
-        const portico = new THREE.Group();
         const isGoldwin = nameLower.includes('goldwin smith');
-        const isWideX = !isGoldwin && ((maxX - minX) >= (maxZ - minZ));
-        const px = isWideX ? cx : minX - 2.4;
-        const pz = isWideX ? maxZ + 2.2 : cz;
-        const py = this.terrain.getHeight(px, pz);
-        portico.position.set(px, py, pz);
-        if (!isWideX) portico.rotation.y = -Math.PI / 2;
-
-        const colH = Math.min(wallH * 0.78, 9.5);
-        const trimM = getTrimMat(trimColor);
-        // Extended stone portico podium skirt so sloped terrain never leaves floating corners
-        const step = new THREE.Mesh(new THREE.BoxGeometry(11, 3.2, 4.4), trimM);
-        step.position.y = -0.6;
-        portico.add(step);
-        for (const ox of [-4.2, -1.4, 1.4, 4.2]) {
-          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, colH, 10), trimM);
-          col.position.set(ox, colH * 0.5 + 0.8, 0.8);
-          col.castShadow = true;
-          portico.add(col);
+        const pPts = b.p;
+        const pn = pPts.length;
+        let pArea = 0;
+        for (let pi = 0; pi < pn; pi++) {
+          const [ax, az] = pPts[pi];
+          const [bx, bz] = pPts[(pi + 1) % pn];
+          pArea += (ax * bz - bx * az);
         }
-        const entab = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.1, 4.6), trimM);
-        entab.position.set(0, colH + 1.2, 0);
-        portico.add(entab);
-        const pedShape = new THREE.Shape();
-        pedShape.moveTo(-5.8, 0);
-        pedShape.lineTo(5.8, 0);
-        pedShape.lineTo(0, 2.4);
-        pedShape.closePath();
-        const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 4.4, bevelEnabled: false });
-        pedGeo.translate(0, 0, -2.2);
-        const ped = new THREE.Mesh(pedGeo, trimM);
-        ped.position.set(0, colH + 1.7, 0);
-        portico.add(ped);
+        const pFlip = pArea < 0;
+        let bestGoldwinEdge = null;
+        let bestClearEdge = null;
+        let bestAnyEdge = null;
+        for (let pi = 0; pi < pn; pi++) {
+          const p0 = pPts[pi];
+          const p1 = pPts[(pi + 1) % pn];
+          const [x0, z0] = pFlip ? p1 : p0;
+          const [x1, z1] = pFlip ? p0 : p1;
+          const dx = x1 - x0;
+          const dz = z1 - z0;
+          const len = Math.hypot(dx, dz);
+          if (len < 12.0) continue;
+          const nx = dz / len;
+          const nz = -dx / len;
+          const tx = dx / len;
+          const tz = dz / len;
+          const mx = (x0 + x1) * 0.5;
+          const mz = (z0 + z1) * 0.5;
+          const edge = { dx, dz, len, nx, nz, mx, mz };
+          if (!bestAnyEdge || len > bestAnyEdge.len) bestAnyEdge = edge;
+          const isClear = this._isOutwardEdgeClear(b, mx, mz, nx, nz, tx, tz, [1.0, 2.5, 4.0], [-4.0, 0, 4.0]);
+          if (isClear) {
+            if (!bestClearEdge || len > bestClearEdge.len) bestClearEdge = edge;
+            if (isGoldwin && nx < -0.5 && (!bestGoldwinEdge || len > bestGoldwinEdge.len)) {
+              bestGoldwinEdge = edge;
+            }
+          }
+        }
+        const pEdge = bestGoldwinEdge || bestClearEdge || bestAnyEdge;
+        if (pEdge) {
+          const portico = new THREE.Group();
+          const px = pEdge.mx + pEdge.nx * 2.1;
+          const pz = pEdge.mz + pEdge.nz * 2.1;
+          const py = Math.min(this.terrain.getHeight(px, pz), wallBottom);
+          portico.position.set(px, py, pz);
+          // Local +Z faces outward along (nx, nz), rear embeds 0.1m into the wall
+          portico.rotation.y = Math.atan2(pEdge.dx, pEdge.dz) + Math.PI / 2;
 
-        this.group.add(portico);
+          const colH = Math.min(wallH * 0.78, 9.5);
+          const trimM = getTrimMat(trimColor);
+          // Extended stone portico podium skirt so sloped terrain never leaves floating corners
+          const step = new THREE.Mesh(new THREE.BoxGeometry(11, 3.2, 4.4), trimM);
+          step.position.y = -0.6;
+          portico.add(step);
+          for (const ox of [-4.2, -1.4, 1.4, 4.2]) {
+            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, colH, 10), trimM);
+            col.position.set(ox, colH * 0.5 + 0.8, 0.8);
+            col.castShadow = true;
+            portico.add(col);
+          }
+          const entab = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.1, 4.6), trimM);
+          entab.position.set(0, colH + 1.2, 0);
+          portico.add(entab);
+          const pedShape = new THREE.Shape();
+          pedShape.moveTo(-5.8, 0);
+          pedShape.lineTo(5.8, 0);
+          pedShape.lineTo(0, 2.4);
+          pedShape.closePath();
+          const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 4.4, bevelEnabled: false });
+          pedGeo.translate(0, 0, -2.2);
+          const ped = new THREE.Mesh(pedGeo, trimM);
+          ped.position.set(0, colH + 1.7, 0);
+          portico.add(ped);
+
+          this.group.add(portico);
+        }
       }
 
       // 6. Real 3D Era-Specific Architectural Relief (buttresses, modern fins/floor slabs, pilasters, dormers)
       //    + Engraved 3D Building Name Plaque on every named Cornell building!
       //    Pass wallBottom & wallTotalH so relief seats flush onto plinthTop on hillside slopes!
-      this._addEraReliefAndSign(b, spec, wallBottom, wallTotalH, eaveY, getTrimMat(trimColor), roofMat, slopeDrop);
+      this._addEraReliefAndSign(b, spec, wallBottom, wallTotalH, eaveY, getTrimMat(trimColor), roofMat, slopeDrop, usedPads);
 
       // 6b. Collect alternating rusticated limestone corner quoins for historic masonry buildings
       const isQuoinStyle = windowStyle === 'gothic_lancet' || windowStyle === 'roman_arched' || windowStyle === 'tudor_brick' || windowStyle === 'art_deco_stone';
@@ -4187,7 +4296,39 @@ export class CampusBuilder {
     }
   }
 
-  _addEraReliefAndSign(b, spec, wallBaseY, wallH, eaveY, trimMat, roofMat, slopeDrop = 0) {
+  _isOutwardEdgeClear(b, mx, mz, nx, nz, tx, tz, lxSamples = [0.8, 2.0, 2.8], lzSamples = [-2.0, 0, 2.0]) {
+    if (!this._buildingBBoxes) {
+      const bboxes = [];
+      for (const ob of (this.data.buildings || [])) {
+        if (!ob.p || ob.p.length < 3) continue;
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const [x, z] of ob.p) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (z < minZ) minZ = z;
+          if (z > maxZ) maxZ = z;
+        }
+        bboxes.push({ b: ob, minX, maxX, minZ, maxZ });
+      }
+      this._buildingBBoxes = bboxes;
+    }
+    for (const lx of lxSamples) {
+      for (const lz of lzSamples) {
+        const sx = mx + nx * lx + tx * lz;
+        const sz = mz + nz * lx + tz * lz;
+        if (isPointInPolygon(b.p, sx, sz)) return false;
+        for (let bi = 0; bi < this._buildingBBoxes.length; bi++) {
+          const eb = this._buildingBBoxes[bi];
+          if (eb.b === b) continue;
+          if (sx < eb.minX || sx > eb.maxX || sz < eb.minZ || sz > eb.maxZ) continue;
+          if (isPointInPolygon(eb.b.p, sx, sz)) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  _addEraReliefAndSign(b, spec, wallBaseY, wallH, eaveY, trimMat, roofMat, slopeDrop = 0, usedPads = []) {
     const pts = b.p;
     const n = pts.length;
     if (n < 3) return;
@@ -4203,18 +4344,32 @@ export class CampusBuilder {
     // Shared lightweight materials cached on instance so optimizer batches all entrances, dormers & plaque trims!
     const dm = this._getDetailMats();
 
-    // Determine polygon winding for outward normals
+    // Determine polygon winding for outward normals & roof concavity
     let area = 0;
+    let pCx = 0, pCz = 0;
+    let pMinX = Infinity, pMaxX = -Infinity, pMinZ = Infinity, pMaxZ = -Infinity;
     for (let i = 0; i < n; i++) {
       const [x0, z0] = pts[i];
       const [x1, z1] = pts[(i + 1) % n];
       area += (x0 * z1 - x1 * z0);
+      pCx += x0;
+      pCz += z0;
+      if (x0 < pMinX) pMinX = x0;
+      if (x0 > pMaxX) pMaxX = x0;
+      if (z0 < pMinZ) pMinZ = z0;
+      if (z0 > pMaxZ) pMaxZ = z0;
     }
+    pCx /= n;
+    pCz /= n;
+    const isConcaveRoof = roofStyle !== 'barrel' && isNonConvexRoofPolygon(pts, pCx, pCz, (pMinX + pMaxX) * 0.5, (pMinZ + pMaxZ) * 0.5, roofStyle);
     const flip = area < 0;
 
+    let longestClearLen = 0;
+    let bestClearEdge = null;
+    let bestClearEdgeIdx = -1;
     let longestLen = 0;
-    let bestEdge = null;
-    let bestEdgeIdx = -1;
+    let fallbackEdge = null;
+    let fallbackEdgeIdx = -1;
     for (let i = 0; i < n; i++) {
       const p0 = pts[i];
       const p1 = pts[(i + 1) % n];
@@ -4223,12 +4378,29 @@ export class CampusBuilder {
       const dx = x1 - x0;
       const dz = z1 - z0;
       const len = Math.hypot(dx, dz);
-      if (len >= 6.0 && len > longestLen) {
+      if (len < 6.0) continue;
+      const nx = dz / len;
+      const nz = -dx / len;
+      const tx = dx / len;
+      const tz = dz / len;
+      const edgeObj = { x0, z0, x1, z1, nx, nz, len, angle: Math.atan2(dx, dz) };
+      if (len > longestLen) {
         longestLen = len;
-        bestEdgeIdx = i;
-        bestEdge = { x0, z0, x1, z1, nx: dz / len, nz: -dx / len, len, angle: Math.atan2(dx, dz) };
+        fallbackEdge = edgeObj;
+        fallbackEdgeIdx = i;
+      }
+      if (len >= 9.0 && len > longestClearLen) {
+        const mx = (x0 + x1) * 0.5;
+        const mz = (z0 + z1) * 0.5;
+        if (this._isOutwardEdgeClear(b, mx, mz, nx, nz, tx, tz)) {
+          longestClearLen = len;
+          bestClearEdge = edgeObj;
+          bestClearEdgeIdx = i;
+        }
       }
     }
+    const bestEdge = bestClearEdge || fallbackEdge;
+    const bestEdgeIdx = bestClearEdge ? bestClearEdgeIdx : fallbackEdgeIdx;
     if (!this._finMatCache) this._finMatCache = new Map();
     const finHex = spec.trimColor || '#c5ccd4';
     let finMat = trimMat;
@@ -4329,17 +4501,32 @@ export class CampusBuilder {
       if (spec.hasChimneys && ((i === 0 && len >= 10) || (i === oppEdgeIdx && oppEdgeIdx !== 0 && len >= 18))) {
         const chX = (x0 + x1) * 0.5 - nx * 1.8;
         const chZ = (z0 + z1) * 0.5 - nz * 1.8;
-        if (isPointInPolygon(pts, chX, chZ)) {
+        const isFlatRoof = roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever';
+        const chR = Math.hypot(0.72, 0.72);
+        let chValid = isBoxInPolygon(pts, chX, chZ, 0.72, 0.72, angle);
+        if (chValid && isFlatRoof && usedPads.length > 0) {
+          for (const u of usedPads) {
+            const need = chR + u.r + 0.6;
+            const cdx = chX - u.x;
+            const cdz = chZ - u.z;
+            if (cdx * cdx + cdz * cdz < need * need) {
+              chValid = false;
+              break;
+            }
+          }
+        }
+        if (chValid) {
+          if (isFlatRoof) usedPads.push({ x: chX, z: chZ, r: chR });
           const isBrickWall = winStyle === 'tudor_brick' || winStyle === 'brick_punched' || winStyle === 'double_hung';
           const shaftMat = isBrickWall ? dm.chimneyBrick : trimMat;
-          const isSteepRoof = roofStyle === 'gothic_steep' || roofStyle === 'gable' || roofStyle === 'hip';
+          const isSteepRoof = roofStyle === 'gothic_steep' || roofStyle === 'gable' || roofStyle === 'hip' || roofStyle === 'mansard';
           const chGroup = new THREE.Group();
           chGroup.position.set(chX, eaveY + (isSteepRoof ? 1.45 : 0.72), chZ);
           chGroup.rotation.y = angle;
           // Grounded lower skirt into roof deck so elevated flashing never floats
           if (isSteepRoof) {
-            const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.22, 1.0, 1.22), shaftMat);
-            skirt.position.y = -0.42;
+            const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.22, 1.6, 1.22), shaftMat);
+            skirt.position.y = -0.72;
             chGroup.add(skirt);
           }
           // Dark metal base flashing collar
@@ -4444,9 +4631,9 @@ export class CampusBuilder {
           const t = k / (dormers + 1);
           const dmx = x0 + dx * t - nx * 0.7;
           const dmz = z0 + dz * t - nz * 0.7;
-          if (!isPointInPolygon(pts, dmx, dmz)) continue;
+          if (!isBoxInPolygon(pts, dmx - nx * 0.075, dmz - nz * 0.075, 0.68, 0.70, angle)) continue;
           const dGroup = new THREE.Group();
-          dGroup.position.set(dmx, eaveY + 1.35, dmz);
+          dGroup.position.set(dmx, eaveY + (isConcaveRoof ? 1.15 : 1.35), dmz);
           dGroup.rotation.y = angle;
           // Dormer body
           const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 1.4), trimMat);
@@ -4492,12 +4679,17 @@ export class CampusBuilder {
       }
     }
 
+    const bestMx = bestEdge ? (bestEdge.x0 + bestEdge.x1) * 0.5 : 0;
+    const bestMz = bestEdge ? (bestEdge.z0 + bestEdge.z1) * 0.5 : 0;
+    const entGroundY = bestEdge ? this.terrain.getHeight(bestMx + bestEdge.nx * 2.2, bestMz + bestEdge.nz * 2.2) : wallBaseY;
+    const entY = Math.min(entGroundY, wallBaseY);
+
     // 3D Glazed Architectural Entrance Canopy with perimeter fascia & tension tie-rods on contemporary hasCanopy buildings
     if (spec.hasCanopy && bestEdge && bestEdge.len >= 14) {
       const canopyW = Math.min(8.5, bestEdge.len * 0.35);
       const canopyD = 2.8;
       const canopyGroup = new THREE.Group();
-      canopyGroup.position.set((bestEdge.x0 + bestEdge.x1) * 0.5, wallBaseY + 3.6, (bestEdge.z0 + bestEdge.z1) * 0.5);
+      canopyGroup.position.set(bestMx, entY + 3.64, bestMz);
       canopyGroup.rotation.y = bestEdge.angle;
       // Dark metallic perimeter fascia frame
       const frontFascia = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, canopyW), dm.roofFlash);
@@ -4620,8 +4812,6 @@ export class CampusBuilder {
       //    OR recessed double glass doors with hardware, lintel/canopy, sconces,
       //    3 Ithaca bluestone steps with bullnose nosings, dual metal handrails, bike rack, bins & hedges!
       const entGroup = new THREE.Group();
-      const entGroundY = this.terrain.getHeight(mxBase + bestEdge.nx * 2.2, mzBase + bestEdge.nz * 2.2);
-      const entY = Math.min(entGroundY, wallBaseY);
       entGroup.position.set(mxBase, entY, mzBase);
       // Local +X points outward along (nx, nz), Local +Z points along facade edge (tx, tz)
       entGroup.rotation.y = bestEdge.angle;
@@ -4653,20 +4843,20 @@ export class CampusBuilder {
       };
 
       const stoopBase = Math.min(-0.8, localGroundRange(1.42, 0, 2.84, 4.2).min - FOOTING);
-      const useVestibule = !!(spec.hasVestibule && bestEdge.len >= 12);
+      const useVestibule = !!(spec.hasVestibule && !spec.hasPortico && bestEdge.len >= 12);
 
       if (useVestibule) {
         const vestMat = (isModern || isBrutalist) ? dm.roofFlash : trimMat;
         const hasCanopyHere = !!(spec.hasCanopy && bestEdge.len >= 14);
-        const vestTopY = hasCanopyHere ? Math.min(3.60, (wallBaseY - entY) + 3.44) : 3.60;
+        const vestTopY = hasCanopyHere ? 3.52 : 3.60;
         const vestDepth = 1.25;
         const pierTop = vestTopY - 0.16;
         const pierH = pierTop - stoopBase;
 
-        // Grounded left & right cheek piers (width = 4.4m outer-to-outer: z = +/-2.07, width 0.26)
+        // Grounded left & right cheek piers (width = 4.4m outer-to-outer: z = +/-2.07, width 0.26, inset 0.02m off wall x = 0)
         for (const sz of [-2.07, 2.07]) {
-          const pier = new THREE.Mesh(new THREE.BoxGeometry(vestDepth, pierH, 0.26), vestMat);
-          pier.position.set(vestDepth * 0.5, pierTop - pierH * 0.5, sz);
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(vestDepth - 0.02, pierH, 0.26), vestMat);
+          pier.position.set(0.02 + (vestDepth - 0.02) * 0.5, pierTop - pierH * 0.5, sz);
           entGroup.add(pier);
         }
 
@@ -4701,7 +4891,7 @@ export class CampusBuilder {
 
         // Perimeter & dividing mullions (dm.doorFrame)
         const headerBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 3.88), dm.doorFrame);
-        headerBar.position.set(1.16, vestTopY - 0.21, 0);
+        headerBar.position.set(1.16, vestTopY - 0.25, 0);
         entGroup.add(headerBar);
         const transomBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 3.88), dm.doorFrame);
         transomBar.position.set(1.16, doorTopY + 0.03, 0);
@@ -4728,12 +4918,12 @@ export class CampusBuilder {
           entGroup.add(pull);
         }
 
-        // Crisp cornice roof cap seated cleanly beneath any hasCanopy fascia
-        const corniceLower = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.12, 4.46), vestMat);
-        corniceLower.position.set(0.66, vestTopY - 0.14, 0);
+        // Crisp cornice roof cap seated cleanly beneath any hasCanopy fascia (inset 0.02m off wall x = 0)
+        const corniceLower = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.12, 4.46), vestMat);
+        corniceLower.position.set(0.67, vestTopY - 0.14, 0);
         entGroup.add(corniceLower);
-        const corniceUpper = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.08, 4.56), vestMat);
-        corniceUpper.position.set(0.70, vestTopY - 0.04, 0);
+        const corniceUpper = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.08, 4.56), vestMat);
+        corniceUpper.position.set(0.71, vestTopY - 0.04, 0);
         entGroup.add(corniceUpper);
 
         // Flanking entrance sconces mounted on front faces of vestibule cheek piers
@@ -4812,11 +5002,13 @@ export class CampusBuilder {
 
       // 3 Ithaca bluestone entrance steps + top landing: non-overlapping abutted risers with overhanging bullnose nosings
       const landingBaseH = (0.72 - 0.05) - stoopBase;
-      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.50, landingBaseH, 4.20), dm.stepStone);
-      landing.position.set(0.75, 0.67 - landingBaseH * 0.5, 0);
+      const landingW = useVestibule ? 3.86 : 4.20;
+      const landingNosingW = useVestibule ? 3.90 : 4.26;
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.48, landingBaseH, landingW), dm.stepStone);
+      landing.position.set(0.76, 0.67 - landingBaseH * 0.5, 0);
       entGroup.add(landing);
-      const landingNosing = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.05, 4.26), dm.stepStone);
-      landingNosing.position.set(0.77, 0.695, 0);
+      const landingNosing = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.05, landingNosingW), dm.stepStone);
+      landingNosing.position.set(0.78, 0.695, 0);
       entGroup.add(landingNosing);
       for (let st = 0; st < 3; st++) {
         const stepTop = 0.22 * (3 - st);
@@ -4872,22 +5064,41 @@ export class CampusBuilder {
       }
       this.group.add(entGroup);
 
-      // 4. Rooftop Mechanical Penthouse / HVAC units on flat/modern campus buildings (validated strictly inside footprint)
+      // 4. Rooftop Mechanical Penthouse / HVAC units on flat/modern campus buildings (validated strictly inside footprint & pad-clear)
       const bNameLow = (b.n || '').toLowerCase();
-      const skipHvac = bNameLow.includes('computing and information science') || bNameLow.includes('weill hall');
+      const skipHvac = bNameLow.includes('computing and information science')
+        || bNameLow.includes('weill hall')
+        || bNameLow.includes('klarman')
+        || bNameLow.includes('physical sciences');
       if (!skipHvac && (roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever') && bestEdge.len >= 18) {
+        const mechHx = 2.4;
+        const mechHz = 3.0;
+        const mechR = Math.hypot(mechHx, mechHz);
+        const isPadClear = (cx, cz) => {
+          for (const u of usedPads) {
+            const need = mechR + u.r + 1.0;
+            const dx = cx - u.x;
+            const dz = cz - u.z;
+            if (dx * dx + dz * dz < need * need) return false;
+          }
+          return true;
+        };
         let mechX = mxBase - bestEdge.nx * 5.0;
         let mechZ = mzBase - bestEdge.nz * 5.0;
-        let validMech = isBoxInPolygon(pts, mechX, mechZ, 2.4, 3.0);
+        let validMech = isBoxInPolygon(pts, mechX, mechZ, mechHx, mechHz, bestEdge.angle) && isPadClear(mechX, mechZ);
         if (!validMech) {
-          const fb = findInteriorRoofPoint(pts, 2.4, 3.0);
-          if (fb) {
-            mechX = fb[0];
-            mechZ = fb[1];
-            validMech = true;
+          const cands = findInteriorRoofPoints(pts, mechHx, mechHz, 6, 7.0, bestEdge.angle);
+          for (const [fx, fz] of cands) {
+            if (isPadClear(fx, fz)) {
+              mechX = fx;
+              mechZ = fz;
+              validMech = true;
+              break;
+            }
           }
         }
         if (validMech) {
+          usedPads.push({ x: mechX, z: mechZ, r: mechR });
           const mechGroup = new THREE.Group();
           mechGroup.position.set(mechX, eaveY + 0.76, mechZ);
           mechGroup.rotation.y = bestEdge.angle;

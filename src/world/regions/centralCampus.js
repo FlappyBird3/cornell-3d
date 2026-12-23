@@ -619,6 +619,52 @@ function addCampusBench(parent, woodMat, metalMat, x, y, z, rotY = 0) {
   return b;
 }
 
+function addShared(parent, geo, mat, x, y, z, cast = true, receive = true) {
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  enableShadows(mesh, cast, receive);
+  parent.add(mesh);
+  return mesh;
+}
+
+const ADIRONDACK_GEO = {
+  seat: new THREE.BoxGeometry(0.62, 0.05, 0.6),
+  back: new THREE.BoxGeometry(0.62, 0.8, 0.05),
+  arm: new THREE.BoxGeometry(0.13, 0.04, 0.72),
+  leg: new THREE.BoxGeometry(0.07, 0.6, 0.07),
+};
+
+// Local +Z is the direction the sitter faces
+function addAdirondackChair(parent, mat, x, y, z, rotY = 0) {
+  const chair = new THREE.Group();
+  chair.position.set(x, y, z);
+  chair.rotation.y = rotY;
+  addShared(chair, ADIRONDACK_GEO.seat, mat, 0, 0.32, 0).rotation.x = -0.14;
+  addShared(chair, ADIRONDACK_GEO.back, mat, 0, 0.68, -0.34).rotation.x = -0.35;
+  for (const side of [-1, 1]) {
+    addShared(chair, ADIRONDACK_GEO.arm, mat, side * 0.38, 0.55, 0);
+    for (const lz of [-0.28, 0.28]) {
+      addShared(chair, ADIRONDACK_GEO.leg, mat, side * 0.35, 0.23, lz);
+    }
+  }
+  parent.add(chair);
+  return chair;
+}
+
+// Horizontal plane in world coordinates whose vertices follow the terrain at a fixed lift
+function makeDrapedPlaneGeo(getHeight, w, d, segW, segD, cx, cz, lift) {
+  const geo = new THREE.PlaneGeometry(w, d, segW, segD);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const wx = pos.getX(i) + cx;
+    const wz = pos.getZ(i) + cz;
+    pos.setXYZ(i, wx, getHeight(wx, wz) + lift, wz);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function addBikeRack(parent, metalMat, x, y, z, rotY = 0, hoops = 4) {
   const r = new THREE.Group();
   r.position.set(x, y, z);
@@ -1738,6 +1784,10 @@ export function buildRegion(ctx) {
       bar.rotation.y = Math.atan2(x1 - x0, z1 - z0);
       cocktail.add(bar);
     }
+    // Lake-facing Adirondack chairs between the benches and the railing
+    for (const ca of [Math.PI * 1.18, Math.PI * 1.31, Math.PI * 1.64, Math.PI * 1.78]) {
+      addAdirondackChair(cocktail, mats.benchWood, Math.sin(ca) * 7.2, 4.48, Math.cos(ca) * 7.2, ca);
+    }
     uris.add(cocktail);
 
     // True Romanesque arched clerestory windows & stone pilasters on east & west facades
@@ -1801,9 +1851,62 @@ export function buildRegion(ctx) {
     bay.add(bayRoof);
     // Soft additive amber aura wrapping A.D. White Library bay drum (0 PointLights)
     addHaloSphere(bay, 5.4, amberHaloMat, 0, 6.3, 0, 1, 1, 1, 12, 8);
+    // A.D. White Library ironwork: two gallery balconies & slim uprights on the six lake-side facets
+    const ironRailGeo = new THREE.BoxGeometry(0.07, 0.16, 2.9);
+    const ironTopRailGeo = new THREE.BoxGeometry(0.05, 0.05, 2.9);
+    const ironBarGeo = new THREE.BoxGeometry(0.06, 7.0, 0.07);
+    for (let k = 0; k < 8; k++) {
+      const a = Math.PI / 8 + (k * Math.PI) / 4;
+      if (Math.cos(a) >= 0.5) continue;
+      const facet = new THREE.Group();
+      facet.position.set(Math.cos(a) * 3.88, 0, Math.sin(a) * 3.88);
+      facet.rotation.y = -a;
+      for (const ry of [4.5, 8.2]) {
+        addShared(facet, ironRailGeo, mats.darkBronze, 0, ry, 0, false, false);
+        addShared(facet, ironTopRailGeo, mats.darkBronze, 0, ry + 0.45, 0, false, false);
+      }
+      for (const bz of [-0.8, 0, 0.8]) {
+        addShared(facet, ironBarGeo, mats.darkBronze, 0, 6.3, bz, false, false);
+      }
+      bay.add(facet);
+    }
     uris.add(bay);
 
     group.add(uris);
+
+    // Sunset lawn at the top of Libe Slope, west of the Cocktail Lounge
+    const sunsetLawn = new THREE.Group();
+    sunsetLawn.name = 'SlopeTopSunsetLawn';
+    const lawnTableTopGeo = new THREE.BoxGeometry(0.5, 0.06, 0.5);
+    const lawnTablePostGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.5, 6);
+    const basketGeo = new THREE.BoxGeometry(0.45, 0.28, 0.32);
+    for (const cz of [31.0, 41.4]) {
+      for (const [dx, dz, turn, chairMat] of [
+        [0.4, -1.8, 0.2, mats.crispWhite],
+        [0, 0, 0, mats.carnelian],
+        [0.4, 1.8, -0.2, mats.crispWhite],
+      ]) {
+        const wx = -78.8 + dx;
+        const wz = cz + dz;
+        addAdirondackChair(sunsetLawn, chairMat, wx, ctx.getHeight(wx, wz), wz, -Math.PI / 2 + turn);
+      }
+      const tableY = ctx.getHeight(-77.0, cz);
+      addShared(sunsetLawn, lawnTableTopGeo, mats.benchWood, -77.0, tableY + 0.38, cz);
+      addShared(sunsetLawn, lawnTablePostGeo, mats.benchWood, -77.0, tableY + 0.12, cz);
+    }
+    for (const [bx, bz, blanketMat] of [
+      [-76.2, 35.2, mats.carnelian],
+      [-79.0, 36.4, mats.crispWhite],
+      [-75.6, 37.9, mats.jetBlack],
+    ]) {
+      const blanketGeo = makeDrapedPlaneGeo(ctx.getHeight, 2.2, 1.8, 4, 4, bx, bz, 0.07);
+      addShared(sunsetLawn, blanketGeo, blanketMat, 0, 0, 0, false, true);
+      const basketX = bx + 0.7;
+      const basketZ = bz - 0.5;
+      addShared(sunsetLawn, basketGeo, mats.benchWood, basketX, ctx.getHeight(basketX, basketZ) + 0.18, basketZ);
+    }
+    group.add(sunsetLawn);
+
     anchors.urisLibrary = new THREE.Vector3(x, y + 12.0, z);
     anchors.adWhiteBay = new THREE.Vector3(x - 10.6, y + 6.5, z - 1.5);
   }
@@ -1937,6 +2040,101 @@ export function buildRegion(ctx) {
 
     group.add(olin);
     anchors.olinLibrary = new THREE.Vector3(x, y + 21.5, z);
+  }
+
+  // =========================================================================
+  // 3b. OLIN / URIS PLAZA & "SONG OF THE VOWELS" (Jacques Lipchitz, x = -13.5, z = 5.8)
+  // =========================================================================
+  {
+    const plaza = new THREE.Group();
+    plaza.name = 'OlinUrisPlaza';
+    const PAVE = 0.14;
+    const paveY = (px, pz) => ctx.getHeight(px, pz) + PAVE;
+
+    // Terrain-following granite paving & pale stone banding
+    addShared(plaza, makeDrapedPlaneGeo(ctx.getHeight, 18.0, 15.6, 18, 16, -11.2, 5.8, PAVE), mats.granite, 0, 0, 0, false, true);
+    for (const bx of [-17.5, -9.5]) {
+      addShared(plaza, makeDrapedPlaneGeo(ctx.getHeight, 0.5, 15.6, 1, 16, bx, 5.8, PAVE + 0.015), mats.stoneTrim, 0, 0, 0, false, true);
+    }
+    for (const bz of [1.8, 9.8]) {
+      addShared(plaza, makeDrapedPlaneGeo(ctx.getHeight, 18.0, 0.5, 18, 1, -11.2, bz, PAVE + 0.015), mats.stoneTrim, 0, 0, 0, false, true);
+    }
+
+    // Bronze harp-and-figures sculpture on its limestone pedestal (about 10 ft overall)
+    const sculpture = new THREE.Group();
+    sculpture.position.set(-13.5, paveY(-13.5, 5.8), 5.8);
+    addBox(sculpture, 1.7, 1.1, 1.7, mats.limestone, 0, 0.35, 0);
+    addBox(sculpture, 1.86, 0.1, 1.86, mats.stoneTrim, 0, 0.95, 0);
+    const bronze = new THREE.Group();
+    bronze.position.y = 1.0;
+    const harpTop = new THREE.Vector3(-0.15, 2.1, 0);
+    const harpGeo = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.55, 0.5, 0),
+        new THREE.Vector3(0.75, 1.2, 0.1),
+        new THREE.Vector3(0.35, 1.9, 0.1),
+        harpTop,
+      ]),
+      20, 0.13, 7
+    );
+    const harpTipGeo = new THREE.SphereGeometry(0.135, 8, 6);
+    for (const [rotY, scale] of [[0, 1], [Math.PI, 0.85]]) {
+      const harp = new THREE.Group();
+      harp.rotation.y = rotY;
+      harp.scale.setScalar(scale);
+      addShared(harp, harpGeo, mats.bronze, 0, 0, 0);
+      addShared(harp, harpTipGeo, mats.bronze, harpTop.x, harpTop.y, harpTop.z);
+      bronze.add(harp);
+    }
+    const stringGeo = new THREE.CylinderGeometry(0.018, 0.018, 1.3, 5);
+    for (let i = -2; i <= 2; i++) {
+      addShared(bronze, stringGeo, mats.bronze, i * 0.13, 1.2, 0, false, false).rotation.z = 0.12;
+    }
+    const figureGeo = new THREE.SphereGeometry(0.3, 10, 8);
+    figureGeo.scale(0.8, 1.7, 0.7);
+    addShared(bronze, figureGeo, mats.bronze, -0.18, 0.5, 0);
+    addShared(bronze, figureGeo, mats.bronze, 0.18, 1.05, 0);
+    sculpture.add(bronze);
+    plaza.add(sculpture);
+
+    // Limestone benches facing the sculpture (undersides sunk slightly into the sloping paving)
+    const stoneBenchGeo = new THREE.BoxGeometry(2.6, 0.54, 0.58);
+    for (const [bx, bz, rotY] of [[-13.5, 1.8, 0], [-13.5, 9.8, 0], [-17.5, 5.8, Math.PI / 2]]) {
+      addShared(plaza, stoneBenchGeo, mats.limestone, bx, paveY(bx, bz) + 0.19, bz).rotation.y = rotY;
+    }
+
+    // Libe Cafe umbrella tables; z = 3..8.6 stays open between Olin's doors and the sculpture
+    const cafeTopGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.06, 14);
+    const cafePostGeo = new THREE.CylinderGeometry(0.035, 0.035, 2.95, 6);
+    const cafeUmbrellaGeo = new THREE.ConeGeometry(1.25, 0.5, 8);
+    const cafeSeatGeo = new THREE.BoxGeometry(0.44, 0.05, 0.44);
+    const cafeBackGeo = new THREE.BoxGeometry(0.44, 0.42, 0.05);
+    const cafeChairPostGeo = new THREE.CylinderGeometry(0.03, 0.05, 0.5, 6);
+    [[-6.4, 0.4], [-6.4, 11.2], [-9.8, -0.3], [-9.8, 11.9]].forEach(([tx, tz], ti) => {
+      const ty = paveY(tx, tz);
+      addShared(plaza, cafeTopGeo, mats.benchWood, tx, ty + 0.75, tz);
+      addShared(plaza, cafePostGeo, mats.darkBronze, tx, ty + 1.42, tz);
+      addShared(plaza, cafeUmbrellaGeo, ti % 2 === 0 ? mats.carnelian : mats.jetBlack, tx, ty + 2.7, tz);
+      for (let ci = 0; ci < 3; ci++) {
+        const a = ti * 0.7 + (ci * Math.PI * 2) / 3;
+        const chair = new THREE.Group();
+        const chairX = tx + Math.sin(a) * 0.95;
+        const chairZ = tz + Math.cos(a) * 0.95;
+        chair.position.set(chairX, paveY(chairX, chairZ), chairZ);
+        chair.rotation.y = a;
+        addShared(chair, cafeSeatGeo, mats.darkBronze, 0, 0.46, 0);
+        addShared(chair, cafeBackGeo, mats.darkBronze, 0, 0.7, 0.2);
+        addShared(chair, cafeChairPostGeo, mats.darkBronze, 0, 0.2, 0, false, false);
+        plaza.add(chair);
+      }
+    });
+
+    for (const lz of [-0.8, 12.4]) {
+      addCampusLamp(plaza, mats.darkBronze, mats.lampGlow, -18.8, paveY(-18.8, lz), lz);
+    }
+
+    group.add(plaza);
   }
 
   // =========================================================================
@@ -2856,6 +3054,157 @@ export function buildRegion(ctx) {
       steps: 2,
       facing: '+X',
     });
+
+    // West elevation over Libe Slope: Memorial Room window wall
+    const addWestWindow = (opts) => {
+      const win = addArchedWindow(wsh, {
+        rotY: -Math.PI / 2, glassMat: darkGlassMat, frameMat: mats.limestone, mullionMat: mats.stoneTrim, ...opts,
+      });
+      // One leaded-glass tile per window instead of one per metre
+      const uv = win.children.find((ch) => ch.material === darkGlassMat).geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) / opts.w + 0.5, uv.getY(i) / opts.h + 0.5);
+      }
+    };
+    for (const wz of [-10.4, -5.2, 0, 5.2, 10.4]) {
+      addWestWindow({ x: -12.04, y: 7.4, z: wz, w: 2.4, h: 6.0, style: 'lancet' });
+    }
+    for (const wz of [-15.4, 15.4]) {
+      addWestWindow({ x: -12.04, y: 6.4, z: wz, w: 1.3, h: 3.0, style: 'lancet' });
+    }
+    addBox(wsh, 0.3, 0.28, 34.8, mats.stoneTrim, -12.1, 3.75, 0);
+    const terraceDoorGeo = new THREE.BoxGeometry(0.3, 2.9, 2.3);
+    const terraceDoorGlassGeo = new THREE.BoxGeometry(0.12, 2.6, 1.9);
+    const terraceDoorMullionGeo = new THREE.BoxGeometry(0.08, 2.6, 0.1);
+    for (const dz of [-5.2, 5.2]) {
+      addShared(wsh, terraceDoorGeo, mats.darkBronze, -12.1, 1.85, dz, false, false);
+      addShared(wsh, terraceDoorGlassGeo, darkGlassMat, -12.27, 1.75, dz, false, false);
+      addShared(wsh, terraceDoorMullionGeo, mats.stoneTrim, -12.36, 1.75, dz, false, false);
+    }
+    const westButtressGeo = new THREE.BoxGeometry(0.9, 9.4, 1.0);
+    const westButtressCapGeo = new THREE.BoxGeometry(1.1, 0.22, 1.2);
+    for (const bz of [-13.0, -7.8, -2.6, 2.6, 7.8, 13.0]) {
+      addShared(wsh, westButtressGeo, mats.stoneBuff, -12.45, 5.0, bz);
+      addShared(wsh, westButtressCapGeo, mats.stoneTrim, -12.45, 9.8, bz);
+    }
+    for (const dz of [-6.8, 6.8]) {
+      const wDormer = new THREE.Group();
+      wDormer.position.set(-7.4, 14.1, dz);
+      wDormer.rotation.y = -Math.PI / 2;
+      addBox(wDormer, 2.0, 1.75, 1.7, mats.llenrocStone, 0, 0.85, 0);
+      addBox(wDormer, 1.05, 1.15, 0.2, mats.warmWindow, 0, 0.88, 0.82, false, false);
+      const wdRoof = makeGableRoof(2.2, 1.95, 1.1, mats.roofSlate);
+      wdRoof.position.set(0, 1.72, 0);
+      wDormer.add(wdRoof);
+      wsh.add(wDormer);
+    }
+
+    // Ivy Terrace: retaining mass, granite deck, coped parapets & lower-storey windows
+    addBox(wsh, 6.4, 9.8, 27.0, mats.llenrocStone, -17.25, -4.6, 0);
+    addBox(wsh, 8.0, 0.12, 26.6, mats.granite, -16.3, 0.34, 0, false, true);
+    addBox(wsh, 0.5, 1.0, 27.0, mats.llenrocStone, -20.2, 0.8, 0);
+    addBox(wsh, 0.66, 0.14, 27.2, mats.stoneTrim, -20.2, 1.37, 0);
+    for (const ez of [-13.25, 13.25]) {
+      addBox(wsh, 7.03, 1.0, 0.5, mats.llenrocStone, -16.435, 0.8, ez);
+      addBox(wsh, 6.92, 0.14, 0.66, mats.stoneTrim, -16.41, 1.37, ez);
+    }
+    for (const wz of [-10, -5, 0, 5, 10]) {
+      addWestWindow({ x: -20.47, y: -2.9, z: wz, w: 1.5, h: 2.8, style: 'round' });
+    }
+
+    // Ivy spilling over the parapet between the lower windows
+    const ivyDummy = new THREE.Object3D();
+    const ivyCount = 72;
+    const ivy = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.42, 0), mats.foliageMain, ivyCount);
+    const ivyStrips = [-7.5, -2.5, 2.5, 7.5];
+    for (let i = 0; i < ivyCount; i++) {
+      const stripZ = ivyStrips[i % 4];
+      const step = Math.floor(i / 4);
+      const drop = step / (ivyCount / 4 - 1);
+      const across = ((step * 0.618 + (i % 4) * 0.29) % 1) - 0.5;
+      const size = 0.82 + ((i * 7) % 5) * 0.09;
+      ivyDummy.position.set(-20.5, 1.3 - drop * 3.1, stripZ + across * 1.8 * (1 - drop * 0.45));
+      ivyDummy.rotation.set((i % 7) * 0.4, 0, 0);
+      ivyDummy.scale.set(0.35, 0.8 * size, 1.1 * size);
+      ivyDummy.updateMatrix();
+      ivy.setMatrixAt(i, ivyDummy.matrix);
+    }
+    ivy.instanceMatrix.needsUpdate = true;
+    ivy.computeBoundingSphere();
+    enableShadows(ivy, false, true);
+    wsh.add(ivy);
+
+    // Terrace dining: banquette tables, umbrellas & slope-facing high-top bar (door bays z = +-(4.1..6.3) stay clear)
+    const terraceTopGeo = new THREE.BoxGeometry(0.9, 0.06, 0.9);
+    const terracePostGeo = new THREE.CylinderGeometry(0.05, 0.07, 0.7, 6);
+    const banquetteGeo = new THREE.BoxGeometry(0.5, 0.42, 1.4);
+    const terraceUmbrellaGeo = new THREE.ConeGeometry(1.25, 0.5, 8);
+    const terraceUmbrellaPoleGeo = new THREE.CylinderGeometry(0.035, 0.035, 2.75, 6);
+    for (const tz of [-10, -7.4, 7.4, 10]) {
+      addShared(wsh, terraceTopGeo, mats.benchWood, -16.6, 1.11, tz);
+      addShared(wsh, terracePostGeo, mats.darkBronze, -16.6, 0.74, tz, false, false);
+      for (const sx of [-17.5, -15.7]) {
+        addShared(wsh, banquetteGeo, mats.benchWood, sx, 0.61, tz);
+      }
+      if (Math.abs(tz) === 10) {
+        addShared(wsh, terraceUmbrellaPoleGeo, mats.darkBronze, -16.6, 1.77, tz, false, false);
+        addShared(wsh, terraceUmbrellaGeo, mats.carnelian, -16.6, 2.95, tz);
+      }
+    }
+    addBox(wsh, 0.62, 0.08, 7.6, mats.benchWood, -19.5, 1.5, 0);
+    const barLegGeo = new THREE.BoxGeometry(0.1, 1.08, 0.1);
+    for (const lz of [-3.4, 0, 3.4]) {
+      addShared(wsh, barLegGeo, mats.darkBronze, -19.5, 0.93, lz, false, false);
+    }
+    const stoolSeatGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.06, 10);
+    const stoolPostGeo = new THREE.CylinderGeometry(0.035, 0.16, 0.7, 8);
+    for (let i = 0; i < 6; i++) {
+      const sz = -3.25 + i * 1.3;
+      addShared(wsh, stoolSeatGeo, mats.benchWood, -18.8, 1.12, sz);
+      addShared(wsh, stoolPostGeo, mats.darkBronze, -18.8, 0.75, sz, false, false);
+    }
+
+    // String lights sagging between four parapet poles
+    const lightPoleGeo = new THREE.CylinderGeometry(0.04, 0.05, 3.0, 7);
+    const lightPoleZ = [-12.3, -4.1, 4.1, 12.3];
+    for (const pz of lightPoleZ) {
+      addShared(wsh, lightPoleGeo, mats.darkBronze, -20.2, 2.94, pz);
+    }
+    const cordSegs = 6;
+    const bulbsPerSpan = 8;
+    const cordSag = 0.35;
+    const cordY = (t) => 4.38 - 4 * cordSag * t * (1 - t);
+    const cordGeo = new THREE.CylinderGeometry(0.014, 0.014, 1, 4);
+    const terraceBulbs = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.07, 8, 6),
+      mats.lampGlow,
+      (lightPoleZ.length - 1) * bulbsPerSpan
+    );
+    const bulbMatrix = new THREE.Matrix4();
+    for (let s = 0; s < lightPoleZ.length - 1; s++) {
+      const z0 = lightPoleZ[s];
+      const spanLen = lightPoleZ[s + 1] - z0;
+      for (let i = 0; i < cordSegs; i++) {
+        const dy = cordY((i + 1) / cordSegs) - cordY(i / cordSegs);
+        const dz = spanLen / cordSegs;
+        const cord = addShared(
+          wsh, cordGeo, mats.darkBronze,
+          -20.2, (cordY((i + 1) / cordSegs) + cordY(i / cordSegs)) / 2, z0 + (i + 0.5) * dz,
+          false, false
+        );
+        cord.scale.y = Math.hypot(dy, dz) + 0.02;
+        cord.rotation.x = Math.atan2(dz, dy);
+      }
+      for (let i = 0; i < bulbsPerSpan; i++) {
+        const t = (i + 0.5) / bulbsPerSpan;
+        bulbMatrix.makeTranslation(-20.2, cordY(t) - 0.08, z0 + spanLen * t);
+        terraceBulbs.setMatrixAt(s * bulbsPerSpan + i, bulbMatrix);
+      }
+    }
+    terraceBulbs.instanceMatrix.needsUpdate = true;
+    terraceBulbs.computeBoundingSphere();
+    enableShadows(terraceBulbs, false, false);
+    wsh.add(terraceBulbs);
 
     // "HO PLAZA" monument sign on the plaza forecourt (grounded to exact terrain!)
     const hoSignY = ctx.getHeight(x + 18.5, z - 5.5) - y;

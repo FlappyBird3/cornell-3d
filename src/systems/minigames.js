@@ -2,7 +2,58 @@ import * as THREE from 'three';
 import { CORNELL_EASTER_EGGS, CORNELL_CHALLENGES } from '../data/campusLore.js';
 
 const BEACON_CULL_DIST_SQ = 380 * 380;
+const CHECKPOINT_CROWN_Y = 44;
 const CHALLENGE_BESTS_STORAGE_KEY = 'cornell3d_challenge_bests_v1';
+const FOUND_EGGS_STORAGE_KEY = 'cornell3d_found_eggs_v1';
+const HEIST_BEST_STORAGE_KEY = 'cornell3d_heist_best_v1';
+const LOUIES_BEST_STORAGE_KEY = 'cornell3d_louies_best_v1';
+
+const MEDAL_LABELS = { gold: 'GOLD MEDAL', silver: 'SILVER MEDAL', bronze: 'BRONZE MEDAL' };
+
+const BADGE_LABELS = {
+  'lore-hunter': 'Lore Hunter',
+  'lore-master': 'Lore Master',
+  'pumpkin-legend': 'Pumpkin Legend',
+  'louies-regular': "Louie's Regular",
+  'par-master': 'Par Master',
+  'grand-champion': 'Grand Champion',
+};
+
+// Storage access itself can throw (blocked cookies, private mode), so every call is guarded
+function readStorage(key) {
+  try {
+    const raw = window.localStorage?.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    window.localStorage?.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function clearStorage(key) {
+  try {
+    window.localStorage?.removeItem(key);
+  } catch {
+    // Ignore private-mode errors
+  }
+}
+
+function toValidTime(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function getMedal(elapsedSec, parSec) {
+  if (toValidTime(elapsedSec) === null) return null;
+  if (elapsedSec <= parSec * 0.8) return 'gold';
+  return elapsedSec <= parSec ? 'silver' : 'bronze';
+}
 
 function createVerticalFadeTexture() {
   const c = document.createElement('canvas');
@@ -101,7 +152,7 @@ export class MinigameManager {
     this._beamTex = createVerticalFadeTexture();
     this._glowTex = createRadialGlowTexture();
 
-    this.foundEggs = new Set();
+    this.foundEggs = this._loadFoundEggs();
     this.eggBeacons = [];
     this._buildEasterEggs();
     this._setupBurstPool();
@@ -111,6 +162,7 @@ export class MinigameManager {
       active: false,
       carrying: false,
       completed: false,
+      bestSec: null,
       timer: 0,
       spotted: 0, // 0..100
       pickupPos: new THREE.Vector3(-56, terrain.getHeight(-56, 108) + 1.2, 108),
@@ -126,6 +178,7 @@ export class MinigameManager {
     this.louiesRun = {
       active: false,
       timer: 0,
+      bestSec: toValidTime(readStorage(LOUIES_BEST_STORAGE_KEY)),
       targetPos: this.anchors.louiesLunch || new THREE.Vector3(248, terrain.getHeight(248, -515) + 1.5, -515),
     };
 
@@ -133,7 +186,7 @@ export class MinigameManager {
     this._objectiveBeacon = this._createObjectiveBeacon();
     this.scene.add(this._objectiveBeacon.group);
 
-    // Data-driven Cornell Campus Challenges (5 iconic timed/checkpoint runs)
+    // Data-driven Cornell Campus Challenges (timed checkpoint runs)
     this.challengeBestTimes = this._loadChallengeBests();
     this.challenge = {
       active: false,
@@ -142,33 +195,112 @@ export class MinigameManager {
       checkpoints: [],
       timer: 0,
       cooldownUntil: 0,
+      targetText: '',
     };
     this._lastTime = 0;
     this.challengePads = [];
     this._buildChallengeVisuals();
     this._buildChimesPad();
+    this._restoreProgress();
+  }
+
+  _loadFoundEggs() {
+    const saved = readStorage(FOUND_EGGS_STORAGE_KEY);
+    if (!Array.isArray(saved)) return new Set();
+    const validIds = new Set(CORNELL_EASTER_EGGS.map((egg) => egg.id));
+    return new Set(saved.filter((id) => validIds.has(id)));
   }
 
   _loadChallengeBests() {
-    try {
-      const raw = window.localStorage?.getItem(CHALLENGE_BESTS_STORAGE_KEY);
-      if (!raw) return {};
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-      return {};
-    }
+    const saved = readStorage(CHALLENGE_BESTS_STORAGE_KEY);
+    if (!saved || typeof saved !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(saved).filter(([, sec]) => toValidTime(sec) !== null)
+    );
   }
 
   _saveChallengeBests() {
-    try {
-      window.localStorage?.setItem(
-        CHALLENGE_BESTS_STORAGE_KEY,
-        JSON.stringify(this.challengeBestTimes)
-      );
-    } catch {
-      // Ignore storage quota or private-mode errors
+    writeStorage(CHALLENGE_BESTS_STORAGE_KEY, this.challengeBestTimes);
+  }
+
+  _restoreProgress() {
+    for (const b of this.eggBeacons) {
+      if (this.foundEggs.has(b.egg.id)) b.group.visible = false;
     }
+    this.hud.updateEggCount(this.foundEggs.size, CORNELL_EASTER_EGGS.length);
+
+    const savedHeist = readStorage(HEIST_BEST_STORAGE_KEY);
+    if (savedHeist?.completed === true) {
+      this.heist.completed = true;
+      this.heist.bestSec = toValidTime(savedHeist.bestSec);
+      this.heist.plantedPumpkin.visible = true;
+    }
+    this._syncHeistStatus();
+    this._syncPadVisuals();
+    this._announcedBadges = new Set(this._getBadges());
+  }
+
+  _syncHeistStatus() {
+    const el = document.getElementById('pumpkin-status');
+    if (!el) return;
+    if (!this.heist.completed) el.textContent = 'HEIST';
+    else el.textContent = this.heist.bestSec !== null ? `${this.heist.bestSec.toFixed(1)}s` : 'DONE';
+  }
+
+  _getBadges() {
+    const badges = [];
+    const eggs = this.foundEggs.size;
+    if (eggs >= 10) badges.push('lore-hunter');
+    if (eggs >= CORNELL_EASTER_EGGS.length) badges.push('lore-master');
+    if (this.heist.completed) badges.push('pumpkin-legend');
+    if (this.louiesRun.bestSec !== null) badges.push('louies-regular');
+
+    let completed = 0;
+    let atPar = 0;
+    for (const ch of CORNELL_CHALLENGES) {
+      const medal = getMedal(this.challengeBestTimes[ch.id], ch.parSec);
+      if (medal) completed++;
+      if (medal === 'gold' || medal === 'silver') atPar++;
+    }
+    if (atPar >= 3) badges.push('par-master');
+    if (completed >= CORNELL_CHALLENGES.length) badges.push('grand-champion');
+    return badges;
+  }
+
+  // Announces badges earned since the last call in chat; returns a suffix for the result banner
+  _announceNewBadges() {
+    const fresh = this._getBadges().filter((id) => !this._announcedBadges.has(id));
+    if (fresh.length === 0) return '';
+    const labels = fresh.map((id) => BADGE_LABELS[id]);
+    fresh.forEach((id, i) => {
+      this._announcedBadges.add(id);
+      this.hud.addChat('BADGE', `Cornell badge unlocked: ${labels[i]}!`, true);
+    });
+    return ` · BADGE UNLOCKED: ${labels.join(', ')}`;
+  }
+
+  resetProgress() {
+    this.cancelActiveMission();
+    [
+      CHALLENGE_BESTS_STORAGE_KEY,
+      FOUND_EGGS_STORAGE_KEY,
+      HEIST_BEST_STORAGE_KEY,
+      LOUIES_BEST_STORAGE_KEY,
+    ].forEach(clearStorage);
+
+    // The HUD holds a live reference to foundEggs, so clear it in place
+    this.foundEggs.clear();
+    this.challengeBestTimes = {};
+    this.heist.completed = false;
+    this.heist.bestSec = null;
+    this.heist.plantedPumpkin.visible = false;
+    this.louiesRun.bestSec = null;
+    this._announcedBadges.clear();
+
+    this.hud.updateEggCount(0, CORNELL_EASTER_EGGS.length);
+    this._syncHeistStatus();
+    this._syncPadVisuals();
+    this.hud.addChat('SYSTEM', 'Campus progress reset. Every medal, badge and lore spot is up for grabs again!', true);
   }
 
   _buildEasterEggs() {
@@ -485,6 +617,23 @@ export class MinigameManager {
       depthWrite: false,
     });
 
+    const recolor = (mat, color) => {
+      const m = mat.clone();
+      m.color.set(color);
+      return m;
+    };
+    const padDoneMat = recolor(padRedMat, '#22c55e');
+    const padDoneBeamMat = recolor(padBeamMat, '#22c55e');
+    this._padMaterials = {
+      open: { outer: padRedMat, inner: padGoldMat, beam: padBeamMat },
+      completed: { outer: padDoneMat, inner: padDoneMat, beam: padDoneBeamMat },
+      gold: {
+        outer: padGoldMat,
+        inner: recolor(padGoldMat, '#ffffff'),
+        beam: recolor(padBeamMat, '#ffd166'),
+      },
+    };
+
     CORNELL_CHALLENGES.forEach((ch, i) => {
       const start = ch.checkpoints[0];
       if (!start) return;
@@ -568,8 +717,30 @@ export class MinigameManager {
     );
     cpGroup.add(cpBeam);
 
+    // Floating diamond crown above the beam top: readable over rooftops and during jetpack climbs
+    const cpCrownGeo = new THREE.OctahedronGeometry(1.7, 0);
+    cpCrownGeo.scale(1, 1.55, 1);
+    const cpCrown = new THREE.Mesh(
+      cpCrownGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffd166',
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    cpCrown.position.y = CHECKPOINT_CROWN_Y;
+    cpGroup.add(cpCrown);
+
     this.scene.add(cpGroup);
-    this._checkpointBeacon = { group: cpGroup, inner: cpInner, outer: cpOuter, beam: cpBeam };
+    this._checkpointBeacon = {
+      group: cpGroup,
+      inner: cpInner,
+      outer: cpOuter,
+      beam: cpBeam,
+      crown: cpCrown,
+    };
 
     // Subtle preview ring for the upcoming checkpoint
     const previewGeo = new THREE.RingGeometry(2.2, 2.9, 28);
@@ -588,6 +759,17 @@ export class MinigameManager {
     previewRing.visible = false;
     this.scene.add(previewRing);
     this._previewRing = previewRing;
+  }
+
+  _syncPadVisuals() {
+    for (const pad of this.challengePads) {
+      const medal = getMedal(this.challengeBestTimes[pad.challenge.id], pad.challenge.parSec);
+      const state = medal === 'gold' ? 'gold' : (medal ? 'completed' : 'open');
+      const mats = this._padMaterials[state];
+      pad.outer.material = mats.outer;
+      pad.inner.material = mats.inner;
+      pad.beam.material = mats.beam;
+    }
   }
 
   _setupPumpkinHeistObjects() {
@@ -706,13 +888,27 @@ export class MinigameManager {
         pos: new THREE.Vector3(cp.x, y, cp.z),
         radius: cp.radius || 11,
         isAerial: Boolean(cp.yOffset && cp.yOffset > 4),
+        parShare: 0,
       };
     });
+
+    // Fraction of the route covered at each checkpoint, used for proportional par splits
+    let routeLen = 0;
+    for (let i = 1; i < resolvedCheckpoints.length; i++) {
+      routeLen += resolvedCheckpoints[i].pos.distanceTo(resolvedCheckpoints[i - 1].pos);
+      resolvedCheckpoints[i].parShare = routeLen;
+    }
+    if (routeLen > 0) {
+      resolvedCheckpoints.forEach((cp) => { cp.parShare /= routeLen; });
+    }
 
     this.challenge.active = true;
     this.challenge.config = cfg;
     this.challenge.checkpoints = resolvedCheckpoints;
     this.challenge.timer = 0;
+    const best = this.challengeBestTimes[cfg.id];
+    const pbText = best !== undefined ? ` · PB ${best.toFixed(1)}s` : '';
+    this.challenge.targetText = cfg.alertMode === 'melt' ? pbText : ` (Par ${cfg.parSec}s${pbText})`;
 
     // If triggered directly on the start pad (or already standing at checkpoint 0), advance immediately to checkpoint 1
     const pPos = this.player.pos;
@@ -743,6 +939,7 @@ export class MinigameManager {
       parSec: ch.parSec,
       bestSec: this.challengeBestTimes[ch.id] ?? null,
       completed: this.challengeBestTimes[ch.id] !== undefined,
+      medal: getMedal(this.challengeBestTimes[ch.id], ch.parSec),
     }));
     return {
       activeId: this.challenge.active ? this.challenge.config?.id : null,
@@ -750,7 +947,31 @@ export class MinigameManager {
       totalChallenges: challenges.length,
       bestTimes: { ...this.challengeBestTimes },
       challenges,
+      goldCount: challenges.filter((c) => c.medal === 'gold').length,
+      badges: this._getBadges(),
+      heistBestSec: this.heist.bestSec,
+      louiesBestSec: this.louiesRun.bestSec,
+      foundEggsCount: this.foundEggs.size,
+      totalEggs: CORNELL_EASTER_EGGS.length,
     };
+  }
+
+  _recordBest(run, elapsed) {
+    const prev = run.bestSec;
+    if (prev !== null && elapsed >= prev) return `BEST ${prev.toFixed(1)}s`;
+    // A zero-length run would be rejected on reload, so floor at the display precision
+    run.bestSec = Math.max(0.1, elapsed);
+    return 'NEW BEST!';
+  }
+
+  _announceSplit(cp, idx, total) {
+    const { timer, config } = this.challenge;
+    let pace = '';
+    if (cp.parShare > 0) {
+      const delta = config.parSec * cp.parShare - timer;
+      pace = ` (${Math.abs(delta).toFixed(1)}s ${delta >= 0 ? 'ahead of' : 'behind'} par)`;
+    }
+    this.hud.addChat(config.chatTag || 'CHALLENGE', `Split ${idx}/${total}: ${timer.toFixed(1)}s${pace}`, true);
   }
 
   _syncChallengeBeacons() {
@@ -841,6 +1062,7 @@ export class MinigameManager {
       const dy = pPos.y - b.worldY;
       if (distSq + dy * dy < 4.5 * 4.5) {
         this.foundEggs.add(b.egg.id);
+        writeStorage(FOUND_EGGS_STORAGE_KEY, [...this.foundEggs]);
         b.group.visible = false;
         this._triggerBurst(b.worldX, b.worldY - 1.65, b.worldZ, '#B31B1B');
         if (Array.isArray(b.egg.chimes) && b.egg.chimes.length > 0 && this.audio?.playChimes) {
@@ -851,8 +1073,9 @@ export class MinigameManager {
         if (b.egg.id === 'mcgraw-chimes' && this._chimesPad) {
           this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 6.0);
         }
-        this.hud.showBanner('CORNELL LORE FOUND', b.egg.title.toUpperCase(), b.egg.lore);
         this.hud.addChat('LORE', `Discovered: ${b.egg.title} (${this.foundEggs.size}/${CORNELL_EASTER_EGGS.length})`, true);
+        const badgeNote = this._announceNewBadges();
+        this.hud.showBanner('CORNELL LORE FOUND', b.egg.title.toUpperCase(), `${b.egg.lore}${badgeNote}`);
         this.hud.updateEggCount(this.foundEggs.size, CORNELL_EASTER_EGGS.length);
       }
     }
@@ -977,11 +1200,17 @@ export class MinigameManager {
           this._triggerBurst(this.heist.targetPos.x, this.heist.targetPos.y, this.heist.targetPos.z, '#ff6d00');
 
           const secs = this.heist.timer.toFixed(1);
-          this.hud.showBanner('LEGENDARY PRANK COMPLETE', `PLANTED IN ${secs}s`, 'The 1997 Pumpkin now crowns McGraw Tower! Go Big Red!');
-          this.hud.addChat('SYSTEM', `PUMPKIN PLANTED ON MCGRAW TOWER in ${secs}s! Cornell Daily Sun is writing a front-page story!`, true);
+          const pbNote = this._recordBest(this.heist, Number(secs));
+          writeStorage(HEIST_BEST_STORAGE_KEY, { completed: true, bestSec: this.heist.bestSec });
+          this.hud.addChat('SYSTEM', `PUMPKIN PLANTED ON MCGRAW TOWER in ${secs}s (${pbNote})! Cornell Daily Sun is writing a front-page story!`, true);
+          const badgeNote = this._announceNewBadges();
+          this.hud.showBanner(
+            'LEGENDARY PRANK COMPLETE',
+            `PLANTED IN ${secs}s`,
+            `The 1997 Pumpkin now crowns McGraw Tower! Go Big Red! [${pbNote}]${badgeNote}`
+          );
           this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99]);
-          const st = document.getElementById('pumpkin-status');
-          if (st) st.textContent = `${secs}s`;
+          this._syncHeistStatus();
         }
       }
 
@@ -1006,8 +1235,15 @@ export class MinigameManager {
         this._objectiveBeacon.group.visible = false;
         this._triggerBurst(this.louiesRun.targetPos.x, this.louiesRun.targetPos.y - 1.2, this.louiesRun.targetPos.z, '#ef3340');
         const secs = this.louiesRun.timer.toFixed(1);
-        this.hud.showBanner("LOUIE'S LUNCH", `ORDER UP IN ${secs}s`, 'Cajun fries & milkshake secured before 3 AM!');
-        this.hud.addChat('LOUIES', `Fresh Cajun fries & chicken parm sub served in ${secs}s!`, true);
+        const pbNote = this._recordBest(this.louiesRun, Number(secs));
+        writeStorage(LOUIES_BEST_STORAGE_KEY, this.louiesRun.bestSec);
+        this.hud.addChat('LOUIES', `Fresh Cajun fries & chicken parm sub served in ${secs}s (${pbNote})!`, true);
+        const badgeNote = this._announceNewBadges();
+        this.hud.showBanner(
+          "LOUIE'S LUNCH",
+          `ORDER UP IN ${secs}s`,
+          `Cajun fries & milkshake secured before 3 AM! [${pbNote}]${badgeNote}`
+        );
         this.audio.playPickup();
         this.hud.updateMissionCard({ active: false });
       } else {
@@ -1033,6 +1269,8 @@ export class MinigameManager {
         this._checkpointBeacon.outer.scale.setScalar(pulse);
         this._checkpointBeacon.inner.rotation.z = t * 1.1;
         this._checkpointBeacon.beam.rotation.y = -t * 0.6;
+        this._checkpointBeacon.crown.rotation.y = t * 1.2;
+        this._checkpointBeacon.crown.position.y = CHECKPOINT_CROWN_Y + Math.sin(t * 2.2) * 0.6;
         if (this._previewRing.visible) {
           this._previewRing.rotation.z = -t * 0.5;
         }
@@ -1057,26 +1295,31 @@ export class MinigameManager {
               this.challengeBestTimes[cfg.id] = elapsed;
               this._saveChallengeBests();
             }
+            this._syncPadVisuals();
+            const medalNote = MEDAL_LABELS[getMedal(elapsed, cfg.parSec)];
             const beatPar = elapsed <= cfg.parSec;
             const parNote = beatPar ? `PAR ${cfg.parSec}s BEATEN` : `PAR ${cfg.parSec}s`;
             const pbNote = isNewBest ? ' · NEW BEST!' : ` · BEST ${prevBest.toFixed(1)}s`;
 
             this._deactivateAllMissions({ setCooldown: true });
             this.hud.updateMissionCard({ active: false });
+            this.hud.addChat(
+              cfg.chatTag || 'CHALLENGE',
+              `${cfg.title} finished in ${elapsed.toFixed(1)}s (${medalNote} · ${parNote}${pbNote})!`,
+              true
+            );
+            const badgeNote = this._announceNewBadges();
             this.hud.showBanner(
               `${cfg.kicker} COMPLETE`,
               `${cfg.victoryTitle} (${elapsed.toFixed(1)}s)`,
-              `${cfg.victoryLore} [${parNote}${pbNote}]`,
+              `${cfg.victoryLore} [${medalNote} · ${parNote}${pbNote}]${badgeNote}`,
               5200
-            );
-            this.hud.addChat(
-              cfg.chatTag || 'CHALLENGE',
-              `${cfg.title} finished in ${elapsed.toFixed(1)}s (${parNote}${pbNote})!`,
-              true
             );
             this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25]);
             return;
           }
+
+          this._announceSplit(cur, this.challenge.checkpointIdx, cps.length);
 
           // Advance to next checkpoint
           this._syncChallengeBeacons();
@@ -1098,8 +1341,8 @@ export class MinigameManager {
         const subText = cfg.alertMode === 'melt'
           ? (alertPct >= 100
               ? `Cone melted! Still reach ${activeCp?.label || 'Ho Plaza'}`
-              : `Cone melt: ${Math.round(alertPct)}% · Next: ${activeCp?.label || ''}`)
-          : `Next: ${activeCp?.label || ''} (Par ${cfg.parSec}s)`;
+              : `Cone melt: ${Math.round(alertPct)}% · Next: ${activeCp?.label || ''}${this.challenge.targetText}`)
+          : `Next: ${activeCp?.label || ''}${this.challenge.targetText}`;
 
         this.hud.updateMissionCard({
           active: true,

@@ -1070,14 +1070,25 @@ export function buildRegion(ctx) {
   function buildRisleyHall() {
     const x = 219.4;
     const z = -560.3;
-    const y = getH(x, z);
+    const risleyCorners = [[-19, -12], [19, -12], [-19, 12], [19, 12]];
+    let maxCornerH = -Infinity;
+    let minCornerH = Infinity;
+    for (const [dx, dz] of risleyCorners) {
+      const ch = getH(x + dx, z + dz);
+      if (ch > maxCornerH) maxCornerH = ch;
+      if (ch < minCornerH) minCornerH = ch;
+    }
+    const y = maxCornerH + 0.1;
 
     const risley = new THREE.Group();
     risley.name = 'RisleyHall';
     risley.position.set(x, y, z);
 
-    // Sunk limestone foundation plinth (extends 3.5m below terrain)
-    addBox(risley, 38, 4.2, 24, mat.limestone, 0, -1.4, 0, true);
+    // Sunk limestone foundation plinth extending 2.5m below lowest corner DEM
+    const plinthTop = 0.7;
+    const plinthBot = minCornerH - 2.5 - y;
+    const plinthH = plinthTop - plinthBot;
+    addBox(risley, 38, plinthH, 24, mat.limestone, 0, plinthBot + plinthH * 0.5, 0, true);
 
     // Main Tudor Gothic Great Hall block (red brick + limestone trim)
     addBox(risley, 34, 13.5, 16, mat.brickRed, 0, 7.4, -2.5, true);
@@ -1099,6 +1110,7 @@ export function buildRegion(ctx) {
     // Corner octagonal Gothic turret (southeast corner facing Thurston Ave / Louie's)
     const turretX = 16.8;
     const turretZ = 9.8;
+    addCyl(risley, 3.55, 3.65, plinthH, 8, mat.limestone, turretX, plinthBot + plinthH * 0.5, turretZ, true);
     addCyl(risley, 3.2, 3.45, 22.5, 8, mat.brickRed, turretX, 9.8, turretZ, true);
     addCyl(risley, 3.45, 3.45, 0.65, 8, mat.limestone, turretX, 14.0, turretZ, true);
     addCyl(risley, 3.65, 3.45, 1.1, 8, mat.limestone, turretX, 20.6, turretZ, true);
@@ -1248,8 +1260,19 @@ export function buildRegion(ctx) {
       addBox(risley, 1.78, 0.2, 0.36, mat.limestone, wx, 11.55, -10.66, false);
     }
 
-    // 3 limestone steps + iron rails down from the entrance terrace to the lawn
-    addStoop(risley, 0, getH(x, z + 13.2) - y, 12.0, 0, 4.4, mat.limestone, mat.jetBlack);
+    // Limestone steps + iron rails down from the entrance terrace to the locally grounded lawn
+    const stoopLawnY = getH(x, z + 13.2) - y;
+    addStoop(risley, 0, stoopLawnY, 12.0, 0, 4.4, mat.limestone, mat.jetBlack);
+    if (plinthTop > stoopLawnY + 0.58) {
+      const upperRise = plinthTop - (stoopLawnY + 0.54);
+      const upperSteps = Math.max(2, Math.ceil(upperRise / 0.22));
+      for (let s = 0; s < upperSteps; s++) {
+        const stepTop = plinthTop - (s / upperSteps) * upperRise;
+        const stepH = stepTop - (stoopLawnY - 0.6);
+        const stepZ = 10.6 + (s / upperSteps) * 1.4;
+        addBox(risley, 4.4, stepH, 0.44, mat.limestone, 0, (stoopLawnY - 0.6) + stepH * 0.5, stepZ, true);
+      }
+    }
     // Terrain-following bluestone courtyard main walk + curving branch paths to East & West Tudor wings
     addTerrainWalkway(risley, 0, 13.2, 0, 29.0, 3.6, mat.bluestone, mat.limestone);
     addTerrainWalkway(risley, 0, 18.2, -13.5, 13.2, 2.2, mat.bluestone);
@@ -3592,28 +3615,37 @@ export function buildRegion(ctx) {
     const span = 50;
     const yN = getH(sx, sz - span / 2);
     const yS = getH(sx, sz + span / 2);
-    const deckY = Math.max(yN, yS, -1.8) + 0.6;
+    const yStart = yN + 0.45;
+    const yEnd = yS + 0.45;
+    const archH = 2.6;
+    const yDeck = (t) => (1 - t) * yStart + t * yEnd + archH * (1 - Math.pow(2 * t - 1, 2));
+    const yMid = yDeck(0.5);
+    const footingBot = Math.min(yN, yS) - 2.8;
 
     const bridge = new THREE.Group();
-    bridge.position.set(sx, deckY, sz);
-    const archH = 2.4;
+    bridge.position.set(sx, 0, sz);
     const segs = 16;
 
-    // Stone abutments sunk deep into both dry banks + central stone channel pier with cutwater starlings
-    addBox(bridge, 5.0, 9.0, 4.4, mat.gorgeStone, 0, -4.5, -span / 2 - 0.6, true);
-    addBox(bridge, 5.0, 9.0, 4.4, mat.gorgeStone, 0, -4.5, span / 2 + 0.6, true);
-    addBox(bridge, 4.2, 8.5, 2.8, mat.gorgeStone, 0, -3.0, 0, true);
-    addBox(bridge, 4.6, 0.35, 3.2, mat.limestone, 0, 1.35, 0, true);
+    // Stone abutments sunk below min(yN, yS) - 2.5m into both dry banks + central stone channel pier with cutwater starlings
+    const northAbutH = yStart - footingBot;
+    addBox(bridge, 5.0, northAbutH, 4.4, mat.gorgeStone, 0, footingBot + northAbutH * 0.5, -span / 2 - 0.6, true);
+    const southAbutH = yEnd - footingBot;
+    addBox(bridge, 5.0, southAbutH, 4.4, mat.gorgeStone, 0, footingBot + southAbutH * 0.5, span / 2 + 0.6, true);
+    const pierCapY = yMid - 1.05;
+    const pierShaftH = (pierCapY - 0.175) - footingBot;
+    const pierShaftCy = footingBot + pierShaftH * 0.5;
+    addBox(bridge, 4.2, pierShaftH, 2.8, mat.gorgeStone, 0, pierShaftCy, 0, true);
+    addBox(bridge, 4.6, 0.35, 3.2, mat.limestone, 0, pierCapY, 0, true);
     // Triangular upstream/downstream Llenroc stone cutwater starlings with limestone caps on east/west pier faces
     for (const sign of [-1, 1]) {
-      const starling = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.48, 8.4, 3), mat.llenroc);
-      starling.position.set(sign * 2.25, -3.0, 0);
+      const starling = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.48, pierShaftH, 3), mat.llenroc);
+      starling.position.set(sign * 2.25, pierShaftCy, 0);
       starling.rotation.y = sign * (Math.PI / 2);
       starling.castShadow = true;
       starling.receiveShadow = true;
       bridge.add(starling);
       const starCap = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.48, 0.35, 3), mat.limestone);
-      starCap.position.set(sign * 2.25, 1.35, 0);
+      starCap.position.set(sign * 2.25, pierCapY, 0);
       starCap.rotation.y = sign * (Math.PI / 2);
       starCap.castShadow = true;
       bridge.add(starCap);
@@ -3625,8 +3657,8 @@ export function buildRegion(ctx) {
       const t1 = (i + 1) / segs;
       const z0 = -span / 2 + t0 * span;
       const z1 = -span / 2 + t1 * span;
-      const y0 = archH * (1 - Math.pow(2 * t0 - 1, 2));
-      const y1 = archH * (1 - Math.pow(2 * t1 - 1, 2));
+      const y0 = yDeck(t0);
+      const y1 = yDeck(t1);
       const dz = z1 - z0;
       const dy = y1 - y0;
       const len = Math.hypot(dz, dy) + 0.16;
@@ -3647,7 +3679,7 @@ export function buildRegion(ctx) {
         for (const frac of [0.33, 0.67]) {
           const tb = t0 + (t1 - t0) * frac;
           const zb = -span / 2 + tb * span;
-          const yb = archH * (1 - Math.pow(2 * tb - 1, 2));
+          const yb = yDeck(tb);
           balusterPositions.push([rx, yb + 0.54, zb]);
         }
       }
@@ -3667,31 +3699,45 @@ export function buildRegion(ctx) {
     bridge.add(balusterInst);
 
     // Bridge gateway stone piers with 4 pier-mounted period globe lanterns (zero pier-shaft collision, 0 PointLights)
-    for (const pz of [-span / 2 + 0.6, span / 2 - 0.6]) {
+    for (const [pz, pierBaseY] of [[-span / 2 + 0.6, yStart], [span / 2 - 0.6, yEnd]]) {
       for (const px of [-2.1, 2.1]) {
-        addBox(bridge, 0.85, 1.55, 0.85, mat.llenroc, px, 0.65, pz, true);
-        addBox(bridge, 1.02, 0.18, 1.02, mat.limestone, px, 1.52, pz, true);
-        // Dark-metal base collar + emissive globe + jet-black finial cap seated atop pier cap at y = 1.62
-        addCyl(bridge, 0.15, 0.21, 0.14, 8, mat.jetBlack, px, 1.68, pz, false);
+        addBox(bridge, 0.85, 1.55, 0.85, mat.llenroc, px, pierBaseY + 0.65, pz, true);
+        addBox(bridge, 1.02, 0.18, 1.02, mat.limestone, px, pierBaseY + 1.52, pz, true);
+        // Dark-metal base collar + emissive globe + jet-black finial cap seated atop pier cap
+        addCyl(bridge, 0.15, 0.21, 0.14, 8, mat.jetBlack, px, pierBaseY + 1.68, pz, false);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat.lampGlobe);
-        globe.position.set(px, 1.92, pz);
+        globe.position.set(px, pierBaseY + 1.92, pz);
         bridge.add(globe);
         const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 8), mat.jetBlack);
-        cap.position.set(px, 2.18, pz);
+        cap.position.set(px, pierBaseY + 2.18, pz);
         bridge.add(cap);
       }
     }
 
-    // Grounded bluestone approach ramps descending from deckY to yN - 0.35 and yS - 0.35
+    // Grounded bluestone approach ramps descending gently (<10 deg) from yStart / yEnd onto their DEM banks
     for (const dir of [-1, 1]) {
-      const yEnd = dir < 0 ? yN : yS;
+      const bankY = dir < 0 ? yN : yS;
+      const deckEndY = dir < 0 ? yStart : yEnd;
       const rampLen = 3.6;
-      const targetY = Math.min(-0.2, (yEnd - deckY) - 0.35);
-      const tilt = Math.atan2(targetY, rampLen) * dir;
+      const outerGroundY = getH(sx, sz + dir * (span / 2 + rampLen));
+      // Keep ramp pitch strictly under 10 deg while meeting bank DEM cleanly
+      const maxDrop = Math.tan(8.5 * Math.PI / 180) * rampLen;
+      const rawEndY = Math.min(bankY - 0.05, outerGroundY - 0.02);
+      const rampEndY = Math.max(deckEndY - maxDrop, Math.min(deckEndY - 0.35, rawEndY));
+      const zInner = dir * (span / 2);
+      const zOuter = dir * (span / 2 + rampLen);
+      const yLo = zInner < zOuter ? deckEndY : rampEndY;
+      const yHi = zInner < zOuter ? rampEndY : deckEndY;
+      const tilt = -Math.atan2(yHi - yLo, rampLen);
       const rz = dir * (span / 2 + rampLen / 2 - 0.08);
-      const ramp = addBox(bridge, 3.6, 0.28, rampLen + 0.2, mat.bluestone, 0, targetY / 2 - 0.04, rz, true);
-      ramp.rotation.x = -tilt;
-      addBox(bridge, 3.6, 3.0, rampLen, mat.gorgeStone, 0, targetY - 1.5, rz, false);
+      const rampMidY = (deckEndY + rampEndY) * 0.5;
+      const ramp = addBox(bridge, 3.6, 0.28, rampLen + 0.24, mat.bluestone, 0, rampMidY, rz, true);
+      ramp.rotation.x = tilt;
+      const rampRib = addBox(bridge, 3.6, 0.72, rampLen + 0.16, mat.gorgeStone, 0, rampMidY - 0.48, rz, true);
+      rampRib.rotation.x = tilt;
+      const rampFootTop = Math.min(deckEndY, rampEndY) - 0.12;
+      const rampFootH = rampFootTop - footingBot;
+      addBox(bridge, 3.6, rampFootH, rampLen, mat.gorgeStone, 0, footingBot + rampFootH * 0.5, rz, false);
     }
     beebe.add(bridge);
 
@@ -4235,6 +4281,8 @@ export function buildRegion(ctx) {
 
     function addTowerEntry(wx, wz, rotY, label, signX, signZ, signRot) {
       const ty = getH(wx, wz);
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
       const ent = new THREE.Group();
       ent.position.set(wx, ty, wz);
       ent.rotation.y = rotY;
@@ -4242,14 +4290,26 @@ export function buildRegion(ctx) {
       addBox(ent, 8.0, 0.44, 3.5, mat.exposedConcrete, 0, 4.05, 1.75, true);
       addBox(ent, 8.15, 0.16, 3.65, mat.darkBronze, 0, 4.32, 1.75, false);
       for (const sx of [-3.5, 3.5]) {
-        addBox(ent, 0.34, 4.0, 0.34, mat.exposedConcrete, sx, 2.0, 3.25, true);
+        const colWx = wx + sx * cosR + 3.25 * sinR;
+        const colWz = wz - sx * sinR + 3.25 * cosR;
+        const colBot = Math.min(0, getH(colWx, colWz) - 0.45 - ty);
+        const colH = 4.0 - colBot;
+        addBox(ent, 0.34, colH, 0.34, mat.exposedConcrete, sx, colBot + colH * 0.5, 3.25, true);
       }
       // Recessed double glass lobby doors
       addBox(ent, 4.0, 2.9, 0.24, mat.darkGlass, 0, 1.95, 0.15, false);
       for (const dx of [-1.0, 0, 1.0]) {
         addBox(ent, 0.09, 2.95, 0.3, mat.darkBronze, dx, 1.95, 0.19, false);
       }
-      addBox(ent, 8.2, 0.72, 3.4, mat.concrete, 0, 0.16, 1.7, true);
+      const minSlabH = Math.min(
+        ...[[-4.1, 0], [4.1, 0], [-4.1, 3.4], [4.1, 3.4], [0, 1.7]].map(
+          ([lx, lz]) => getH(wx + lx * cosR + lz * sinR, wz - lx * sinR + lz * cosR)
+        )
+      );
+      const slabTop = 0.52;
+      const slabBot = Math.min(-0.2, minSlabH - 0.65 - ty);
+      const slabH = slabTop - slabBot;
+      addBox(ent, 8.2, slabH, 3.4, mat.concrete, 0, slabBot + slabH * 0.5, 1.7, true);
       addStoop(ent, 0, 0, 3.4, 0, 4.4, mat.bluestone, mat.steel);
       const fascia = makeSignPanel(5.0, 0.65, label, '#B31B1B', '#FFFFFF', 448, 56, mat.exposedConcrete);
       fascia.position.set(0, 4.78, 3.6);
@@ -4293,6 +4353,8 @@ export function buildRegion(ctx) {
 
     for (const sp of specs) {
       const ey = getH(sp.wx, sp.wz);
+      const cosR = Math.cos(sp.rotY);
+      const sinR = Math.sin(sp.rotY);
       const ent = new THREE.Group();
       ent.position.set(sp.wx, ey, sp.wz);
       ent.rotation.y = sp.rotY;
@@ -4300,13 +4362,25 @@ export function buildRegion(ctx) {
       addBox(ent, 6.4, 0.36, 2.9, mat.exposedConcrete, 0, 3.65, 1.45, true);
       addBox(ent, 6.52, 0.14, 3.02, mat.darkBronze, 0, 3.88, 1.45, false);
       for (const px of [-2.8, 2.8]) {
-        addBox(ent, 0.28, 3.6, 0.28, mat.exposedConcrete, px, 1.8, 2.7, true);
+        const colWx = sp.wx + px * cosR + 2.7 * sinR;
+        const colWz = sp.wz - px * sinR + 2.7 * cosR;
+        const colBot = Math.min(0, getH(colWx, colWz) - 0.45 - ey);
+        const colH = 3.6 - colBot;
+        addBox(ent, 0.28, colH, 0.28, mat.exposedConcrete, px, colBot + colH * 0.5, 2.7, true);
       }
       addBox(ent, 3.2, 2.65, 0.22, mat.darkGlass, 0, 1.82, 0.14, false);
       for (const dx of [-0.8, 0, 0.8]) {
         addBox(ent, 0.08, 2.7, 0.28, mat.darkBronze, dx, 1.82, 0.18, false);
       }
-      addBox(ent, 6.6, 0.68, 2.8, mat.concrete, 0, 0.14, 1.4, true);
+      const minSlabH = Math.min(
+        ...[[-3.3, 0], [3.3, 0], [-3.3, 2.8], [3.3, 2.8], [0, 1.4]].map(
+          ([lx, lz]) => getH(sp.wx + lx * cosR + lz * sinR, sp.wz - lx * sinR + lz * cosR)
+        )
+      );
+      const slabTop = 0.48;
+      const slabBot = Math.min(-0.2, minSlabH - 0.65 - ey);
+      const slabH = slabTop - slabBot;
+      addBox(ent, 6.6, slabH, 2.8, mat.concrete, 0, slabBot + slabH * 0.5, 1.4, true);
       addStoop(ent, 0, 0, 2.8, 0, 3.8, mat.bluestone, mat.steel);
       lrGroup.add(ent);
 
@@ -4496,11 +4570,33 @@ export function buildRegion(ctx) {
       addCyl(ent, 0.028, 0.028, 0.95, 6, mat.steel, rx, 1.25, 4.9, false);
       addCyl(ent, 0.028, 0.028, 0.95, 6, mat.steel, rx, 0.55, 7.1, false);
     }
-    // Accessible side concrete ramp walk with metal handrail on east flank
+    // Accessible side concrete ramp walk with solid concrete retaining skirt & seated handrail posts
     const ramp = addBox(ent, 7.2, 0.35, 1.8, mat.concrete, 10.6, 0.32, 3.5, true);
     ramp.rotation.z = -0.11;
+    let minRampGround = Infinity;
+    for (const rlx of [7.0, 10.6, 14.2]) {
+      for (const rlz of [2.6, 3.5, 4.4]) {
+        const gh = getH(wx - rlx, wz - rlz) - wy;
+        if (gh < minRampGround) minRampGround = gh;
+      }
+    }
+    const rampSkirtBot = minRampGround - 0.6;
+    const skirtSegs = 6;
+    const skirtSegW = 7.2 / skirtSegs;
+    for (let i = 0; i < skirtSegs; i++) {
+      const slx = 7.0 + (i + 0.5) * skirtSegW;
+      const skirtTop = 0.32 - (slx - 10.6) * Math.sin(0.11) - 0.06;
+      const skirtH = Math.max(0.2, skirtTop - rampSkirtBot);
+      addBox(ent, skirtSegW + 0.04, skirtH, 1.74, mat.concrete, slx, rampSkirtBot + skirtH * 0.5, 3.5, true);
+    }
     const rampRail = addBox(ent, 7.2, 0.06, 0.06, mat.steel, 10.6, 1.28, 4.35, false);
     rampRail.rotation.z = -0.11;
+    for (const postX of [7.2, 9.4, 11.8, 14.0]) {
+      const surfY = 0.32 - (postX - 10.6) * Math.sin(0.11) + 0.14;
+      const railY = 1.28 - (postX - 10.6) * Math.sin(0.11);
+      const postH = railY - surfY;
+      addCyl(ent, 0.028, 0.028, postH, 6, mat.steel, postX, surfY + postH * 0.5, 4.35, false);
+    }
 
     const sign = makeSignPanel(6.0, 0.78, 'HELEN NEWMAN HALL · GYM & POOL', '#B31B1B', '#FFFFFF', 512, 64, mat.precastTrim);
     sign.position.set(0, 5.48, 4.7);

@@ -120,10 +120,13 @@ const CARILLON_PARTIALS = [
 
 const MCGRAW_TOWER_X = -36.35;
 const MCGRAW_TOWER_Z = 47.79;
+const VALID_SEASONS = new Set(['spring', 'autumn', 'winter']);
 
 export class AudioEngine {
   constructor() {
     this.enabled = true;
+    this.season = 'autumn'; // 'spring' | 'autumn' | 'winter'
+    this._seasonExplicit = false;
     this.ctx = null;
     this.masterGain = null;
     this.masterCompressor = null;
@@ -132,6 +135,7 @@ export class AudioEngine {
     this.jetSubOsc = null;
     this.jetSubGain = null;
     this.rainGain = null;
+    this.rainPatterGain = null;
     this.windGain = null;
     this.windFilter = null;
     this.gorgeGain = null;
@@ -228,7 +232,7 @@ export class AudioEngine {
     this.jetSubOsc.connect(subFilter).connect(this.jetSubGain).connect(this.masterGain);
     this.jetSubOsc.start();
 
-    // 2. Rain ambiance bus
+    // 2. Rain ambiance bus (deep body lowpass + gusting high-frequency patter bandpass)
     const rainSrc = this.ctx.createBufferSource();
     rainSrc.buffer = buf;
     rainSrc.loop = true;
@@ -238,6 +242,14 @@ export class AudioEngine {
     this.rainGain = this.ctx.createGain();
     this.rainGain.gain.value = this.enabled ? this._rainLevel * 0.062 : 0;
     rainSrc.connect(rainFilter).connect(this.rainGain).connect(this.masterGain);
+
+    const rainPatterBp = this.ctx.createBiquadFilter();
+    rainPatterBp.type = 'bandpass';
+    rainPatterBp.frequency.value = 2400;
+    rainPatterBp.Q.value = 0.9;
+    this.rainPatterGain = this.ctx.createGain();
+    this.rainPatterGain.gain.value = this.enabled ? Math.min(0.022, this._rainLevel * 0.018) : 0;
+    rainSrc.connect(rainPatterBp).connect(this.rainPatterGain).connect(this.masterGain);
     rainSrc.start();
 
     // 3. High-speed / high-altitude wind-rush bus
@@ -311,6 +323,26 @@ export class AudioEngine {
     }
   }
 
+  setSeason(season) {
+    if (typeof season !== 'string') return this.season;
+    const s = season.trim().toLowerCase();
+    if (!VALID_SEASONS.has(s)) return this.season;
+    this.season = s;
+    this._seasonExplicit = true;
+    if (this.ctx && this.windGain) {
+      this._applyWindBus(this.ctx.currentTime);
+    }
+    return this.season;
+  }
+
+  _getEffectiveSeason() {
+    const w = typeof window !== 'undefined' ? window.__CORNELL__?.weather : null;
+    if (w?.weather === 'winter') return 'winter';
+    if (this._seasonExplicit && VALID_SEASONS.has(this.season)) return this.season;
+    if (w?.season && VALID_SEASONS.has(w.season)) return w.season;
+    return this.season || 'autumn';
+  }
+
   _applyWindBus(now) {
     if (!this.ctx || !this.windGain) return;
     if (!this.enabled) {
@@ -321,13 +353,26 @@ export class AudioEngine {
     const motionGain = lvl * 0.075;
     const breezeAllowed = this._rainLevel <= 0.15;
     const breezeWave = Math.sin(this._breezePhase);
-    const breezeGain = breezeAllowed ? (0.011 + breezeWave * 0.004) : 0;
+    const season = this._getEffectiveSeason();
+    let breezeGain = 0;
+    let breezeFreq = 265 + Math.sin(this._breezePhase * 0.7) * 45;
+    if (breezeAllowed) {
+      if (season === 'winter') {
+        breezeGain = 0.0075 + breezeWave * 0.0025;
+        breezeFreq = 490 + Math.sin(this._breezePhase * 0.7) * 70; // 420-560 Hz hushed winter wind
+      } else if (season === 'autumn') {
+        breezeGain = 0.012 + breezeWave * 0.0045;
+        breezeFreq = 355 + Math.sin(this._breezePhase * 0.7) * 75; // 280-430 Hz crisp leaf-rustling breeze
+      } else {
+        breezeGain = 0.011 + breezeWave * 0.004;
+      }
+    }
     const targetGain = Math.max(motionGain, breezeGain);
     this._smoothParam(this.windGain.gain, targetGain, now, 0.14);
     if (this.windFilter) {
       const targetFreq = motionGain >= breezeGain
         ? (260 + lvl * 680)
-        : (265 + Math.sin(this._breezePhase * 0.7) * 45);
+        : breezeFreq;
       this._smoothParam(this.windFilter.frequency, targetFreq, now, 0.16);
     }
   }
@@ -354,9 +399,13 @@ export class AudioEngine {
         if (this.windGain) this._smoothParam(this.windGain.gain, 0, now, 0.04);
         if (this.gorgeGain) this._smoothParam(this.gorgeGain.gain, 0, now, 0.04);
         if (this.rainGain) this._smoothParam(this.rainGain.gain, 0, now, 0.04);
+        if (this.rainPatterGain) this._smoothParam(this.rainPatterGain.gain, 0, now, 0.04);
       } else {
         if (this.rainGain) {
           this._smoothParam(this.rainGain.gain, this._rainLevel * 0.062, now, 0.18);
+        }
+        if (this.rainPatterGain) {
+          this._smoothParam(this.rainPatterGain.gain, Math.min(0.022, this._rainLevel * 0.018), now, 0.18);
         }
         this._applyWindBus(now);
         if (this.ctx.state === 'suspended') {
@@ -407,7 +456,72 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const target = this.enabled ? lvl * 0.062 : 0;
     this._smoothParam(this.rainGain.gain, target, now, 0.25);
+    if (this.rainPatterGain) {
+      const patterTarget = this.enabled ? Math.min(0.022, lvl * 0.018) : 0;
+      this._smoothParam(this.rainPatterGain.gain, patterTarget, now, 0.25);
+    }
     this._applyWindBus(now);
+  }
+
+  playThunder(intensity = 0.7) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const intens = Math.max(0.25, Math.min(1.0, Number.isFinite(intensity) ? intensity : 0.7));
+    const totalDecay = 2.2 + intens * 1.3; // 2.2-3.5s rolling decay
+
+    // Dedicated thunder bus strictly capped at <= 0.16 peak gain into masterGain
+    const bus = this.ctx.createGain();
+    bus.gain.setValueAtTime(Math.min(0.16, 0.16 * intens), now);
+    bus.connect(this.masterGain);
+
+    // 1. Initial lowpass-filtered noise crack (420 -> 95 Hz sweep)
+    if (this._noiseBuf) {
+      const crackSrc = this.ctx.createBufferSource();
+      crackSrc.buffer = this._noiseBuf;
+      crackSrc.loop = true;
+      const crackLp = this.ctx.createBiquadFilter();
+      crackLp.type = 'lowpass';
+      crackLp.frequency.setValueAtTime(420, now);
+      crackLp.frequency.exponentialRampToValueAtTime(95, now + Math.min(1.6, totalDecay * 0.55));
+      const crackGain = this.ctx.createGain();
+      crackGain.gain.setValueAtTime(0.0001, now);
+      crackGain.gain.exponentialRampToValueAtTime(0.82, now + 0.06);
+      crackGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDecay);
+      crackSrc.connect(crackLp).connect(crackGain).connect(bus);
+      crackSrc.start(now, Math.random() * 1.2);
+      crackSrc.stop(now + totalDecay + 0.05);
+
+      // 3. Delayed muffled gorge echo (~0.45s later)
+      const echoStart = now + 0.45;
+      const echoDur = Math.max(1.6, totalDecay - 0.35);
+      const echoSrc = this.ctx.createBufferSource();
+      echoSrc.buffer = this._noiseBuf;
+      echoSrc.loop = true;
+      const echoLp = this.ctx.createBiquadFilter();
+      echoLp.type = 'lowpass';
+      echoLp.frequency.setValueAtTime(260, echoStart);
+      echoLp.frequency.exponentialRampToValueAtTime(85, echoStart + echoDur * 0.75);
+      const echoGain = this.ctx.createGain();
+      echoGain.gain.setValueAtTime(0.0001, echoStart);
+      echoGain.gain.exponentialRampToValueAtTime(0.45, echoStart + 0.14);
+      echoGain.gain.exponentialRampToValueAtTime(0.0001, echoStart + echoDur);
+      echoSrc.connect(echoLp).connect(echoGain).connect(bus);
+      echoSrc.start(echoStart, Math.random() * 1.2);
+      echoSrc.stop(echoStart + echoDur + 0.05);
+    }
+
+    // 2. 46-66 Hz sub-rumble oscillator swell
+    const subOsc = this.ctx.createOscillator();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(58 + Math.random() * 8, now);
+    subOsc.frequency.exponentialRampToValueAtTime(46, now + totalDecay * 0.85);
+    const subGain = this.ctx.createGain();
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.exponentialRampToValueAtTime(0.48, now + 0.16);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + totalDecay);
+    subOsc.connect(subGain).connect(bus);
+    subOsc.start(now);
+    subOsc.stop(now + totalDecay + 0.05);
   }
 
   setVehicleMotion(mode, speedNorm, boost = false) {
@@ -560,19 +674,22 @@ export class AudioEngine {
     }
   }
 
-  _playBirdChirp() {
+  _playBirdChirp(season = 'autumn') {
     if (!this.ctx || !this.masterGain || !this.enabled) return;
     const now = this.ctx.currentTime;
-    const baseFreq = 2200 + Math.random() * 950;
-    const vol = 0.011 + Math.random() * 0.006;
+    const isSpring = season === 'spring';
+    const isAutumn = season === 'autumn';
+    const baseFreq = (isSpring ? 2450 : 2150) + Math.random() * 950;
+    const vol = (0.011 + Math.random() * 0.006) * (isSpring ? 1.12 : (isAutumn ? 0.72 : 1.0));
+    const notes = isSpring ? (Math.random() < 0.65 ? 3 : 2) : 2;
 
-    for (let n = 0; n < 2; n++) {
-      const t0 = now + n * (0.11 + Math.random() * 0.05);
+    for (let n = 0; n < notes; n++) {
+      const t0 = now + n * (0.105 + Math.random() * 0.045);
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
-      const fStart = baseFreq * (n === 0 ? 1.0 : 1.18);
-      const fEnd = fStart * (n === 0 ? 1.24 : 0.92);
+      const fStart = baseFreq * (n === 0 ? 1.0 : (n === 1 ? 1.18 : 1.28));
+      const fEnd = fStart * (n === 0 ? 1.24 : (n === 1 ? 0.92 : 1.14));
       osc.frequency.setValueAtTime(fStart, t0);
       osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.075);
 
@@ -609,10 +726,18 @@ export class AudioEngine {
   updateAmbient(playerPos, dt) {
     if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !playerPos) return;
 
-    // 0. Gentle Cayuga breeze micro-ambiance modulation (0.14 Hz drift, zero node allocations)
+    // 0. Gentle Cayuga breeze & rain-patter gust modulation (0.14 Hz drift, zero node allocations)
     this._breezePhase += dt * (2 * Math.PI * 0.14);
     if (this._breezePhase > Math.PI * 200) this._breezePhase -= Math.PI * 200;
-    this._applyWindBus(this.ctx.currentTime);
+    const nowCtx = this.ctx.currentTime;
+    this._applyWindBus(nowCtx);
+    if (this.rainPatterGain && this._rainLevel > 0.01) {
+      const gustMod = 0.5 + 0.5 * Math.sin(this._breezePhase * 1.35 + 0.8);
+      const patterTarget = Math.min(0.022, this._rainLevel * (0.014 + 0.007 * gustMod));
+      this._smoothParam(this.rainPatterGain.gain, patterTarget, nowCtx, 0.22);
+    }
+
+    const season = this._getEffectiveSeason();
 
     // 1. Spatial Fall Creek / Beebe Lake / Cascadilla Gorge waterfall proximity (every 0.25s)
     this._gorgeCheckAccum += dt;
@@ -636,26 +761,30 @@ export class AudioEngine {
           const horizAtten = 1 / (1 + minDist / 38);
           const altAbove = Math.max(0, playerPos.y - (nearestY + 4));
           const altAtten = 1 / (1 + altAbove / 45);
-          targetGorge = Math.min(0.075, 0.075 * horizAtten * altAtten);
+          const seasonMult = season === 'spring' ? 1.15 : (season === 'winter' ? 0.82 : 1.0);
+          targetGorge = Math.min(0.086, 0.075 * horizAtten * altAtten * seasonMult);
         }
-        this._smoothParam(this.gorgeGain.gain, targetGorge, this.ctx.currentTime, 0.35);
+        this._smoothParam(this.gorgeGain.gain, targetGorge, nowCtx, 0.35);
       }
     }
 
-    // 2. Soft throttled campus ambient life (songbirds in day/sunset, crickets at night)
+    // 2. Soft throttled campus ambient life (spring songbirds, sparser autumn birds, silent in winter)
     this._lifeTimer -= dt;
     if (this._lifeTimer <= 0) {
-      this._lifeTimer = 3.5 + Math.random() * 3.0;
       const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
       const grounded = cornell?.player ? cornell.player.grounded : true;
       const weatherType = cornell?.weather?.weather || 'clear';
+      const isWinter = season === 'winter' || weatherType === 'winter';
       const isRaining = this._rainLevel >= 0.05 || weatherType === 'rain';
-      if (grounded && !isRaining) {
+      this._lifeTimer = season === 'spring'
+        ? (2.8 + Math.random() * 2.6)
+        : (season === 'autumn' ? (5.0 + Math.random() * 4.2) : (3.5 + Math.random() * 3.0));
+      if (grounded && !isRaining && !isWinter) {
         const preset = cornell?.weather?.timePreset || 'sunset';
         if (preset === 'night') {
           this._playCricketTrill();
         } else {
-          this._playBirdChirp();
+          this._playBirdChirp(season);
         }
       }
     }
@@ -685,8 +814,14 @@ export class AudioEngine {
     const parityMult = parity === 0 ? 1.06 : 0.94;
     const variance = parityMult * (0.95 + Math.random() * 0.10);
     const vol = isSprint ? 0.075 : 0.045;
-    const heelVol = isFirstPerson ? vol * 1.10 : vol;
-    const heelFreqBase = (isSprint ? 120 : 102) * (isFirstPerson ? 0.95 : 1.0);
+    const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
+    const weatherType = cornell?.weather?.weather || 'clear';
+    const season = this._getEffectiveSeason();
+    const isSnow = weatherType === 'winter' || season === 'winter';
+    const isRain = !isSnow && (weatherType === 'rain' || this._rainLevel >= 0.15);
+
+    const heelVol = (isFirstPerson ? vol * 1.10 : vol) * (isSnow ? 0.65 : (isRain ? 0.85 : 1.0));
+    const heelFreqBase = (isSprint ? 120 : 102) * (isFirstPerson ? 0.95 : 1.0) * (isSnow ? 0.88 : 1.0);
 
     // Soft low-end heel thump
     const osc = this.ctx.createOscillator();
@@ -701,21 +836,42 @@ export class AudioEngine {
     osc.start(now);
     osc.stop(now + 0.065);
 
-    // Filtered gravel/shoe scuff burst
+    // Filtered gravel / crunchy snow / damp rain shoe scuff burst
     if (this._noiseBuf) {
       const src = this.ctx.createBufferSource();
       src.buffer = this._noiseBuf;
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      const scuffBase = (isSprint ? 920 : 720) * (isFirstPerson ? 0.92 : 1.0);
-      bp.frequency.setValueAtTime(scuffBase * variance, now);
-      bp.Q.value = isFirstPerson ? 1.15 : 1.4;
+      const filt = this.ctx.createBiquadFilter();
       const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.0001, now);
-      ng.gain.exponentialRampToValueAtTime(vol * 0.7, now + 0.008);
-      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
-      src.connect(bp).connect(ng).connect(this.masterGain);
-      src.start(now, Math.random() * 1.5, 0.06);
+      if (isSnow) {
+        filt.type = 'bandpass';
+        const snowFreq = (isSprint ? 2250 : 1950) * variance;
+        filt.frequency.setValueAtTime(snowFreq, now);
+        filt.Q.value = 1.75;
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.78, now + 0.012);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.072);
+        src.connect(filt).connect(ng).connect(this.masterGain);
+        src.start(now, Math.random() * 1.5, 0.08);
+      } else if (isRain) {
+        filt.type = 'lowpass';
+        const dampFreq = (isSprint ? 760 : 610) * variance;
+        filt.frequency.setValueAtTime(dampFreq, now);
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.58, now + 0.009);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+        src.connect(filt).connect(ng).connect(this.masterGain);
+        src.start(now, Math.random() * 1.5, 0.065);
+      } else {
+        filt.type = 'bandpass';
+        const scuffBase = (isSprint ? 920 : 720) * (isFirstPerson ? 0.92 : 1.0);
+        filt.frequency.setValueAtTime(scuffBase * variance, now);
+        filt.Q.value = isFirstPerson ? 1.15 : 1.4;
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.7, now + 0.008);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+        src.connect(filt).connect(ng).connect(this.masterGain);
+        src.start(now, Math.random() * 1.5, 0.06);
+      }
     }
   }
 

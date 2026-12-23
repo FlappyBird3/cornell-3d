@@ -13,6 +13,19 @@ const TELEMETRY_KEY = 'cornell3d_telemetry_v1';
 const QUALITY_KEY = 'cornell3d_quality_v1';
 const VALID_QUALITIES = new Set(['high', 'med', 'eco']);
 
+const CAMERA_MODE_LABELS = {
+  follow: '3RD',
+  shoulder: 'OTS',
+  firstPerson: '1ST',
+};
+
+const SEASON_PRESETS = {
+  spring: { weather: 'clear', hours: 9.5, desc: 'Ithaca Spring · Crisp morning over the quads' },
+  summer: { weather: 'clear', hours: 13.25, desc: 'Ithaca Summer · Bright noon above Cayuga Lake' },
+  autumn: { weather: 'clear', hours: 18.75, desc: 'Ithaca Autumn · Golden hour on Libe Slope' },
+  winter: { weather: 'winter', hours: 16.5, desc: 'Ithaca Winter · Snowfall & crisp afternoon light' },
+};
+
 // Cornell McGraw Tower 21-bell carillon pitch table (G major)
 const CHIME_N = {
   D4: 293.66, E4: 329.63, Fs4: 369.99, G4: 392.00,
@@ -502,11 +515,19 @@ export class CampusHUD {
     ];
     this.wpPills = [];
 
+    this._lastFlyoverActive = null;
+    this._lastCamMode = null;
+    this._lastEmoteActive = null;
+    this._lastEmoteAvail = null;
+    this._activeSeason = 'autumn';
+
     this._initMinimap();
     this._initCampusMap();
     this._initTourDots();
     this._bindUI();
     this._syncTimeOfDayUI(false);
+    this._syncCameraModeUI();
+    this._syncEmoteUI();
     this._syncRecordsPill();
     this._startAmbientChat();
     this.updateEggCount(0, CORNELL_EASTER_EGGS.length);
@@ -554,6 +575,16 @@ export class CampusHUD {
       minimapN: byId('minimap-n'),
       minimapHint: byId('minimap-hint'),
       tourBtn: byId('btn-tour'),
+      flyoverBtn: byId('btn-flyover'),
+      flyoverMenuBtn: byId('btn-flyover-menu'),
+      flyoverPill: byId('flyover-pill'),
+      flyoverExitBtn: byId('btn-flyover-exit'),
+      quickControls: byId('quick-controls'),
+      camModeBtn: byId('btn-camera-mode'),
+      camModeVal: byId('cam-mode-val'),
+      emoteWaveBtn: byId('btn-emote-wave'),
+      emoteCheerBtn: byId('btn-emote-cheer'),
+      interactPrompt: byId('interact-prompt'),
       tourCard: byId('tour-card'),
       tourStep: byId('tour-step'),
       tourDots: byId('tour-dots'),
@@ -887,11 +918,60 @@ export class CampusHUD {
         this.weather.setWeather(w);
         this.audio.setRainLevel(w === 'rain' ? 1 : 0);
         document.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('active', b === btn));
+        if (w === 'winter') {
+          this._activeSeason = 'winter';
+        } else if (w === 'rain' || this._activeSeason === 'winter') {
+          this._activeSeason = null;
+        }
+        document.querySelectorAll('[data-season]').forEach((b) => {
+          const active = b.dataset.season === this._activeSeason;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
         this._updateEnvPill();
         const msg = w === 'rain' ? 'Bradfield Weather Machine set to ITHACA RAIN'
           : w === 'winter' ? 'Bradfield Weather Machine set to ITHACA WINTER SNOW'
           : 'Clear skies over Cayuga Lake';
         this.addChat('WEATHER', msg, true);
+      });
+    });
+
+    // Ithaca Season quick-preset buttons
+    document.querySelectorAll('[data-season]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.applySeasonPreset(btn.dataset.season);
+        btn.blur();
+      });
+    });
+
+    // Camera Mode & Bear Emote controls (floating quick-controls + Settings drawer)
+    this._el.camModeBtn?.addEventListener('click', () => {
+      this.player.cycleCameraMode?.();
+      this._syncCameraModeUI();
+      this._el.camModeBtn.blur();
+    });
+    document.querySelectorAll('[data-camera-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.player.setCameraMode?.(btn.dataset.cameraMode);
+        this._syncCameraModeUI();
+        btn.blur();
+      });
+    });
+    this._el.emoteWaveBtn?.addEventListener('click', () => {
+      this.player.triggerEmote?.('wave');
+      this._syncEmoteUI();
+      this._el.emoteWaveBtn.blur();
+    });
+    this._el.emoteCheerBtn?.addEventListener('click', () => {
+      this.player.triggerEmote?.('cheer');
+      this._syncEmoteUI();
+      this._el.emoteCheerBtn.blur();
+    });
+    document.querySelectorAll('[data-emote]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.player.triggerEmote?.(btn.dataset.emote);
+        this._syncEmoteUI();
+        btn.blur();
       });
     });
 
@@ -991,6 +1071,25 @@ export class CampusHUD {
     });
     document.getElementById('btn-tour-auto')?.addEventListener('click', () => {
       this.toggleTourAuto();
+    });
+
+    // Cinematic Flyover Reel toggle & exit buttons
+    this._el.flyoverBtn?.addEventListener('click', () => {
+      this._setSettingsOpen(false);
+      window.__CORNELL__?.toggleFlyover?.();
+      this._syncFlyoverUI(window.__CORNELL__?.isFlyoverActive?.());
+      this._el.flyoverBtn.blur();
+    });
+    this._el.flyoverMenuBtn?.addEventListener('click', () => {
+      this._setSettingsOpen(false);
+      window.__CORNELL__?.toggleFlyover?.();
+      this._syncFlyoverUI(window.__CORNELL__?.isFlyoverActive?.());
+      this._el.flyoverMenuBtn.blur();
+    });
+    this._el.flyoverExitBtn?.addEventListener('click', () => {
+      window.__CORNELL__?.stopFlyover?.();
+      this._syncFlyoverUI(window.__CORNELL__?.isFlyoverActive?.());
+      this._el.flyoverExitBtn.blur();
     });
 
     // Top-right Settings drawer toggle
@@ -1228,7 +1327,7 @@ export class CampusHUD {
           if (this._mapOpen) this.closeCampusMap();
           else this.openCampusMap();
         }
-      } else if (e.code === 'KeyB') {
+      } else if (e.code === 'KeyJ') {
         if (!e.repeat) {
           if (this._recordsOpen) this.closeRecordsModal();
           else this.openRecordsModal();
@@ -1876,6 +1975,95 @@ export class CampusHUD {
     });
     const lbl = document.getElementById('mode-label');
     if (lbl) lbl.textContent = MODE_CONFIG[mode]?.label || mode.toUpperCase();
+    this._syncEmoteUI();
+  }
+
+  _syncFlyoverUI(active) {
+    const isOn = Boolean(active);
+    if (this._lastFlyoverActive === isOn) return;
+    this._lastFlyoverActive = isOn;
+    document.body.classList.toggle('flyover-active', isOn);
+    if (this._el.flyoverBtn) {
+      this._el.flyoverBtn.classList.toggle('active', isOn);
+      this._el.flyoverBtn.setAttribute('aria-pressed', String(isOn));
+    }
+    if (this._el.flyoverMenuBtn) {
+      this._el.flyoverMenuBtn.classList.toggle('active', isOn);
+      this._el.flyoverMenuBtn.setAttribute('aria-pressed', String(isOn));
+    }
+    if (this._el.flyoverPill) {
+      this._el.flyoverPill.classList.toggle('visible', isOn);
+    }
+  }
+
+  _syncCameraModeUI() {
+    const mode = this.player?.cameraMode || 'follow';
+    if (this._lastCamMode === mode) return;
+    this._lastCamMode = mode;
+    const shortLabel = CAMERA_MODE_LABELS[mode] || '3RD';
+    if (this._el.camModeVal) {
+      this._setText('camModeVal', shortLabel);
+    }
+    document.querySelectorAll('[data-camera-mode]').forEach((btn) => {
+      const active = btn.dataset.cameraMode === mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  _syncEmoteUI() {
+    const mode = this.player?.mode || 'walk';
+    const avail = mode === 'walk' || mode === 'jetpack';
+    const activeEmote = avail ? (this.player?._emote?.active || null) : null;
+
+    if (this._lastEmoteAvail !== avail) {
+      this._lastEmoteAvail = avail;
+      const toggleAvail = (btn) => {
+        if (!btn) return;
+        btn.disabled = !avail;
+        btn.classList.toggle('disabled', !avail);
+        btn.setAttribute('aria-disabled', String(!avail));
+      };
+      toggleAvail(this._el.emoteWaveBtn);
+      toggleAvail(this._el.emoteCheerBtn);
+      document.querySelectorAll('[data-emote]').forEach(toggleAvail);
+    }
+
+    if (this._lastEmoteActive !== activeEmote) {
+      this._lastEmoteActive = activeEmote;
+      if (this._el.emoteWaveBtn) {
+        this._el.emoteWaveBtn.classList.toggle('active', activeEmote === 'wave');
+      }
+      if (this._el.emoteCheerBtn) {
+        this._el.emoteCheerBtn.classList.toggle('active', activeEmote === 'cheer');
+      }
+      document.querySelectorAll('[data-emote]').forEach((btn) => {
+        btn.classList.toggle('active', activeEmote === btn.dataset.emote);
+      });
+    }
+  }
+
+  applySeasonPreset(season) {
+    const preset = SEASON_PRESETS[season];
+    if (!preset) return;
+    this._activeSeason = season;
+    this.weather.setSeason?.(season);
+    this.weather.setWeather(preset.weather);
+    if (typeof this.weather.setTimeOfDay === 'function') {
+      this.weather.setTimeOfDay(preset.hours, { finalizeEnv: true });
+    }
+    this.audio.setRainLevel(0);
+    document.querySelectorAll('[data-season]').forEach((b) => {
+      const active = b.dataset.season === season;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    document.querySelectorAll('[data-weather]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.weather === preset.weather);
+    });
+    this._syncTimeOfDayUI(false);
+    this._updateEnvPill();
+    this.addChat('SEASON', preset.desc, true);
   }
 
   updateEggCount(found, total) {
@@ -2331,6 +2519,7 @@ export class CampusHUD {
       this._closeAllModals();
       this._el.toast?.classList.remove('show');
       document.getElementById('center-banner')?.classList.remove('show');
+      if (this._el.interactPrompt) this._el.interactPrompt.style.display = 'none';
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
@@ -2647,6 +2836,10 @@ export class CampusHUD {
     if ((this._lookAtFrame++ % 3) === 0) {
       this._updateLookAt(camera);
     }
+
+    this._syncFlyoverUI(Boolean(window.__CORNELL__?.isFlyoverActive?.()));
+    this._syncCameraModeUI();
+    this._syncEmoteUI();
 
     this._updateCompass(camera, activeMissionWp);
     this._updateTelemetry(perf);

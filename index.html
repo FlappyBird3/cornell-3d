@@ -112,7 +112,7 @@
           <span>FLYOVER</span>
           <kbd class="top-kbd">O</kbd>
         </button>
-        <button type="button" id="btn-photo" title="Photo Mode & Postcard (F / Shift+P)">
+        <button type="button" id="btn-photo" title="Photo Mode & Postcard (F / Shift+P)" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           <span>PHOTO</span>
           <kbd class="top-kbd">F</kbd>
@@ -217,6 +217,7 @@
             <button type="button" class="set-action" id="btn-waypoints"><span class="set-action-label">Waypoints: ON</span></button>
             <button type="button" class="set-action" id="btn-sound"><span class="set-action-label">Sound Effects: ON</span></button>
             <button type="button" class="set-action" id="btn-telemetry" aria-pressed="false" title="Toggle Telemetry (I / `)"><span class="set-action-label">Telemetry: OFF</span><kbd class="set-kbd">I</kbd></button>
+            <button type="button" class="set-action" id="btn-quick-hints" aria-pressed="true" title="Show or Hide Quick Hints Strip"><span class="set-action-label">Quick Hints: ON</span></button>
             <button type="button" class="set-action" id="btn-help"><span class="set-action-label">Controls Guide</span><kbd class="set-kbd">?</kbd></button>
           </div>
         </div>
@@ -228,7 +229,7 @@
       <div class="hud-dots"><span class="dot red"></span><span class="dot white"></span><span class="dot dim"></span></div>
       <div class="mission-kicker" id="mission-kicker">BIG RED TELEMETRY</div>
       <div class="mission-big" id="mission-big">0 mph <span class="mission-unit" id="mission-unit">· ALT 0m</span></div>
-      <div class="mission-sub" id="mission-sub">Use dock below to switch modes</div>
+      <div class="mission-sub" id="mission-sub">1-6 Modes · M Map · / Search · ? Help</div>
       <div class="alert-bar-wrap" id="alert-bar-wrap" style="display:none">
         <div class="alert-bar" id="alert-bar"></div>
       </div>
@@ -352,34 +353,47 @@
       </div>
     </div>
 
+    <!-- First-Impression Quick-Hint Chip Strip -->
+    <div id="quick-hint-strip" role="toolbar" aria-label="Quick Shortcuts" aria-hidden="true">
+      <button type="button" class="hint-chip" data-hint-action="jetpack" title="Jetpack Bear Flight (2)"><kbd class="hint-kbd">2</kbd><span>Jetpack</span></button>
+      <button type="button" class="hint-chip hint-desktop" data-hint-action="vehicles" title="Cycle Vehicles: Bike / Roadster / TCAT / Dragon (3-6)"><kbd class="hint-kbd">3-6</kbd><span>Vehicles</span></button>
+      <button type="button" class="hint-chip" data-hint-action="map" title="Interactive Campus Map (M)"><kbd class="hint-kbd">M</kbd><span>Map</span></button>
+      <button type="button" class="hint-chip" data-hint-action="search" title="Search 230+ Buildings (/)"><kbd class="hint-kbd">/</kbd><span>Search</span></button>
+      <button type="button" class="hint-chip hint-desktop" data-hint-action="flyover" title="Cinematic Campus Flyover Reel (O)"><kbd class="hint-kbd">O</kbd><span>Flyover</span></button>
+      <button type="button" class="hint-chip hint-desktop" data-hint-action="outfit" title="Cycle Touchdown Outfit (U)"><kbd class="hint-kbd">U</kbd><span>Outfit</span></button>
+      <button type="button" class="hint-chip hint-desktop" data-hint-action="photo" title="Photo Mode &amp; Postcard (F / Shift+P)"><kbd class="hint-kbd">F</kbd><span>Photo</span></button>
+      <button type="button" class="hint-chip" data-hint-action="help" title="Controls Guide (?)"><kbd class="hint-kbd">?</kbd><span>Help</span></button>
+      <button type="button" id="btn-hint-dismiss" title="Dismiss Quick Hints" aria-label="Dismiss Quick Hints">✕</button>
+    </div>
+
     <!-- Bottom-Center Mode / Vehicle Dock -->
     <div id="dock">
-      <button class="dock-slot active" data-mode="walk" title="Walk as Touchdown the Bear (1)">
+      <button class="dock-slot active" data-mode="walk" aria-pressed="true" title="Walk as Touchdown the Bear (1)">
         <span class="dock-num">1</span>
         <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="12" cy="13" r="6.5"/><circle cx="10" cy="12" r="1" fill="#111"/><circle cx="14" cy="12" r="1" fill="#111"/><ellipse cx="12" cy="15" rx="2.2" ry="1.5" fill="#111"/></svg></span>
         <span class="dock-lbl">BEAR</span>
       </button>
-      <button class="dock-slot" data-mode="jetpack" title="Jetpack Bear Flight (2)">
+      <button class="dock-slot" data-mode="jetpack" aria-pressed="false" title="Jetpack Bear Flight (2)">
         <span class="dock-num">2</span>
         <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4.5" height="11" rx="2" fill="currentColor"/><rect x="13.5" y="4" width="4.5" height="11" rx="2" fill="currentColor"/><path d="M8.2 16v5M15.8 16v5M10.5 9h3" stroke-linecap="round"/></svg></span>
         <span class="dock-lbl">JETPACK</span>
       </button>
-      <button class="dock-slot" data-mode="bike" title="Campus Bike (3)">
+      <button class="dock-slot" data-mode="bike" aria-pressed="false" title="Campus Bike (3)">
         <span class="dock-num">3</span>
         <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l2 7h6M14 6h3"/></svg></span>
         <span class="dock-lbl">BIKE</span>
       </button>
-      <button class="dock-slot" data-mode="car" title="Big Red Roadster (4)">
+      <button class="dock-slot" data-mode="car" aria-pressed="false" title="Big Red Roadster (4)">
         <span class="dock-num">4</span>
         <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 14l2-5h14l2 5v4H3v-4z" fill="currentColor" fill-opacity="0.25"/><circle cx="7" cy="18" r="2" fill="currentColor"/><circle cx="17" cy="18" r="2" fill="currentColor"/></svg></span>
         <span class="dock-lbl">BIG RED</span>
       </button>
-      <button class="dock-slot" data-mode="tcat" title="TCAT Route 30 Bus (5)">
+      <button class="dock-slot" data-mode="tcat" aria-pressed="false" title="TCAT Route 30 Bus (5)">
         <span class="dock-num">5</span>
         <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="M4 11h16M7 17v3M17 17v3"/><circle cx="7.5" cy="14" r="1" fill="currentColor"/><circle cx="16.5" cy="14" r="1" fill="currentColor"/></svg></span>
         <span class="dock-lbl">TCAT 30</span>
       </button>
-      <button class="dock-slot" data-mode="dragon" title="Dragon Day Rocket Cycle (6)">
+      <button class="dock-slot" data-mode="dragon" aria-pressed="false" title="Dragon Day Rocket Cycle (6)">
         <span class="dock-num">6</span>
         <span class="dock-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16l6-9 4 3 6-5-3 9-5-2-3 5-5-1z" fill="currentColor" fill-opacity="0.3"/></svg></span>
         <span class="dock-lbl">DRAGON</span>
@@ -409,6 +423,14 @@
       <button type="button" class="qc-btn" id="btn-emote-cheer" title="Touchdown Cheer Emote (Y)">
         <span class="qc-lbl">CHEER</span>
         <kbd class="qc-kbd">Y</kbd>
+      </button>
+      <button type="button" class="qc-btn" id="btn-outfit-quick" title="Cycle Touchdown Outfit (U)">
+        <span class="qc-lbl">FIT</span>
+        <span id="outfit-mode-val">HOODIE</span>
+        <kbd class="qc-kbd">U</kbd>
+      </button>
+      <button type="button" class="qc-btn" id="btn-help-quick" title="Controls Guide (?)" aria-label="Controls Guide">
+        <kbd class="qc-kbd">?</kbd>
       </button>
     </div>
 
@@ -625,6 +647,10 @@
               <div><kbd>Esc</kbd></div><div>Close / Exit Mode</div>
             </div>
           </div>
+        </div>
+        <div class="help-foot">
+          <span class="help-foot-note">Every feature is clickable — zero keybinds required.</span>
+          <button type="button" class="help-hints-btn" id="btn-help-hints" aria-pressed="true">Hide Quick Hints</button>
         </div>
       </div>
     </div>

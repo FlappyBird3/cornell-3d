@@ -714,10 +714,10 @@ export function buildSector(ctx) {
   // =========================================================================
   const carColors = [0x3b4d63, 0x8b2c2c, 0xc7ccd1, 0x3f4448];
   const parkedCars = [
-    { x: -72.0, z: -39.2, yaw: 0.05 },
-    { x: -67.8, z: -39.3, yaw: -0.04 },
-    { x: -63.6, z: -39.4, yaw: 0.02 },
-    { x: -59.5, z: -39.5, yaw: -0.03 },
+    { x: -72.0, z: -35.8, yaw: 0.05 },
+    { x: -67.8, z: -35.8, yaw: -0.04 },
+    { x: -63.6, z: -35.8, yaw: 0.02 },
+    { x: -59.5, z: -35.8, yaw: -0.03 },
   ];
   parkedCars.forEach((c, idx) => {
     const cy = getH(c.x, c.z);

@@ -411,7 +411,7 @@ export function buildSector(ctx) {
   for (const [bx, bz] of [
     [-108.5, 270.6],
     [-107.1, 269.0],
-    [-113.8, 263.8],
+    [-115.6, 262.6],
     [-115.2, 262.1],
   ]) {
     const by = getH(bx, bz);
@@ -670,16 +670,31 @@ export function buildSector(ctx) {
   const headlightMat = new THREE.MeshStandardMaterial({ color: '#eef3f8', emissive: '#ffffff', emissiveIntensity: 0.15 });
   const taillightMat = new THREE.MeshStandardMaterial({ color: '#a81c1c', emissive: '#660808', emissiveIntensity: 0.25 });
 
+  // Pitch, roll and seat a vehicle on the plane through its four wheel contacts
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, zFront, zRear) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getH(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, zFront);
+    const fr = wheelY(halfTrack, zFront);
+    const rl = wheelY(-halfTrack, zRear);
+    const rr = wheelY(halfTrack, zRear);
+    const pitchSlope = (fl + fr - rl - rr) / (2 * (zFront - zRear));
+    const rollSlope = (fr + rr - fl - rl) / (4 * halfTrack);
+    const originY = (fl + fr + rl + rr) / 4 - pitchSlope * (zFront + zRear) * 0.5;
+    vehicle.position.set(x, originY + 0.08, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(-Math.atan(pitchSlope), yaw, Math.atan(rollSlope));
+  }
+
   function addParkedCar(x, z, yaw, bodyHex, isSuv = false) {
-    const gy = getH(x, z);
     const car = new THREE.Group();
-    car.position.set(x, gy + 0.08, z);
-    car.rotation.y = yaw;
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.36, metalness: 0.42 });
     const L = isSuv ? 4.45 : 4.25;
     const W = 1.82;
     const bodyH = isSuv ? 0.78 : 0.64;
+    seatVehicle(car, x, z, yaw, W * 0.46, L * 0.3, -L * 0.3);
 
     const lower = new THREE.Mesh(new THREE.BoxGeometry(W, bodyH, L), bodyMat);
     lower.position.y = 0.36 + bodyH * 0.5;
@@ -727,10 +742,8 @@ export function buildSector(ctx) {
   // Prominent White Utility Service Van with Orange Roof Ladder (real_180 & real_240!)
   {
     const vx = -124.8, vz = 290.8;
-    const gy = getH(vx, vz);
     const van = new THREE.Group();
-    van.position.set(vx, gy + 0.08, vz);
-    van.rotation.y = -0.78;
+    seatVehicle(van, vx, vz, -0.78, 0.95, 1.85, -1.65);
 
     const whiteMat = new THREE.MeshStandardMaterial({ color: '#eceef0', roughness: 0.38, metalness: 0.22 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.95, 5.4), whiteMat);
@@ -778,14 +791,14 @@ export function buildSector(ctx) {
 
   // Row of parked sedans & SUVs in the SW parking lot (real_240, real_300)
   const parkedCars = [
-    [-135.5, 281.5, 1.25, '#e8ebee', true],   // white SUV near entrance
+    [-136.2, 281.3, 1.25, '#e8ebee', true],   // white SUV near entrance
     [-137.0, 284.6, 1.25, '#2b2e33', false],  // dark charcoal hatchback
     [-138.4, 287.8, 1.25, '#8c939b', true],   // silver SUV
     [-139.8, 291.0, 1.25, '#30343a', true],   // black SUV
     [-141.1, 294.3, 1.25, '#b62b26', false],  // red sedan
     [-142.3, 297.6, 1.25, '#686e75', false],  // gray sedan
-    [-131.5, 303.5, 0.95, '#3b4858', false],  // dark blue sedan
-    [-128.5, 305.8, 0.95, '#c8ccd0', false],  // light silver sedan
+    [-138.0, 300.5, 0.95, '#3b4858', false],  // dark blue sedan
+    [-127.4, 305.8, 0.95, '#c8ccd0', false],  // light silver sedan
   ];
   for (const [cx, cz, yaw, col, suv] of parkedCars) {
     addParkedCar(cx, cz, yaw, col, suv);

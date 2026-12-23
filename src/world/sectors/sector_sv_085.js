@@ -318,13 +318,22 @@ function buildDeciduousTree(x, z, scale, palette, getHeight, trunkMat) {
   const y = getHeight(x, z);
   g.position.set(x, y, z);
 
-  // Sunk trunk (-1.2m) so nothing floats on slopes
+  // Sink the trunk below the lowest ground in its root footprint so it never floats on slopes
+  const r = 0.45 * scale;
+  const minBaseY = Math.min(
+    getHeight(x - r, z - r),
+    getHeight(x + r, z - r),
+    getHeight(x - r, z + r),
+    getHeight(x + r, z + r),
+    getHeight(x, z - 1.5 * scale)
+  );
+  const sinkDepth = Math.max(1.2, y - minBaseY + 1.2);
   const trunkH = 3.2 * scale;
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14 * scale, 0.24 * scale, trunkH + 1.2, 8),
+    new THREE.CylinderGeometry(0.14 * scale, 0.24 * scale, trunkH + sinkDepth, 8),
     trunkMat
   );
-  trunk.position.y = (trunkH - 1.2) / 2;
+  trunk.position.y = (trunkH - sinkDepth) / 2;
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   g.add(trunk);

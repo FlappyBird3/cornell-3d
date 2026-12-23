@@ -680,7 +680,7 @@ export function buildSector(ctx) {
   // =========================================================================
   // Kimball Hall south utility enclosure + yellow steel safety bollards (SV 0° & 60°)
   {
-    const ux = 96.5, uz = 474.2;
+    const ux = 96.5, uz = 471.4;
     const uy = getHeight(ux, uz);
     const utilMat = new THREE.MeshStandardMaterial({ color: '#4c5258', roughness: 0.72, metalness: 0.35 });
     const utilBox = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.4, 2.2), utilMat);
@@ -692,7 +692,7 @@ export function buildSector(ctx) {
     const bollardMat = new THREE.MeshStandardMaterial({ color: '#e6b800', roughness: 0.45, metalness: 0.25 });
     for (let i = 0; i < 6; i++) {
       const bx = 94.0 + i * 1.05;
-      const bz = 475.8;
+      const bz = 472.8;
       const by = getHeight(bx, bz);
       const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.25, 8), bollardMat);
       bol.position.set(bx, by + 0.55, bz);
@@ -715,8 +715,8 @@ export function buildSector(ctx) {
 
   // West-end framing trees along Bard Hall / Hollister Drive edge (SV 240° & 300°)
   group.add(buildTree(56.5, 485.8, 10.5, 3.8, earlyFallPalette, getHeight, 1.8));
-  group.add(buildTree(51.5, 491.0, 11.2, 4.0, summerGreenPalette, getHeight, 1.8));
-  group.add(buildShrub(58.5, 481.5, 2.2, 1.5, 1.9, '#4c6d31', getHeight));
+  group.add(buildTree(54.5, 495.5, 11.2, 4.0, summerGreenPalette, getHeight, 1.8));
+  group.add(buildShrub(56.0, 484.2, 2.2, 1.5, 1.9, '#4c6d31', getHeight));
 
   if (Array.isArray(ctx?.animatables)) {
     ctx.animatables.push({

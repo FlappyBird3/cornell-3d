@@ -2218,19 +2218,19 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
   }
 
   // 2. Grounded granite entrance plazas cleanly outside each OSM building footprint
-  addEntrancePlaza('Carpenter', 47.1, 390.8, 0, true);             // South quad-facing entry
-  addEntrancePlaza('Hollister', 4.2, 400.0, 1.598, true);          // East quad-facing entry
-  addEntrancePlaza('Kimball', 113.5, 428.2, Math.PI, true);        // North quad-facing entry
-  addEntrancePlaza('ThurstonTang', 77.5, 434.2, Math.PI, true);    // North quad-facing entry (Tang / Thurston)
-  addEntrancePlaza('Bard', 45.7, 428.8, Math.PI, true);            // North quad-facing entry (Bard MSE)
-  addEntrancePlaza('Upson', 151.7, 432.4, Math.PI, true);          // North quad-facing entry
-  addEntrancePlaza('Phillips', 191.1, 326.2, Math.PI, true);       // North Campus Rd entry
-  addEntrancePlaza('Rhodes', 260.96, 490.24, 2.388, true);         // NE Hoy Rd entry
+  addEntrancePlaza('Carpenter', 47.1, 390.8, 0, true);                      // South quad-facing entry
+  addEntrancePlaza('Hollister', 4.2, 400.0, 1.598, true);                   // East quad-facing entry
+  addEntrancePlaza('Kimball', 111.0, 428.9, Math.PI - 0.04, true);          // North quad-facing entry
+  addEntrancePlaza('ThurstonTang', 77.5, 435.7, Math.PI - 0.037, true);     // North quad-facing entry (Tang / Thurston)
+  addEntrancePlaza('Bard', 45.7, 429.6, Math.PI - 0.037, true);             // North quad-facing entry (Bard MSE)
+  addEntrancePlaza('Upson', 151.7, 432.4, Math.PI, true);                   // North quad-facing entry
+  addEntrancePlaza('Phillips', 191.1, 326.2, Math.PI, true);                // North Campus Rd entry
+  addEntrancePlaza('Rhodes', 260.96, 490.24, 2.388, true);                  // NE Hoy Rd entry
 
   // Connecting grounded limestone approach walkways to Engineering Quad perimeter path
-  addWalkwaySegment(77.5, 432.5, 77.5, 420.5, 3.0, 4);             // Thurston / Tang Hall -> Eng Quad
-  addWalkwaySegment(45.7, 427.0, 45.7, 419.5, 2.4, 3);             // Bard Hall -> Eng Quad
-  addWalkwaySegment(113.5, 426.2, 113.5, 420.0, 2.4, 3);           // Kimball Hall -> Eng Quad
+  addWalkwaySegment(77.5, 433.8, 77.5, 420.5, 3.0, 4);             // Thurston / Tang Hall -> Eng Quad
+  addWalkwaySegment(45.7, 427.8, 45.7, 419.5, 2.4, 3);             // Bard Hall -> Eng Quad
+  addWalkwaySegment(111.0, 426.9, 111.0, 420.0, 2.4, 3);           // Kimball Hall -> Eng Quad
 
   // 3. Olin Hall (ChemE) Georgian South Entrance Piers & East Courtyard Terrace
   const warmSconceMat = new THREE.MeshStandardMaterial({
@@ -2343,8 +2343,19 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
   const sgZ = 480.5;
   const sgY = ctx.getHeight(sgX, sgZ);
   sneeGarden.position.set(sgX, sgY, sgZ);
-  const bed = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.7, 0.7, 16), rockBedMat);
-  bed.position.y = -0.24;
+  let maxRimH = sgY;
+  let minRimH = sgY;
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const rh = ctx.getHeight(sgX + Math.cos(ang) * 4.7, sgZ + Math.sin(ang) * 4.7);
+    if (rh > maxRimH) maxRimH = rh;
+    if (rh < minRimH) minRimH = rh;
+  }
+  const bedTop = maxRimH + 0.14 - sgY;
+  const bedBot = minRimH - 0.55 - sgY;
+  const bedH = bedTop - bedBot;
+  const bed = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.7, bedH, 16), rockBedMat);
+  bed.position.y = bedBot + bedH * 0.5;
   bed.receiveShadow = true;
   sneeGarden.add(bed);
   // 5 iconic Cornell EAS geological erratic/Devonian specimen boulders on bluestone plinths
@@ -2356,10 +2367,9 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
     [2.1, 1.5, 0.72, shared.bluestone, 1.6],
   ];
   for (const [rx, rz, rad, rMat, rot] of specimens) {
-    const ry = ctx.getHeight(sgX + rx, sgZ + rz) - sgY;
-    addBox(sneeGarden, rad * 1.6, 0.45, rad * 1.6, shared.bluestone, rx, ry + 0.12, rz, true, true);
+    addBox(sneeGarden, rad * 1.6, 0.45, rad * 1.6, shared.bluestone, rx, bedTop + 0.12, rz, true, true);
     const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), rMat);
-    rock.position.set(rx, ry + 0.35 + rad * 0.65, rz);
+    rock.position.set(rx, bedTop + 0.35 + rad * 0.65, rz);
     rock.scale.set(1.15, 0.78, 0.95);
     rock.rotation.set(rot * 0.4, rot, rot * 0.2);
     enableShadows(rock, true, true);
@@ -2376,8 +2386,8 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
     const bz = 485.0 + b * 0.85;
     const rY = ctx.getHeight(1.6, bz);
     addBox(container, 0.74, 0.055, 0.055, steelRail, 1.6, rY + 0.78, bz, false, false);
-    addBox(container, 0.055, 0.78, 0.055, steelRail, 1.25, rY + 0.39, bz, false, false);
-    addBox(container, 0.055, 0.78, 0.055, steelRail, 1.95, rY + 0.39, bz, false, false);
+    addBox(container, 0.055, 1.03, 0.055, steelRail, 1.25, rY + 0.265, bz, false, false);
+    addBox(container, 0.055, 1.03, 0.055, steelRail, 1.95, rY + 0.265, bz, false, false);
   }
 
   // 5. Hoy Rd Pedestrian Wayfinding Totems & LED Bypass Bollards (along west sidewalk edge, clear of asphalt lanes)
@@ -2899,37 +2909,51 @@ function buildEngQuadHallFacadesAndRooftops(ctx, shared, nightEmissives, animate
 
   // --------------------------------------------------------------------------
   // 5. KIMBALL HALL (North Quad Modernist Entry Bay & Stair-Tower Glazing)
-  //    OSM x=[99.7, 127.2], z=[431.0, 472.9], 3 stories => eaveY = maxH + 10.95
+  //    Exact 13-vertex OSM polygon, 3 stories => eaveY = maxH + 10.95
   //    (Strictly clear of sector_sv_098 South utility enclosure)
   // --------------------------------------------------------------------------
   const kimbMaxH = sampleMaxH([
-    [99.7, 431.0], [127.2, 431.0],
-    [99.7, 472.9], [127.2, 472.9],
+    [99.7, 437.0], [100.6, 456.9], [101.2, 472.9], [124.7, 472.0],
+    [124.5, 465.6], [127.2, 465.5], [127.0, 459.5], [124.2, 459.6],
+    [123.3, 436.2], [116.8, 436.4], [116.6, 431.0], [101.6, 431.6],
+    [101.8, 436.9],
   ]);
   const kimbWallH = 3 * 3.65;
-  const kimbNorthY = ctx.getHeight(113.5, 430.8);
+  const kimbEaveY = kimbMaxH + kimbWallH;
 
-  // Recessed modernist entry vestibule with cantilevered concrete canopy & warm soffit strip
+  // Real tilted north OSM wall (101.6, 431.6) -> (116.6, 431.0), outward north normal (-0.04, -0.9992)
+  const kimbEdge = edge([101.6, 431.6], [116.6, 431.0], [-0.04, -0.9992]);
+  const kimbNorth = new THREE.Group();
+  kimbNorth.position.set(kimbEdge.mid.x, 0, kimbEdge.mid.z);
+  kimbNorth.rotation.y = kimbEdge.yaw;
+
+  // Recessed modernist entry vestibule (width 7.6m, centered at world x ~ 111.0, strictly inside [101.6, 116.6])
+  const entryLx = -(111.0 - kimbEdge.mid.x);
+  const entryWx = kimbEdge.mid.x + entryLx * kimbEdge.nz;
+  const entryWz = kimbEdge.mid.z - entryLx * kimbEdge.nx;
+  const kimbNorthY = ctx.getHeight(entryWx, entryWz);
   const kimbEntry = new THREE.Group();
-  kimbEntry.position.set(113.5, kimbNorthY, 430.8);
-  addBox(kimbEntry, 8.2, 3.7, 0.6, interiorGlassGlowMat, 0, 1.85, 0.05, false, false);
-  for (const mx of [-4.0, -1.8, 1.8, 4.0]) {
-    addBox(kimbEntry, 0.18, 3.85, 0.42, anodizedDarkMat, mx, 1.92, -0.1, true, false);
+  kimbEntry.position.set(entryLx, kimbNorthY, 0);
+  addBox(kimbEntry, 7.6, 3.7, 0.36, interiorGlassGlowMat, 0, 1.85, 0.04, false, false);
+  for (const mx of [-3.7, -1.7, 1.7, 3.7]) {
+    addBox(kimbEntry, 0.18, 3.85, 0.36, anodizedDarkMat, mx, 1.92, 0.14, true, false);
   }
-  addBox(kimbEntry, 9.8, 0.36, 3.2, shared.limestone, 0, 3.96, -1.35, true, true);
-  addBox(kimbEntry, 9.95, 0.1, 3.34, anodizedDarkMat, 0, 4.18, -1.35, false, false);
-  addBox(kimbEntry, 8.0, 0.08, 0.34, warmSoffitMat, 0, 3.74, -1.5, false, false);
-  g.add(kimbEntry);
+  addBox(kimbEntry, 8.4, 0.36, 3.0, shared.limestone, 0, 3.96, 1.35, true, true);
+  addBox(kimbEntry, 8.55, 0.1, 3.14, anodizedDarkMat, 0, 4.18, 1.35, false, false);
+  addBox(kimbEntry, 7.4, 0.08, 0.34, warmSoffitMat, 0, 3.74, 1.5, false, false);
+  kimbNorth.add(kimbEntry);
 
-  // Full-height vertical aluminum-mullioned stair-tower glazing strip flanking the entry bay
-  const stairX = 105.6;
-  addBox(g, 3.4, kimbWallH - 0.5, 0.36, interiorGlassGlowMat, stairX, kimbMaxH + kimbWallH * 0.5, 430.76, false, false);
-  for (const sx of [-1.7, -0.58, 0.58, 1.7]) {
-    addBox(g, 0.14, kimbWallH - 0.3, 0.24, brushedAlumMat, stairX + sx, kimbMaxH + kimbWallH * 0.5, 430.62, false, false);
+  // Full-height vertical aluminum-mullioned stair-tower glazing strip flush on tilted north wall (world x ~ 104.8)
+  const stairLx = -(104.8 - kimbEdge.mid.x);
+  addBox(kimbNorth, 3.2, kimbWallH - 0.5, 0.24, interiorGlassGlowMat, stairLx, kimbMaxH + kimbWallH * 0.5, 0.04, false, false);
+  for (const sx of [-1.6, -0.54, 0.54, 1.6]) {
+    addBox(kimbNorth, 0.14, kimbWallH - 0.3, 0.22, brushedAlumMat, stairLx + sx, kimbMaxH + kimbWallH * 0.5, 0.14, false, false);
   }
   for (let fl = 1; fl <= 3; fl++) {
-    addBox(g, 3.6, 0.22, 0.28, brushedAlumMat, stairX, kimbMaxH + fl * 3.65, 430.62, false, false);
+    const bandY = fl === 3 ? kimbEaveY - 0.11 : kimbMaxH + fl * 3.65;
+    addBox(kimbNorth, 3.4, 0.22, 0.26, brushedAlumMat, stairLx, bandY, 0.14, false, false);
   }
+  g.add(kimbNorth);
 
   return g;
 }
@@ -3524,9 +3548,9 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   decorateBowersEdge(289.6, 429.5, 345.5, 403.8, { finSpacing: 3.0, phase: 0.8, timberBase: true, upperTimberOverhang: true });  // NW courtyard south wing
   decorateBowersEdge(345.5, 403.8, 344.1, 359.6, { finSpacing: 3.2, phase: 1.7, timberBase: true, upperTimberOverhang: true });  // West courtyard east wing
 
-  // Timber-louvered rooftop clerestory monitor atop Bowers CIS East Wing
+  // Timber-louvered rooftop clerestory monitor atop Bowers CIS East Wing (seated flush at roof deck eaveY + 0.76)
   const clere = new THREE.Group();
-  clere.position.set(355.8, eaveY + 0.05, 386.5);
+  clere.position.set(355.8, eaveY + 0.76, 386.5);
   clere.rotation.y = -0.032;
   const clW = 11.4;
   const clH = 2.6;
@@ -3724,12 +3748,12 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   }
   g.add(entry);
 
-  // Elevated Pedestrian Skybridge linking Bowers CIS East Wing (x=350, z=359.2) to Gates Hall SE (x=341, z=348.5)
+  // Elevated Pedestrian Skybridge linking Bowers CIS East Wing (x=350, z=359.5) to Gates Hall SE (x=337.8, z=347.2)
   // Positioned along the north-east edge of Bowers CIS Green at levels 2-3
   const brX0 = 350.0;
   const brZ0 = 359.5;
-  const brX1 = 339.5;
-  const brZ1 = 348.5;
+  const brX1 = 337.8;
+  const brZ1 = 347.2;
   const brDx = brX1 - brX0;
   const brDz = brZ1 - brZ0;
   const brLen = Math.hypot(brDx, brDz);
@@ -3976,7 +4000,7 @@ function buildRhodesAndGrummanRearFacades(ctx, shared, nightEmissives, animatedR
   const rhodesSamplePts = [
     [218.9, 534.5], [261.1, 533.0], [263.9, 511.5], [276.5, 524.0],
     [286.9, 532.8], [294.9, 537.8], [302.2, 541.3], [311.6, 544.6],
-    [244.1, 479.7], [315.7, 535.6],
+    [244.1, 479.7], [262.1, 483.2], [315.7, 535.6],
   ];
   let rhMaxH = -Infinity;
   for (const [px, pz] of rhodesSamplePts) {
@@ -4048,15 +4072,15 @@ function buildRhodesAndGrummanRearFacades(ctx, shared, nightEmissives, animatedR
     roughness: 0.2,
   });
   animatedRefs.rhodesBeaconMat = rhBeaconMat;
-  addBox(g, 16.0, 3.4, 9.5, shared.steelDark, 240.0, rhEaveY + 1.85, 516.0, true, true);
-  addBox(g, 16.4, 0.32, 9.9, alumMullionMat, 240.0, rhEaveY + 3.65, 516.0, false, false);
-  addHvacFanRotorUnit(g, 235.4, rhEaveY + 3.8, 516.0, shared, animatedRefs, 1.15);
-  addHvacFanRotorUnit(g, 244.6, rhEaveY + 3.8, 516.0, shared, animatedRefs, 1.15);
+  addBox(g, 16.0, 3.4, 9.5, shared.steelDark, 240.0, rhEaveY + 2.46, 516.0, true, true);
+  addBox(g, 16.4, 0.32, 9.9, alumMullionMat, 240.0, rhEaveY + 4.26, 516.0, false, false);
+  addHvacFanRotorUnit(g, 235.4, rhEaveY + 4.41, 516.0, shared, animatedRefs, 1.15);
+  addHvacFanRotorUnit(g, 244.6, rhEaveY + 4.41, 516.0, shared, animatedRefs, 1.15);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.2, 8), alumMullionMat);
-  mast.position.set(240.0, rhEaveY + 5.2, 516.0);
+  mast.position.set(240.0, rhEaveY + 5.81, 516.0);
   g.add(mast);
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), rhBeaconMat);
-  beacon.position.set(240.0, rhEaveY + 6.9, 516.0);
+  beacon.position.set(240.0, rhEaveY + 7.51, 516.0);
   g.add(beacon);
 
   // Grounded Rhodes Hall South Rear Egress Canopy & Cascadilla Gorge Overlook Terrace (x=240, z=535.5)
@@ -4118,9 +4142,9 @@ function buildRhodesAndGrummanRearFacades(ctx, shared, nightEmissives, animatedR
     const mCy = clearsDoor ? grMaxH + 3.8 + mH / 2 : grMaxH + grWallH / 2;
     addBox(grGroup, 0.16, mH, 0.22, alumMullionMat, lx, mCy, 0.24, false, false);
   }
-  // Low rooftop mechanical penthouse screen
-  addBox(grGroup, 14.0, 1.85, 6.2, shared.steelDark, 0, grEaveY + 1.05, -7.5, true, true);
-  addBox(grGroup, 14.3, 0.24, 6.5, alumMullionMat, 0, grEaveY + 2.04, -7.5, false, false);
+  // Low rooftop mechanical penthouse screen (base seated flush at roof deck grEaveY + 0.76)
+  addBox(grGroup, 14.0, 1.85, 6.2, shared.steelDark, 0, grEaveY + 1.685, -7.5, true, true);
+  addBox(grGroup, 14.3, 0.24, 6.5, alumMullionMat, 0, grEaveY + 2.73, -7.5, false, false);
   g.add(grGroup);
 
   return g;

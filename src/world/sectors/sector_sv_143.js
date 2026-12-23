@@ -497,14 +497,14 @@ export function buildSector(ctx) {
   }
 
   // Three bright yellow safety bollards protecting Bailey Hall NW corner (sv_240, sv_300)
-  for (const bx of [352.3, 354.8, 357.3]) {
-    const by = getHeight(bx, -167.35);
+  for (const [bx, bz] of [[351.2, -166.0], [351.2, -164.5], [351.2, -163.0]]) {
+    const by = getHeight(bx, bz);
     const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 1.35, 10), yellowBollardMat);
-    bollard.position.set(bx, by + 0.42, -167.35);
+    bollard.position.set(bx, by + 0.42, bz);
     bollard.castShadow = true;
     group.add(bollard);
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), yellowBollardMat);
-    cap.position.set(bx, by + 1.1, -167.35);
+    cap.position.set(bx, by + 1.1, bz);
     group.add(cap);
   }
 
@@ -696,10 +696,10 @@ export function buildSector(ctx) {
   addLampPost(group, lampMats, getHeight, 390.9, -176.7, darkIronMat); // East north lamp (sv_60, sv_120)
   addLampPost(group, lampMats, getHeight, 342.2, -166.4, darkIronMat); // West south lamp (sv_240, sv_300)
 
-  // Orange-and-white striped traffic cone on north lane of Reservoir Ave (sv_60, sv_120)
+  // Orange-and-white striped traffic cone on north shoulder of Reservoir Ave (sv_60, sv_120)
   const coneX = 376.5;
-  const coneZ = -171.7;
-  const coneY = getHeight(coneX, coneZ);
+  const coneZ = -174.5;
+  const coneY = getHeight(coneX, coneZ) + 0.26; // footpath ribbon surface above DEM
   addBox(group, 0.38, 0.06, 0.38, darkIronMat, coneX, coneY + 0.03, coneZ);
   const cone = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.72, 10), orangeConeMat);
   cone.position.set(coneX, coneY + 0.4, coneZ);

@@ -49,7 +49,7 @@
         <div class="loc-gps" id="loc-gps">42.44800° N &nbsp;76.48460° W</div>
         <div class="loc-pills">
           <button type="button" id="loc-regions-pill" title="Regions discovered — open Full-Screen Campus Map (M)">REGIONS 0/19</button>
-          <button type="button" id="loc-records-pill" title="Challenge medals &amp; badges — open Records (B)">MEDALS 0/8</button>
+          <button type="button" id="loc-records-pill" title="Challenge medals &amp; badges — open Records (J)">MEDALS 0/8</button>
         </div>
       </div>
     </div>
@@ -75,6 +75,13 @@
       </div>
     </div>
 
+    <!-- Top-Center Live Cinematic Flyover Status Pill -->
+    <div id="flyover-pill" role="status" aria-live="polite">
+      <span class="flyover-dot"></span>
+      <span class="flyover-text">FLYOVER ACTIVE — press any key or click to explore</span>
+      <button type="button" id="btn-flyover-exit" title="Exit Flyover (Esc / O)">EXIT</button>
+    </div>
+
     <!-- Top-Right Tour, Photo & Settings Toggle & Drawer (Zero Keybinds Needed) -->
     <div id="settings-wrap">
       <div class="top-right-btns">
@@ -87,6 +94,11 @@
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="currentColor" fill-opacity="0.25"/></svg>
           <span>TOUR</span>
           <kbd class="top-kbd">G</kbd>
+        </button>
+        <button type="button" id="btn-flyover" title="Cinematic Campus Flyover Reel (O)" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="19.5" cy="8.6" r="1.4" fill="currentColor" stroke="none"/></svg>
+          <span>FLYOVER</span>
+          <kbd class="top-kbd">O</kbd>
         </button>
         <button type="button" id="btn-photo" title="Photo Mode & Postcard (F / Shift+P)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -129,6 +141,30 @@
           </div>
         </div>
         <div class="set-sec">
+          <div class="set-lbl">ITHACA SEASON</div>
+          <div class="set-row-4">
+            <button type="button" class="env-btn" data-season="spring" aria-pressed="false">SPRING</button>
+            <button type="button" class="env-btn" data-season="summer" aria-pressed="false">SUMMER</button>
+            <button type="button" class="env-btn active" data-season="autumn" aria-pressed="true">AUTUMN</button>
+            <button type="button" class="env-btn" data-season="winter" aria-pressed="false">WINTER</button>
+          </div>
+        </div>
+        <div class="set-sec">
+          <div class="set-lbl">CAMERA VIEW</div>
+          <div class="set-row">
+            <button type="button" class="env-btn active" data-camera-mode="follow" aria-pressed="true" title="3rd Person Follow Camera (V)">3RD</button>
+            <button type="button" class="env-btn" data-camera-mode="shoulder" aria-pressed="false" title="Over-the-Shoulder Camera (V)">OTS</button>
+            <button type="button" class="env-btn" data-camera-mode="firstPerson" aria-pressed="false" title="1st Person Bear View (V)">1ST</button>
+          </div>
+        </div>
+        <div class="set-sec">
+          <div class="set-lbl">BEAR EMOTES</div>
+          <div class="set-row-2">
+            <button type="button" class="env-btn emote-btn" data-emote="wave" title="Touchdown Wave Emote (B)"><span>WAVE</span><kbd class="set-kbd">B</kbd></button>
+            <button type="button" class="env-btn emote-btn" data-emote="cheer" title="Touchdown Cheer Emote (Y)"><span>CHEER</span><kbd class="set-kbd">Y</kbd></button>
+          </div>
+        </div>
+        <div class="set-sec">
           <div class="set-lbl">GRAPHICS QUALITY</div>
           <div class="set-row">
             <button type="button" class="env-btn" data-quality="high" aria-pressed="false" title="High quality (full pixel ratio &amp; draw distance)">HIGH</button>
@@ -150,8 +186,9 @@
           <div class="set-col">
             <button type="button" class="set-action" id="btn-search-menu"><span class="set-action-label">Search 230+ Buildings</span><kbd class="set-kbd">/</kbd></button>
             <button type="button" class="set-action" id="btn-tour-menu"><span class="set-action-label">Guided Campus Tour</span><kbd class="set-kbd">G</kbd></button>
+            <button type="button" class="set-action" id="btn-flyover-menu"><span class="set-action-label">Cinematic Flyover Reel</span><kbd class="set-kbd">O</kbd></button>
             <button type="button" class="set-action" id="btn-teleport"><span class="set-action-label">Campus Map &amp; Fast Travel</span><kbd class="set-kbd">M</kbd></button>
-            <button type="button" class="set-action" id="btn-records-menu"><span class="set-action-label">Records &amp; Badges</span><kbd class="set-kbd">B</kbd></button>
+            <button type="button" class="set-action" id="btn-records-menu"><span class="set-action-label">Records &amp; Badges</span><kbd class="set-kbd">J</kbd></button>
             <button type="button" class="set-action" id="btn-louies-run"><span class="set-action-label">Louie's Lunch Midnight Run</span><kbd class="set-kbd">L</kbd></button>
             <button type="button" class="set-action" id="btn-ring-chimes"><span class="set-action-label">Ring McGraw Chimes</span><kbd class="set-kbd">H</kbd></button>
             <button type="button" class="set-action" id="btn-photo-menu"><span class="set-action-label">Photo Mode</span><kbd class="set-kbd">F</kbd></button>
@@ -297,6 +334,23 @@
       </button>
     </div>
 
+    <!-- Bottom-Right Quick Camera & Emote Controls -->
+    <div id="quick-controls" role="toolbar" aria-label="Camera and Emote Controls">
+      <button type="button" class="qc-btn" id="btn-camera-mode" title="Cycle Camera View: 3rd / OTS / 1st (V)">
+        <span class="qc-lbl">CAM</span>
+        <span id="cam-mode-val">3RD</span>
+        <kbd class="qc-kbd">V</kbd>
+      </button>
+      <button type="button" class="qc-btn" id="btn-emote-wave" title="Touchdown Wave Emote (B)">
+        <span class="qc-lbl">WAVE</span>
+        <kbd class="qc-kbd">B</kbd>
+      </button>
+      <button type="button" class="qc-btn" id="btn-emote-cheer" title="Touchdown Cheer Emote (Y)">
+        <span class="qc-lbl">CHEER</span>
+        <kbd class="qc-kbd">Y</kbd>
+      </button>
+    </div>
+
     <!-- Building Search Command Palette Modal -->
     <div class="modal-backdrop" id="search-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="search-modal-title">
       <div class="modal-box search-box">
@@ -408,30 +462,52 @@
           <span>CONTROLS · CORNELL SIMULATOR</span>
           <button class="modal-close" id="help-close">✕</button>
         </div>
-        <div class="help-grid">
-          <div><kbd>W A S D</kbd> / <kbd>Arrows</kbd></div><div>Move / Drive / Fly</div>
-          <div><kbd>Mouse Drag</kbd> / <kbd>Q E</kbd></div><div>Orbit Camera</div>
-          <div><kbd>Scroll</kbd></div><div>Zoom Camera</div>
-          <div><kbd>Space</kbd></div><div>Jump / Jetpack Ascend</div>
-          <div><kbd>Shift</kbd></div><div>Sprint / Boost / Turbo</div>
-          <div><kbd>C</kbd> / <kbd>Ctrl</kbd></div><div>Jetpack Descend</div>
-          <div><kbd>1</kbd> – <kbd>6</kbd></div><div>Switch Bear / Jetpack / Vehicles</div>
-          <div><kbd>P</kbd></div><div>Start 1997 McGraw Tower Pumpkin Heist</div>
-          <div><kbd>L</kbd></div><div>Start Louie's Lunch Midnight Run</div>
-          <div><kbd>R</kbd></div><div>Cycle Weather (Clear / Rain / Winter)</div>
-          <div><kbd>T</kbd></div><div>Cycle Time (Day / Sunset / Night)</div>
-          <div><kbd>/</kbd> / <kbd>Ctrl+K</kbd></div><div>Search 230+ Buildings &amp; Teleport</div>
-          <div><kbd>M</kbd></div><div>Full-Screen Interactive Campus Map</div>
-          <div><kbd>B</kbd></div><div>Challenge Records, Medals &amp; Badges</div>
-          <div><kbd>G</kbd></div><div>Guided Campus Tour</div>
-          <div><kbd>[</kbd> / <kbd>]</kbd></div><div>Tour Prev / Next Stop</div>
-          <div><kbd>Click Minimap</kbd></div><div>Click-to-Teleport</div>
-          <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
-          <div><kbd>H</kbd></div><div>Horn / Bike Bell / McGraw Chimes</div>
-          <div><kbd>I</kbd> / <kbd>`</kbd></div><div>Toggle Telemetry</div>
-          <div><kbd>Settings</kbd></div><div>Time-of-Day Scrubber &amp; Graphics Quality</div>
-          <div><kbd>Chimes</kbd></div><div>Select Alma Mater, Evening Song, or Rag</div>
-          <div><kbd>?</kbd></div><div>Controls Guide</div>
+        <div class="help-sections">
+          <div class="help-section">
+            <div class="help-sec-title">MOVEMENT &amp; FLIGHT</div>
+            <div class="help-grid">
+              <div><kbd>W A S D</kbd> / <kbd>Arrows</kbd></div><div>Move / Drive / Fly</div>
+              <div><kbd>Space</kbd></div><div>Jump / Jetpack Ascend</div>
+              <div><kbd>Shift</kbd></div><div>Sprint / Boost</div>
+              <div><kbd>C</kbd> / <kbd>Ctrl</kbd></div><div>Jetpack Descend</div>
+              <div><kbd>X</kbd></div><div>Jetpack Air-Brake</div>
+              <div><kbd>1</kbd> – <kbd>6</kbd></div><div>Bear / Jetpack / Bike / Car / TCAT / Dragon</div>
+            </div>
+          </div>
+          <div class="help-section">
+            <div class="help-sec-title">CAMERA &amp; CINEMATICS</div>
+            <div class="help-grid">
+              <div><kbd>Mouse Drag</kbd> / <kbd>Q E</kbd></div><div>Orbit Camera</div>
+              <div><kbd>Scroll</kbd></div><div>Zoom Camera</div>
+              <div><kbd>V</kbd></div><div>Camera: 3rd / OTS / 1st</div>
+              <div><kbd>O</kbd></div><div>Cinematic Flyover Reel</div>
+              <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
+              <div><kbd>B</kbd> / <kbd>Y</kbd></div><div>Bear Wave / Cheer Emotes</div>
+            </div>
+          </div>
+          <div class="help-section">
+            <div class="help-sec-title">EXPLORATION &amp; CHALLENGES</div>
+            <div class="help-grid">
+              <div><kbd>/</kbd> / <kbd>Ctrl+K</kbd></div><div>Search 230+ Buildings</div>
+              <div><kbd>M</kbd></div><div>Interactive Campus Map</div>
+              <div><kbd>G</kbd> &amp; <kbd>[</kbd> / <kbd>]</kbd></div><div>Guided Tour &amp; Stops</div>
+              <div><kbd>P</kbd></div><div>1997 Pumpkin Heist</div>
+              <div><kbd>L</kbd></div><div>Louie's Midnight Run</div>
+              <div><kbd>J</kbd></div><div>Challenge Records &amp; Badges</div>
+              <div><kbd>Click Minimap</kbd></div><div>Fast Travel</div>
+            </div>
+          </div>
+          <div class="help-section">
+            <div class="help-sec-title">ENVIRONMENT &amp; SYSTEM</div>
+            <div class="help-grid">
+              <div><kbd>T</kbd></div><div>Cycle Time</div>
+              <div><kbd>R</kbd></div><div>Cycle Weather</div>
+              <div><kbd>H</kbd></div><div>Horn / Bell / McGraw Chimes</div>
+              <div><kbd>I</kbd> / <kbd>`</kbd></div><div>Telemetry</div>
+              <div><kbd>?</kbd></div><div>Controls Guide</div>
+              <div><kbd>Esc</kbd></div><div>Close / Exit Mode</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

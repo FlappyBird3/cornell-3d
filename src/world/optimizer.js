@@ -40,6 +40,7 @@ function toFastMaterial(mat) {
     polygonOffset: Boolean(mat.polygonOffset),
     polygonOffsetFactor: mat.polygonOffsetFactor ?? 0,
     polygonOffsetUnits: mat.polygonOffsetUnits ?? 0,
+    fog: mat.fog !== undefined ? mat.fog : true,
   });
   lambertCache.set(mat, lambert);
   return lambert;
@@ -57,6 +58,7 @@ function materialKey(mat, castShadow, receiveShadow) {
   const op = mat.opacity !== undefined ? mat.opacity.toFixed(2) : '1';
   const alphaTest = mat.alphaTest !== undefined ? mat.alphaTest.toFixed(2) : '0.00';
   const depthWrite = mat.depthWrite === false ? 0 : 1;
+  const fog = mat.fog === false ? 0 : 1;
   const blending = mat.blending ?? THREE.NormalBlending;
   const polyOffset = mat.polygonOffset ? 1 : 0;
   const polyFactor = polyOffset ? (mat.polygonOffsetFactor ?? 0) : 0;
@@ -79,6 +81,7 @@ function materialKey(mat, castShadow, receiveShadow) {
     op,
     alphaTest,
     depthWrite,
+    fog,
     blending,
     polyOffset,
     polyFactor,
@@ -180,13 +183,15 @@ export function markAnimatedObjects(roots, animatables) {
         px: obj.position.x, py: obj.position.y, pz: obj.position.z,
         rx: obj.rotation.x, ry: obj.rotation.y, rz: obj.rotation.z,
         sx: obj.scale.x, sy: obj.scale.y, sz: obj.scale.z,
+        vis: obj.visible,
       });
     });
   }
 
   const probeStates = [
-    { isNight: false, weather: 'clear', timeOfDay: 14.5 },
-    { isNight: true, weather: 'rain', timeOfDay: 22.5 },
+    { isNight: false, weather: 'clear', timePreset: 'day', timeOfDay: 14.5 },
+    { isNight: true, weather: 'rain', timePreset: 'night', timeOfDay: 22.5 },
+    { isNight: false, weather: 'winter', timePreset: 'day', timeOfDay: 11.0 },
   ];
 
   const dynamicSet = new Set();
@@ -208,13 +213,15 @@ export function markAnimatedObjects(roots, animatables) {
         Math.abs(obj.rotation.z - s.rz) > 1e-6 ||
         Math.abs(obj.scale.x - s.sx) > 1e-6 ||
         Math.abs(obj.scale.y - s.sy) > 1e-6 ||
-        Math.abs(obj.scale.z - s.sz) > 1e-6;
+        Math.abs(obj.scale.z - s.sz) > 1e-6 ||
+        obj.visible !== s.vis;
 
       if (changed) dynamicSet.add(obj);
 
       obj.position.set(s.px, s.py, s.pz);
       obj.rotation.set(s.rx, s.ry, s.rz);
       obj.scale.set(s.sx, s.sy, s.sz);
+      obj.visible = s.vis;
     }
   }
 
@@ -241,15 +248,19 @@ export function optimizeStaticGroup(
 ) {
   rootGroup.updateMatrixWorld(true);
 
+  let strippedLights = 0;
   if (stripLights) {
     const lightsToRemove = [];
     rootGroup.traverse((obj) => {
-      if (obj.isPointLight || obj.isSpotLight) {
+      if (obj.isPointLight || obj.isSpotLight || obj.isRectAreaLight) {
         lightsToRemove.push(obj);
       }
     });
     for (const l of lightsToRemove) {
-      if (l.parent) l.parent.remove(l);
+      if (l.parent) {
+        l.parent.remove(l);
+        strippedLights++;
+      }
     }
   }
 
@@ -262,9 +273,13 @@ export function optimizeStaticGroup(
   const tmpSize = new THREE.Vector3();
   let prunedShadowCasters = 0;
   let instancedShadowCasters = 0;
+  let fastMatteConverted = 0;
+  let instancedMeshes = 0;
+  let chunksCreated = 0;
 
   rootGroup.traverse((obj) => {
     if (obj.isInstancedMesh) {
+      instancedMeshes++;
       if (obj.castShadow && !obj.userData?.forceCastShadow && obj.geometry) {
         if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
         obj.getWorldScale(tmpScale);
@@ -276,6 +291,37 @@ export function optimizeStaticGroup(
         }
       }
       if (obj.castShadow) instancedShadowCasters++;
+
+      const isDynamic = hasDynamicAncestor(obj, rootGroup);
+      if (isDynamic) {
+        if (!obj.userData?.allowDynamicCull) {
+          obj.frustumCulled = false;
+        }
+      } else {
+        if (obj.count > 0) {
+          try {
+            obj.computeBoundingSphere();
+            obj.computeBoundingBox();
+          } catch { /* ignore */ }
+        }
+        if (
+          fastMatte &&
+          obj.material &&
+          !Array.isArray(obj.material) &&
+          obj.material.isMeshStandardMaterial &&
+          !obj.userData?.keepPBR
+        ) {
+          const emHex = obj.material.emissive ? obj.material.emissive.getHex() : 0;
+          const emInt = obj.material.emissiveIntensity ?? 1;
+          if (emHex === 0 || emInt <= 0.01) {
+            const fast = toFastMaterial(obj.material);
+            if (fast !== obj.material) {
+              obj.material = fast;
+              fastMatteConverted++;
+            }
+          }
+        }
+      }
       return;
     }
 
@@ -300,6 +346,7 @@ export function optimizeStaticGroup(
     }
 
     const mat = fastMatte ? toFastMaterial(obj.material) : obj.material;
+    if (mat !== obj.material) fastMatteConverted++;
     const origCastShadow = Boolean(obj.castShadow);
     let castShadow = false;
     if (origCastShadow) {
@@ -344,6 +391,10 @@ export function optimizeStaticGroup(
       outputMeshes: 0,
       prunedShadowCasters,
       shadowCasters: instancedShadowCasters,
+      fastMatteConverted,
+      instancedMeshes,
+      chunksCreated: 0,
+      strippedLights,
     };
     return rootGroup;
   }
@@ -355,17 +406,23 @@ export function optimizeStaticGroup(
     let chunkKey = '';
     const count = matCounts.get(c.baseKey) || 0;
     let effectiveChunkSize = 0;
+    const b = matBounds.get(c.baseKey);
+    const span = b ? Math.max(b.maxX - b.minX, b.maxZ - b.minZ) : 0;
 
     if (chunkSize > 0 && count >= 6) {
-      const b = matBounds.get(c.baseKey);
-      const span = b ? Math.max(b.maxX - b.minX, b.maxZ - b.minZ) : Infinity;
       if (span > chunkSize * 0.85) {
         effectiveChunkSize = chunkSize;
       }
     } else if (chunkSize === 0 && count >= 8) {
-      const b = matBounds.get(c.baseKey);
-      if (b && Math.max(b.maxX - b.minX, b.maxZ - b.minZ) > 280) {
+      if (span > 280) {
         effectiveChunkSize = 200;
+      }
+    }
+
+    if (effectiveChunkSize === 0 && count >= 2) {
+      const wideSpanThreshold = Math.max(chunkSize || 240, 240) * 1.25;
+      if (span > wideSpanThreshold) {
+        effectiveChunkSize = chunkSize > 0 ? chunkSize : 200;
       }
     }
 
@@ -378,6 +435,7 @@ export function optimizeStaticGroup(
     const key = chunkKey + c.baseKey;
     let bucket = buckets.get(key);
     if (!bucket) {
+      if (chunkKey) chunksCreated++;
       bucket = {
         material: c.mat,
         castShadow: c.castShadow,
@@ -476,6 +534,10 @@ export function optimizeStaticGroup(
     outputMeshes,
     prunedShadowCasters,
     shadowCasters: outputShadowCasters,
+    fastMatteConverted,
+    instancedMeshes,
+    chunksCreated,
+    strippedLights,
   };
 
   return rootGroup;

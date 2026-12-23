@@ -141,6 +141,8 @@ export class PlayerController {
     this._camDip = 0;
     this._camDipVel = 0;
     this._camRoll = 0;
+    this._camTerrainLift = 0;
+    this._camBoomPull = 0;
     this._headBobY = 0;
     this._headBobSway = 0;
 
@@ -1755,12 +1757,75 @@ export class PlayerController {
     }
   }
 
+  _sampleCameraFootprintMax(x, z, radius = 0.65) {
+    const t = this.terrain;
+    let h = t.getHeight(x, z);
+    const hx1 = t.getHeight(x + radius, z);
+    if (hx1 > h) h = hx1;
+    const hx2 = t.getHeight(x - radius, z);
+    if (hx2 > h) h = hx2;
+    const hz1 = t.getHeight(x, z + radius);
+    if (hz1 > h) h = hz1;
+    const hz2 = t.getHeight(x, z - radius);
+    if (hz2 > h) h = hz2;
+    return h;
+  }
+
+  _resolveTerrainCameraClearance(anchorX, anchorY, anchorZ, minClearance, dt, snap = false) {
+    const dx = this._desiredCam.x - anchorX;
+    const dy = this._desiredCam.y - anchorY;
+    const dz = this._desiredCam.z - anchorZ;
+
+    // Sample intermediate boom points (t = 0.4, 0.7) plus 5-point camera footprint at t = 1.0
+    const g04 = this.terrain.getHeight(anchorX + dx * 0.4, anchorZ + dz * 0.4);
+    const g07 = this.terrain.getHeight(anchorX + dx * 0.7, anchorZ + dz * 0.7);
+    const fp10 = this._sampleCameraFootprintMax(this._desiredCam.x, this._desiredCam.z, 0.65);
+
+    const int04 = (g04 + minClearance * 0.85) - (anchorY + dy * 0.4);
+    const int07 = (g07 + minClearance * 0.95) - (anchorY + dy * 0.7);
+    const int10 = (fp10 + minClearance) - this._desiredCam.y;
+    const boomIntrusion = Math.max(0, int04, int07, int10 * 0.75);
+    const targetPull = clamp(boomIntrusion / 6.0, 0, 0.35);
+
+    if (snap) {
+      this._camBoomPull = targetPull;
+    } else {
+      const pullRate = targetPull > this._camBoomPull ? 18.0 : 6.0;
+      this._camBoomPull += (targetPull - this._camBoomPull) * (1 - Math.exp(-pullRate * dt));
+    }
+
+    const scale = 1 - this._camBoomPull;
+    const px = anchorX + dx * scale;
+    const py = anchorY + dy * scale;
+    const pz = anchorZ + dz * scale;
+
+    const pulledFpMax = this._camBoomPull > 0.002
+      ? this._sampleCameraFootprintMax(px, pz, 0.65)
+      : fp10;
+    const crestLift = Math.max(
+      0,
+      (g04 + minClearance * 0.8) - (anchorY + (py - anchorY) * 0.4),
+      (g07 + minClearance * 0.9) - (anchorY + (py - anchorY) * 0.7)
+    );
+    const targetLift = Math.max(0, (pulledFpMax + minClearance) - py, crestLift);
+
+    if (snap) {
+      this._camTerrainLift = targetLift;
+    } else {
+      const liftRate = targetLift > this._camTerrainLift ? 18.0 : 6.0;
+      this._camTerrainLift += (targetLift - this._camTerrainLift) * (1 - Math.exp(-liftRate * dt));
+    }
+
+    const resolvedY = Math.max(py + this._camTerrainLift, pulledFpMax + minClearance);
+    this._desiredCam.set(px, resolvedY, pz);
+  }
+
   _snapCamera() {
     const cfg = MODE_CONFIG[this.mode] || MODE_CONFIG.walk;
     if (this.cameraMode === 'firstPerson') {
       const eyeH = FIRST_PERSON_EYE_Y[this.mode] || 1.82;
       this._desiredCam.set(this.pos.x, this.pos.y + eyeH, this.pos.z);
-      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.5;
+      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.55;
       if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
       this.camera.position.copy(this._desiredCam);
       const cosP = Math.cos(this.camPitch);
@@ -1784,8 +1849,14 @@ export class PlayerController {
         this.pos.y + vert,
         this.pos.z + Math.cos(this.camYaw) * horiz + rightZ * 0.92
       );
-      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.3;
-      if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+      this._resolveTerrainCameraClearance(
+        this.pos.x + rightX * 0.58,
+        this.pos.y + 1.85,
+        this.pos.z + rightZ * 0.58,
+        1.35,
+        0,
+        true
+      );
       this.camera.position.copy(this._desiredCam);
       this._smoothLookAt.set(
         this.pos.x - Math.sin(this.camYaw) * 3.2 + rightX * 0.58,
@@ -1804,8 +1875,14 @@ export class PlayerController {
       this.pos.y + vert,
       this.pos.z + Math.cos(this.camYaw) * horiz
     );
-    const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.6;
-    if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+    this._resolveTerrainCameraClearance(
+      this.pos.x,
+      this.pos.y + 2.2,
+      this.pos.z,
+      1.65,
+      0,
+      true
+    );
     this.camera.position.copy(this._desiredCam);
     this._smoothLookAt.set(this.pos.x, this.pos.y + 2.2, this.pos.z);
     this.camera.lookAt(this._smoothLookAt);
@@ -1826,6 +1903,8 @@ export class PlayerController {
     this._camDip = 0;
     this._camDipVel = 0;
     this._camRoll = 0;
+    this._camTerrainLift = 0;
+    this._camBoomPull = 0;
     this._snapCamera();
   }
 
@@ -2102,11 +2181,35 @@ export class PlayerController {
       }
       this.vy += (targetVy - this.vy) * Math.min(1, dt * (brakingAir ? 10.5 : 5.5));
 
-      // Ground-effect soft-landing cushion when gently descending near terrain
+      // Ground-effect soft-landing cushion & forward slope-skim anticipation
       const preGroundY = this.terrain.getHeight(this.pos.x, this.pos.z);
       const preAlt = Math.max(0, this.pos.y - preGroundY);
       if (!brakingAir && !descend && this.vy < -3 && preAlt < 3.2) {
         this.vy += (-2.5 - this.vy) * Math.min(1, dt * 7.5);
+      }
+      if (!this.grounded && !brakingAir && !descend && preAlt < 4.5 && forward > 0.1) {
+        const dirX = curHorizSpd > 0.5 ? this.vel.x / curHorizSpd : fwdX;
+        const dirZ = curHorizSpd > 0.5 ? this.vel.z / curHorizSpd : fwdZ;
+        const aheadGroundY = this.terrain.getHeight(this.pos.x + dirX * 3.5, this.pos.z + dirZ * 3.5);
+        if (aheadGroundY > preGroundY + 0.15) {
+          const timeToAhead = 3.5 / Math.max(4.0, curHorizSpd);
+          const skimTargetY = aheadGroundY + Math.max(1.25, preAlt * 0.78);
+          const skimVy = clamp((skimTargetY - this.pos.y) / Math.max(0.25, timeToAhead), 0, 14);
+          if (skimVy > this.vy) {
+            const proximity = 1 - clamp(preAlt / 4.5, 0, 1);
+            this.vy += (skimVy - this.vy) * Math.min(1, dt * (3.5 + proximity * 5.0));
+          }
+        }
+      }
+
+      // Soft altitude ceiling cushion (damps climb above 125m AGL, gentle spring above 140m AGL)
+      if (preAlt > 125 && this.vy > 0) {
+        const ceilT = clamp((preAlt - 125) / 15, 0, 1);
+        this.vy *= Math.max(0, 1 - ceilT * Math.min(1, dt * 8.0));
+      }
+      if (preAlt > 140) {
+        const excess = preAlt - 140;
+        this.vy -= Math.min(16, excess * 1.25) * dt;
       }
 
       if (brakingAir && this._airBrakeCooldown <= 0) {
@@ -2128,7 +2231,11 @@ export class PlayerController {
       } else {
         this.grounded = false;
       }
-      this.pos.y = Math.min(groundY + 140, this.pos.y);
+      // Hard world-Y safety cap (prevents runaway height without gorge-crossing snaps)
+      if (this.pos.y > 340) {
+        this.pos.y = 340;
+        if (this.vy > 0) this.vy = 0;
+      }
       this.altitude = Math.max(0, this.pos.y - groundY);
       this.speed = Math.hypot(this.vel.x, this.vel.z);
 
@@ -2467,9 +2574,17 @@ export class PlayerController {
 
     // Continuous wind-rush, subtle vehicle motion foley & ambient McGraw Tower chimes / gorge audio
     const speedNorm = clamp(Math.abs(this.speed) / cfg.sprintSpeed, 0, 1);
-    const speedForWind = clamp((Math.abs(this.speed) - 14) / 68, 0, 1);
-    const altForWind = clamp(this.altitude / 70, 0, 0.75);
-    this.audio?.setWindLevel?.(clamp(speedForWind * 0.85 + altForWind * 0.55, 0, 1));
+    const airspeed3D = this.mode === 'jetpack'
+      ? Math.hypot(this.vel.x, this.vy, this.vel.z)
+      : Math.abs(this.speed);
+    const fovSpeedNorm = this.mode === 'jetpack'
+      ? clamp(airspeed3D / cfg.sprintSpeed, 0, 1.15)
+      : speedNorm;
+    const vertSpeedNorm = this.mode === 'jetpack' ? clamp(Math.abs(this.vy) / 24, 0, 1) : 0;
+    const speedForWind = clamp((airspeed3D - 12) / 62, 0, 1);
+    const altNorm = clamp(this.altitude / 90, 0, 1);
+    const windLevel = clamp(speedForWind * 0.85 + altNorm * 0.42 + vertSpeedNorm * 0.35, 0, 1);
+    this.audio?.setWindLevel?.(windLevel, altNorm, vertSpeedNorm);
     this.audio?.setVehicleMotion?.(this.mode, speedNorm, boost);
     this.audio?.updateAmbient?.(this.pos, dt);
 
@@ -2478,8 +2593,9 @@ export class PlayerController {
     this._updateLandingRings(dt);
 
     // Speed-reactive zero-GC multi-mode camera (follow, shoulder, firstPerson)
-    const fovAdd = (FOV_BOOST_MAX[this.mode] || 3) * speedNorm
-      + ((this.mode === 'jetpack' || this.mode === 'dragon') && boost ? 3 * Math.max(0.35, speedNorm) : 0);
+    const fovAdd = (FOV_BOOST_MAX[this.mode] || 3) * fovSpeedNorm
+      + (this.mode === 'jetpack' ? vertSpeedNorm * 2.2 : 0)
+      + ((this.mode === 'jetpack' || this.mode === 'dragon') && boost ? 3 * Math.max(0.35, fovSpeedNorm) : 0);
     const targetFov = BASE_FOV + fovAdd;
     const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-5.5 * dt));
     if (Math.abs(nextFov - this.camera.fov) > 0.01) {
@@ -2515,10 +2631,12 @@ export class PlayerController {
         this.pos.y + eyeH + this._headBobY - this._camDip * 0.35,
         this.pos.z + rightZ * this._headBobSway
       );
-      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.5;
+      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.55;
       if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
 
       this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-18.0 * dt));
+      const postFpFloor = this.terrain.getHeight(this.camera.position.x, this.camera.position.z) + 0.55;
+      if (this.camera.position.y < postFpFloor) this.camera.position.y = postFpFloor;
 
       const cosP = Math.cos(this.camPitch);
       this._lookTarget.set(
@@ -2540,10 +2658,18 @@ export class PlayerController {
         this.pos.y + vert - this._camDip * 0.45,
         this.pos.z + Math.cos(this.camYaw) * horiz + rightZ * 0.92
       );
-      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.3;
-      if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+      this._resolveTerrainCameraClearance(
+        this.pos.x + rightX * 0.58,
+        this.pos.y + 1.85,
+        this.pos.z + rightZ * 0.58,
+        1.35,
+        dt,
+        false
+      );
 
       this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-10.5 * dt));
+      const postShoulderFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.0;
+      if (this.camera.position.y < postShoulderFloor) this.camera.position.y = postShoulderFloor;
 
       const shoulderAhead = 3.2 + leadDist;
       this._lookTarget.set(
@@ -2563,10 +2689,18 @@ export class PlayerController {
         this.pos.y + vert - this._camDip * 0.5,
         this.pos.z + Math.cos(this.camYaw) * horiz
       );
-      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.6;
-      if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+      this._resolveTerrainCameraClearance(
+        this.pos.x,
+        this.pos.y + 2.2,
+        this.pos.z,
+        1.65,
+        dt,
+        false
+      );
 
       this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-8.5 * dt));
+      const postFollowFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.25;
+      if (this.camera.position.y < postFollowFloor) this.camera.position.y = postFollowFloor;
 
       this._lookTarget.set(
         this.pos.x + leadFwdX * leadDist,

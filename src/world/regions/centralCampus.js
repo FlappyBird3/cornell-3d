@@ -3753,7 +3753,7 @@ export function buildRegion(ctx) {
     group.add(gsh);
     anchors.goldwinSmithHall = new THREE.Vector3(gx, gy + 12.0, gz);
 
-    // 9b. Klarman Hall White-Steel Vaulted Atrium Ribs & Feeney Way Cantilevered Trellis (x = 117.6..144.6, z = -118.2)
+    // 9b. Klarman Hall White-Steel Vaulted Atrium Ribs & Feeney Way Cantilevered Trellis
     const kx = 117.6;
     const kz = -118.2;
     const ky = ctx.getHeight(kx, kz);
@@ -3761,8 +3761,19 @@ export function buildRegion(ctx) {
     klarman.name = 'KlarmanHallDetails';
     klarman.position.set(kx, ky, kz);
 
-    // Crisp white-steel structural arch ribs & ridge purlin over Groos Family Atrium glass vault
-    const vaultBaseY = 13.5;
+    // Compute Klarman Hall real eaveY = maxH + 3 * 3.65 (19.83m) from its OSM footprint vertices
+    const klarmanFootprint = [
+      [126.9, -61.62], [127.36, -55.56], [137.21, -56.89], [132.64, -180.87],
+      [124.63, -180.69], [126.17, -164.13], [98.03, -162.5], [99.01, -131.34],
+      [106.02, -130.94], [111.81, -125.91], [113.9, -119.68], [111.96, -111.84],
+      [107.36, -107.62], [99.8, -106.6], [100.66, -79.64], [126.28, -81.12],
+    ];
+    let klarmanMaxH = -Infinity;
+    for (const [px, pz] of klarmanFootprint) klarmanMaxH = Math.max(klarmanMaxH, ctx.getHeight(px, pz));
+    const klarmanEaveY = klarmanMaxH + 3 * 3.65;
+
+    // Crisp white-steel structural arch ribs & ridge purlin seated directly atop Klarman eaveY (19.83m)
+    const vaultBaseY = klarmanEaveY - ky;
     const vaultRibGeo = new THREE.TorusGeometry(7.72, 0.17, 6, 22, Math.PI);
     for (let rz = -16; rz <= 16; rz += 4.0) {
       const rib = new THREE.Mesh(vaultRibGeo, mats.crispWhite);
@@ -3784,42 +3795,60 @@ export function buildRegion(ctx) {
       }
     }
 
-    // East Feeney Way Cantilevered White-Steel Louvered Trellis Overhang (flush with Klarman east wall x = 137.2 -> local +19.6)
-    const eastX = 19.6;
-    const eastGroundY = ctx.getHeight(kx + eastX + 3.5, kz) - ky;
+    // East Feeney Way Cantilevered White-Steel Louvered Trellis Overhang
+    // Flush-attached to Klarman's real angled east OSM edge (137.21, -56.89) -> (132.64, -180.87)
+    const kEdgeT = (kz - (-56.89)) / (-180.87 - (-56.89));
+    const eastWallWorldX = 137.21 + kEdgeT * (132.64 - 137.21);
+    const eastWallYaw = Math.atan2(137.21 - 132.64, -56.89 - (-180.87));
+    const cosKW = Math.cos(eastWallYaw);
+    const sinKW = Math.sin(eastWallYaw);
+    const feeneyToWorld = (lx, lz) => [
+      eastWallWorldX + lx * cosKW + lz * sinKW,
+      kz - lx * sinKW + lz * cosKW,
+    ];
+    const feeneyEast = new THREE.Group();
+    feeneyEast.position.set(eastWallWorldX - kx, 0, 0);
+    feeneyEast.rotation.y = eastWallYaw;
+
+    const [egWX, egWZ] = feeneyToWorld(3.5, 0);
+    const eastGroundY = ctx.getHeight(egWX, egWZ) - ky;
     const trellisY = eastGroundY + 11.4;
     const trellisW = 7.4;
     const trellisLen = 44.0;
+    const wallEmbed = 0.25; // embeds 0.25m cleanly into the angled east OSM wall for zero air gap
     // White steel perimeter frame beams
-    addBox(klarman, 0.36, 0.48, trellisLen, mats.crispWhite, eastX + trellisW, trellisY, 0);
-    addBox(klarman, trellisW, 0.44, 0.36, mats.crispWhite, eastX + trellisW * 0.5, trellisY, -trellisLen * 0.5);
-    addBox(klarman, trellisW, 0.44, 0.36, mats.crispWhite, eastX + trellisW * 0.5, trellisY, trellisLen * 0.5);
+    addBox(feeneyEast, 0.36, 0.48, trellisLen, mats.crispWhite, trellisW, trellisY, 0);
+    addBox(feeneyEast, trellisW + wallEmbed, 0.44, 0.36, mats.crispWhite, (trellisW - wallEmbed) * 0.5, trellisY, -trellisLen * 0.5);
+    addBox(feeneyEast, trellisW + wallEmbed, 0.44, 0.36, mats.crispWhite, (trellisW - wallEmbed) * 0.5, trellisY, trellisLen * 0.5);
     // 17 rhythmic open white-steel brise-soleil louver rafters
     for (let lz = -20; lz <= 20; lz += 2.5) {
-      addBox(klarman, trellisW, 0.24, 0.16, mats.crispWhite, eastX + trellisW * 0.5, trellisY, lz);
+      addBox(feeneyEast, trellisW + wallEmbed, 0.24, 0.16, mats.crispWhite, (trellisW - wallEmbed) * 0.5, trellisY, lz);
     }
     // 4 slender white steel cylindrical columns grounded on the Feeney Way terrace
     for (const cz of [-18.0, -6.0, 6.0, 18.0]) {
-      const cyLocal = ctx.getHeight(kx + eastX + trellisW - 0.6, kz + cz) - ky;
+      const [colWX, colWZ] = feeneyToWorld(trellisW - 0.6, cz);
+      const cyLocal = ctx.getHeight(colWX, colWZ) - ky;
       const colSpan = trellisY - cyLocal + 0.6;
-      addCyl(klarman, 0.22, 0.22, colSpan, 10, mats.crispWhite, eastX + trellisW - 0.6, cyLocal + colSpan * 0.5 - 0.3, cz);
+      addCyl(feeneyEast, 0.22, 0.22, colSpan, 10, mats.crispWhite, trellisW - 0.6, cyLocal + colSpan * 0.5 - 0.3, cz);
     }
     // Glazed Feeney Way entrance vestibule + "KLARMAN HALL" architectural sign + limestone terrace wall
-    addBox(klarman, 4.6, 4.4, 11.0, mats.glassDark, eastX + 2.3, eastGroundY + 2.2, 0, false, true);
-    addBox(klarman, 4.9, 0.34, 11.4, mats.crispWhite, eastX + 2.35, eastGroundY + 4.45, 0);
+    addBox(feeneyEast, 4.6 + wallEmbed, 4.4, 11.0, mats.glassDark, (4.6 - wallEmbed) * 0.5, eastGroundY + 2.2, 0, false, true);
+    addBox(feeneyEast, 4.9 + wallEmbed, 0.34, 11.4, mats.crispWhite, (4.9 - wallEmbed) * 0.5, eastGroundY + 4.45, 0);
     for (const mz of [-4.2, -1.4, 1.4, 4.2]) {
-      addBox(klarman, 0.12, 4.3, 0.12, mats.crispWhite, eastX + 4.62, eastGroundY + 2.15, mz, false, false);
+      addBox(feeneyEast, 0.12, 4.3, 0.12, mats.crispWhite, 4.62, eastGroundY + 2.15, mz, false, false);
     }
     const klarmanSignMat = makeSignMaterial(ctx, 'KLARMAN HALL', '#f0ede6', '#22252a', 512, 96);
     const klarmanSign = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 6.2), klarmanSignMat);
-    klarmanSign.position.set(eastX + 4.82, eastGroundY + 4.5, 0);
-    klarman.add(klarmanSign);
+    klarmanSign.position.set(4.82, eastGroundY + 4.5, 0);
+    feeneyEast.add(klarmanSign);
     // Indiana limestone seating wall along Feeney Way terrace
-    addBox(klarman, 0.9, 1.1, 14.0, mats.limestone, eastX + 6.8, eastGroundY + 0.4, -14.0);
-    addBox(klarman, 1.05, 0.16, 14.2, mats.crispWhite, eastX + 6.8, eastGroundY + 1.0, -14.0);
-    addBox(klarman, 0.9, 1.1, 14.0, mats.limestone, eastX + 6.8, eastGroundY + 0.4, 14.0);
-    addBox(klarman, 1.05, 0.16, 14.2, mats.crispWhite, eastX + 6.8, eastGroundY + 1.0, 14.0);
-    addBikeRack(klarman, mats.darkBronze, eastX + 5.8, ctx.getHeight(kx + eastX + 5.8, kz + 10.0) - ky, 10.0, Math.PI / 2, 5);
+    addBox(feeneyEast, 0.9, 1.1, 14.0, mats.limestone, 6.8, eastGroundY + 0.4, -14.0);
+    addBox(feeneyEast, 1.05, 0.16, 14.2, mats.crispWhite, 6.8, eastGroundY + 1.0, -14.0);
+    addBox(feeneyEast, 0.9, 1.1, 14.0, mats.limestone, 6.8, eastGroundY + 0.4, 14.0);
+    addBox(feeneyEast, 1.05, 0.16, 14.2, mats.crispWhite, 6.8, eastGroundY + 1.0, 14.0);
+    const [brWX, brWZ] = feeneyToWorld(5.8, 10.0);
+    addBikeRack(feeneyEast, mats.darkBronze, 5.8, ctx.getHeight(brWX, brWZ) - ky, 10.0, Math.PI / 2, 5);
+    klarman.add(feeneyEast);
 
     group.add(klarman);
     anchors.klarmanHall = new THREE.Vector3(kx, ky + 18.0, kz);
@@ -3829,8 +3858,9 @@ export function buildRegion(ctx) {
   // 10. STONE ROW: MORRILL HALL, McGRAW HALL SECOND-EMPIRE TOWER & WHITE HALL
   // =========================================================================
   {
-    // 10a. McGraw Hall Centered French Second-Empire Pavilion Tower (aligned with west-central pavilion x = -75.8, z = -162.0)
-    const mx = -75.8;
+    // 10a. McGraw Hall Centered French Second-Empire Pavilion Tower
+    // Seated cleanly inside McGraw's main OSM footprint (x = -77.6..-52.6, z = -190..-130) with zero overhang
+    const mx = -72.2;
     const mz = -162.0;
     const my = ctx.getHeight(mx, mz);
     const mcgrawPav = new THREE.Group();
@@ -3926,10 +3956,11 @@ export function buildRegion(ctx) {
     anchors.mcgrawHall = new THREE.Vector3(mx, my + 41.5, mz);
 
     // 10b. Stone Row East Arts Quad Buff-Sandstone Arched Entry Portals & Granite Steps
+    // Flush-seated against each building's real east OSM wall face
     const stoneRowEntries = [
-      { name: 'MORRILL HALL', x: -50.2, z: -70.5 },
-      { name: 'McGRAW HALL', x: -48.1, z: -160.2 },
-      { name: 'WHITE HALL', x: -55.6, z: -250.3 },
+      { name: 'MORRILL HALL', x: -51.1, z: -70.5 },
+      { name: 'McGRAW HALL', x: -48.5, z: -160.2 },
+      { name: 'WHITE HALL', x: -56.9, z: -250.3 },
     ];
     for (const se of stoneRowEntries) {
       const ey = ctx.getHeight(se.x + 1.5, se.z);
@@ -4048,33 +4079,60 @@ export function buildRegion(ctx) {
       }
     };
 
-    // Morrill Hall (x = -67.9..-50.3, z = -95.6..-45.3, h = 12.9)
-    const morrillBaseY = ctx.getHeight(-59.1, -70.5);
+    // Derive exact campusBuilder.js mansard roof datum (eaveY = maxH + 4 * 3.65, roofBase = eaveY + 0.68, mansardTop = roofBase + ridgeH)
+    const srMaxH = (pts) => {
+      let mh = -Infinity;
+      for (const [px, pz] of pts) mh = Math.max(mh, ctx.getHeight(px, pz));
+      return mh;
+    };
+
+    // Morrill Hall (OSM: [-66.3,-45.29],[-50.28,-45.8],[-51.86,-95.62],[-67.89,-95.11], span = 17.61m)
+    const morrillPts = [[-66.3, -45.29], [-50.28, -45.8], [-51.86, -95.62], [-67.89, -95.11]];
+    const morrillEaveY = srMaxH(morrillPts) + 4 * 3.65;
+    const morrillRoofBase = morrillEaveY + 0.68;
+    const morrillMansardTop = morrillRoofBase + Math.min(5.2, Math.max(2.6, 17.61 * 0.18));
+    const morrillEastX = (z) => -50.28 + ((z - (-45.8)) / (-95.62 - (-45.8))) * (-51.86 - (-50.28));
     for (const dz of [-88.0, -81.0, -74.0, -66.0, -59.0, -52.0]) {
-      addStoneRowDormer(-51.1, morrillBaseY + 12.85, dz, Math.PI / 2);
+      addStoneRowDormer(morrillEastX(dz) - 0.28, morrillRoofBase, dz, Math.PI / 2);
     }
-    addRidgeCresting(-59.1, morrillBaseY + 15.2, -70.5, 38.0);
-    addLlenrocChimney(-61.5, morrillBaseY + 13.6, -86.5, 3.2);
-    addLlenrocChimney(-61.5, morrillBaseY + 13.6, -54.5, 3.2);
+    addRidgeCresting(-59.1, morrillMansardTop, -70.5, 38.0);
+    addLlenrocChimney(-61.5, morrillMansardTop, -86.5, 3.2);
+    addLlenrocChimney(-61.5, morrillMansardTop, -54.5, 3.2);
 
-    // White Hall (x = -74.4..-55.7, z = -276.6..-224.0, h = 12.9)
-    const whiteBaseY = ctx.getHeight(-65.0, -250.3);
+    // White Hall (OSM: [-55.68,-224.71],[-58.07,-276.59],[-74.36,-275.84],[-71.97,-223.97], span = 18.68m)
+    const whitePts = [[-55.68, -224.71], [-58.07, -276.59], [-74.36, -275.84], [-71.97, -223.97]];
+    const whiteEaveY = srMaxH(whitePts) + 4 * 3.65;
+    const whiteRoofBase = whiteEaveY + 0.68;
+    const whiteMansardTop = whiteRoofBase + Math.min(5.2, Math.max(2.6, 18.68 * 0.18));
+    const whiteEastX = (z) => -55.68 + ((z - (-224.71)) / (-276.59 - (-224.71))) * (-58.07 - (-55.68));
     for (const dz of [-269.0, -262.0, -255.0, -246.0, -239.0, -232.0]) {
-      addStoneRowDormer(-56.5, whiteBaseY + 12.85, dz, Math.PI / 2);
+      addStoneRowDormer(whiteEastX(dz) - 0.28, whiteRoofBase, dz, Math.PI / 2);
     }
-    addRidgeCresting(-65.0, whiteBaseY + 15.2, -250.3, 40.0);
-    addLlenrocChimney(-67.2, whiteBaseY + 13.6, -267.0, 3.2);
-    addLlenrocChimney(-67.2, whiteBaseY + 13.6, -233.5, 3.2);
+    addRidgeCresting(-65.0, whiteMansardTop, -250.3, 40.0);
+    addLlenrocChimney(-67.2, whiteMansardTop, -267.0, 3.2);
+    addLlenrocChimney(-67.2, whiteMansardTop, -233.5, 3.2);
 
-    // McGraw Hall north & south flanking wings (x = -83.5..-48.2, z = -190.4..-130.0, h = 20.5)
-    const mcgrawBaseY = ctx.getHeight(-65.8, -160.2);
-    for (const dz of [-183.0, -176.0, -144.0, -137.0]) {
-      addStoneRowDormer(-49.1, mcgrawBaseY + 20.3, dz, Math.PI / 2);
+    // McGraw Hall north & south flanking wings (OSM span = 35.23m -> ridgeH = 5.2m)
+    const mcgrawPts = [
+      [-51.79, -130.79], [-52.59, -155.75], [-48.24, -155.89], [-48.64, -168.54],
+      [-52.6, -168.42], [-53.31, -190.38], [-78.62, -189.57], [-77.89, -167.06],
+      [-83.47, -166.88], [-83.16, -157.09], [-77.62, -157.26], [-76.74, -129.99],
+    ];
+    const mcgrawEaveY = srMaxH(mcgrawPts) + 4 * 3.65;
+    const mcgrawRoofBase = mcgrawEaveY + 0.68;
+    const mcgrawMansardTop = mcgrawRoofBase + 5.2;
+    const mcgrawNorthEastX = (z) => -52.6 + ((z - (-168.42)) / (-190.38 - (-168.42))) * (-53.31 - (-52.6));
+    const mcgrawSouthEastX = (z) => -51.79 + ((z - (-130.79)) / (-155.75 - (-130.79))) * (-52.59 - (-51.79));
+    for (const dz of [-183.0, -176.0]) {
+      addStoneRowDormer(mcgrawNorthEastX(dz) - 0.35, mcgrawRoofBase, dz, Math.PI / 2);
     }
-    addRidgeCresting(-63.0, mcgrawBaseY + 22.4, -179.5, 16.0);
-    addRidgeCresting(-63.0, mcgrawBaseY + 22.4, -140.5, 16.0);
-    addLlenrocChimney(-67.5, mcgrawBaseY + 20.8, -184.5, 3.4);
-    addLlenrocChimney(-67.5, mcgrawBaseY + 20.8, -135.5, 3.4);
+    for (const dz of [-144.0, -137.0]) {
+      addStoneRowDormer(mcgrawSouthEastX(dz) - 0.35, mcgrawRoofBase, dz, Math.PI / 2);
+    }
+    addRidgeCresting(-63.0, mcgrawMansardTop, -179.5, 16.0);
+    addRidgeCresting(-63.0, mcgrawMansardTop, -140.5, 16.0);
+    addLlenrocChimney(-67.5, mcgrawMansardTop, -184.5, 3.4);
+    addLlenrocChimney(-67.5, mcgrawMansardTop, -135.5, 3.4);
 
     group.add(srRoofGroup);
   }
@@ -4131,9 +4189,17 @@ export function buildRegion(ctx) {
     enableShadows(seatingCurb, true, true);
     milstein.add(seatingCurb);
 
-    // 11b. OMA Cantilevered Steel Roof Fascia & Sedum Green-Roof Skylight Array (flush on top of OMA slab)
-    const roadY = ctx.getHeight(110.4, -378.4);
-    const roofLocalY = roadY + 9.85 - dy;
+    // 11b. OMA Cantilevered Steel Roof Fascia & Sedum Green-Roof Skylight Array (seated directly on Milstein eaveY = 11.52m)
+    const milsteinFootprint = [
+      [104.97, -320.37], [109.06, -320.54], [114.86, -320.77], [113.72, -347.31],
+      [113.6, -349.82], [113.01, -364.29], [112.44, -378.7], [112.42, -380.03],
+      [59.22, -377.84], [59.29, -374.64], [59.86, -362.44], [49.98, -362.04],
+      [50.6, -346.97], [60.43, -347.37], [60.98, -333.97], [104.34, -335.74],
+    ];
+    let milsteinMaxH = -Infinity;
+    for (const [px, pz] of milsteinFootprint) milsteinMaxH = Math.max(milsteinMaxH, ctx.getHeight(px, pz));
+    const milsteinEaveY = milsteinMaxH + 2 * 3.65;
+    const roofLocalY = milsteinEaveY - dy;
     const sedumMat = new THREE.MeshStandardMaterial({ color: 0x5c734b, roughness: 0.9, metalness: 0.02 });
     const steelMat = new THREE.MeshStandardMaterial({ color: 0xc8ced6, roughness: 0.38, metalness: 0.5 });
     const omaRoof = new THREE.Group();
@@ -4208,10 +4274,18 @@ export function buildRegion(ctx) {
   // 12. BARNES HALL VICTORIAN RED-BRICK BELL TOWER & HO PLAZA ENTRANCE PORCH
   // =========================================================================
   {
-    // 12a. Barnes Hall NW Corner Victorian Bell Tower (exact footprint NW corner: x = 9.25, z = 170.3)
-    const bx = 9.25;
-    const bz = 170.3;
+    // 12a. Barnes Hall NW Corner Victorian Bell Tower (seated inside OSM NW corner (12.49,165.17)->(12.84,171.31)->(4.90,171.49))
+    const bx = 16.2;
+    const bz = 170.0;
     const by = ctx.getHeight(bx, bz);
+    const barnesFootprint = [
+      [38.02, 167.48], [31.76, 167.84], [31.58, 164.1], [12.49, 165.17],
+      [12.84, 171.31], [4.9, 171.49], [2.49, 172.47], [0.53, 174.08],
+      [-0.54, 177.1], [4.01, 187.98], [16.77, 187.08], [26.41, 188.96], [38.81, 182.81],
+    ];
+    let barnesMaxH = -Infinity;
+    for (const [px, pz] of barnesFootprint) barnesMaxH = Math.max(barnesMaxH, ctx.getHeight(px, pz));
+    const barnesEaveY = barnesMaxH + 3 * 3.65;
     const barnes = new THREE.Group();
     barnes.name = 'BarnesHallBellTower';
     barnes.position.set(bx, by, bz);
@@ -4329,9 +4403,10 @@ export function buildRegion(ctx) {
     barnes.add(bPorch);
 
     // 12c. Barnes Hall Richardsonian Romanesque North Stepped Red-Brick Gable with Oculus & Auditorium Chimneys
+    // Flush on north OSM edge (31.58, 164.1) -> (12.49, 165.17) and seated at eaveY = 11.68m
     const nGableX = 20.0 - bx;
-    const nGableZ = 164.25 - bz;
-    const nGableY = ctx.getHeight(20.0, 164.25) - by + 9.05;
+    const nGableZ = 164.75 - bz;
+    const nGableY = barnesEaveY - by;
     const nGable = new THREE.Group();
     nGable.position.set(nGableX, nGableY, nGableZ);
     nGable.rotation.y = Math.PI; // face North (-Z)
@@ -4368,11 +4443,11 @@ export function buildRegion(ctx) {
     addBox(nGable, 0.1, 2.24, 0.08, mats.darkBronze, 0, 2.25, 0.38, false, false);
     barnes.add(nGable);
 
-    // Two tall corbelled red-brick auditorium chimneys rising cleanly above Barnes Hall roof (x=18..30, z=172..182)
+    // Two tall corbelled red-brick auditorium chimneys rising cleanly above Barnes Hall steep roof (x=18..30, z=172..182)
     for (const [chWX, chWZ] of [[19.5, 174.0], [29.0, 180.5]]) {
       const chLX = chWX - bx;
       const chLZ = chWZ - bz;
-      const chBaseY = ctx.getHeight(chWX, chWZ) - by + 7.6;
+      const chBaseY = barnesEaveY - by + 2.0;
       const chH = 8.4;
       addBox(barnes, 1.65, chH, 1.65, mats.brickRed, chLX, chBaseY + chH * 0.5, chLZ);
       addBox(barnes, 1.88, 0.34, 1.88, mats.brickRed, chLX, chBaseY + chH - 0.55, chLZ);
@@ -4734,22 +4809,32 @@ export function buildRegion(ctx) {
       addCyl(stimson, 0.08, 0.1, 0.88, 6, mats.stoneTrim, bx, pavTop + 0.88, -2.42, false, false);
     }
 
-    // Central copper-patina & dark-slate rooftop cupola ventilator rising above Stimson roof
+    // Central copper-patina & dark-slate rooftop cupola ventilator emerging cleanly above Stimson hipped roof peak (30.55m)
+    const stimsonFootprint = [
+      [129.55, 10.97], [130.23, 38.79], [115.14, 39.14], [114.87, 28.05],
+      [108.62, 28.19], [108.79, 35.22], [96.81, 35.51], [96.65, 28.58],
+      [90.89, 28.72], [91.19, 40.93], [75.63, 41.3], [74.93, 12.28],
+    ];
+    let stimsonMaxH = -Infinity;
+    for (const [px, pz] of stimsonFootprint) stimsonMaxH = Math.max(stimsonMaxH, ctx.getHeight(px, pz));
+    const stimsonEaveY = stimsonMaxH + 4 * 3.65;
+    const stimsonRoofPeak = stimsonEaveY + 0.68 + Math.min(7.2, Math.max(2.6, 30.33 * 0.22));
+    const cupBaseY = stimsonRoofPeak - sy;
     const cupZ = 10.5;
-    addBox(stimson, 3.6, 2.4, 3.6, mats.llenrocStone, 0, 17.2, cupZ);
-    addBox(stimson, 4.0, 0.28, 4.0, mats.limestone, 0, 18.45, cupZ);
-    addCyl(stimson, 1.46, 1.52, 2.35, 8, mats.stoneTrim, 0, 19.75, cupZ);
-    addCyl(stimson, 1.38, 1.38, 1.45, 8, mats.darkBronze, 0, 19.75, cupZ, false, false);
-    addCyl(stimson, 1.42, 1.42, 0.28, 8, mats.warmWindow, 0, 20.68, cupZ, false, false);
-    addCyl(stimson, 1.72, 1.72, 0.24, 8, mats.roofSlate, 0, 21.02, cupZ);
+    addBox(stimson, 3.6, 2.4, 3.6, mats.llenrocStone, 0, cupBaseY + 0.6, cupZ);
+    addBox(stimson, 4.0, 0.28, 4.0, mats.limestone, 0, cupBaseY + 1.85, cupZ);
+    addCyl(stimson, 1.46, 1.52, 2.35, 8, mats.stoneTrim, 0, cupBaseY + 3.15, cupZ);
+    addCyl(stimson, 1.38, 1.38, 1.45, 8, mats.darkBronze, 0, cupBaseY + 3.15, cupZ, false, false);
+    addCyl(stimson, 1.42, 1.42, 0.28, 8, mats.warmWindow, 0, cupBaseY + 4.08, cupZ, false, false);
+    addCyl(stimson, 1.72, 1.72, 0.24, 8, mats.roofSlate, 0, cupBaseY + 4.42, cupZ);
     const cupDome = new THREE.Mesh(
       new THREE.SphereGeometry(1.48, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
       mats.copperPatina
     );
-    cupDome.position.set(0, 21.12, cupZ);
+    cupDome.position.set(0, cupBaseY + 4.52, cupZ);
     enableShadows(cupDome, true, true);
     stimson.add(cupDome);
-    addCyl(stimson, 0.03, 0.1, 1.75, 6, mats.copperPatina, 0, 23.25, cupZ);
+    addCyl(stimson, 0.03, 0.1, 1.75, 6, mats.copperPatina, 0, cupBaseY + 6.65, cupZ);
 
     // Flanking rusticated stone entry piers with quoined blocks
     for (const px of [-3.5, 3.5]) {
@@ -4815,13 +4900,14 @@ export function buildRegion(ctx) {
   //     West facade facing Arts Quad along x = 67.8..70.0, z = -270.1..-210.2 (h = 9.1)
   // =========================================================================
   {
-    const lx = 68.85;
+    const lx = 68.89;
     const lz = -240.2;
     const ly = ctx.getHeight(lx, lz);
     const lincoln = new THREE.Group();
     lincoln.name = 'LincolnHallPortico';
     lincoln.position.set(lx, ly, lz);
-    lincoln.rotation.y = 0.0367;
+    // Align flush with Lincoln's real west OSM edge (69.96, -210.21) -> (67.82, -270.10)
+    lincoln.rotation.y = Math.atan2(69.96 - 67.82, -210.21 - (-270.10));
 
     // Grounded Medina-sandstone & granite porch terrace sunk -2.2m into terrain
     addBox(lincoln, 4.4, 3.4, 11.4, mats.granite, -1.9, -0.65, 0);
@@ -4899,10 +4985,21 @@ export function buildRegion(ctx) {
       });
     }
 
-    // 4 Victorian gabled roof dormers + central slate ridge cupola along Lincoln Hall's west roofline
+    // 4 Victorian gabled roof dormers + central slate ridge cupola aligned to Lincoln eaveY = 17.24m / roofPeak = 25.12m
+    const lincolnFootprint = [
+      [115.34, -261], [116.72, -222.29], [104.43, -221.84], [104.3, -225.74],
+      [93.54, -225.36], [94.05, -211.06], [69.96, -210.21], [67.82, -270.1],
+      [90.63, -270.91], [91.16, -256.06], [102.13, -256.45], [101.98, -260.53],
+    ];
+    let lincolnMaxH = -Infinity;
+    for (const [px, pz] of lincolnFootprint) lincolnMaxH = Math.max(lincolnMaxH, ctx.getHeight(px, pz));
+    const lincolnEaveY = lincolnMaxH + 3 * 3.65;
+    const lincolnRoofBase = lincolnEaveY + 0.68;
+    const lincolnRoofPeak = lincolnRoofBase + 7.2;
+    const lDormerY = lincolnRoofBase - ly;
     for (const dz of [-18.5, -10.5, 10.5, 18.5]) {
       const dm = new THREE.Group();
-      dm.position.set(2.2, 9.0, dz);
+      dm.position.set(2.2, lDormerY, dz);
       dm.rotation.y = -Math.PI / 2;
       addBox(dm, 2.2, 1.7, 1.9, mats.brickRed, 0, 0.85, 0);
       addArchedWindow(dm, {
@@ -4925,15 +5022,16 @@ export function buildRegion(ctx) {
       dm.add(dRoof);
       lincoln.add(dm);
     }
-    // Central roof lantern / ventilator cupola
-    addBox(lincoln, 3.2, 2.4, 3.2, mats.brickRed, 9.5, 10.6, 0);
-    addBox(lincoln, 3.5, 0.28, 3.5, mats.stoneTrim, 9.5, 11.85, 0);
+    // Central roof lantern / ventilator cupola seated directly on Lincoln's hipped ridge peak (25.12m)
+    const lCupBaseY = lincolnRoofPeak - ly;
+    addBox(lincoln, 3.2, 2.4, 3.2, mats.brickRed, 20.0, lCupBaseY + 0.6, 0);
+    addBox(lincoln, 3.5, 0.28, 3.5, mats.stoneTrim, 20.0, lCupBaseY + 1.85, 0);
     const lCupolaRoof = new THREE.Mesh(new THREE.ConeGeometry(2.5, 2.6, 4), mats.roofSlate);
-    lCupolaRoof.position.set(9.5, 13.3, 0);
+    lCupolaRoof.position.set(20.0, lCupBaseY + 3.3, 0);
     lCupolaRoof.rotation.y = Math.PI / 4;
     enableShadows(lCupolaRoof, true, true);
     lincoln.add(lCupolaRoof);
-    addCyl(lincoln, 0.04, 0.08, 1.1, 6, mats.bronze, 9.5, 15.0, 0);
+    addCyl(lincoln, 0.04, 0.08, 1.1, 6, mats.bronze, 20.0, lCupBaseY + 5.0, 0);
 
     // Broad granite entrance steps descending West (-X) onto the Arts Quad walkway + lamps & bench
     const lStepY = ctx.getHeight(lx - 5.6, lz) - ly;
@@ -5075,10 +5173,18 @@ export function buildRegion(ctx) {
     addStonePlanter(tPorch, mats.stoneTrim, mats.foliageMain, 3.5, 0, 2.6);
     tjaden.add(tPorch);
 
-    // South mansard roof sandstone dormers along Tjaden Hall's Arts Quad roofline
-    for (const dx of [-72.0, -61.0, -51.0]) {
+    // South mansard roof sandstone dormers seated flush on each south OSM wall segment of Olive Tjaden Hall
+    // West-center (-78.31,-312.05)->(-64.46,-312.61), center (-64.40,-311.19)->(-57.56,-311.47), east (-57.63,-313.08)->(-45.27,-313.58)
+    const tjadenMaxH = Math.max(
+      ctx.getHeight(-46.23, -337.17),
+      ctx.getHeight(-45.27, -313.58),
+      ctx.getHeight(-84.57, -309.03),
+      ctx.getHeight(-85.38, -328.73)
+    );
+    const tjadenDormerY = tjadenMaxH + 4 * 3.65 + 0.68 - ty;
+    for (const [dx, wallZ] of [[-72.0, -312.31], [-61.0, -311.33], [-51.0, -313.35]]) {
       const dm = new THREE.Group();
-      dm.position.set(dx - tx, 15.8, -311.5 - tz);
+      dm.position.set(dx - tx, tjadenDormerY, wallZ - tz);
       addBox(dm, 2.0, 1.6, 1.4, mats.brickRed, 0, 0.8, 0);
       addArchedWindow(dm, {
         x: 0,
@@ -5497,20 +5603,29 @@ export function buildRegion(ctx) {
     rArch.rotation.y = -Math.PI / 2;
     rock.add(rArch);
 
-    // Buff limestone belt course, projecting cornice & pitched bronze-mullioned skylight lantern
+    // Buff limestone belt course, projecting cornice at real eaveY (32.16m) & skylight lantern above hipped roof peak (40.04m)
+    const rockFootprint = [
+      [205.81, -84.56], [202.48, -166.54], [250.12, -168.53], [256.08, -87.9],
+      [234.52, -87.01], [215.07, -82.13], [255.13, -110.67], [250.83, -149.71],
+    ];
+    let rockMaxH = -Infinity;
+    for (const [px, pz] of rockFootprint) rockMaxH = Math.max(rockMaxH, ctx.getHeight(px, pz));
+    const rockEaveY = rockMaxH + 4 * 3.65;
+    const rockCorniceY = rockEaveY - ry;
+    const rockLanternY = rockEaveY + 0.68 + 7.2 - ry;
     addBox(rock, 0.55, 0.42, 38.6, mats.limestone, -0.15, 5.1, 0);
-    addBox(rock, 0.85, 0.65, 39.0, mats.limestone, -0.25, 12.6, 0);
-    addBox(rock, 9.5, 2.1, 24.0, mats.stoneTrim, 11.0, 14.2, 0);
-    addBox(rock, 9.0, 0.34, 23.2, mats.limestone, 11.0, 15.42, 0);
+    addBox(rock, 0.85, 0.65, 39.0, mats.limestone, -0.25, rockCorniceY, 0);
+    addBox(rock, 9.5, 2.1, 24.0, mats.stoneTrim, 11.0, rockLanternY + 0.15, 0);
+    addBox(rock, 9.0, 0.34, 23.2, mats.limestone, 11.0, rockLanternY + 1.37, 0);
     const rockLantern = makeGableRoof(8.6, 22.6, 2.35, mats.warmWindow);
-    rockLantern.position.set(11.0, 15.58, 0);
+    rockLantern.position.set(11.0, rockLanternY + 1.53, 0);
     rock.add(rockLantern);
-    addBox(rock, 0.22, 0.24, 22.9, mats.darkBronze, 11.0, 17.95, 0);
+    addBox(rock, 0.22, 0.24, 22.9, mats.darkBronze, 11.0, rockLanternY + 3.9, 0);
     const rSlopeLen = Math.hypot(4.3, 2.35) + 0.15;
     const rSlopeAng = Math.atan2(2.35, 4.3);
     for (let lz = -10.4; lz <= 10.41; lz += 2.6) {
       for (const side of [-1, 1]) {
-        const rib = addBox(rock, rSlopeLen, 0.1, 0.1, mats.darkBronze, 11.0 + side * 2.15, 16.78, lz, false, false);
+        const rib = addBox(rock, rSlopeLen, 0.1, 0.1, mats.darkBronze, 11.0 + side * 2.15, rockLanternY + 2.73, lz, false, false);
         rib.rotation.z = -side * rSlopeAng;
       }
     }
@@ -5526,13 +5641,13 @@ export function buildRegion(ctx) {
         addCyl(rock, 0.075, 0.095, 0.82, 6, mats.stoneTrim, bx, rPortTopY + 0.48, pz, false, false);
       }
     }
-    addBox(rock, 0.32, 0.16, 38.6, mats.limestone, -0.35, 13.94, 0);
+    addBox(rock, 0.32, 0.16, 38.6, mats.limestone, -0.35, rockCorniceY + 1.34, 0);
     for (const pz of [-19.0, -12.8, -6.4, 0, 6.4, 12.8, 19.0]) {
-      addBox(rock, 0.52, 0.98, 0.52, mats.limestone, -0.35, 13.42, pz);
+      addBox(rock, 0.52, 0.98, 0.52, mats.limestone, -0.35, rockCorniceY + 0.82, pz);
     }
     for (let bz = -18.2; bz <= 18.21; bz += 0.85) {
       if (Math.abs(bz % 6.4) < 0.45) continue;
-      addCyl(rock, 0.075, 0.095, 0.82, 6, mats.stoneTrim, -0.35, 13.42, bz, false, false);
+      addCyl(rock, 0.075, 0.095, 0.82, 6, mats.stoneTrim, -0.35, rockCorniceY + 0.82, bz, false, false);
     }
 
     // Flanking arched classical stairwell windows with limestone quoins on recessed west courtyard walls

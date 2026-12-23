@@ -1002,8 +1002,27 @@ export function buildRegion(ctx) {
     parent.add(lamp);
   }
 
-  function addCampusBench(parent, x, z, rotY = 0, withPad = true) {
-    const y = getH(x, z);
+  function sampleFootprintDEM(cx, cz, w, d, rotY = 0) {
+    const cosR = Math.cos(rotY);
+    const sinR = Math.sin(rotY);
+    let minDEM = Infinity;
+    let maxDEM = -Infinity;
+    for (const fx of [-0.5, 0, 0.5]) {
+      for (const fz of [-0.5, 0, 0.5]) {
+        const lx = fx * w;
+        const lz = fz * d;
+        const wx = cx + lx * cosR + lz * sinR;
+        const wz = cz - lx * sinR + lz * cosR;
+        const h = getH(wx, wz);
+        if (h < minDEM) minDEM = h;
+        if (h > maxDEM) maxDEM = h;
+      }
+    }
+    return { minDEM, maxDEM };
+  }
+
+  function addCampusBench(parent, x, z, rotY = 0, withPad = true, yOverride = null) {
+    const y = yOverride !== null ? yOverride : getH(x, z);
     const bench = new THREE.Group();
     bench.position.set(x, y, z);
     bench.rotation.y = rotY;
@@ -1075,9 +1094,9 @@ export function buildRegion(ctx) {
     parent.add(chair);
   }
 
-  function addBikeRack(parent, x, z, rotY = 0, loops = 3) {
+  function addBikeRack(parent, x, z, rotY = 0, loops = 3, yOverride = null) {
     const rack = new THREE.Group();
-    rack.position.set(x, getH(x, z), z);
+    rack.position.set(x, yOverride !== null ? yOverride : getH(x, z), z);
     rack.rotation.y = rotY;
 
     const padW = loops * 0.85 + 0.8;
@@ -2334,65 +2353,106 @@ export function buildRegion(ctx) {
   //    All coordinates verified 100% clear of OSM building footprints!
   // =========================================================================
   {
-    const westHouses = [
-      { name: 'ALICE COOK HOUSE', x: -372, z: -98, rotY: Math.PI / 2 },
-      { name: 'CARL BECKER HOUSE', x: -352, z: -32, rotY: Math.PI / 2 },
-      { name: 'FLORA ROSE HOUSE', x: -304, z: 12, rotY: Math.PI / 2 },
-      { name: 'HANS BETHE HOUSE', x: -325, z: 148, rotY: 0 },
-      { name: 'WILLIAM KEETON HOUSE', x: -356, z: 136, rotY: Math.PI / 2 },
-      { name: 'NOYES COMMUNITY CENTER', x: -308, z: 175, rotY: -Math.PI / 2 },
+    // Snap all 6 West Campus House entrance stoops flush onto their real OSM entrance edges
+    // and grade each landing + step run dynamically to the local DEM
+    const westHouseEdges = [
+      { name: 'ALICE COOK HOUSE', p0: [-398.19, -88.16], p1: [-394.27, -104.19], wantOut: [1, 0] },
+      { name: 'CARL BECKER HOUSE', p0: [-381.58, -22.37], p1: [-359.3, -37.59], wantOut: [1, 1] },
+      { name: 'FLORA ROSE HOUSE', p0: [-345.69, 29.34], p1: [-315.28, 19.78], wantOut: [1, 1] },
+      { name: 'HANS BETHE HOUSE', p0: [-329.67, 133.24], p1: [-302.69, 140.32], wantOut: [0, 1] },
+      { name: 'WILLIAM KEETON HOUSE', p0: [-394.21, 133.44], p1: [-390.69, 153.54], wantOut: [1, 0] },
+      { name: 'NOYES COMMUNITY CENTER', p0: [-301.95, 148.64], p1: [-264.94, 155.79], wantOut: [0, -1] },
     ];
 
-    for (const h of westHouses) {
-      const hy = getH(h.x, h.z);
-      const plaza = new THREE.Group();
-      plaza.position.set(h.x, hy, h.z);
-      plaza.rotation.y = h.rotY;
+    for (const h of westHouseEdges) {
+      const mx = (h.p0[0] + h.p1[0]) * 0.5;
+      const mz = (h.p0[1] + h.p1[1]) * 0.5;
+      const edx = h.p1[0] - h.p0[0];
+      const edz = h.p1[1] - h.p0[1];
+      const elen = Math.hypot(edx, edz);
+      let nx = -edz / elen;
+      let nz = edx / elen;
+      if (nx * h.wantOut[0] + nz * h.wantOut[1] < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const rotY = Math.atan2(nx, nz);
+      // Place stoop center 1.45m outward from OSM wall so the 3.0m-deep landing embeds 0.15m flush into the facade
+      const hx = mx + nx * 1.45;
+      const hz = mz + nz * 1.45;
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const toWorld = (lx, lz) => [hx + lx * cosR + lz * sinR, hz - lx * sinR + lz * cosR];
 
-      // Grounded bluestone entrance stoop + 3 granite steps + black steel handrails
-      const landing = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.2, 3.0), mat.bluestone);
-      landing.position.set(0, -0.82, -0.4);
+      const landDEM = sampleFootprintDEM(hx, hz, 4.6, 3.0, rotY);
+      let frontMaxDEM = -Infinity;
+      let frontMinDEM = Infinity;
+      let frontSumDEM = 0;
+      for (const flx of [-1.85, 0, 1.85]) {
+        const [fwx, fwz] = toWorld(flx, 2.75);
+        const fh = getH(fwx, fwz);
+        if (fh > frontMaxDEM) frontMaxDEM = fh;
+        if (fh < frontMinDEM) frontMinDEM = fh;
+        frontSumDEM += fh;
+      }
+      const frontAvgDEM = frontSumDEM / 3;
+      const landingTopY = Math.max(landDEM.maxDEM, frontMaxDEM) + 0.35;
+      const padBottomY = Math.min(landDEM.minDEM, frontMinDEM) - 0.55;
+      const landingH = Math.max(1.2, landingTopY - padBottomY);
+
+      const plaza = new THREE.Group();
+      plaza.position.set(hx, landingTopY, hz);
+      plaza.rotation.y = rotY;
+
+      // Grounded bluestone entrance stoop flush with OSM facade (back edge at local z = -1.6m)
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(4.6, landingH, 3.0), mat.bluestone);
+      landing.position.set(0, -landingH * 0.5, -0.1);
       landing.receiveShadow = true;
       plaza.add(landing);
 
+      // 3 Granite steps descending dynamically from landingTopY (local y = 0) down to front-edge DEM
+      const stepDrop = Math.max(0.36, landingTopY - frontAvgDEM);
+      const riserH = stepDrop / 3;
+      const stepBottomLocal = padBottomY - landingTopY;
       for (let st = 0; st < 3; st++) {
-        const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 0.42), mat.limestone);
-        step.position.set(0, 0.24 - st * 0.14, 1.25 + st * 0.4);
+        const treadTop = -(st + 0.5) * riserH;
+        const treadH = Math.max(0.28, treadTop - stepBottomLocal);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, treadH, 0.44), mat.limestone);
+        step.position.set(0, treadTop - treadH * 0.5, 1.6 + st * 0.42);
         step.receiveShadow = true;
         plaza.add(step);
       }
+      const railSlope = Math.atan2(stepDrop, 1.24);
+      const railLen = Math.hypot(1.24, stepDrop);
       for (const rx of [-1.85, 1.85]) {
-        for (const rz of [1.15, 2.25]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.92, 6), mat.darkMetal);
-          post.position.set(rx, 0.48, rz);
-          plaza.add(post);
-        }
-        const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.22), mat.darkMetal);
-        handrail.position.set(rx, 0.94, 1.7);
-        handrail.rotation.x = 0.24;
+        const postTop = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.96, 6), mat.darkMetal);
+        postTop.position.set(rx, 0.46, 1.38);
+        plaza.add(postTop);
+        const botPostH = 0.96 + stepDrop;
+        const postBot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, botPostH, 6), mat.darkMetal);
+        postBot.position.set(rx, 0.46 - stepDrop * 0.5, 2.62);
+        plaza.add(postBot);
+        const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, railLen), mat.darkMetal);
+        handrail.position.set(rx, 0.94 - stepDrop * 0.5, 2.0);
+        handrail.rotation.x = railSlope;
         plaza.add(handrail);
       }
 
       group.add(plaza);
 
-      // Compute world-offset positions for sign, bike rack, bench, planters, and lamp
-      const cosR = Math.cos(h.rotY);
-      const sinR = Math.sin(h.rotY);
-      const toWorld = (lx, lz) => [h.x + lx * cosR + lz * sinR, h.z - lx * sinR + lz * cosR];
+      const [sx, sz] = toWorld(-3.2, 3.0);
+      addCornellSign(group, sx, sz, rotY, h.name);
 
-      const [sx, sz] = toWorld(-3.2, 2.6);
-      addCornellSign(group, sx, sz, h.rotY, h.name);
+      const [bx, bz] = toWorld(3.4, 2.8);
+      addBikeRack(group, bx, bz, rotY, 3);
+      addParkedBikes(group, bx, bz, rotY, 3, 3);
 
-      const [bx, bz] = toWorld(3.4, 2.4);
-      addBikeRack(group, bx, bz, h.rotY, 3);
-      addParkedBikes(group, bx, bz, h.rotY, 3, 3);
+      const [px1, pz1] = toWorld(-2.4, 0.9);
+      const [px2, pz2] = toWorld(2.4, 0.9);
+      addStonePlanter(group, px1, pz1, rotY);
+      addStonePlanter(group, px2, pz2, rotY);
 
-      const [px1, pz1] = toWorld(-2.4, 0.8);
-      const [px2, pz2] = toWorld(2.4, 0.8);
-      addStonePlanter(group, px1, pz1, h.rotY);
-      addStonePlanter(group, px2, pz2, h.rotY);
-
-      const [lx, lz] = toWorld(3.0, -1.2);
+      const [lx, lz] = toWorld(3.0, -0.2);
       addCampusLamppost(group, lx, lz, 3.8, true);
     }
 
@@ -3055,13 +3115,18 @@ export function buildRegion(ctx) {
   {
     const cx = -108;
     const cz = 663;
-    const cy = getH(cx, cz);
+    const ctbStoreDEM = sampleFootprintDEM(cx, cz, 15.6, 12.8, 0);
+    const ctbPatioDEM = sampleFootprintDEM(cx, cz - 9.8, 16.0, 7.2, 0);
+    // Grade CTB patio top >= 0.12m above maxDEM across the 16m x 7.2m patio footprint (clearing uphill east burial)
+    const cy = Math.max(getH(cx, cz), ctbPatioDEM.maxDEM + 0.12);
     const ctb = new THREE.Group();
     ctb.position.set(cx, cy, cz);
 
-    // Deep grounded foundation plinth
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(15.6, 2.4, 12.8), mat.bluestone);
-    plinth.position.y = -0.9;
+    // Deep grounded foundation plinth extending >= 0.55m below minDEM
+    const ctbPlinthBot = Math.min(ctbStoreDEM.minDEM, ctbPatioDEM.minDEM) - 0.55;
+    const ctbPlinthH = Math.max(2.4, (cy + 0.3) - ctbPlinthBot);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(15.6, ctbPlinthH, 12.8), mat.bluestone);
+    plinth.position.y = 0.3 - ctbPlinthH * 0.5;
     plinth.receiveShadow = true;
     ctb.add(plinth);
 
@@ -3150,9 +3215,11 @@ export function buildRegion(ctx) {
     sign.position.set(0, 5.15, -6.38);
     ctb.add(sign);
 
-    // Bluestone-paved outdoor patio (north of storefront, z = -6.2..-13.2)
-    const patio = new THREE.Mesh(new THREE.BoxGeometry(16.0, 1.4, 7.2), mat.bluestone);
-    patio.position.set(0, -0.68, -9.8);
+    // Bluestone-paved outdoor patio (north of storefront, z = -6.2..-13.4)
+    // Walkable top sits at local y = 0 (ctbPatioDEM.maxDEM + 0.12m); retaining apron extends >= 0.55m below minDEM
+    const ctbPatioH = Math.max(1.4, cy - (ctbPatioDEM.minDEM - 0.55));
+    const patio = new THREE.Mesh(new THREE.BoxGeometry(16.0, ctbPatioH, 7.2), mat.bluestone);
+    patio.position.set(0, -ctbPatioH * 0.5, -9.8);
     patio.receiveShadow = true;
     ctb.add(patio);
 
@@ -3787,16 +3854,19 @@ export function buildRegion(ctx) {
 
     group.add(bellTower);
 
-    // 8b. Crenellated Law School Courtyard & Gothic Entry Archway (x = -112, z = 499, clear of footprints)
+    // 8b. Crenellated Law School Courtyard & Gothic Entry Archway (x = -112, z = 499, 22m x 9.6m)
     const cyX = -112;
     const cyZ = 499;
-    const cyY = getH(cyX, cyZ);
+    const cyDEM = sampleFootprintDEM(cyX, cyZ, 22.0, 9.6, 0);
+    // Raise bluestone terrace top >= 0.14m above maxDEM (-17.79m) and embed plinth >= 0.55m below minDEM (-21.20m)
+    const cyY = cyDEM.maxDEM + 0.14;
+    const cyTerraceH = cyY - (cyDEM.minDEM - 0.55);
     const courtyard = new THREE.Group();
     courtyard.position.set(cyX, cyY, cyZ);
 
-    // Grounded bluestone terrace pad
-    const terrace = new THREE.Mesh(new THREE.BoxGeometry(22.0, 2.8, 9.6), mat.bluestone);
-    terrace.position.y = -1.25;
+    // Grounded bluestone terrace pad (top flush at local y = 0)
+    const terrace = new THREE.Mesh(new THREE.BoxGeometry(22.0, cyTerraceH, 9.6), mat.bluestone);
+    terrace.position.y = -cyTerraceH * 0.5;
     terrace.receiveShadow = true;
     courtyard.add(terrace);
 
@@ -3833,36 +3903,51 @@ export function buildRegion(ctx) {
     archLantern.position.set(0, 4.45, 4.35);
     courtyard.add(archLantern);
 
-    // 3 Granite entry steps + black steel handrails leading out of courtyard south toward gorge walk
-    for (let st = 0; st < 3; st++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 0.44), mat.limestone);
-      step.position.set(0, 0.22 - st * 0.16, 4.95 + st * 0.44);
+    // Granite entry steps + black steel handrails descending from courtyard top to south gorge walk DEM
+    const cyStepFrontDEM = getH(cyX, cyZ + 6.2);
+    const cyStepDrop = Math.max(0.45, cyY - cyStepFrontDEM);
+    const cySteps = Math.max(3, Math.min(8, Math.ceil(cyStepDrop / 0.2)));
+    const cyStepRiser = cyStepDrop / cySteps;
+    const cyStepRun = 0.42;
+    for (let st = 0; st < cySteps; st++) {
+      const treadTop = -(st + 0.5) * cyStepRiser;
+      const treadH = Math.max(0.28, treadTop - (cyStepFrontDEM - 0.45 - cyY));
+      const step = new THREE.Mesh(new THREE.BoxGeometry(3.8, treadH, cyStepRun + 0.04), mat.limestone);
+      step.position.set(0, treadTop - treadH * 0.5, 4.95 + st * cyStepRun);
       step.receiveShadow = true;
       courtyard.add(step);
     }
+    const cyRailRun = Math.max(1.2, (cySteps - 1) * cyStepRun + 0.36);
+    const cyRailMidZ = 4.85 + cyRailRun * 0.5;
+    const cyRailSlope = Math.atan2(cyStepDrop, cyRailRun);
+    const cyRailLen = Math.hypot(cyRailRun, cyStepDrop);
     for (const rx of [-1.85, 1.85]) {
-      for (const rz of [4.85, 6.05]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.92, 6), mat.darkMetal);
-        post.position.set(rx, 0.45, rz);
-        courtyard.add(post);
-      }
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.32), mat.darkMetal);
-      rail.position.set(rx, 0.92, 5.45);
-      rail.rotation.x = 0.28;
+      const postTop = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.92, 6), mat.darkMetal);
+      postTop.position.set(rx, 0.45, 4.85);
+      courtyard.add(postTop);
+      const postBotH = 0.92 + cyStepDrop;
+      const postBot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, postBotH, 6), mat.darkMetal);
+      postBot.position.set(rx, 0.45 - cyStepDrop * 0.5, 4.85 + cyRailRun);
+      courtyard.add(postBot);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, cyRailLen), mat.darkMetal);
+      rail.position.set(rx, 0.92 - cyStepDrop * 0.5, cyRailMidZ);
+      rail.rotation.x = cyRailSlope;
       courtyard.add(rail);
     }
 
+    // Courtyard benches, bike rack & lamps seated directly on the raised bluestone terrace top (cyY)
+    addCampusLamppost(courtyard, -9.8, 4.4, 3.8, false);
+    addCampusLamppost(courtyard, 9.8, 4.4, 3.8, false);
+
     group.add(courtyard);
 
-    // Courtyard benches, planters, bike rack, lamps & Cornell Law monument sign
+    // Courtyard benches, planters, bike rack & Cornell Law monument sign
     addCornellSign(group, cyX + 5.6, cyZ + 6.2, 0, 'CORNELL LAW · MYRON TAYLOR HALL');
-    addCampusBench(group, cyX - 5.5, cyZ + 0.5, Math.PI / 2, false);
-    addCampusBench(group, cyX + 5.5, cyZ + 0.5, Math.PI / 2, false);
+    addCampusBench(group, cyX - 5.5, cyZ + 0.5, Math.PI / 2, false, cyY);
+    addCampusBench(group, cyX + 5.5, cyZ + 0.5, Math.PI / 2, false, cyY);
     addStonePlanter(group, cyX - 3.6, cyZ + 5.4, 0);
     addStonePlanter(group, cyX + 3.6, cyZ + 5.4, 0);
-    addBikeRack(group, cyX - 8.2, cyZ + 4.2, 0, 3);
-    addCampusLamppost(group, cyX - 9.8, cyZ + 4.4, 3.8, true);
-    addCampusLamppost(group, cyX + 9.8, cyZ + 4.4, 3.8, true);
+    addBikeRack(group, cyX - 8.2, cyZ + 4.2, 0, 3, cyY);
 
     // 8c. Hughes Hall South-West Entrance Plaza (x = -153, z = 491.5, clear of Hughes footprint)
     const huX = -153;
@@ -3929,12 +4014,26 @@ export function buildRegion(ctx) {
     midBand.position.set(0, wallH * 0.52, -0.26);
     swGroup.add(midBand);
 
-    // Classical bay pilasters along north gorge facade
+    // Classical bay pilasters along north gorge facade — each dynamically grounded >= 0.5m below local gorge-rim DEM
+    const cosSW = Math.cos(swRotY);
+    const sinSW = Math.sin(swRotY);
     for (let lx = -35.0; lx <= 35.1; lx += 8.75) {
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.92, wallH + 1.4, 0.46), mat.vermontMarble);
-      pil.position.set(lx, wallH * 0.5 - 0.7, -0.26);
+      const pWX = -108.7 + lx * cosSW + (-0.26) * sinSW;
+      const pWZ = 590.85 - lx * sinSW + (-0.26) * cosSW;
+      const localDEM = Math.min(getH(pWX, pWZ), getH(pWX - 0.5, pWZ), getH(pWX + 0.5, pWZ));
+      const pilBotY = (localDEM - 0.55) - swMaxH;
+      const pilH = wallH - pilBotY;
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.92, pilH, 0.46), mat.vermontMarble);
+      pil.position.set(lx, (wallH + pilBotY) * 0.5, -0.26);
       pil.castShadow = true;
       swGroup.add(pil);
+      // Matching stone plinth footing anchoring each pilaster cleanly into the sloping gorge rim
+      const footTopY = (localDEM + 0.65) - swMaxH;
+      const footH = Math.max(1.2, footTopY - pilBotY);
+      const footing = new THREE.Mesh(new THREE.BoxGeometry(1.12, footH, 0.62), mat.bluestone);
+      footing.position.set(lx, pilBotY + footH * 0.5, -0.26);
+      footing.receiveShadow = true;
+      swGroup.add(footing);
     }
 
     // 6 Tall vertical Cornell-Red Performing Arts theater banners on black steel brackets
@@ -3958,14 +4057,16 @@ export function buildRegion(ctx) {
     //     (x = -88..-72, clear of center entry, existing west portico & Eissner Pavilion)
     const logX = -81.0;
     const logZ = wallZ(logX) - 3.4;
-    const logY = getH(logX, logZ);
+    const logDEM = sampleFootprintDEM(logX, logZ, 15.2, 5.8, swRotY);
+    const logY = logDEM.maxDEM + 0.14;
+    const logPadH = logY - (logDEM.minDEM - 0.55);
     const loggia = new THREE.Group();
     loggia.position.set(logX, logY, logZ);
     loggia.rotation.y = swRotY;
 
-    // Grounded bluestone promenade terrace under the loggia
-    const logPad = new THREE.Mesh(new THREE.BoxGeometry(15.2, 2.2, 5.8), mat.bluestone);
-    logPad.position.y = -0.95;
+    // Grounded bluestone promenade terrace under the loggia (top at local y = 0, plinth >= 0.55m below minDEM)
+    const logPad = new THREE.Mesh(new THREE.BoxGeometry(15.2, logPadH, 5.8), mat.bluestone);
+    logPad.position.y = -logPadH * 0.5;
     logPad.receiveShadow = true;
     loggia.add(logPad);
 
@@ -4012,8 +4113,12 @@ export function buildRegion(ctx) {
     // 2 perimeter iron poles on the east terrace + 3 warm catenary festoon spans from teal loggia fascia
     const loggiaSpans = [];
     for (const px of [-5.6, 5.6]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 4.5, 7), mat.darkMetal);
-      pole.position.set(px, 1.85, -4.2);
+      const poleWX = logX + px * cosSW + (-4.2) * sinSW;
+      const poleWZ = logZ - px * sinSW + (-4.2) * cosSW;
+      const poleBotLocal = (getH(poleWX, poleWZ) - 0.45) - logY;
+      const poleH = 4.1 - poleBotLocal;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, poleH, 7), mat.darkMetal);
+      pole.position.set(px, poleBotLocal + poleH * 0.5, -4.2);
       pole.castShadow = true;
       loggia.add(pole);
       loggiaSpans.push({ a: [px, 6.2, -2.2], b: [px, 4.05, -4.2], sag: 0.48, bulbs: 6 });
@@ -4025,16 +4130,19 @@ export function buildRegion(ctx) {
     // 9c. Schwartz Gorge-Side Performing Arts Plaza: unified bluestone courtyard terraces with Vermont marble
     //     seat-curbs, backlit theater show-bill vitrines, cafe tables with Cornell-red & gold umbrellas
     const swTerraces = [
-      { cx: -126.0, cz: 585.0, w: 16.0, d: 6.0 }, // West terrace x=-134..-118, z=582..588
-      { cx: -82.0, cz: 584.5, w: 16.0, d: 6.0 },  // East terrace x=-90..-74, z=581.5..587.5 (clear of Eissner Pavilion)
+      { cx: -126.0, cz: 585.0, w: 16.0, d: 6.0, topY: 0 }, // West terrace x=-134..-118, z=582..588
+      { cx: -82.0, cz: 584.5, w: 16.0, d: 6.0, topY: 0 },  // East terrace x=-90..-74, z=581.5..587.5 (clear of Eissner Pavilion)
     ];
     for (const tr of swTerraces) {
-      const ty = getH(tr.cx, tr.cz);
+      const trDEM = sampleFootprintDEM(tr.cx, tr.cz, tr.w, tr.d, swRotY);
+      const ty = trDEM.maxDEM + 0.14;
+      tr.topY = ty;
+      const slabH = ty - (trDEM.minDEM - 0.55);
       const tGroup = new THREE.Group();
       tGroup.position.set(tr.cx, ty, tr.cz);
       tGroup.rotation.y = swRotY;
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(tr.w, 2.55, tr.d), mat.bluestone);
-      slab.position.y = -1.24;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(tr.w, slabH, tr.d), mat.bluestone);
+      slab.position.y = -slabH * 0.5;
       slab.receiveShadow = true;
       tGroup.add(slab);
       // Low Vermont marble seat-curbs along north & outer terrace edges
@@ -4093,13 +4201,13 @@ export function buildRegion(ctx) {
     }
 
     const plazaUmbrellas = [
-      [-131, 584.5, true],
-      [-122, 584.2, false],
-      [-84, 583.8, true],
-      [-78, 583.6, false],
+      [-131, 584.5, true, 0],
+      [-122, 584.2, false, 0],
+      [-84, 583.8, true, 1],
+      [-78, 583.6, false, 1],
     ];
-    for (const [ux, uz, isRed] of plazaUmbrellas) {
-      const uy = getH(ux, uz);
+    for (const [ux, uz, isRed, trIdx] of plazaUmbrellas) {
+      const uy = Math.max(getH(ux, uz), swTerraces[trIdx].topY);
       const uGroup = new THREE.Group();
       uGroup.position.set(ux, uy, uz);
       const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.08, 8), mat.darkMetal);

@@ -11,6 +11,17 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,4 94,28 94,72 50,96 6,72 6,28' fill='%23B31B1B' stroke='%23FFFFFF' stroke-width='6'/%3E%3Ctext x='50' y='66' font-family='monospace' font-size='48' font-weight='800' fill='%23FFFFFF' text-anchor='middle'%3EC%3C/text%3E%3C/svg%3E" />
 </head>
 <body>
+  <svg id="photo-svg-filters" aria-hidden="true" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none">
+    <defs>
+      <filter id="photo-filter-big-red" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="saturate" values="0.12" result="desat" />
+        <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  2.6 -1.4 -1.2 0 -0.18" result="redMask" />
+        <feColorMatrix in="SourceGraphic" type="saturate" values="1.45" result="boosted" />
+        <feComposite in="boosted" in2="redMask" operator="in" result="redOnly" />
+        <feComposite in="redOnly" in2="desat" operator="over" />
+      </filter>
+    </defs>
+  </svg>
   <canvas id="c"></canvas>
   <div id="vignette"></div>
 
@@ -50,6 +61,7 @@
         <div class="loc-pills">
           <button type="button" id="loc-regions-pill" title="Regions discovered — open Full-Screen Campus Map (M)">REGIONS 0/19</button>
           <button type="button" id="loc-records-pill" title="Challenge medals &amp; badges — open Records (J)">MEDALS 0/8</button>
+          <button type="button" id="loc-passport-pill" title="Cornell Campus Passport — open Stamp Book (K)">PASSPORT 0/12</button>
         </div>
       </div>
     </div>
@@ -189,6 +201,7 @@
             <button type="button" class="set-action" id="btn-flyover-menu"><span class="set-action-label">Cinematic Flyover Reel</span><kbd class="set-kbd">O</kbd></button>
             <button type="button" class="set-action" id="btn-teleport"><span class="set-action-label">Campus Map &amp; Fast Travel</span><kbd class="set-kbd">M</kbd></button>
             <button type="button" class="set-action" id="btn-records-menu"><span class="set-action-label">Records &amp; Badges</span><kbd class="set-kbd">J</kbd></button>
+            <button type="button" class="set-action" id="btn-passport-menu"><span class="set-action-label">Campus Passport</span><kbd class="set-kbd">K</kbd></button>
             <button type="button" class="set-action" id="btn-louies-run"><span class="set-action-label">Louie's Lunch Midnight Run</span><kbd class="set-kbd">L</kbd></button>
             <button type="button" class="set-action" id="btn-ring-chimes"><span class="set-action-label">Ring McGraw Chimes</span><kbd class="set-kbd">H</kbd></button>
             <button type="button" class="set-action" id="btn-photo-menu"><span class="set-action-label">Photo Mode</span><kbd class="set-kbd">F</kbd></button>
@@ -250,6 +263,19 @@
       <div class="discovery-title" id="discovery-title"></div>
       <div class="discovery-sub" id="discovery-sub"></div>
       <div class="discovery-bar"><div class="discovery-fill" id="discovery-fill"></div></div>
+    </div>
+
+    <!-- Campus Passport Stamp Unlock Toast -->
+    <div id="passport-toast" role="status" aria-live="polite">
+      <div class="passport-toast-row">
+        <div class="passport-toast-seal" id="passport-toast-code">ITH-01</div>
+        <div class="passport-toast-copy">
+          <div class="passport-toast-kicker">PASSPORT STAMPED</div>
+          <div class="passport-toast-title" id="passport-toast-title">McGraw Tower</div>
+          <div class="passport-toast-sub" id="passport-toast-sub">1/12 CAMPUS STAMPS</div>
+        </div>
+      </div>
+      <div class="passport-toast-bar"><div class="passport-toast-fill" id="passport-toast-fill"></div></div>
     </div>
 
     <!-- Floating 3D Waypoint Pills Container -->
@@ -444,6 +470,30 @@
       </div>
     </div>
 
+    <!-- Cornell Campus Passport Stamp Book Modal -->
+    <div class="modal-backdrop" id="passport-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="passport-modal-title">
+      <div class="modal-box passport-box">
+        <div class="modal-head">
+          <span id="passport-modal-title">CORNELL CAMPUS PASSPORT · 12 ICONIC STAMPS</span>
+          <button type="button" class="modal-close" id="passport-close" aria-label="Close Campus Passport">✕</button>
+        </div>
+        <div class="passport-body">
+          <div class="passport-progress">
+            <div class="passport-progress-head">
+              <span id="passport-progress-label">0 / 12 LANDMARKS STAMPED</span>
+              <span class="passport-progress-hint">VISIT LANDMARKS OR TELEPORT TO COLLECT INK STAMPS</span>
+            </div>
+            <div class="passport-progress-bar"><div class="passport-progress-fill" id="passport-progress-fill"></div></div>
+          </div>
+          <div class="passport-grid" id="passport-grid"></div>
+          <div class="passport-foot">
+            <span class="passport-foot-note">Cornell University · Ithaca, NY · Archival Keepsake Edition</span>
+            <button type="button" class="passport-export-btn" id="btn-export-passport">EXPORT PASSPORT PNG</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Lore / Easter Eggs Modal -->
     <div class="modal-backdrop" id="eggs-modal" style="display:none">
       <div class="modal-box">
@@ -494,6 +544,7 @@
               <div><kbd>P</kbd></div><div>1997 Pumpkin Heist</div>
               <div><kbd>L</kbd></div><div>Louie's Midnight Run</div>
               <div><kbd>J</kbd></div><div>Challenge Records &amp; Badges</div>
+              <div><kbd>K</kbd></div><div>Cornell Campus Passport</div>
               <div><kbd>Click Minimap</kbd></div><div>Fast Travel</div>
             </div>
           </div>
@@ -514,9 +565,17 @@
 
     <!-- Photo Mode Controls Bar, Shutter Flash & Toast -->
     <div id="photo-bar" style="display:none">
-      <button type="button" class="photo-btn primary" id="btn-snap-photo" title="Capture PNG Postcard (Enter / Space)"><span>SNAP PNG</span><kbd class="photo-kbd">SPACE</kbd></button>
-      <button type="button" class="photo-btn" id="btn-photo-frame" title="Toggle Cornell Postcard Frame">POSTCARD: ON</button>
-      <button type="button" class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)"><span>EXIT</span><kbd class="photo-kbd">ESC</kbd></button>
+      <div class="photo-filters" role="group" aria-label="Postcard Filter Style">
+        <button type="button" class="photo-filter-btn active" data-photo-filter="natural" aria-pressed="true" title="Natural Campus Color ([ / ])">NATURAL</button>
+        <button type="button" class="photo-filter-btn" data-photo-filter="golden" aria-pressed="false" title="Warm Golden Film ([ / ])">GOLDEN</button>
+        <button type="button" class="photo-filter-btn" data-photo-filter="vintage-bw" aria-pressed="false" title="Vintage Cornell B&amp;W ([ / ])">VINTAGE B&amp;W</button>
+        <button type="button" class="photo-filter-btn" data-photo-filter="big-red" aria-pressed="false" title="Big Red Selective Accent ([ / ])">BIG RED</button>
+      </div>
+      <div class="photo-actions">
+        <button type="button" class="photo-btn primary" id="btn-snap-photo" title="Capture PNG Postcard (Enter / Space)"><span>SNAP PNG</span><kbd class="photo-kbd">SPACE</kbd></button>
+        <button type="button" class="photo-btn" id="btn-photo-frame" title="Toggle Cornell Postcard Frame">POSTCARD: ON</button>
+        <button type="button" class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)"><span>EXIT</span><kbd class="photo-kbd">ESC</kbd></button>
+      </div>
     </div>
     <div id="photo-flash"></div>
     <div id="photo-toast"></div>

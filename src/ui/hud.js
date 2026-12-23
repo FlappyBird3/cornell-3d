@@ -5,13 +5,18 @@ import {
   CORNELL_EASTER_EGGS,
   CORNELL_CHALLENGES,
   CAMPUS_CHAT_POOL,
+  PASSPORT_STAMPS,
+  PHOTO_FILTERS,
 } from '../data/campusLore.js';
 import { MODE_CONFIG } from '../entities/player.js';
 
 const DISCOVERED_KEY = 'cornell3d_discovered_zones_v1';
+const PASSPORT_KEY = 'cornell3d_passport_stamps_v1';
+const PHOTO_FILTER_KEY = 'cornell3d_photo_filter_v1';
 const TELEMETRY_KEY = 'cornell3d_telemetry_v1';
 const QUALITY_KEY = 'cornell3d_quality_v1';
 const VALID_QUALITIES = new Set(['high', 'med', 'eco']);
+const VALID_PHOTO_FILTERS = new Set(PHOTO_FILTERS.map((f) => f.id));
 
 const CAMERA_MODE_LABELS = {
   follow: '3RD',
@@ -497,11 +502,19 @@ export class CampusHUD {
     this._cacheDom();
     this.discoveredZones = this._loadDiscoveredZones();
     this._discoveryTimer = null;
+    this.passportStamps = this._loadPassportStamps();
+    this._passportToastTimer = null;
+    this._passportFrame = 0;
+    this._passportInitialized = false;
+    this._passportOpen = false;
+    const savedPhotoFilter = readStorage(PHOTO_FILTER_KEY);
+    this.photoFilter = VALID_PHOTO_FILTERS.has(savedPhotoFilter) ? savedPhotoFilter : 'natural';
     this._gpsX = NaN;
     this._gpsZ = NaN;
     this._initCompass();
     this._initTelemetry();
     this._updateRegionsPill();
+    this._updatePassportPill();
 
     // Waypoint DOM elements
     this.waypointsLayer = document.getElementById('waypoints-layer');
@@ -525,6 +538,7 @@ export class CampusHUD {
     this._initCampusMap();
     this._initTourDots();
     this._bindUI();
+    this.setPhotoFilter(this.photoFilter, { persist: false });
     this._syncTimeOfDayUI(false);
     this._syncCameraModeUI();
     this._syncEmoteUI();
@@ -545,6 +559,18 @@ export class CampusHUD {
       envPill: byId('loc-env-pill'),
       regionsPill: byId('loc-regions-pill'),
       recordsPill: byId('loc-records-pill'),
+      passportPill: byId('loc-passport-pill'),
+      passportToast: byId('passport-toast'),
+      passportToastCode: byId('passport-toast-code'),
+      passportToastTitle: byId('passport-toast-title'),
+      passportToastSub: byId('passport-toast-sub'),
+      passportToastFill: byId('passport-toast-fill'),
+      passportModal: byId('passport-modal'),
+      passportClose: byId('passport-close'),
+      passportProgressLabel: byId('passport-progress-label'),
+      passportProgressFill: byId('passport-progress-fill'),
+      passportGrid: byId('passport-grid'),
+      exportPassportBtn: byId('btn-export-passport'),
       todSlider: byId('tod-slider'),
       todReadout: byId('tod-readout'),
       mapModal: byId('teleport-modal'),
@@ -742,6 +768,7 @@ export class CampusHUD {
     if (except !== 'search') this.closeSearchPalette();
     if (except !== 'map') this.closeCampusMap();
     if (except !== 'records') this.closeRecordsModal();
+    if (except !== 'passport') this.closePassportModal();
     if (except !== 'eggs') {
       const m = document.getElementById('eggs-modal');
       if (m) m.style.display = 'none';
@@ -1150,6 +1177,11 @@ export class CampusHUD {
     document.getElementById('btn-exit-photo')?.addEventListener('click', () => {
       this.togglePhotoMode(false);
     });
+    document.querySelectorAll('[data-photo-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setPhotoFilter(btn.dataset.photoFilter);
+      });
+    });
 
     // Ring McGraw Chimes & Louie's Run buttons inside Settings
     document.getElementById('btn-ring-chimes')?.addEventListener('click', () => {
@@ -1193,6 +1225,18 @@ export class CampusHUD {
       this.openRecordsModal();
     });
     document.getElementById('btn-records-menu')?.addEventListener('click', () => this.openRecordsModal());
+
+    // Cornell Campus Passport Stamp Book modal
+    this._el.passportPill?.addEventListener('click', () => {
+      this._el.passportPill.blur();
+      this.openPassportModal();
+    });
+    document.getElementById('btn-passport-menu')?.addEventListener('click', () => this.openPassportModal());
+    this._el.passportClose?.addEventListener('click', () => this.closePassportModal());
+    this._el.passportModal?.addEventListener('click', (e) => {
+      if (e.target === this._el.passportModal) this.closePassportModal();
+    });
+    this._el.exportPassportBtn?.addEventListener('click', () => this.exportPassportCard());
     this._el.recordsClose?.addEventListener('click', () => this.closeRecordsModal());
     this._el.recordsModal?.addEventListener('click', (e) => {
       if (e.target === this._el.recordsModal) this.closeRecordsModal();
@@ -1213,9 +1257,10 @@ export class CampusHUD {
       btn.classList.remove('confirming');
       btn.textContent = 'RESET PROGRESS';
       window.__CORNELL__?.minigames?.resetProgress?.();
+      this._resetPassportStamps();
       this._syncRecordsPill();
       this._renderRecordsModal();
-      this.addChat('RECORDS', 'All challenge bests, medals, badges, and lore progress reset.', true);
+      this.addChat('RECORDS', 'All challenge bests, medals, badges, lore, and Passport stamps reset.', true);
     });
 
     // Lore / Easter Eggs modal
@@ -1302,11 +1347,17 @@ export class CampusHUD {
         if (this.tourActive) {
           e.preventDefault();
           this.prevTourStop();
+        } else if (this.photoMode) {
+          e.preventDefault();
+          this._cyclePhotoFilter(-1);
         }
       } else if (e.code === 'BracketRight') {
         if (this.tourActive) {
           e.preventDefault();
           this.nextTourStop();
+        } else if (this.photoMode) {
+          e.preventDefault();
+          this._cyclePhotoFilter(1);
         }
       } else if (e.code === 'KeyP') {
         if (this.tourActive) this.stopTour();
@@ -1331,6 +1382,11 @@ export class CampusHUD {
         if (!e.repeat) {
           if (this._recordsOpen) this.closeRecordsModal();
           else this.openRecordsModal();
+        }
+      } else if (e.code === 'KeyK') {
+        if (!e.repeat) {
+          if (this._passportOpen) this.closePassportModal();
+          else this.openPassportModal();
         }
       } else if (e.code === 'KeyI' || e.code === 'Backquote') {
         if (!e.repeat) this.setTelemetry(!this.showTelemetry);
@@ -2509,6 +2565,25 @@ export class CampusHUD {
     this._setText('envPill', text);
   }
 
+  setPhotoFilter(id, { persist = true } = {}) {
+    const next = VALID_PHOTO_FILTERS.has(id) ? id : 'natural';
+    this.photoFilter = next;
+    document.body.dataset.photoFilter = next;
+    document.querySelectorAll('[data-photo-filter]').forEach((btn) => {
+      const active = btn.dataset.photoFilter === next;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    if (persist) writeStorage(PHOTO_FILTER_KEY, next);
+  }
+
+  _cyclePhotoFilter(delta) {
+    const idx = PHOTO_FILTERS.findIndex((f) => f.id === this.photoFilter);
+    const cur = idx >= 0 ? idx : 0;
+    const next = PHOTO_FILTERS[(cur + delta + PHOTO_FILTERS.length) % PHOTO_FILTERS.length];
+    if (next) this.setPhotoFilter(next.id);
+  }
+
   togglePhotoMode(force) {
     const next = typeof force === 'boolean' ? force : !this.photoMode;
     this.photoMode = next;
@@ -2516,8 +2591,10 @@ export class CampusHUD {
     const bar = document.getElementById('photo-bar');
     if (bar) bar.style.display = next ? 'flex' : 'none';
     if (next) {
+      document.body.dataset.photoFilter = this.photoFilter || 'natural';
       this._closeAllModals();
       this._el.toast?.classList.remove('show');
+      this._el.passportToast?.classList.remove('show');
       document.getElementById('center-banner')?.classList.remove('show');
       if (this._el.interactPrompt) this._el.interactPrompt.style.display = 'none';
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -2544,7 +2621,53 @@ export class CampusHUD {
     out.width = w;
     out.height = h;
     const ctx = out.getContext('2d');
-    ctx.drawImage(srcCanvas, 0, 0);
+    const activeFilterId = VALID_PHOTO_FILTERS.has(this.photoFilter) ? this.photoFilter : 'natural';
+    const preset = PHOTO_FILTERS.find((f) => f.id === activeFilterId) || PHOTO_FILTERS[0];
+
+    if (activeFilterId === 'natural') {
+      ctx.drawImage(srcCanvas, 0, 0);
+    } else if (activeFilterId === 'golden' || activeFilterId === 'vintage-bw') {
+      ctx.filter = preset.cssFilter;
+      ctx.drawImage(srcCanvas, 0, 0);
+      ctx.filter = 'none';
+      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.34, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.56);
+      if (activeFilterId === 'golden') {
+        vig.addColorStop(0, 'rgba(255, 210, 130, 0.03)');
+        vig.addColorStop(1, 'rgba(36, 18, 4, 0.42)');
+      } else {
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(1, 'rgba(0, 0, 0, 0.54)');
+      }
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+    } else if (activeFilterId === 'big-red') {
+      ctx.drawImage(srcCanvas, 0, 0);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i];
+        const g = d[i + 1];
+        const b = d[i + 2];
+        const redness = Math.max(0, Math.min(1, (2.6 * r - 1.4 * g - 1.2 * b) / 255 - 0.18));
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const hcLum = Math.max(0, Math.min(255, (lum - 128) * 1.12 + 128));
+        const br = Math.min(255, lum + (r - lum) * 1.45);
+        const bg = Math.max(0, Math.min(255, lum + (g - lum) * 1.45));
+        const bb = Math.max(0, Math.min(255, lum + (b - lum) * 1.45));
+        const inv = 1 - redness;
+        d[i] = hcLum * inv + br * redness;
+        d[i + 1] = hcLum * inv + bg * redness;
+        d[i + 2] = hcLum * inv + bb * redness;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.36, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.56);
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vig.addColorStop(1, 'rgba(28, 2, 4, 0.44)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    ctx.filter = 'none';
 
     if (this.postcardFrame) {
       const barH = Math.max(72, Math.min(128, Math.round(h * 0.11)));
@@ -2568,7 +2691,11 @@ export class CampusHUD {
 
       const gpsText = document.getElementById('loc-gps')?.textContent?.replace(/\s+/g, ' ').trim() || '42.44800° N 76.48460° W';
       const clockText = document.getElementById('loc-time')?.textContent?.trim() || this.weather.getState().clock;
-      const rightCaption = `${gpsText} · ${clockText}`;
+      const stampCount = this._getPassportCount();
+      const rightParts = [gpsText, clockText];
+      if (activeFilterId !== 'natural') rightParts.push(preset.shortLabel);
+      rightParts.push(`PASSPORT ${stampCount}/${PASSPORT_STAMPS.length}`);
+      const rightCaption = rightParts.join(' · ');
       ctx.font = `500 ${Math.max(11, Math.round(fontSize * 0.86))}px "JetBrains Mono", ui-monospace, monospace`;
       const rightW = ctx.measureText(rightCaption).width;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
@@ -2590,7 +2717,8 @@ export class CampusHUD {
     const pad2 = (n) => String(n).padStart(2, '0');
     const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
     const zoneSlug = (this.currentZoneId || 'campus').toLowerCase().replace(/[^a-z0-9-]+/g, '-');
-    const filename = `cornell-3d-${zoneSlug}-${stamp}.png`;
+    const filterPart = activeFilterId !== 'natural' ? `-${activeFilterId}` : '';
+    const filename = `cornell-3d-${zoneSlug}${filterPart}-${stamp}.png`;
 
     const dataUrl = out.toDataURL('image/png');
     const a = document.createElement('a');
@@ -2835,6 +2963,10 @@ export class CampusHUD {
 
     if ((this._lookAtFrame++ % 3) === 0) {
       this._updateLookAt(camera);
+    }
+
+    if (!this._passportInitialized || (this._passportFrame++ % 6) === 0) {
+      this._checkPassportProximity(pos);
     }
 
     this._syncFlyoverUI(Boolean(window.__CORNELL__?.isFlyoverActive?.()));
@@ -3618,5 +3750,381 @@ export class CampusHUD {
         this._el.recordsChallenges.appendChild(row);
       }
     }
+  }
+
+  _loadPassportStamps() {
+    const validIds = new Set(PASSPORT_STAMPS.map((s) => s.id));
+    const map = {};
+    try {
+      const parsed = JSON.parse(readStorage(PASSPORT_KEY) || '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [id, date] of Object.entries(parsed)) {
+          if (validIds.has(id) && typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            map[id] = date;
+          }
+        }
+      }
+    } catch {
+      // Ignore corrupt storage
+    }
+    return map;
+  }
+
+  _savePassportStamps() {
+    writeStorage(PASSPORT_KEY, JSON.stringify(this.passportStamps));
+  }
+
+  _resetPassportStamps() {
+    this.passportStamps = {};
+    try {
+      window.localStorage.removeItem(PASSPORT_KEY);
+    } catch {
+      writeStorage(PASSPORT_KEY, '{}');
+    }
+    this._updatePassportPill();
+    if (this._passportOpen) this._renderPassportModal();
+  }
+
+  _getPassportCount() {
+    return Object.keys(this.passportStamps || {}).length;
+  }
+
+  _updatePassportPill() {
+    if (!this._el?.passportPill) return;
+    this._setText('passportPill', `PASSPORT ${this._getPassportCount()}/${PASSPORT_STAMPS.length}`);
+  }
+
+  _checkPassportProximity(pos) {
+    const silent = !this._passportInitialized;
+    this._passportInitialized = true;
+    for (let i = 0; i < PASSPORT_STAMPS.length; i++) {
+      const s = PASSPORT_STAMPS[i];
+      if (this.passportStamps[s.id]) continue;
+      if (Math.hypot(pos.x - s.x, pos.z - s.z) < s.r) {
+        this._stampLandmark(s, silent);
+      }
+    }
+  }
+
+  _stampLandmark(stamp, silent = false) {
+    if (this.passportStamps[stamp.id]) return;
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    this.passportStamps[stamp.id] = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    this._savePassportStamps();
+    this._updatePassportPill();
+    if (this._passportOpen) this._renderPassportModal();
+    if (silent) return;
+
+    this.audio?.playPickup?.();
+    const count = this._getPassportCount();
+    if (count >= PASSPORT_STAMPS.length) {
+      this.audio?.playChimes?.([523.25, 659.25, 783.99, 1046.5]);
+      this.addChat('PASSPORT', `All ${PASSPORT_STAMPS.length}/${PASSPORT_STAMPS.length} Cornell Campus Passport landmarks stamped! Open Passport (K) to export your keepsake.`, true);
+    }
+    this._showPassportToast(stamp);
+  }
+
+  _showPassportToast(stamp) {
+    if (this.photoMode || !this._el?.passportToast) return;
+    const count = this._getPassportCount();
+    const total = PASSPORT_STAMPS.length;
+    const { passportToast, passportToastFill } = this._el;
+    this._setText('passportToastCode', stamp.code);
+    this._setText('passportToastTitle', stamp.name);
+    this._setText('passportToastSub', `${count}/${total} CAMPUS STAMPS · ${stamp.precinct.toUpperCase()}`);
+    if (passportToastFill) {
+      passportToastFill.style.transition = 'none';
+      passportToastFill.style.transform = `scaleX(${Math.max(0, (count - 1) / total)})`;
+      void passportToastFill.offsetWidth;
+      passportToastFill.style.transition = '';
+      passportToastFill.style.transform = `scaleX(${count / total})`;
+    }
+    passportToast.classList.remove('show');
+    void passportToast.offsetWidth;
+    passportToast.classList.add('show');
+    clearTimeout(this._passportToastTimer);
+    this._passportToastTimer = setTimeout(() => passportToast.classList.remove('show'), 4000);
+  }
+
+  openPassportModal() {
+    if (this.photoMode || !this._el?.passportModal) return;
+    this._closeAllModals('passport');
+    this._clearHeldMovementKeys();
+    this._passportOpen = true;
+    this._renderPassportModal();
+    this._el.passportModal.style.display = 'flex';
+  }
+
+  closePassportModal() {
+    if (!this._passportOpen && this._el?.passportModal?.style.display === 'none') return;
+    this._passportOpen = false;
+    if (this._el?.passportModal) this._el.passportModal.style.display = 'none';
+  }
+
+  _renderPassportModal() {
+    const count = this._getPassportCount();
+    const total = PASSPORT_STAMPS.length;
+    this._updatePassportPill();
+    if (this._el.passportProgressLabel) {
+      this._setText('passportProgressLabel', `${count} / ${total} LANDMARKS STAMPED`);
+    }
+    if (this._el.passportProgressFill) {
+      this._el.passportProgressFill.style.width = `${((count / total) * 100).toFixed(1)}%`;
+    }
+    const grid = this._el.passportGrid;
+    if (!grid) return;
+    const pos = this.player?.pos || { x: 0, z: 0 };
+    grid.textContent = '';
+
+    for (const s of PASSPORT_STAMPS) {
+      const date = this.passportStamps[s.id] || null;
+      const dist = Math.round(Math.hypot(pos.x - s.x, pos.z - s.z));
+      const card = document.createElement('div');
+      card.className = `passport-card${date ? ' stamped' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'passport-card-top';
+      const codeEl = document.createElement('span');
+      codeEl.className = 'passport-code';
+      codeEl.textContent = s.code;
+      const distEl = document.createElement('span');
+      distEl.className = 'passport-dist';
+      distEl.textContent = `${dist} m`;
+      top.appendChild(codeEl);
+      top.appendChild(distEl);
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'passport-name';
+      nameEl.textContent = s.name;
+
+      const metaEl = document.createElement('div');
+      metaEl.className = 'passport-meta';
+      metaEl.textContent = `${s.precinct} · Est. ${s.year}`;
+
+      const bot = document.createElement('div');
+      bot.className = 'passport-card-bot';
+
+      if (date) {
+        const left = document.createElement('div');
+        const dateEl = document.createElement('div');
+        dateEl.className = 'passport-date';
+        dateEl.textContent = date;
+        const tpBtn = document.createElement('button');
+        tpBtn.type = 'button';
+        tpBtn.className = 'passport-tp-btn';
+        tpBtn.style.marginTop = '5px';
+        tpBtn.textContent = 'TELEPORT';
+        tpBtn.addEventListener('click', () => {
+          if (this.tourActive) this.stopTour();
+          this.player.teleport(s.tx, s.tz, s.yaw);
+          this._miniPulseAt = performance.now();
+          this.closePassportModal();
+        });
+        left.appendChild(dateEl);
+        left.appendChild(tpBtn);
+
+        const seal = document.createElement('div');
+        seal.className = 'passport-seal';
+        seal.innerHTML = `<span class="passport-seal-code">${s.code}</span><span class="passport-seal-tag">VERIFIED</span>`;
+        bot.appendChild(left);
+        bot.appendChild(seal);
+      } else {
+        const statusEl = document.createElement('span');
+        statusEl.className = 'passport-meta';
+        statusEl.textContent = 'UNSTAMPED';
+        const tpBtn = document.createElement('button');
+        tpBtn.type = 'button';
+        tpBtn.className = 'passport-tp-btn';
+        tpBtn.textContent = 'TELEPORT';
+        tpBtn.addEventListener('click', () => {
+          if (this.tourActive) this.stopTour();
+          this.player.teleport(s.tx, s.tz, s.yaw);
+          this._miniPulseAt = performance.now();
+          this.closePassportModal();
+        });
+        bot.appendChild(statusEl);
+        bot.appendChild(tpBtn);
+      }
+
+      card.appendChild(top);
+      card.appendChild(nameEl);
+      card.appendChild(metaEl);
+      card.appendChild(bot);
+      grid.appendChild(card);
+    }
+  }
+
+  exportPassportCard() {
+    const W = 1200;
+    const H = 760;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d');
+    const count = this._getPassportCount();
+    const total = PASSPORT_STAMPS.length;
+
+    // Dark archival Cornell background
+    ctx.fillStyle = '#09090B';
+    ctx.fillRect(0, 0, W, H);
+    const bgGlow = ctx.createRadialGradient(W * 0.5, 90, 40, W * 0.5, 160, 680);
+    bgGlow.addColorStop(0, 'rgba(179, 27, 27, 0.22)');
+    bgGlow.addColorStop(1, 'rgba(9, 9, 11, 0)');
+    ctx.fillStyle = bgGlow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer archival border & Carnelian header accent
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 20, W - 40, H - 40);
+    ctx.fillStyle = '#E5252B';
+    ctx.fillRect(20, 20, W - 40, 4);
+
+    // Header
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#E5252B';
+    ctx.font = '700 13px "JetBrains Mono", ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('CORNELL UNIVERSITY · ITHACA, NEW YORK', 48, 62);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 30px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillText('CAMPUS PASSPORT STAMP BOOK', 48, 98);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 26px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillText(`${count} / ${total}`, W - 48, 86);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillText('LANDMARKS VERIFIED', W - 48, 106);
+
+    // Progress bar
+    const barX = 48;
+    const barY = 122;
+    const barW = W - 96;
+    const barH = 8;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(barX, barY, barW, barH);
+    const progGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    progGrad.addColorStop(0, '#B31B1B');
+    progGrad.addColorStop(1, '#E5252B');
+    ctx.fillStyle = progGrad;
+    ctx.fillRect(barX, barY, Math.round(barW * (count / total)), barH);
+
+    // 4x3 grid of 12 stamp cards
+    const cols = 4;
+    const rows = 3;
+    const gapX = 18;
+    const gapY = 18;
+    const gridX = 48;
+    const gridY = 152;
+    const cardW = Math.floor((W - 96 - gapX * (cols - 1)) / cols);
+    const cardH = Math.floor((H - 224 - gapY * (rows - 1)) / rows);
+
+    for (let i = 0; i < PASSPORT_STAMPS.length; i++) {
+      const s = PASSPORT_STAMPS[i];
+      const date = this.passportStamps[s.id] || null;
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = gridX + col * (cardW + gapX);
+      const y = gridY + row * (cardH + gapY);
+
+      if (date) {
+        const cg = ctx.createLinearGradient(x, y, x + cardW, y + cardH);
+        cg.addColorStop(0, 'rgba(179, 27, 27, 0.20)');
+        cg.addColorStop(1, 'rgba(16, 16, 20, 0.94)');
+        ctx.fillStyle = cg;
+        ctx.fillRect(x, y, cardW, cardH);
+        ctx.strokeStyle = 'rgba(229, 37, 43, 0.56)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([]);
+        ctx.strokeRect(x, y, cardW, cardH);
+        ctx.fillStyle = '#E5252B';
+        ctx.fillRect(x, y, cardW, 3);
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.fillRect(x, y, cardW, cardH);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(x, y, cardW, cardH);
+        ctx.setLineDash([]);
+      }
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = date ? '#E5252B' : 'rgba(255, 255, 255, 0.45)';
+      ctx.font = '700 11px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillText(s.code, x + 14, y + 26);
+
+      ctx.fillStyle = date ? '#FFFFFF' : 'rgba(255, 255, 255, 0.56)';
+      ctx.font = '700 15px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillText(s.name, x + 14, y + 52, cardW - 28);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+      ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
+      ctx.fillText(`${s.precinct} · ${s.year}`, x + 14, y + 73, cardW - 28);
+
+      if (date) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
+        ctx.fillText(`STAMPED ${date}`, x + 14, y + cardH - 18);
+
+        // Rotated Cornell Red circular stamp seal
+        ctx.save();
+        ctx.translate(x + cardW - 44, y + cardH - 42);
+        ctx.rotate(-0.19);
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(179, 27, 27, 0.24)';
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#E5252B';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 2]);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '800 10px "JetBrains Mono", ui-monospace, monospace';
+        ctx.fillText(s.code, 0, -4);
+        ctx.fillStyle = '#E5252B';
+        ctx.font = '700 7.5px "JetBrains Mono", ui-monospace, monospace';
+        ctx.fillText('VERIFIED', 0, 8);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
+        ctx.fillText('UNSTAMPED SLOT', x + 14, y + cardH - 18);
+      }
+    }
+
+    // Footer
+    const now = new Date();
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+    ctx.font = '500 12px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillText('42.4480° N · 76.4846° W · FAR ABOVE CAYUGA\'S WATERS', 48, H - 36);
+    ctx.textAlign = 'right';
+    ctx.fillText(`ISSUED ${today} · CORNELL SIMULATOR`, W - 48, H - 36);
+
+    const filename = `cornell-campus-passport-${count}of${total}.png`;
+    const a = document.createElement('a');
+    a.href = c.toDataURL('image/png');
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   }
 }

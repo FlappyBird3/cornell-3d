@@ -231,6 +231,11 @@ export class CampusTerrain {
     this._dryColor = new THREE.Color('#ffffff');
     this._wetColor = new THREE.Color('#bfc9d2');
     this._waterNormalMap = this._createWaterNormalMap(256);
+    this._horizonUniforms = {
+      uHorizonColor: { value: new THREE.Color('#e68c5e') },
+      uHorizonFadeStart: { value: 860 },
+      uHorizonFadeEnd: { value: 1260 },
+    };
     this._waterUniforms = {
       uTime: { value: 0 },
       uFlowSpeed: { value: 1.0 },
@@ -239,6 +244,10 @@ export class CampusTerrain {
       uGlintColor: { value: new THREE.Color('#ffbe6b') },
       uGlintStrength: { value: 0.95 },
       uRainRipples: { value: 0 },
+      uIceBlend: { value: 0 },
+      uHorizonColor: this._horizonUniforms.uHorizonColor,
+      uHorizonFadeStart: this._horizonUniforms.uHorizonFadeStart,
+      uHorizonFadeEnd: this._horizonUniforms.uHorizonFadeEnd,
     };
     this._lakeUniforms = {
       uTime: this._waterUniforms.uTime,
@@ -248,6 +257,10 @@ export class CampusTerrain {
       uGlintColor: this._waterUniforms.uGlintColor,
       uGlintStrength: { value: 1.15 },
       uRainRipples: this._waterUniforms.uRainRipples,
+      uIceBlend: this._waterUniforms.uIceBlend,
+      uHorizonColor: this._horizonUniforms.uHorizonColor,
+      uHorizonFadeStart: this._horizonUniforms.uHorizonFadeStart,
+      uHorizonFadeEnd: this._horizonUniforms.uHorizonFadeEnd,
     };
     this._grassUniforms = {
       uTime: { value: 0 },
@@ -346,6 +359,10 @@ export class CampusTerrain {
       shader.uniforms.uGlintColor = uniforms.uGlintColor;
       shader.uniforms.uGlintStrength = uniforms.uGlintStrength;
       shader.uniforms.uRainRipples = uniforms.uRainRipples;
+      shader.uniforms.uIceBlend = uniforms.uIceBlend;
+      shader.uniforms.uHorizonColor = uniforms.uHorizonColor;
+      shader.uniforms.uHorizonFadeStart = uniforms.uHorizonFadeStart;
+      shader.uniforms.uHorizonFadeEnd = uniforms.uHorizonFadeEnd;
 
       if (enableShoreFoam) {
         shader.vertexShader =
@@ -355,10 +372,18 @@ export class CampusTerrain {
           '#include <begin_vertex>',
           '#include <begin_vertex>\nvShore = aShore;'
         );
+      } else {
+        shader.vertexShader =
+          'varying vec3 vWorldPos;\n' +
+          shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        );
       }
 
       shader.fragmentShader =
-        (enableShoreFoam ? '#define USE_SHORE_FOAM\nvarying float vShore;\n' : '') +
+        (enableShoreFoam ? '#define USE_SHORE_FOAM\nvarying float vShore;\n' : 'varying vec3 vWorldPos;\n') +
         `uniform float uTime;
          uniform float uFlowSpeed;
          uniform vec3 uSkySheen;
@@ -366,11 +391,33 @@ export class CampusTerrain {
          uniform vec3 uGlintColor;
          uniform float uGlintStrength;
          uniform float uRainRipples;
+         uniform float uIceBlend;
+         uniform vec3 uHorizonColor;
+         uniform float uHorizonFadeStart;
+         uniform float uHorizonFadeEnd;
 
          vec3 rippleHash(vec2 c) {
            vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
            q += dot(q, q.yxz + 33.33);
            return fract((q.xxy + q.yzz) * q.zyx);
+         }
+
+         float iceNoise(vec2 p) {
+           vec2 i = floor(p);
+           vec2 f = fract(p);
+           f = f * f * (3.0 - 2.0 * f);
+           return mix(
+             mix(rippleHash(i).x, rippleHash(i + vec2(1.0, 0.0)).x, f.x),
+             mix(rippleHash(i + vec2(0.0, 1.0)).x, rippleHash(i + vec2(1.0, 1.0)).x, f.x),
+             f.y
+           );
+         }
+
+         float shoreIceMask(vec2 uv, float shore) {
+           if (uIceBlend <= 0.01) return 0.0;
+           float plate = iceNoise(uv * 3.2) * 0.62 + iceNoise(uv * 8.4 + 4.7) * 0.38;
+           float ragged = smoothstep(0.46, 0.92, shore + (plate - 0.5) * 0.24);
+           return clamp(ragged * uIceBlend, 0.0, 1.0);
          }
 
          // One expanding, fading ring per cell; returns the surface tilt (xy) it adds
@@ -408,6 +455,12 @@ export class CampusTerrain {
              wRipple += rainRings( vNormalMapUv + 0.71, 6.0, 0.55, wFootprint ) * 0.6;
              mapN.xy += wRipple * 0.42 * uRainRipples;
            }
+           #ifdef USE_SHORE_FOAM
+             if ( uIceBlend > 0.01 ) {
+               float iceDamp = shoreIceMask( vNormalMapUv, vShore );
+               mapN.xy *= mix( 1.0, 0.14, iceDamp );
+             }
+           #endif
            normal = normalize( tbn * mapN );
          #endif`
       );
@@ -448,8 +501,34 @@ export class CampusTerrain {
            float foamBand = smoothstep( 0.35, 0.92, foamWave ) * smoothstep( 0.52, 0.97, vShore );
            float edgeCrest = smoothstep( 0.84, 1.0, vShore ) * ( 0.45 + 0.55 * smoothstep( -0.2, 0.8, foamWave ) );
            float shoreFoam = clamp( foamBand * 0.55 + edgeCrest * 0.45, 0.0, 1.0 );
+           float iceShelf = 0.0;
+           if ( uIceBlend > 0.01 ) {
+             iceShelf = shoreIceMask( vNormalMapUv, vShore );
+             // Keep deeper center channels dark cold slate-blue while margins freeze
+             outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.56, 0.68, 0.82 ) + vec3( 0.010, 0.024, 0.046 ), deepMask * uIceBlend * 0.52 );
+             shoreFoam *= ( 1.0 - iceShelf * 0.82 );
+           }
            vec3 foamCol = mix( vec3( 0.86, 0.93, 0.98 ), uSkySheen * 1.15 + vec3( 0.35 ), 0.38 );
            outgoingLight = mix( outgoingLight, foamCol, shoreFoam * 0.72 );
+           if ( iceShelf > 0.005 ) {
+             float iceGrain = iceNoise( vNormalMapUv * 18.0 + 1.9 );
+             vec3 iceCol = mix( vec3( 0.72, 0.83, 0.92 ), vec3( 0.84, 0.91, 0.97 ), 0.55 + 0.45 * iceGrain );
+             float snowRim = smoothstep( 0.78, 0.98, vShore ) * iceShelf;
+             iceCol = mix( iceCol, vec3( 0.90, 0.94, 0.98 ), snowRim * 0.55 );
+             float iceGlint = pow( wNdotH, 48.0 ) * ( 0.35 + 0.65 * smoothstep( 0.45, 0.88, iceGrain ) ) * iceShelf;
+             outgoingLight = mix( outgoingLight, iceCol, iceShelf * 0.86 );
+             outgoingLight += mix( vec3( 0.86, 0.93, 1.0 ), uGlintColor, 0.35 ) * iceGlint * 0.38;
+           }
+         #else
+           if ( uIceBlend > 0.01 && vWorldPos.x > -995.0 ) {
+             float cIceNoise = iceNoise( vWorldPos.xz * 0.028 ) * 0.6 + iceNoise( vWorldPos.xz * 0.085 + 3.1 ) * 0.4;
+             float cShoreIce = smoothstep( -990.0, -942.0, vWorldPos.x + ( cIceNoise - 0.5 ) * 16.0 ) * uIceBlend;
+             vec3 cIceCol = mix( vec3( 0.74, 0.84, 0.93 ), vec3( 0.86, 0.92, 0.97 ), cIceNoise );
+             outgoingLight = mix( outgoingLight, cIceCol, cShoreIce * 0.68 );
+           }
+           float lakeDist = length( vWorldPos.xz - cameraPosition.xz );
+           float lakeFade = smoothstep( uHorizonFadeStart, uHorizonFadeEnd, lakeDist );
+           outgoingLight = mix( outgoingLight, uHorizonColor, lakeFade );
          #endif
          #include <opaque_fragment>`
       );
@@ -941,37 +1020,29 @@ export class CampusTerrain {
     this.terrainMesh.receiveShadow = true;
     this.group.add(this.terrainMesh);
 
-    // Distant Ithaca Valley & Cayuga Lake backdrop skirt
-    const skirtGeo = new THREE.PlaneGeometry(7500, 7500);
-    skirtGeo.rotateX(-Math.PI / 2);
-    const skirtMat = new THREE.MeshStandardMaterial({
-      color: SKIRT_COLOR.sunset,
-      roughness: 0.96,
-    });
-    this.skirtMat = skirtMat;
-    const skirt = new THREE.Mesh(skirtGeo, skirtMat);
-    skirt.userData.noBatch = true;
-    skirt.position.set(cx, -132, cz);
-    this.group.add(skirt);
+    // Perimeter-stitched Finger Lakes & Cayuga Valley horizon ring (zero cliff drop-off in Jetpack mode)
+    this._buildHorizonSkirt(cx, cz);
 
     // Cayuga Lake glowing water sheet far to the west-northwest!
     const lakeX = -1780;
     const lakeZ = -780;
     const lakeYaw = 0.2;
-    const lakeGeo = new THREE.PlaneGeometry(1650, 4200, 1, 48);
+    const lakeGeo = new THREE.PlaneGeometry(1650, 4200, 8, 48);
     lakeGeo.rotateX(-Math.PI / 2);
     // The yawed sheet would run under the DEM's south-west corner, so its eastern shore is held west of x = -930
     const lakePos = lakeGeo.attributes.position;
     const lakeUv = lakeGeo.attributes.uv;
+    const lakeHalfW = 825;
     for (let i = 0; i < lakePos.count; i++) {
       const lz = lakePos.getZ(i);
-      if (lakePos.getX(i) > 0) {
-        const shoreX = -944 + Math.sin(lz * 0.0061) * 9 + Math.sin(lz * 0.0173 + 1.2) * 5;
-        const maxX = (shoreX - lakeX - lz * Math.sin(lakeYaw)) / Math.cos(lakeYaw);
-        lakePos.setX(i, Math.min(lakePos.getX(i), maxX));
-      }
-      lakeUv.setXY(i, lakePos.getX(i) / 24, -lz / 24);
+      const u = (lakePos.getX(i) + lakeHalfW) / (lakeHalfW * 2);
+      const shoreX = -944 + Math.sin(lz * 0.0061) * 9 + Math.sin(lz * 0.0173 + 1.2) * 5;
+      const maxX = Math.min(lakeHalfW, (shoreX - lakeX - lz * Math.sin(lakeYaw)) / Math.cos(lakeYaw));
+      const nx = -lakeHalfW + u * (maxX + lakeHalfW);
+      lakePos.setX(i, nx);
+      lakeUv.setXY(i, nx / 24, -lz / 24);
     }
+    lakeGeo.computeVertexNormals();
     const lakeMat = new THREE.MeshStandardMaterial({
       color: '#1a4a6e',
       normalMap: this._waterNormalMap,
@@ -979,7 +1050,7 @@ export class CampusTerrain {
       roughness: 0.18,
       metalness: 0.45,
     });
-    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v2');
+    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v3');
     this.lakeMat = lakeMat;
     const lake = new THREE.Mesh(lakeGeo, lakeMat);
     lake.userData.noBatch = true;
@@ -987,6 +1058,215 @@ export class CampusTerrain {
     lake.rotation.y = lakeYaw;
     this.group.add(lake);
     this.waterMeshes.push(lake);
+  }
+
+  _buildHorizonSkirt(cx, cz) {
+    const segPerSide = 48;
+    const perimCount = segPerSide * 4; // 192 perimeter vertices
+    const ringDists = [0, 18, 45, 85, 145, 225, 330, 460, 620, 820, 1060, 1340, 1660, 2020, 2400];
+    const ringCount = ringDists.length; // 15 rings (ring 0 + 14 outward rings) => 2,880 vertices
+
+    // Perimeter loop in clockwise order (North -> East -> South -> West) so outward triangles face +Y
+    const perim = new Array(perimCount);
+    let idx = 0;
+    for (let s = 0; s < segPerSide; s++) {
+      const t = s / segPerSide;
+      perim[idx++] = [this.xMin + (this.xMax - this.xMin) * t, this.zMin];
+    }
+    for (let s = 0; s < segPerSide; s++) {
+      const t = s / segPerSide;
+      perim[idx++] = [this.xMax, this.zMin + (this.zMax - this.zMin) * t];
+    }
+    for (let s = 0; s < segPerSide; s++) {
+      const t = s / segPerSide;
+      perim[idx++] = [this.xMax - (this.xMax - this.xMin) * t, this.zMax];
+    }
+    for (let s = 0; s < segPerSide; s++) {
+      const t = s / segPerSide;
+      perim[idx++] = [this.xMin, this.zMax - (this.zMax - this.zMin) * t];
+    }
+
+    const edgeHeights = new Float32Array(perimCount);
+    const outDirs = new Float32Array(perimCount * 2);
+    for (let p = 0; p < perimCount; p++) {
+      const [px, pz] = perim[p];
+      edgeHeights[p] = this.getMeshHeight(px, pz) - 0.15;
+      const dx = px - cx;
+      const dz = pz - cz;
+      const len = Math.hypot(dx, dz) || 1;
+      outDirs[p * 2] = dx / len;
+      outDirs[p * 2 + 1] = dz / len;
+    }
+
+    const vertCount = ringCount * perimCount;
+    const positions = new Float32Array(vertCount * 3);
+    const colors = new Float32Array(vertCount * 3);
+
+    const cForestLow = new THREE.Color('#2c492d');
+    const cForestMid = new THREE.Color('#3b5d36');
+    const cForestHigh = new THREE.Color('#4c6e3f');
+    const cValleyFloor = new THREE.Color('#344838');
+    const cBasinFloor = new THREE.Color('#1a2b38');
+    const cBorderGrass = new THREE.Color('#3d6238');
+    const tmpCol = new THREE.Color();
+
+    for (let r = 0; r < ringCount; r++) {
+      const d = ringDists[r];
+      const blendT = smoothstep(0, 380, d);
+      const borderBlend = 1 - smoothstep(0, 110, d);
+
+      for (let p = 0; p < perimCount; p++) {
+        const [px, pz] = perim[p];
+        const x = px + outDirs[p * 2] * d;
+        const z = pz + outDirs[p * 2 + 1] * d;
+        const edgeY = edgeHeights[p];
+
+        let y;
+        let cayugaMask = 0;
+        let flatsDip = 0;
+        const rolling =
+          Math.sin(x * 0.0019 + 0.4) * Math.cos(z * 0.0017 - 0.3) * 24 +
+          Math.sin(x * 0.0038 - z * 0.0031 + 1.2) * 14 +
+          Math.cos(x * 0.0073 + z * 0.0064 + 2.5) * 6.5 +
+          Math.sin(x * 0.0135 - z * 0.0112 + 0.7) * 2.8;
+
+        if (r === 0) {
+          y = edgeY;
+        } else {
+          // East/NE/SE wooded Finger Lakes hills (Turkey Hill / Mount Pleasant: +10..+75 m)
+          const eastWeight = smoothstep(-220, 1050, x);
+          const southHillWeight = smoothstep(750, 1750, z) * (1 - smoothstep(-1350, -550, x) * 0.4);
+          const baseHills = Math.max(-15, Math.min(75, 16 + eastWeight * 26 + southHillWeight * 10 + rolling * 0.62));
+
+          // South/Southwest Ithaca Flats valley dip leading into south end of Cayuga Lake
+          const flatsX = Math.exp(-Math.pow((x + 820) / 520, 2));
+          const flatsZ = smoothstep(520, 960, z) * (1 - smoothstep(1450, 2350, z));
+          flatsDip = flatsX * flatsZ;
+          let targetY = baseHills * (1 - flatsDip) + (-102 + rolling * 0.16) * flatsDip;
+
+          // West-Northwest Cayuga Lake basin (east shore x ~ -944, floor ~ -134 m beneath y = -126 water)
+          const cayugaEast = smoothstep(-740, -960, x);
+          const cayugaWest = 1 - smoothstep(-2360, -2520, x);
+          const cayugaSouth = 1 - smoothstep(420, 1040, z);
+          cayugaMask = cayugaEast * cayugaWest * cayugaSouth;
+          targetY = targetY * (1 - cayugaMask) + (-134.5) * cayugaMask;
+
+          // West Hill / Trumansburg ridges beyond x < -2450 (-20..+45 m)
+          const westHillMask = smoothstep(-2340, -2780, x);
+          const westHillY = Math.max(-20, Math.min(45, 12 + rolling * 0.66));
+          targetY = targetY * (1 - westHillMask) + westHillY * westHillMask;
+
+          y = edgeY + (targetY - edgeY) * blendT;
+          // Guarantee skirt stays cleanly beneath the Cayuga Lake water plane (y = -126)
+          if (d > 25 && x < -948 && x > -2420 && z < 650) {
+            y = Math.min(y, -130.5);
+          }
+        }
+
+        const vIdx = r * perimCount + p;
+        positions[vIdx * 3] = x;
+        positions[vIdx * 3 + 1] = y;
+        positions[vIdx * 3 + 2] = z;
+
+        // Forested Finger Lakes hills, valley floor, and submerged basin vertex coloring
+        const elevT = smoothstep(-25, 65, y);
+        const canopyVar = 0.5 + 0.5 * Math.sin(x * 0.0091 + z * 0.0077 + Math.sin(x * 0.0031) * 1.6);
+        tmpCol.copy(cForestLow).lerp(cForestMid, canopyVar * 0.65 + elevT * 0.35);
+        tmpCol.lerp(cForestHigh, elevT * 0.45);
+        const valleyT = Math.max(flatsDip, smoothstep(-35, -105, y) * (1 - cayugaMask));
+        tmpCol.lerp(cValleyFloor, valleyT * 0.65);
+        tmpCol.lerp(cBasinFloor, smoothstep(-105, -130, y));
+        if (borderBlend > 0.001) {
+          tmpCol.lerp(cBorderGrass, borderBlend * (y > -45 ? 0.55 : 0.2));
+        }
+
+        colors[vIdx * 3] = tmpCol.r;
+        colors[vIdx * 3 + 1] = tmpCol.g;
+        colors[vIdx * 3 + 2] = tmpCol.b;
+      }
+    }
+
+    const indices = [];
+    for (let r = 0; r < ringCount - 1; r++) {
+      const rowA = r * perimCount;
+      const rowB = (r + 1) * perimCount;
+      for (let p = 0; p < perimCount; p++) {
+        const pNext = (p + 1) % perimCount;
+        const i0 = rowA + p;
+        const i1 = rowA + pNext;
+        const o0 = rowB + p;
+        const o1 = rowB + pNext;
+        indices.push(i0, i1, o0, i1, o1, o0);
+      }
+    }
+
+    const skirtGeo = new THREE.BufferGeometry();
+    skirtGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    skirtGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    skirtGeo.setIndex(indices);
+    skirtGeo.computeVertexNormals();
+
+    const skirtMat = new THREE.MeshLambertMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      fog: true,
+    });
+    skirtMat.customProgramCacheKey = () => 'cornell-horizon-skirt-v1';
+    skirtMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSeasonTint = this._terrainUniforms.uSeasonTint;
+      shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
+      shader.uniforms.uRainWet = this._terrainUniforms.uRainWet;
+      shader.uniforms.uHorizonColor = this._horizonUniforms.uHorizonColor;
+      shader.uniforms.uHorizonFadeStart = this._horizonUniforms.uHorizonFadeStart;
+      shader.uniforms.uHorizonFadeEnd = this._horizonUniforms.uHorizonFadeEnd;
+
+      shader.vertexShader =
+        'varying vec3 vWorldPos;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        );
+
+      shader.fragmentShader =
+        `uniform vec3 uSeasonTint;
+         uniform float uSnowBlend;
+         uniform float uRainWet;
+         uniform vec3 uHorizonColor;
+         uniform float uHorizonFadeStart;
+         uniform float uHorizonFadeEnd;
+         varying vec3 vWorldPos;
+` + shader.fragmentShader;
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float hillFactor = smoothstep(-65.0, 20.0, vWorldPos.y);
+         float canopyPatch = 0.5 + 0.5 * sin(vWorldPos.x * 0.014 + sin(vWorldPos.z * 0.011) * 1.9);
+         diffuseColor.rgb *= mix(vec3(1.0), uSeasonTint, (0.55 + 0.30 * canopyPatch) * hillFactor * (1.0 - uSnowBlend));
+         diffuseColor.rgb *= 1.0 - uRainWet * (1.0 - uSnowBlend) * 0.22;
+         if (uSnowBlend > 0.005) {
+           vec3 snowHill = mix(vec3(0.66, 0.73, 0.81), vec3(0.86, 0.90, 0.95), 0.45 + 0.55 * hillFactor);
+           diffuseColor.rgb = mix(diffuseColor.rgb, snowHill, uSnowBlend * (0.68 + 0.24 * canopyPatch));
+         }`
+      );
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `float hDist = length(vWorldPos.xz - cameraPosition.xz);
+         float hFade = smoothstep(uHorizonFadeStart, uHorizonFadeEnd, hDist);
+         outgoingLight = mix(outgoingLight, uHorizonColor, hFade);
+         #include <opaque_fragment>`
+      );
+    };
+
+    this.skirtMat = skirtMat;
+    const skirt = new THREE.Mesh(skirtGeo, skirtMat);
+    skirt.userData.noBatch = true;
+    skirt.castShadow = false;
+    skirt.receiveShadow = false;
+    this.horizonSkirtMesh = skirt;
+    this.group.add(skirt);
   }
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
@@ -1182,7 +1462,7 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
-    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v4', true);
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v5', true);
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
@@ -2458,15 +2738,15 @@ export class CampusTerrain {
     }
     if (this.skirtMat) {
       if (snowy) {
-        this.skirtMat.color.set(SKIRT_COLOR.winter);
+        this.skirtMat.color.set('#eef4fa');
       } else if (rainy) {
-        this.skirtMat.color.set(SKIRT_COLOR.rain);
+        this.skirtMat.color.set('#c4ced8');
       } else if (this._timePreset === 'night') {
-        this.skirtMat.color.set(prof.skirtNight);
+        this.skirtMat.color.set('#8ca0c0');
       } else if (this._timePreset === 'sunset') {
-        this.skirtMat.color.set(prof.skirtSunset);
+        this.skirtMat.color.set('#f5e4d6');
       } else {
-        this.skirtMat.color.set(prof.skirtDay);
+        this.skirtMat.color.set('#ffffff');
       }
     }
   }
@@ -2474,6 +2754,7 @@ export class CampusTerrain {
   _updateWaterAppearance() {
     const prof = SEASON_TERRAIN_PROFILES[this.season] || SEASON_TERRAIN_PROFILES.autumn;
     const icy = this.currentSnow > 0.5 ? Math.min(1, (this.currentSnow - 0.5) * 2) : 0;
+    this._waterUniforms.uIceBlend.value = smoothstep(0.35, 0.90, this.currentSnow);
     if (this.waterMat) {
       this.waterMat.normalScale.setScalar(0.28 + this.currentRainWet * 0.16 - icy * 0.10);
       this.waterMat.color.set(prof.waterColor).lerp(this._tmpWaterCol.set('#6e8fa6'), icy);
@@ -2484,6 +2765,27 @@ export class CampusTerrain {
       this.lakeMat.normalScale.setScalar(0.24 + this.currentRainWet * 0.14 - icy * 0.08);
       this.lakeMat.color.set(prof.lakeColor).lerp(this._tmpWaterCol.set('#4d6e87'), icy);
       this.lakeMat.roughness = 0.18 + icy * 0.26;
+    }
+  }
+
+  setHorizonFogColor(color) {
+    if (!color) return;
+    if (color.isColor) {
+      this._horizonUniforms.uHorizonColor.value.copy(color);
+    } else {
+      this._horizonUniforms.uHorizonColor.value.set(color);
+    }
+  }
+
+  setHorizonFadeRange(start, end) {
+    if (Number.isFinite(start)) {
+      this._horizonUniforms.uHorizonFadeStart.value = start;
+    }
+    if (Number.isFinite(end)) {
+      this._horizonUniforms.uHorizonFadeEnd.value = Math.max(
+        this._horizonUniforms.uHorizonFadeStart.value + 40,
+        end
+      );
     }
   }
 

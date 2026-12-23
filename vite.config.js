@@ -34,7 +34,12 @@ export default defineConfig({
         manualChunks(id) {
           const norm = id.replace(/\\/g, '/');
           if (norm.includes('/node_modules/three/')) return 'three';
-          if (norm.includes('/src/world/regions/')) return 'world-regions';
+          if (norm.includes('/src/world/regions/')) {
+            if (/\/src\/world\/regions\/(?:centralCampus|westCollegetown|engQuad)\.js$/.test(norm)) {
+              return 'world-regions-core';
+            }
+            return 'world-regions-outer';
+          }
           if (norm.includes('/src/world/sectors/sector_')) {
             const m = norm.match(/sector_(?:sv_)?(\d+)/);
             const n = m ? Number(m[1]) : 0;

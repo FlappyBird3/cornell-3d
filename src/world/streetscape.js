@@ -20,6 +20,74 @@ function createWinterGearGeometry(yOffset = 0, zOffset = 0) {
   return merged;
 }
 
+function createBirdGeometry() {
+  const col = new THREE.Color();
+  const prep = (raw, hex, underHex) => {
+    const g = raw.index ? raw.toNonIndexed() : raw;
+    if (g !== raw) raw.dispose();
+    if (g.attributes.uv) g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    const pos = g.attributes.position;
+    const arr = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      col.set(underHex && pos.getY(i) < 0.005 ? underHex : hex).toArray(arr, i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    return g;
+  };
+  const quad = (a, b, c, d, hex) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
+    return prep(g, hex);
+  };
+
+  const bodyRaw = new THREE.OctahedronGeometry(0.1, 0);
+  bodyRaw.scale(0.85, 0.62, 2.15);
+  const body = prep(bodyRaw, '#6b4a33', '#d9c7a8');
+
+  const headRaw = new THREE.OctahedronGeometry(0.055, 0);
+  headRaw.translate(0, 0.025, 0.23);
+  const head = prep(headRaw, '#6b4a33');
+
+  const tail = quad(
+    [-0.045, 0.0, -0.18], [0.045, 0.0, -0.18],
+    [0.095, 0.01, -0.42], [-0.095, 0.01, -0.42],
+    '#b5542f'
+  );
+  const wingInR = quad([0.1, 0.01, 0.14], [0.38, 0.01, 0.11], [0.38, 0.0, -0.11], [0.1, 0.0, -0.12], '#6b4a33');
+  const wingOutR = quad([0.38, 0.01, 0.11], [0.65, 0.0, 0.02], [0.65, 0.0, -0.07], [0.38, 0.0, -0.11], '#6b4a33');
+  const wingInL = quad([-0.1, 0.01, 0.14], [-0.1, 0.0, -0.12], [-0.38, 0.0, -0.11], [-0.38, 0.01, 0.11], '#6b4a33');
+  const wingOutL = quad([-0.38, 0.01, 0.11], [-0.38, 0.0, -0.11], [-0.65, 0.0, -0.07], [-0.65, 0.0, 0.02], '#6b4a33');
+
+  const parts = [body, head, tail, wingInR, wingOutR, wingInL, wingOutL];
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
+function createBirdMaterial() {
+  const mat = new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    flatShading: true,
+    side: THREE.DoubleSide,
+  });
+  mat.customProgramCacheKey = () => 'bird-wing-v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = `attribute vec2 aWing;\n${shader.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+float bd = abs(transformed.x) - 0.10;
+if (bd > 0.0) {
+  float s = sign(transformed.x);
+  bd *= 1.0 - aWing.y * 0.8;
+  transformed.x = s * (0.10 + cos(aWing.x) * bd);
+  transformed.y += sin(aWing.x) * bd;
+}`
+    );
+  };
+  return mat;
+}
+
 function createSignCanvas(lines, bg = '#121316', accent = '#B31B1B', textColor = '#ffffff') {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -2474,6 +2542,304 @@ export function buildStreetscape(ctx) {
     if (Array.isArray(ctx.animatables)) {
       ctx.animatables.push({ update: updateSquirrels });
     }
+  }
+
+  // 1b) Soaring Hawks (6) & Crows (10), Plaza Pigeons (24), Arts Quad Frisbee
+  const sharedBirdMat = createBirdMaterial();
+  const makeBirdMesh = (n, name) => {
+    const geo = createBirdGeometry();
+    const arr = new Float32Array(n * 2);
+    const wing = new THREE.InstancedBufferAttribute(arr, 2);
+    wing.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aWing', wing);
+    const mesh = new THREE.InstancedMesh(geo, sharedBirdMat, n);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    wildlifeGroup.add(mesh);
+    return { mesh, wing, arr };
+  };
+  {
+    const { mesh: raptorMesh, wing: raptorWing, arr: rWing } = makeBirdMesh(16, 'SoaringRaptors');
+    const col = new THREE.Color();
+    const hTints = ['#ffffff', '#f6efe4', '#fcf8f0', '#efe6d8', '#faf5ec', '#f2e8da'];
+    for (let i = 0; i < 16; i++) raptorMesh.setColorAt(i, col.set(i < 6 ? hTints[i] : '#2a2a2e'));
+    raptorMesh.instanceColor.needsUpdate = true;
+
+    const maxG = (cx, cz, rx, rz) => Math.max(
+      getHeight(cx, cz), getHeight(cx + rx, cz), getHeight(cx - rx, cz), getHeight(cx, cz + rz), getHeight(cx, cz - rz)
+    );
+    // [hawk, cx, cz, rx, rz, baseY, ph, om, p1, p2]
+    const birds = [
+      [-60, -455, 42, 62, 0, 0.13, 8.2, 1.1], [-60, -455, 55, 74, Math.PI, -0.115, 9.7, 4.3],
+      [10, -150, 48, 72, 0.7, 0.145, 7.6, 2.5], [10, -150, 62, 86, 0.7 + Math.PI, -0.125, 10.4, 6.1],
+      [-200, 60, 50, 70, 1.8, 0.155, 8.9, 0.4], [-200, 60, 64, 82, 1.8 + Math.PI, -0.12, 9.3, 5.2],
+    ].map(([cx, cz, r, a, ph, om, fp, fo]) => [1, cx, cz, r, r, maxG(cx, cz, r, r) + a, ph, om, fp, fo]);
+    [[-20, -440, 150, 28, 38, 0.068], [10, -140, 70, 110, 46, -0.072]].forEach(([cx, cz, rx, rz, a, om], g) => {
+      const by = maxG(cx, cz, rx, rz) + a;
+      for (let k = 0; k < 5; k++) {
+        birds.push([0, cx + (k - 2) * 3.8, cz + ((k % 3) - 1) * 3.4, rx + (k - 2) * 2.5, rz + ((k & 1) ? 2.5 : -2.5), by + (k - 2) * 1.6, g * 2.4 + k * 0.11, om, 3.1 + k * 0.22, k * 1.3 + g * 2.1]);
+      }
+    });
+
+    const d = new THREE.Object3D();
+    d.rotation.order = 'YXZ';
+    const updateRaptors = (el, dt, w) => {
+      const hide = w?.timePreset === 'night' || w?.weather === 'rain';
+      raptorMesh.visible = !hide;
+      if (hide) return;
+      const t = el || 0;
+      for (let i = 0; i < 16; i++) {
+        const b = birds[i];
+        const th = b[6] + b[7] * t;
+        const ct = Math.cos(th), st = Math.sin(th);
+        let x, y, z, yaw, roll, fl;
+        if (b[0]) {
+          x = b[1] + Math.sin(t * 0.032 + b[6]) * 8 + ct * b[3];
+          z = b[2] + Math.cos(t * 0.027 + b[6]) * 8 + st * b[4];
+          y = b[5] + Math.sin(t * 0.11 + b[6]) * 5;
+          yaw = Math.atan2(-st * b[7], ct * b[7]);
+          roll = Math.sign(b[7]) * 0.35;
+          const u = (t + b[9]) % b[8];
+          fl = 0.16 + (u < 1.5 ? Math.sin(u * Math.PI * 4) * 0.45 * Math.sin(u * Math.PI / 1.5) : 0);
+          d.scale.setScalar(2.2);
+        } else {
+          x = b[1] + ct * b[3];
+          z = b[2] + st * b[4];
+          y = b[5] + Math.sin(t * 0.35 + b[9]) * 2.2;
+          yaw = Math.atan2(-b[3] * st * b[7], b[4] * ct * b[7]);
+          roll = Math.sign(b[7]) * 0.18;
+          fl = Math.sin(t * Math.PI * 2 * b[8] + b[9]) * 0.6;
+          d.scale.setScalar(1.1);
+        }
+        d.position.set(x, y, z);
+        d.rotation.set(0, yaw, roll);
+        d.updateMatrix();
+        raptorMesh.setMatrixAt(i, d.matrix);
+        rWing[i * 2] = fl;
+        rWing[i * 2 + 1] = 0;
+      }
+      raptorMesh.instanceMatrix.needsUpdate = true;
+      raptorWing.needsUpdate = true;
+    };
+    updateRaptors(0, 0, null);
+    if (Array.isArray(ctx.animatables)) ctx.animatables.push({ update: updateRaptors });
+  }
+
+  {
+    const { mesh: pigMesh, wing: pigWing, arr: pWing } = makeBirdMesh(24, 'PlazaPigeons');
+    const pal = ['#8d949e', '#6f7680', '#b9bcc2'];
+    const col = new THREE.Color();
+    for (let i = 0; i < 24; i++) pigMesh.setColorAt(i, col.set(i === 11 ? '#efeae0' : pal[i % 3]));
+    pigMesh.instanceColor.needsUpdate = true;
+
+    let sd = 1868;
+    const rnd = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const flocks = [[-31, 150, 0.17, 6.2], [-31, 88, 0.17, 7.1], [16, -50, 0.05, 5.8]].map(([hx, hz, off, cd], fi) => {
+      const hy = getHeight(hx, hz) + off;
+      const m = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2 + rnd() * 0.5, r = 0.5 + rnd() * 1.65;
+        const gx = hx + Math.cos(a) * r, gz = hz + Math.sin(a) * r, gy = getHeight(gx, gz) + off;
+        m.push({ i: fi * 8 + k, gx, gy, gz, x: gx, y: gy, z: gz, sx: gx, sy: gy, sz: gz, tx: gx, tz: gz, ht: 1.5 + rnd() * 4, hp: 1, yaw: rnd() * 6.28, ph: rnd() * 6.28, dl: (k / 7) * 0.34, alt: 9 + rnd() * 4, or: 8.2 + rnd() * 1.8, oa: a });
+      }
+      return { hx, hz, hy, off, cd, st: 0, tm: 0, m }; // st: 0=ground,1=flush,2=circle,3=land
+    });
+
+    const d = new THREE.Object3D();
+    d.rotation.order = 'YXZ';
+    const updatePigeons = (el, dt, w) => {
+      const hide = w?.timePreset === 'night' || w?.weather === 'rain';
+      if (hide) {
+        if (pigMesh.visible) {
+          for (const fl of flocks) {
+            fl.st = fl.tm = 0;
+            for (const b of fl.m) { b.x = b.gx; b.y = b.gy; b.z = b.gz; b.hp = 1; }
+          }
+        }
+        pigMesh.visible = false;
+        return;
+      }
+      pigMesh.visible = true;
+      const sdt = Math.min(dt || 0, 0.1), t = el || 0;
+      const pp = typeof window !== 'undefined' ? window.__CORNELL__?.player?.pos : null;
+      for (const fl of flocks) {
+        const dh = pp ? Math.hypot(pp.x - fl.hx, pp.z - fl.hz) : 999;
+        const dv = pp ? Math.abs(pp.y - fl.hy) : 999;
+        if (fl.st === 0 && dh < 6 && dv < 5) {
+          fl.st = 1; fl.tm = 0;
+          const fa = Math.atan2(fl.hz - pp.z, fl.hx - pp.x);
+          for (let k = 0; k < 8; k++) {
+            const b = fl.m[k];
+            b.sx = b.x; b.sy = b.y; b.sz = b.z; b.oa = fa + (k - 3.5) * 0.24;
+          }
+          window.__CORNELL__?.audio?.playWingFlutter?.();
+        } else if (fl.st === 1) {
+          if ((fl.tm += sdt) >= 1.55) { fl.st = 2; fl.tm = 0; }
+        } else if (fl.st === 2) {
+          if ((fl.tm += sdt) >= fl.cd && (dh > 10 || dv > 8)) {
+            fl.st = 3; fl.tm = 0;
+            for (const b of fl.m) { b.sx = b.x; b.sy = b.y; b.sz = b.z; }
+          }
+        } else if (fl.st === 3 && (fl.tm += sdt) >= 1.85) {
+          fl.st = fl.tm = 0;
+        }
+        const om = (Math.PI * 2) / fl.cd;
+        for (const b of fl.m) {
+          let pi = 0, ro = 0, flap = 0, fold = 1;
+          if (fl.st === 0) {
+            if (b.hp < 1) {
+              b.hp = Math.min(1, b.hp + sdt * 3.8);
+              b.x = b.sx + (b.tx - b.sx) * b.hp;
+              b.z = b.sz + (b.tz - b.sz) * b.hp;
+              b.y = getHeight(b.x, b.z) + fl.off + Math.sin(b.hp * Math.PI) * 0.14;
+            } else {
+              if ((b.ht -= sdt) <= 0) {
+                b.ht = 2.2 + rnd() * 4.5;
+                const ha = rnd() * 6.28, nx = b.x + Math.cos(ha) * 0.3, nz = b.z + Math.sin(ha) * 0.3;
+                if (Math.hypot(nx - fl.hx, nz - fl.hz) < 2.2) {
+                  b.sx = b.x; b.sz = b.z; b.tx = nx; b.tz = nz; b.yaw = Math.atan2(nx - b.x, nz - b.z); b.hp = 0;
+                }
+              }
+              pi = Math.max(0, Math.sin(t * 6.5 + b.ph)) * 0.42;
+            }
+          } else if (fl.st === 1) {
+            const u = Math.max(0, Math.min(1, (fl.tm - b.dl) / 1.2));
+            if (u > 0) {
+              const sm = u * u * (3 - 2 * u);
+              const nx = b.sx + (fl.hx + Math.cos(b.oa) * b.or - b.sx) * sm;
+              const ny = b.sy + (fl.hy + b.alt - b.sy) * sm;
+              const nz = b.sz + (fl.hz + Math.sin(b.oa) * b.or - b.sz) * sm;
+              b.yaw = Math.atan2(nx - b.x, nz - b.z); b.x = nx; b.y = ny; b.z = nz;
+              fold = Math.max(0, 1 - u * 4.5);
+              flap = Math.sin(t * Math.PI * 18 + b.ph) * 0.9;
+              pi = -0.35 * (1 - u);
+            }
+          } else if (fl.st === 2) {
+            const a = b.oa + om * fl.tm;
+            b.x = fl.hx + Math.cos(a) * b.or;
+            b.z = fl.hz + Math.sin(a) * b.or;
+            b.y = fl.hy + b.alt + Math.sin(t * 1.4 + b.ph) * 0.6;
+            b.yaw = Math.atan2(-Math.sin(a), Math.cos(a));
+            ro = 0.25; fold = 0;
+            flap = Math.sin(t * Math.PI * 15 + b.ph) * 0.72;
+          } else {
+            const u = Math.max(0, Math.min(1, (fl.tm - b.dl) / 1.5)), sm = u * u * (3 - 2 * u);
+            const nx = b.sx + (b.gx - b.sx) * sm, ny = b.sy + (b.gy - b.sy) * sm, nz = b.sz + (b.gz - b.sz) * sm;
+            if (u < 0.98) b.yaw = Math.atan2(nx - b.x, nz - b.z);
+            b.x = nx; b.y = ny; b.z = nz;
+            fold = u > 0.8 ? (u - 0.8) * 5 : 0;
+            flap = Math.sin(t * Math.PI * 16 + b.ph) * 0.65 * (1 - fold);
+            pi = 0.22 * (1 - u);
+          }
+          d.position.set(b.x, b.y, b.z);
+          d.rotation.set(pi, b.yaw, ro);
+          d.scale.setScalar(0.34);
+          d.updateMatrix();
+          pigMesh.setMatrixAt(b.i, d.matrix);
+          pWing[b.i * 2] = flap;
+          pWing[b.i * 2 + 1] = fold;
+        }
+      }
+      pigMesh.instanceMatrix.needsUpdate = true;
+      pigWing.needsUpdate = true;
+    };
+    updatePigeons(0, 0, null);
+    if (Array.isArray(ctx.animatables)) ctx.animatables.push({ update: updatePigeons });
+  }
+
+  {
+    const fg = new THREE.Group();
+    fg.name = 'ArtsQuadFrisbee';
+    wildlifeGroup.add(fg);
+    const col = new THREE.Color();
+    const tp = (geo, hex, tx, ty, tz, rx = 0, rz = 0) => {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      if (g !== geo) geo.dispose();
+      if (g.attributes.uv) g.deleteAttribute('uv');
+      if (rx) g.rotateX(rx);
+      if (rz) g.rotateZ(rz);
+      g.translate(tx, ty, tz);
+      g.computeVertexNormals();
+      const n = g.attributes.position.count, a = new Float32Array(n * 3);
+      col.set(hex);
+      for (let i = 0; i < n; i++) col.toArray(a, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      return g;
+    };
+    const pts = [
+      tp(new THREE.CylinderGeometry(0.08, 0.07, 0.82, 6), '#2b3442', -0.11, 0.41, 0),
+      tp(new THREE.CylinderGeometry(0.08, 0.07, 0.82, 6), '#2b3442', 0.11, 0.41, 0),
+      tp(new THREE.BoxGeometry(0.4, 0.58, 0.22), '#ffffff', 0, 1.11, 0),
+      tp(new THREE.SphereGeometry(0.145, 7, 5), '#d8a484', 0, 1.56, 0),
+      tp(new THREE.CylinderGeometry(0.055, 0.05, 0.52, 6), '#ffffff', -0.27, 1.12, 0.08, -0.35, 0.12),
+      tp(new THREE.CylinderGeometry(0.055, 0.05, 0.52, 6), '#ffffff', 0.27, 1.12, 0.12, -0.55, -0.12),
+    ];
+    const sGeo = mergeGeometries(pts, false);
+    for (const p of pts) p.dispose();
+    const sMesh = new THREE.InstancedMesh(sGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), 3);
+    sMesh.frustumCulled = sMesh.castShadow = sMesh.receiveShadow = false;
+    sMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    ['#B31B1B', '#edeae2', '#28446b'].forEach((h, i) => sMesh.setColorAt(i, col.set(h)));
+    sMesh.instanceColor.needsUpdate = true;
+    fg.add(sMesh);
+
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.16, 0.03, 14),
+      new THREE.MeshLambertMaterial({ color: '#B31B1B' })
+    );
+    disc.castShadow = disc.receiveShadow = false;
+    fg.add(disc);
+
+    const fp = [[14, -250], [34, -262], [30, -238]].map(([x, z]) => ({ x, z, y: getHeight(x, z), yaw: 0 }));
+    const fs = { h: 0, tg: 1, fly: 0, t: 0, fd: 1.8, hop: 0 };
+    const d = new THREE.Object3D();
+    const updateFrisbee = (el, dt, w) => {
+      const hide = w?.timePreset === 'night' || w?.weather === 'rain' || w?.weather === 'winter' || w?.weather === 'snow';
+      fg.visible = !hide;
+      if (hide) return;
+      const sdt = Math.min(dt || 0, 0.1);
+      fs.t += sdt;
+      if (!fs.fly && fs.t >= 0.8) {
+        fs.fly = 1; fs.t = 0;
+        fs.fd = Math.hypot(fp[fs.tg].x - fp[fs.h].x, fp[fs.tg].z - fp[fs.h].z) / 11;
+      } else if (fs.fly && fs.t >= fs.fd) {
+        fs.h = fs.tg; fs.tg = (fs.h + 1) % 3; fs.fly = 0; fs.t = 0; fs.hop = 0.35;
+      }
+      if (fs.hop > 0) fs.hop = Math.max(0, fs.hop - sdt);
+      let dx, dy, dz;
+      const hopY = fs.hop > 0 ? Math.sin((fs.hop / 0.35) * Math.PI) * 0.25 : 0;
+      if (!fs.fly) {
+        const h = fp[fs.h];
+        dx = h.x + Math.sin(h.yaw) * 0.38; dy = h.y + 1.24 + hopY; dz = h.z + Math.cos(h.yaw) * 0.38;
+        disc.rotation.set(0.08, (el || 0) * 2, 0);
+      } else {
+        const u = Math.min(1, fs.t / fs.fd), a = fp[fs.h], b = fp[fs.tg];
+        const sx = b.x - a.x, sz = b.z - a.z, len = Math.hypot(sx, sz) || 1, cv = Math.sin(u * Math.PI) * 1.1;
+        dx = a.x + sx * u - (sz / len) * cv;
+        dz = a.z + sz * u + (sx / len) * cv;
+        dy = a.y + (b.y - a.y) * u + 1.26 + Math.sin(u * Math.PI) * 1.4;
+        disc.rotation.y += sdt * 18; disc.rotation.x = 0.12; disc.rotation.z = Math.cos(u * Math.PI) * 0.16;
+      }
+      disc.position.set(dx, dy, dz);
+      const al = sdt > 0 ? 1 - Math.exp(-8 * sdt) : 1;
+      for (let i = 0; i < 3; i++) {
+        const p = fp[i];
+        const lx = (!fs.fly && i === fs.h) ? fp[fs.tg].x : dx;
+        const lz = (!fs.fly && i === fs.h) ? fp[fs.tg].z : dz;
+        const wy = Math.atan2(lx - p.x, lz - p.z);
+        p.yaw += Math.atan2(Math.sin(wy - p.yaw), Math.cos(wy - p.yaw)) * al;
+        d.position.set(p.x, p.y + (i === fs.h ? hopY : 0), p.z);
+        d.rotation.set(0, p.yaw, 0);
+        d.scale.setScalar(1);
+        d.updateMatrix();
+        sMesh.setMatrixAt(i, d.matrix);
+      }
+      sMesh.instanceMatrix.needsUpdate = true;
+    };
+    updateFrisbee(0, 0, null);
+    if (Array.isArray(ctx.animatables)) ctx.animatables.push({ update: updateFrisbee });
   }
 
   // 2) 12 Mallard Ducks Gliding with Soft V-Wakes on Beebe Lake (4 InstancedMeshes)

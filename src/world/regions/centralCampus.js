@@ -3502,6 +3502,19 @@ export function buildRegion(ctx) {
     // Sandstone stringcourse & heavy bracketed Second-Empire cornice
     addBox(mcgrawPav, 9.9, 0.54, 10.3, mats.stoneTrim, 0, 26.2, 0);
     addBox(mcgrawPav, 10.4, 0.82, 10.8, mats.stoneTrim, 0, 31.6, 0);
+    // Corbelled sandstone cornice brackets under upper Second-Empire cornice (y = 31.6)
+    for (let bx = -4.2; bx <= 4.21; bx += 1.4) {
+      for (const fz of [-5.02, 5.02]) {
+        addBox(mcgrawPav, 0.34, 0.68, 0.56, mats.stoneTrim, bx, 30.88, fz, false, true);
+        addBox(mcgrawPav, 0.26, 0.32, 0.34, mats.stoneBuff, bx, 30.42, fz * 0.96, false, false);
+      }
+    }
+    for (let bz = -4.2; bz <= 4.21; bz += 1.4) {
+      for (const fx of [-4.82, 4.82]) {
+        addBox(mcgrawPav, 0.56, 0.68, 0.34, mats.stoneTrim, fx, 30.88, bz, false, true);
+        addBox(mcgrawPav, 0.34, 0.32, 0.26, mats.stoneBuff, fx * 0.96, 30.42, bz, false, false);
+      }
+    }
 
     // Paired true Romanesque arched belfry windows on all 4 tower faces (zero square light cutouts!)
     const pavFaces = [
@@ -3623,9 +3636,98 @@ export function buildRegion(ctx) {
         addBox(eg, 2.05, 1.25, 0.48, mats.stoneBuff, 2.6, 0.18, cz);
         addBox(eg, 2.22, 0.14, 0.62, mats.stoneTrim, 2.6, 0.85, cz);
       }
+      // Low grounded Llenroc stone bench-alcove retaining walls framing Arts Quad threshold walks
+      for (const az of [-4.85, 4.85]) {
+        const alcY = ctx.getHeight(se.x + 5.2, se.z + az) - ey;
+        const wallH = 2.25; // sunk >= 1.6m below terrain, rises ~0.62m above
+        addBox(eg, 3.8, wallH, 0.72, mats.llenrocStone, 5.2, alcY + 0.62 - wallH * 0.5, az);
+        addBox(eg, 4.02, 0.14, 0.88, mats.stoneTrim, 5.2, alcY + 0.68, az);
+        addBox(eg, 3.2, 0.08, 0.54, mats.benchWood, 5.2, alcY + 0.78, az, false, true);
+      }
 
       group.add(eg);
     }
+
+    // 10c. Stone Row Second-Empire Mansard Lucarne Dormers, Wrought-Iron Ridge Cresting & Llenroc Chimneys
+    const srRoofGroup = new THREE.Group();
+    srRoofGroup.name = 'StoneRowMansardDetails';
+
+    const addStoneRowDormer = (wx, wy, wz, rotY = Math.PI / 2) => {
+      const dm = new THREE.Group();
+      dm.position.set(wx, wy, wz);
+      dm.rotation.y = rotY;
+      addBox(dm, 1.56, 1.52, 1.15, mats.stoneTrim, 0, 0.76, 0);
+      addArchedWindow(dm, {
+        x: 0,
+        y: 0.78,
+        z: 0.58,
+        rotY: 0,
+        w: 0.9,
+        h: 1.18,
+        style: 'round',
+        glassMat: mats.warmWindow,
+        frameMat: mats.limestone,
+        mullionMat: mats.darkBronze,
+        framePad: 0.1,
+        frameDepth: 0.1,
+        hasTransom: false,
+      });
+      const dRoof = makeGableRoof(1.8, 1.38, 1.02, mats.roofSlate);
+      dRoof.position.set(0, 1.52, 0);
+      dm.add(dRoof);
+      addCyl(dm, 0.025, 0.05, 0.52, 5, mats.darkBronze, 0, 2.74, 0.55, false, false);
+      srRoofGroup.add(dm);
+    };
+
+    const addRidgeCresting = (wx, wy, wz, lenZ) => {
+      addBox(srRoofGroup, 0.07, 0.07, lenZ, mats.darkBronze, wx, wy + 0.14, wz, false, false);
+      addBox(srRoofGroup, 0.07, 0.07, lenZ, mats.darkBronze, wx, wy + 0.68, wz, false, false);
+      const count = Math.max(4, Math.floor(lenZ / 2.1));
+      for (let i = 0; i <= count; i++) {
+        const pz = wz - lenZ * 0.5 + (i / count) * lenZ;
+        const isFinial = i === 0 || i === count || i % 4 === 0;
+        addBox(srRoofGroup, 0.05, isFinial ? 0.98 : 0.68, 0.05, mats.darkBronze, wx, wy + (isFinial ? 0.52 : 0.4), pz, false, false);
+      }
+    };
+
+    const addLlenrocChimney = (wx, wy, wz, chH = 3.2) => {
+      addBox(srRoofGroup, 1.38, chH, 1.38, mats.llenrocStone, wx, wy + chH * 0.5 - 0.8, wz);
+      addBox(srRoofGroup, 1.66, 0.28, 1.66, mats.stoneTrim, wx, wy + chH - 0.72, wz);
+      addBox(srRoofGroup, 1.48, 0.2, 1.48, mats.stoneBuff, wx, wy + chH - 0.48, wz);
+      for (const oz of [-0.32, 0.32]) {
+        addCyl(srRoofGroup, 0.15, 0.19, 0.55, 8, mats.roofTerracotta, wx, wy + chH - 0.12, wz + oz, false, false);
+      }
+    };
+
+    // Morrill Hall (x = -67.9..-50.3, z = -95.6..-45.3, h = 12.9)
+    const morrillBaseY = ctx.getHeight(-59.1, -70.5);
+    for (const dz of [-88.0, -81.0, -74.0, -66.0, -59.0, -52.0]) {
+      addStoneRowDormer(-51.1, morrillBaseY + 12.85, dz, Math.PI / 2);
+    }
+    addRidgeCresting(-59.1, morrillBaseY + 15.2, -70.5, 38.0);
+    addLlenrocChimney(-61.5, morrillBaseY + 13.6, -86.5, 3.2);
+    addLlenrocChimney(-61.5, morrillBaseY + 13.6, -54.5, 3.2);
+
+    // White Hall (x = -74.4..-55.7, z = -276.6..-224.0, h = 12.9)
+    const whiteBaseY = ctx.getHeight(-65.0, -250.3);
+    for (const dz of [-269.0, -262.0, -255.0, -246.0, -239.0, -232.0]) {
+      addStoneRowDormer(-56.5, whiteBaseY + 12.85, dz, Math.PI / 2);
+    }
+    addRidgeCresting(-65.0, whiteBaseY + 15.2, -250.3, 40.0);
+    addLlenrocChimney(-67.2, whiteBaseY + 13.6, -267.0, 3.2);
+    addLlenrocChimney(-67.2, whiteBaseY + 13.6, -233.5, 3.2);
+
+    // McGraw Hall north & south flanking wings (x = -83.5..-48.2, z = -190.4..-130.0, h = 20.5)
+    const mcgrawBaseY = ctx.getHeight(-65.8, -160.2);
+    for (const dz of [-183.0, -176.0, -144.0, -137.0]) {
+      addStoneRowDormer(-49.1, mcgrawBaseY + 20.3, dz, Math.PI / 2);
+    }
+    addRidgeCresting(-63.0, mcgrawBaseY + 22.4, -179.5, 16.0);
+    addRidgeCresting(-63.0, mcgrawBaseY + 22.4, -140.5, 16.0);
+    addLlenrocChimney(-67.5, mcgrawBaseY + 20.8, -184.5, 3.4);
+    addLlenrocChimney(-67.5, mcgrawBaseY + 20.8, -135.5, 3.4);
+
+    group.add(srRoofGroup);
   }
 
   // =========================================================================
@@ -3807,6 +3909,14 @@ export function buildRegion(ctx) {
       barnes.add(bfg);
     }
 
+    // Cast-bronze bell suspended inside open belfry (y = 18.0)
+    addBox(barnes, 4.4, 0.28, 0.34, mats.woodBark, 0, 19.05, 0, false, false);
+    addBox(barnes, 0.56, 0.32, 0.38, mats.darkBronze, 0, 18.82, 0, false, false);
+    addCyl(barnes, 0.34, 0.62, 0.82, 14, mats.bronze, 0, 18.24, 0, false, false);
+    addCyl(barnes, 0.62, 0.84, 0.32, 14, mats.bronze, 0, 17.68, 0, false, false);
+    addCyl(barnes, 0.1, 0.14, 0.44, 8, mats.darkBronze, 0, 17.44, 0, false, false);
+    addHaloSphere(barnes, 1.5, warmHaloMat, 0, 18.0, 0, 1, 1, 1, 10, 8);
+
     // Steep Victorian dark-slate pyramidal spire + 4 lucarne dormer gablets + bronze finial
     const bSpire = new THREE.Mesh(new THREE.ConeGeometry(4.65, 9.2, 4), mats.roofSlate);
     bSpire.position.set(0, 20.4 + 4.6, 0);
@@ -3868,6 +3978,61 @@ export function buildRegion(ctx) {
       facing: '-X',
     });
     barnes.add(bPorch);
+
+    // 12c. Barnes Hall Richardsonian Romanesque North Stepped Red-Brick Gable with Oculus & Auditorium Chimneys
+    const nGableX = 20.0 - bx;
+    const nGableZ = 164.25 - bz;
+    const nGableY = ctx.getHeight(20.0, 164.25) - by + 9.05;
+    const nGable = new THREE.Group();
+    nGable.position.set(nGableX, nGableY, nGableZ);
+    nGable.rotation.y = Math.PI; // face North (-Z)
+    addMasonryGable(nGable, {
+      span: 11.6,
+      peak: 5.0,
+      thickness: 0.62,
+      x: 0,
+      y: 0,
+      z: 0,
+      rotY: 0,
+      mat: mats.brickRed,
+      copingMat: mats.stoneTrim,
+      wallH: 5.0,
+    });
+    // Stepped sandstone corbel coping blocks along the Romanesque gable rake
+    for (let si = 0; si < 5; si++) {
+      const t = si / 4;
+      const sxOff = (1 - t) * 5.3;
+      const syOff = t * 4.5 + 0.35;
+      addBox(nGable, 1.15, 0.34, 0.78, mats.stoneTrim, -sxOff, syOff, 0);
+      addBox(nGable, 1.15, 0.34, 0.78, mats.stoneTrim, sxOff, syOff, 0);
+    }
+    addBox(nGable, 1.1, 0.56, 0.84, mats.stoneTrim, 0, 5.15, 0);
+    addBox(nGable, 12.2, 0.34, 0.88, mats.stoneTrim, 0, -0.05, 0);
+    // Circular Romanesque oculus window with sandstone voussoir surround & bronze cross mullions
+    const oculusGlass = new THREE.Mesh(new THREE.CircleGeometry(1.14, 18), mats.warmWindow);
+    oculusGlass.position.set(0, 2.25, 0.34);
+    nGable.add(oculusGlass);
+    const oculusRing = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.22, 8, 20), mats.stoneTrim);
+    oculusRing.position.set(0, 2.25, 0.34);
+    nGable.add(oculusRing);
+    addBox(nGable, 2.24, 0.1, 0.08, mats.darkBronze, 0, 2.25, 0.38, false, false);
+    addBox(nGable, 0.1, 2.24, 0.08, mats.darkBronze, 0, 2.25, 0.38, false, false);
+    barnes.add(nGable);
+
+    // Two tall corbelled red-brick auditorium chimneys rising cleanly above Barnes Hall roof (x=18..30, z=172..182)
+    for (const [chWX, chWZ] of [[19.5, 174.0], [29.0, 180.5]]) {
+      const chLX = chWX - bx;
+      const chLZ = chWZ - bz;
+      const chBaseY = ctx.getHeight(chWX, chWZ) - by + 7.6;
+      const chH = 8.4;
+      addBox(barnes, 1.65, chH, 1.65, mats.brickRed, chLX, chBaseY + chH * 0.5, chLZ);
+      addBox(barnes, 1.88, 0.34, 1.88, mats.brickRed, chLX, chBaseY + chH - 0.55, chLZ);
+      addBox(barnes, 2.12, 0.3, 2.12, mats.stoneTrim, chLX, chBaseY + chH - 0.22, chLZ);
+      addBox(barnes, 1.85, 0.22, 1.85, mats.stoneBuff, chLX, chBaseY + chH + 0.04, chLZ);
+      for (const ox of [-0.36, 0.36]) {
+        addCyl(barnes, 0.18, 0.22, 0.65, 8, mats.roofTerracotta, chLX + ox, chBaseY + chH + 0.44, chLZ, false, false);
+      }
+    }
 
     group.add(barnes);
     anchors.barnesHall = new THREE.Vector3(bx, by + 30.0, bz);
@@ -4158,6 +4323,42 @@ export function buildRegion(ctx) {
     addBox(stimson, 54.4, plinthH, 0.55, mats.llenrocStone, 0, plinthBottom + plinthH * 0.5, -0.18);
     addBox(stimson, 54.8, 0.42, 0.72, mats.stoneTrim, 0, 5.15, -0.24);
     addBox(stimson, 55.2, 0.78, 1.05, mats.stoneTrim, 0, 15.85, -0.32);
+    // Carved dentil blocks along the y = 15.85 main cornice
+    for (let dx = -26.4; dx <= 26.41; dx += 1.1) {
+      addBox(stimson, 0.34, 0.34, 0.38, mats.stoneTrim, dx, 15.32, -0.68, false, false);
+    }
+
+    // 4 flanking pairs of tall keystoned piano-nobile north windows (local x = -20..-9 and +9..+20)
+    const stimsonWinPairs = [
+      [-19.5, -16.8],
+      [-12.2, -9.5],
+      [9.5, 12.2],
+      [16.8, 19.5],
+    ];
+    for (const pair of stimsonWinPairs) {
+      for (const wx of pair) {
+        addArchedWindow(stimson, {
+          x: wx,
+          y: 8.35,
+          z: -0.3,
+          rotY: Math.PI,
+          w: 1.42,
+          h: 3.55,
+          style: 'round',
+          glassMat: mats.warmWindow,
+          frameMat: mats.stoneTrim,
+          mullionMat: mats.darkBronze,
+          framePad: 0.18,
+          frameDepth: 0.14,
+        });
+        // Carved limestone keystone atop each piano-nobile arch
+        addBox(stimson, 0.36, 0.48, 0.28, mats.limestone, wx, 10.34, -0.42, false, false);
+        // Aligned 3rd-floor rectangular framed window above
+        addBox(stimson, 1.66, 2.55, 0.18, mats.stoneTrim, wx, 12.9, -0.28, false, false);
+        addBox(stimson, 1.32, 2.2, 0.14, mats.glassDark, wx, 12.9, -0.36, false, false);
+        addBox(stimson, 1.82, 0.18, 0.26, mats.limestone, wx, 11.58, -0.36, false, false);
+      }
+    }
 
     // Projecting Romanesque Llenroc-stone main entrance pavilion facing North (-Z) toward Arts Quad
     const pavBottom = plinthBottom;
@@ -4166,6 +4367,40 @@ export function buildRegion(ctx) {
     addBox(stimson, 9.4, pavH, 2.5, mats.llenrocStone, 0, pavBottom + pavH * 0.5, -1.15);
     addBox(stimson, 9.8, 0.36, 2.85, mats.stoneTrim, 0, 5.15, -1.2);
     addBox(stimson, 10.0, 0.48, 2.95, mats.stoneTrim, 0, pavTop + 0.12, -1.2);
+
+    // Carved limestone roof balustrade atop the projecting north entrance pavilion (y = 7.4)
+    for (const px of [-4.6, -2.15, 2.15, 4.6]) {
+      addBox(stimson, 0.56, 1.06, 0.56, mats.limestone, px, pavTop + 0.88, -2.42);
+    }
+    for (const px of [-4.6, 4.6]) {
+      addBox(stimson, 0.56, 1.06, 0.56, mats.limestone, px, pavTop + 0.88, -0.22);
+      addBox(stimson, 0.34, 0.16, 2.45, mats.limestone, px, pavTop + 1.44, -1.32);
+      for (const bz of [-1.85, -1.32, -0.78]) {
+        addCyl(stimson, 0.08, 0.1, 0.88, 6, mats.stoneTrim, px, pavTop + 0.88, bz, false, false);
+      }
+    }
+    addBox(stimson, 9.75, 0.16, 0.34, mats.limestone, 0, pavTop + 1.44, -2.42);
+    for (let bx = -4.05; bx <= 4.06; bx += 0.52) {
+      if (Math.abs(Math.abs(bx) - 2.15) < 0.34) continue;
+      addCyl(stimson, 0.08, 0.1, 0.88, 6, mats.stoneTrim, bx, pavTop + 0.88, -2.42, false, false);
+    }
+
+    // Central copper-patina & dark-slate rooftop cupola ventilator rising above Stimson roof
+    const cupZ = 10.5;
+    addBox(stimson, 3.6, 2.4, 3.6, mats.llenrocStone, 0, 17.2, cupZ);
+    addBox(stimson, 4.0, 0.28, 4.0, mats.limestone, 0, 18.45, cupZ);
+    addCyl(stimson, 1.46, 1.52, 2.35, 8, mats.stoneTrim, 0, 19.75, cupZ);
+    addCyl(stimson, 1.38, 1.38, 1.45, 8, mats.darkBronze, 0, 19.75, cupZ, false, false);
+    addCyl(stimson, 1.42, 1.42, 0.28, 8, mats.warmWindow, 0, 20.68, cupZ, false, false);
+    addCyl(stimson, 1.72, 1.72, 0.24, 8, mats.roofSlate, 0, 21.02, cupZ);
+    const cupDome = new THREE.Mesh(
+      new THREE.SphereGeometry(1.48, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      mats.copperPatina
+    );
+    cupDome.position.set(0, 21.12, cupZ);
+    enableShadows(cupDome, true, true);
+    stimson.add(cupDome);
+    addCyl(stimson, 0.03, 0.1, 1.75, 6, mats.copperPatina, 0, 23.25, cupZ);
 
     // Flanking rusticated stone entry piers with quoined blocks
     for (const px of [-3.5, 3.5]) {
@@ -4549,6 +4784,15 @@ export function buildRegion(ctx) {
     addBox(dayEast, 12.8, plH, 18.4, mats.stoneTrim, cx, sinkY + plH * 0.5, cz);
     addBox(dayEast, 12.9, 0.72, 18.5, mats.crispWhite, cx, topY + 0.35, cz);
     addBox(dayEast, 9.6, 0.92, 14.2, mats.limestone, cx, topY + 1.12, cz);
+    // Stepped limestone Art Deco crown finial + brushed-bronze flagpole on east setback penthouse
+    addBox(dayEast, 2.8, 0.72, 5.2, mats.limestone, cx + 3.1, topY + 1.92, cz);
+    addBox(dayEast, 2.0, 0.64, 3.4, mats.crispWhite, cx + 3.1, topY + 2.58, cz);
+    addBox(dayEast, 1.2, 0.54, 1.8, mats.limestone, cx + 3.1, topY + 3.16, cz);
+    addCyl(dayEast, 0.04, 0.08, 7.2, 8, mats.bronze, cx + 3.1, topY + 6.95, cz);
+    const dayFinialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), mats.bronze);
+    dayFinialOrb.position.set(cx + 3.1, topY + 10.62, cz);
+    dayEast.add(dayFinialOrb);
+    addBox(dayEast, 0.05, 1.02, 1.85, mats.carnelian, cx + 3.1, topY + 9.85, cz + 0.96, false, false);
 
     // Fluted Art Deco vertical limestone piers & recessed dark-bronze spandrel window bays on N, S & E facades
     for (let px = 115.6; px <= 126.0; px += 3.4) {
@@ -4562,6 +4806,24 @@ export function buildRegion(ctx) {
       }
       for (const pz of [66.6, 79.0]) {
         addBox(dayEast, 0.16, 2.1, 2.4, mats.glassDark, 127.06, wy, pz, false, false);
+      }
+      // Vertical reeded Art Deco dark-bronze spandrel panels between 4-story window bands
+      if (wy + 3.55 <= topY - 1.5) {
+        const spY = wy + 1.775;
+        for (const px of [117.3, 120.7, 124.1]) {
+          for (const fz of [63.7, 81.9]) {
+            addBox(dayEast, 2.16, 1.24, 0.14, mats.darkBronze, px, spY, fz, false, false);
+            for (const rx of [-0.8, -0.4, 0, 0.4, 0.8]) {
+              addBox(dayEast, 0.06, 1.18, 0.18, mats.bronze, px + rx, spY, fz, false, false);
+            }
+          }
+        }
+        for (const pz of [66.6, 79.0]) {
+          addBox(dayEast, 0.14, 1.24, 2.36, mats.darkBronze, 127.08, spY, pz, false, false);
+          for (const rz of [-0.85, -0.42, 0, 0.42, 0.85]) {
+            addBox(dayEast, 0.18, 1.18, 0.06, mats.bronze, 127.1, spY, pz + rz, false, false);
+          }
+        }
       }
     }
     for (const pz of [64.4, 68.8, 76.8, 81.2]) {
@@ -4587,18 +4849,21 @@ export function buildRegion(ctx) {
       portal.add(med);
     }
 
-    // Deeply recessed bronze triple entrance doors & Art Deco transom grille
+    // Deeply recessed bronze triple entrance doors & Art Deco transom grille + warm dusk vestibule glow
     addBox(portal, 0.55, 4.9, 5.2, mats.darkBronze, 1.48, 2.95, 0, false, false);
+    addBox(portal, 0.12, 3.85, 4.1, mats.warmWindow, 1.56, 2.9, 0, false, false);
     addBox(portal, 0.28, 4.35, 4.5, mats.glassDark, 1.64, 2.9, 0, false, false);
+    addHaloSphere(portal, 1.75, warmHaloMat, 2.0, 3.05, 0, 0.72, 1.0, 1.35, 10, 8);
     for (const dz of [-1.45, 0, 1.45]) {
       addBox(portal, 0.14, 4.4, 0.12, mats.bronze, 1.78, 2.9, dz, false, false);
     }
     addBox(portal, 0.18, 0.2, 4.7, mats.bronze, 1.78, 3.65, 0, false, false);
-    // Warm recessed Art Deco soffit & flanking bronze torchère wall sconces
+    // Warm recessed Art Deco soffit & flanking bronze torchère wall sconces with soft additive dusk halos
     addBox(portal, 1.1, 0.16, 5.4, mats.crispWhite, 1.75, 5.48, 0);
     for (const lz of [-2.9, 2.9]) {
       addCyl(portal, 0.12, 0.08, 0.75, 8, mats.bronze, 1.82, 3.6, lz, false, false);
       addCyl(portal, 0.14, 0.1, 0.34, 8, mats.lampGlow, 1.82, 4.12, lz, false, false);
+      addHaloSphere(portal, 0.62, warmHaloMat, 1.85, 4.12, lz, 1, 1, 1, 10, 8);
     }
 
     // Carved "DAY HALL" Art Deco limestone frieze sign above entrance
@@ -4623,6 +4888,16 @@ export function buildRegion(ctx) {
     addStonePlanter(portal, mats.limestone, mats.foliageMain, 3.4, ctx.getHeight(entX + 3.4, entZ + 4.6) - entY, 4.6);
     addCampusLamp(portal, mats.darkBronze, mats.lampGlow, 5.4, ctx.getHeight(entX + 5.4, entZ - 4.5) - entY, -4.5);
     addCampusLamp(portal, mats.darkBronze, mats.lampGlow, 5.4, ctx.getHeight(entX + 5.4, entZ + 4.5) - entY, 4.5);
+    // Grounded Feeney Way bluestone entry apron with flanking Art Deco limestone bollards
+    const dayApronY = ctx.getHeight(entX + 6.4, entZ) - entY;
+    addBox(portal, 5.2, 2.0, 9.6, mats.granite, 6.4, dayApronY - 0.94, 0);
+    addBox(portal, 5.45, 0.1, 9.85, mats.stoneTrim, 6.4, dayApronY + 0.06, 0, false, true);
+    for (const bz of [-4.2, -2.5, 2.5, 4.2]) {
+      const bolY = ctx.getHeight(entX + 8.4, entZ + bz) - entY;
+      addCyl(portal, 0.19, 0.22, 1.8, 8, mats.limestone, 8.4, bolY + 0.05, bz);
+      addCyl(portal, 0.22, 0.22, 0.08, 8, mats.bronze, 8.4, bolY + 0.86, bz, false, false);
+      addCyl(portal, 0.17, 0.21, 0.14, 8, mats.crispWhite, 8.4, bolY + 0.96, bz, false, false);
+    }
 
     dayEast.add(portal);
     group.add(dayEast);
@@ -4664,17 +4939,45 @@ export function buildRegion(ctx) {
     addBox(baker, 44.1, 0.44, 57.1, mats.limestone, 0, 12.6, 0);
     addBox(baker, 44.8, 0.88, 57.8, mats.limestone, 0, mainTop + 0.3, 0);
     addBox(baker, 43.6, 1.05, 56.6, mats.stoneTrim, 0, mainTop + 1.2, 0);
+    // Classical cornice dentil blocks along mainTop on W, N & S facades
+    for (let dz = -27.5; dz <= 27.51; dz += 1.25) {
+      if (Math.abs(dz - 2.0) < 10.2) continue;
+      addBox(baker, 0.34, 0.32, 0.34, mats.limestone, -22.05, mainTop - 0.16, dz, false, false);
+    }
+    for (let dx = -20.5; dx <= 20.51; dx += 1.35) {
+      for (const fz of [-28.45, 28.45]) {
+        addBox(baker, 0.34, 0.32, 0.34, mats.limestone, dx, mainTop - 0.16, fz, false, false);
+      }
+    }
     // Low-pitched hipped dark-slate roof & central chemistry clerestory monitor
     addBox(baker, 41.2, 0.6, 54.0, mats.roofSlate, 0, mainTop + 1.85, 0);
     addBox(baker, 20.0, 2.2, 34.0, mats.stoneTrim, 2.0, mainTop + 3.0, 0);
     addBox(baker, 20.8, 0.36, 34.8, mats.roofSlate, 2.0, mainTop + 4.2, 0);
+    // Louvered penthouse mechanical screens & rooftop chemistry fume-hood exhaust stacks
+    for (const sideX of [-8.06, 12.06]) {
+      for (const lz of [-10.0, 0, 10.0]) {
+        addBox(baker, 0.16, 1.48, 7.6, mats.darkBronze, sideX, mainTop + 3.05, lz, false, false);
+      }
+    }
+    const stackSpecs = [
+      [6.2, -13.5], [-2.2, -8.0], [6.2, -2.5],
+      [-2.2, 2.5], [6.2, 8.0], [-2.2, 13.5],
+    ];
+    for (const [sx, sz] of stackSpecs) {
+      addBox(baker, 1.15, 0.48, 1.15, mats.concrete, sx, mainTop + 4.55, sz);
+      addCyl(baker, 0.34, 0.38, 3.6, 10, mats.roofFlash, sx, mainTop + 6.5, sz);
+      addCyl(baker, 0.48, 0.34, 0.46, 10, mats.darkBronze, sx, mainTop + 8.48, sz);
+    }
 
     // Vertically aligned neoclassical colonnade pilasters & recessed window bays on West & North/South facades
     for (let wz = -24.0; wz <= 24.0; wz += 4.8) {
       if (Math.abs(wz - 2.0) < 9.5) continue;
       addBox(baker, 0.55, mainTop - baseTop - 0.6, 1.05, mats.limestone, -21.65, (baseTop + mainTop) * 0.5, wz);
       for (const wy of [4.6, 8.4, 12.0, 14.8]) {
-        addBox(baker, 0.18, 2.35, 2.55, mats.glassDark, -21.56, wy, wz + 2.4, false, false);
+        const isWarmLab = (Math.abs(Math.round(wz * 10)) + Math.round(wy * 10)) % 3 === 0;
+        addBox(baker, 0.18, 2.35, 2.55, isWarmLab ? mats.warmWindow : mats.glassDark, -21.56, wy, wz + 2.4, false, false);
+        addBox(baker, 0.08, 2.35, 0.09, mats.darkBronze, -21.67, wy, wz + 2.4, false, false);
+        addBox(baker, 0.08, 0.08, 2.55, mats.darkBronze, -21.67, wy + 0.25, wz + 2.4, false, false);
         addBox(baker, 0.28, 0.2, 2.8, mats.limestone, -21.62, wy - 1.25, wz + 2.4, false, false);
       }
     }
@@ -4724,6 +5027,26 @@ export function buildRegion(ctx) {
     bTymp.rotation.y = -Math.PI / 2;
     bTymp.position.set(portX - 5.66, bEntabY + 1.18, portZ);
     baker.add(bTymp);
+    // Carved circular limestone relief cartouche inside the west pediment tympanum
+    const bCartRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.14, 8, 18), mats.crispWhite);
+    bCartRing.rotation.y = -Math.PI / 2;
+    bCartRing.position.set(portX - 5.76, bEntabY + 2.24, portZ);
+    baker.add(bCartRing);
+    const bCartDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.14, 16), mats.limestone);
+    bCartDisc.rotation.z = Math.PI / 2;
+    bCartDisc.position.set(portX - 5.74, bEntabY + 2.24, portZ);
+    baker.add(bCartDisc);
+    const bCartBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.2, 12), mats.bronze);
+    bCartBoss.rotation.z = Math.PI / 2;
+    bCartBoss.position.set(portX - 5.8, bEntabY + 2.24, portZ);
+    baker.add(bCartBoss);
+    // Classical apex & corner acroteria finials on Baker pediment
+    addBox(baker, 0.56, 0.45, 0.76, mats.limestone, portX - 5.55, bEntabY + 4.98, portZ);
+    addCyl(baker, 0.12, 0.34, 0.82, 8, mats.crispWhite, portX - 5.55, bEntabY + 5.58, portZ);
+    for (const az of [-9.95, 9.95]) {
+      addBox(baker, 0.52, 0.42, 0.62, mats.limestone, portX - 5.55, bEntabY + 1.18, portZ + az);
+      addCyl(baker, 0.1, 0.28, 0.68, 8, mats.crispWhite, portX - 5.55, bEntabY + 1.72, portZ + az);
+    }
 
     // Recessed classical triple bronze entrance doors & arched transom behind the hexastyle portico
     addBox(baker, 0.55, 5.4, 7.6, mats.limestone, portX - 0.1, podTop + 2.8, portZ);
@@ -4825,11 +5148,66 @@ export function buildRegion(ctx) {
     rArch.rotation.y = -Math.PI / 2;
     rock.add(rArch);
 
-    // Buff limestone belt course, projecting cornice & rooftop skylight clerestory monitor
+    // Buff limestone belt course, projecting cornice & pitched bronze-mullioned skylight lantern
     addBox(rock, 0.55, 0.42, 38.6, mats.limestone, -0.15, 5.1, 0);
     addBox(rock, 0.85, 0.65, 39.0, mats.limestone, -0.25, 12.6, 0);
     addBox(rock, 9.5, 2.1, 24.0, mats.stoneTrim, 11.0, 14.2, 0);
-    addBox(rock, 8.8, 0.25, 23.0, mats.warmWindow, 11.0, 15.32, 0, false, false);
+    addBox(rock, 9.0, 0.34, 23.2, mats.limestone, 11.0, 15.42, 0);
+    const rockLantern = makeGableRoof(8.6, 22.6, 2.35, mats.warmWindow);
+    rockLantern.position.set(11.0, 15.58, 0);
+    rock.add(rockLantern);
+    addBox(rock, 0.22, 0.24, 22.9, mats.darkBronze, 11.0, 17.95, 0);
+    const rSlopeLen = Math.hypot(4.3, 2.35) + 0.15;
+    const rSlopeAng = Math.atan2(2.35, 4.3);
+    for (let lz = -10.4; lz <= 10.41; lz += 2.6) {
+      for (const side of [-1, 1]) {
+        const rib = addBox(rock, rSlopeLen, 0.1, 0.1, mats.darkBronze, 11.0 + side * 2.15, 16.78, lz, false, false);
+        rib.rotation.z = -side * rSlopeAng;
+      }
+    }
+
+    // Limestone roof balustrade atop the 4-column portico flanks & main west parapet cornice
+    const rPortTopY = rEntabY + 0.79;
+    for (const pz of [-5.75, 5.75]) {
+      addBox(rock, 4.0, 0.16, 0.3, mats.limestone, -2.25, rPortTopY + 1.02, pz);
+      for (const px of [-4.15, -0.35]) {
+        addBox(rock, 0.48, 0.96, 0.48, mats.limestone, px, rPortTopY + 0.48, pz);
+      }
+      for (let bx = -3.55; bx <= -0.95; bx += 0.52) {
+        addCyl(rock, 0.075, 0.095, 0.82, 6, mats.stoneTrim, bx, rPortTopY + 0.48, pz, false, false);
+      }
+    }
+    addBox(rock, 0.32, 0.16, 38.6, mats.limestone, -0.35, 13.94, 0);
+    for (const pz of [-19.0, -12.8, -6.4, 0, 6.4, 12.8, 19.0]) {
+      addBox(rock, 0.52, 0.98, 0.52, mats.limestone, -0.35, 13.42, pz);
+    }
+    for (let bz = -18.2; bz <= 18.21; bz += 0.85) {
+      if (Math.abs(bz % 6.4) < 0.45) continue;
+      addCyl(rock, 0.075, 0.095, 0.82, 6, mats.stoneTrim, -0.35, 13.42, bz, false, false);
+    }
+
+    // Flanking arched classical stairwell windows with limestone quoins on recessed west courtyard walls
+    for (const wz of [-14.2, -9.8, 9.8, 14.2]) {
+      addArchedWindow(rock, {
+        x: -0.18,
+        y: 8.45,
+        z: wz,
+        rotY: -Math.PI / 2,
+        w: 1.62,
+        h: 3.85,
+        style: 'round',
+        glassMat: mats.warmWindow,
+        frameMat: mats.limestone,
+        mullionMat: mats.darkBronze,
+        framePad: 0.2,
+        frameDepth: 0.16,
+      });
+      for (const side of [-1, 1]) {
+        for (let qy = 6.65; qy <= 9.85; qy += 0.64) {
+          addBox(rock, 0.22, 0.34, 0.44, mats.limestone, -0.22, qy, wz + side * 1.18, false, false);
+        }
+      }
+    }
 
     // Broad granite entrance steps descending West (-X) into Rockefeller forecourt + lamps & benches
     const rStepY = ctx.getHeight(rx - 6.2, rz) - ry;
@@ -4887,10 +5265,33 @@ export function buildRegion(ctx) {
       addBox(clark, 0.42, tH + 0.3, 0.55, mats.limestone, fx, tBase + tH * 0.5, -tD * 0.5 - 0.22);
       addBox(clark, 0.42, tH + 0.3, 0.55, mats.limestone, fx, tBase + tH * 0.5, tD * 0.5 + 0.22);
     }
-    // Cantilevered concrete roof slab & recessed rooftop mechanical penthouse
+    // Cantilevered concrete roof slab with exposed coffered soffit ribs & recessed rooftop mechanical penthouse
     addBox(clark, tW + 1.4, 0.68, tD + 1.4, mats.limestone, 0, tBase + tH + 0.34, 0);
+    for (let fz = -22.5; fz <= 22.5; fz += 4.5) {
+      addBox(clark, 0.72, 0.36, 0.36, mats.concrete, -tW * 0.5 - 0.35, tBase + tH - 0.16, fz, false, false);
+      addBox(clark, 0.72, 0.36, 0.36, mats.concrete, tW * 0.5 + 0.35, tBase + tH - 0.16, fz, false, false);
+    }
+    for (let fx = -14.0; fx <= 14.0; fx += 4.65) {
+      addBox(clark, 0.36, 0.36, 0.72, mats.concrete, fx, tBase + tH - 0.16, -tD * 0.5 - 0.35, false, false);
+      addBox(clark, 0.36, 0.36, 0.72, mats.concrete, fx, tBase + tH - 0.16, tD * 0.5 + 0.35, false, false);
+    }
     addBox(clark, 20.0, 3.2, 28.0, mats.stoneDark, 0, tBase + tH + 2.2, 0);
     addBox(clark, 20.6, 0.35, 28.6, mats.concrete, 0, tBase + tH + 3.9, 0);
+    // Rooftop physics/materials lab exhaust louver housing & sensor mast
+    for (const sideX of [-10.06, 10.06]) {
+      addBox(clark, 0.14, 1.85, 22.0, mats.darkBronze, sideX, tBase + tH + 2.25, 0, false, false);
+    }
+    for (const sideZ of [-14.06, 14.06]) {
+      addBox(clark, 15.0, 1.85, 0.14, mats.darkBronze, 0, tBase + tH + 2.25, sideZ, false, false);
+    }
+    addBox(clark, 8.4, 2.2, 6.4, mats.concrete, -4.0, tBase + tH + 5.15, -6.5);
+    addBox(clark, 8.55, 1.3, 0.14, mats.darkBronze, -4.0, tBase + tH + 5.2, -3.26, false, false);
+    for (const ex of [-5.8, -2.2]) {
+      addCyl(clark, 0.4, 0.44, 2.6, 10, mats.roofFlash, ex, tBase + tH + 7.45, -6.5);
+    }
+    addCyl(clark, 0.05, 0.1, 6.2, 8, mats.darkBronze, 6.5, tBase + tH + 7.1, 8.5);
+    addBox(clark, 1.8, 0.08, 0.08, mats.darkBronze, 6.5, tBase + tH + 9.2, 8.5, false, false);
+    addBox(clark, 0.08, 0.08, 1.8, mats.darkBronze, 6.5, tBase + tH + 9.8, 8.5, false, false);
 
     // Modernist South Entrance Canopy & Glazed Lobby Vestibule (world x = 278.5, z = -136.5 -> facing +Z)
     const eLocX = 278.5 - cx;
@@ -4902,9 +5303,16 @@ export function buildRegion(ctx) {
     for (const mx of [-4.2, -1.4, 1.4, 4.2]) {
       addBox(cEnt, 0.14, 4.15, 0.14, mats.darkBronze, mx, 2.1, 3.32, false, false);
     }
-    // Cantilevered board-formed concrete canopy with warm soffit strip & "CLARK HALL" sign
+    // Cantilevered board-formed concrete canopy with exposed coffered soffit beams, warm soffit strip & dusk halo
     addBox(cEnt, 12.2, 0.48, 5.4, mats.concrete, 0, 4.42, 2.4);
+    for (let bx = -4.8; bx <= 4.81; bx += 2.4) {
+      addBox(cEnt, 0.26, 0.22, 5.1, mats.concrete, bx, 4.08, 2.4, false, false);
+    }
+    for (const bz of [0.65, 4.15]) {
+      addBox(cEnt, 11.8, 0.22, 0.26, mats.concrete, 0, 4.08, bz, false, false);
+    }
     addBox(cEnt, 9.2, 0.08, 3.4, mats.lampGlow, 0, 4.14, 2.5, false, false);
+    addHaloSphere(cEnt, 2.35, warmHaloMat, 0, 3.55, 2.5, 1.85, 0.55, 1.0, 12, 8);
     for (const sx of [-5.2, 5.2]) {
       addCyl(cEnt, 0.16, 0.18, 4.8, 8, mats.darkBronze, sx, 2.1, 4.6);
     }
@@ -4922,6 +5330,17 @@ export function buildRegion(ctx) {
       steps: 3,
       facing: '+Z',
     });
+    // Grounded bluestone/concrete south entry apron with low granite seat walls
+    const clarkApronY = ctx.getHeight(278.5, -136.5 + 8.3) - (cy + eLocY);
+    addBox(cEnt, 14.4, 2.0, 6.2, mats.granite, 0, clarkApronY - 0.94, 8.3);
+    addBox(cEnt, 14.8, 0.12, 6.6, mats.concrete, 0, clarkApronY + 0.06, 8.3, false, true);
+    for (const sx of [-5.8, 5.8]) {
+      const swY = ctx.getHeight(278.5 + sx, -136.5 + 8.3) - (cy + eLocY);
+      const swH = 2.2;
+      addBox(cEnt, 0.78, swH, 4.4, mats.granite, sx, swY + 0.56 - swH * 0.5, 8.3);
+      addBox(cEnt, 0.94, 0.12, 4.58, mats.limestone, sx, swY + 0.62, 8.3);
+      addBox(cEnt, 0.58, 0.08, 3.8, mats.benchWood, sx, swY + 0.72, 8.3, false, true);
+    }
     addBikeRack(cEnt, mats.darkBronze, 7.6, 0, 3.8, 0, 5);
     addCampusBench(cEnt, mats.benchWood, mats.darkBronze, -7.4, 0, 4.2, 0);
     clark.add(cEnt);

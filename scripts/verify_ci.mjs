@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_ERRORS_PER_CHECK = 5;
 const MAX_JS_CHUNK_BYTES = 900 * 1000;
-const MAX_APP_ENTRY_JS_BYTES = 600 * 1000;
+const MAX_APP_ENTRY_JS_BYTES = 100 * 1000;
 const MAX_TOTAL_JS_BYTES = 3500 * 1000;
 const MAX_CSS_BYTES = 80 * 1000;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -258,7 +258,20 @@ function verifyBuild() {
     for (const [, relAsset] of assetRefs) {
       requireNonEmptyFile(`dist/${relAsset}`, fail);
     }
-    return `${assetRefs.length} asset link(s) verified`;
+    const linkTags = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]);
+    for (const file of ['cornell_campus.json', 'building_catalog.json']) {
+      const hrefRe = new RegExp(`\\bhref\\s*=\\s*["']\\./data/${file.replace('.', '\\.')}["']`);
+      const hasPreload = linkTags.some(
+        (tag) =>
+          /\brel\s*=\s*["']preload["']/i.test(tag) &&
+          /\bas\s*=\s*["']fetch["']/i.test(tag) &&
+          hrefRe.test(tag)
+      );
+      if (!hasPreload) {
+        fail(`missing fetch preload link for ./data/${file}`);
+      }
+    }
+    return `${assetRefs.length} asset link(s) and 2 data preload(s) verified`;
   });
 
   check('dist/assets bundles', (fail) => {
@@ -267,12 +280,15 @@ function verifyBuild() {
     const files = fs.readdirSync(dir);
     const js = files.filter((f) => f.endsWith('.js'));
     const css = files.filter((f) => f.endsWith('.css'));
-    const hasAppEntry = js.some((f) => !f.startsWith('three-') && !f.startsWith('world-'));
-    if (!hasAppEntry) fail('no application .js bundle');
+    const hasAppEntry = js.some((f) => f.startsWith('index-'));
+    if (!hasAppEntry) fail('no index-*.js application entry bundle');
     if (!js.some((f) => f.startsWith('three-'))) fail('no three-*.js vendor chunk');
     if (!js.some((f) => f.startsWith('world-regions-'))) fail('no world-regions-*.js chunk');
     const sectorChunks = js.filter((f) => f.startsWith('world-sectors-'));
     if (sectorChunks.length < 2) fail(`expected >= 2 world-sectors-*.js chunks, got ${sectorChunks.length}`);
+    for (const prefix of ['app-ui-', 'app-systems-', 'app-entities-', 'world-core-']) {
+      if (!js.some((f) => f.startsWith(prefix))) fail(`no ${prefix}*.js chunk`);
+    }
     if (!css.length) fail('no .css bundle');
     for (const f of [...js, ...css]) requireNonEmptyFile(`dist/assets/${f}`, fail);
     let maxBytes = 0;
@@ -284,7 +300,7 @@ function verifyBuild() {
       if (size > MAX_JS_CHUNK_BYTES) {
         fail(`${f} is ${(size / 1000).toFixed(1)} kB (limit: ${MAX_JS_CHUNK_BYTES / 1000} kB)`);
       }
-      const isAppEntry = !f.startsWith('three-') && !f.startsWith('world-');
+      const isAppEntry = f.startsWith('index-');
       if (isAppEntry && size > MAX_APP_ENTRY_JS_BYTES) {
         fail(`app entry ${f} is ${(size / 1000).toFixed(1)} kB (limit: ${MAX_APP_ENTRY_JS_BYTES / 1000} kB)`);
       }

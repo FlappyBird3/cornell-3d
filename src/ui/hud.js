@@ -242,6 +242,74 @@ function formatCount(n) {
   return String(n);
 }
 
+const SEARCH_CATEGORIES = ['all', 'landmark', 'academic', 'dorm', 'historic', 'modern'];
+const COMPASS_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const CATALOG_FEATURES = [
+  ['hasPortico', 'Portico'],
+  ['hasButtresses', 'Buttresses'],
+  ['hasChimneys', 'Chimneys'],
+  ['hasDormers', 'Dormers'],
+  ['hasCanopy', 'Canopy'],
+  ['hasLouvers', 'Louvers'],
+  ['hasSkylight', 'Skylight'],
+];
+
+function formatStyleLabel(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .split('_')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+function polygonArea(pts) {
+  if (!Array.isArray(pts) || pts.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    sum += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1];
+  }
+  return Math.abs(sum) * 0.5;
+}
+
+function buildingRadius(b) {
+  if (!b || !b.c) return 12;
+  const cx = b.c[0];
+  const cz = b.c[1];
+  let maxR = 8;
+  if (Array.isArray(b.p)) {
+    for (let i = 0; i < b.p.length; i++) {
+      const pt = b.p[i];
+      if (!pt) continue;
+      const d = Math.hypot(pt[0] - cx, pt[1] - cz);
+      if (d > maxR) maxR = d;
+    }
+  }
+  return Math.max(8, Math.min(48, maxR));
+}
+
+function subsequenceScore(text, query) {
+  let qi = 0;
+  let firstIdx = -1;
+  let lastIdx = -1;
+  let gaps = 0;
+  let wordHits = 0;
+  for (let i = 0; i < text.length && qi < query.length; i++) {
+    if (text[i] === query[qi]) {
+      if (firstIdx === -1) firstIdx = i;
+      if (lastIdx !== -1 && i > lastIdx + 1) gaps += i - lastIdx - 1;
+      if (i === 0 || text[i - 1] === ' ' || text[i - 1] === '-' || text[i - 1] === '/') {
+        wordHits++;
+      }
+      lastIdx = i;
+      qi++;
+    }
+  }
+  if (qi < query.length) return 0;
+  const span = lastIdx - firstIdx + 1;
+  return Math.max(120, 300 + wordHits * 22 - gaps * 3 - span * 0.6 - firstIdx * 0.4);
+}
+
 export class CampusHUD {
   constructor({ campusData, player, weather, audio, onStartPumpkin, onStartLouies }) {
     this.data = campusData;
@@ -279,7 +347,7 @@ export class CampusHUD {
     this._miniHover = null;
     this._miniPulseAt = 0;
 
-    // Pre-index all named OSM buildings for zero-raycast look-at nameplate
+    // Pre-index all named OSM buildings for zero-raycast look-at nameplate & search directory
     const catLabels = {
       landmark: 'LANDMARK',
       academic: 'ACADEMIC',
@@ -289,18 +357,80 @@ export class CampusHUD {
       modern: 'MODERN',
     };
     this.namedBuildings = [];
+    this._allBuildingColliders = [];
+    const byPrimary = new Map();
     for (const b of (this.data.buildings || [])) {
-      if (!b || !b.n || !b.c) continue;
-      const primary = b.n.split(';')[0].trim();
+      if (!b || !b.c) continue;
+      const radius = buildingRadius(b);
+      this._allBuildingColliders.push({ cx: b.c[0], cz: b.c[1], radius });
+      if (!b.n) continue;
+      const parts = b.n.split(';').map((s) => s.trim()).filter(Boolean);
+      const primary = parts[0];
       if (!primary) continue;
+      const aliases = parts.slice(1);
+      const styleKey = b.s || '';
+      const category = catLabels[styleKey] || (styleKey ? String(styleKey).toUpperCase() : 'CAMPUS');
+      const cx = b.c[0];
+      const cz = b.c[1];
       this.namedBuildings.push({
         name: primary,
-        cx: b.c[0],
-        cz: b.c[1],
+        cx,
+        cz,
         h: b.h || 12,
-        category: catLabels[b.s] || (b.s ? String(b.s).toUpperCase() : 'CAMPUS'),
+        category,
       });
+
+      const area = polygonArea(b.p);
+      const prev = byPrimary.get(primary);
+      if (!prev || area > prev._area || (area === prev._area && radius > prev.radius)) {
+        const mergedAliases = prev
+          ? [...new Set([...aliases, ...prev.aliases])]
+          : aliases;
+        const zone = zoneAt(cx, cz);
+        const region = zone?.name || 'Cornell Campus';
+        const filterCat = (styleKey === 'stone' || styleKey === 'brick')
+          ? 'historic'
+          : (SEARCH_CATEGORIES.includes(styleKey) ? styleKey : 'academic');
+        const nameLower = primary.toLowerCase();
+        const words = nameLower.split(/[^a-z0-9]+/).filter(Boolean);
+        byPrimary.set(primary, {
+          name: primary,
+          rawName: b.n,
+          aliases: mergedAliases,
+          cx,
+          cz,
+          h: b.h || 12,
+          radius,
+          styleKey,
+          filterCat,
+          category,
+          region,
+          zoneId: zone?.id || 'cornell',
+          nameLower,
+          words,
+          initials: words.map((w) => w[0]).join(''),
+          aliasesLower: mergedAliases.map((a) => a.toLowerCase()),
+          metaLower: `${region} ${category} ${filterCat} ${styleKey}`.toLowerCase(),
+          notesLower: '',
+          catalog: null,
+          _area: area,
+        });
+      } else if (aliases.length) {
+        for (const a of aliases) {
+          if (!prev.aliases.includes(a)) {
+            prev.aliases.push(a);
+            prev.aliasesLower.push(a.toLowerCase());
+          }
+        }
+      }
     }
+    this.buildingIndex = [...byPrimary.values()].sort((a, b) => a.name.localeCompare(b.name));
+    this._catalogPromise = null;
+    this._catalogLoaded = false;
+    this._searchOpen = false;
+    this._searchCategory = 'all';
+    this._searchMatches = [];
+    this._searchActiveIdx = 0;
     this._camPos = new THREE.Vector3();
     this._camDir = new THREE.Vector3();
     this._toBldg = new THREE.Vector3();
@@ -393,6 +523,17 @@ export class CampusHUD {
       settingsBtn: byId('btn-settings'),
       settingsDrawer: byId('settings-drawer'),
       settingsWrap: byId('settings-wrap'),
+      searchBtn: byId('btn-search'),
+      searchMenuBtn: byId('btn-search-menu'),
+      searchModal: byId('search-modal'),
+      searchTitle: byId('search-modal-title'),
+      searchCount: byId('search-count'),
+      searchClose: byId('search-close'),
+      searchInput: byId('building-search-input'),
+      searchClear: byId('building-search-clear'),
+      searchFilters: byId('search-filters'),
+      searchResults: byId('search-results'),
+      searchDetail: byId('search-detail'),
     };
     this._textCache = {};
     this._styleCache = {};
@@ -852,11 +993,25 @@ export class CampusHUD {
       chatInput.blur();
     });
 
+    // Building Search Command Palette triggers & local keyboard navigation
+    this._bindSearchPalette();
+
     // Global hotkeys
     window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (this._searchOpen) this.closeSearchPalette();
+        else this.openSearchPalette();
+        return;
+      }
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
       // Leave browser shortcuts (Cmd/Ctrl+R, F, P, T, L, M...) alone
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === '/' && !this.photoMode) {
+        e.preventDefault();
+        this.openSearchPalette();
+        return;
+      }
       if (this.photoMode && (e.code === 'Enter' || e.code === 'Space')) {
         if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
         e.preventDefault();
@@ -913,7 +1068,9 @@ export class CampusHUD {
           this.playSelectedChimes(this.selectedChimeId, { announce: false });
         }
       } else if (e.code === 'Escape') {
-        if (this.photoMode) {
+        if (this._searchOpen) {
+          this.closeSearchPalette();
+        } else if (this.photoMode) {
           this.togglePhotoMode(false);
         } else if (this.tourActive) {
           this.stopTour();
@@ -924,6 +1081,593 @@ export class CampusHUD {
         helpModal.style.display = 'none';
       }
     });
+  }
+
+  _bindSearchPalette() {
+    const {
+      searchBtn,
+      searchMenuBtn,
+      searchModal,
+      searchTitle,
+      searchClose,
+      searchInput,
+      searchClear,
+      searchFilters,
+    } = this._el;
+    if (!searchModal || !searchInput) return;
+
+    if (searchTitle) {
+      searchTitle.textContent = `CORNELL BUILDING DIRECTORY · ${this.buildingIndex.length} BUILDINGS`;
+    }
+
+    searchBtn?.addEventListener('click', () => {
+      if (this._searchOpen) this.closeSearchPalette();
+      else this.openSearchPalette();
+    });
+    searchMenuBtn?.addEventListener('click', () => {
+      this.openSearchPalette();
+    });
+    searchClose?.addEventListener('click', () => {
+      this.closeSearchPalette();
+    });
+    searchModal.addEventListener('click', (e) => {
+      if (e.target === searchModal) this.closeSearchPalette();
+    });
+
+    searchClear?.addEventListener('click', () => {
+      searchInput.value = '';
+      this._searchActiveIdx = 0;
+      this._renderSearchResults();
+      searchInput.focus();
+    });
+
+    searchInput.addEventListener('input', () => {
+      this._searchActiveIdx = 0;
+      this._renderSearchResults();
+    });
+
+    searchFilters?.querySelectorAll('.search-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const cat = chip.dataset.searchCat || 'all';
+        this._setSearchCategory(cat);
+        searchInput.focus();
+      });
+    });
+
+    const handlePaletteKey = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.closeSearchPalette();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this._moveSearchSelection(1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this._moveSearchSelection(-1);
+      } else if (e.key === 'Enter') {
+        if (document.activeElement?.id === 'search-detail-tp') return;
+        e.preventDefault();
+        const active = this._searchMatches[this._searchActiveIdx];
+        if (active) this.teleportToBuilding(active);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const idx = SEARCH_CATEGORIES.indexOf(this._searchCategory);
+        const dir = e.shiftKey ? -1 : 1;
+        const nextIdx = (idx + dir + SEARCH_CATEGORIES.length) % SEARCH_CATEGORIES.length;
+        this._setSearchCategory(SEARCH_CATEGORIES[nextIdx]);
+        searchInput.focus();
+      }
+    };
+
+    searchInput.addEventListener('keydown', handlePaletteKey);
+    searchModal.addEventListener('keydown', (e) => {
+      if (e.target === searchInput) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.closeSearchPalette();
+      }
+    });
+  }
+
+  _setSearchCategory(cat) {
+    this._searchCategory = SEARCH_CATEGORIES.includes(cat) ? cat : 'all';
+    this._searchActiveIdx = 0;
+    this._el.searchFilters?.querySelectorAll('.search-chip').forEach((chip) => {
+      const active = chip.dataset.searchCat === this._searchCategory;
+      chip.classList.toggle('active', active);
+      chip.setAttribute('aria-selected', String(active));
+    });
+    this._renderSearchResults();
+  }
+
+  _ensureBuildingCatalog() {
+    if (this._catalogLoaded || this._catalogPromise) return this._catalogPromise;
+    this._catalogPromise = fetch('./data/building_catalog.json')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((catalog) => {
+        if (!catalog || typeof catalog !== 'object') return;
+        for (const entry of this.buildingIndex) {
+          const spec = catalog[entry.rawName] || catalog[entry.name];
+          if (!spec) continue;
+          entry.catalog = {
+            stories: Number.isFinite(spec.stories) ? spec.stories : null,
+            notes: typeof spec.notes === 'string' ? spec.notes : '',
+            wallColor: typeof spec.wallColor === 'string' ? spec.wallColor : '',
+            roofColor: typeof spec.roofColor === 'string' ? spec.roofColor : '',
+            trimColor: typeof spec.trimColor === 'string' ? spec.trimColor : '',
+            roofStyle: typeof spec.roofStyle === 'string' ? spec.roofStyle : '',
+            windowStyle: typeof spec.windowStyle === 'string' ? spec.windowStyle : '',
+            hasPortico: !!spec.hasPortico,
+            hasButtresses: !!spec.hasButtresses,
+            hasChimneys: !!spec.hasChimneys,
+            hasDormers: !!spec.hasDormers,
+            hasCanopy: !!spec.hasCanopy,
+            hasLouvers: !!spec.hasLouvers,
+            hasSkylight: !!spec.hasSkylight,
+          };
+          const feats = CATALOG_FEATURES
+            .filter(([k]) => entry.catalog[k])
+            .map(([, label]) => label)
+            .join(' ');
+          entry.notesLower = `${entry.catalog.notes} ${formatStyleLabel(entry.catalog.roofStyle)} ${formatStyleLabel(entry.catalog.windowStyle)} ${feats}`.toLowerCase();
+        }
+        this._catalogLoaded = true;
+        if (this._searchOpen) {
+          this._renderSearchResults();
+        }
+      })
+      .catch(() => {
+        // Degrade gracefully when catalog cannot be fetched
+        this._catalogPromise = null;
+      });
+    return this._catalogPromise;
+  }
+
+  _scoreBuilding(entry, query) {
+    const q = query.trim().toLowerCase();
+    if (!q) return 1;
+
+    if (entry.nameLower === q) return 1000;
+    if (entry.nameLower.startsWith(q)) return 900 - (entry.nameLower.length - q.length) * 0.1;
+
+    for (let i = 0; i < entry.words.length; i++) {
+      if (entry.words[i].startsWith(q)) return 780 - i * 4;
+    }
+
+    for (let i = 0; i < entry.aliasesLower.length; i++) {
+      const a = entry.aliasesLower[i];
+      if (a === q) return 760;
+      if (a.startsWith(q)) return 720;
+    }
+
+    const namePos = entry.nameLower.indexOf(q);
+    if (namePos !== -1) return 620 - namePos * 0.5;
+
+    for (let i = 0; i < entry.aliasesLower.length; i++) {
+      const pos = entry.aliasesLower[i].indexOf(q);
+      if (pos !== -1) return 580 - pos * 0.5;
+    }
+
+    if (entry.metaLower.includes(q)) return 440;
+    if (entry.notesLower && entry.notesLower.includes(q)) return 410;
+
+    // Multi-word AND match across name, aliases, region, category, and notes
+    const tokens = q.split(/\s+/).filter(Boolean);
+    if (tokens.length > 1) {
+      const hay = `${entry.nameLower} ${entry.aliasesLower.join(' ')} ${entry.metaLower} ${entry.notesLower}`;
+      if (tokens.every((t) => hay.includes(t))) return 380;
+    }
+
+    // Word-initials match (e.g. "wsh" -> Willard Straight Hall)
+    if (q.length >= 2 && entry.initials && entry.initials.startsWith(q)) {
+      return 350 - (entry.initials.length - q.length) * 2;
+    }
+
+    // Ordered subsequence fuzzy match
+    const nameSub = subsequenceScore(entry.nameLower, q);
+    if (nameSub > 0) return nameSub;
+
+    for (let i = 0; i < entry.aliasesLower.length; i++) {
+      const aSub = subsequenceScore(entry.aliasesLower[i], q);
+      if (aSub > 0) return aSub * 0.85;
+    }
+
+    const regSub = subsequenceScore(entry.region.toLowerCase(), q);
+    if (regSub > 0) return regSub * 0.72;
+
+    return 0;
+  }
+
+  openSearchPalette() {
+    if (this.photoMode) return;
+    const { searchModal, searchBtn, searchInput } = this._el;
+    if (!searchModal || !searchInput) return;
+
+    this._setSettingsOpen(false);
+    for (const id of ['teleport-modal', 'eggs-modal', 'help-modal']) {
+      const m = document.getElementById(id);
+      if (m) m.style.display = 'none';
+    }
+
+    // Halt any held movement keys immediately so WASD never sticks while typing
+    const keys = this.player?.keys;
+    if (keys) {
+      for (const k of Object.keys(keys)) keys[k] = false;
+    }
+
+    this._searchOpen = true;
+    searchModal.style.display = 'flex';
+    searchBtn?.classList.add('active');
+    this._ensureBuildingCatalog();
+    this._renderSearchResults();
+    searchInput.focus();
+    searchInput.select();
+  }
+
+  closeSearchPalette() {
+    if (!this._searchOpen && this._el.searchModal?.style.display === 'none') return;
+    this._searchOpen = false;
+    if (this._el.searchModal) this._el.searchModal.style.display = 'none';
+    this._el.searchBtn?.classList.remove('active');
+    this._el.searchInput?.blur();
+    if (
+      document.activeElement &&
+      this._el.searchModal?.contains(document.activeElement) &&
+      typeof document.activeElement.blur === 'function'
+    ) {
+      document.activeElement.blur();
+    }
+  }
+
+  _moveSearchSelection(delta) {
+    const len = this._searchMatches.length;
+    if (!len) return;
+    this._searchActiveIdx = (this._searchActiveIdx + delta + len) % len;
+    const rows = this._el.searchResults?.children;
+    if (rows) {
+      for (let i = 0; i < rows.length; i++) {
+        const active = i === this._searchActiveIdx;
+        rows[i].classList.toggle('active', active);
+        rows[i].setAttribute('aria-selected', String(active));
+        if (active) rows[i].scrollIntoView({ block: 'nearest' });
+      }
+    }
+    this._renderSearchDetail(this._searchMatches[this._searchActiveIdx]);
+  }
+
+  _appendHighlighted(parent, text, query) {
+    const q = query.trim();
+    if (!q) {
+      parent.textContent = text;
+      return;
+    }
+    const lower = text.toLowerCase();
+    const qLower = q.toLowerCase();
+    const idx = lower.indexOf(qLower);
+    if (idx === -1) {
+      parent.textContent = text;
+      return;
+    }
+    if (idx > 0) parent.appendChild(document.createTextNode(text.slice(0, idx)));
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(idx, idx + q.length);
+    parent.appendChild(mark);
+    if (idx + q.length < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(idx + q.length)));
+    }
+  }
+
+  _renderSearchResults() {
+    const { searchInput, searchClear, searchResults, searchCount } = this._el;
+    if (!searchResults || !searchInput) return;
+
+    const query = searchInput.value || '';
+    if (searchClear) {
+      searchClear.style.display = query.length ? 'inline-flex' : 'none';
+    }
+
+    const px = this.player?.pos?.x || 0;
+    const pz = this.player?.pos?.z || 0;
+    const cat = this._searchCategory;
+    const scored = [];
+
+    for (let i = 0; i < this.buildingIndex.length; i++) {
+      const entry = this.buildingIndex[i];
+      if (cat !== 'all' && entry.filterCat !== cat) continue;
+      const score = this._scoreBuilding(entry, query);
+      if (score <= 0) continue;
+      const dist = Math.hypot(entry.cx - px, entry.cz - pz);
+      scored.push({ entry, score, dist });
+    }
+
+    if (query.trim()) {
+      scored.sort((a, b) => (b.score - a.score) || (a.dist - b.dist));
+    } else {
+      scored.sort((a, b) => a.dist - b.dist);
+    }
+
+    this._searchMatches = scored.map((s) => s.entry);
+    if (this._searchActiveIdx >= this._searchMatches.length) {
+      this._searchActiveIdx = 0;
+    }
+
+    if (searchCount) {
+      searchCount.textContent = `${this._searchMatches.length} / ${this.buildingIndex.length}`;
+    }
+
+    searchResults.textContent = '';
+    if (!scored.length) {
+      const empty = document.createElement('div');
+      empty.className = 'search-empty';
+      empty.textContent = 'No Cornell buildings match your search. Try another name, alias, region, or press Tab to switch category.';
+      searchResults.appendChild(empty);
+      this._renderSearchDetail(null);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < scored.length; i++) {
+      const { entry, dist } = scored[i];
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `search-row${i === this._searchActiveIdx ? ' active' : ''}`;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(i === this._searchActiveIdx));
+
+      const top = document.createElement('div');
+      top.className = 'search-row-top';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'search-row-name';
+      this._appendHighlighted(nameEl, entry.name, query);
+      const distEl = document.createElement('span');
+      distEl.className = 'search-row-dist';
+      distEl.textContent = `${Math.round(dist)} m`;
+      top.appendChild(nameEl);
+      top.appendChild(distEl);
+
+      const meta = document.createElement('div');
+      meta.className = 'search-row-meta';
+      const catEl = document.createElement('span');
+      catEl.className = 'search-row-cat';
+      catEl.textContent = entry.category;
+      const regEl = document.createElement('span');
+      regEl.className = 'search-row-region';
+      regEl.textContent = entry.aliases.length
+        ? `${entry.region} · ${entry.aliases.join(', ')}`
+        : entry.region;
+      meta.appendChild(catEl);
+      meta.appendChild(regEl);
+
+      row.appendChild(top);
+      row.appendChild(meta);
+
+      row.addEventListener('mouseenter', () => {
+        if (this._searchActiveIdx === i) return;
+        const prevRow = searchResults.children[this._searchActiveIdx];
+        if (prevRow) {
+          prevRow.classList.remove('active');
+          prevRow.setAttribute('aria-selected', 'false');
+        }
+        this._searchActiveIdx = i;
+        row.classList.add('active');
+        row.setAttribute('aria-selected', 'true');
+        this._renderSearchDetail(entry);
+      });
+      row.addEventListener('click', () => {
+        this.teleportToBuilding(entry);
+      });
+
+      frag.appendChild(row);
+    }
+    searchResults.appendChild(frag);
+    this._renderSearchDetail(this._searchMatches[this._searchActiveIdx] || null);
+  }
+
+  _renderSearchDetail(entry) {
+    const panel = this._el.searchDetail;
+    if (!panel) return;
+    panel.textContent = '';
+
+    if (!entry) {
+      const empty = document.createElement('div');
+      empty.className = 'search-empty';
+      empty.textContent = 'Select a Cornell building to inspect its architectural profile and teleport to its front grounds.';
+      panel.appendChild(empty);
+      return;
+    }
+
+    const px = this.player?.pos?.x || 0;
+    const pz = this.player?.pos?.z || 0;
+    const dx = entry.cx - px;
+    const dz = entry.cz - pz;
+    const dist = Math.round(Math.hypot(dx, dz));
+    const deg = ((Math.atan2(dx, -dz) * RAD2DEG) + 360) % 360;
+    const bearing = COMPASS_8[Math.round(deg / 45) % 8];
+
+    const kicker = document.createElement('div');
+    kicker.className = 'sd-kicker';
+    kicker.textContent = `${entry.category} · ${entry.region.toUpperCase()}`;
+    panel.appendChild(kicker);
+
+    const title = document.createElement('div');
+    title.className = 'sd-title';
+    title.textContent = entry.name;
+    panel.appendChild(title);
+
+    if (entry.aliases.length) {
+      const alias = document.createElement('div');
+      alias.className = 'sd-alias';
+      alias.textContent = `Also known as: ${entry.aliases.join(' · ')}`;
+      panel.appendChild(alias);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'sd-meta';
+    const addPill = (text, accent = false) => {
+      const span = document.createElement('span');
+      span.className = `sd-pill${accent ? ' accent' : ''}`;
+      span.textContent = text;
+      meta.appendChild(span);
+    };
+    addPill(`${dist} m ${bearing}`, true);
+
+    const cat = entry.catalog;
+    if (cat?.stories) {
+      addPill(`${cat.stories} ${cat.stories === 1 ? 'Story' : 'Stories'} · ~${Math.round(entry.h)} m`);
+    } else {
+      addPill(`~${Math.round(entry.h)} m Tall`);
+    }
+    if (cat?.roofStyle) addPill(`Roof: ${formatStyleLabel(cat.roofStyle)}`);
+    if (cat?.windowStyle) addPill(`Windows: ${formatStyleLabel(cat.windowStyle)}`);
+    panel.appendChild(meta);
+
+    if (cat) {
+      const swatches = [
+        ['Wall', cat.wallColor],
+        ['Roof', cat.roofColor],
+        ['Trim', cat.trimColor],
+      ].filter(([, hex]) => /^#[0-9a-f]{6}$/i.test(hex));
+      if (swatches.length) {
+        const swWrap = document.createElement('div');
+        const lbl = document.createElement('div');
+        lbl.className = 'sd-sec-lbl';
+        lbl.textContent = 'MATERIAL PALETTE';
+        swWrap.appendChild(lbl);
+        const list = document.createElement('div');
+        list.className = 'sd-swatches';
+        for (const [name, hex] of swatches) {
+          const item = document.createElement('span');
+          item.className = 'sd-swatch';
+          const dot = document.createElement('span');
+          dot.className = 'swatch-dot';
+          dot.style.backgroundColor = hex;
+          item.appendChild(dot);
+          item.appendChild(document.createTextNode(`${name} ${hex.toUpperCase()}`));
+          list.appendChild(item);
+        }
+        swWrap.appendChild(list);
+        panel.appendChild(swWrap);
+      }
+
+      const activeFeatures = CATALOG_FEATURES.filter(([k]) => cat[k]).map(([, label]) => label);
+      if (activeFeatures.length) {
+        const featWrap = document.createElement('div');
+        const lbl = document.createElement('div');
+        lbl.className = 'sd-sec-lbl';
+        lbl.textContent = 'ARCHITECTURAL FEATURES';
+        featWrap.appendChild(lbl);
+        const fList = document.createElement('div');
+        fList.className = 'sd-features';
+        for (const f of activeFeatures) {
+          const chip = document.createElement('span');
+          chip.className = 'sd-pill';
+          chip.textContent = f;
+          fList.appendChild(chip);
+        }
+        featWrap.appendChild(fList);
+        panel.appendChild(featWrap);
+      }
+
+      if (cat.notes) {
+        const notes = document.createElement('div');
+        notes.className = 'sd-notes';
+        notes.textContent = cat.notes;
+        panel.appendChild(notes);
+      }
+    } else {
+      const notes = document.createElement('div');
+      notes.className = 'sd-notes';
+      notes.textContent = `${entry.region} · Footprint radius ~${Math.round(entry.radius)} m.`;
+      panel.appendChild(notes);
+    }
+
+    const tpBtn = document.createElement('button');
+    tpBtn.type = 'button';
+    tpBtn.id = 'search-detail-tp';
+    tpBtn.textContent = `TELEPORT TO ${entry.name.toUpperCase()}`;
+    tpBtn.addEventListener('click', () => this.teleportToBuilding(entry));
+    panel.appendChild(tpBtn);
+  }
+
+  _computeBuildingFrontSpot(entry) {
+    const d = entry.radius + 14;
+    const t = this.player?.terrain;
+    const xMin = Number.isFinite(t?.xMin) ? t.xMin + 25 : -1175;
+    const xMax = Number.isFinite(t?.xMax) ? t.xMax - 25 : 1175;
+    const zMin = Number.isFinite(t?.zMin) ? t.zMin + 25 : -1175;
+    const zMax = Number.isFinite(t?.zMax) ? t.zMax - 25 : 1175;
+
+    // Collect nearby road points once for the 8 radial candidates
+    const roadPts = [];
+    const searchR = d + 85;
+    const roads = this.data?.roads || [];
+    for (let i = 0; i < roads.length; i++) {
+      const pts = roads[i]?.p;
+      if (!pts) continue;
+      for (let j = 0; j < pts.length; j++) {
+        const rx = pts[j][0];
+        const rz = pts[j][1];
+        if (Math.abs(rx - entry.cx) <= searchR && Math.abs(rz - entry.cz) <= searchR) {
+          roadPts.push(pts[j]);
+        }
+      }
+    }
+
+    const px = this.player?.pos?.x ?? entry.cx;
+    const pz = this.player?.pos?.z ?? (entry.cz + d);
+    const colliders = this._allBuildingColliders || [];
+
+    let best = null;
+    for (let k = 0; k < 8; k++) {
+      const angle = (Math.PI / 4) * k;
+      const tx = Math.max(xMin, Math.min(xMax, entry.cx + Math.cos(angle) * d));
+      const tz = Math.max(zMin, Math.min(zMax, entry.cz + Math.sin(angle) * d));
+
+      let blocked = false;
+      for (let i = 0; i < colliders.length; i++) {
+        const other = colliders[i];
+        if (Math.abs(other.cx - entry.cx) < 0.01 && Math.abs(other.cz - entry.cz) < 0.01) continue;
+        const dx = tx - other.cx;
+        const dz = tz - other.cz;
+        const minClear = other.radius + 3;
+        if (dx * dx + dz * dz < minClear * minClear) {
+          blocked = true;
+          break;
+        }
+      }
+
+      let roadDist = Infinity;
+      for (let i = 0; i < roadPts.length; i++) {
+        const rd = Math.hypot(tx - roadPts[i][0], tz - roadPts[i][1]);
+        if (rd < roadDist) roadDist = rd;
+      }
+
+      const approachDist = Math.hypot(tx - px, tz - pz);
+      const hasRoad = roadDist < 80;
+      const score = (blocked ? 1e6 : 0) + (hasRoad ? roadDist : 500 + approachDist * 0.25);
+
+      if (!best || score < best.score) {
+        best = { x: tx, z: tz, score };
+      }
+    }
+
+    const tx = best ? best.x : entry.cx;
+    const tz = best ? best.z : entry.cz + d;
+    const yaw = Math.atan2(tx - entry.cx, tz - entry.cz);
+    return { x: tx, z: tz, yaw };
+  }
+
+  teleportToBuilding(entry) {
+    if (!entry) return;
+    const spot = this._computeBuildingFrontSpot(entry);
+    const dist = Math.round(Math.hypot(spot.x - this.player.pos.x, spot.z - this.player.pos.z));
+    this.closeSearchPalette();
+    if (this.tourActive) this.stopTour();
+    this.player.camPitch = 0.24;
+    this.player.teleport(spot.x, spot.z, spot.yaw);
+    this._miniPulseAt = performance.now();
+    this.showBanner('TELEPORTED', entry.name.toUpperCase(), `${entry.region} · ${entry.category}`, 3200);
+    this.addChat('DIRECTORY', `Teleported to ${entry.name} (${entry.region}, ${dist} m).`, true);
   }
 
   setFoundEggsRef(setRef) {
@@ -1052,6 +1796,7 @@ export class CampusHUD {
   }
 
   startTour(idx = 0) {
+    this.closeSearchPalette();
     this._setSettingsOpen(false);
     for (const id of ['teleport-modal', 'eggs-modal', 'help-modal']) {
       const m = document.getElementById(id);
@@ -1414,6 +2159,7 @@ export class CampusHUD {
     const bar = document.getElementById('photo-bar');
     if (bar) bar.style.display = next ? 'flex' : 'none';
     if (next) {
+      this.closeSearchPalette();
       this._setSettingsOpen(false);
       for (const id of ['teleport-modal', 'eggs-modal', 'help-modal']) {
         const m = document.getElementById(id);

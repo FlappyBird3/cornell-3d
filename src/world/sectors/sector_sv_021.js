@@ -40,6 +40,13 @@ export function buildSector(ctx) {
     signRed: mat('#b3202a', 0.6),
     glow: new THREE.MeshStandardMaterial({ color: '#fff4d8', emissive: '#ffe4a8', emissiveIntensity: 0.6, roughness: 0.4 }),
   };
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffdca0,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
 
   const add = (geo, m, x, y, z, ry = 0) => {
     const mesh = new THREE.Mesh(geo, m);
@@ -230,13 +237,12 @@ export function buildSector(ctx) {
     add(new THREE.CylinderGeometry(0.18, 0.18, 0.4, 10), M.bronze, lx, ly - 0.3, lz);
     add(new THREE.CylinderGeometry(0.42, 0.25, 0.22, 16), M.bronze, lx, ly + 5.2, lz);
     add(new THREE.CylinderGeometry(0.3, 0.3, 0.06, 16), M.glow, lx, ly + 5.07, lz);
-    if (ctx.nightLights) {
-      const pl = new THREE.PointLight('#ffdca0', 0, 16, 2);
-      pl.position.set(lx, ly + 4.9, lz);
-      pl.userData.nightIntensity = 10;
-      group.add(pl);
-      if (Array.isArray(ctx.nightLights)) ctx.nightLights.push(pl);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.82, 10, 8), warmHaloMat);
+    halo.position.set(lx, ly + 4.98, lz);
+    halo.scale.set(1.25, 0.75, 1.25);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    group.add(halo);
     // "No Parking / Fire Lane" sign on the lamp pole.
     add(new THREE.BoxGeometry(0.04, 0.6, 0.32), M.sign, lx - 0.1, ly + 1.9, lz);
     add(new THREE.BoxGeometry(0.045, 0.1, 0.32), M.signRed, lx - 0.1, ly + 2.12, lz);
@@ -327,6 +333,22 @@ export function buildSector(ctx) {
   // Storm drain grates at the lane edges.
   add(new THREE.BoxGeometry(0.9, 0.04, 0.5), M.bronze, -372.2, getHeight(-372.2, -100) + 0.26, -100);
   add(new THREE.BoxGeometry(0.5, 0.04, 0.9), M.bronze, CX + 2.4, getHeight(CX + 2.4, CZ - 9) + 0.26, CZ - 9);
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        M.glow.emissiveIntensity += (glowTarget - M.glow.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

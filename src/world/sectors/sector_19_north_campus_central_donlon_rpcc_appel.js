@@ -283,7 +283,7 @@ function makeMonumentSignTexture(title, subtitle = 'CORNELL UNIVERSITY') {
 }
 
 export function buildSector(ctx) {
-  const { scene, getHeight, nightLights } = ctx;
+  const { scene, getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_19_north_campus_central';
 
@@ -338,6 +338,13 @@ export function buildSector(ctx) {
     emissive: new THREE.Color('#ffd280'),
     emissiveIntensity: 1.5,
     roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd285,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
   const yellowPaintMat = new THREE.MeshStandardMaterial({ color: '#e2bd40', roughness: 0.8 });
 
@@ -510,6 +517,12 @@ export function buildSector(ctx) {
     const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.48, 6), lampGlowMat);
     lantern.position.y = 4.15;
     lp.add(lantern);
+
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), warmHaloMat);
+    halo.position.y = 4.15;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lp.add(halo);
 
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.24, 6), ironMat);
     cap.position.y = 4.5;
@@ -1009,12 +1022,36 @@ export function buildSector(ctx) {
     addCampusLamppost(508, -826);
   }
 
-  // Optional subtle warm night light at High Rise 5 / RPCC plaza pergola
-  if (Array.isArray(nightLights)) {
-    const plazaLight = new THREE.PointLight(0xffd285, 1.8, 22, 1.6);
-    plazaLight.position.set(662, getHeight(662, -894) + 3.4, -894);
-    group.add(plazaLight);
-    nightLights.push(plazaLight);
+  // Warm lantern orb & concentric halos under the High Rise 5 / RPCC plaza pergola
+  // (kept outside the RPCC group so its color-threshold re-skinning cannot touch them)
+  {
+    const orbY = getHeight(662, -894) + 3.4;
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), lampGlowMat);
+    orb.position.set(662, orbY, -894);
+    group.add(orb);
+    for (const r of [1.35, 2.4]) {
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), warmHaloMat);
+      halo.position.set(662, orbY, -894);
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      group.add(halo);
+    }
+  }
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

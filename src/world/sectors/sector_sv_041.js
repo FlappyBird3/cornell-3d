@@ -64,7 +64,6 @@ function makeMonumentPlaqueTexture() {
 
 export function buildSector(ctx) {
   const getH = (x, z) => (typeof ctx.getHeight === 'function' ? ctx.getHeight(x, z) : 0);
-  const nightLights = Array.isArray(ctx.nightLights) ? ctx.nightLights : [];
 
   const group = new THREE.Group();
   group.name = 'sector_sv_041';
@@ -90,6 +89,13 @@ export function buildSector(ctx) {
     emissive: '#ffcf78',
     emissiveIntensity: 0.65,
     roughness: 0.25,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffca78,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
   const matGlass = new THREE.MeshStandardMaterial({
     color: '#2a3d4f',
@@ -228,13 +234,20 @@ export function buildSector(ctx) {
       sconceCap.position.set(1.98, 3.52, sz);
       sconceCap.rotation.y = Math.PI / 4;
       portico.add(sconceCap);
+      const sconceHalo = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), warmHaloMat);
+      sconceHalo.position.set(1.98, 3.25, sz);
+      sconceHalo.castShadow = false;
+      sconceHalo.receiveShadow = false;
+      portico.add(sconceHalo);
     }
 
-    // Warm entrance night light
-    const entryLight = new THREE.PointLight('#ffca78', 2.0, 22, 1.7);
-    entryLight.position.set(2.3, 3.6, 0);
-    portico.add(entryLight);
-    nightLights.push(entryLight);
+    // Broad warm entrance wash
+    const entryWash = new THREE.Mesh(new THREE.SphereGeometry(1.75, 12, 8), warmHaloMat);
+    entryWash.position.set(2.25, 3.35, 0);
+    entryWash.scale.set(0.9, 0.75, 1.35);
+    entryWash.castShadow = false;
+    entryWash.receiveShadow = false;
+    portico.add(entryWash);
 
     // Stone walkway pavers connecting steps to turnaround road
     for (let i = 0; i < 4; i++) {
@@ -777,7 +790,7 @@ export function buildSector(ctx) {
   }
 
   // Classic Cornell Acorn Campus Streetlamps
-  function addCampusLamp(x, z, addLight = false) {
+  function addCampusLamp(x, z, _addLight = false) {
     const y = getH(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -800,12 +813,11 @@ export function buildSector(ctx) {
     finial.position.y = 4.65;
     g.add(finial);
 
-    if (addLight) {
-      const pl = new THREE.PointLight('#ffd28a', 1.4, 24, 1.8);
-      pl.position.set(0, 4.35, 0);
-      g.add(pl);
-      nightLights.push(pl);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), warmHaloMat);
+    halo.position.y = 4.35;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    g.add(halo);
     group.add(g);
   }
 
@@ -922,6 +934,22 @@ export function buildSector(ctx) {
     nozzle.position.y = 0.62;
     hyd.add(nozzle);
     group.add(hyd);
+  }
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        matLampGlobe.emissiveIntensity += (glowTarget - matLampGlobe.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

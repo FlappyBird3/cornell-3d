@@ -179,7 +179,7 @@ function makeConcreteSidewalkTex() {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_004_dewitt_place';
 
@@ -202,6 +202,13 @@ export function buildSector(ctx) {
     emissive: new THREE.Color('#ffd382'),
     emissiveIntensity: 1.5,
     roughness: 0.25,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf78,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   const foliageMats = [
@@ -475,12 +482,12 @@ export function buildSector(ctx) {
 
       group.add(armGroup);
 
-      if (nightLights) {
-        const pt = new THREE.PointLight('#ffcf78', 0, 26, 1.8);
-        pt.position.set(p.x + Math.cos(p.lampYaw) * 3.4, py + p.h - 1.8, p.z - Math.sin(p.lampYaw) * 3.4);
-        group.add(pt);
-        nightLights.push(pt);
-      }
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 8), warmHaloMat);
+      halo.position.set(3.48, 0.58, 0);
+      halo.scale.set(1.25, 0.72, 1.25);
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      armGroup.add(halo);
     }
 
     if (p.hasGuy) {
@@ -577,12 +584,11 @@ export function buildSector(ctx) {
     lLens.position.set(lx - 0.85, ly + 5.47, lz);
     group.add(lLens);
 
-    if (nightLights) {
-      const pt = new THREE.PointLight('#ffe0a2', 0, 20, 1.8);
-      pt.position.set(lx - 0.85, ly + 5.2, lz);
-      group.add(pt);
-      nightLights.push(pt);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), warmHaloMat);
+    halo.position.set(lx - 0.85, ly + 5.38, lz);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    group.add(halo);
   }
 
   // 6. ICONIC CONCRETE CULVERT HEADWALL (WITH STREET-ART MURAL) & FIELDSTONE RETAINING WALL ON EAST STEWART AVE
@@ -904,6 +910,22 @@ export function buildSector(ctx) {
   addParkedCar(-444.3, 229.0, 0.24, '#b82824');
   addParkedCar(-445.9, 222.5, 0.24, '#2c3340');
   addParkedCar(-430.9, 281.5, 0.42, '#cfd4da');
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

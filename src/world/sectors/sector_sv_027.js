@@ -69,6 +69,20 @@ export function buildSector(ctx) {
     emissiveIntensity: 0.9,
     roughness: 0.25,
   });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd68a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const blueHaloMat = new THREE.MeshBasicMaterial({
+    color: 0x2b7bff,
+    transparent: true,
+    opacity: 0.08,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   const matDumpster = new THREE.MeshStandardMaterial({ color: 0x232629, roughness: 0.72, metalness: 0.25 });
 
   function addBox(parent, w, h, d, x, y, z, mat, rx = 0, ry = 0, rz = 0) {
@@ -331,12 +345,11 @@ export function buildSector(ctx) {
       const globe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), matBlueBeacon);
       globe.position.set(0, 3.58, 0.46);
       bl.add(globe);
-      if (ctx.nightLights) {
-        const pt = new THREE.PointLight(0x2b7bff, 1.4, 12);
-        pt.position.set(0, 3.5, 0.46);
-        bl.add(pt);
-        ctx.nightLights.push(pt);
-      }
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), blueHaloMat);
+      halo.position.set(0, 3.58, 0.46);
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      bl.add(halo);
       // White "NO PARKING" sign on shaft
       addBox(bl, 0.42, 0.55, 0.04, 0, 2.05, 0.08, matWhiteTrim);
       // Yellow call box lower on shaft
@@ -631,12 +644,12 @@ export function buildSector(ctx) {
     const lampBulb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.36), matLampGlow);
     lampBulb.position.set(p2x, p2y + 8.75, p2z + 2.78);
     group.add(lampBulb);
-    if (ctx.nightLights) {
-      const sl = new THREE.PointLight(0xffd68a, 2.2, 24);
-      sl.position.set(p2x, p2y + 8.4, p2z + 2.8);
-      group.add(sl);
-      ctx.nightLights.push(sl);
-    }
+    const lampHalo = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 8), warmHaloMat);
+    lampHalo.position.set(p2x, p2y + 8.65, p2z + 2.78);
+    lampHalo.scale.set(1.25, 0.72, 1.25);
+    lampHalo.castShadow = false;
+    lampHalo.receiveShadow = false;
+    group.add(lampHalo);
 
     // Overhead power lines spanning Pole 1 <-> Pole 2 and extending west/east
     const p1TopA = new THREE.Vector3(p1x, p1y + 9.4, p1z);
@@ -687,6 +700,26 @@ export function buildSector(ctx) {
     addDeciduousTree(-310.5, 417.5, 14.0, 4.4, 2);   // Tree behind NE of 112 Edgemoor
     addDeciduousTree(-369.5, 471.0, 15.5, 4.8, 3);   // Mature tree west of Chi Phi (real_180 & real_240)
     addDeciduousTree(-321.0, 469.5, 14.5, 4.6, 1);   // Mature tree east of Chi Phi (real_120)
+  }
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        matLampGlow.emissiveIntensity += (glowTarget - matLampGlow.emissiveIntensity) * blend;
+        const blueHaloTarget = isNight ? 0.34 : (isSunset ? 0.2 : 0.08);
+        const blueGlowTarget = isNight ? 2.7 : (isSunset ? 2.0 : 1.2);
+        blueHaloMat.opacity += (blueHaloTarget - blueHaloMat.opacity) * blend;
+        matBlueBeacon.emissiveIntensity += (blueGlowTarget - matBlueBeacon.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

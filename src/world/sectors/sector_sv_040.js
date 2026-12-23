@@ -29,7 +29,7 @@ const LCA_POLY = [
 ];
 
 export function buildSector(ctx) {
-  const { getHeight, makeSignTexture, nightLights } = ctx;
+  const { getHeight, makeSignTexture } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_040';
 
@@ -58,6 +58,13 @@ export function buildSector(ctx) {
     emissive: '#ffbb55',
     emissiveIntensity: 0.8,
     roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffca7a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   // ---------------------------------------------------------------------------
@@ -279,12 +286,11 @@ export function buildSector(ctx) {
   const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 0.28), matLampGlow);
   lantern.position.set(entryX, entryY + 2.9, entryZ);
   group.add(lantern);
-  if (Array.isArray(nightLights)) {
-    const pt = new THREE.PointLight('#ffca7a', 0, 14, 1.8);
-    pt.position.set(entryX, entryY + 2.7, entryZ - 0.5);
-    group.add(pt);
-    nightLights.push(pt);
-  }
+  const lanternHalo = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), warmHaloMat);
+  lanternHalo.position.set(entryX, entryY + 2.85, entryZ - 0.15);
+  lanternHalo.castShadow = false;
+  lanternHalo.receiveShadow = false;
+  group.add(lanternHalo);
 
   // ---------------------------------------------------------------------------
   // 2. LAMBDA CHI ALPHA DRIVEWAY, PARKING APRON & DUMPSTER ENCLOSURE
@@ -607,6 +613,22 @@ export function buildSector(ctx) {
   addDeciduousTree(-247.0, 480.0, 1.15, 2);
   addDeciduousTree(-253.0, 465.5, 1.1, 1);
   addPineTree(-246.5, 492.0, 1.1);
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        matLampGlow.emissiveIntensity += (glowTarget - matLampGlow.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

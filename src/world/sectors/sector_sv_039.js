@@ -191,6 +191,13 @@ export function buildSector(ctx) {
     emissiveIntensity: 0.4,
     roughness: 0.3,
   });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd699,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
 
   const foliageMats = [
     new THREE.MeshStandardMaterial({ color: '#3a6b2c', roughness: 0.88 }),
@@ -345,13 +352,11 @@ export function buildSector(ctx) {
     cap.position.y = 4.65;
     p.add(cap);
 
-    if (ctx.nightLights) {
-      const pt = new THREE.PointLight('#ffd699', 0, 22);
-      pt.position.set(x, y + 4.4, z);
-      pt.userData.nightIntensity = 8;
-      ctx.nightLights.push(pt);
-      group.add(pt);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), warmHaloMat);
+    halo.position.y = 4.35;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    p.add(halo);
     group.add(p);
   }
 
@@ -675,13 +680,15 @@ export function buildSector(ctx) {
     head.position.set(0, 8.7, -1.95);
     cobra.add(head);
 
-    if (ctx.nightLights) {
-      const pt = new THREE.PointLight('#fff0d0', 0, 28);
-      pt.position.set(lx, ly + 8.4, lz - 1.9);
-      pt.userData.nightIntensity = 12;
-      ctx.nightLights.push(pt);
-      group.add(pt);
-    }
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.56), lampGlobeMat);
+    lens.position.set(0, 8.61, -1.95);
+    cobra.add(lens);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(1.25, 10, 8), warmHaloMat);
+    halo.position.set(0, 8.48, -1.95);
+    halo.scale.set(1.25, 0.72, 1.25);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    cobra.add(halo);
     group.add(cobra);
 
     // Wooden utility poles flanking downhill West Ave / University Ave (sv_240, sv_300)
@@ -832,6 +839,22 @@ export function buildSector(ctx) {
       hedge.receiveShadow = true;
       group.add(hedge);
     }
+  }
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlobeMat.emissiveIntensity += (glowTarget - lampGlobeMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

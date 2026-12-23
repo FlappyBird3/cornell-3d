@@ -280,7 +280,8 @@ function addCurbRibbon(group, getHeight, pts, width, height, mat, yOffset = 0.0)
   }
 }
 
-function addStreetlight(group, ctx, x, z, height = 9.5, armYaw = 0, style = 'cobra') {
+function addStreetlight(group, ctx, x, z, height = 9.5, armYaw = 0, style = 'cobra', glowMats) {
+  const { diffuserMat, warmHaloMat } = glowMats;
   const y = ctx.getHeight(x, z);
   const poleGroup = new THREE.Group();
   poleGroup.position.set(x, y, z);
@@ -308,42 +309,31 @@ function addStreetlight(group, ctx, x, z, height = 9.5, armYaw = 0, style = 'cob
   pole.castShadow = true;
   poleGroup.add(pole);
 
-  let bulbPos;
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(isCobra ? 1.05 : 0.72, 10, 8), warmHaloMat);
+  halo.castShadow = false;
+  halo.receiveShadow = false;
   if (isCobra) {
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.85), poleMat);
     head.position.set(Math.sin(armYaw) * 0.35, height + 0.02, Math.cos(armYaw) * 0.35);
     head.rotation.y = armYaw;
     poleGroup.add(head);
-    bulbPos = new THREE.Vector3(
-      x + Math.sin(armYaw) * 0.45,
-      y + height - 0.08,
-      z + Math.cos(armYaw) * 0.45
-    );
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.62), diffuserMat);
+    lens.position.set(Math.sin(armYaw) * 0.42, height - 0.08, Math.cos(armYaw) * 0.42);
+    lens.rotation.y = armYaw;
+    poleGroup.add(lens);
+    halo.position.set(Math.sin(armYaw) * 0.42, height - 0.14, Math.cos(armYaw) * 0.42);
   } else {
     // Modern square bronze Cornell pedestrian lamp head
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.56), poleMat);
     cap.position.y = height + 0.08;
     poleGroup.add(cap);
-    const diffuser = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.18, 0.36),
-      new THREE.MeshStandardMaterial({
-        color: '#fff4d8',
-        emissive: '#ffdf9e',
-        emissiveIntensity: 0.2,
-        roughness: 0.3,
-      })
-    );
+    const diffuser = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.36), diffuserMat);
     diffuser.position.y = height - 0.06;
     poleGroup.add(diffuser);
-    bulbPos = new THREE.Vector3(x, y + height - 0.12, z);
+    halo.position.set(0, height - 0.06, 0);
   }
 
-  if (ctx.nightLights && Array.isArray(ctx.nightLights)) {
-    const pl = new THREE.PointLight('#ffdca8', 0, 18, 1.8);
-    pl.position.copy(bulbPos);
-    group.add(pl);
-    ctx.nightLights.push(pl);
-  }
+  poleGroup.add(halo);
 
   group.add(poleGroup);
   return poleGroup;
@@ -458,6 +448,20 @@ export function buildSector(ctx) {
   const graniteCurbMat = new THREE.MeshStandardMaterial({ color: '#a8a59e', roughness: 0.84 });
   const asphaltPathMat = new THREE.MeshStandardMaterial({ color: '#4c4f54', roughness: 0.92 });
   const boulderMat = new THREE.MeshStandardMaterial({ color: '#86847d', roughness: 0.92 });
+  const diffuserMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d8',
+    emissive: '#ffdf9e',
+    emissiveIntensity: 0.2,
+    roughness: 0.3,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffdca8,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lampMats = { diffuserMat, warmHaloMat };
 
   // =========================================================================
   // 1. NOYES COMMUNITY RECREATION CENTER — EAST & SE ARCHITECTURAL DETAILING
@@ -554,7 +558,7 @@ export function buildSector(ctx) {
   }
 
   // Dark bronze square-head pedestrian lamp + white NO PARKING sign in front of SE pier (sv_000 & sv_300)
-  const noyesLamp = addStreetlight(group, ctx, -259.3, 186.8, 4.3, 0, 'pedestrian');
+  const noyesLamp = addStreetlight(group, ctx, -259.3, 186.8, 4.3, 0, 'pedestrian', lampMats);
   const npSign = new THREE.Mesh(
     new THREE.BoxGeometry(0.32, 0.46, 0.04),
     new THREE.MeshStandardMaterial({ map: makeNoParkingSignTexture(), roughness: 0.6 })
@@ -663,7 +667,7 @@ export function buildSector(ctx) {
   addShrubCluster(group, getHeight, -247.5, 188.5, 1.2, 0.7, '#457b30');
 
   // Streetlight on west side of Campus Rd north of island (sv_000 & sv_060)
-  addStreetlight(group, ctx, -239.2, 176.2, 9.2, Math.PI * 0.65, 'cobra');
+  addStreetlight(group, ctx, -239.2, 176.2, 9.2, Math.PI * 0.65, 'cobra', lampMats);
 
   // =========================================================================
   // 3. EAST SIDE OF CAMPUS ROAD — GRANITE CURB, ASPHALT SIDEWALK, UPHILL PATH,
@@ -696,11 +700,11 @@ export function buildSector(ctx) {
   addCurbRibbon(group, getHeight, uphillPathPts, 2.1, 0.12, asphaltPathMat, 0.02);
 
   // Tall galvanized streetlight pole on east grass verge (dead-center in sv_120, left in sv_180)
-  addStreetlight(group, ctx, -239.6, 205.2, 9.6, -Math.PI * 0.65, 'cobra');
+  addStreetlight(group, ctx, -239.6, 205.2, 9.6, -Math.PI * 0.65, 'cobra', lampMats);
 
   // Pedestrian light poles along uphill footpath (sv_120 & sv_180)
-  addStreetlight(group, ctx, -236.2, 219.5, 4.4, 0, 'pedestrian');
-  addStreetlight(group, ctx, -233.0, 230.5, 4.4, 0, 'pedestrian');
+  addStreetlight(group, ctx, -236.2, 219.5, 4.4, 0, 'pedestrian', lampMats);
+  addStreetlight(group, ctx, -233.0, 230.5, 4.4, 0, 'pedestrian', lampMats);
 
   // Dense lush woodland tree wall on the steep uphill slope east of Campus Rd
   // (x ∈ [-237, -216], z ∈ [190, 226] — within 40m of point 046)
@@ -857,6 +861,22 @@ export function buildSector(ctx) {
   // =========================================================================
   // Silver sedan heading uphill (NE) in the right lane of Campus Rd
   addSedanCar(group, getHeight, -232.3, 188.2, 2.28, '#c3cad1');
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        diffuserMat.emissiveIntensity += (glowTarget - diffuserMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

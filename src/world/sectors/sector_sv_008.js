@@ -25,7 +25,7 @@ export const BUILDING_OVERRIDES = {
 };
 
 export function buildSector(ctx) {
-  const { getHeight, makeSignTexture, nightLights } = ctx;
+  const { getHeight, makeSignTexture } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_008';
 
@@ -48,6 +48,13 @@ export function buildSector(ctx) {
     emissive: 0xffdf9a,
     emissiveIntensity: 0.65,
     roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffdfa8,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   const foliageMats = [
@@ -546,7 +553,7 @@ export function buildSector(ctx) {
   addGroundRibbon(swPts, 1.85, 0.28, 0.08, concreteMat);
 
   // Modern gray metal cobra-head / rectangular LED street lamps (sv_0, sv_60, sv_120)
-  function addStreetLamp(x, z, armAngleY, height = 7.2, addLight = false) {
+  function addStreetLamp(x, z, armAngleY, height = 7.2, _addLight = false) {
     const y = hAt(x, z);
     const lamp = new THREE.Group();
     lamp.position.set(x, y, z);
@@ -573,12 +580,12 @@ export function buildSector(ctx) {
     lens.position.set(0, height - 0.25, 1.42);
     lamp.add(lens);
 
-    if (addLight && Array.isArray(nightLights)) {
-      const pl = new THREE.PointLight(0xffdfa8, 0, 22, 1.8);
-      pl.position.set(0, height - 0.6, 1.42);
-      lamp.add(pl);
-      nightLights.push(pl);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), warmHaloMat);
+    halo.position.set(0, height - 0.32, 1.42);
+    halo.scale.set(1.2, 0.72, 1.2);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lamp.add(halo);
 
     group.add(lamp);
   }
@@ -791,6 +798,22 @@ export function buildSector(ctx) {
   ];
   for (const [sx, sz, r, sd] of shrubSpots) {
     addShrubCluster(sx, sz, r, sd);
+  }
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

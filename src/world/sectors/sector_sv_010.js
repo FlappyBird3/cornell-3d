@@ -97,6 +97,13 @@ export function buildSector(ctx) {
       roughness: 0.25,
     }),
   };
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd28a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
 
   function addBox(w, h, d, mat, x, y, z, ry = 0, parent = group) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -494,12 +501,11 @@ export function buildSector(ctx) {
       lamp.add(cap);
       group.add(lamp);
 
-      if (Array.isArray(ctx?.nightLights)) {
-        const pt = new THREE.PointLight(0xffd28a, 0, 18, 1.6);
-        pt.position.set(x, gy + 4.5, z);
-        group.add(pt);
-        ctx.nightLights.push(pt);
-      }
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 8), warmHaloMat);
+      halo.position.y = 4.52;
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      lamp.add(halo);
     }
 
     const lampSpecs = [
@@ -709,6 +715,22 @@ export function buildSector(ctx) {
     [-409.0, -363.0, 3, 0.85],
   ];
   for (const [x, z, cnt, rad] of shrubSpots) addShrubCluster(x, z, cnt, rad);
+
+  // Smooth day / sunset / night fade for lamp lenses & additive halos
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        mats.lampGlow.emissiveIntensity += (glowTarget - mats.lampGlow.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

@@ -571,7 +571,7 @@ export function buildSector(ctx) {
       ],
       0.85,
       1.28,
-      0.18,
+      1.1,
       limestoneMat
     );
   }
@@ -695,7 +695,7 @@ export function buildSector(ctx) {
     const poleCoords = [
       [-295.8, -140.4],
       [-299.5, -155.8],
-      [-310.0, -142.2],
+      [-310.0, -140.5],
     ];
     for (const [ux, uz] of poleCoords) {
       const uy = getH(ux, uz);
@@ -740,8 +740,9 @@ export function buildSector(ctx) {
       const cx = -256.8 + i * 0.45;
       const cz = -134.2 + i * 0.95;
       const cy = getH(cx, cz);
+      const topY = Math.max(getH(cx - 1.2, cz), getH(cx + 1.2, cz), cy) + 0.31;
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.05, 0.5), paintWhiteMat);
-      stripe.position.set(cx, cy + 0.05, cz);
+      stripe.position.set(cx, topY, cz);
       stripe.rotation.y = -0.45;
       stripe.receiveShadow = true;
       group.add(stripe);
@@ -769,6 +770,21 @@ export function buildSector(ctx) {
     addDeciduousTree(-238.0, -130.5, 1.15, 17);
     addDeciduousTree(-242.5, -123.0, 1.1, 19);
 
+    // Helper: 4-wheel DEM seating with pitch/roll and road surface lift
+    function seatVehicle(cg, x, z, ry, halfTrack = 0.92, halfBase = 1.35, lift = 0.28) {
+      const cosY = Math.cos(ry);
+      const sinY = Math.sin(ry);
+      const fl = getH(x - halfTrack * cosY + halfBase * sinY, z + halfTrack * sinY + halfBase * cosY);
+      const fr = getH(x + halfTrack * cosY + halfBase * sinY, z - halfTrack * sinY + halfBase * cosY);
+      const rl = getH(x - halfTrack * cosY - halfBase * sinY, z + halfTrack * sinY - halfBase * cosY);
+      const rr = getH(x + halfTrack * cosY - halfBase * sinY, z - halfTrack * sinY - halfBase * cosY);
+      cg.position.set(x, (fl + fr + rl + rr) * 0.25 + lift, z);
+      cg.rotation.order = 'YXZ';
+      cg.rotation.y = ry;
+      cg.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+      cg.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
+    }
+
     // Parallel-parked campus vehicles along east side of West Ave curve (sv_120, sv_180)
     const parkedCars = [
       { x: -247.8, z: -124.5, ry: 0.12, color: '#264b8a', isTruck: true },
@@ -777,10 +793,8 @@ export function buildSector(ctx) {
       { x: -247.5, z: -105.8, ry: 0.04, color: '#b52824', isTruck: true },
     ];
     for (const car of parkedCars) {
-      const cy = getH(car.x, car.z);
       const cg = new THREE.Group();
-      cg.position.set(car.x, cy, car.z);
-      cg.rotation.y = car.ry;
+      seatVehicle(cg, car.x, car.z, car.ry, 0.92, 1.35, 0.28);
       const bodyMat = new THREE.MeshStandardMaterial({ color: car.color, roughness: 0.35, metalness: 0.45 });
       const bodyLen = car.isTruck ? 4.8 : 4.3;
       const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.85, bodyLen), bodyMat);

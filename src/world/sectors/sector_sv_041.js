@@ -513,9 +513,9 @@ export function buildSector(ctx) {
       const segLen = Math.hypot(px1 - px0, pz1 - pz0);
       const yaw = Math.atan2(px1 - px0, pz1 - pz0);
 
-      // Crushed gravel path deck
-      const gravel = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.45, segLen + 0.25), matGravel);
-      gravel.position.set(pxm, pym - 0.16, pzm);
+      // Crushed gravel path deck (deepened to anchor on steep gorge rim drop-off)
+      const gravel = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.65, segLen + 0.25), matGravel);
+      gravel.position.set(pxm, pym - 0.76, pzm);
       gravel.rotation.y = yaw;
       gravel.receiveShadow = true;
       group.add(gravel);
@@ -544,9 +544,9 @@ export function buildSector(ctx) {
       rail.rotation.x = Math.PI / 2 - Math.atan2(fy1 - fy0, segLen);
       group.add(rail);
 
-      // Semi-transparent chain-link mesh panel
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(segLen, 1.22), matChainMesh);
-      panel.position.set(fxm, fym + 0.62, fzm);
+      // Semi-transparent chain-link mesh panel (extended downward to seat on steep gorge slope)
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(segLen, 1.85), matChainMesh);
+      panel.position.set(fxm, fym + 0.30, fzm);
       panel.rotation.y = yaw + Math.PI / 2;
       group.add(panel);
     }
@@ -622,8 +622,13 @@ export function buildSector(ctx) {
 
   // Wild grass tufts & ferns carpeting the steep embankment (z = -346 to -370)
   for (let i = 0; i < 42; i++) {
-    const gx = -282 + rand() * 54;
+    let gx = -282 + rand() * 54;
     const gz = -346.5 - rand() * 23.0;
+    // Keep clear of Chi Psi Fraternity NE wing footprint
+    if (gz > -356.0) {
+      const chiPsiEastX = -277.59 + ((gz + 355.46) / 14.98) * 4.13;
+      if (gx < chiPsiEastX + 1.0) gx = Math.max(-275.8, chiPsiEastX + 1.0);
+    }
     const gy = getH(gx, gz);
     const isFern = rand() > 0.45;
     const tuft = new THREE.Mesh(
@@ -740,7 +745,7 @@ export function buildSector(ctx) {
   const lawnTrees = [
     [-245.5, -338.5, 'decid', 12.0, 3.8],
     [-241.0, -327.0, 'decid', 13.0, 4.0],
-    [-244.0, -311.5, 'decid', 11.5, 3.5],
+    [-242.5, -308.5, 'decid', 11.5, 3.5],
     [-256.5, -309.5, 'decid', 12.5, 3.8],
     [-269.0, -310.5, 'conif', 13.5, 3.0],
     [-274.5, -359.5, 'conif', 14.5, 3.2],
@@ -918,8 +923,8 @@ export function buildSector(ctx) {
 
   // Ithaca Red Fire Hydrant near SE driveway curve
   {
-    const hx = -252.8;
-    const hz = -318.8;
+    const hx = -248.0;
+    const hz = -321.5;
     const hy = getH(hx, hz);
     const hyd = new THREE.Group();
     hyd.position.set(hx, hy, hz);

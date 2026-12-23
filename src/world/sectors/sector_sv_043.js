@@ -369,7 +369,7 @@ export function buildSector(ctx) {
   // =========================================================================
   {
     const pathPts = [
-      [-267.0, 108.6],
+      [-268.4, 109.2],
       [-274.5, 113.0],
       [-282.5, 117.5],
       [-289.8, 121.6],
@@ -779,13 +779,13 @@ export function buildSector(ctx) {
   // Hans Bethe courtyard entry walkway (sv_180, sv_240)
   addCampusLamp(-285.8, 123.6);
   // South along Gothics Way (sv_120)
-  addCampusLamp(-262.4, 126.5);
+  addCampusLamp(-265.8, 126.5);
   // Tall West Ave street light pole west curb (sv_060, sv_120)
   addCampusLamp(-252.4, 96.2, { tall: true, noLight: true });
 
   // Campus wayfinding kiosk along Gothics Way south (sv_120)
   {
-    const sx = -263.4;
+    const sx = -265.0;
     const sz = 131.2;
     const sy = getH(sx, sz);
     const kiosk = new THREE.Group();

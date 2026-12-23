@@ -308,41 +308,64 @@ export function buildSector(ctx) {
     }
   }
 
+  // Helper: 3-segment terrain-draped stripe strip resting flush on sloped parking apron
+  function addSlopedStripe(cx, cz, length, width, rotY, yLift, mat) {
+    const geo = new THREE.PlaneGeometry(length, width, 3, 1);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const cosY = Math.cos(rotY);
+    const sinY = Math.sin(rotY);
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i);
+      const lz = pos.getZ(i);
+      const wx = cx + lx * cosY + lz * sinY;
+      const wz = cz - lx * sinY + lz * cosY;
+      pos.setXYZ(i, wx, getHeight(wx, wz) + yLift, wz);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
   // Yellow cross-hatched No-Parking zone right in front of the Arts Quad stairs (z = -125.2..-120.8)
   {
     const s = centralAveSample(-123.0);
     const hx = s.x + s.nx * 5.95;
     const hz = s.z + s.nz * 5.95;
-    const hy = getHeight(hx, hz) + 0.21;
-    const hatch = new THREE.Group();
-    hatch.position.set(hx, hy, hz);
-    hatch.rotation.y = s.angle;
+    const sinA = Math.sin(s.angle);
+    const cosA = Math.cos(s.angle);
     // Border lines
     for (const dz of [-2.1, 2.1]) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.03, 0.14), stripeYellowMat);
-      b.position.set(0, 0, dz);
-      hatch.add(b);
+      addSlopedStripe(hx + dz * sinA, hz + dz * cosA, 4.6, 0.14, s.angle, 0.20, stripeYellowMat);
     }
     // Diagonal yellow stripes
     for (let dz = -1.5; dz <= 1.5; dz += 0.75) {
-      const diag = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.03, 0.12), stripeYellowMat);
-      diag.position.set(0, 0, dz);
-      diag.rotation.y = 0.42;
-      hatch.add(diag);
+      addSlopedStripe(hx + dz * sinA, hz + dz * cosA, 4.4, 0.12, s.angle + 0.42, 0.20, stripeYellowMat);
     }
-    group.add(hatch);
   }
 
-  // Helper to build a realistic parked car (sedan, wagon, SUV, or van)
+  // Helper to build a realistic parked car (sedan, wagon, SUV, or van) with 4-wheel DEM seating
   function addParkedCar(zPos, colorHex, style = 'sedan') {
     const s = centralAveSample(zPos);
     const cx = s.x + s.nx * 6.05;
     const cz = s.z + s.nz * 6.05;
-    const cy = getHeight(cx, cz) + 0.2;
-    const car = new THREE.Group();
-    car.position.set(cx, cy, cz);
     // Parked head-in toward east (slightly angled ~12° as in real_000/060/120)
-    car.rotation.y = s.angle + Math.PI / 2 - 0.16;
+    const ry = s.angle + Math.PI / 2 - 0.16;
+    const halfTrack = 0.88;
+    const halfBase = 1.38;
+    const cosY = Math.cos(ry);
+    const sinY = Math.sin(ry);
+    const fl = getHeight(cx - halfTrack * cosY + halfBase * sinY, cz + halfTrack * sinY + halfBase * cosY);
+    const fr = getHeight(cx + halfTrack * cosY + halfBase * sinY, cz - halfTrack * sinY + halfBase * cosY);
+    const rl = getHeight(cx - halfTrack * cosY - halfBase * sinY, cz + halfTrack * sinY - halfBase * cosY);
+    const rr = getHeight(cx + halfTrack * cosY - halfBase * sinY, cz - halfTrack * sinY - halfBase * cosY);
+    const car = new THREE.Group();
+    car.position.set(cx, (fl + fr + rl + rr) * 0.25 + 0.18, cz);
+    car.rotation.order = 'YXZ';
+    car.rotation.y = ry;
+    car.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+    car.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.36, metalness: 0.38 });
     const len = style === 'van' ? 4.85 : style === 'suv' ? 4.35 : 4.25;
@@ -410,11 +433,7 @@ export function buildSector(ctx) {
     const s = centralAveSample(z);
     const sx = s.x + s.nx * 5.95;
     const sz = s.z + s.nz * 5.95;
-    const sy = getHeight(sx, sz) + 0.21;
-    const line = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.03, 0.12), stripeWhiteMat);
-    line.position.set(sx, sy, sz);
-    line.rotation.y = s.angle - 0.16;
-    group.add(line);
+    addSlopedStripe(sx, sz, 4.5, 0.12, s.angle - 0.16, 0.20, stripeWhiteMat);
   }
   for (const [cz, col, st] of northCars) addParkedCar(cz, col, st);
 
@@ -433,11 +452,7 @@ export function buildSector(ctx) {
     const s = centralAveSample(z);
     const sx = s.x + s.nx * 5.95;
     const sz = s.z + s.nz * 5.95;
-    const sy = getHeight(sx, sz) + 0.21;
-    const line = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.03, 0.12), stripeWhiteMat);
-    line.position.set(sx, sy, sz);
-    line.rotation.y = s.angle - 0.16;
-    group.add(line);
+    addSlopedStripe(sx, sz, 4.5, 0.12, s.angle - 0.16, 0.20, stripeWhiteMat);
   }
   for (const [cz, col, st] of southCars) addParkedCar(cz, col, st);
 

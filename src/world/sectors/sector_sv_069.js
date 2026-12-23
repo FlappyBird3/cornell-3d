@@ -297,9 +297,19 @@ function buildCornellLamppost(x, z, getHeight, ironMat, glowMat, haloMat, signTe
 
 function buildParkedVehicle(x, z, yaw, kind, colorHex, getHeight, glassMat, tireMat, bumperMat) {
   const g = new THREE.Group();
-  const y = getHeight(x, z);
-  g.position.set(x, y + 0.04, z);
+  const halfTrack = 0.90;
+  const halfBase = 1.40;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const fl = getHeight(x - halfTrack * cosY + halfBase * sinY, z + halfTrack * sinY + halfBase * cosY);
+  const fr = getHeight(x + halfTrack * cosY + halfBase * sinY, z - halfTrack * sinY + halfBase * cosY);
+  const rl = getHeight(x - halfTrack * cosY - halfBase * sinY, z + halfTrack * sinY - halfBase * cosY);
+  const rr = getHeight(x + halfTrack * cosY - halfBase * sinY, z - halfTrack * sinY - halfBase * cosY);
+  g.position.set(x, (fl + fr + rl + rr) * 0.25 + 0.06, z);
+  g.rotation.order = 'YXZ';
   g.rotation.y = yaw;
+  g.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+  g.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
 
   const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.35 });
   const tailMat = new THREE.MeshStandardMaterial({ color: '#b52020', roughness: 0.3 });
@@ -451,14 +461,14 @@ export function buildSector(ctx) {
       const r = getRoadCenter(z);
       yLinePts.push([r.cx - r.nx * 3.25, z - r.nz * 3.25]);
     }
-    group.add(makeAsphaltRibbon(yLinePts, 0.14, 0.24, yellowPaintMat, getHeight));
+    group.add(makeAsphaltRibbon(yLinePts, 0.14, 0.38, yellowPaintMat, getHeight));
 
     // White zebra crosswalk at z = -191.6 (crossing Central Ave toward the east path)
     const cwCenter = getRoadCenter(-191.6);
     for (let s = -2; s <= 2; s++) {
       const barZ = -191.6 + s * 0.72;
       const barX = cwCenter.cx + 0.15;
-      const bar = makeTerrainPatch(barX, barZ, 5.4, 0.36, cwCenter.yaw, 0.25, whitePaintMat, getHeight, 3, 1);
+      const bar = makeTerrainPatch(barX, barZ, 5.4, 0.36, cwCenter.yaw, 0.39, whitePaintMat, getHeight, 3, 1);
       group.add(bar);
     }
 

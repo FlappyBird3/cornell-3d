@@ -848,6 +848,21 @@ export class CampusHUD {
     for (const k of Object.keys(keys)) keys[k] = false;
   }
 
+  _focusModalClose(modal) {
+    modal?.querySelector('.modal-close')?.focus({ preventScroll: true });
+  }
+
+  _blurInsideModal(modal) {
+    if (
+      modal &&
+      document.activeElement &&
+      modal.contains(document.activeElement) &&
+      typeof document.activeElement.blur === 'function'
+    ) {
+      document.activeElement.blur();
+    }
+  }
+
   _closeAllModals(except = null) {
     this._setSettingsOpen(false);
     if (except !== 'search') this.closeSearchPalette();
@@ -856,11 +871,17 @@ export class CampusHUD {
     if (except !== 'passport') this.closePassportModal();
     if (except !== 'eggs') {
       const m = document.getElementById('eggs-modal');
-      if (m) m.style.display = 'none';
+      if (m) {
+        this._blurInsideModal(m);
+        m.style.display = 'none';
+      }
     }
     if (except !== 'help') {
       const m = document.getElementById('help-modal');
-      if (m) m.style.display = 'none';
+      if (m) {
+        this._blurInsideModal(m);
+        m.style.display = 'none';
+      }
     }
   }
 
@@ -878,7 +899,9 @@ export class CampusHUD {
       this._setText('todReadout', `${state.clock} · ${label}`);
     }
     document.querySelectorAll('[data-time]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.time === state.timePreset);
+      const active = b.dataset.time === state.timePreset;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
     });
     document.querySelectorAll('[data-tod-hour]').forEach((b) => {
       const h = parseFloat(b.dataset.todHour);
@@ -1024,12 +1047,20 @@ export class CampusHUD {
 
   _bindUI() {
     // Weather buttons
+    const initialWeather = this.weather?.weather || 'clear';
     document.querySelectorAll('[data-weather]').forEach((btn) => {
+      const initialActive = btn.dataset.weather === initialWeather;
+      btn.classList.toggle('active', initialActive);
+      btn.setAttribute('aria-pressed', String(initialActive));
       btn.addEventListener('click', () => {
         const w = btn.dataset.weather;
         this.weather.setWeather(w);
         this.audio.setRainLevel(w === 'rain' ? 1 : 0);
-        document.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('[data-weather]').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
         if (w === 'winter') {
           this._activeSeason = 'winter';
         } else if (w === 'rain' || this._activeSeason === 'winter') {
@@ -1235,11 +1266,14 @@ export class CampusHUD {
 
     // Guided Campus Tour buttons
     const tourBtn = document.getElementById('btn-tour');
+    tourBtn?.setAttribute('aria-pressed', String(this.tourActive));
     tourBtn?.addEventListener('click', () => {
       if (this.tourActive) this.stopTour();
       else this.startTour(0);
       tourBtn.blur();
     });
+    this._el.searchBtn?.setAttribute('aria-pressed', String(this._searchOpen));
+    this._syncTourAutoUI();
     const tourMenuBtn = document.getElementById('btn-tour-menu');
     tourMenuBtn?.addEventListener('click', () => {
       this.startTour(0);
@@ -1305,17 +1339,30 @@ export class CampusHUD {
 
     // Sound toggle
     const soundBtn = document.getElementById('btn-sound');
+    if (soundBtn) {
+      const soundOn = this.audio?.enabled !== false;
+      soundBtn.classList.toggle('active', soundOn);
+      soundBtn.setAttribute('aria-pressed', String(soundOn));
+    }
     soundBtn?.addEventListener('click', () => {
       const on = this.audio.toggle();
       this._setButtonLabel(soundBtn, on ? 'Sound Effects: ON' : 'Sound Effects: OFF');
+      soundBtn.classList.toggle('active', on);
+      soundBtn.setAttribute('aria-pressed', String(on));
       soundBtn.blur();
     });
 
     // Waypoints toggle
     const wpBtn = document.getElementById('btn-waypoints');
+    if (wpBtn) {
+      wpBtn.classList.toggle('active', this.showWaypoints);
+      wpBtn.setAttribute('aria-pressed', String(this.showWaypoints));
+    }
     wpBtn?.addEventListener('click', () => {
       this.showWaypoints = !this.showWaypoints;
       this._setButtonLabel(wpBtn, this.showWaypoints ? 'Waypoints: ON' : 'Waypoints: OFF');
+      wpBtn.classList.toggle('active', this.showWaypoints);
+      wpBtn.setAttribute('aria-pressed', String(this.showWaypoints));
       if (this.waypointsLayer) {
         this.waypointsLayer.style.display = this.showWaypoints ? '' : 'none';
       }
@@ -1346,9 +1393,13 @@ export class CampusHUD {
       this.capturePostcard();
     });
     const photoFrameBtn = document.getElementById('btn-photo-frame');
+    if (photoFrameBtn) {
+      photoFrameBtn.setAttribute('aria-pressed', String(this.postcardFrame));
+    }
     photoFrameBtn?.addEventListener('click', () => {
       this.postcardFrame = !this.postcardFrame;
       photoFrameBtn.textContent = this.postcardFrame ? 'POSTCARD: ON' : 'POSTCARD: OFF';
+      photoFrameBtn.setAttribute('aria-pressed', String(this.postcardFrame));
     });
     document.getElementById('btn-exit-photo')?.addEventListener('click', () => {
       this.togglePhotoMode(false);
@@ -1444,6 +1495,11 @@ export class CampusHUD {
 
     // Lore / Easter Eggs modal
     const eggsModal = document.getElementById('eggs-modal');
+    if (eggsModal) {
+      eggsModal.setAttribute('role', 'dialog');
+      eggsModal.setAttribute('aria-modal', 'true');
+      eggsModal.setAttribute('aria-label', 'Cornell Lore and Easter Eggs');
+    }
     const eggsBtn = document.getElementById('btn-eggs');
     eggsBtn?.addEventListener('click', () => {
       eggsBtn.blur();
@@ -1452,31 +1508,50 @@ export class CampusHUD {
       this._clearHeldMovementKeys();
       this._renderEggsModal();
       eggsModal.style.display = 'flex';
+      this._focusModalClose(eggsModal);
     });
     document.getElementById('eggs-close')?.addEventListener('click', () => {
+      this._blurInsideModal(eggsModal);
       eggsModal.style.display = 'none';
     });
 
     // Help modal
     const helpModal = document.getElementById('help-modal');
+    if (helpModal) {
+      helpModal.setAttribute('role', 'dialog');
+      helpModal.setAttribute('aria-modal', 'true');
+      helpModal.setAttribute('aria-label', 'Controls and Help');
+    }
     const helpBtn = document.getElementById('btn-help');
     helpBtn?.addEventListener('click', () => {
       helpBtn.blur();
       this._toggleHelpModal(true);
     });
     document.getElementById('help-close')?.addEventListener('click', () => {
+      this._blurInsideModal(helpModal);
       helpModal.style.display = 'none';
     });
 
     // Close modals on backdrop click
     tpModal?.addEventListener('click', (e) => { if (e.target === tpModal) this.closeCampusMap(); });
     [eggsModal, helpModal].forEach((m) => {
-      m?.addEventListener('click', (e) => { if (e.target === m) m.style.display = 'none'; });
+      m?.addEventListener('click', (e) => {
+        if (e.target === m) {
+          this._blurInsideModal(m);
+          m.style.display = 'none';
+        }
+      });
     });
 
     // Interactive Campus Chat input
     const chatForm = document.getElementById('chat-form');
     const chatInput = document.getElementById('chat-input');
+    chatInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        chatInput.blur();
+      }
+    });
     chatForm?.addEventListener('submit', (e) => {
       e.preventDefault();
       const txt = chatInput.value.trim();
@@ -1580,13 +1655,7 @@ export class CampusHUD {
         if (!e.repeat) this.setTelemetry(!this.showTelemetry);
       } else if (e.key === '?') {
         if (!e.repeat) {
-          if (helpModal.style.display === 'flex') {
-            helpModal.style.display = 'none';
-          } else if (!this.photoMode) {
-            this._closeAllModals('help');
-            this._clearHeldMovementKeys();
-            helpModal.style.display = 'flex';
-          }
+          this._toggleHelpModal();
         }
       } else if (e.code === 'KeyH') {
         if (this.player.mode === 'car' || this.player.mode === 'tcat' || this.player.mode === 'bike') {
@@ -1836,6 +1905,7 @@ export class CampusHUD {
     this._searchOpen = true;
     searchModal.style.display = 'flex';
     searchBtn?.classList.add('active');
+    searchBtn?.setAttribute('aria-pressed', 'true');
     this._ensureBuildingCatalog();
     this._renderSearchResults();
     searchInput.focus();
@@ -1847,14 +1917,9 @@ export class CampusHUD {
     this._searchOpen = false;
     if (this._el.searchModal) this._el.searchModal.style.display = 'none';
     this._el.searchBtn?.classList.remove('active');
+    this._el.searchBtn?.setAttribute('aria-pressed', 'false');
     this._el.searchInput?.blur();
-    if (
-      document.activeElement &&
-      this._el.searchModal?.contains(document.activeElement) &&
-      typeof document.activeElement.blur === 'function'
-    ) {
-      document.activeElement.blur();
-    }
+    this._blurInsideModal(this._el.searchModal);
   }
 
   _moveSearchSelection(delta) {
@@ -2261,7 +2326,11 @@ export class CampusHUD {
         this._stopFlyoverIfActive();
         if (this.tourActive) this.stopTour();
         this.player.teleport(egg.x, egg.z + 8, 0);
-        document.getElementById('eggs-modal').style.display = 'none';
+        const eggsModal = document.getElementById('eggs-modal');
+        if (eggsModal) {
+          this._blurInsideModal(eggsModal);
+          eggsModal.style.display = 'none';
+        }
       });
       list.appendChild(row);
     }
@@ -2284,6 +2353,9 @@ export class CampusHUD {
     if (this._el.quickHintStrip) {
       this._el.quickHintStrip.classList.toggle('visible', show);
       this._el.quickHintStrip.setAttribute('aria-hidden', String(!show));
+      if ('inert' in this._el.quickHintStrip) {
+        this._el.quickHintStrip.inert = !show;
+      }
     }
     if (this._el.quickHintsBtn) {
       this._setButtonLabel(this._el.quickHintsBtn, enabled ? 'Quick Hints: ON' : 'Quick Hints: OFF');
@@ -2302,6 +2374,7 @@ export class CampusHUD {
     const isOpen = helpModal.style.display === 'flex';
     const next = typeof force === 'boolean' ? force : !isOpen;
     if (!next) {
+      this._blurInsideModal(helpModal);
       helpModal.style.display = 'none';
       return;
     }
@@ -2309,6 +2382,7 @@ export class CampusHUD {
     this._closeAllModals('help');
     this._clearHeldMovementKeys();
     helpModal.style.display = 'flex';
+    this._focusModalClose(helpModal);
   }
 
   syncModeUI(mode) {
@@ -2486,7 +2560,9 @@ export class CampusHUD {
       b.setAttribute('aria-pressed', String(active));
     });
     document.querySelectorAll('[data-weather]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.weather === preset.weather);
+      const active = b.dataset.weather === preset.weather;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
     });
     this._syncTimeOfDayUI(false);
     this._updateEnvPill();
@@ -2576,6 +2652,7 @@ export class CampusHUD {
     if (this._el.tourAutoBtn) {
       this._setText('tourAutoBtn', this.tourAuto ? 'AUTO: ON' : 'AUTO: OFF');
       this._el.tourAutoBtn.classList.toggle('active', this.tourAuto);
+      this._el.tourAutoBtn.setAttribute('aria-pressed', String(this.tourAuto));
     }
     if (!this.tourAuto && this._el.tourProgressFill) {
       this._setStyle('tourProgressFill', 'transform', 'scaleX(0)');
@@ -2589,6 +2666,7 @@ export class CampusHUD {
     this._tourAutoElapsed = 0;
     document.body.classList.add('tour-active');
     this._el.tourBtn?.classList.add('active');
+    this._el.tourBtn?.setAttribute('aria-pressed', 'true');
     if (this._el.tourCard) this._el.tourCard.style.display = 'block';
     this._syncTourAutoUI();
     this.goToTourStop(idx);
@@ -2637,6 +2715,7 @@ export class CampusHUD {
     this._tourTargetPitch = null;
     document.body.classList.remove('tour-active');
     this._el.tourBtn?.classList.remove('active');
+    this._el.tourBtn?.setAttribute('aria-pressed', 'false');
     if (this._el.tourCard) this._el.tourCard.style.display = 'none';
     this._syncTourAutoUI();
   }
@@ -3909,6 +3988,7 @@ export class CampusHUD {
     this._mapOpen = true;
     this._el.mapModal.style.display = 'flex';
     this._drawCampusMap(null);
+    this._focusModalClose(this._el.mapModal);
   }
 
   closeCampusMap() {
@@ -3916,6 +3996,7 @@ export class CampusHUD {
     this._mapOpen = false;
     this._mapDrag = null;
     this._el.mapViewport?.classList.remove('dragging');
+    this._blurInsideModal(this._el.mapModal);
     if (this._el.mapModal) this._el.mapModal.style.display = 'none';
   }
 
@@ -4225,6 +4306,7 @@ export class CampusHUD {
     this._recordsOpen = true;
     this._renderRecordsModal();
     this._el.recordsModal.style.display = 'flex';
+    this._focusModalClose(this._el.recordsModal);
   }
 
   closeRecordsModal() {
@@ -4235,6 +4317,7 @@ export class CampusHUD {
       this._el.resetProgressBtn.classList.remove('confirming');
       this._el.resetProgressBtn.textContent = 'RESET PROGRESS';
     }
+    this._blurInsideModal(this._el.recordsModal);
     if (this._el.recordsModal) this._el.recordsModal.style.display = 'none';
   }
 
@@ -4485,11 +4568,13 @@ export class CampusHUD {
     this._passportOpen = true;
     this._renderPassportModal();
     this._el.passportModal.style.display = 'flex';
+    this._focusModalClose(this._el.passportModal);
   }
 
   closePassportModal() {
     if (!this._passportOpen && this._el?.passportModal?.style.display === 'none') return;
     this._passportOpen = false;
+    this._blurInsideModal(this._el?.passportModal);
     if (this._el?.passportModal) this._el.passportModal.style.display = 'none';
   }
 

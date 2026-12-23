@@ -1,5 +1,202 @@
 import * as THREE from 'three';
 
+const TIME_PRESET_HOURS = {
+  day: 13.25,
+  sunset: 18.75,
+  night: 22.5,
+};
+
+const MAX_PMREM_CACHE = 16;
+const PMREM_THROTTLE_MS = 150;
+
+// 9-stop 24-hour atmospheric keyframe table (wraps seamlessly at 24.0 -> 0.0)
+// Stops at 13.25 (Noon), 18.75 (Golden Hour), and 22.5 (Night) match TIME_PRESETS.
+const TIME_KEYFRAMES = [
+  {
+    hour: 0.0,
+    skyZenith: '#040812', skyMid: '#091124', skyHorizon: '#0e172c', fog: '#0e172c', fogDensity: 0.00054,
+    sunGlow: '#5d7fb8', sunGlowStrength: 0.20, sunColor: '#9ab9f5', sunIntensity: 1.12,
+    hemiSky: '#3b568a', hemiGround: '#171d2c', hemiIntensity: 0.72,
+    shadowBias: -0.00032, shadowNormalBias: 0.028, shadowRadius: 2.2,
+    windowGlow: 1.22, starsOpacity: 0.98, antiSolarStrength: 0.0,
+    ridgeNear: '#060b16', ridgeFar: '#0b1324', ridgeStrength: 0.92, cirrus: '#5c6f94', cirrusStrength: 0.16,
+    cloudColor: '#253454', cloudEmissive: '#141f38', cloudEmissiveIntensity: 0.22, cloudOpacity: 0.62,
+    cloudRimColor: '#6f92c9', cloudRimStrength: 0.14,
+    moteColor: '#a8c7f5', moteOpacity: 0.20, rainColor: '#6982ab', rainOpacity: 0.26, snowColor: '#b0c9eb', snowOpacity: 0.76,
+    foliageTint: '#7389b3',
+    discScale: 0.68, discColor: '#cdd9ee', innerHaloColor: '#9bbaf0', innerHaloOpacity: 0.48, outerHaloColor: '#6489cc', outerHaloOpacity: 0.38,
+    exposure: 1.13, envIntensity: 0.46,
+  },
+  {
+    hour: 5.25,
+    skyZenith: '#0e1530', skyMid: '#24294f', skyHorizon: '#634863', fog: '#634863', fogDensity: 0.00058,
+    sunGlow: '#d98478', sunGlowStrength: 0.40, sunColor: '#e8a28c', sunIntensity: 1.28,
+    hemiSky: '#6b6d96', hemiGround: '#2b2838', hemiIntensity: 0.84,
+    shadowBias: -0.00036, shadowNormalBias: 0.034, shadowRadius: 3.0,
+    windowGlow: 0.88, starsOpacity: 0.56, antiSolarStrength: 0.14,
+    ridgeNear: '#1b182c', ridgeFar: '#46364d', ridgeStrength: 0.93, cirrus: '#e69f96', cirrusStrength: 0.32,
+    cloudColor: '#7a637a', cloudEmissive: '#5e4359', cloudEmissiveIntensity: 0.24, cloudOpacity: 0.76,
+    cloudRimColor: '#f09c84', cloudRimStrength: 0.28,
+    moteColor: '#f0c4b8', moteOpacity: 0.26, rainColor: '#8d8c9e', rainOpacity: 0.31, snowColor: '#d9d8eb', snowOpacity: 0.82,
+    foliageTint: '#b0a8c2',
+    discScale: 0.85, discColor: '#ffd4b8', innerHaloColor: '#f0a58a', innerHaloOpacity: 0.68, outerHaloColor: '#d97e6a', outerHaloOpacity: 0.58,
+    exposure: 1.08, envIntensity: 0.62,
+  },
+  {
+    hour: 6.5,
+    skyZenith: '#28457d', skyMid: '#78688f', skyHorizon: '#f2a888', fog: '#f2a888', fogDensity: 0.00056,
+    sunGlow: '#ffc285', sunGlowStrength: 0.62, sunColor: '#ffb178', sunIntensity: 2.15,
+    hemiSky: '#c9b0cf', hemiGround: '#4a4352', hemiIntensity: 1.04,
+    shadowBias: -0.00036, shadowNormalBias: 0.036, shadowRadius: 3.2,
+    windowGlow: 0.42, starsOpacity: 0.16, antiSolarStrength: 0.24,
+    ridgeNear: '#3a2d45', ridgeFar: '#8c616e', ridgeStrength: 0.94, cirrus: '#ffc2a0', cirrusStrength: 0.40,
+    cloudColor: '#ffdfc9', cloudEmissive: '#db8670', cloudEmissiveIntensity: 0.24, cloudOpacity: 0.88,
+    cloudRimColor: '#ffbe82', cloudRimStrength: 0.38,
+    moteColor: '#ffe0b5', moteOpacity: 0.32, rainColor: '#c7b0a8', rainOpacity: 0.36, snowColor: '#ffefe0', snowOpacity: 0.87,
+    foliageTint: '#ffe8cc',
+    discScale: 1.04, discColor: '#ffebbf', innerHaloColor: '#ffc480', innerHaloOpacity: 0.88, outerHaloColor: '#ff965c', outerHaloOpacity: 0.78,
+    exposure: 1.05, envIntensity: 0.80,
+  },
+  {
+    hour: 9.5,
+    skyZenith: '#2668bf', skyMid: '#68a8e6', skyHorizon: '#d4e8f8', fog: '#d4e8f8', fogDensity: 0.00048,
+    sunGlow: '#fff4d4', sunGlowStrength: 0.34, sunColor: '#fff5e0', sunIntensity: 2.42,
+    hemiSky: '#c0e2ff', hemiGround: '#6e766b', hemiIntensity: 1.12,
+    shadowBias: -0.00032, shadowNormalBias: 0.026, shadowRadius: 2.7,
+    windowGlow: 0.08, starsOpacity: 0.0, antiSolarStrength: 0.0,
+    ridgeNear: '#4c6d63', ridgeFar: '#8ba8bd', ridgeStrength: 0.92, cirrus: '#ffffff', cirrusStrength: 0.24,
+    cloudColor: '#ffffff', cloudEmissive: '#d6e9fa', cloudEmissiveIntensity: 0.17, cloudOpacity: 0.88,
+    cloudRimColor: '#fff7e6', cloudRimStrength: 0.20,
+    moteColor: '#fff7df', moteOpacity: 0.20, rainColor: '#bad0e6', rainOpacity: 0.41, snowColor: '#ffffff', snowOpacity: 0.90,
+    foliageTint: '#fffcf5',
+    discScale: 0.96, discColor: '#fffdf2', innerHaloColor: '#fff1c7', innerHaloOpacity: 0.80, outerHaloColor: '#ffe3a6', outerHaloOpacity: 0.70,
+    exposure: 1.06, envIntensity: 0.74,
+  },
+  {
+    hour: 13.25,
+    skyZenith: '#1f5cb5', skyMid: '#5b9ee0', skyHorizon: '#c8e1f6', fog: '#c8e1f6', fogDensity: 0.00046,
+    sunGlow: '#fff2cf', sunGlowStrength: 0.28, sunColor: '#fff4dc', sunIntensity: 2.55,
+    hemiSky: '#b5dcff', hemiGround: '#6c7368', hemiIntensity: 1.15,
+    shadowBias: -0.00030, shadowNormalBias: 0.024, shadowRadius: 2.6,
+    windowGlow: 0.05, starsOpacity: 0.0, antiSolarStrength: 0.0,
+    ridgeNear: '#48695f', ridgeFar: '#86a3b8', ridgeStrength: 0.92, cirrus: '#ffffff', cirrusStrength: 0.22,
+    cloudColor: '#ffffff', cloudEmissive: '#cfe4f8', cloudEmissiveIntensity: 0.16, cloudOpacity: 0.88,
+    cloudRimColor: '#fff6e0', cloudRimStrength: 0.18,
+    moteColor: '#fff8e0', moteOpacity: 0.18, rainColor: '#b8cfe6', rainOpacity: 0.42, snowColor: '#ffffff', snowOpacity: 0.90,
+    foliageTint: '#ffffff',
+    discScale: 0.95, discColor: '#fffdf0', innerHaloColor: '#fff0c2', innerHaloOpacity: 0.78, outerHaloColor: '#ffe09e', outerHaloOpacity: 0.68,
+    exposure: 1.06, envIntensity: 0.72,
+  },
+  {
+    hour: 16.75,
+    skyZenith: '#2252a1', skyMid: '#668fc9', skyHorizon: '#e5d4c0', fog: '#e5d4c0', fogDensity: 0.00051,
+    sunGlow: '#ffe0a3', sunGlowStrength: 0.46, sunColor: '#ffe0b0', sunIntensity: 2.62,
+    hemiSky: '#c7d2e8', hemiGround: '#5f615e', hemiIntensity: 1.14,
+    shadowBias: -0.00034, shadowNormalBias: 0.030, shadowRadius: 2.9,
+    windowGlow: 0.18, starsOpacity: 0.02, antiSolarStrength: 0.10,
+    ridgeNear: '#445458', ridgeFar: '#8b878e', ridgeStrength: 0.93, cirrus: '#ffe8d1', cirrusStrength: 0.30,
+    cloudColor: '#fff0de', cloudEmissive: '#d9b59e', cloudEmissiveIntensity: 0.20, cloudOpacity: 0.89,
+    cloudRimColor: '#ffd499', cloudRimStrength: 0.28,
+    moteColor: '#ffe8bd', moteOpacity: 0.26, rainColor: '#c2c4cc', rainOpacity: 0.39, snowColor: '#fff6eb', snowOpacity: 0.89,
+    foliageTint: '#fff2de',
+    discScale: 1.01, discColor: '#fff3d4', innerHaloColor: '#ffd899', innerHaloOpacity: 0.85, outerHaloColor: '#ffba73', outerHaloOpacity: 0.76,
+    exposure: 1.05, envIntensity: 0.78,
+  },
+  {
+    hour: 18.75,
+    skyZenith: '#212652', skyMid: '#78486e', skyHorizon: '#e68c5e', fog: '#e68c5e', fogDensity: 0.00058,
+    sunGlow: '#ffae58', sunGlowStrength: 0.68, sunColor: '#ff934a', sunIntensity: 2.75,
+    hemiSky: '#b894be', hemiGround: '#393246', hemiIntensity: 1.12,
+    shadowBias: -0.00038, shadowNormalBias: 0.038, shadowRadius: 3.2,
+    windowGlow: 0.68, starsOpacity: 0.30, antiSolarStrength: 0.28,
+    ridgeNear: '#33263f', ridgeFar: '#80505f', ridgeStrength: 0.94, cirrus: '#ffb184', cirrusStrength: 0.42,
+    cloudColor: '#ffd4b2', cloudEmissive: '#d97054', cloudEmissiveIntensity: 0.26, cloudOpacity: 0.90,
+    cloudRimColor: '#ffae66', cloudRimStrength: 0.42,
+    moteColor: '#ffd89c', moteOpacity: 0.36, rainColor: '#c9a89e', rainOpacity: 0.36, snowColor: '#ffe9d6', snowOpacity: 0.86,
+    foliageTint: '#ffe0b5',
+    discScale: 1.08, discColor: '#ffe5ad', innerHaloColor: '#ffb463', innerHaloOpacity: 0.92, outerHaloColor: '#ff8240', outerHaloOpacity: 0.85,
+    exposure: 1.05, envIntensity: 0.85,
+  },
+  {
+    hour: 20.0,
+    skyZenith: '#111838', skyMid: '#31294f', skyHorizon: '#6e455c', fog: '#6e455c', fogDensity: 0.00056,
+    sunGlow: '#b8767d', sunGlowStrength: 0.38, sunColor: '#c48f9c', sunIntensity: 1.55,
+    hemiSky: '#686b99', hemiGround: '#262438', hemiIntensity: 0.90,
+    shadowBias: -0.00035, shadowNormalBias: 0.032, shadowRadius: 2.8,
+    windowGlow: 1.02, starsOpacity: 0.68, antiSolarStrength: 0.12,
+    ridgeNear: '#19182b', ridgeFar: '#3f2e45', ridgeStrength: 0.93, cirrus: '#a87d8e', cirrusStrength: 0.26,
+    cloudColor: '#695575', cloudEmissive: '#473452', cloudEmissiveIntensity: 0.24, cloudOpacity: 0.75,
+    cloudRimColor: '#c9888c', cloudRimStrength: 0.24,
+    moteColor: '#d4b8d9', moteOpacity: 0.26, rainColor: '#8d8ba6', rainOpacity: 0.31, snowColor: '#cfcde6', snowOpacity: 0.81,
+    foliageTint: '#a69ebd',
+    discScale: 0.82, discColor: '#e0c9db', innerHaloColor: '#b59ec9', innerHaloOpacity: 0.64, outerHaloColor: '#8c76ab', outerHaloOpacity: 0.52,
+    exposure: 1.09, envIntensity: 0.60,
+  },
+  {
+    hour: 22.5,
+    skyZenith: '#050915', skyMid: '#0b1429', skyHorizon: '#111c34', fog: '#111c34', fogDensity: 0.00052,
+    sunGlow: '#6c8ec9', sunGlowStrength: 0.22, sunColor: '#a8c6ff', sunIntensity: 1.22,
+    hemiSky: '#44629c', hemiGround: '#1b2233', hemiIntensity: 0.78,
+    shadowBias: -0.00032, shadowNormalBias: 0.028, shadowRadius: 2.2,
+    windowGlow: 1.18, starsOpacity: 0.95, antiSolarStrength: 0.0,
+    ridgeNear: '#070d1a', ridgeFar: '#0d1629', ridgeStrength: 0.92, cirrus: '#64779b', cirrusStrength: 0.18,
+    cloudColor: '#2b3b5e', cloudEmissive: '#182440', cloudEmissiveIntensity: 0.22, cloudOpacity: 0.65,
+    cloudRimColor: '#7da0d6', cloudRimStrength: 0.16,
+    moteColor: '#b8d4ff', moteOpacity: 0.22, rainColor: '#728cb5', rainOpacity: 0.28, snowColor: '#b8d0f2', snowOpacity: 0.78,
+    foliageTint: '#7d93bd',
+    discScale: 0.68, discColor: '#d3def2', innerHaloColor: '#a8c5f5', innerHaloOpacity: 0.52, outerHaloColor: '#6f94d6', outerHaloOpacity: 0.42,
+    exposure: 1.12, envIntensity: 0.48,
+  },
+];
+
+function normalizeHours(hours) {
+  const h = Number(hours);
+  if (!Number.isFinite(h)) return TIME_PRESET_HOURS.sunset;
+  return ((h % 24) + 24) % 24;
+}
+
+function formatHoursClock(hours) {
+  const h = normalizeHours(hours);
+  const totalMin = Math.round(h * 60) % 1440;
+  const hh = String(Math.floor(totalMin / 60)).padStart(2, '0');
+  const mm = String(totalMin % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function deriveTimePreset(hours) {
+  const h = normalizeHours(hours);
+  if (h >= 20.5 || h < 5.5) return 'night';
+  if ((h >= 5.5 && h < 8.0) || (h >= 17.25 && h < 20.5)) return 'sunset';
+  return 'day';
+}
+
+function deriveTimeLabel(hours) {
+  const h = normalizeHours(hours);
+  if (h >= 5.5 && h < 7.5) return 'DAWN';
+  if (h >= 7.5 && h < 11.5) return 'MORNING';
+  if (h >= 11.5 && h < 14.5) return 'NOON';
+  if (h >= 14.5 && h < 17.25) return 'AFTERNOON';
+  if (h >= 17.25 && h < 19.5) return 'GOLDEN HOUR';
+  if (h >= 19.5 && h < 20.75) return 'TWILIGHT';
+  return 'NIGHT';
+}
+
+function smoothstep01(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+function lerpNum(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function lerpColorHex(hexA, hexB, t, out) {
+  out.set(hexA).lerp(_tmpColorB.set(hexB), t);
+  return out;
+}
+
+const _tmpColorB = new THREE.Color();
+
 const TIME_PRESETS = {
   day: {
     clock: '13:15',
@@ -131,7 +328,23 @@ export class WeatherSystem {
     this.campus = campus;
 
     this.weather = 'clear'; // 'clear' | 'rain' | 'winter'
-    this.timePreset = 'sunset'; // 'day' | 'sunset' | 'night'
+    this.timeHours = TIME_PRESET_HOURS.sunset; // 0..24 continuous hours (18.75 = sunset default)
+    this.timePreset = deriveTimePreset(this.timeHours); // 'day' | 'sunset' | 'night'
+    this._currentSunPos = [-440, 108, -90];
+    this._currentExposure = 1.05;
+    this._currentEnvIntensity = 0.85;
+    this._lastPmremAt = 0;
+    this._pendingEnvFinalize = false;
+    this._cZenith = new THREE.Color();
+    this._cMid = new THREE.Color();
+    this._cHorizon = new THREE.Color();
+    this._cFog = new THREE.Color();
+    this._cSunGlow = new THREE.Color();
+    this._cSun = new THREE.Color();
+    this._cHemiSky = new THREE.Color();
+    this._cHemiGround = new THREE.Color();
+    this._cTmp = new THREE.Color();
+    this._cTmp2 = new THREE.Color();
     this._qualityTier = 'med'; // 'high' | 'med' | 'eco'
     this._shadowFrustumHalf = WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
     this._cloudFrame = 0;
@@ -694,10 +907,8 @@ export class WeatherSystem {
     const r = this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
     if (!r) return;
     this._renderer = r;
-    let exposure = 1.06;
-    if (this.weather === 'rain') exposure = 0.98;
-    else if (this.timePreset === 'night') exposure = 1.12;
-    else if (this.timePreset === 'sunset') exposure = 1.05;
+    let exposure = Number.isFinite(this._currentExposure) ? this._currentExposure : 1.06;
+    if (this.weather === 'rain') exposure = Math.min(exposure, 0.98);
     r.toneMappingExposure = exposure;
   }
 
@@ -766,30 +977,58 @@ export class WeatherSystem {
     return envScene;
   }
 
-  _updateEnvironment(renderer) {
+  _getEnvCacheKey() {
+    const bucket = (Math.round(this.timeHours * 2) / 2) % 24;
+    return `${bucket.toFixed(1)}|${this.weather}`;
+  }
+
+  _updateEnvironment(renderer, finalizeEnv = true) {
     const r = renderer || this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
     if (!r) return;
     this._renderer = r;
 
-    const key = `${this.timePreset}|${this.weather}`;
-    if (this._appliedEnvKey === key && this.scene.environment) return;
+    const key = this._getEnvCacheKey();
+    const baseIntensity = Number.isFinite(this._currentEnvIntensity)
+      ? this._currentEnvIntensity
+      : (this.timePreset === 'sunset' ? 0.85 : (this.timePreset === 'night' ? 0.48 : 0.72));
+    const weatherMult = this.weather === 'rain' ? 0.65 : (this.weather === 'winter' ? 1.05 : 1.0);
+    this.scene.environmentIntensity = baseIntensity * weatherMult;
+
+    if (this._appliedEnvKey === key && this.scene.environment) {
+      this._pendingEnvFinalize = false;
+      return;
+    }
 
     let rt = this._envCache.get(key);
-    if (!rt) {
+    if (rt) {
+      // Refresh LRU recency
+      this._envCache.delete(key);
+      this._envCache.set(key, rt);
+    } else {
+      const now = performance.now();
+      if (!finalizeEnv && this.scene.environment && (now - this._lastPmremAt) < PMREM_THROTTLE_MS) {
+        this._pendingEnvFinalize = true;
+        return;
+      }
       if (!this._pmremGenerator) {
         this._pmremGenerator = new THREE.PMREMGenerator(r);
         this._pmremGenerator.compileEquirectangularShader();
       }
       this._ensureEnvScene();
       rt = this._pmremGenerator.fromScene(this._envScene, 0.04);
+      this._lastPmremAt = now;
+      if (this._envCache.size >= MAX_PMREM_CACHE) {
+        const oldestKey = this._envCache.keys().next().value;
+        const oldestRt = this._envCache.get(oldestKey);
+        this._envCache.delete(oldestKey);
+        if (oldestRt && oldestRt !== rt) oldestRt.dispose();
+      }
       this._envCache.set(key, rt);
     }
 
-    const baseIntensity = this.timePreset === 'sunset' ? 0.85 : (this.timePreset === 'night' ? 0.48 : 0.72);
-    const weatherMult = this.weather === 'rain' ? 0.65 : (this.weather === 'winter' ? 1.05 : 1.0);
     this.scene.environment = rt.texture;
-    this.scene.environmentIntensity = baseIntensity * weatherMult;
     this._appliedEnvKey = key;
+    this._pendingEnvFinalize = false;
   }
 
   _createRain() {
@@ -885,13 +1124,72 @@ export class WeatherSystem {
 
   setWeather(mode) {
     this.weather = mode;
-    this.apply();
+    this.apply({ finalizeEnv: true });
   }
 
   setTimePreset(preset) {
     if (!TIME_PRESETS[preset]) return;
+    this.timeHours = TIME_PRESET_HOURS[preset];
     this.timePreset = preset;
-    this.apply();
+    this.apply({ finalizeEnv: true });
+  }
+
+  setTimeOfDay(hours, { finalizeEnv = true } = {}) {
+    this.timeHours = normalizeHours(hours);
+    this.timePreset = deriveTimePreset(this.timeHours);
+    this.apply({ finalizeEnv });
+  }
+
+  getTimeOfDay() {
+    return this.timeHours;
+  }
+
+  getTimeLabel() {
+    return deriveTimeLabel(this.timeHours);
+  }
+
+  _sampleKeyframePair(hours) {
+    const h = normalizeHours(hours);
+    const frames = TIME_KEYFRAMES;
+    const n = frames.length;
+    for (let i = 0; i < n; i++) {
+      const a = frames[i];
+      const nextIdx = (i + 1) % n;
+      const b = frames[nextIdx];
+      const aHour = a.hour;
+      const bHour = nextIdx === 0 ? 24.0 : b.hour;
+      if (h >= aHour && h <= bHour) {
+        const span = Math.max(0.0001, bHour - aHour);
+        return { a, b, t: smoothstep01((h - aHour) / span) };
+      }
+    }
+    return { a: frames[0], b: frames[0], t: 0 };
+  }
+
+  _computeCelestialPos(hours) {
+    const h = normalizeHours(hours);
+    if (h >= 5.5 && h < 20.5) {
+      // Ithaca solar arc: sunrise East (+X), high southern arc at noon, sunset West (-X over Cayuga Lake)
+      const t = (h - 5.5) / 15.0;
+      const angle = t * Math.PI;
+      const sinA = Math.sin(angle);
+      const x = Math.cos(angle) * 465;
+      const y = Math.max(52, Math.pow(Math.max(0, sinA), 1.12) * 430);
+      const z = sinA * 190 - 110 * (t - 0.5);
+      this._currentSunPos[0] = x;
+      this._currentSunPos[1] = y;
+      this._currentSunPos[2] = z;
+    } else {
+      // Nighttime lunar arc across Ithaca sky
+      const nightH = h >= 20.5 ? (h - 20.5) : (h + 3.5);
+      const t = nightH / 9.0;
+      const angle = t * Math.PI;
+      const sinA = Math.sin(angle);
+      this._currentSunPos[0] = -Math.cos(angle) * 300;
+      this._currentSunPos[1] = Math.max(105, 115 + sinA * 225);
+      this._currentSunPos[2] = -195 + sinA * 38;
+    }
+    return this._currentSunPos;
   }
 
   getQualityTier() {
@@ -947,63 +1245,76 @@ export class WeatherSystem {
   }
 
   getState() {
-    const p = TIME_PRESETS[this.timePreset];
     return {
       weather: this.weather,
       timePreset: this.timePreset,
-      clock: p.clock,
-      isNight: p.isNight,
+      clock: formatHoursClock(this.timeHours),
+      isNight: this.timePreset === 'night',
+      timeHours: this.timeHours,
+      timeLabel: deriveTimeLabel(this.timeHours),
     };
   }
 
-  apply() {
-    const p = TIME_PRESETS[this.timePreset];
-    const zenithColor = new THREE.Color(p.skyZenith);
-    const midColor = new THREE.Color(p.skyMid);
-    const horizonColor = new THREE.Color(p.skyHorizon);
-    const fogColor = new THREE.Color(p.fog);
-    const sunColor = new THREE.Color(p.sunColor);
-    const hemiSky = new THREE.Color(p.hemiSky);
-    const hemiGround = new THREE.Color(p.hemiGround);
+  apply({ finalizeEnv = true } = {}) {
+    const { a, b, t } = this._sampleKeyframePair(this.timeHours);
+    const isNight = this.timePreset === 'night';
+    const sunPos = this._computeCelestialPos(this.timeHours);
 
-    let fogDensity = p.fogDensity;
-    let sunIntensity = p.sunIntensity;
-    let hemiIntensity = p.hemiIntensity;
-    let sunGlowStrength = p.sunGlowStrength;
+    const zenithColor = lerpColorHex(a.skyZenith, b.skyZenith, t, this._cZenith);
+    const midColor = lerpColorHex(a.skyMid, b.skyMid, t, this._cMid);
+    const horizonColor = lerpColorHex(a.skyHorizon, b.skyHorizon, t, this._cHorizon);
+    const fogColor = lerpColorHex(a.fog, b.fog, t, this._cFog);
+    const sunGlowColor = lerpColorHex(a.sunGlow, b.sunGlow, t, this._cSunGlow);
+    const sunColor = lerpColorHex(a.sunColor, b.sunColor, t, this._cSun);
+    const hemiSky = lerpColorHex(a.hemiSky, b.hemiSky, t, this._cHemiSky);
+    const hemiGround = lerpColorHex(a.hemiGround, b.hemiGround, t, this._cHemiGround);
+
+    let fogDensity = lerpNum(a.fogDensity, b.fogDensity, t);
+    let sunIntensity = lerpNum(a.sunIntensity, b.sunIntensity, t);
+    let hemiIntensity = lerpNum(a.hemiIntensity, b.hemiIntensity, t);
+    let sunGlowStrength = lerpNum(a.sunGlowStrength, b.sunGlowStrength, t);
+    const windowGlow = lerpNum(a.windowGlow, b.windowGlow, t);
+    const starsOpacity = lerpNum(a.starsOpacity, b.starsOpacity, t);
+    const antiSolarStrength = lerpNum(a.antiSolarStrength, b.antiSolarStrength, t);
+    const shadowBias = lerpNum(a.shadowBias, b.shadowBias, t);
+    const shadowNormalBias = lerpNum(a.shadowNormalBias, b.shadowNormalBias, t);
+    const shadowRadius = lerpNum(a.shadowRadius, b.shadowRadius, t);
+    this._currentExposure = lerpNum(a.exposure, b.exposure, t);
+    this._currentEnvIntensity = lerpNum(a.envIntensity, b.envIntensity, t);
 
     if (this.weather === 'rain') {
-      const rz = p.isNight ? '#0d121c' : '#2c3645';
-      const rm = p.isNight ? '#131a27' : '#3d4a5b';
-      const rh = p.isNight ? '#192230' : '#576577';
-      zenithColor.lerp(new THREE.Color(rz), 0.78);
-      midColor.lerp(new THREE.Color(rm), 0.78);
-      horizonColor.lerp(new THREE.Color(rh), 0.80);
+      const rz = isNight ? '#0d121c' : '#2c3645';
+      const rm = isNight ? '#131a27' : '#3d4a5b';
+      const rh = isNight ? '#192230' : '#576577';
+      zenithColor.lerp(this._cTmp.set(rz), 0.78);
+      midColor.lerp(this._cTmp.set(rm), 0.78);
+      horizonColor.lerp(this._cTmp.set(rh), 0.80);
       fogColor.copy(horizonColor);
       fogDensity = 0.00118;
 
-      sunColor.lerp(new THREE.Color(p.isNight ? '#7a90b0' : '#cfdbe8'), 0.55);
-      sunIntensity = p.sunIntensity * 0.48;
-      hemiSky.lerp(new THREE.Color(p.isNight ? '#35435c' : '#8da2b8'), 0.65);
-      hemiGround.lerp(new THREE.Color(p.isNight ? '#1d222e' : '#4c545e'), 0.65);
-      hemiIntensity = p.hemiIntensity * 0.92;
+      sunColor.lerp(this._cTmp.set(isNight ? '#7a90b0' : '#cfdbe8'), 0.55);
+      sunIntensity *= 0.48;
+      hemiSky.lerp(this._cTmp.set(isNight ? '#35435c' : '#8da2b8'), 0.65);
+      hemiGround.lerp(this._cTmp.set(isNight ? '#1d222e' : '#4c545e'), 0.65);
+      hemiIntensity *= 0.92;
       sunGlowStrength *= 0.2;
     } else if (this.weather === 'winter') {
-      const wz = p.isNight ? '#0f1829' : (this.timePreset === 'sunset' ? '#3a3b64' : '#7b99ba');
-      const wm = p.isNight ? '#18243a' : (this.timePreset === 'sunset' ? '#8c6982' : '#adc4dc');
-      const wh = p.isNight ? '#213048' : (this.timePreset === 'sunset' ? '#dfb09d' : '#dce6f0');
-      zenithColor.lerp(new THREE.Color(wz), 0.62);
-      midColor.lerp(new THREE.Color(wm), 0.62);
-      horizonColor.lerp(new THREE.Color(wh), 0.68);
+      const wz = isNight ? '#0f1829' : (this.timePreset === 'sunset' ? '#3a3b64' : '#7b99ba');
+      const wm = isNight ? '#18243a' : (this.timePreset === 'sunset' ? '#8c6982' : '#adc4dc');
+      const wh = isNight ? '#213048' : (this.timePreset === 'sunset' ? '#dfb09d' : '#dce6f0');
+      zenithColor.lerp(this._cTmp.set(wz), 0.62);
+      midColor.lerp(this._cTmp.set(wm), 0.62);
+      horizonColor.lerp(this._cTmp.set(wh), 0.68);
       fogColor.copy(horizonColor);
       fogDensity = 0.00095;
 
-      if (!p.isNight && this.timePreset === 'day') {
-        sunColor.lerp(new THREE.Color('#f2f7ff'), 0.55);
+      if (!isNight && this.timePreset === 'day') {
+        sunColor.lerp(this._cTmp.set('#f2f7ff'), 0.55);
       }
-      sunIntensity = p.sunIntensity * 0.96;
-      hemiSky.lerp(new THREE.Color(p.isNight ? '#4c658f' : '#d6e6f7'), 0.5);
-      hemiGround.set(p.isNight ? '#344054' : '#a6b6c7');
-      hemiIntensity = p.hemiIntensity * (p.isNight ? 1.05 : 1.08);
+      sunIntensity *= 0.96;
+      hemiSky.lerp(this._cTmp.set(isNight ? '#4c658f' : '#d6e6f7'), 0.5);
+      hemiGround.set(isNight ? '#344054' : '#a6b6c7');
+      hemiIntensity *= (isNight ? 1.05 : 1.08);
       sunGlowStrength *= 0.55;
     }
 
@@ -1028,82 +1339,64 @@ export class WeatherSystem {
       this.skyUniforms.uMidColor.value.copy(midColor);
       this.skyUniforms.uHorizonColor.value.copy(horizonColor);
       this.skyUniforms.uGroundColor.value.copy(horizonColor).lerp(hemiGround, 0.45);
-      this._sunDir.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize();
+      this._sunDir.set(sunPos[0], sunPos[1], sunPos[2]).normalize();
       this.skyUniforms.uSunDir.value.copy(this._sunDir);
-      this.skyUniforms.uSunGlowColor.value.set(p.sunGlow);
+      this.skyUniforms.uSunGlowColor.value.copy(sunGlowColor);
       this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
-      this.skyUniforms.uAntiSolarStrength.value =
-        this.weather === 'clear' && this.timePreset === 'sunset' ? 0.28 : 0.0;
+      this.skyUniforms.uAntiSolarStrength.value = this.weather === 'clear' ? antiSolarStrength : 0.0;
 
-      const mood = (HORIZON_MOODS[this.weather] || HORIZON_MOODS.clear)[this.timePreset];
-      this.skyUniforms.uRidgeColorNear.value.set(mood.near);
-      this.skyUniforms.uRidgeColorFar.value.set(mood.far);
-      this.skyUniforms.uRidgeStrength.value = mood.ridge;
-      this.skyUniforms.uCirrusColor.value.set(mood.cirrus);
-      this.skyUniforms.uCirrusStrength.value = mood.cirrusStrength;
+      if (this.weather === 'clear') {
+        lerpColorHex(a.ridgeNear, b.ridgeNear, t, this.skyUniforms.uRidgeColorNear.value);
+        lerpColorHex(a.ridgeFar, b.ridgeFar, t, this.skyUniforms.uRidgeColorFar.value);
+        this.skyUniforms.uRidgeStrength.value = lerpNum(a.ridgeStrength, b.ridgeStrength, t);
+        lerpColorHex(a.cirrus, b.cirrus, t, this.skyUniforms.uCirrusColor.value);
+        this.skyUniforms.uCirrusStrength.value = lerpNum(a.cirrusStrength, b.cirrusStrength, t);
+      } else {
+        const mood = (HORIZON_MOODS[this.weather] || HORIZON_MOODS.clear)[this.timePreset];
+        this.skyUniforms.uRidgeColorNear.value.set(mood.near);
+        this.skyUniforms.uRidgeColorFar.value.set(mood.far);
+        this.skyUniforms.uRidgeStrength.value = mood.ridge;
+        this.skyUniforms.uCirrusColor.value.set(mood.cirrus);
+        this.skyUniforms.uCirrusStrength.value = mood.cirrusStrength;
+      }
     }
 
     this.sun.color.copy(sunColor);
     this.sun.intensity = sunIntensity;
-    this.sun.shadow.bias = p.shadowBias;
-    this.sun.shadow.normalBias = p.shadowNormalBias;
-    if (this.weather === 'rain' || this.weather === 'winter') {
-      this.sun.shadow.radius = 3.8;
-    } else if (this.timePreset === 'night') {
-      this.sun.shadow.radius = 2.2;
-    } else if (this.timePreset === 'sunset') {
-      this.sun.shadow.radius = 3.2;
-    } else {
-      this.sun.shadow.radius = 2.6;
-    }
+    this.sun.shadow.bias = shadowBias;
+    this.sun.shadow.normalBias = shadowNormalBias;
+    this.sun.shadow.radius = (this.weather === 'rain' || this.weather === 'winter') ? 3.8 : shadowRadius;
     this.hemi.color.copy(hemiSky);
     this.hemi.groundColor.copy(hemiGround);
     this.hemi.intensity = hemiIntensity;
 
-    this._starUniforms.uOpacity.value = this.weather === 'clear' ? p.starsOpacity : p.starsOpacity * 0.2;
+    this._starUniforms.uOpacity.value = this.weather === 'clear' ? starsOpacity : starsOpacity * 0.2;
     this.rainMesh.visible = this.weather === 'rain';
     this.snowMesh.visible = this.weather === 'winter';
     if (this.moteMesh) {
       this.moteMesh.visible = this.weather === 'clear' && qCfg.showMotes;
       if (this.moteMesh.material) {
-        if (p.isNight) {
-          this.moteMesh.material.color.set('#b8d4ff');
-          this.moteMesh.material.opacity = 0.22;
-        } else if (this.timePreset === 'sunset') {
-          this.moteMesh.material.color.set('#ffd89c');
-          this.moteMesh.material.opacity = 0.36;
-        } else {
-          this.moteMesh.material.color.set('#fff8e0');
-          this.moteMesh.material.opacity = 0.18;
-        }
+        lerpColorHex(a.moteColor, b.moteColor, t, this.moteMesh.material.color);
+        this.moteMesh.material.opacity = lerpNum(a.moteOpacity, b.moteOpacity, t);
       }
     }
 
     if (this.snowMesh?.material) {
-      const flake = SNOWFLAKE_MOODS[this.timePreset];
-      this.snowMesh.material.color.set(flake.color);
-      this.snowMesh.material.opacity = flake.opacity;
+      lerpColorHex(a.snowColor, b.snowColor, t, this.snowMesh.material.color);
+      this.snowMesh.material.opacity = lerpNum(a.snowOpacity, b.snowOpacity, t);
     }
 
-    // Match rain streak color & opacity to time of day
+    // Match rain streak color & opacity to continuous time of day
     if (this.rainMesh?.material) {
-      if (p.isNight) {
-        this.rainMesh.material.color.set('#728cb5');
-        this.rainMesh.material.opacity = 0.28;
-      } else if (this.timePreset === 'sunset') {
-        this.rainMesh.material.color.set('#c9a89e');
-        this.rainMesh.material.opacity = 0.36;
-      } else {
-        this.rainMesh.material.color.set('#b8cfe6');
-        this.rainMesh.material.opacity = 0.42;
-      }
+      lerpColorHex(a.rainColor, b.rainColor, t, this.rainMesh.material.color);
+      this.rainMesh.material.opacity = lerpNum(a.rainOpacity, b.rainOpacity, t);
     }
 
     // Update visible 3D Sun/Moon + dual-layer corona
     if (this.sunDiscMat && this.sunHaloMat && this.sunInnerHaloMat) {
       const clearWeather = this.weather === 'clear';
       const rainWeather = this.weather === 'rain';
-      const discMap = p.isNight ? this._moonTex : null;
+      const discMap = isNight ? this._moonTex : null;
       if (this.sunDiscMat.map !== discMap) {
         this.sunDiscMat.map = discMap;
         this.sunDiscMat.needsUpdate = true;
@@ -1111,85 +1404,53 @@ export class WeatherSystem {
       // Turn the textured near side toward the campus
       this.sunDisc.quaternion.setFromUnitVectors(this._altUp, this._lightRight.copy(this._sunDir).negate());
       // The moon draws over its corona so the additive glow never bleaches the maria
-      this.sunDisc.renderOrder = p.isNight ? -4 : -6;
-      if (p.isNight) {
-        this.sunDisc.scale.setScalar(0.68);
-        this.sunDiscMat.color.set('#d3def2');
-        this.sunDiscMat.opacity = rainWeather ? 0.28 : 0.96;
-        this.sunInnerHaloMat.color.set('#a8c5f5');
-        this.sunInnerHaloMat.opacity = clearWeather ? 0.52 : (rainWeather ? 0.14 : 0.32);
-        this.sunHaloMat.color.set('#6f94d6');
-        this.sunHaloMat.opacity = clearWeather ? 0.42 : (rainWeather ? 0.10 : 0.24);
-      } else if (this.timePreset === 'sunset') {
-        this.sunDisc.scale.setScalar(1.08);
-        this.sunDiscMat.color.set('#ffe5ad');
-        this.sunDiscMat.opacity = rainWeather ? 0.32 : 1.0;
-        this.sunInnerHaloMat.color.set('#ffb463');
-        this.sunInnerHaloMat.opacity = clearWeather ? 0.92 : (rainWeather ? 0.22 : 0.55);
-        this.sunHaloMat.color.set('#ff8240');
-        this.sunHaloMat.opacity = clearWeather ? 0.85 : (rainWeather ? 0.18 : 0.45);
-      } else {
-        this.sunDisc.scale.setScalar(0.95);
-        this.sunDiscMat.color.set('#fffdf0');
-        this.sunDiscMat.opacity = rainWeather ? 0.25 : 1.0;
-        this.sunInnerHaloMat.color.set('#fff0c2');
-        this.sunInnerHaloMat.opacity = clearWeather ? 0.78 : (rainWeather ? 0.16 : 0.45);
-        this.sunHaloMat.color.set('#ffe09e');
-        this.sunHaloMat.opacity = clearWeather ? 0.68 : (rainWeather ? 0.12 : 0.35);
-      }
+      this.sunDisc.renderOrder = isNight ? -4 : -6;
+      this.sunDisc.scale.setScalar(lerpNum(a.discScale, b.discScale, t));
+      lerpColorHex(a.discColor, b.discColor, t, this.sunDiscMat.color);
+      this.sunDiscMat.opacity = rainWeather ? (isNight ? 0.28 : 0.30) : (isNight ? 0.96 : 1.0);
+
+      lerpColorHex(a.innerHaloColor, b.innerHaloColor, t, this.sunInnerHaloMat.color);
+      const innerBase = lerpNum(a.innerHaloOpacity, b.innerHaloOpacity, t);
+      this.sunInnerHaloMat.opacity = clearWeather ? innerBase : (rainWeather ? innerBase * 0.24 : innerBase * 0.60);
+
+      lerpColorHex(a.outerHaloColor, b.outerHaloColor, t, this.sunHaloMat.color);
+      const outerBase = lerpNum(a.outerHaloOpacity, b.outerHaloOpacity, t);
+      this.sunHaloMat.opacity = clearWeather ? outerBase : (rainWeather ? outerBase * 0.22 : outerBase * 0.54);
     }
 
     if (this.cloudMat) {
       if (this.weather === 'rain') {
-        this.cloudMat.color.set(p.isNight ? '#283347' : '#7c8896');
-        this.cloudMat.emissive.set(p.isNight ? '#172030' : '#5a6674');
+        this.cloudMat.color.set(isNight ? '#283347' : '#7c8896');
+        this.cloudMat.emissive.set(isNight ? '#172030' : '#5a6674');
         this.cloudMat.emissiveIntensity = 0.28;
         this.cloudMat.opacity = 0.78;
       } else if (this.weather === 'winter') {
-        this.cloudMat.color.set(p.isNight ? '#334361' : '#e8eff7');
-        this.cloudMat.emissive.set(p.isNight ? '#1d2840' : '#b8c9dc');
+        this.cloudMat.color.set(isNight ? '#334361' : '#e8eff7');
+        this.cloudMat.emissive.set(isNight ? '#1d2840' : '#b8c9dc');
         this.cloudMat.emissiveIntensity = 0.24;
-        this.cloudMat.opacity = p.isNight ? 0.68 : 0.88;
-      } else if (p.isNight) {
-        this.cloudMat.color.set('#2b3b5e');
-        this.cloudMat.emissive.set('#182440');
-        this.cloudMat.emissiveIntensity = 0.22;
-        this.cloudMat.opacity = 0.65;
-      } else if (this.timePreset === 'sunset') {
-        this.cloudMat.color.set('#ffd4b2');
-        this.cloudMat.emissive.set('#d97054');
-        this.cloudMat.emissiveIntensity = 0.26;
-        this.cloudMat.opacity = 0.9;
+        this.cloudMat.opacity = isNight ? 0.68 : 0.88;
       } else {
-        this.cloudMat.color.set('#ffffff');
-        this.cloudMat.emissive.set('#cfe4f8');
-        this.cloudMat.emissiveIntensity = 0.16;
-        this.cloudMat.opacity = 0.88;
+        lerpColorHex(a.cloudColor, b.cloudColor, t, this.cloudMat.color);
+        lerpColorHex(a.cloudEmissive, b.cloudEmissive, t, this.cloudMat.emissive);
+        this.cloudMat.emissiveIntensity = lerpNum(a.cloudEmissiveIntensity, b.cloudEmissiveIntensity, t);
+        this.cloudMat.opacity = lerpNum(a.cloudOpacity, b.cloudOpacity, t);
       }
     }
     if (this._cloudUniforms) {
       if (this.weather === 'rain') {
-        this._cloudUniforms.uCloudRimColor.value.set(p.isNight ? '#586d8c' : '#96a8ba');
+        this._cloudUniforms.uCloudRimColor.value.set(isNight ? '#586d8c' : '#96a8ba');
         this._cloudUniforms.uCloudRimStrength.value = 0.04;
       } else if (this.weather === 'winter') {
-        this._cloudUniforms.uCloudRimColor.value.set(
-          p.isNight ? '#7da0d6' : (this.timePreset === 'sunset' ? '#ffb885' : '#eef6ff')
-        );
-        this._cloudUniforms.uCloudRimStrength.value =
-          p.isNight ? 0.12 : (this.timePreset === 'sunset' ? 0.28 : 0.18);
-      } else if (p.isNight) {
-        this._cloudUniforms.uCloudRimColor.value.set('#7da0d6');
-        this._cloudUniforms.uCloudRimStrength.value = 0.16;
-      } else if (this.timePreset === 'sunset') {
-        this._cloudUniforms.uCloudRimColor.value.set('#ffae66');
-        this._cloudUniforms.uCloudRimStrength.value = 0.42;
+        lerpColorHex(a.cloudRimColor, b.cloudRimColor, t, this._cloudUniforms.uCloudRimColor.value)
+          .lerp(this._cTmp.set('#e8f2ff'), 0.35);
+        this._cloudUniforms.uCloudRimStrength.value = lerpNum(a.cloudRimStrength, b.cloudRimStrength, t) * 0.7;
       } else {
-        this._cloudUniforms.uCloudRimColor.value.set('#fff6e0');
-        this._cloudUniforms.uCloudRimStrength.value = 0.18;
+        lerpColorHex(a.cloudRimColor, b.cloudRimColor, t, this._cloudUniforms.uCloudRimColor.value);
+        this._cloudUniforms.uCloudRimStrength.value = lerpNum(a.cloudRimStrength, b.cloudRimStrength, t);
       }
     }
 
-    this.campus.setNightGlow(p.windowGlow);
+    this.campus.setNightGlow(windowGlow);
     this.campus.setWeatherVisuals(this.weather);
     if (this.campus?.foliageMat) {
       if (this.weather === 'winter') {
@@ -1198,15 +1459,9 @@ export class WeatherSystem {
       } else if (this.weather === 'rain') {
         this.campus.foliageMat.color.set('#96b3a0');
         this.campus.foliageMat.roughness = 0.56;
-      } else if (this.timePreset === 'sunset') {
-        this.campus.foliageMat.color.set('#ffe0b5');
-        this.campus.foliageMat.roughness = 0.84;
-      } else if (p.isNight) {
-        this.campus.foliageMat.color.set('#7d93bd');
-        this.campus.foliageMat.roughness = 0.88;
       } else {
-        this.campus.foliageMat.color.set('#ffffff');
-        this.campus.foliageMat.roughness = 0.86;
+        lerpColorHex(a.foliageTint, b.foliageTint, t, this.campus.foliageMat.color);
+        this.campus.foliageMat.roughness = isNight ? 0.88 : 0.85;
       }
     }
     this.terrain.setSnowBlend(this.weather === 'winter' ? 0.92 : 0.0);
@@ -1214,32 +1469,43 @@ export class WeatherSystem {
     this.terrain.setAtmosphereMood?.(this.weather, this.timePreset, this._sunDir);
 
     const maxLights = qCfg.maxNightLights;
-    const lightScale = p.isNight ? 1.0 : (this.timePreset === 'sunset' ? 0.55 : 0);
+    const lightScale = Math.max(0, Math.min(1, windowGlow * 0.88));
     // Keep only real THREE.Light entries (some sector modules push materials into nightLights)
     this.nightLights = this.nightLights.filter((l) => l && l.isLight && l.position);
     let enabledCount = 0;
     for (const light of this.nightLights) {
       light.intensity = (light.userData?.nightIntensity || 18) * lightScale;
       // Setting visible=false removes lights from Three.js fragment shader loop completely!
-      light.visible = lightScale > 0 && enabledCount < maxLights;
+      light.visible = lightScale > 0.08 && enabledCount < maxLights;
       if (light.visible) enabledCount++;
     }
     this._lightFrame = 0;
-    this._updateEnvironment();
+    this._updateEnvironment(null, finalizeEnv);
     this._applyExposure();
+
+    // Flag shadow map update directly so continuous Time-of-Day scrubbing rotates shadows smoothly
+    const r = this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
+    if (r?.shadowMap) {
+      this._renderer = r;
+      r.shadowMap.needsUpdate = true;
+    }
   }
 
   update(dt, playerPos, t) {
-    const p = TIME_PRESETS[this.timePreset];
+    const isNight = this.timePreset === 'night';
+    const sunPos = this._currentSunPos;
     const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
-    const envKey = `${this.timePreset}|${this.weather}`;
-    if (this._appliedEnvKey !== envKey || !this.scene.environment) {
-      this._updateEnvironment();
+    const envKey = this._getEnvCacheKey();
+    if (
+      !this.scene.environment ||
+      (this._appliedEnvKey !== envKey && (!this._pendingEnvFinalize || performance.now() - this._lastPmremAt >= PMREM_THROTTLE_MS))
+    ) {
+      this._updateEnvironment(null, true);
     }
     // At sunset/night, only keep the closest real lights active so fragment shaders stay fast
     this._lightFrame = (this._lightFrame || 0) + 1;
     const maxLights = qCfg.maxNightLights;
-    if ((p.isNight || this.timePreset === 'sunset') && this.nightLights.length > maxLights && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
+    if ((isNight || this.timePreset === 'sunset') && this.nightLights.length > maxLights && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
       const scored = [];
       for (let i = 0; i < this.nightLights.length; i++) {
         const l = this.nightLights[i];
@@ -1255,7 +1521,7 @@ export class WeatherSystem {
     }
 
     // Light-space orthographic texel snapping eliminates shadow-edge swimming as the player moves
-    this._sunDir.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize();
+    this._sunDir.set(sunPos[0], sunPos[1], sunPos[2]).normalize();
     const refUp = Math.abs(this._sunDir.y) > 0.99 ? this._altUp : this._worldUp;
     this._lightRight.crossVectors(refUp, this._sunDir).normalize();
     this._lightUp.crossVectors(this._sunDir, this._lightRight).normalize();
@@ -1275,9 +1541,9 @@ export class WeatherSystem {
 
     this.sun.target.position.copy(this._snappedTarget);
     this.sun.position.set(
-      this._snappedTarget.x + p.sunPos[0],
-      this._snappedTarget.y + p.sunPos[1],
-      this._snappedTarget.z + p.sunPos[2]
+      this._snappedTarget.x + sunPos[0],
+      this._snappedTarget.y + sunPos[1],
+      this._snappedTarget.z + sunPos[2]
     );
     this.sun.target.updateMatrixWorld();
 

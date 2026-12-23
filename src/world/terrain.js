@@ -212,6 +212,7 @@ export class CampusTerrain {
     this.grassMesh = null;
     this.mistMesh = null;
     this.cobbleMesh = null;
+    this.reedMesh = null;
     this.gorgeOutcropMesh = null;
     this._gorgeOutcrops = [];
 
@@ -220,6 +221,7 @@ export class CampusTerrain {
     this._buildWaters();
     this._buildWaterfallMist();
     this._buildShorelineCobbles();
+    this._buildShorelineReeds();
     this._buildGorgeOutcrops();
     this._buildQuadGrass();
   }
@@ -360,11 +362,21 @@ export class CampusTerrain {
          outgoingLight += uSkySheen * wFresnel * 0.24;
          outgoingLight += uGlintColor * uGlintStrength * ( wRibbon * 0.62 + wGlitter );
          #ifdef USE_SHORE_FOAM
-           float shallowMask = smoothstep( 0.25, 0.92, vShore );
-           outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.88, 1.06, 0.98 ) + vec3( 0.03, 0.06, 0.05 ), shallowMask * 0.35 );
+           // Finger Lakes bathymetric color ramp: deep slate-indigo -> emerald-teal mid-shallows -> warm olive-amber shale margin
+           float deepMask = 1.0 - smoothstep( 0.0, 0.50, vShore );
+           float midMask = smoothstep( 0.10, 0.55, vShore ) * ( 1.0 - smoothstep( 0.55, 0.94, vShore ) );
+           float shallowMask = smoothstep( 0.42, 0.96, vShore );
+           outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.46, 0.64, 0.80 ) + vec3( 0.008, 0.022, 0.042 ), deepMask * 0.65 );
+           outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.76, 1.08, 0.96 ) + vec3( 0.015, 0.055, 0.050 ), midMask * 0.46 );
+           outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.98, 0.94, 0.74 ) + vec3( 0.062, 0.056, 0.030 ), shallowMask * 0.44 );
+           // Dual-frequency animated shallow caustic shimmer visible when looking down into shallows
+           float cA = sin( vNormalMapUv.x * 26.0 + uTime * 1.45 * uFlowSpeed + sin( vNormalMapUv.y * 22.0 - uTime * 1.10 * uFlowSpeed ) );
+           float cB = sin( vNormalMapUv.y * 31.0 - uTime * 1.65 * uFlowSpeed + cos( vNormalMapUv.x * 19.0 + uTime * 0.95 * uFlowSpeed ) );
+           float caustic = pow( clamp( ( cA * cB ) * 0.5 + 0.5, 0.0, 1.0 ), 3.2 ) * shallowMask * ( 1.0 - wFresnel );
+           outgoingLight += mix( vec3( 0.14, 0.18, 0.12 ), uGlintColor * 0.24, 0.45 ) * caustic * 0.58;
            float foamWave = sin( vShore * 14.0 - uTime * 2.2 * uFlowSpeed + sin( vNormalMapUv.x * 9.0 + vNormalMapUv.y * 7.0 ) * 1.8 );
-           float foamBand = smoothstep( 0.35, 0.92, foamWave ) * smoothstep( 0.42, 0.96, vShore );
-           float edgeCrest = smoothstep( 0.82, 1.0, vShore ) * ( 0.45 + 0.55 * smoothstep( -0.2, 0.8, foamWave ) );
+           float foamBand = smoothstep( 0.35, 0.92, foamWave ) * smoothstep( 0.52, 0.97, vShore );
+           float edgeCrest = smoothstep( 0.84, 1.0, vShore ) * ( 0.45 + 0.55 * smoothstep( -0.2, 0.8, foamWave ) );
            float shoreFoam = clamp( foamBand * 0.55 + edgeCrest * 0.45, 0.0, 1.0 );
            vec3 foamCol = mix( vec3( 0.86, 0.93, 0.98 ), uSkySheen * 1.15 + vec3( 0.35 ), 0.38 );
            outgoingLight = mix( outgoingLight, foamCol, shoreFoam * 0.72 );
@@ -1084,7 +1096,7 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
-    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v3', true);
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v4', true);
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
@@ -1134,6 +1146,44 @@ export class CampusTerrain {
     const vIndex = new Map();
     const doneCells = new Set();
     const neighborOffsets = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+    // Multi-ring BFS shoreline proximity over wet DEM cells (rim=1.0 -> 1-cell=0.72 -> 2-cell=0.45 -> 3-cell=0.22 -> 4+=0.0)
+    const shoreRing = new Map();
+    let ringFrontier = [];
+    for (const idx of levelAt.keys()) {
+      const c = idx % this.cols;
+      const j = (idx - c) / this.cols;
+      let touchesDry = false;
+      for (const [oj, oc] of neighborOffsets) {
+        const jj = j + oj, cc = c + oc;
+        if (jj < 0 || cc < 0 || jj >= this.rows || cc >= this.cols || !levelAt.has(jj * this.cols + cc)) {
+          touchesDry = true;
+          break;
+        }
+      }
+      if (touchesDry) {
+        shoreRing.set(idx, 1);
+        ringFrontier.push(idx);
+      }
+    }
+    for (let ring = 2; ring <= 3 && ringFrontier.length; ring++) {
+      const next = [];
+      for (const idx of ringFrontier) {
+        const c = idx % this.cols;
+        const j = (idx - c) / this.cols;
+        for (const [oj, oc] of neighborOffsets) {
+          const jj = j + oj, cc = c + oc;
+          if (jj < 0 || cc < 0 || jj >= this.rows || cc >= this.cols) continue;
+          const nIdx = jj * this.cols + cc;
+          if (levelAt.has(nIdx) && !shoreRing.has(nIdx)) {
+            shoreRing.set(nIdx, ring);
+            next.push(nIdx);
+          }
+        }
+      }
+      ringFrontier = next;
+    }
+    const shoreByRing = [0.0, 0.72, 0.45, 0.22];
+
     const vert = (idx) => {
       if (vIndex.has(idx)) return vIndex.get(idx);
       const c = idx % this.cols;
@@ -1153,13 +1203,7 @@ export class CampusTerrain {
         y = Math.min(sum / Math.max(1, cnt), this._meshY(idx) - 0.25);
         shore = 1.0;
       } else {
-        let wetNeighbors = 0;
-        for (const [oj, oc] of neighborOffsets) {
-          const jj = j + oj, cc = c + oc;
-          if (jj < 0 || cc < 0 || jj >= this.rows || cc >= this.cols) continue;
-          if (levelAt.has(jj * this.cols + cc)) wetNeighbors++;
-        }
-        shore = wetNeighbors < 8 ? 0.55 : 0.0;
+        shore = shoreByRing[shoreRing.get(idx) || 0];
       }
       const k = positions.length / 3;
       positions.push(x, y, z);
@@ -1644,6 +1688,294 @@ export class CampusTerrain {
     this.group.add(cobbleMesh);
   }
 
+  _buildShorelineReeds() {
+    let seed = 874129;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    // Build one compact merged BufferGeometry: 5 arching tapered 3-segment reed blades + 2 cattail stalks with brown seed heads
+    const positions = [];
+    const colors = [];
+    const indices = [];
+    const pushVert = (x, y, z, r, g, b) => {
+      const idx = positions.length / 3;
+      positions.push(x, y, z);
+      colors.push(r, g, b);
+      return idx;
+    };
+
+    const rootCol = new THREE.Color('#2d4720');
+    const midCol = new THREE.Color('#4d7332');
+    const tipCol = new THREE.Color('#7c9a4d');
+    const stalkCol = new THREE.Color('#476a2e');
+    const headDark = new THREE.Color('#3b2617');
+    const headMid = new THREE.Color('#4b3320');
+    const headLight = new THREE.Color('#5d4029');
+    const tmpC = new THREE.Color();
+
+    // 5 arching tapered 3-segment reed blades (0.85m - 1.55m tall)
+    const bladeSpecs = [
+      { ang: 0.15, r0: 0.08, h: 1.48, lean: 0.42, w: 0.055 },
+      { ang: 1.38, r0: 0.11, h: 1.18, lean: 0.36, w: 0.050 },
+      { ang: 2.62, r0: 0.07, h: 1.55, lean: 0.46, w: 0.056 },
+      { ang: 3.92, r0: 0.12, h: 0.96, lean: 0.30, w: 0.048 },
+      { ang: 5.18, r0: 0.09, h: 1.32, lean: 0.38, w: 0.052 },
+    ];
+    for (const b of bladeSpecs) {
+      const ca = Math.cos(b.ang);
+      const sa = Math.sin(b.ang);
+      const px = -sa;
+      const pz = ca;
+      const ox = ca * b.r0;
+      const oz = sa * b.r0;
+      const ringT = [0.0, 0.35, 0.70, 1.0];
+      const ringW = [1.0, 0.78, 0.44, 0.04];
+      const ringLean = [0.0, 0.16, 0.52, 1.0];
+      const rows = [];
+      for (let s = 0; s < 4; s++) {
+        const t = ringT[s];
+        const y = t * b.h;
+        const dist = ringLean[s] * b.lean;
+        const cx = ox + ca * dist;
+        const cz = oz + sa * dist;
+        const hw = b.w * ringW[s];
+        if (t < 0.5) tmpC.copy(rootCol).lerp(midCol, t * 2);
+        else tmpC.copy(midCol).lerp(tipCol, (t - 0.5) * 2);
+        const l = pushVert(cx - px * hw, y, cz - pz * hw, tmpC.r, tmpC.g, tmpC.b);
+        const r = pushVert(cx + px * hw, y, cz + pz * hw, tmpC.r, tmpC.g, tmpC.b);
+        rows.push([l, r]);
+      }
+      for (let s = 0; s < 3; s++) {
+        const [a0, a1] = rows[s];
+        const [b0, b1] = rows[s + 1];
+        indices.push(a0, a1, b0, a1, b1, b0);
+      }
+    }
+
+    // 2 slender cattail stalks topped with low-poly 5-sided cylindrical chestnut seed heads
+    const cattailSpecs = [
+      { ang: 0.78, r0: 0.05, h: 1.46, lean: 0.14, headLen: 0.22, headRad: 0.028 },
+      { ang: 3.35, r0: 0.09, h: 1.24, lean: 0.12, headLen: 0.19, headRad: 0.025 },
+    ];
+    for (const ct of cattailSpecs) {
+      const ca = Math.cos(ct.ang);
+      const sa = Math.sin(ct.ang);
+      const px = -sa;
+      const pz = ca;
+      const ox = ca * ct.r0;
+      const oz = sa * ct.r0;
+      // Slender cross-fin stalk from base up past the seed head
+      const sw = 0.014;
+      const topX = ox + ca * ct.lean;
+      const topZ = oz + sa * ct.lean;
+      const tipY = ct.h + 0.10;
+      const s0 = pushVert(ox - px * sw, 0, oz - pz * sw, rootCol.r, rootCol.g, rootCol.b);
+      const s1 = pushVert(ox + px * sw, 0, oz + pz * sw, rootCol.r, rootCol.g, rootCol.b);
+      const s2 = pushVert(topX - px * sw * 0.45, tipY, topZ - pz * sw * 0.45, stalkCol.r, stalkCol.g, stalkCol.b);
+      const s3 = pushVert(topX + px * sw * 0.45, tipY, topZ + pz * sw * 0.45, stalkCol.r, stalkCol.g, stalkCol.b);
+      indices.push(s0, s1, s2, s1, s3, s2);
+
+      // Low-poly 5-sided cylindrical brown cattail head
+      const sides = 5;
+      const h0 = ct.h - ct.headLen;
+      const h1 = ct.h;
+      const hx0 = ox + ca * ct.lean * (h0 / tipY);
+      const hz0 = oz + sa * ct.lean * (h0 / tipY);
+      const hx1 = ox + ca * ct.lean * (h1 / tipY);
+      const hz1 = oz + sa * ct.lean * (h1 / tipY);
+      const botRing = [];
+      const topRing = [];
+      for (let k = 0; k < sides; k++) {
+        const a = (k / sides) * Math.PI * 2;
+        const dx = Math.cos(a) * ct.headRad;
+        const dz = Math.sin(a) * ct.headRad;
+        const colB = k % 2 === 0 ? headDark : headMid;
+        const colT = k % 2 === 0 ? headMid : headLight;
+        botRing.push(pushVert(hx0 + dx, h0, hz0 + dz, colB.r, colB.g, colB.b));
+        topRing.push(pushVert(hx1 + dx, h1, hz1 + dz, colT.r, colT.g, colT.b));
+      }
+      const botCenter = pushVert(hx0, h0 - 0.015, hz0, headDark.r, headDark.g, headDark.b);
+      const topCenter = pushVert(hx1, h1 + 0.018, hz1, headLight.r, headLight.g, headLight.b);
+      for (let k = 0; k < sides; k++) {
+        const kn = (k + 1) % sides;
+        indices.push(botRing[k], botRing[kn], topRing[k], botRing[kn], topRing[kn], topRing[k]);
+        indices.push(botCenter, botRing[kn], botRing[k]);
+        indices.push(topCenter, topRing[k], topRing[kn]);
+      }
+    }
+
+    const reedGeo = new THREE.BufferGeometry();
+    reedGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    reedGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    reedGeo.setIndex(indices);
+    reedGeo.computeVertexNormals();
+
+    const reedMat = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    });
+    reedMat.customProgramCacheKey = () => 'cornell-shore-reeds-v1';
+    reedMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this._grassUniforms.uTime;
+      shader.uniforms.uWindStrength = this._grassUniforms.uWindStrength;
+      shader.uniforms.uGrassTint = this._grassUniforms.uGrassTint;
+      shader.uniforms.uTipGlowColor = this._grassUniforms.uTipGlowColor;
+      shader.uniforms.uTipGlowStrength = this._grassUniforms.uTipGlowStrength;
+      shader.uniforms.uRainDroop = this._grassUniforms.uRainDroop;
+
+      shader.vertexShader =
+        'uniform float uTime;\nuniform float uWindStrength;\nuniform float uRainDroop;\nvarying float vReedH;\n' +
+        shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         vReedH = clamp(position.y / 1.55, 0.0, 1.0);
+         #ifdef USE_INSTANCING
+           float rPhase = instanceMatrix[3].x * 0.16 + instanceMatrix[3].z * 0.13;
+           float rGust = sin(uTime * 1.85 + rPhase) * 0.68 + sin(uTime * 3.1 + rPhase * 1.7) * 0.32;
+           float rBend = vReedH * vReedH * 0.24 * uWindStrength;
+           transformed.x += rGust * rBend;
+           transformed.z += cos(uTime * 1.45 + rPhase * 1.2) * rBend * 0.48;
+           if (uRainDroop > 0.001) {
+             float rDroop = vReedH * vReedH * uRainDroop;
+             transformed.y -= rDroop * 0.18;
+             transformed.x += sin(rPhase * 2.1) * rDroop * 0.14;
+             transformed.z += cos(rPhase * 1.7) * rDroop * 0.14;
+           }
+         #endif`
+      );
+
+      shader.fragmentShader =
+        'uniform vec3 uGrassTint;\nuniform vec3 uTipGlowColor;\nuniform float uTipGlowStrength;\nvarying float vReedH;\n' +
+        shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         diffuseColor.rgb *= uGrassTint;`
+      );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `outgoingLight += uTipGlowColor * uTipGlowStrength * smoothstep(0.45, 1.0, vReedH);
+         #include <opaque_fragment>`
+      );
+    };
+
+    const placements = [];
+    const maxReeds = 620;
+    const tryAdd = (x, z, scaleBias = 1.0) => {
+      if (placements.length >= maxReeds) return;
+      if (!this._inBounds(x, z, 3)) return;
+      if (this.getSlope(x, z) >= 0.55) return;
+      const meshY = this.getMeshHeight(x, z);
+      const demY = this.getHeight(x, z);
+      const y = Math.min(meshY, demY) - 0.14;
+      const s = (0.78 + rand() * 0.46) * scaleBias;
+      const sy = s * (0.85 + rand() * 0.34);
+      placements.push({
+        x,
+        y,
+        z,
+        yaw: rand() * Math.PI * 2,
+        s,
+        sy,
+        cPick: rand(),
+      });
+    };
+
+    // 1) Beebe Lake outer shoreline & Beebe Island shallow-margin perimeter (-0.4m to +2.2m)
+    const sampleLakeRing = (ring, targetCount) => {
+      if (!ring || ring.length < 3) return;
+      let perim = 0;
+      const segLens = [];
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        segLens.push(len);
+        perim += len;
+      }
+      const step = perim / Math.max(1, targetCount);
+      let acc = step * 0.35;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        const len = segLens[i] || 1;
+        const nx = -(b[1] - a[1]) / len;
+        const nz = (b[0] - a[0]) / len;
+        while (acc < len && placements.length < maxReeds) {
+          const t = acc / len;
+          const px = a[0] + (b[0] - a[0]) * t;
+          const pz = a[1] + (b[1] - a[1]) * t;
+          const sign = pointInPolygon(px + nx * 1.2, pz + nz * 1.2, BEEBE_LAKE) ? -1 : 1;
+          const bankOff = (-0.4 + rand() * 2.6) * sign;
+          const cx = px + nx * bankOff + (rand() - 0.5) * 0.75;
+          const cz = pz + nz * bankOff + (rand() - 0.5) * 0.75;
+          tryAdd(cx, cz, 0.92 + rand() * 0.28);
+          acc += step * (0.55 + rand() * 0.85);
+        }
+        acc -= len;
+      }
+    };
+
+    sampleLakeRing(BEEBE_LAKE.outer, 390);
+    for (const hole of BEEBE_LAKE.holes) {
+      sampleLakeRing(hole, 140);
+    }
+
+    // 2) Sparse riparian clusters along calm Fall Creek backwaters
+    for (const s of this.streams) {
+      if (s.name !== 'Fall Creek') continue;
+      for (let i = 2; i < s.pts.length - 2 && placements.length < maxReeds; i++) {
+        if (s.grade[i] >= CASCADE_GRADE * 0.35) continue;
+        if (rand() > 0.22) continue;
+        const [px, pz] = s.pts[i];
+        const [nx, nz] = s.normals[i];
+        const side = rand() > 0.5 ? 1 : -1;
+        const dist = s.halfW + 0.1 + rand() * 1.8;
+        const cx = px + nx * side * dist + (rand() - 0.5) * 0.8;
+        const cz = pz + nz * side * dist + (rand() - 0.5) * 0.8;
+        tryAdd(cx, cz, 0.82 + rand() * 0.28);
+      }
+    }
+
+    if (!placements.length) return;
+
+    const reedMesh = new THREE.InstancedMesh(reedGeo, reedMat, placements.length);
+    reedMesh.castShadow = false;
+    reedMesh.receiveShadow = true;
+    reedMesh.frustumCulled = false;
+    reedMesh.userData.noBatch = true;
+
+    const tintPalette = [
+      new THREE.Color('#eef4e4'),
+      new THREE.Color('#e2ebd6'),
+      new THREE.Color('#f4f6ea'),
+      new THREE.Color('#dce6cf'),
+      new THREE.Color('#ebe8d5'),
+    ];
+    const dummy = new THREE.Object3D();
+    const tmpCol = new THREE.Color();
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(0, p.yaw, 0);
+      dummy.scale.set(p.s, p.sy, p.s);
+      dummy.updateMatrix();
+      reedMesh.setMatrixAt(i, dummy.matrix);
+
+      tmpCol.copy(tintPalette[Math.floor(p.cPick * tintPalette.length)]);
+      tmpCol.multiplyScalar(0.92 + ((i * 31) % 17) * 0.01);
+      reedMesh.setColorAt(i, tmpCol);
+    }
+    reedMesh.instanceMatrix.needsUpdate = true;
+    if (reedMesh.instanceColor) reedMesh.instanceColor.needsUpdate = true;
+
+    this.reedMesh = reedMesh;
+    this.group.add(reedMesh);
+  }
+
   _buildGorgeOutcrops() {
     let seed = 640277;
     const rand = () => {
@@ -1983,6 +2315,9 @@ export class CampusTerrain {
     const stoneTint = snowy ? '#dce6f2' : (rainy ? '#c4ccd4' : '#ffffff');
     this.cobbleMesh?.material.color.set(stoneTint);
     this.gorgeOutcropMesh?.material.color.set(stoneTint);
+    if (this.reedMesh) {
+      this.reedMesh.material.color.set(this.currentSnow > 0.35 ? '#c7ab7c' : '#ffffff');
+    }
     const skirtMood = snowy ? 'winter' : (rainy ? 'rain' : this._timePreset);
     this.skirtMat?.color.set(SKIRT_COLOR[skirtMood] || SKIRT_COLOR.day);
   }

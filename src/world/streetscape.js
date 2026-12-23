@@ -1,6 +1,25 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+function createWinterGearGeometry(yOffset = 0, zOffset = 0) {
+  const beanieDome = new THREE.SphereGeometry(0.166, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  beanieDome.translate(0, 0.035 + yOffset, zOffset);
+  const beanieCuff = new THREE.CylinderGeometry(0.169, 0.173, 0.064, 8);
+  beanieCuff.translate(0, 0.045 + yOffset, zOffset);
+  const pomPom = new THREE.SphereGeometry(0.052, 6, 5);
+  pomPom.translate(0, 0.215 + yOffset, zOffset);
+  const scarfRing = new THREE.CylinderGeometry(0.166, 0.182, 0.084, 8);
+  scarfRing.translate(0, -0.175 + yOffset, zOffset);
+  const scarfTail = new THREE.BoxGeometry(0.09, 0.25, 0.036);
+  scarfTail.rotateX(-0.08);
+  scarfTail.translate(0.055, -0.295 + yOffset, 0.145 + zOffset);
+
+  const parts = [beanieDome, beanieCuff, pomPom, scarfRing, scarfTail];
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
 function createSignCanvas(lines, bg = '#121316', accent = '#B31B1B', textColor = '#ffffff') {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -1223,31 +1242,80 @@ export function buildStreetscape(ctx) {
     const count = agents.length; // 38
     const torsoGeo = new THREE.BoxGeometry(0.44, 0.60, 0.28);
     const headGeo = new THREE.SphereGeometry(0.155, 7, 6);
-    const packGeo = new THREE.BoxGeometry(0.30, 0.40, 0.15);
+
+    const packMain = new THREE.BoxGeometry(0.30, 0.40, 0.14);
+    const packPocket = new THREE.BoxGeometry(0.24, 0.20, 0.06);
+    packPocket.translate(0, -0.07, -0.09);
+    const packLoop = new THREE.BoxGeometry(0.10, 0.05, 0.04);
+    packLoop.translate(0, 0.22, 0.01);
+    const packGeo = mergeGeometries([packMain, packPocket, packLoop], false);
+    packMain.dispose();
+    packPocket.dispose();
+    packLoop.dispose();
+
     const legGeo = new THREE.BoxGeometry(0.14, 0.76, 0.18);
     legGeo.translate(0, -0.38, 0);
+    const armGeo = new THREE.BoxGeometry(0.11, 0.54, 0.13);
+    armGeo.translate(0, -0.24, 0);
+
+    const umbHandle = new THREE.CylinderGeometry(0.016, 0.016, 0.14, 6);
+    umbHandle.translate(0, -0.02, 0);
+    const umbShaft = new THREE.CylinderGeometry(0.012, 0.012, 0.78, 6);
+    umbShaft.translate(0, 0.42, 0);
+    const umbCanopy = new THREE.SphereGeometry(0.56, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.38);
+    umbCanopy.translate(0, 0.34, 0);
+    const umbrellaGeo = mergeGeometries([umbHandle, umbShaft, umbCanopy], false);
+    umbHandle.dispose();
+    umbShaft.dispose();
+    umbCanopy.dispose();
+
+    const winterGearGeo = createWinterGearGeometry(0, 0);
 
     const torsoMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const headMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const packInstMat = new THREE.MeshLambertMaterial({ color: '#1b1d22' });
+    const packInstMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const legInstMat = new THREE.MeshLambertMaterial({ color: '#2b3545' });
+    const armInstMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const umbrellaMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+    const winterGearMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 
     const torsoMesh = new THREE.InstancedMesh(torsoGeo, torsoMat, count);
     const headMesh = new THREE.InstancedMesh(headGeo, headMat, count);
     const packMesh = new THREE.InstancedMesh(packGeo, packInstMat, count);
     const leftLegMesh = new THREE.InstancedMesh(legGeo, legInstMat, count);
     const rightLegMesh = new THREE.InstancedMesh(legGeo, legInstMat, count);
+    const leftArmMesh = new THREE.InstancedMesh(armGeo, armInstMat, count);
+    const rightArmMesh = new THREE.InstancedMesh(armGeo, armInstMat, count);
+    const umbrellaMesh = new THREE.InstancedMesh(umbrellaGeo, umbrellaMat, count);
+    const winterGearMesh = new THREE.InstancedMesh(winterGearGeo, winterGearMat, count);
 
-    [torsoMesh, headMesh, packMesh, leftLegMesh, rightLegMesh].forEach((m) => {
+    umbrellaMesh.visible = false;
+    winterGearMesh.visible = false;
+
+    [
+      torsoMesh,
+      headMesh,
+      packMesh,
+      leftLegMesh,
+      rightLegMesh,
+      leftArmMesh,
+      rightArmMesh,
+      umbrellaMesh,
+      winterGearMesh,
+    ].forEach((m) => {
       m.frustumCulled = false;
       m.castShadow = false;
       m.receiveShadow = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       studentsGroup.add(m);
     });
 
     const carnelianPalette = ['#B31B1B', '#9E1616'];
     const casualPalette = ['#1e242e', '#cfd5dd', '#28446b', '#35593c', '#e8e3d8'];
     const skinPalette = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
+    const packPalette = ['#1b1d22', '#B31B1B', '#223a5e', '#3e4f3c', '#8b6f47', '#3a3f4a'];
+    const umbrellaPalette = ['#B31B1B', '#1e3a5f', '#465263', '#2d5a3b', '#edeae2'];
+    const winterPalette = ['#B31B1B', '#edeae2', '#1e3a5f', '#2d5a3b', '#d99b26'];
     const tmpColor = new THREE.Color();
     for (let i = 0; i < count; i++) {
       // ~55% Cornell Carnelian hoodies, ~45% charcoal/heather/navy/forest/cream
@@ -1255,21 +1323,35 @@ export function buildStreetscape(ctx) {
         ? carnelianPalette[i % carnelianPalette.length]
         : casualPalette[i % casualPalette.length];
       torsoMesh.setColorAt(i, tmpColor.set(hoodieHex));
+      leftArmMesh.setColorAt(i, tmpColor.set(hoodieHex));
+      rightArmMesh.setColorAt(i, tmpColor.set(hoodieHex));
       headMesh.setColorAt(i, tmpColor.set(skinPalette[i % skinPalette.length]));
+      packMesh.setColorAt(i, tmpColor.set(packPalette[i % packPalette.length]));
+      umbrellaMesh.setColorAt(i, tmpColor.set(umbrellaPalette[i % umbrellaPalette.length]));
+      winterGearMesh.setColorAt(i, tmpColor.set(winterPalette[i % winterPalette.length]));
     }
     torsoMesh.instanceColor.needsUpdate = true;
+    leftArmMesh.instanceColor.needsUpdate = true;
+    rightArmMesh.instanceColor.needsUpdate = true;
     headMesh.instanceColor.needsUpdate = true;
+    packMesh.instanceColor.needsUpdate = true;
+    umbrellaMesh.instanceColor.needsUpdate = true;
+    winterGearMesh.instanceColor.needsUpdate = true;
 
     const dummy = new THREE.Object3D();
     dummy.rotation.order = 'YXZ';
 
     const updateStudents = (_elapsed, dt, wState) => {
       const stepDt = Math.min(dt || 0, 0.1);
-      const rainMult = wState?.weather === 'rain' ? 1.28 : 1.0;
+      const isRain = wState?.weather === 'rain';
+      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
+      const weatherMult = isRain ? 1.28 : (isWinter ? 1.12 : 1.0);
       const yawAlpha = stepDt > 0 ? (1 - Math.exp(-8.5 * stepDt)) : 1;
+      umbrellaMesh.visible = isRain;
+      winterGearMesh.visible = isWinter;
       for (let i = 0; i < count; i++) {
         const a = agents[i];
-        const step = a.speed * rainMult * stepDt;
+        const step = a.speed * weatherMult * stepDt;
         a.dist += step * a.dir;
         if (a.dist >= a.loop.totalLen) a.dist -= a.loop.totalLen;
         else if (a.dist < 0) a.dist += a.loop.totalLen;
@@ -1333,11 +1415,14 @@ export function buildStreetscape(ctx) {
         dummy.updateMatrix();
         torsoMesh.setMatrixAt(i, dummy.matrix);
 
-        // Head
+        // Head (& Winter Beanie + Scarf when winter)
         dummy.position.set(x, y + 1.52 + bob, z);
         dummy.rotation.set(0, yaw, 0);
         dummy.updateMatrix();
         headMesh.setMatrixAt(i, dummy.matrix);
+        if (isWinter) {
+          winterGearMesh.setMatrixAt(i, dummy.matrix);
+        }
 
         // Backpack (behind torso along -forward)
         dummy.position.set(x - sinY * 0.20, y + 1.08 + bob, z - cosY * 0.20);
@@ -1356,12 +1441,44 @@ export function buildStreetscape(ctx) {
         dummy.rotation.set(-swing, yaw, 0);
         dummy.updateMatrix();
         rightLegMesh.setMatrixAt(i, dummy.matrix);
+
+        // Left & Right Arms (shoulder pivot at y + 1.30, swinging opposite leg stride)
+        const shoulderOff = 0.275;
+        dummy.position.set(x + cosY * shoulderOff, y + 1.30 + bob, z - sinY * shoulderOff);
+        dummy.rotation.set(-swing * 0.85, yaw, 0.06);
+        dummy.updateMatrix();
+        leftArmMesh.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(x - cosY * shoulderOff, y + 1.30 + bob, z + sinY * shoulderOff);
+        if (isRain) {
+          dummy.rotation.set(-1.32 + bob * 1.1, yaw, -0.06);
+        } else {
+          dummy.rotation.set(swing * 0.85, yaw, -0.06);
+        }
+        dummy.updateMatrix();
+        rightArmMesh.setMatrixAt(i, dummy.matrix);
+
+        // Umbrella held in raised right hand when raining
+        if (isRain) {
+          dummy.position.set(
+            x - cosY * shoulderOff + sinY * 0.36,
+            y + 1.24 + bob,
+            z + sinY * shoulderOff + cosY * 0.36
+          );
+          dummy.rotation.set(0.22 + bob * 0.8, yaw, -0.06);
+          dummy.updateMatrix();
+          umbrellaMesh.setMatrixAt(i, dummy.matrix);
+        }
       }
       torsoMesh.instanceMatrix.needsUpdate = true;
       headMesh.instanceMatrix.needsUpdate = true;
       packMesh.instanceMatrix.needsUpdate = true;
       leftLegMesh.instanceMatrix.needsUpdate = true;
       rightLegMesh.instanceMatrix.needsUpdate = true;
+      leftArmMesh.instanceMatrix.needsUpdate = true;
+      rightArmMesh.instanceMatrix.needsUpdate = true;
+      if (isRain) umbrellaMesh.instanceMatrix.needsUpdate = true;
+      if (isWinter) winterGearMesh.instanceMatrix.needsUpdate = true;
     };
 
     updateStudents(0, 0, null);
@@ -2542,23 +2659,29 @@ export function buildStreetscape(ctx) {
       skTorso.dispose();
       const skHeadGeo = new THREE.SphereGeometry(0.16, 7, 6);
       skHeadGeo.translate(0, 1.50, 0);
+      const skWinterGeo = createWinterGearGeometry(1.50, 0);
 
       const skBodyMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
       const skHeadMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+      const skWinterMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
       const skBodyMesh = new THREE.InstancedMesh(skBodyGeo, skBodyMat, SKATER_COUNT);
       const skHeadMesh = new THREE.InstancedMesh(skHeadGeo, skHeadMat, SKATER_COUNT);
+      const skWinterMesh = new THREE.InstancedMesh(skWinterGeo, skWinterMat, SKATER_COUNT);
 
       const skPalette = ['#B31B1B', '#1e3a5f', '#edeae2', '#2d5a3b', '#c92a2a', '#d99b26'];
       const skSkinPalette = ['#f0c8a0', '#d8a682', '#c58c64', '#e5b995', '#9a6244', '#d8a682'];
+      const skWinterPalette = ['#B31B1B', '#edeae2', '#e0a82e', '#9E1616', '#f2ece0', '#d99b26'];
       const skCol = new THREE.Color();
       for (let i = 0; i < SKATER_COUNT; i++) {
         skBodyMesh.setColorAt(i, skCol.set(skPalette[i % skPalette.length]));
         skHeadMesh.setColorAt(i, skCol.set(skSkinPalette[i % skSkinPalette.length]));
+        skWinterMesh.setColorAt(i, skCol.set(skWinterPalette[i % skWinterPalette.length]));
       }
       skBodyMesh.instanceColor.needsUpdate = true;
       skHeadMesh.instanceColor.needsUpdate = true;
+      skWinterMesh.instanceColor.needsUpdate = true;
 
-      [skBodyMesh, skHeadMesh].forEach((m) => {
+      [skBodyMesh, skHeadMesh, skWinterMesh].forEach((m) => {
         m.frustumCulled = false;
         m.castShadow = false;
         m.receiveShadow = false;
@@ -2574,9 +2697,9 @@ export function buildStreetscape(ctx) {
       const skRz = 9;
 
       const updateSkaters = (elapsed, _dt, wState) => {
-        const isSnow = wState?.weather === 'snow';
-        skaterGroup.visible = isSnow;
-        if (!isSnow) return;
+        const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
+        skaterGroup.visible = isWinter;
+        if (!isWinter) return;
 
         const t = elapsed || 0;
         for (let i = 0; i < SKATER_COUNT; i++) {
@@ -2599,9 +2722,11 @@ export function buildStreetscape(ctx) {
           skaterDummy.updateMatrix();
           skBodyMesh.setMatrixAt(i, skaterDummy.matrix);
           skHeadMesh.setMatrixAt(i, skaterDummy.matrix);
+          skWinterMesh.setMatrixAt(i, skaterDummy.matrix);
         }
         skBodyMesh.instanceMatrix.needsUpdate = true;
         skHeadMesh.instanceMatrix.needsUpdate = true;
+        skWinterMesh.instanceMatrix.needsUpdate = true;
       };
 
       updateSkaters(0, 0, null);
@@ -2689,12 +2814,16 @@ export function buildStreetscape(ctx) {
     const crowdTorsoMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
     const crowdHeadMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
     const crowdArmsMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    const crowdWinterGeo = createWinterGearGeometry(0, 0);
+    const crowdWinterMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
 
     const crowdTorsoMesh = new THREE.InstancedMesh(crowdTorsoGeo, crowdTorsoMat, CROWD_COUNT);
     const crowdHeadMesh = new THREE.InstancedMesh(crowdHeadGeo, crowdHeadMat, CROWD_COUNT);
     const crowdArmsMesh = new THREE.InstancedMesh(crowdArmsGeo, crowdArmsMat, CROWD_COUNT);
+    const crowdWinterMesh = new THREE.InstancedMesh(crowdWinterGeo, crowdWinterMat, CROWD_COUNT);
+    crowdWinterMesh.visible = false;
 
-    [crowdTorsoMesh, crowdHeadMesh, crowdArmsMesh].forEach((m) => {
+    [crowdTorsoMesh, crowdHeadMesh, crowdArmsMesh, crowdWinterMesh].forEach((m) => {
       m.frustumCulled = false;
       m.castShadow = false;
       m.receiveShadow = false;
@@ -2704,6 +2833,7 @@ export function buildStreetscape(ctx) {
 
     const crowdColors = ['#B31B1B', '#edeae2', '#233b5d', '#2e5b3a', '#e0a82e', '#9E1616'];
     const crowdSkins = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
+    const crowdWinterColors = ['#B31B1B', '#edeae2', '#e0a82e', '#9E1616', '#f2ece0', '#d99b26'];
     const cCol = new THREE.Color();
     const crowdSpecs = [];
     let cSeed = 1901;
@@ -2731,10 +2861,12 @@ export function buildStreetscape(ctx) {
       crowdTorsoMesh.setColorAt(i, cCol.set(shirtHex));
       crowdArmsMesh.setColorAt(i, cCol.set(shirtHex));
       crowdHeadMesh.setColorAt(i, cCol.set(crowdSkins[i % crowdSkins.length]));
+      crowdWinterMesh.setColorAt(i, cCol.set(crowdWinterColors[i % crowdWinterColors.length]));
     }
     crowdTorsoMesh.instanceColor.needsUpdate = true;
     crowdArmsMesh.instanceColor.needsUpdate = true;
     crowdHeadMesh.instanceColor.needsUpdate = true;
+    crowdWinterMesh.instanceColor.needsUpdate = true;
 
     const crowdDummy = new THREE.Object3D();
     crowdDummy.rotation.order = 'YXZ';
@@ -2742,6 +2874,8 @@ export function buildStreetscape(ctx) {
     const updateSlopeCrowd = (elapsed, _dt, wState) => {
       const t = elapsed || 0;
       const rainDamp = wState?.weather === 'rain' ? 0.55 : 1.0;
+      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
+      crowdWinterMesh.visible = isWinter;
       for (let i = 0; i < CROWD_COUNT; i++) {
         const s = crowdSpecs[i];
         const bounce = Math.abs(Math.sin(t * s.freq + s.phase)) * 0.14 * rainDamp;
@@ -2757,6 +2891,9 @@ export function buildStreetscape(ctx) {
         crowdDummy.rotation.set(0, s.yaw, armSway * 0.25);
         crowdDummy.updateMatrix();
         crowdHeadMesh.setMatrixAt(i, crowdDummy.matrix);
+        if (isWinter) {
+          crowdWinterMesh.setMatrixAt(i, crowdDummy.matrix);
+        }
 
         crowdDummy.position.set(s.x, s.y + 1.28 + bounce, s.z);
         crowdDummy.rotation.set(armLift, s.yaw, armSway);
@@ -2766,6 +2903,7 @@ export function buildStreetscape(ctx) {
       crowdTorsoMesh.instanceMatrix.needsUpdate = true;
       crowdHeadMesh.instanceMatrix.needsUpdate = true;
       crowdArmsMesh.instanceMatrix.needsUpdate = true;
+      if (isWinter) crowdWinterMesh.instanceMatrix.needsUpdate = true;
     };
 
     updateSlopeCrowd(0, 0, null);
@@ -3249,13 +3387,24 @@ export function buildStreetscape(ctx) {
     const propMesh = new THREE.InstancedMesh(
       propGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), STUDY_COUNT
     );
+    const studyWinterGeo = createWinterGearGeometry(0.13, 0.03);
+    const studyWinterMesh = new THREE.InstancedMesh(
+      studyWinterGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), STUDY_COUNT
+    );
+    studyWinterMesh.visible = false;
+    studyWinterMesh.frustumCulled = false;
+    studyWinterMesh.castShadow = false;
+    studyWinterMesh.receiveShadow = false;
+    studyWinterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
     bodyMesh.castShadow = true;
     headMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    studyGroup.add(bodyMesh, headMesh, propMesh);
+    studyGroup.add(bodyMesh, headMesh, propMesh, studyWinterMesh);
 
     const hoodieColors = ['#B31B1B', '#edeae2', '#4a5160', '#233b5d', '#8f1f24', '#2e5b3a', '#d9b45b', '#8a6f9e'];
     const skinColors = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
     const propColors = ['#aeb5bc', '#e8e4da', '#3a3f49', '#c9b58c'];
+    const studyWinterColors = ['#B31B1B', '#edeae2', '#e0a82e', '#9E1616', '#f2ece0', '#d99b26'];
 
     const studyDummy = new THREE.Object3D();
     studyDummy.rotation.order = 'YXZ';
@@ -3284,14 +3433,19 @@ export function buildStreetscape(ctx) {
         bodyMesh.setColorAt(i, quiltCol.set(hoodieColors[(i * 3) % hoodieColors.length]));
         headMesh.setColorAt(i, quiltCol.set(skinColors[(i * 5 + 1) % skinColors.length]));
         propMesh.setColorAt(i, quiltCol.set(propColors[i % propColors.length]));
+        studyWinterMesh.setColorAt(i, quiltCol.set(studyWinterColors[i % studyWinterColors.length]));
       }
     });
+    studyWinterMesh.instanceColor.needsUpdate = true;
 
     const STUDY_TICK = 1 / 20;
     let studyClock = STUDY_TICK;
-    const updateStudyCircles = (elapsed, dt) => {
+    const updateStudyCircles = (elapsed, dt, wState) => {
+      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
+      const visChanged = studyWinterMesh.visible !== isWinter;
+      studyWinterMesh.visible = isWinter;
       studyClock += dt || 0;
-      if (studyClock < STUDY_TICK) return;
+      if (!visChanged && studyClock < STUDY_TICK) return;
       studyClock = 0;
       const t = elapsed || 0;
       for (let i = 0; i < STUDY_COUNT; i++) {
@@ -3302,10 +3456,14 @@ export function buildStreetscape(ctx) {
         studyDummy.rotation.set(nod, s.yaw + glance, 0);
         studyDummy.updateMatrix();
         headMesh.setMatrixAt(i, studyDummy.matrix);
+        if (isWinter) {
+          studyWinterMesh.setMatrixAt(i, studyDummy.matrix);
+        }
       }
       headMesh.instanceMatrix.needsUpdate = true;
+      if (isWinter) studyWinterMesh.instanceMatrix.needsUpdate = true;
     };
-    updateStudyCircles(0, 0);
+    updateStudyCircles(0, 0, null);
     if (Array.isArray(ctx.animatables)) {
       ctx.animatables.push({ update: updateStudyCircles });
     }

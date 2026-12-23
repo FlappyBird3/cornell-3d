@@ -190,7 +190,16 @@ async function init() {
 
   const getOptimizerSummary = () => {
     const groups = [terrain.group, campus.group, streetscapeGroup, ...regionGroups].filter(Boolean);
-    const totals = { inputMeshes: 0, outputMeshes: 0, prunedShadowCasters: 0, shadowCasters: 0 };
+    const totals = {
+      inputMeshes: 0,
+      outputMeshes: 0,
+      prunedShadowCasters: 0,
+      shadowCasters: 0,
+      fastMatteConverted: 0,
+      instancedMeshes: 0,
+      chunksCreated: 0,
+      strippedLights: 0,
+    };
     for (const g of groups) {
       const st = g.userData?.optimizerStats;
       if (!st) continue;
@@ -198,9 +207,187 @@ async function init() {
       totals.outputMeshes += st.outputMeshes || 0;
       totals.prunedShadowCasters += st.prunedShadowCasters || 0;
       totals.shadowCasters += st.shadowCasters || 0;
+      totals.fastMatteConverted += st.fastMatteConverted || 0;
+      totals.instancedMeshes += st.instancedMeshes || 0;
+      totals.chunksCreated += st.chunksCreated || 0;
+      totals.strippedLights += st.strippedLights || 0;
     }
     return totals;
   };
+
+  // Cinematic Reel Flyover Mode (zero-GC closed dual-spline tour across 6 Cornell chapters)
+  const flyoverPt = (x, yOff, z) => new THREE.Vector3(x, terrain.getHeight(x, z) + yOff, z);
+  const flyoverCamCurve = new THREE.CatmullRomCurve3(
+    [
+      flyoverPt(-88, 62, 145),   // 1. McGraw Tower & Ho Plaza
+      flyoverPt(-245, 58, 95),   // 2. Libe Slope & Cayuga Overlook
+      flyoverPt(-105, 56, -455), // 3. Fall Creek Gorge & Suspension Bridge
+      flyoverPt(455, 48, -460),  // 4. Beebe Lake & Sackett Footbridge
+      flyoverPt(650, 56, -155),  // 5. Ag Quad & Mann Library
+      flyoverPt(595, 64, 515),   // 6a. Schoellkopf Field
+      flyoverPt(305, 58, 490),   // 6b. Gates & Bowers CIS
+      flyoverPt(105, 58, -145),  // 6c. Arts Quad return arc
+    ],
+    true,
+    'centripetal'
+  );
+  const flyoverLookCurve = new THREE.CatmullRomCurve3(
+    [
+      flyoverPt(-36.35, 34, 47.79),
+      flyoverPt(-135, 8, 65),
+      flyoverPt(-25, 10, -415),
+      flyoverPt(565, 4, -395),
+      flyoverPt(545, 10, -75),
+      flyoverPt(505, 14, 430),
+      flyoverPt(270, 14, 375),
+      flyoverPt(15, 12, -135),
+    ],
+    true,
+    'centripetal'
+  );
+  const FLYOVER_CHAPTERS = [
+    { startT: 0.0, title: 'MCGRAW TOWER & HO PLAZA', sub: 'Central Campus · Chimes & Clocktower' },
+    { startT: 0.125, title: 'LIBE SLOPE & CAYUGA OVERLOOK', sub: 'West Campus · Ithaca Valley Panorama' },
+    { startT: 0.25, title: 'FALL CREEK GORGE', sub: 'Suspension Bridge & Cascading Falls' },
+    { startT: 0.375, title: 'BEEBE LAKE & SACKETT FOOTBRIDGE', sub: 'North Campus · Glacial Lake & Trails' },
+    { startT: 0.5, title: 'AG QUAD & MANN LIBRARY', sub: 'CALS · Historic Agricultural Quadrangle' },
+    { startT: 0.625, title: 'SCHOELLKOPF, CIS & ARTS QUAD', sub: 'Crescent Stadium · Bowers CIS · Arts Quad' },
+  ];
+  const FLYOVER_LOOP_SECS = 72;
+  const FLYOVER_EASE_SECS = 1.2;
+
+  let flyoverActive = false;
+  let flyoverElapsed = 0;
+  let flyoverEase = 0;
+  let flyoverBank = 0;
+  let flyoverChapterIdx = -1;
+
+  const flyoverAnchorPos = new THREE.Vector3();
+  const flyoverCamPos = new THREE.Vector3();
+  const flyoverLookPos = new THREE.Vector3();
+  const flyoverTangent = new THREE.Vector3();
+  const flyoverNextTangent = new THREE.Vector3();
+  const flyoverStartPos = new THREE.Vector3();
+  const flyoverStartQuat = new THREE.Quaternion();
+  const flyoverTargetQuat = new THREE.Quaternion();
+  const flyoverBankQuat = new THREE.Quaternion();
+  const flyoverLookMat = new THREE.Matrix4();
+  const flyoverUp = new THREE.Vector3(0, 1, 0);
+  const flyoverZAxis = new THREE.Vector3(0, 0, 1);
+
+  const startFlyover = () => {
+    if (flyoverActive) return true;
+    if (hud.tourActive && typeof hud.stopTour === 'function') hud.stopTour();
+    flyoverActive = true;
+    flyoverElapsed = 0;
+    flyoverEase = 0;
+    flyoverBank = 0;
+    flyoverChapterIdx = -1;
+    flyoverStartPos.copy(camera.position);
+    flyoverStartQuat.copy(camera.quaternion);
+    flyoverAnchorPos.set(
+      camera.position.x,
+      terrain.getHeight(camera.position.x, camera.position.z),
+      camera.position.z
+    );
+    updateSectorVisibility(flyoverAnchorPos);
+    renderer.shadowMap.needsUpdate = true;
+    return true;
+  };
+
+  const stopFlyover = () => {
+    if (!flyoverActive) return false;
+    flyoverActive = false;
+    camera.fov = 58;
+    camera.updateProjectionMatrix();
+    player._snapCamera?.();
+    updateSectorVisibility(player.pos);
+    renderer.shadowMap.needsUpdate = true;
+    lastShadowX = Infinity;
+    lastShadowZ = Infinity;
+    return false;
+  };
+
+  const toggleFlyover = () => (flyoverActive ? stopFlyover() : startFlyover());
+  const isFlyoverActive = () => flyoverActive;
+
+  const updateFlyover = (dt) => {
+    flyoverElapsed += dt;
+    const u = (flyoverElapsed / FLYOVER_LOOP_SECS) % 1;
+    flyoverCamCurve.getPointAt(u, flyoverCamPos);
+    const minCamY = terrain.getHeight(flyoverCamPos.x, flyoverCamPos.z) + 12;
+    if (flyoverCamPos.y < minCamY) flyoverCamPos.y = minCamY;
+    flyoverLookCurve.getPointAt(u, flyoverLookPos);
+
+    flyoverCamCurve.getTangentAt(u, flyoverTangent);
+    flyoverCamCurve.getTangentAt((u + 0.012) % 1, flyoverNextTangent);
+    const turnCross = flyoverTangent.x * flyoverNextTangent.z - flyoverTangent.z * flyoverNextTangent.x;
+    const targetBank = THREE.MathUtils.clamp(-turnCross * 0.9, -0.06, 0.06);
+    flyoverBank += (targetBank - flyoverBank) * (1 - Math.exp(-4.0 * dt));
+
+    flyoverLookMat.lookAt(flyoverCamPos, flyoverLookPos, flyoverUp);
+    flyoverTargetQuat.setFromRotationMatrix(flyoverLookMat);
+    flyoverBankQuat.setFromAxisAngle(flyoverZAxis, flyoverBank);
+    flyoverTargetQuat.multiply(flyoverBankQuat);
+
+    if (flyoverEase < FLYOVER_EASE_SECS) {
+      flyoverEase = Math.min(FLYOVER_EASE_SECS, flyoverEase + dt);
+      const k = flyoverEase / FLYOVER_EASE_SECS;
+      const ease = k * k * (3 - 2 * k);
+      camera.position.lerpVectors(flyoverStartPos, flyoverCamPos, ease);
+      camera.quaternion.slerpQuaternions(flyoverStartQuat, flyoverTargetQuat, ease);
+    } else {
+      camera.position.copy(flyoverCamPos);
+      camera.quaternion.copy(flyoverTargetQuat);
+    }
+
+    const nextFov = camera.fov + (52 - camera.fov) * (1 - Math.exp(-3.5 * dt));
+    if (Math.abs(nextFov - camera.fov) > 0.01) {
+      camera.fov = nextFov;
+      camera.updateProjectionMatrix();
+    }
+
+    let chapterIdx = 0;
+    for (let i = FLYOVER_CHAPTERS.length - 1; i >= 0; i--) {
+      if (u >= FLYOVER_CHAPTERS[i].startT) {
+        chapterIdx = i;
+        break;
+      }
+    }
+    if (chapterIdx !== flyoverChapterIdx) {
+      flyoverChapterIdx = chapterIdx;
+      const ch = FLYOVER_CHAPTERS[chapterIdx];
+      hud.showBanner('FLYOVER REEL', ch.title, ch.sub, 3400);
+    }
+
+    flyoverAnchorPos.set(
+      camera.position.x,
+      terrain.getHeight(camera.position.x, camera.position.z),
+      camera.position.z
+    );
+  };
+
+  const FLYOVER_CANCEL_KEYS = new Set([
+    'Escape', 'KeyW', 'KeyA', 'KeyS', 'KeyD',
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
+  ]);
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.code === 'KeyO') {
+      e.preventDefault();
+      toggleFlyover();
+    } else if (flyoverActive && FLYOVER_CANCEL_KEYS.has(e.code)) {
+      stopFlyover();
+    }
+  });
+  canvas.addEventListener('mousedown', () => {
+    if (flyoverActive) stopFlyover();
+  });
+  canvas.addEventListener('wheel', () => {
+    if (flyoverActive) stopFlyover();
+  }, { passive: true });
 
   // Expose debug & perf hook for inspection
   window.__CORNELL__ = {
@@ -215,6 +402,10 @@ async function init() {
     ready: true,
     setQuality,
     getQuality,
+    toggleFlyover,
+    startFlyover,
+    stopFlyover,
+    isFlyoverActive,
     getStats: () => ({
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -262,18 +453,24 @@ async function init() {
     elapsed += dt;
     frameCount++;
 
-    player.update(dt, elapsed);
-    weather.update(dt, player.pos, elapsed);
+    let activeAnchor = player.pos;
+    if (flyoverActive) {
+      updateFlyover(dt);
+      activeAnchor = flyoverAnchorPos;
+    } else {
+      player.update(dt, elapsed);
+    }
+    weather.update(dt, activeAnchor, elapsed);
     minigames.update(dt, elapsed);
 
     // Spatial distance culling on all 55 batched sector groups (cadence scaled by quality tier)
     if (frameCount % activeQuality.sectorCullInterval === 0) {
-      updateSectorVisibility(player.pos);
+      updateSectorVisibility(activeAnchor);
     }
 
-    // Smart shadow-map updates: only re-rasterize shadows when player/sun moves or time/weather changes
-    const dxS = player.pos.x - lastShadowX;
-    const dzS = player.pos.z - lastShadowZ;
+    // Smart shadow-map updates: only re-rasterize shadows when active anchor/sun moves or time/weather changes
+    const dxS = activeAnchor.x - lastShadowX;
+    const dzS = activeAnchor.z - lastShadowZ;
     if (
       dxS * dxS + dzS * dzS > activeQuality.shadowMoveDistSq ||
       weather.timePreset !== lastTimePreset ||
@@ -281,8 +478,8 @@ async function init() {
       frameCount <= 3
     ) {
       renderer.shadowMap.needsUpdate = true;
-      lastShadowX = player.pos.x;
-      lastShadowZ = player.pos.z;
+      lastShadowX = activeAnchor.x;
+      lastShadowZ = activeAnchor.z;
       lastTimePreset = weather.timePreset;
       lastWeather = weather.weather;
     }

@@ -292,11 +292,417 @@ function makeChalkboardTexture(title, lines) {
   return tex;
 }
 
+function makeFittedSignTexture(label, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128, { vertical = false } = {}) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = fg;
+  g.lineWidth = 6;
+  g.strokeRect(5, 5, w - 10, h - 10);
+
+  const availLen = vertical ? h : w;
+  const availH = vertical ? w : h;
+  const maxW = Math.max(24, availLen - 44);
+
+  const fitLines = (lines, startSize) => {
+    let size = Math.max(10, Math.round(startSize));
+    while (size > 10) {
+      g.font = `700 ${size}px "JetBrains Mono", monospace`;
+      const widest = Math.max(...lines.map((line) => g.measureText(line).width));
+      if (widest <= maxW) break;
+      size -= 1;
+    }
+    return size;
+  };
+
+  let lines = [String(label)];
+  let fontSize = fitLines(lines, availH * 0.36);
+  if (fontSize < availH * 0.24 && lines[0].includes(' · ')) {
+    const text = lines[0];
+    const sep = ' · ';
+    const midChar = text.length * 0.5;
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    let pos = text.indexOf(sep);
+    while (pos !== -1) {
+      const dist = Math.abs(pos + sep.length * 0.5 - midChar);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = pos;
+      }
+      pos = text.indexOf(sep, pos + sep.length);
+    }
+    if (bestIdx !== -1) {
+      lines = [text.slice(0, bestIdx), text.slice(bestIdx + sep.length)];
+      fontSize = fitLines(lines, availH * 0.31);
+    }
+  }
+
+  g.save();
+  g.translate(w / 2, h / 2);
+  if (vertical) {
+    g.rotate(-Math.PI / 2);
+  }
+  g.fillStyle = fg;
+  g.font = `700 ${fontSize}px "JetBrains Mono", monospace`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if (lines.length === 1) {
+    g.fillText(lines[0], 0, 0);
+  } else {
+    const dy = fontSize * 0.62;
+    g.fillText(lines[0], 0, -dy);
+    g.fillText(lines[1], 0, dy);
+  }
+  g.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeLlenrocAshlarTexture() {
+  const W = 512;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+
+  g.fillStyle = '#868074';
+  g.fillRect(0, 0, W, H);
+
+  // 14 irregular coursed ashlar rows around #868074 (134, 128, 116) +/- 14
+  const courses = 14;
+  const courseHeights = [];
+  let sumH = 0;
+  for (let r = 0; r < courses; r++) {
+    const h = 30 + ((r * 11 + 5) % 13);
+    courseHeights.push(h);
+    sumH += h;
+  }
+  const scaleY = H / sumH;
+
+  let y = 0;
+  for (let r = 0; r < courses; r++) {
+    const ch = r === courses - 1 ? H - y : Math.round(courseHeights[r] * scaleY);
+    const stagger = ((r * 73) % 128) - 64;
+    let x = stagger;
+    let col = 0;
+    while (x < W) {
+      const bw = 54 + (((r * 17 + col * 31) & 31) * 2);
+      const delta = (((r * 23 + col * 41) % 29) - 14);
+      const cr = Math.max(0, Math.min(255, 134 + delta));
+      const cg = Math.max(0, Math.min(255, 128 + delta));
+      const cb = Math.max(0, Math.min(255, 116 + delta - ((col % 3) - 1) * 2));
+      g.fillStyle = `rgb(${cr},${cg},${cb})`;
+      g.fillRect(x, y, bw, ch);
+      if (x + bw > W) {
+        g.fillRect(x - W, y, bw, ch);
+      }
+      // Vertical mortar joint
+      g.fillStyle = 'rgba(40,38,34,0.4)';
+      g.fillRect(x, y, 2, ch);
+      if (x < 0) {
+        g.fillRect(x + W, y, 2, ch);
+      }
+      x += bw;
+      col += 1;
+    }
+    // Horizontal mortar joint
+    g.fillStyle = 'rgba(40,38,34,0.4)';
+    g.fillRect(0, y, W, 2);
+    y += ch;
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeCafeInteriorTexture(kind = 'cafe') {
+  const W = 1024;
+  const H = 424;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+
+  const ec = document.createElement('canvas');
+  ec.width = W;
+  ec.height = H;
+  const eg = ec.getContext('2d');
+  eg.fillStyle = '#000000';
+  eg.fillRect(0, 0, W, H);
+
+  // Dark warm back wall + soft interior wall wash on emissive
+  const wallBg = kind === 'noodle' ? '#36231c' : kind === 'books' ? '#2e241d' : '#3a2a20';
+  g.fillStyle = wallBg;
+  g.fillRect(0, 0, W, H);
+
+  const wallWash = eg.createLinearGradient(0, 0, 0, H);
+  wallWash.addColorStop(0, '#5a3e20');
+  wallWash.addColorStop(0.55, '#46301a');
+  wallWash.addColorStop(1, '#1a120a');
+  eg.fillStyle = wallWash;
+  eg.fillRect(0, 0, W, H);
+
+  // Warm floor strip
+  g.fillStyle = '#251a13';
+  g.fillRect(0, H - 72, W, 72);
+  g.fillStyle = 'rgba(255, 210, 150, 0.08)';
+  g.fillRect(0, H - 72, W, 4);
+
+  // Two wall shelves with small coloured items + lit shelf strips
+  const shelfYs = [132, 206];
+  const itemColors = kind === 'books'
+    ? ['#9e2a2b', '#2b4c7e', '#3a6b4c', '#d4a33a', '#7c4d2b', '#c75d38', '#485a73']
+    : kind === 'noodle'
+      ? ['#d4a33a', '#c93b2b', '#ebe3d0', '#346348', '#b8682c', '#e6c88a']
+      : ['#e8dcc8', '#b33028', '#4c7552', '#d4a448', '#5c4033', '#efe5d1'];
+
+  for (let s = 0; s < shelfYs.length; s++) {
+    const sy = shelfYs[s];
+    const sx0 = kind === 'books' ? 36 : 44;
+    const sx1 = kind === 'books' ? 660 : 580;
+    // Lit strip beneath shelf on emissive
+    const stripGrad = eg.createLinearGradient(0, sy + 6, 0, sy + 36);
+    stripGrad.addColorStop(0, '#ffcf80');
+    stripGrad.addColorStop(1, '#000000');
+    eg.fillStyle = stripGrad;
+    eg.fillRect(sx0, sy + 6, sx1 - sx0, 30);
+
+    // Shelf plank
+    g.fillStyle = '#4e3524';
+    g.fillRect(sx0, sy, sx1 - sx0, 10);
+
+    // Small coloured items (books, jars, bowls, mugs)
+    let ix = sx0 + 12;
+    let idx = s * 17;
+    while (ix < sx1 - 24) {
+      const iw = kind === 'books' ? 12 + ((idx * 7) % 12) : 16 + ((idx * 11) % 18);
+      const ih = kind === 'books' ? 34 + ((idx * 13) % 18) : 22 + ((idx * 9) % 24);
+      g.fillStyle = itemColors[idx % itemColors.length];
+      g.fillRect(ix, sy - ih, iw, ih);
+      ix += iw + (kind === 'books' ? 3 : 10);
+      idx += 1;
+    }
+  }
+
+  // Menu board on right back wall
+  const mbX = kind === 'books' ? 700 : 624;
+  const mbW = 340;
+  const mbH = 148;
+  g.fillStyle = '#1b1d20';
+  g.fillRect(mbX, 66, mbW, mbH);
+  g.strokeStyle = '#c9a66b';
+  g.lineWidth = 4;
+  g.strokeRect(mbX + 2, 68, mbW - 4, mbH - 4);
+  g.fillStyle = '#f2e6cf';
+  for (let row = 0; row < 5; row++) {
+    const rw = 160 + ((row * 47) % 110);
+    g.fillRect(mbX + 24, 92 + row * 22, rw, 7);
+    g.fillRect(mbX + mbW - 56, 92 + row * 22, 30, 7);
+  }
+  eg.fillStyle = '#806438';
+  eg.fillRect(mbX + 12, 78, mbW - 24, mbH - 24);
+
+  // Pendant lamps & radial emissive pools (#ffcf80)
+  const pendantXs = kind === 'noodle' ? [180, 400, 620, 840] : [210, 512, 814];
+  for (const px of pendantXs) {
+    // Emissive warm pool
+    const pool = eg.createRadialGradient(px, 118, 12, px, 175, 195);
+    pool.addColorStop(0, '#ffcf80');
+    pool.addColorStop(0.45, 'rgba(255, 198, 108, 0.55)');
+    pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    eg.fillStyle = pool;
+    eg.fillRect(px - 200, 0, 400, 380);
+
+    // Diffuse glow + cord + shade
+    const dPool = g.createRadialGradient(px, 112, 8, px, 160, 145);
+    dPool.addColorStop(0, 'rgba(255, 224, 155, 0.45)');
+    dPool.addColorStop(1, 'rgba(255, 200, 120, 0)');
+    g.fillStyle = dPool;
+    g.fillRect(px - 150, 0, 300, 320);
+
+    g.fillStyle = '#181614';
+    g.fillRect(px - 2, 0, 4, 82);
+    if (kind === 'noodle') {
+      g.fillStyle = '#c9442e';
+      g.beginPath();
+      g.ellipse(px, 96, 28, 34, 0, 0, Math.PI * 2);
+      g.fill();
+      eg.fillStyle = '#ffbe66';
+      eg.beginPath();
+      eg.ellipse(px, 96, 22, 26, 0, 0, Math.PI * 2);
+      eg.fill();
+    } else {
+      g.fillStyle = '#24201c';
+      g.beginPath();
+      g.moveTo(px - 32, 104);
+      g.lineTo(px + 32, 104);
+      g.lineTo(px + 14, 78);
+      g.lineTo(px - 14, 78);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#fff0c4';
+      g.beginPath();
+      g.arc(px, 106, 9, 0, Math.PI * 2);
+      g.fill();
+      eg.fillStyle = '#fff0c4';
+      eg.beginPath();
+      eg.arc(px, 106, 12, 0, Math.PI * 2);
+      eg.fill();
+    }
+  }
+
+  // Counter / pastry case / noodle bar / book tables (dark on emissive so they stay silhouettes)
+  if (kind === 'books') {
+    for (const bx of [110, 430, 740]) {
+      g.fillStyle = '#4a3121';
+      g.fillRect(bx, 286, 200, 96);
+      g.fillStyle = '#6b4730';
+      g.fillRect(bx - 8, 276, 216, 14);
+      // Stacked books on table
+      for (let st = 0; st < 4; st++) {
+        g.fillStyle = itemColors[(st * 3 + bx) % itemColors.length];
+        g.fillRect(bx + 18 + st * 44, 250 - (st % 2) * 12, 34, 26 + (st % 2) * 12);
+      }
+      eg.fillStyle = '#000000';
+      eg.fillRect(bx - 8, 276, 216, 110);
+    }
+  } else {
+    // Long service counter
+    g.fillStyle = '#3b2619';
+    g.fillRect(40, 294, 944, 130);
+    g.fillStyle = '#6e4c34';
+    g.fillRect(32, 284, 960, 14);
+    eg.fillStyle = '#000000';
+    eg.fillRect(32, 284, 960, 140);
+
+    if (kind === 'cafe') {
+      // Illuminated pastry display case on counter
+      g.fillStyle = 'rgba(220, 238, 248, 0.22)';
+      g.fillRect(160, 224, 240, 62);
+      g.strokeStyle = '#9aa4ad';
+      g.lineWidth = 3;
+      g.strokeRect(160, 224, 240, 62);
+      g.fillStyle = '#d9a45b';
+      for (let p = 0; p < 5; p++) {
+        g.beginPath();
+        g.ellipse(192 + p * 44, 268, 15, 10, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      eg.fillStyle = '#c89b52';
+      eg.fillRect(166, 230, 228, 48);
+    } else {
+      // Steaming ramen bowls & condiment caddies on noodle bar
+      for (let b = 0; b < 4; b++) {
+        g.fillStyle = '#ebe4d8';
+        g.beginPath();
+        g.ellipse(200 + b * 170, 276, 24, 11, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+
+  // 4 dark seated / standing figure silhouettes (black in both map and emissiveMap)
+  const figures = [
+    { x: 145, y: 245, standing: true },
+    { x: 465, y: 262, standing: false },
+    { x: 645, y: 258, standing: false },
+    { x: 870, y: 242, standing: true },
+  ];
+  for (const target of [g, eg]) {
+    target.fillStyle = target === eg ? '#000000' : '#14110f';
+    for (const f of figures) {
+      const headR = f.standing ? 22 : 20;
+      const bodyW = f.standing ? 58 : 54;
+      const bodyH = f.standing ? 140 : 120;
+      target.beginPath();
+      target.arc(f.x, f.y - 34, headR, 0, Math.PI * 2);
+      target.fill();
+      target.beginPath();
+      target.ellipse(f.x, f.y + 42, bodyW * 0.5, bodyH * 0.5, 0, 0, Math.PI * 2);
+      target.fill();
+    }
+  }
+
+  // Faint pale-blue diagonal window glass reflection at alpha 0.10
+  g.save();
+  g.fillStyle = 'rgba(185, 220, 255, 0.10)';
+  g.beginPath();
+  g.moveTo(140, 0);
+  g.lineTo(310, 0);
+  g.lineTo(170, H);
+  g.lineTo(0, H);
+  g.closePath();
+  g.fill();
+  g.beginPath();
+  g.moveTo(640, 0);
+  g.lineTo(745, 0);
+  g.lineTo(605, H);
+  g.lineTo(500, H);
+  g.closePath();
+  g.fill();
+  g.restore();
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
+}
+
+function makeStorefrontSpillTexture() {
+  const S = 128;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2);
+  grad.addColorStop(0, '#ffc873');
+  grad.addColorStop(0.55, 'rgba(255, 190, 95, 0.42)');
+  grad.addColorStop(1, '#000000');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function softenHalo(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHaloN = normalize(normalMatrix * normal);\nvHaloV = normalize(-mvPosition.xyz);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <opaque_fragment>', 'float haloF = clamp(dot(normalize(vHaloN), normalize(vHaloV)), 0.0, 1.0);\ndiffuseColor.a *= haloF * haloF * haloF;\n#include <opaque_fragment>');
+  };
+}
+
 export function buildRegion(ctx) {
   const group = new THREE.Group();
   group.name = 'west-campus-collegetown';
   const anchors = {};
   const getH = (x, z) => ctx.getHeight(x, z);
+  const fittedSignCache = new Map();
+  function getFittedSignTexture(label, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128, { vertical = false } = {}) {
+    const key = `${label}|${bg}|${fg}|${w}|${h}|${vertical}`;
+    let tex = fittedSignCache.get(key);
+    if (!tex) {
+      tex = makeFittedSignTexture(label, bg, fg, w, h, { vertical });
+      fittedSignCache.set(key, tex);
+    }
+    return tex;
+  }
 
   // Shared Cornell architectural material palette (reused across meshes for optimal batching)
   const mat = {
@@ -314,7 +720,7 @@ export function buildRegion(ctx) {
     stirlingTeal: new THREE.MeshStandardMaterial({ color: '#2e7d6b', roughness: 0.44, metalness: 0.42 }),
     warmGold: new THREE.MeshStandardMaterial({ color: '#e2b640', roughness: 0.65 }),
     bluestone: new THREE.MeshStandardMaterial({ color: '#6b7075', roughness: 0.86 }),
-    llenroc: new THREE.MeshStandardMaterial({ color: '#868074', roughness: 0.88 }),
+    llenroc: new THREE.MeshStandardMaterial({ color: '#ffffff', map: makeLlenrocAshlarTexture(), roughness: 0.88 }),
     shale: new THREE.MeshStandardMaterial({ color: '#4d5054', roughness: 0.92 }),
     brick: new THREE.MeshStandardMaterial({ color: '#84392e', roughness: 0.84 }),
     slateRoof: new THREE.MeshStandardMaterial({ color: '#333a44', roughness: 0.68, metalness: 0.14 }),
@@ -355,6 +761,7 @@ export function buildRegion(ctx) {
       depthWrite: false,
     }),
   };
+  softenHalo(mat.lampHalo);
 
   const storefrontGlowMat = new THREE.MeshStandardMaterial({
     color: '#ffe8b8',
@@ -362,6 +769,28 @@ export function buildRegion(ctx) {
     emissiveIntensity: 0.28,
     roughness: 0.25,
     metalness: 0.08,
+  });
+  const cafeInteriorMats = {};
+  for (const kind of ['cafe', 'noodle', 'books']) {
+    const texSet = makeCafeInteriorTexture(kind);
+    cafeInteriorMats[kind] = new THREE.MeshStandardMaterial({
+      map: texSet.map,
+      emissiveMap: texSet.emissiveMap,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.25,
+      roughness: 0.22,
+      metalness: 0.2,
+    });
+  }
+  const storefrontSpillMat = new THREE.MeshBasicMaterial({
+    map: makeStorefrontSpillTexture(),
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    opacity: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const stripedCarnelianAwning = new THREE.MeshStandardMaterial({
     map: makeStripedAwningTexture('#B31B1B', '#F4EFE4'),
@@ -390,6 +819,8 @@ export function buildRegion(ctx) {
   const gothicTex = makeLlenrocGothicTexture(3, 5);
   const gothicFacadeMat = new THREE.MeshStandardMaterial({
     map: gothicTex.map,
+    bumpMap: gothicTex.map,
+    bumpScale: 0.06,
     emissive: '#ffd280',
     emissiveMap: gothicTex.emissiveMap,
     emissiveIntensity: 0.72,
@@ -398,6 +829,8 @@ export function buildRegion(ctx) {
   const brickStoreTex = makeBrickStorefrontTexture();
   const brickStoreMat = new THREE.MeshStandardMaterial({
     map: brickStoreTex.map,
+    bumpMap: brickStoreTex.map,
+    bumpScale: 0.05,
     emissive: '#ffd080',
     emissiveMap: brickStoreTex.emissiveMap,
     emissiveIntensity: 0.08,
@@ -679,7 +1112,7 @@ export function buildRegion(ctx) {
       s.add(post);
     }
 
-    const tex = ctx.makeSignTexture(label, '#2c1e14', '#f4efe4', 512, 110);
+    const tex = getFittedSignTexture(label, '#2c1e14', '#f4efe4', 512, 110);
     const boardMat = new THREE.MeshStandardMaterial({
       map: tex,
       emissive: '#ffffff',
@@ -915,20 +1348,27 @@ export function buildRegion(ctx) {
     parent.add(af);
   }
 
+  const poleBannerMatCache = new Map();
+  const poleBannerClothGeo = new THREE.PlaneGeometry(0.52, 1.24);
   function addVerticalPoleBanner(parent, x, z, rotY, label, bgHex, fgHex, paired = false, poleH = 3.9) {
     const g = new THREE.Group();
     g.position.set(x, getH(x, z), z);
     g.rotation.y = rotY;
-    const tex = ctx.makeSignTexture(label, bgHex, fgHex, 192, 448);
-    const bMat = new THREE.MeshStandardMaterial({
-      map: tex,
-      emissive: '#ffffff',
-      emissiveMap: tex,
-      emissiveIntensity: 0.22,
-      roughness: 0.42,
-      side: THREE.DoubleSide,
-    });
-    signMaterials.push(bMat);
+    const matKey = `${label}|${bgHex}|${fgHex}`;
+    let bMat = poleBannerMatCache.get(matKey);
+    if (!bMat) {
+      const tex = getFittedSignTexture(label, bgHex, fgHex, 192, 448, { vertical: true });
+      bMat = new THREE.MeshStandardMaterial({
+        map: tex,
+        emissive: '#ffffff',
+        emissiveMap: tex,
+        emissiveIntensity: 0.22,
+        roughness: 0.42,
+        side: THREE.FrontSide,
+      });
+      poleBannerMatCache.set(matKey, bMat);
+      signMaterials.push(bMat);
+    }
 
     const sides = paired ? [-1, 1] : [1];
     for (const side of sides) {
@@ -939,10 +1379,16 @@ export function buildRegion(ctx) {
         arm.position.set(bx, ay, 0);
         g.add(arm);
       }
-      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 1.24), bMat);
-      cloth.position.set(bx, poleH - 1.0, 0);
-      cloth.castShadow = true;
-      g.add(cloth);
+      const frontCloth = new THREE.Mesh(poleBannerClothGeo, bMat);
+      frontCloth.position.set(bx, poleH - 1.0, 0.008);
+      frontCloth.castShadow = true;
+      g.add(frontCloth);
+
+      const backCloth = new THREE.Mesh(poleBannerClothGeo, bMat);
+      backCloth.position.set(bx, poleH - 1.0, -0.008);
+      backCloth.rotation.y = Math.PI;
+      backCloth.castShadow = true;
+      g.add(backCloth);
     }
     parent.add(g);
   }
@@ -1071,7 +1517,7 @@ export function buildRegion(ctx) {
     }
 
     // Backlit proscenium header banner
-    const headerTex = ctx.makeSignTexture('SLOPE DAY · CORNELL', '#B31B1B', '#FFFFFF', 512, 110);
+    const headerTex = getFittedSignTexture('SLOPE DAY · CORNELL', '#B31B1B', '#FFFFFF', 512, 110);
     const headerMat = new THREE.MeshStandardMaterial({
       map: headerTex,
       emissive: '#b31b1b',
@@ -1094,6 +1540,7 @@ export function buildRegion(ctx) {
         color: isRed ? '#ef3340' : '#fff5df',
         emissive: isRed ? '#ef3340' : '#ffcf70',
         emissiveIntensity: 0.9,
+        roughness: 0.3,
       });
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 8), lm);
       bulb.position.set(-7.2 + i * 2.4, 10.35, 4.9);
@@ -1208,7 +1655,7 @@ export function buildRegion(ctx) {
         leg.position.set(lx, 0.42, 0);
         vista.add(leg);
       }
-      const vTex = ctx.makeSignTexture('CAYUGA LAKE · LIBE SLOPE OVERLOOK', '#2a2218', '#e8d4a2', 512, 160);
+      const vTex = getFittedSignTexture('CAYUGA LAKE · LIBE SLOPE OVERLOOK', '#2a2218', '#e8d4a2', 512, 160);
       const vMat = new THREE.MeshStandardMaterial({
         map: vTex,
         emissive: '#ffffff',
@@ -1278,7 +1725,7 @@ export function buildRegion(ctx) {
     finial.position.y = 23.5;
     poleGroup.add(finial);
 
-    const flagTex = ctx.makeSignTexture('CORNELL', '#B31B1B', '#FFFFFF', 256, 128);
+    const flagTex = getFittedSignTexture('CORNELL', '#B31B1B', '#FFFFFF', 256, 128);
     const flag = new THREE.Mesh(
       new THREE.PlaneGeometry(4.6, 2.6, 6, 1),
       new THREE.MeshStandardMaterial({ map: flagTex, side: THREE.DoubleSide })
@@ -1301,9 +1748,9 @@ export function buildRegion(ctx) {
   }
 
   // =========================================================================
-  // 3. BAKER TOWER & CORNELL WAR MEMORIAL CLOISTER ARCHWAY (x = -288, z = -101.3)
+  // 3. BAKER TOWER & BAKER ARCHWAY (x = -288, z = -101.3)
   //    Core 14x29x14 shaft stays strictly inside sector_sv_039's N/W/E cladding (±0.28m)
-  //    while enriching the south face, turrets, and rebuilding the War Memorial Arch!
+  //    while enriching the south face, turrets, and Baker Tower cloister arch!
   // =========================================================================
   {
     const bx = -288;
@@ -1489,8 +1936,8 @@ export function buildRegion(ctx) {
       }
     }
 
-    // WWI War Memorial bronze inscription tablet centered above the main arch
-    const wmTex = ctx.makeSignTexture('CORNELL WAR MEMORIAL · 1917–1918', '#2a241b', '#e6d3a3', 512, 88);
+    // Baker Tower bronze inscription tablet centered above the main arch
+    const wmTex = getFittedSignTexture('BAKER TOWER', '#2a241b', '#e6d3a3', 512, 88);
     const wmMat = new THREE.MeshStandardMaterial({
       map: wmTex,
       emissive: '#e6d3a3',
@@ -1504,13 +1951,292 @@ export function buildRegion(ctx) {
     wmPlaque.position.set(0, 11.4, 2.98);
     archGroup.add(wmPlaque);
 
-    // Bluestone passage paving & entry steps under the central War Memorial arch
+    // Bluestone passage paving & entry steps under the central Baker arch
     const passagePad = new THREE.Mesh(new THREE.BoxGeometry(24.0, 2.8, 7.4), mat.bluestone);
     passagePad.position.set(0, -1.55, 0);
     passagePad.receiveShadow = true;
     archGroup.add(passagePad);
 
     group.add(baker);
+  }
+
+  // =========================================================================
+  // 3b. CORNELL WAR MEMORIAL — ARMY & NAVY TOWERS + 7-BAY CLOISTER ARCADE
+  //     Anchored to the Lyon/McFaddin east front (x = -270.8..-267.75, z = 30.5..75.8)
+  // =========================================================================
+  {
+    const warMem = new THREE.Group();
+    warMem.name = 'WarMemorialCloister';
+
+    // 1) Twin crenellated Army (north) & Navy (south) towers
+    const towerEntryArchGeo = makePointedArchRingGeo(1.0, 1.35, 0.4);
+    const towerPinnacleShaftGeo = new THREE.CylinderGeometry(0.45, 0.55, 3.0, 8);
+    const towerPinnacleConeGeo = new THREE.ConeGeometry(0.6, 1.8, 8);
+    const towerMerlonXGeo = new THREE.BoxGeometry(1.1, 1.3, 0.6);
+    const towerMerlonCapXGeo = new THREE.BoxGeometry(1.18, 0.16, 0.68);
+    const towerMerlonZGeo = new THREE.BoxGeometry(0.6, 1.3, 1.1);
+    const towerMerlonCapZGeo = new THREE.BoxGeometry(0.68, 0.16, 1.18);
+
+    const memorialTowers = [
+      { label: 'ARMY TOWER', x: -272.9, z: 30.5, wx: 9.0, wz: 7.4, upperGlass: mat.warmGlow },
+      { label: 'NAVY TOWER', x: -272.55, z: 75.8, wx: 9.6, wz: 8.7, upperGlass: mat.glassDark },
+    ];
+    for (const t of memorialTowers) {
+      const base = getH(-266, t.z);
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(t.wx, 24, t.wz), mat.llenroc);
+      shaft.position.set(t.x, base + 9.0, t.z);
+      shaft.castShadow = true;
+      shaft.receiveShadow = true;
+      warMem.add(shaft);
+
+      // Limestone stringcourses at base+4.6, +12.6, +20.4
+      for (const bandOff of [4.6, 12.6, 20.4]) {
+        const band = new THREE.Mesh(
+          new THREE.BoxGeometry(t.wx + 0.35, 0.4, t.wz + 0.35),
+          mat.limestone
+        );
+        band.position.set(t.x, base + bandOff, t.z);
+        warMem.add(band);
+      }
+
+      // Crenellations on all four sides (pitch ~1.9 m)
+      const countX = Math.max(2, Math.round((t.wx - 2.0) / 1.9));
+      const spanX = t.wx - 2.2;
+      for (const sz of [-1, 1]) {
+        const mz = t.z + sz * (t.wz * 0.5 - 0.3);
+        for (let i = 0; i <= countX; i++) {
+          const mx = t.x - spanX * 0.5 + (i / countX) * spanX;
+          const m = new THREE.Mesh(towerMerlonXGeo, mat.llenroc);
+          m.position.set(mx, base + 21.65, mz);
+          warMem.add(m);
+          const cap = new THREE.Mesh(towerMerlonCapXGeo, mat.limestone);
+          cap.position.set(mx, base + 22.38, mz);
+          warMem.add(cap);
+        }
+      }
+      const countZ = Math.max(2, Math.round((t.wz - 2.0) / 1.9));
+      const spanZ = t.wz - 2.2;
+      for (const sx of [-1, 1]) {
+        const mx = t.x + sx * (t.wx * 0.5 - 0.3);
+        for (let i = 0; i <= countZ; i++) {
+          const mz = t.z - spanZ * 0.5 + (i / countZ) * spanZ;
+          const m = new THREE.Mesh(towerMerlonZGeo, mat.llenroc);
+          m.position.set(mx, base + 21.65, mz);
+          warMem.add(m);
+          const cap = new THREE.Mesh(towerMerlonCapZGeo, mat.limestone);
+          cap.position.set(mx, base + 22.38, mz);
+          warMem.add(cap);
+        }
+      }
+
+      // Four octagonal corner pinnacles
+      for (const cx of [-1, 1]) {
+        for (const cz of [-1, 1]) {
+          const px = t.x + cx * (t.wx * 0.5 - 0.35);
+          const pz = t.z + cz * (t.wz * 0.5 - 0.35);
+          const pinShaft = new THREE.Mesh(towerPinnacleShaftGeo, mat.llenroc);
+          pinShaft.position.set(px, base + 22.5, pz);
+          pinShaft.castShadow = true;
+          warMem.add(pinShaft);
+          const pinCone = new THREE.Mesh(towerPinnacleConeGeo, mat.slateRoof);
+          pinCone.position.set(px, base + 24.9, pz);
+          pinCone.castShadow = true;
+          warMem.add(pinCone);
+        }
+      }
+
+      // East-face Gothic lancet windows
+      const eastX = t.x + t.wx * 0.5;
+      addClippedArchedWindow(warMem, {
+        x: eastX + 0.04,
+        y: base + 16.4,
+        z: t.z,
+        w: 1.8,
+        h: 4.6,
+        depth: 0.24,
+        framePad: 0.22,
+        style: 'gothic_pointed',
+        frameMat: mat.limestone,
+        glassMat: t.upperGlass,
+        mullionMat: mat.limestone,
+        transoms: 3,
+        rotY: Math.PI / 2,
+      });
+      for (const dz of [-1.7, 1.7]) {
+        addClippedArchedWindow(warMem, {
+          x: eastX + 0.04,
+          y: base + 8.8,
+          z: t.z + dz,
+          w: 1.0,
+          h: 2.8,
+          depth: 0.22,
+          framePad: 0.18,
+          style: 'gothic_pointed',
+          frameMat: mat.limestone,
+          glassMat: mat.glassDark,
+          mullionMat: mat.limestone,
+          transoms: 2,
+          hasCenterMullion: false,
+          rotY: Math.PI / 2,
+        });
+      }
+
+      // Pointed-arch ground entry & inscribed tower sign
+      const entryArch = new THREE.Mesh(towerEntryArchGeo, mat.limestone);
+      entryArch.rotation.y = Math.PI / 2;
+      entryArch.position.set(eastX + 0.05, base + 1.5, t.z);
+      warMem.add(entryArch);
+      const entryDoor = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.6, 1.9), mat.walnut);
+      entryDoor.position.set(eastX + 0.02, base + 1.3, t.z);
+      warMem.add(entryDoor);
+
+      const tSignTex = getFittedSignTexture(t.label, '#cfc7b8', '#3a342b', 512, 88);
+      const tSignMat = new THREE.MeshStandardMaterial({
+        map: tSignTex,
+        emissive: '#ffffff',
+        emissiveMap: tSignTex,
+        emissiveIntensity: 0.12,
+        roughness: 0.48,
+      });
+      const tSign = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.5, 0.14), tSignMat);
+      tSign.rotation.y = Math.PI / 2;
+      tSign.position.set(eastX + 0.08, base + 3.65, t.z);
+      warMem.add(tSign);
+    }
+
+    // 2) Seven-bay Gothic cloister arcade between Army & Navy towers (z = 36.8..67.6, x = -270.8..-267.75)
+    const cBase = getH(-268.4, 52.2);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.15, 8.8, 30.8), mat.shale);
+    backWall.position.set(-270.0, cBase + 1.2, 52.2);
+    backWall.receiveShadow = true;
+    warMem.add(backWall);
+
+    const pierGeo = new THREE.BoxGeometry(1.9, 9.0, 0.8);
+    const buttressGeo = new THREE.BoxGeometry(0.3, 6.6, 0.55);
+    const weatheringGeo = new THREE.BoxGeometry(0.34, 0.22, 0.62);
+    for (let i = 0; i < 8; i++) {
+      const pz = 36.8 + i * 4.4;
+      const pier = new THREE.Mesh(pierGeo, mat.llenroc);
+      pier.position.set(-269.05, cBase + 1.3, pz);
+      pier.castShadow = true;
+      pier.receiveShadow = true;
+      warMem.add(pier);
+
+      const buttress = new THREE.Mesh(buttressGeo, mat.llenroc);
+      buttress.position.set(-267.95, cBase + 0.1, pz);
+      buttress.castShadow = true;
+      warMem.add(buttress);
+
+      const weather = new THREE.Mesh(weatheringGeo, mat.limestone);
+      weather.position.set(-267.96, cBase + 3.45, pz);
+      warMem.add(weather);
+    }
+
+    const bayArchGeo = makePointedArchRingGeo(1.55, 1.85, 0.5);
+    const sillWallGeo = new THREE.BoxGeometry(0.55, 4.35, 3.6);
+    const sillCapGeo = new THREE.BoxGeometry(0.66, 0.14, 3.6);
+    const mullionGeo = new THREE.BoxGeometry(0.16, 2.95, 0.12);
+    const tabletGeo = new THREE.BoxGeometry(0.08, 1.5, 2.4);
+    const lanternGlobeGeo = new THREE.CylinderGeometry(0.2, 0.15, 0.45, 6);
+    const lanternCapGeo = new THREE.ConeGeometry(0.24, 0.18, 6);
+    const lanternChainGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.1, 4);
+    const lanternHaloGeo = new THREE.SphereGeometry(0.8, 10, 8);
+
+    for (let k = -3; k <= 3; k++) {
+      const bz = 52.2 + k * 4.4;
+      const arch = new THREE.Mesh(bayArchGeo, mat.limestone);
+      arch.rotation.y = Math.PI / 2;
+      arch.position.set(-268.35, cBase + 2.9, bz);
+      arch.castShadow = true;
+      warMem.add(arch);
+
+      if (k !== 0) {
+        const sill = new THREE.Mesh(sillWallGeo, mat.llenroc);
+        sill.position.set(-268.35, cBase - 1.025, bz);
+        sill.castShadow = true;
+        sill.receiveShadow = true;
+        warMem.add(sill);
+
+        const sillCap = new THREE.Mesh(sillCapGeo, mat.limestone);
+        sillCap.position.set(-268.35, cBase + 1.15, bz);
+        warMem.add(sillCap);
+
+        for (const mz of [-0.55, 0.55]) {
+          const mul = new THREE.Mesh(mullionGeo, mat.limestone);
+          mul.position.set(-268.35, cBase + 2.625, bz + mz);
+          warMem.add(mul);
+        }
+
+        const tablet = new THREE.Mesh(tabletGeo, mat.bronze);
+        tablet.position.set(-269.88, cBase + 2.5, bz);
+        warMem.add(tablet);
+      } else {
+        // Open centre bay with bluestone paving aligned to the z = 52.2 campus path
+        const centerPad = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.26, 3.6), mat.bluestone);
+        centerPad.position.set(-268.9, cBase - 1.57, 52.2);
+        centerPad.receiveShadow = true;
+        warMem.add(centerPad);
+      }
+
+      // Hanging bronze cloister lantern (0 lights)
+      const chain = new THREE.Mesh(lanternChainGeo, mat.darkMetal);
+      chain.position.set(-268.95, cBase + 4.4, bz);
+      warMem.add(chain);
+      const cap = new THREE.Mesh(lanternCapGeo, mat.darkMetal);
+      cap.position.set(-268.95, cBase + 3.9, bz);
+      warMem.add(cap);
+      const globe = new THREE.Mesh(lanternGlobeGeo, mat.lampGlobe);
+      globe.position.set(-268.95, cBase + 3.6, bz);
+      warMem.add(globe);
+      const halo = new THREE.Mesh(lanternHaloGeo, mat.lampHalo);
+      halo.position.set(-268.95, cBase + 3.6, bz);
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      warMem.add(halo);
+    }
+
+    // Continuous spandrel, cloister roof deck, limestone coping & crenellations
+    const spandrel = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.2, 31.6), mat.llenroc);
+    spandrel.position.set(-268.35, cBase + 5.5, 52.2);
+    spandrel.castShadow = true;
+    warMem.add(spandrel);
+
+    const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.35, 31.4), mat.slateRoof);
+    roofDeck.position.set(-269.2, cBase + 5.65, 52.2);
+    warMem.add(roofDeck);
+
+    const coping = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.2, 31.8), mat.limestone);
+    coping.position.set(-268.35, cBase + 6.2, 52.2);
+    warMem.add(coping);
+
+    const cMerlonGeo = new THREE.BoxGeometry(0.5, 0.8, 0.9);
+    const cMerlonCapGeo = new THREE.BoxGeometry(0.58, 0.12, 0.98);
+    for (let mz = 37.0; mz <= 67.45; mz += 1.75) {
+      const m = new THREE.Mesh(cMerlonGeo, mat.llenroc);
+      m.position.set(-268.35, cBase + 6.7, mz);
+      warMem.add(m);
+      const cap = new THREE.Mesh(cMerlonCapGeo, mat.limestone);
+      cap.position.set(-268.35, cBase + 7.16, mz);
+      warMem.add(cap);
+    }
+
+    // Centre inscription tablet above the open middle arch
+    const centerTabTex = getFittedSignTexture('WAR MEMORIAL · 1917–1918', '#2a241b', '#e6d3a3', 512, 92);
+    const centerTabMat = new THREE.MeshStandardMaterial({
+      map: centerTabTex,
+      emissive: '#e6d3a3',
+      emissiveMap: centerTabTex,
+      emissiveIntensity: 0.24,
+      roughness: 0.45,
+      metalness: 0.35,
+    });
+    signMaterials.push(centerTabMat);
+    const centerTab = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.7, 0.16), centerTabMat);
+    centerTab.rotation.y = Math.PI / 2;
+    centerTab.position.set(-268.0, cBase + 5.5, 52.2);
+    warMem.add(centerTab);
+
+    group.add(warMem);
   }
 
   // =========================================================================
@@ -1735,7 +2461,7 @@ export function buildRegion(ctx) {
     }
 
     // Rooftop illuminated marquee sign
-    const signTex = ctx.makeSignTexture('HOT TRUCK · PMP · MBC', '#111111', '#EF3340', 512, 96);
+    const signTex = getFittedSignTexture('HOT TRUCK · PMP · MBC', '#111111', '#EF3340', 512, 96);
     const sign = new THREE.Mesh(
       new THREE.BoxGeometry(5.6, 0.92, 0.28),
       new THREE.MeshStandardMaterial({ map: signTex, emissive: '#b31b1b', emissiveIntensity: 0.48 })
@@ -2119,7 +2845,7 @@ export function buildRegion(ctx) {
     ctb.add(valance);
 
     // Iconic illuminated CTB fascia sign above the awning
-    const signTex = ctx.makeSignTexture('CTB · COLLEGETOWN BAGELS', '#0B0B0D', '#FFFFFF', 512, 96);
+    const signTex = getFittedSignTexture('CTB · COLLEGETOWN BAGELS', '#0B0B0D', '#FFFFFF', 512, 96);
     const ctbSignMat = new THREE.MeshStandardMaterial({
       map: signTex,
       emissive: '#ef3340',
@@ -2241,15 +2967,85 @@ export function buildRegion(ctx) {
     // 7b. College Avenue Storefronts & Sidewalk Cafes (z = 626..696, clear of 8m roadway x = -56..-53)
     const collegeAveCafes = [
       // East sidewalk (x = -47.6, facing west toward College Ave)
-      { x: -47.6, z: 632.0, facing: -1, awningMat: stripedCarnelianAwning, label: 'COLLEGE AVE · CAFE ROW' },
-      { x: -47.6, z: 656.5, facing: -1, awningMat: stripedForestAwning, label: 'COLLEGETOWN · NOODLE & TEA' },
-      { x: -47.6, z: 674.5, facing: -1, awningMat: stripedNavyAwning, label: 'ITHACA · BAKERY & COFFEE' },
-      { x: -47.6, z: 691.5, facing: -1, awningMat: stripedCarnelianAwning, label: 'DRYDEN CORNER · BISTRO' },
+      { x: -47.6, z: 632.0, facing: -1, awningMat: stripedCarnelianAwning, label: 'COLLEGE AVE · CAFE ROW', kind: 'cafe', blade: 'CAFE' },
+      { x: -47.6, z: 656.5, facing: -1, awningMat: stripedForestAwning, label: 'COLLEGETOWN · NOODLE & TEA', kind: 'noodle', blade: 'NOODLES' },
+      { x: -47.6, z: 674.5, facing: -1, awningMat: stripedNavyAwning, label: 'ITHACA · BAKERY & COFFEE', kind: 'cafe', blade: 'BAKERY' },
+      { x: -47.6, z: 691.5, facing: -1, awningMat: stripedCarnelianAwning, label: 'DRYDEN CORNER · BISTRO', kind: 'cafe', blade: 'BISTRO' },
       // West sidewalk (x = -60.6, facing east toward College Ave beside Sheldon Court)
-      { x: -60.6, z: 641.5, facing: 1, awningMat: stripedForestAwning, label: 'SHELDON COURT · ESPRESSO' },
-      { x: -60.6, z: 692.5, facing: 1, awningMat: stripedNavyAwning, label: 'COLLEGE AVE · BOOKS & CAFE' },
+      { x: -60.6, z: 641.5, facing: 1, awningMat: stripedForestAwning, label: 'SHELDON COURT · ESPRESSO', kind: 'cafe', blade: 'ESPRESSO' },
+      { x: -60.6, z: 692.5, facing: 1, awningMat: stripedNavyAwning, label: 'COLLEGE AVE · BOOKS & CAFE', kind: 'books', blade: 'BOOKS' },
     ];
-    for (const cf of collegeAveCafes) {
+
+    // Shared geometries & double-sided awning material clones for section 7b
+    const doubleSideAwningCache = new Map();
+    const getDoubleSideAwningMat = (baseMat) => {
+      let cloned = doubleSideAwningCache.get(baseMat);
+      if (!cloned) {
+        cloned = baseMat.clone();
+        cloned.side = THREE.DoubleSide;
+        doubleSideAwningCache.set(baseMat, cloned);
+      }
+      return cloned;
+    };
+
+    // Scalloped valance ShapeGeometry (6.4 wide x 0.34 high, 16 semicircular scallops, UVs normalised 0..1)
+    const scallopShape = new THREE.Shape();
+    const valW = 6.4;
+    const valTop = 0.17;
+    const scallopCount = 16;
+    const scallopR = valW / (scallopCount * 2); // 0.2
+    const scallopCy = valTop - 0.14; // +0.03, lowest point -0.17 -> total height 0.34
+    scallopShape.moveTo(-valW * 0.5, valTop);
+    scallopShape.lineTo(valW * 0.5, valTop);
+    scallopShape.lineTo(valW * 0.5, scallopCy);
+    for (let i = scallopCount - 1; i >= 0; i--) {
+      const cxSc = -valW * 0.5 + (i + 0.5) * (scallopR * 2);
+      scallopShape.absarc(cxSc, scallopCy, scallopR, 0, Math.PI, true);
+    }
+    scallopShape.closePath();
+    const valanceGeo = new THREE.ShapeGeometry(scallopShape, 6);
+    {
+      const pos = valanceGeo.attributes.position;
+      const uv = valanceGeo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(i, (pos.getX(i) + valW * 0.5) / valW, (pos.getY(i) + 0.17) / 0.34);
+      }
+      uv.needsUpdate = true;
+    }
+
+    // Triangular awning side cheek ShapeGeometry matching sloped canopy (z -0.79..0.99, y 2.81..3.29)
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(-0.79, 2.81);
+    cheekShape.lineTo(0.99, 2.81);
+    cheekShape.lineTo(-0.79, 3.29);
+    cheekShape.closePath();
+    const cheekGeo = new THREE.ShapeGeometry(cheekShape);
+    {
+      const pos = cheekGeo.attributes.position;
+      const uv = cheekGeo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        uv.setXY(i, (pos.getX(i) + 0.79) / 1.78, (pos.getY(i) - 2.81) / 0.48);
+      }
+      uv.needsUpdate = true;
+    }
+
+    const frontBarGeo = new THREE.BoxGeometry(6.44, 0.05, 0.05);
+    const interiorPlaneGeo = new THREE.PlaneGeometry(5.2, 2.15);
+    const gooseArmVertGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.14, 5);
+    const gooseArmHorizGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.42, 5);
+    const gooseShadeGeo = new THREE.ConeGeometry(0.16, 0.18, 8);
+    const gooseBulbGeo = new THREE.SphereGeometry(0.07, 6, 6);
+    const gooseHaloGeo = new THREE.SphereGeometry(0.32, 8, 6);
+    const bladeBracketGeo = new THREE.BoxGeometry(0.55, 0.04, 0.04);
+    const bladeSignGeo = new THREE.BoxGeometry(0.7, 0.7, 0.06);
+    const winBoxGeo = new THREE.BoxGeometry(5.2, 0.24, 0.26);
+    const winBoxFoliageGeo = new THREE.BoxGeometry(5.0, 0.14, 0.20);
+    const spillPlaneGeo = new THREE.PlaneGeometry(6.8, 2.6);
+    const cafeBloomInstances = [];
+    const bloomPalette = [new THREE.Color('#B31B1B'), new THREE.Color('#f5f1e6'), new THREE.Color('#e8b838')];
+
+    for (let cfIdx = 0; cfIdx < collegeAveCafes.length; cfIdx++) {
+      const cf = collegeAveCafes[cfIdx];
       const cfy = getH(cf.x, cf.z);
       const stall = new THREE.Group();
       stall.position.set(cf.x, cfy, cf.z);
@@ -2261,12 +3057,12 @@ export function buildRegion(ctx) {
       pad.receiveShadow = true;
       stall.add(pad);
 
-      // Recessed framed warm-lit storefront display window bay behind the awning (local z = -1.15)
+      // Recessed framed storefront display window with illustrated lit interior
       const winFrame = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.5, 0.22), mat.darkMetal);
       winFrame.position.set(0, 1.55, -1.15);
       stall.add(winFrame);
-      const winGlass = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.15, 0.1), storefrontGlowMat);
-      winGlass.position.set(0, 1.55, -1.08);
+      const winGlass = new THREE.Mesh(interiorPlaneGeo, cafeInteriorMats[cf.kind]);
+      winGlass.position.set(0, 1.55, -1.02);
       stall.add(winGlass);
       for (const mx of [-1.75, 0, 1.75]) {
         const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.16), mat.darkMetal);
@@ -2274,15 +3070,25 @@ export function buildRegion(ctx) {
         stall.add(mullion);
       }
 
-      // Sloped striped canvas storefront awning supported on slender black iron posts
+      // Sloped striped canvas storefront awning with scalloped valance, side cheeks & front bar
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.14, 1.85), cf.awningMat);
       canopy.position.set(0, 3.05, 0.1);
       canopy.rotation.x = 0.26;
       canopy.castShadow = true;
       stall.add(canopy);
-      const valance = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.32, 0.08), mat.darkMetal);
-      valance.position.set(0, 2.66, 0.98);
+      const dsAwningMat = getDoubleSideAwningMat(cf.awningMat);
+      const valance = new THREE.Mesh(valanceGeo, dsAwningMat);
+      valance.position.set(0, 2.66, 0.99);
       stall.add(valance);
+      for (const sideX of [-3.19, 3.19]) {
+        const cheek = new THREE.Mesh(cheekGeo, dsAwningMat);
+        cheek.rotation.y = -Math.PI / 2;
+        cheek.position.set(sideX, 0, 0);
+        stall.add(cheek);
+      }
+      const frontBar = new THREE.Mesh(frontBarGeo, mat.darkMetal);
+      frontBar.position.set(0, 2.82, 0.99);
+      stall.add(frontBar);
       for (const px of [-2.95, 2.95]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.85, 6), mat.darkMetal);
         post.position.set(px, 1.42, 0.92);
@@ -2290,10 +3096,11 @@ export function buildRegion(ctx) {
       }
 
       // Warm backlit storefront fascia signboard
-      const fTex = ctx.makeSignTexture(cf.label, '#17191f', '#f6efe0', 512, 84);
+      const fTex = getFittedSignTexture(cf.label, '#17191f', '#f6efe0', 512, 84);
       const fasciaMat = new THREE.MeshStandardMaterial({
         map: fTex,
-        emissive: '#e8c47a',
+        emissive: '#ffffff',
+        emissiveMap: fTex,
         emissiveIntensity: 0.28,
         roughness: 0.42,
       });
@@ -2304,6 +3111,74 @@ export function buildRegion(ctx) {
       );
       fascia.position.set(0, 3.62, -0.72);
       stall.add(fascia);
+
+      // Three gooseneck fascia lamps (shared geometries, 0 lights)
+      for (const lx of [-1.8, 0, 1.8]) {
+        const hArm = new THREE.Mesh(gooseArmHorizGeo, mat.darkMetal);
+        hArm.rotation.x = Math.PI / 2;
+        hArm.position.set(lx, 4.24, -0.62);
+        stall.add(hArm);
+        const vArm = new THREE.Mesh(gooseArmVertGeo, mat.darkMetal);
+        vArm.position.set(lx, 4.18, -0.42);
+        stall.add(vArm);
+        const shade = new THREE.Mesh(gooseShadeGeo, mat.darkMetal);
+        shade.position.set(lx, 4.12, -0.42);
+        stall.add(shade);
+        const bulb = new THREE.Mesh(gooseBulbGeo, mat.lampGlobe);
+        bulb.position.set(lx, 4.02, -0.42);
+        stall.add(bulb);
+        const halo = new THREE.Mesh(gooseHaloGeo, mat.lampHalo);
+        halo.position.set(lx, 4.02, -0.42);
+        halo.castShadow = false;
+        halo.receiveShadow = false;
+        stall.add(halo);
+      }
+
+      // Double-sided projecting blade sign facing +/-x along sidewalk (underside at y = 2.2 m)
+      const bladeBracket = new THREE.Mesh(bladeBracketGeo, mat.darkMetal);
+      bladeBracket.position.set(-3.22, 2.93, 0.55);
+      stall.add(bladeBracket);
+      const bladeTex = getFittedSignTexture(cf.blade, '#17191f', '#f6efe0', 256, 256);
+      const bladeMat = new THREE.MeshStandardMaterial({
+        map: bladeTex,
+        emissive: '#ffffff',
+        emissiveMap: bladeTex,
+        emissiveIntensity: 0.28,
+        roughness: 0.42,
+      });
+      signMaterials.push(bladeMat);
+      const bladeSign = new THREE.Mesh(bladeSignGeo, bladeMat);
+      bladeSign.rotation.y = Math.PI / 2;
+      bladeSign.position.set(-3.4, 2.55, 0.55);
+      stall.add(bladeSign);
+
+      // Walnut window box with boxwood strip & blooms collected for single region InstancedMesh
+      const winBox = new THREE.Mesh(winBoxGeo, mat.walnut);
+      winBox.position.set(0, 0.42, -0.92);
+      stall.add(winBox);
+      const winFoliage = new THREE.Mesh(winBoxFoliageGeo, mat.boxwood);
+      winFoliage.position.set(0, 0.56, -0.92);
+      stall.add(winFoliage);
+      stall.updateMatrixWorld(true);
+      for (let b = 0; b < 14; b++) {
+        const bx = -2.3 + (b / 13) * 4.6;
+        const bz = -0.92 + ((b % 3) - 1) * 0.055;
+        const by = 0.64 + ((b * 7) % 3) * 0.02;
+        const localPos = new THREE.Vector3(bx, by, bz).applyMatrix4(stall.matrixWorld);
+        const m4 = new THREE.Matrix4().makeTranslation(localPos.x, localPos.y, localPos.z);
+        cafeBloomInstances.push({
+          matrix: m4,
+          color: bloomPalette[(cfIdx * 5 + b) % bloomPalette.length],
+        });
+      }
+
+      // Warm additive pavement glow spill on the sidewalk apron
+      const spill = new THREE.Mesh(spillPlaneGeo, storefrontSpillMat);
+      spill.rotation.x = -Math.PI / 2;
+      spill.position.set(0, 0.07, 0.05);
+      spill.castShadow = false;
+      spill.receiveShadow = false;
+      stall.add(spill);
 
       // Two sidewalk bistro tables with pedestals, 4-legged chairs + backrests, mugs & napkin holder under the awning
       const cafeColGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.70, 6);
@@ -2352,6 +3227,21 @@ export function buildRegion(ctx) {
 
       group.add(stall);
       addStonePlanter(group, cf.x + cf.facing * 0.6, cf.z + 4.1, 0);
+    }
+    if (cafeBloomInstances.length > 0) {
+      const bloomMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.78 });
+      const bloomInst = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(0.09, 0),
+        bloomMat,
+        cafeBloomInstances.length
+      );
+      cafeBloomInstances.forEach((b, idx) => {
+        bloomInst.setMatrixAt(idx, b.matrix);
+        bloomInst.setColorAt(idx, b.color);
+      });
+      bloomInst.instanceMatrix.needsUpdate = true;
+      if (bloomInst.instanceColor) bloomInst.instanceColor.needsUpdate = true;
+      group.add(bloomInst);
     }
     addCampusLamppost(group, -48.6, 644.0, 3.9, true);
     addCornellStreetBanner(group, -48.6, 644.0, 0, 'CORNELL · COLLEGETOWN');
@@ -3027,7 +3917,7 @@ export function buildRegion(ctx) {
     gate.add(medallion);
 
     // Carved Paduan motto bronze inscription tablet mounted on the east pier
-    const mottoTex = ctx.makeSignTexture('EDDY GATE · A.D. WHITE · 1896', '#281f16', '#e8d4a2', 512, 92);
+    const mottoTex = getFittedSignTexture('EDDY GATE · A.D. WHITE · 1896', '#281f16', '#e8d4a2', 512, 92);
     const mottoMat = new THREE.MeshStandardMaterial({
       map: mottoTex,
       emissive: '#e8d4a2',
@@ -3203,9 +4093,14 @@ export function buildRegion(ctx) {
         const lerpTo = (cur, target) => cur + (target - cur) * alpha;
         mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, 0.22 + (1.65 - 0.22) * glow);
         mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.30 + (2.0 - 0.30) * glow);
-        mat.lampHalo.opacity = lerpTo(mat.lampHalo.opacity, 0.20 * glow);
+        mat.lampHalo.opacity = lerpTo(mat.lampHalo.opacity, 0.42 * glow);
         mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.15 + (2.35 - 0.15) * glow);
         storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, 0.22 + (1.60 - 0.22) * glow);
+        const interiorTarget = 0.25 + (1.35 - 0.25) * glow;
+        cafeInteriorMats.cafe.emissiveIntensity = lerpTo(cafeInteriorMats.cafe.emissiveIntensity, interiorTarget);
+        cafeInteriorMats.noodle.emissiveIntensity = lerpTo(cafeInteriorMats.noodle.emissiveIntensity, interiorTarget);
+        cafeInteriorMats.books.emissiveIntensity = lerpTo(cafeInteriorMats.books.emissiveIntensity, interiorTarget);
+        storefrontSpillMat.opacity = lerpTo(storefrontSpillMat.opacity, 0.34 * glow);
         gothicFacadeMat.emissiveIntensity = lerpTo(
           gothicFacadeMat.emissiveIntensity,
           isNight ? 1.45 : isSunset ? 0.95 : 0.12
@@ -3219,6 +4114,58 @@ export function buildRegion(ctx) {
           sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);
         }
       },
+    });
+  }
+
+  // Scale UVs on all mat.llenroc meshes so one ashlar tile covers 4 m
+  {
+    const processedLlenrocGeos = new Set();
+    group.traverse((obj) => {
+      if (!obj.isMesh || obj.material !== mat.llenroc || !obj.geometry) return;
+      const geo = obj.geometry;
+      if (processedLlenrocGeos.has(geo)) return;
+      processedLlenrocGeos.add(geo);
+      const uv = geo.attributes && geo.attributes.uv;
+      if (!uv) return;
+
+      if (geo.type === 'BoxGeometry' && geo.parameters) {
+        const w = geo.parameters.width ?? 1;
+        const h = geo.parameters.height ?? 1;
+        const d = geo.parameters.depth ?? 1;
+        // 6 faces x 4 vertices in order +x, -x, +y, -y, +z, -z
+        const faceScales = [
+          [d / 4, h / 4],
+          [d / 4, h / 4],
+          [w / 4, d / 4],
+          [w / 4, d / 4],
+          [w / 4, h / 4],
+          [w / 4, h / 4],
+        ];
+        if (uv.count === 24) {
+          for (let f = 0; f < 6; f++) {
+            const [su, sv] = faceScales[f];
+            for (let v = 0; v < 4; v++) {
+              const idx = f * 4 + v;
+              uv.setXY(idx, uv.getX(idx) * su, uv.getY(idx) * sv);
+            }
+          }
+          uv.needsUpdate = true;
+        }
+      } else if (geo.type === 'CylinderGeometry' && geo.parameters) {
+        const r = geo.parameters.radiusBottom ?? 1;
+        const h = geo.parameters.height ?? 1;
+        const su = (2 * Math.PI * r) / 4;
+        const sv = h / 4;
+        for (let i = 0; i < uv.count; i++) {
+          uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+        }
+        uv.needsUpdate = true;
+      } else if (geo.type === 'ExtrudeGeometry') {
+        for (let i = 0; i < uv.count; i++) {
+          uv.setXY(i, uv.getX(i) * 0.25, uv.getY(i) * 0.25);
+        }
+        uv.needsUpdate = true;
+      }
     });
   }
 

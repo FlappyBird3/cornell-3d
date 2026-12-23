@@ -143,6 +143,10 @@ export class AudioEngine {
     this._chimeCycleIdx = 0;
     this._lastChimePreset = null;
     this._rainLevel = 0;
+    this._windInputLevel = 0;
+    this._breezePhase = 0;
+    this._stepParity = 0;
+    this._lastAirBrakeTime = -Infinity;
     this._noiseBuf = null;
     this._lastChimeHour = -1;
     this._ambientCheckAccum = 0;
@@ -297,6 +301,37 @@ export class AudioEngine {
     this.vehOsc.start();
   }
 
+  _smoothParam(param, target, now, tau = 0.08) {
+    if (!param || !Number.isFinite(target) || !Number.isFinite(now)) return;
+    const safeTau = Number.isFinite(tau) && tau > 0.001 ? tau : 0.08;
+    if (typeof param.setTargetAtTime === 'function') {
+      param.setTargetAtTime(target, now, safeTau);
+    } else {
+      param.value = target;
+    }
+  }
+
+  _applyWindBus(now) {
+    if (!this.ctx || !this.windGain) return;
+    if (!this.enabled) {
+      this._smoothParam(this.windGain.gain, 0, now, 0.08);
+      return;
+    }
+    const lvl = this._windInputLevel;
+    const motionGain = lvl * 0.075;
+    const breezeAllowed = this._rainLevel <= 0.15;
+    const breezeWave = Math.sin(this._breezePhase);
+    const breezeGain = breezeAllowed ? (0.011 + breezeWave * 0.004) : 0;
+    const targetGain = Math.max(motionGain, breezeGain);
+    this._smoothParam(this.windGain.gain, targetGain, now, 0.14);
+    if (this.windFilter) {
+      const targetFreq = motionGain >= breezeGain
+        ? (260 + lvl * 680)
+        : (265 + Math.sin(this._breezePhase * 0.7) * 45);
+      this._smoothParam(this.windFilter.frequency, targetFreq, now, 0.16);
+    }
+  }
+
   toggle() {
     this.enabled = !this.enabled;
     if (this.enabled && !this.ctx) {
@@ -310,19 +345,20 @@ export class AudioEngine {
       if (typeof mg.linearRampToValueAtTime === 'function') {
         mg.linearRampToValueAtTime(this.enabled ? 1 : 0, now + 0.08);
       } else {
-        mg.setTargetAtTime(this.enabled ? 1 : 0, now, 0.04);
+        this._smoothParam(mg, this.enabled ? 1 : 0, now, 0.04);
       }
       if (!this.enabled) {
-        if (this.vehGain) this.vehGain.gain.setTargetAtTime(0, now, 0.04);
-        if (this.jetGain) this.jetGain.gain.setTargetAtTime(0, now, 0.04);
-        if (this.jetSubGain) this.jetSubGain.gain.setTargetAtTime(0, now, 0.04);
-        if (this.windGain) this.windGain.gain.setTargetAtTime(0, now, 0.04);
-        if (this.gorgeGain) this.gorgeGain.gain.setTargetAtTime(0, now, 0.04);
-        if (this.rainGain) this.rainGain.gain.setTargetAtTime(0, now, 0.04);
+        if (this.vehGain) this._smoothParam(this.vehGain.gain, 0, now, 0.04);
+        if (this.jetGain) this._smoothParam(this.jetGain.gain, 0, now, 0.04);
+        if (this.jetSubGain) this._smoothParam(this.jetSubGain.gain, 0, now, 0.04);
+        if (this.windGain) this._smoothParam(this.windGain.gain, 0, now, 0.04);
+        if (this.gorgeGain) this._smoothParam(this.gorgeGain.gain, 0, now, 0.04);
+        if (this.rainGain) this._smoothParam(this.rainGain.gain, 0, now, 0.04);
       } else {
         if (this.rainGain) {
-          this.rainGain.gain.setTargetAtTime(this._rainLevel * 0.062, now, 0.18);
+          this._smoothParam(this.rainGain.gain, this._rainLevel * 0.062, now, 0.18);
         }
+        this._applyWindBus(now);
         if (this.ctx.state === 'suspended') {
           this.ctx.resume().catch(() => {});
         }
@@ -331,24 +367,36 @@ export class AudioEngine {
     return this.enabled;
   }
 
-  setJetpackThrust(level, boost = false) {
+  setJetpackThrust(level, boost = false, hovering = false) {
     if (!this.ctx || !this.jetGain) return;
     const lvl = Math.max(0, Math.min(1, level || 0));
     const now = this.ctx.currentTime;
-    const target = this.enabled ? Math.min(0.165, lvl * (boost ? 0.155 : 0.125)) : 0;
-    this.jetGain.gain.setTargetAtTime(target, now, 0.07);
+    const isSteadyHover = !!(hovering && !boost && lvl > 0.02);
+
+    const target = this.enabled
+      ? (isSteadyHover
+        ? Math.min(0.082, lvl * 0.085)
+        : Math.min(0.165, lvl * (boost ? 0.155 : 0.125)))
+      : 0;
+    this._smoothParam(this.jetGain.gain, target, now, isSteadyHover ? 0.11 : 0.07);
 
     if (this.jetFilter) {
-      const freq = 220 + lvl * 380 + (boost ? 220 : 0);
-      this.jetFilter.frequency.setTargetAtTime(freq, now, 0.08);
+      const freq = isSteadyHover
+        ? (185 + lvl * 55)
+        : (220 + lvl * 380 + (boost ? 220 : 0));
+      this._smoothParam(this.jetFilter.frequency, freq, now, isSteadyHover ? 0.12 : 0.08);
     }
     if (this.jetSubOsc && this.jetSubGain) {
-      const subFreq = 58 + lvl * 28 + (boost ? 19 : 0);
+      const subFreq = isSteadyHover
+        ? (55 + lvl * 13)
+        : (58 + lvl * 28 + (boost ? 19 : 0));
       const subTarget = this.enabled && lvl > 0.02
-        ? Math.min(0.060, lvl * (boost ? 0.060 : 0.045))
+        ? (isSteadyHover
+          ? Math.min(0.048, lvl * 0.048)
+          : Math.min(0.060, lvl * (boost ? 0.060 : 0.045)))
         : 0;
-      this.jetSubOsc.frequency.setTargetAtTime(subFreq, now, 0.09);
-      this.jetSubGain.gain.setTargetAtTime(subTarget, now, 0.08);
+      this._smoothParam(this.jetSubOsc.frequency, subFreq, now, 0.09);
+      this._smoothParam(this.jetSubGain.gain, subTarget, now, 0.08);
     }
   }
 
@@ -356,8 +404,10 @@ export class AudioEngine {
     const lvl = Math.max(0, Math.min(1, level || 0));
     this._rainLevel = lvl;
     if (!this.ctx || !this.rainGain) return;
+    const now = this.ctx.currentTime;
     const target = this.enabled ? lvl * 0.062 : 0;
-    this.rainGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+    this._smoothParam(this.rainGain.gain, target, now, 0.25);
+    this._applyWindBus(now);
   }
 
   setVehicleMotion(mode, speedNorm, boost = false) {
@@ -365,7 +415,7 @@ export class AudioEngine {
     const now = this.ctx.currentTime;
     const s = Math.max(0, Math.min(1, speedNorm || 0));
     if (!this.enabled || mode === 'walk' || mode === 'jetpack' || s < 0.02) {
-      this.vehGain.gain.setTargetAtTime(0, now, 0.08);
+      this._smoothParam(this.vehGain.gain, 0, now, 0.08);
       return;
     }
 
@@ -391,20 +441,15 @@ export class AudioEngine {
       gain = (0.028 + (boost ? 0.010 : 0)) * (0.25 + 0.75 * s);
     }
 
-    this.vehOsc.frequency.setTargetAtTime(freq, now, 0.08);
-    this.vehFilter.frequency.setTargetAtTime(cutoff, now, 0.09);
-    this.vehGain.gain.setTargetAtTime(gain, now, 0.08);
+    this._smoothParam(this.vehOsc.frequency, freq, now, 0.08);
+    this._smoothParam(this.vehFilter.frequency, cutoff, now, 0.09);
+    this._smoothParam(this.vehGain.gain, gain, now, 0.08);
   }
 
   setWindLevel(level) {
+    this._windInputLevel = Math.max(0, Math.min(1, level || 0));
     if (!this.ctx || !this.windGain) return;
-    const lvl = Math.max(0, Math.min(1, level || 0));
-    const now = this.ctx.currentTime;
-    const target = this.enabled ? lvl * 0.075 : 0;
-    this.windGain.gain.setTargetAtTime(target, now, 0.14);
-    if (this.windFilter) {
-      this.windFilter.frequency.setTargetAtTime(260 + lvl * 680, now, 0.15);
-    }
+    this._applyWindBus(this.ctx.currentTime);
   }
 
   _selectChimesScore() {
@@ -564,6 +609,11 @@ export class AudioEngine {
   updateAmbient(playerPos, dt) {
     if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !playerPos) return;
 
+    // 0. Gentle Cayuga breeze micro-ambiance modulation (0.14 Hz drift, zero node allocations)
+    this._breezePhase += dt * (2 * Math.PI * 0.14);
+    if (this._breezePhase > Math.PI * 200) this._breezePhase -= Math.PI * 200;
+    this._applyWindBus(this.ctx.currentTime);
+
     // 1. Spatial Fall Creek / Beebe Lake / Cascadilla Gorge waterfall proximity (every 0.25s)
     this._gorgeCheckAccum += dt;
     if (this._gorgeCheckAccum >= 0.25) {
@@ -588,7 +638,7 @@ export class AudioEngine {
           const altAtten = 1 / (1 + altAbove / 45);
           targetGorge = Math.min(0.075, 0.075 * horizAtten * altAtten);
         }
-        this.gorgeGain.gain.setTargetAtTime(targetGorge, this.ctx.currentTime, 0.35);
+        this._smoothParam(this.gorgeGain.gain, targetGorge, this.ctx.currentTime, 0.35);
       }
     }
 
@@ -627,20 +677,25 @@ export class AudioEngine {
     }
   }
 
-  playFootstep(isSprint = false) {
-    if (!this.ctx || this.ctx.state !== 'running' || !this.enabled) return;
+  playFootstep(isSprint = false, isFirstPerson = false) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    const variance = 0.88 + Math.random() * 0.24;
+    const parity = this._stepParity;
+    this._stepParity = parity ^ 1;
+    const parityMult = parity === 0 ? 1.06 : 0.94;
+    const variance = parityMult * (0.95 + Math.random() * 0.10);
     const vol = isSprint ? 0.075 : 0.045;
+    const heelVol = isFirstPerson ? vol * 1.10 : vol;
+    const heelFreqBase = (isSprint ? 120 : 102) * (isFirstPerson ? 0.95 : 1.0);
 
     // Soft low-end heel thump
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime((isSprint ? 120 : 102) * variance, now);
-    osc.frequency.exponentialRampToValueAtTime(52, now + 0.055);
+    osc.frequency.setValueAtTime(heelFreqBase * variance, now);
+    osc.frequency.exponentialRampToValueAtTime(isFirstPerson ? 48 : 52, now + 0.055);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(vol, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(heelVol, now + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
@@ -652,8 +707,9 @@ export class AudioEngine {
       src.buffer = this._noiseBuf;
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime((isSprint ? 920 : 720) * variance, now);
-      bp.Q.value = 1.4;
+      const scuffBase = (isSprint ? 920 : 720) * (isFirstPerson ? 0.92 : 1.0);
+      bp.frequency.setValueAtTime(scuffBase * variance, now);
+      bp.Q.value = isFirstPerson ? 1.15 : 1.4;
       const ng = this.ctx.createGain();
       ng.gain.setValueAtTime(0.0001, now);
       ng.gain.exponentialRampToValueAtTime(vol * 0.7, now + 0.008);
@@ -661,6 +717,118 @@ export class AudioEngine {
       src.connect(bp).connect(ng).connect(this.masterGain);
       src.start(now, Math.random() * 1.5, 0.06);
     }
+  }
+
+  playCameraSwitch(mode = 'follow') {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const pingFreq = mode === 'firstPerson' ? 980 : (mode === 'shoulder' ? 820 : 680);
+
+    // Subtle high-Q lens/shutter sine ping (~45ms total, peak gain <= 0.035)
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(pingFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(pingFreq * 1.08, now + 0.038);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.026, now + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.044);
+    osc.connect(g).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.048);
+
+    // Crisp micro shutter tick
+    if (this._noiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this._noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2400, now);
+      bp.Q.value = 1.8;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.exponentialRampToValueAtTime(0.020, now + 0.003);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+      src.connect(bp).connect(ng).connect(this.masterGain);
+      src.start(now, Math.random() * 1.5, 0.028);
+    }
+  }
+
+  playEmote(name = 'wave') {
+    if (!this._ensure() || !this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const notes = name === 'cheer'
+      ? [N.G4, N.B4, N.D5, N.G5]
+      : [N.G4, N.B4];
+    const spacing = name === 'cheer' ? 0.075 : 0.115;
+    const peakGain = name === 'cheer' ? 0.046 : 0.042;
+    const decay = name === 'cheer' ? 0.26 : 0.24;
+
+    for (let i = 0; i < notes.length; i++) {
+      const t0 = now + i * spacing;
+      const freq = notes[i];
+
+      // Fundamental warm marimba sine
+      const osc1 = this.ctx.createOscillator();
+      const g1 = this.ctx.createGain();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(freq, t0);
+      g1.gain.setValueAtTime(0.0001, t0);
+      g1.gain.exponentialRampToValueAtTime(peakGain, t0 + 0.01);
+      g1.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+      osc1.connect(g1).connect(this.masterGain);
+      osc1.start(t0);
+      osc1.stop(t0 + decay + 0.03);
+
+      // Gentle woody triangle overtone
+      const osc2 = this.ctx.createOscillator();
+      const g2 = this.ctx.createGain();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(freq * 2, t0);
+      g2.gain.setValueAtTime(0.0001, t0);
+      g2.gain.exponentialRampToValueAtTime(peakGain * 0.22, t0 + 0.008);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t0 + decay * 0.45);
+      osc2.connect(g2).connect(this.masterGain);
+      osc2.start(t0);
+      osc2.stop(t0 + decay * 0.5 + 0.02);
+    }
+  }
+
+  playAirBrake() {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this._lastAirBrakeTime < 0.45) return;
+    this._lastAirBrakeTime = now;
+
+    // 0.22s filtered bandpass retro-thrust puff (900 -> 380 Hz sweep)
+    if (this._noiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this._noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(900, now);
+      bp.frequency.exponentialRampToValueAtTime(380, now + 0.21);
+      bp.Q.value = 1.3;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.exponentialRampToValueAtTime(0.072, now + 0.018);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      src.connect(bp).connect(ng).connect(this.masterGain);
+      src.start(now, Math.random() * 1.4, 0.24);
+    }
+
+    // Soft 90 -> 48 Hz retro-thrust thump
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(90, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.062, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.connect(g).connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.20);
   }
 
   playJump(isJetpack = false) {

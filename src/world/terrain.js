@@ -274,8 +274,10 @@ export class CampusTerrain {
     this._weather = 'clear';
     this._tmpWaterCol = new THREE.Color();
     this._terrainUniforms = {
+      uTime: this._waterUniforms.uTime,
       uSnowBlend: { value: 0 },
       uRainWet: { value: 0 },
+      uRainActive: { value: 0 },
       uSunDir: this._waterUniforms.uSunDir,
       uSkySheen: this._waterUniforms.uSkySheen,
       uWetSheenStrength: { value: WET_SHEEN.sunset },
@@ -285,6 +287,8 @@ export class CampusTerrain {
     };
     this._timePreset = 'sunset';
     this._mistUniforms = null;
+    this._valleyMistUniforms = null;
+    this._valleyMistTotalCount = 0;
     this.waterfalls = [];
     this.waterMat = null;
     this.lakeMat = null;
@@ -294,6 +298,7 @@ export class CampusTerrain {
     this.waterTex = null;
     this.grassMesh = null;
     this.mistMesh = null;
+    this.valleyMistMesh = null;
     this.cobbleMesh = null;
     this.reedMesh = null;
     this.gorgeOutcropMesh = null;
@@ -303,6 +308,7 @@ export class CampusTerrain {
     this._buildTerrainMesh();
     this._buildWaters();
     this._buildWaterfallMist();
+    this._buildGorgeValleyMist();
     this._buildShorelineCobbles();
     this._buildShorelineReeds();
     this._buildGorgeOutcrops();
@@ -1271,10 +1277,12 @@ export class CampusTerrain {
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v3';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v4';
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this._terrainUniforms.uTime;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
       shader.uniforms.uRainWet = this._terrainUniforms.uRainWet;
+      shader.uniforms.uRainActive = this._terrainUniforms.uRainActive;
       shader.uniforms.uSunDir = this._terrainUniforms.uSunDir;
       shader.uniforms.uSkySheen = this._terrainUniforms.uSkySheen;
       shader.uniforms.uWetSheenStrength = this._terrainUniforms.uWetSheenStrength;
@@ -1293,8 +1301,10 @@ export class CampusTerrain {
         );
 
       shader.fragmentShader =
-        `uniform float uSnowBlend;
+        `uniform float uTime;
+         uniform float uSnowBlend;
          uniform float uRainWet;
+         uniform float uRainActive;
          uniform vec3 uSunDir;
          uniform vec3 uSkySheen;
          uniform float uWetSheenStrength;
@@ -1309,6 +1319,28 @@ export class CampusTerrain {
            vec3 q = fract(vec3(c.xyx) * 0.1031);
            q += dot(q, q.yzx + 33.33);
            return fract((q.x + q.y) * q.z);
+         }
+
+         vec3 terrainRippleHash(vec2 c) {
+           vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
+           q += dot(q, q.yxz + 33.33);
+           return fract((q.xxy + q.yzz) * q.zyx);
+         }
+
+         vec2 terrainRainRings(vec2 xz, float cells, float rate, float footprint) {
+           vec2 p = xz * cells;
+           float fade = 1.0 - smoothstep(0.12, 0.42, footprint * cells);
+           if (fade <= 0.0) return vec2(0.0);
+           vec2 cell = floor(p);
+           float seed = terrainRippleHash(cell).x;
+           float cycle = uTime * rate + seed;
+           float age = fract(cycle);
+           vec3 h = terrainRippleHash(cell + floor(cycle) * 7.0);
+           vec2 d = fract(p) - 0.5 - (h.yz - 0.5) * 0.3;
+           float dist = length(d);
+           float front = dist - age * 0.34;
+           float ring = sin(front * 46.0) * exp(-front * front * 260.0) * (1.0 - age) * step(0.35, h.x);
+           return d / max(dist, 0.001) * ring * fade;
          }
 
          float groundNoise(vec2 p) {
@@ -1404,11 +1436,21 @@ export class CampusTerrain {
            float wNdotH = max(dot(wN, normalize(normalize(uSunDir) + wV)), 0.0);
            float directLit = smoothstep(0.01, 0.16, dot(reflectedLight.directDiffuse, vec3(0.3333)));
            if (wetAmount > 0.005) {
+             if (puddle > 0.04 && uRainActive > 0.01) {
+               float pFoot = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z));
+               vec2 pRip = terrainRainRings(vWorldPos.xz, 0.72, 1.15, pFoot);
+               pRip += terrainRainRings(vWorldPos.xz + vec2(3.7, 1.9), 0.42, 0.85, pFoot) * 0.8;
+               wN = normalize(wN + vec3(pRip.x, 0.0, pRip.y) * 0.22 * puddle * uRainActive);
+               wNdotH = max(dot(wN, normalize(normalize(uSunDir) + wV)), 0.0);
+             }
              float grazing = pow(1.0 - max(dot(wN, wV), 0.0), 3.4);
-             float film = 0.12 + 0.3 * puddle + 0.08 * rockMask;
+             float cliffCrev = rockMask > 0.01
+               ? smoothstep(0.76, 0.98, abs(sin((vWorldPos.y + vWorldPos.x * 0.012 - vWorldPos.z * 0.008) * 2.1)))
+               : 0.0;
+             float film = 0.12 + 0.3 * puddle + (0.14 + 0.22 * cliffCrev) * rockMask;
              outgoingLight += uSkySheen * grazing * film * wetAmount;
              outgoingLight += mix(uSkySheen, vec3(1.0), 0.35) * pow(wNdotH, 28.0)
-               * uWetSheenStrength * (0.35 + 0.65 * puddle) * (0.4 + 0.6 * directLit) * wetAmount;
+               * uWetSheenStrength * (0.35 + 0.65 * puddle + (0.30 + 0.45 * cliffCrev) * rockMask) * (0.4 + 0.6 * directLit) * wetAmount;
            }
            float viewDist = distance(cameraPosition, vWorldPos);
            float grainFootprint = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z)) * 7.0;
@@ -1926,6 +1968,283 @@ export class CampusTerrain {
     this.group.add(mistMesh);
   }
 
+  _buildGorgeValleyMist() {
+    const streamTarget = 176;
+    const coveTarget = 24;
+    const streamSamples = [];
+
+    let seed = 918273;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const gorgeStreams = (this.streams || []).filter(
+      (s) => (s.name === 'Fall Creek' || s.name === 'Cascadilla Creek') && s.pts && s.pts.length >= 2
+    );
+    const totalPts = gorgeStreams.reduce((acc, s) => acc + s.pts.length, 0);
+
+    if (totalPts > 0) {
+      for (const s of gorgeStreams) {
+        const count = Math.max(12, Math.round((s.pts.length / totalPts) * streamTarget));
+        for (let k = 0; k < count; k++) {
+          const frac = (k + rand() * 0.85) / count;
+          const idx = Math.min(s.pts.length - 1, Math.max(0, Math.floor(frac * (s.pts.length - 1))));
+          const a = s.pts[Math.max(0, idx - 1)];
+          const b = s.pts[Math.min(s.pts.length - 1, idx + 1)];
+          let tx = b[0] - a[0];
+          let tz = b[1] - a[1];
+          const tLen = Math.hypot(tx, tz) || 1;
+          tx /= tLen;
+          tz /= tLen;
+          const [px, pz] = s.pts[idx];
+          const [nx, nz] = s.normals[idx] || [-tz, tx];
+          const lateral = (rand() - 0.5) * Math.max(8, s.halfW * 2.2);
+          const ox = px + nx * lateral;
+          const oz = pz + nz * lateral;
+          const oy = s.lvl[idx] + 1.5 + rand() * 8.0;
+          streamSamples.push({
+            ox,
+            oy,
+            oz,
+            tx,
+            tz,
+            phase: rand(),
+            driftSpeed: 0.018 + rand() * 0.018,
+            scaleW: 14.0 + rand() * 18.0,
+            scaleH: 4.5 + rand() * 6.0,
+          });
+        }
+      }
+    }
+
+    // Add ~24 Beebe Lake shoreline cove mist puffs
+    const outer = BEEBE_LAKE.outer;
+    if (outer && outer.length >= 3) {
+      let beebeLevel = null;
+      for (const lake of this.lakes || []) {
+        if (lake.nodes && lake.nodes.length) {
+          const n0 = lake.nodes[0];
+          const lx = this.xMin + (n0.idx % this.cols) * this.cellX;
+          const lz = this.zMin + Math.floor(n0.idx / this.cols) * this.cellZ;
+          if (pointInPolygon(lx, lz, BEEBE_LAKE)) {
+            beebeLevel = lake.level;
+            break;
+          }
+        }
+      }
+      for (let k = 0; k < coveTarget; k++) {
+        const idx = Math.floor(((k + rand() * 0.8) / coveTarget) * outer.length) % outer.length;
+        const p = outer[idx];
+        const nextP = outer[(idx + 1) % outer.length];
+        let tx = nextP[0] - p[0];
+        let tz = nextP[1] - p[1];
+        const tLen = Math.hypot(tx, tz) || 1;
+        tx /= tLen;
+        tz /= tLen;
+        const ox = p[0] + (rand() - 0.5) * 14.0;
+        const oz = p[1] + (rand() - 0.5) * 14.0;
+        const baseY = beebeLevel !== null ? beebeLevel : this.getHeight(ox, oz);
+        streamSamples.push({
+          ox,
+          oy: baseY + 1.5 + rand() * 5.5,
+          oz,
+          tx,
+          tz,
+          phase: rand(),
+          driftSpeed: 0.012 + rand() * 0.014,
+          scaleW: 16.0 + rand() * 16.0,
+          scaleH: 4.5 + rand() * 5.0,
+        });
+      }
+    }
+
+    const totalCount = streamSamples.length;
+    if (!totalCount) return;
+
+    const origins = new Float32Array(totalCount * 3);
+    const params = new Float32Array(totalCount * 4);
+    const dirs = new Float32Array(totalCount * 2);
+
+    for (let i = 0; i < totalCount; i++) {
+      const s = streamSamples[i];
+      origins[i * 3] = s.ox;
+      origins[i * 3 + 1] = s.oy;
+      origins[i * 3 + 2] = s.oz;
+      params[i * 4] = s.phase;
+      params[i * 4 + 1] = s.driftSpeed;
+      params[i * 4 + 2] = s.scaleW;
+      params[i * 4 + 3] = s.scaleH;
+      dirs[i * 2] = s.tx;
+      dirs[i * 2 + 1] = s.tz;
+    }
+
+    const puffGeo = new THREE.PlaneGeometry(1, 1);
+    puffGeo.setAttribute('aValleyOrigin', new THREE.InstancedBufferAttribute(origins, 3));
+    puffGeo.setAttribute('aValleyParams', new THREE.InstancedBufferAttribute(params, 4));
+    puffGeo.setAttribute('aValleyDir', new THREE.InstancedBufferAttribute(dirs, 2));
+
+    const mistTex = this._createMistPuffTexture(128);
+    const valleyUniforms = THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uTime: { value: 0 },
+        uMistMap: { value: mistTex },
+        uMistColor: { value: new THREE.Color('#f4c7aa') },
+        uMistOpacity: { value: 0.0 },
+        uSunDir: { value: new THREE.Vector3() },
+        uSunTint: { value: new THREE.Color('#ffc285') },
+        uWindStrength: { value: 1.0 },
+      },
+    ]);
+    valleyUniforms.uMistMap.value = mistTex;
+    valleyUniforms.uSunDir = this._waterUniforms.uSunDir;
+    this._valleyMistUniforms = valleyUniforms;
+    this._valleyMistTotalCount = totalCount;
+
+    const valleyMat = new THREE.ShaderMaterial({
+      uniforms: valleyUniforms,
+      transparent: true,
+      depthWrite: false,
+      fog: true,
+      blending: THREE.NormalBlending,
+      vertexShader: `
+        attribute vec3 aValleyOrigin;
+        attribute vec4 aValleyParams;
+        attribute vec2 aValleyDir;
+        uniform float uTime;
+        uniform float uWindStrength;
+        varying vec2 vUv;
+        varying float vAlpha;
+        varying vec3 vViewDir;
+        #include <fog_pars_vertex>
+
+        void main() {
+          vUv = uv;
+          float ph = fract(aValleyParams.x + uTime * aValleyParams.y * (0.75 + 0.25 * uWindStrength));
+          float scaleW = aValleyParams.z;
+          float scaleH = aValleyParams.w;
+          vec2 dir = aValleyDir;
+          vec2 perp = vec2(-dir.y, dir.x);
+
+          float travel = (ph - 0.5) * (24.0 + 10.0 * uWindStrength);
+          float sway = sin(uTime * 0.24 + aValleyParams.x * 6.2831) * (3.2 + 1.4 * uWindStrength);
+          float breath = sin(uTime * 0.35 + aValleyParams.x * 12.566) * 0.95;
+
+          vec3 center = aValleyOrigin;
+          center.x += dir.x * travel + perp.x * sway;
+          center.z += dir.y * travel + perp.y * sway;
+          center.y += breath + ph * 1.4;
+
+          vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
+          float viewDist = length(mvPosition.xyz);
+          float distFade = smoothstep(5.0, 22.0, viewDist) * (1.0 - smoothstep(320.0, 620.0, viewDist));
+          float lifeFade = smoothstep(0.0, 0.22, ph) * (1.0 - smoothstep(0.74, 1.0, ph));
+          vAlpha = distFade * lifeFade;
+          vViewDir = normalize(center - cameraPosition);
+
+          mvPosition.x += position.x * scaleW * (0.92 + 0.16 * sin(ph * 3.14159));
+          mvPosition.y += position.y * scaleH;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMistMap;
+        uniform vec3 uMistColor;
+        uniform float uMistOpacity;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunTint;
+        varying vec2 vUv;
+        varying float vAlpha;
+        varying vec3 vViewDir;
+        #include <fog_pars_fragment>
+
+        void main() {
+          vec4 tex = texture2D(uMistMap, vUv);
+          float a = tex.a * vAlpha * uMistOpacity;
+          if (a < 0.003) discard;
+          float fwd = pow(max(dot(normalize(vViewDir), normalize(uSunDir)), 0.0), 3.0);
+          vec3 col = uMistColor + uSunTint * fwd * 0.38;
+          gl_FragColor = vec4(col * tex.rgb, a);
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+
+    const valleyMistMesh = new THREE.InstancedMesh(puffGeo, valleyMat, totalCount);
+    valleyMistMesh.userData.noBatch = true;
+    valleyMistMesh.frustumCulled = false;
+    valleyMistMesh.renderOrder = 2;
+    valleyMistMesh.visible = false;
+    const id = new THREE.Matrix4();
+    for (let i = 0; i < totalCount; i++) valleyMistMesh.setMatrixAt(i, id);
+    valleyMistMesh.instanceMatrix.needsUpdate = true;
+
+    this.valleyMistMesh = valleyMistMesh;
+    this.group.add(valleyMistMesh);
+  }
+
+  _patchGorgeStoneMaterial(mat) {
+    if (!mat) return;
+    mat.customProgramCacheKey = () => 'cornell-gorge-stone-wet-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRainWet = this._terrainUniforms.uRainWet;
+      shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
+      shader.uniforms.uSkySheen = this._terrainUniforms.uSkySheen;
+      shader.uniforms.uSunDir = this._terrainUniforms.uSunDir;
+      shader.uniforms.uWetSheenStrength = this._terrainUniforms.uWetSheenStrength;
+
+      shader.vertexShader =
+        'varying vec3 vStoneWorldPos;\nvarying vec3 vStoneWorldNormal;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           #ifdef USE_INSTANCING
+             vStoneWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+             vStoneWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+           #else
+             vStoneWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+             vStoneWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+           #endif`
+        );
+
+      shader.fragmentShader =
+        `uniform float uRainWet;
+         uniform float uSnowBlend;
+         uniform vec3 uSkySheen;
+         uniform vec3 uSunDir;
+         uniform float uWetSheenStrength;
+         varying vec3 vStoneWorldPos;
+         varying vec3 vStoneWorldNormal;
+` + shader.fragmentShader;
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float stoneWet = uRainWet * (1.0 - uSnowBlend);
+         if (stoneWet > 0.005) {
+           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.70, 0.74, 0.79), stoneWet);
+         }`
+      );
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `if (stoneWet > 0.005) {
+           vec3 sV = normalize(cameraPosition - vStoneWorldPos);
+           vec3 sN = normalize(vStoneWorldNormal);
+           float sFresnel = pow(1.0 - max(dot(sN, sV), 0.0), 3.2);
+           float sNdotH = max(dot(sN, normalize(normalize(uSunDir) + sV)), 0.0);
+           outgoingLight += uSkySheen * sFresnel * 0.24 * stoneWet;
+           outgoingLight += mix(uSkySheen, vec3(1.0), 0.4) * pow(sNdotH, 24.0) * uWetSheenStrength * 0.55 * stoneWet;
+         }
+         #include <opaque_fragment>`
+      );
+    };
+  }
+
   _buildShorelineCobbles() {
     let seed = 319427;
     const rand = () => {
@@ -2022,6 +2341,7 @@ export class CampusTerrain {
       color: '#ffffff',
       flatShading: true,
     });
+    this._patchGorgeStoneMaterial(stoneMat);
     const cobbleMesh = new THREE.InstancedMesh(stoneGeo, stoneMat, placements.length);
     cobbleMesh.castShadow = false;
     cobbleMesh.receiveShadow = true;
@@ -2413,9 +2733,11 @@ export class CampusTerrain {
     }
     blockGeo.computeVertexNormals();
 
+    const outcropMat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+    this._patchGorgeStoneMaterial(outcropMat);
     const outcrops = new THREE.InstancedMesh(
       blockGeo,
-      new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true }),
+      outcropMat,
       placements.length
     );
     outcrops.castShadow = false;
@@ -2844,13 +3166,38 @@ export class CampusTerrain {
         this._mistUniforms.uMistOpacity.value = 0.42;
       }
     }
+    if (this._valleyMistUniforms) {
+      this._valleyMistUniforms.uTime.value = t;
+      this._valleyMistUniforms.uWindStrength.value = wind;
+    }
+  }
+
+  setValleyMistMood(opacity, color, sunTint) {
+    if (!this._valleyMistUniforms || !this.valleyMistMesh) return;
+    const op = Math.max(0, Math.min(1, Number.isFinite(opacity) ? opacity : 0));
+    this._valleyMistUniforms.uMistOpacity.value = op;
+    if (color) {
+      if (color.isColor) this._valleyMistUniforms.uMistColor.value.copy(color);
+      else this._valleyMistUniforms.uMistColor.value.set(color);
+    }
+    if (sunTint) {
+      if (sunTint.isColor) this._valleyMistUniforms.uSunTint.value.copy(sunTint);
+      else this._valleyMistUniforms.uSunTint.value.set(sunTint);
+    }
+    this.valleyMistMesh.visible = op > 0.003;
+  }
+
+  setValleyMistQuality(scale) {
+    if (!this.valleyMistMesh || !this._valleyMistTotalCount) return;
+    const s = Number.isFinite(scale) ? Math.max(0, Math.min(1, scale)) : 1.0;
+    this.valleyMistMesh.count = Math.max(1, Math.min(this._valleyMistTotalCount, Math.round(this._valleyMistTotalCount * s)));
   }
 
   setSunDirection(dir) {
     if (dir && dir.lengthSq() > 0) this._waterUniforms.uSunDir.value.copy(dir).normalize();
   }
 
-  setAtmosphereMood(weather, timePreset, sunDir) {
+  setAtmosphereMood(weather, timePreset, sunDir, timeHours) {
     this._weather = weather;
     this._timePreset = timePreset;
     this.setSunDirection(sunDir);
@@ -2860,7 +3207,14 @@ export class CampusTerrain {
     this._waterUniforms.uGlintStrength.value = glint.campus;
     this._lakeUniforms.uGlintStrength.value = glint.cayuga;
     this._waterUniforms.uRainRipples.value = weather === 'rain' ? 1.0 : 0.0;
-    this._terrainUniforms.uWetSheenStrength.value = WET_SHEEN[timePreset] ?? WET_SHEEN.day;
+    let wetSheen = WET_SHEEN[timePreset] ?? WET_SHEEN.day;
+    if (Number.isFinite(timeHours)) {
+      const h = ((timeHours % 24) + 24) % 24;
+      const dawnGlow = smoothstep(4.75, 6.25, h) * (1.0 - smoothstep(7.0, 9.25, h));
+      const duskGlow = smoothstep(16.25, 18.25, h) * (1.0 - smoothstep(19.25, 20.75, h));
+      wetSheen += Math.max(dawnGlow, duskGlow) * 0.14;
+    }
+    this._terrainUniforms.uWetSheenStrength.value = wetSheen;
     this._terrainUniforms.uSnowSparkle.value = (SNOW_EMISSIVE[timePreset] || SNOW_EMISSIVE.day).sparkle;
 
     this._applySeasonalGrassMood(weather, timePreset);
@@ -2886,9 +3240,10 @@ export class CampusTerrain {
     colAttr.needsUpdate = true;
   }
 
-  setRainWetness(wet) {
+  setRainWetness(wet, active = wet) {
     this.currentRainWet = Math.max(0, Math.min(1, wet));
     this._terrainUniforms.uRainWet.value = this.currentRainWet;
+    this._terrainUniforms.uRainActive.value = Math.max(0, Math.min(1, Number.isFinite(active) ? active : this.currentRainWet));
     this._applyTerrainSurfaceShading();
     this._updateWaterAppearance();
   }

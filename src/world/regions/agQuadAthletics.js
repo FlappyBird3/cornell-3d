@@ -1026,16 +1026,32 @@ export function buildRegion(ctx) {
     const outerW = outerR * segAngle + 0.45;
     const wallH = 16.8 + centerNorm * 5.2;
     const wallX = 10 * 2.55 + 0.8;
-    // Continuous terrain-sunk East exterior limestone base plinth (-2.7m depth) + water-table ledge
-    placeMesh(segGroup, new THREE.BoxGeometry(3.6, 3.85, outerW + 0.35), mats.limestone, wallX + 0.45, -0.78, 0);
-    placeMesh(segGroup, new THREE.BoxGeometry(3.88, 0.32, outerW + 0.42), mats.creamStone, wallX + 0.48, 1.18, 0, false);
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+
+    // Sample outside grade along exterior face so plinth and arcade align with Crescent Drive / east terrace
+    const sampleR = baseRadius + wallX + 2.2;
+    const outerSamples = [-outerW / 2, 0, outerW / 2].map((lz) => {
+      const wx = fieldX + arcCenterX + cosT * sampleR - sinT * lz;
+      const wz = fieldZ + sinT * sampleR + cosT * lz;
+      return getH(wx, wz) - fieldY;
+    });
+    const outerGrade = Math.max(...outerSamples);
+    const outerGradeMin = Math.min(...outerSamples);
+
+    // Continuous terrain-sunk East exterior limestone base plinth + water-table ledge at outside grade
+    const plinthTop = outerGrade + 0.35;
+    const plinthBot = outerGradeMin - 1.8;
+    const plinthH = Math.max(2.0, plinthTop - plinthBot);
+    placeMesh(segGroup, new THREE.BoxGeometry(3.6, plinthH, outerW + 0.35), mats.limestone, wallX + 0.45, plinthTop - plinthH * 0.5, 0);
+    placeMesh(segGroup, new THREE.BoxGeometry(3.88, 0.32, outerW + 0.42), mats.creamStone, wallX + 0.48, outerGrade + 0.35, 0, false);
 
     placeMesh(segGroup, new THREE.BoxGeometry(2.2, wallH, outerW), mats.limestone, wallX, wallH / 2 - 0.1, 0);
     // Recessed dark Roman-coliseum arched arcade opening on the East exterior face (true semicircular arch)
     const archW = outerW * 0.56;
     const archR = archW * 0.5;
-    const archRectH = Math.max(3.2, wallH * 0.42);
-    const archBaseY = wallH * 0.14;
+    const archBaseY = outerGrade + 0.35;
+    const archRectH = Math.max(3.2, wallH - 0.9 - archR - 0.7 - archBaseY);
     placeMesh(segGroup, new THREE.BoxGeometry(0.42, archRectH, archW), mats.arcadeVoid, wallX + 0.98, archBaseY + archRectH * 0.5, 0, false);
     const archCrown = placeMesh(
       segGroup,
@@ -1065,8 +1081,6 @@ export function buildRegion(ctx) {
     placeMesh(segGroup, new THREE.BoxGeometry(2.95, 0.36, outerW + 0.24), mats.limestone, wallX + 0.05, loggiaBaseY + loggiaH + 1.06, 0);
 
     // Helper to convert segment-local (lx, ly, lz) into stadium-local world coordinates
-    const cosT = Math.cos(theta);
-    const sinT = Math.sin(theta);
     const setSegTransform = (lx, ly, lz, extraRotY = 0) => {
       const rTotal = baseRadius + lx;
       instDummy.position.set(
@@ -1096,7 +1110,7 @@ export function buildRegion(ctx) {
     archivoltInst.setMatrixAt(s, instDummy.matrix);
 
     // Instanced engaged pilaster base & capital on exterior buttress pier
-    setSegTransform(wallX + 0.25, 0.55, outerW / 2 - 0.35);
+    setSegTransform(wallX + 0.25, outerGrade + 0.55, outerW / 2 - 0.35);
     pilasterBaseInst.setMatrixAt(s, instDummy.matrix);
     setSegTransform(wallX + 0.25, wallH - 0.15, outerW / 2 - 0.35);
     pilasterCapInst.setMatrixAt(s, instDummy.matrix);
@@ -1131,6 +1145,45 @@ export function buildRegion(ctx) {
   stadium.add(loggiaColShafts, loggiaColBases, loggiaColCaps, archivoltInst, pilasterBaseInst, pilasterCapInst);
   stadium.add(arcadeLanterns);
   stadium.add(crescent);
+
+  // Schoellkopf Crescent East Gate Plaza (terrain-draped limestone terrace, gate piers, planters, benches & sign)
+  const gatePlaza = new THREE.Group();
+  gatePlaza.name = 'schoellkopfEastGatePlaza';
+  const gateX = 580.8;
+  const gateZ = 431.0;
+  const gateY = getH(gateX, gateZ);
+  const gateGy = (lx, lz) => getH(gateX + lx, gateZ + lz) - gateY;
+  gatePlaza.position.set(gateX, gateY, gateZ);
+  const gatePlaneGeo = new THREE.PlaneGeometry(9.0, 16.0, 6, 10);
+  gatePlaneGeo.rotateX(-Math.PI / 2);
+  const gatePos = gatePlaneGeo.attributes.position;
+  for (let i = 0; i < gatePos.count; i++) {
+    const lx = gatePos.getX(i);
+    const lz = gatePos.getZ(i);
+    gatePos.setY(i, gateGy(lx, lz) + 0.12);
+  }
+  gatePlaneGeo.computeVertexNormals();
+  const gatePlaneMesh = new THREE.Mesh(gatePlaneGeo, mats.limestone);
+  gatePlaneMesh.receiveShadow = true;
+  gatePlaza.add(gatePlaneMesh);
+
+  for (const pz of [-4.2, 4.2]) {
+    const py = gateGy(2.4, pz);
+    placeMesh(gatePlaza, new THREE.BoxGeometry(1.1, 3.6, 1.1), mats.warmStone, 2.4, py + 1.2, pz);
+    placeMesh(gatePlaza, new THREE.BoxGeometry(1.26, 0.22, 1.26), mats.creamStone, 2.4, py + 3.05, pz, false);
+    placeMesh(gatePlaza, new THREE.BoxGeometry(0.62, 0.56, 0.62), mats.warmLamp, 2.4, py + 3.44, pz, false);
+  }
+  for (const pz of [-6.5, 6.5]) {
+    addPlanter(gatePlaza, 2.4, gateGy(2.4, pz), pz, 1.5, 1.5, mats.limestone, mats.soil, mats.foliage);
+  }
+  for (const bz of [-5.6, 5.6]) {
+    addBench(gatePlaza, -1.8, gateGy(-1.8, bz), bz, Math.PI / 2, mats.wood, mats.jetBlack);
+  }
+  const crescentGateSignMat = registerSign('SCHOELLKOPF CRESCENT', '#B31B1B', '#FFFFFF', 512, 96, 0.3);
+  const gateSignY = gateGy(3.5, -5.2);
+  placeMesh(gatePlaza, new THREE.BoxGeometry(0.45, 1.35, 3.4), mats.warmStone, 3.5, gateSignY + 0.45, -5.2);
+  placeMesh(gatePlaza, new THREE.BoxGeometry(0.18, 0.82, 3.2), crescentGateSignMat, 3.74, gateSignY + 1.48, -5.2, false);
+  group.add(gatePlaza);
 
   // Crescent main banner facing the field (curved open cylinder flush in front of center frieze)
   const crescentBannerMat = registerSign('SCHOELLKOPF CRESCENT · BIG RED', '#B31B1B', '#FFFFFF', 1024, 128, 0.3);
@@ -1803,14 +1856,39 @@ export function buildRegion(ctx) {
   // =========================================================================
   const stockingX = 808;
   const stockingZ = -35;
-  const stockingY = getH(stockingX, stockingZ);
+  let stockingMaxH = -Infinity;
+  let stockingMinH = Infinity;
+  for (let lx = -22.75; lx <= 18.01; lx += 2.0) {
+    for (const lz of [-14, 14]) {
+      const h = getH(stockingX + lx, stockingZ + lz);
+      if (h > stockingMaxH) stockingMaxH = h;
+      if (h < stockingMinH) stockingMinH = h;
+    }
+  }
+  for (let lz = -14; lz <= 14.01; lz += 2.0) {
+    for (const lx of [-22.75, 18]) {
+      const h = getH(stockingX + lx, stockingZ + lz);
+      if (h > stockingMaxH) stockingMaxH = h;
+      if (h < stockingMinH) stockingMinH = h;
+    }
+  }
+  const stockingY = stockingMaxH;
   const stocking = new THREE.Group();
   stocking.name = 'stockingHallDairyBar';
   stocking.position.set(stockingX, stockingY, stockingZ);
   group.add(stocking);
 
-  // Sunken foundation
-  placeMesh(stocking, new THREE.BoxGeometry(36, 4.2, 28), mats.darkConcrete, 0, -1.7, 0);
+  // Sunken foundation extending below lowest east perimeter grade
+  const stockFoundBot = stockingMinH - stockingY - 0.6;
+  const stockFoundH = Math.max(4.2, 0.4 - stockFoundBot);
+  placeMesh(stocking, new THREE.BoxGeometry(36, stockFoundH, 28), mats.darkConcrete, 0, 0.4 - stockFoundH * 0.5, 0);
+  // Limestone water-table band & four shallow piers dressing the exposed east half of the south plinth
+  placeMesh(stocking, new THREE.BoxGeometry(18.2, 0.36, 0.42), mats.limestone, 9.0, 0.4, 14.12, false);
+  for (const px of [1.5, 6.8, 12.1, 17.4]) {
+    const pGrade = getH(stockingX + px, stockingZ + 14.2) - stockingY;
+    const pH = Math.max(0.6, 0.4 - (pGrade - 0.4));
+    placeMesh(stocking, new THREE.BoxGeometry(0.95, pH, 0.38), mats.limestone, px, 0.4 - pH * 0.5, 14.12, false);
+  }
   // Main collegiate food-science building (1923 Beaux-Arts brick + 2013 Mitchell Giurgola glass addition)
   placeMesh(stocking, new THREE.BoxGeometry(32, 13.0, 24), mats.redBrick, 0, 6.8, 0);
   placeMesh(stocking, new THREE.BoxGeometry(33.2, 1.0, 25.2), mats.limestone, 0, 13.6, 0);
@@ -1848,6 +1926,14 @@ export function buildRegion(ctx) {
   const dairyPavilion = new THREE.Group();
   dairyPavilion.position.set(-18.5, 0, 4.6);
   stocking.add(dairyPavilion);
+  const pavMinLocalY = Math.min(
+    ...[[-4.35, -7.35], [4.35, -7.35], [-4.35, 7.35], [4.35, 7.35]].map(
+      ([dx, dz]) => getH(stockingX - 18.5 + dx, stockingZ + 4.6 + dz) - stockingY
+    )
+  );
+  const pavPlinthBot = Math.min(-1.0, pavMinLocalY - 0.6);
+  const pavPlinthH = 0.25 - pavPlinthBot;
+  placeMesh(dairyPavilion, new THREE.BoxGeometry(8.7, pavPlinthH, 14.7), mats.darkConcrete, 0, 0.25 - pavPlinthH * 0.5, 0);
   placeMesh(dairyPavilion, new THREE.BoxGeometry(8.5, 5.4, 14.5), mats.creamStone, 0, 2.9, 0);
   placeMesh(dairyPavilion, new THREE.BoxGeometry(0.35, 3.0, 11.5), mats.mullionGlass, -4.3, 2.5, 0, false);
   // Dairy Bar entrance steps, handrail & recessed double doors
@@ -2101,6 +2187,13 @@ export function buildRegion(ctx) {
 
   // Sunken foundation & Ag Quad entrance terrace
   placeMesh(mann, new THREE.BoxGeometry(30, 4.2, 52), mats.darkConcrete, 0, -1.7, 0);
+  // Limestone coping and steel guard rail along exposed north foundation ledge (z = -26..-23)
+  placeMesh(mann, new THREE.BoxGeometry(30.3, 0.22, 3.15), mats.limestone, 0, 0.51, -24.55);
+  placeMesh(mann, new THREE.BoxGeometry(29.6, 0.07, 0.07), mats.steel, 0, 1.55, -25.8, false);
+  placeMesh(mann, new THREE.BoxGeometry(29.6, 0.05, 0.05), mats.steel, 0, 1.08, -25.8, false);
+  for (let rx = -14.5; rx <= 14.51; rx += 2.9) {
+    placeMesh(mann, new THREE.BoxGeometry(0.07, 1.02, 0.07), mats.steel, rx, 1.06, -25.8, false);
+  }
   // Main 4-story limestone & brick library volume (oriented N-S overlooking Ag Quad to the West)
   placeMesh(mann, new THREE.BoxGeometry(24, 15.2, 46), mats.limestone, 0, 7.9, 0);
   // Recessed glass top reading-room penthouse with limestone parapet coping & raised rooftop clerestory monitor
@@ -2178,6 +2271,14 @@ export function buildRegion(ctx) {
   // Tall reading-room curtain-wall windows on West (Ag Quad) & East faces + West aluminum sun louvers
   makeWindowGrid(mann, mats.mullionGlass, 8, 3, 33.25, 9.0, 2.9, 2.7, 0.35, -12.1, 8.0, 0, Math.PI / 2);
   makeWindowGrid(mann, mats.mullionGlass, 8, 3, 33.25, 9.0, 2.9, 2.7, 0.35, 12.1, 8.0, 0, Math.PI / 2);
+  // Matching 4x3 reading-room window grids and vertical limestone piers on South & North end walls
+  makeWindowGrid(mann, mats.mullionGlass, 4, 3, 16.5, 9.0, 2.9, 2.7, 0.35, 0, 8.0, 23.1, 0, mats.creamStone);
+  makeWindowGrid(mann, mats.mullionGlass, 4, 3, 16.5, 9.0, 2.9, 2.7, 0.35, 0, 8.0, -23.1, Math.PI, mats.creamStone);
+  const mannEndPierGeo = new THREE.BoxGeometry(1.05, 15.2, 0.65);
+  for (const px of [-11, -5.5, 0, 5.5, 11]) {
+    placeMesh(mann, mannEndPierGeo, mats.creamStone, px, 7.9, 23.25);
+    placeMesh(mann, mannEndPierGeo, mats.creamStone, px, 7.9, -23.25);
+  }
   const mannLouverGeo = new THREE.BoxGeometry(0.46, 0.08, 3.45);
   for (let bi = -4; bi < 4; bi++) {
     const lz = (bi + 0.5) * 4.75;
@@ -2197,7 +2298,11 @@ export function buildRegion(ctx) {
     placeMesh(mann, new THREE.SphereGeometry(0.85, 8, 6), sconceHaloMat, -14.6, 3.95, sz, false);
   }
   for (const cz of [-6.8, -2.6, 2.6, 6.8]) {
-    placeMesh(mann, new THREE.CylinderGeometry(0.26, 0.3, 4.4, 8), mats.crispWhite, -16.8, 2.2, cz);
+    const colGrade = getH(mannX - 16.8, mannZ + cz) - mannY;
+    const colBot = colGrade - 0.5;
+    const colH = Math.max(4.4, 4.4 - colBot);
+    placeMesh(mann, new THREE.CylinderGeometry(0.26, 0.3, colH, 8), mats.crispWhite, -16.8, 4.4 - colH * 0.5, cz);
+    placeMesh(mann, new THREE.BoxGeometry(0.75, 0.3, 0.75), mats.creamStone, -16.8, colGrade + 0.12, cz);
   }
   const mannSignMat = registerSign('MANN LIBRARY', '#111111', '#FFFFFF', 512, 96, 0.3);
   placeMesh(mann, new THREE.BoxGeometry(0.2, 1.25, 10.5), mannSignMat, -17.55, 5.15, 0, false);

@@ -163,6 +163,50 @@ const CAMPUS_PRECINCTS = [
   { name: 'Athletics', x: 530, z: 360, zoom: 1.9 },
 ];
 
+const CAMPUS_REGIONS = [
+  { id: 'all', label: 'ALL', x: 210, z: -60, zoom: 1.05 },
+  { id: 'central', label: 'CENTRAL', x: -15, z: -10, zoom: 1.85 },
+  { id: 'eng', label: 'ENG', x: 310, z: 365, zoom: 1.85 },
+  { id: 'ag', label: 'AG', x: 650, z: -165, zoom: 1.75 },
+  { id: 'north', label: 'NORTH', x: 290, z: -575, zoom: 1.7 },
+  { id: 'west', label: 'WEST', x: -295, z: -15, zoom: 1.9 },
+  { id: 'collegetown', label: 'COLLEGETOWN', x: -145, z: 640, zoom: 2.0 },
+];
+
+const ZONE_TO_REGION = {
+  mcgraw: 'central',
+  'arts-quad': 'central',
+  'ho-plaza': 'central',
+  'libe-slope': 'central',
+  'johnson-museum': 'central',
+  'barton-hall': 'central',
+  'eng-quad': 'eng',
+  gates: 'eng',
+  schoellkopf: 'eng',
+  lynah: 'eng',
+  'ag-quad': 'ag',
+  bradfield: 'ag',
+  'botanic-gardens': 'ag',
+  'beebe-lake': 'ag',
+  'north-campus': 'north',
+  louies: 'north',
+  'fall-creek': 'north',
+  'west-campus': 'west',
+  collegetown: 'collegetown',
+};
+
+function regionForZoneId(zoneId, x, z) {
+  if (zoneId && ZONE_TO_REGION[zoneId]) return ZONE_TO_REGION[zoneId];
+  if (Number.isFinite(x) && Number.isFinite(z)) {
+    if (z > 490 && x < 180) return 'collegetown';
+    if (x < -200 && z < 300 && z > -350) return 'west';
+    if (z < -360 && x < 480) return 'north';
+    if (x > 420 && z < 160) return 'ag';
+    if (z > 220 && x >= 60) return 'eng';
+  }
+  return 'central';
+}
+
 const ACHIEVEMENT_BADGES = [
   { id: 'lore-hunter', title: 'Lore Hunter', hint: 'Find 10 Cornell Lore Eggs' },
   { id: 'lore-master', title: 'Lore Master', hint: 'Find all 28 Cornell Lore Eggs' },
@@ -394,10 +438,12 @@ export class CampusHUD {
     this._mapCenterX = 210;
     this._mapCenterZ = -60;
     this._mapZoom = 1.05;
-    this._mapLayers = { regions: true, landmarks: true, challenges: true, lore: true };
+    this._mapLayers = { regions: true, landmarks: true, challenges: true, lore: true, passport: true };
+    this._mapRegion = 'all';
     this._mapDrag = null;
     this._mapHoverWorld = null;
     this._mapHoverLandmark = null;
+    this._mapHoverPassport = null;
     this._recordsOpen = false;
     this._resetConfirmTimer = null;
     this._lastRecordsSyncAt = 0;
@@ -461,6 +507,7 @@ export class CampusHUD {
           category,
           region,
           zoneId: zone?.id || 'cornell',
+          regionGroup: regionForZoneId(zone?.id || 'cornell', cx, cz),
           nameLower,
           words,
           initials: words.map((w) => w[0]).join(''),
@@ -484,6 +531,7 @@ export class CampusHUD {
     this._catalogLoaded = false;
     this._searchOpen = false;
     this._searchCategory = 'all';
+    this._searchRegion = 'all';
     this._searchMatches = [];
     this._searchActiveIdx = 0;
     this._camPos = new THREE.Vector3();
@@ -584,6 +632,12 @@ export class CampusHUD {
       mapHover: byId('campus-map-hover'),
       mapDiscLabel: byId('map-discovery-label'),
       mapDiscFill: byId('map-discovery-fill'),
+      mapPassportLabel: byId('map-passport-label'),
+      mapPassportFill: byId('map-passport-fill'),
+      mapNextStampBtn: byId('btn-map-next-stamp'),
+      mapOpenPassportBtn: byId('btn-map-open-passport'),
+      mapRegionFilters: byId('map-region-filters'),
+      mapTpCount: byId('map-tp-count'),
       mapPrecincts: byId('map-precincts'),
       recordsModal: byId('records-modal'),
       recordsClose: byId('records-close'),
@@ -658,6 +712,7 @@ export class CampusHUD {
       searchInput: byId('building-search-input'),
       searchClear: byId('building-search-clear'),
       searchFilters: byId('search-filters'),
+      searchRegionFilters: byId('search-region-filters'),
       searchResults: byId('search-results'),
       searchDetail: byId('search-detail'),
     };
@@ -1233,8 +1288,10 @@ export class CampusHUD {
         this.closeCampusMap();
       });
       tpGrid.appendChild(b);
-      this._teleportSpots.push({ btn: b, zoneId: zoneAt(spot.x, spot.z)?.id });
+      const zoneId = zoneAt(spot.x, spot.z)?.id || 'cornell';
+      this._teleportSpots.push({ btn: b, zoneId, regionGroup: regionForZoneId(zoneId, spot.x, spot.z) });
     });
+    this._setMapRegion(this._mapRegion, { pan: false });
     document.getElementById('btn-teleport')?.addEventListener('click', () => this.openCampusMap());
     this._el.regionsPill.addEventListener('click', () => {
       // Drop focus so Space (jump) doesn't re-open the map
@@ -1461,6 +1518,7 @@ export class CampusHUD {
       searchInput,
       searchClear,
       searchFilters,
+      searchRegionFilters,
     } = this._el;
     if (!searchModal || !searchInput) return;
 
@@ -1498,6 +1556,14 @@ export class CampusHUD {
       chip.addEventListener('click', () => {
         const cat = chip.dataset.searchCat || 'all';
         this._setSearchCategory(cat);
+        searchInput.focus();
+      });
+    });
+
+    searchRegionFilters?.querySelectorAll('.search-region-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const reg = chip.dataset.searchRegion || 'all';
+        this._setSearchRegion(reg);
         searchInput.focus();
       });
     });
@@ -1542,6 +1608,18 @@ export class CampusHUD {
     this._searchActiveIdx = 0;
     this._el.searchFilters?.querySelectorAll('.search-chip').forEach((chip) => {
       const active = chip.dataset.searchCat === this._searchCategory;
+      chip.classList.toggle('active', active);
+      chip.setAttribute('aria-selected', String(active));
+    });
+    this._renderSearchResults();
+  }
+
+  _setSearchRegion(region) {
+    const valid = CAMPUS_REGIONS.some((r) => r.id === region);
+    this._searchRegion = valid ? region : 'all';
+    this._searchActiveIdx = 0;
+    this._el.searchRegionFilters?.querySelectorAll('.search-region-chip').forEach((chip) => {
+      const active = chip.dataset.searchRegion === this._searchRegion;
       chip.classList.toggle('active', active);
       chip.setAttribute('aria-selected', String(active));
     });
@@ -1728,11 +1806,13 @@ export class CampusHUD {
     const px = this.player?.pos?.x || 0;
     const pz = this.player?.pos?.z || 0;
     const cat = this._searchCategory;
+    const reg = this._searchRegion;
     const scored = [];
 
     for (let i = 0; i < this.buildingIndex.length; i++) {
       const entry = this.buildingIndex[i];
       if (cat !== 'all' && entry.filterCat !== cat) continue;
+      if (reg !== 'all' && entry.regionGroup !== reg) continue;
       const score = this._scoreBuilding(entry, query);
       if (score <= 0) continue;
       const dist = Math.hypot(entry.cx - px, entry.cz - pz);
@@ -1758,7 +1838,34 @@ export class CampusHUD {
     if (!scored.length) {
       const empty = document.createElement('div');
       empty.className = 'search-empty';
-      empty.textContent = 'No Cornell buildings match your search. Try another name, alias, region, or press Tab to switch category.';
+      const msg = document.createElement('div');
+      msg.textContent = 'No Cornell buildings match your search. Try another name, alias, region, or press Tab to switch category.';
+      empty.appendChild(msg);
+      if (query.trim() || this._searchCategory !== 'all' || this._searchRegion !== 'all') {
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'search-reset-btn';
+        resetBtn.textContent = 'Reset filters';
+        resetBtn.addEventListener('click', () => {
+          searchInput.value = '';
+          this._searchCategory = 'all';
+          this._searchRegion = 'all';
+          this._searchActiveIdx = 0;
+          this._el.searchFilters?.querySelectorAll('.search-chip').forEach((chip) => {
+            const active = chip.dataset.searchCat === 'all';
+            chip.classList.toggle('active', active);
+            chip.setAttribute('aria-selected', String(active));
+          });
+          this._el.searchRegionFilters?.querySelectorAll('.search-region-chip').forEach((chip) => {
+            const active = chip.dataset.searchRegion === 'all';
+            chip.classList.toggle('active', active);
+            chip.setAttribute('aria-selected', String(active));
+          });
+          this._renderSearchResults();
+          searchInput.focus();
+        });
+        empty.appendChild(resetBtn);
+      }
       searchResults.appendChild(empty);
       this._renderSearchDetail(null);
       return;
@@ -3111,6 +3218,59 @@ export class CampusHUD {
       }
     }
 
+    // 7-Region filter pills
+    this._el.mapRegionFilters?.querySelectorAll('.map-region-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        this._setMapRegion(pill.dataset.mapRegion || 'all', { pan: true });
+      });
+    });
+
+    // Passport sidebar quick actions
+    this._el.mapNextStampBtn?.addEventListener('click', () => {
+      const px = this.player?.pos?.x || 0;
+      const pz = this.player?.pos?.z || 0;
+      let best = null;
+      let bestDist = Infinity;
+      for (const s of PASSPORT_STAMPS) {
+        if (this.passportStamps?.[s.id]) continue;
+        const d = Math.hypot(s.x - px, s.z - pz);
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+        }
+      }
+      if (!best) {
+        this._syncMapPassportCard();
+        return;
+      }
+      if (!this._mapLayers.passport) {
+        this._mapLayers.passport = true;
+        const chip = document.querySelector('[data-map-layer="passport"]');
+        if (chip) {
+          chip.classList.add('active');
+          chip.setAttribute('aria-pressed', 'true');
+        }
+      }
+      const stampRegion = regionForZoneId(zoneAt(best.x, best.z)?.id, best.x, best.z);
+      if (this._mapRegion !== 'all' && this._mapRegion !== stampRegion) {
+        this._setMapRegion('all', { pan: false });
+      }
+      this._mapCenterX = best.x;
+      this._mapCenterZ = best.z;
+      this._mapZoom = 2.1;
+      this._mapHoverPassport = best;
+      if (this._el.mapHover) {
+        this._setText('mapHover', `PASSPORT ${best.code} · ${best.name} (UNSTAMPED) · ${Math.round(bestDist)} m · Click to teleport`);
+      }
+      this._drawCampusMap(null);
+    });
+
+    this._el.mapOpenPassportBtn?.addEventListener('click', () => {
+      this.openPassportModal();
+    });
+
+    this._syncMapPassportCard();
+
     // Layer toggle chips
     document.querySelectorAll('[data-map-layer]').forEach((chip) => {
       chip.addEventListener('click', () => {
@@ -3119,6 +3279,9 @@ export class CampusHUD {
         this._mapLayers[layer] = !this._mapLayers[layer];
         chip.classList.toggle('active', this._mapLayers[layer]);
         chip.setAttribute('aria-pressed', String(this._mapLayers[layer]));
+        if (layer === 'passport' && !this._mapLayers.passport) {
+          this._mapHoverPassport = null;
+        }
       });
     });
 
@@ -3130,9 +3293,7 @@ export class CampusHUD {
       this._mapZoom = Math.max(0.85, this._mapZoom / 1.28);
     });
     document.getElementById('map-reset')?.addEventListener('click', () => {
-      this._mapCenterX = 210;
-      this._mapCenterZ = -60;
-      this._mapZoom = 1.05;
+      this._setMapRegion('all', { pan: true });
     });
     document.getElementById('map-center-me')?.addEventListener('click', () => {
       this._mapCenterX = this.player.pos.x;
@@ -3203,10 +3364,58 @@ export class CampusHUD {
     canvas.addEventListener('pointerleave', () => {
       this._mapHoverWorld = null;
       this._mapHoverLandmark = null;
+      this._mapHoverPassport = null;
       if (this._el.mapHover) {
         this._setText('mapHover', 'Click anywhere to teleport · Drag to pan · Scroll to zoom');
       }
     });
+  }
+
+  _setMapRegion(regionId, { pan = true } = {}) {
+    const region = CAMPUS_REGIONS.find((r) => r.id === regionId) || CAMPUS_REGIONS[0];
+    this._mapRegion = region.id;
+    this._el.mapRegionFilters?.querySelectorAll('.map-region-pill').forEach((pill) => {
+      const active = pill.dataset.mapRegion === this._mapRegion;
+      pill.classList.toggle('active', active);
+      pill.setAttribute('aria-pressed', String(active));
+    });
+    let visible = 0;
+    const total = this._teleportSpots?.length || 0;
+    if (this._teleportSpots) {
+      for (let i = 0; i < this._teleportSpots.length; i++) {
+        const entry = this._teleportSpots[i];
+        const show = this._mapRegion === 'all' || entry.regionGroup === this._mapRegion;
+        entry.btn.style.display = show ? '' : 'none';
+        if (show) visible++;
+      }
+    }
+    if (this._el.mapTpCount) {
+      this._setText('mapTpCount', `${visible} / ${total}`);
+    }
+    if (pan) {
+      this._mapCenterX = region.x;
+      this._mapCenterZ = region.z;
+      this._mapZoom = region.zoom;
+    }
+    if (this._mapOpen) {
+      this._drawCampusMap(null);
+    }
+  }
+
+  _syncMapPassportCard() {
+    const count = this._getPassportCount();
+    const total = PASSPORT_STAMPS.length;
+    if (this._el?.mapPassportLabel) {
+      this._setText('mapPassportLabel', `PASSPORT ${count}/${total}`);
+    }
+    if (this._el?.mapPassportFill) {
+      this._el.mapPassportFill.style.transform = `scaleX(${total ? count / total : 0})`;
+    }
+    if (this._el?.mapNextStampBtn) {
+      const done = count >= total;
+      this._el.mapNextStampBtn.disabled = done;
+      this._el.mapNextStampBtn.textContent = done ? `ALL ${total} STAMPED` : 'NEXT UNSTAMPED';
+    }
   }
 
   _getMapWorldBounds() {
@@ -3240,6 +3449,26 @@ export class CampusHUD {
     return { sx, sy, worldX, worldZ, rectW: rect.width, rectH: rect.height };
   }
 
+  _findPassportNearClient(sx, sy, rectW, rectH) {
+    if (!this._mapLayers.passport) return null;
+    const scale = this._getMapPixelsPerMeter();
+    const cx = rectW * 0.5;
+    const cy = rectH * 0.5;
+    let best = null;
+    let bestD = 18;
+    for (let i = 0; i < PASSPORT_STAMPS.length; i++) {
+      const s = PASSPORT_STAMPS[i];
+      const lx = cx + (s.x - this._mapCenterX) * scale;
+      const ly = cy + (s.z - this._mapCenterZ) * scale;
+      const d = Math.hypot(lx - sx, ly - sy);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    return best;
+  }
+
   _findLandmarkNearClient(sx, sy, rectW, rectH) {
     if (!this._mapLayers.landmarks || !this._mapLandmarks?.length) return null;
     const scale = this._getMapPixelsPerMeter();
@@ -3264,6 +3493,18 @@ export class CampusHUD {
     const pt = this._mapClientToWorld(clientX, clientY);
     if (!pt) return;
     this._mapHoverWorld = { x: pt.worldX, z: pt.worldZ };
+    const hitPass = this._findPassportNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
+    this._mapHoverPassport = hitPass;
+    if (hitPass) {
+      this._mapHoverLandmark = null;
+      const status = this.passportStamps?.[hitPass.id] ? 'STAMPED' : 'UNSTAMPED';
+      const playerDist = Math.round(Math.hypot(hitPass.x - this.player.pos.x, hitPass.z - this.player.pos.z));
+      if (this._el.mapHover) {
+        this._setText('mapHover', `PASSPORT ${hitPass.code} · ${hitPass.name} (${status}) · ${playerDist} m · Click to teleport`);
+      }
+      return;
+    }
+
     const hitLm = this._findLandmarkNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
     this._mapHoverLandmark = hitLm;
 
@@ -3293,6 +3534,17 @@ export class CampusHUD {
     const pt = this._mapClientToWorld(clientX, clientY);
     if (!pt) return;
     if (this.tourActive) this.stopTour();
+
+    const hitPass = this._findPassportNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
+    if (hitPass) {
+      const dist = Math.round(Math.hypot(hitPass.tx - this.player.pos.x, hitPass.tz - this.player.pos.z));
+      this.player.camPitch = 0.24;
+      this.player.teleport(hitPass.tx, hitPass.tz, hitPass.yaw);
+      this._miniPulseAt = performance.now();
+      this.closeCampusMap();
+      this.addChat('PASSPORT', `Teleported to ${hitPass.code} · ${hitPass.name} (${dist} m).`, true);
+      return;
+    }
 
     const hitLm = this._findLandmarkNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
     if (hitLm) {
@@ -3458,6 +3710,8 @@ export class CampusHUD {
     this._clearHeldMovementKeys();
     this._syncTeleportBadges();
     this._updateRegionsPill();
+    this._syncMapPassportCard();
+    this._setMapRegion(this._mapRegion, { pan: false });
     this._buildCampusMapCache();
     this._mapOpen = true;
     this._el.mapModal.style.display = 'flex';
@@ -3508,6 +3762,8 @@ export class CampusHUD {
     const dh = (zMax - zMin) * scale;
     ctx.drawImage(cache, dx, dy, dw, dh);
 
+    const activeRegion = this._mapRegion || 'all';
+
     // Layer: Regions
     if (this._mapLayers.regions) {
       ctx.font = '700 10px "JetBrains Mono", monospace';
@@ -3519,6 +3775,9 @@ export class CampusHUD {
         const sr = z.r * scale;
         if (sx + sr < -40 || sx - sr > cssW + 40 || sy + sr < -40 || sy - sr > cssH + 40) continue;
         const disc = this.discoveredZones.has(z.id);
+        const inRegion = activeRegion === 'all' || regionForZoneId(z.id, z.x, z.z) === activeRegion;
+        ctx.save();
+        ctx.globalAlpha = inRegion ? 1 : 0.22;
         ctx.beginPath();
         ctx.arc(sx, sy, sr, 0, Math.PI * 2);
         ctx.fillStyle = disc ? 'rgba(179, 27, 27, 0.11)' : 'rgba(255, 255, 255, 0.03)';
@@ -3533,6 +3792,7 @@ export class CampusHUD {
         ctx.fillRect(sx - tw * 0.5, sy - 7, tw, 14);
         ctx.fillStyle = disc ? '#ffffff' : 'rgba(255, 255, 255, 0.7)';
         ctx.fillText(label, sx, sy);
+        ctx.restore();
       }
     }
 
@@ -3545,6 +3805,9 @@ export class CampusHUD {
         const sy = toScreenY(egg.z);
         if (sx < -10 || sx > cssW + 10 || sy < -10 || sy > cssH + 10) continue;
         const found = foundSet.has(egg.id);
+        const inRegion = activeRegion === 'all' || regionForZoneId(zoneAt(egg.x, egg.z)?.id, egg.x, egg.z) === activeRegion;
+        ctx.save();
+        ctx.globalAlpha = inRegion ? 1 : 0.22;
         ctx.beginPath();
         ctx.arc(sx, sy, found ? 3 : 3.5 + pulse * 1.2, 0, Math.PI * 2);
         ctx.fillStyle = found ? 'rgba(110, 231, 183, 0.65)' : '#fbbf24';
@@ -3552,6 +3815,7 @@ export class CampusHUD {
         ctx.strokeStyle = '#09090b';
         ctx.lineWidth = 1;
         ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -3567,6 +3831,9 @@ export class CampusHUD {
         const sy = toScreenY(cp0.z);
         if (sx < -16 || sx > cssW + 16 || sy < -16 || sy > cssH + 16) continue;
         const col = medalColors[medalById.get(ch.id)] || '#38bdf8';
+        const inRegion = activeRegion === 'all' || regionForZoneId(zoneAt(cp0.x, cp0.z)?.id, cp0.x, cp0.z) === activeRegion;
+        ctx.save();
+        ctx.globalAlpha = inRegion ? 1 : 0.22;
         ctx.fillStyle = col;
         ctx.strokeStyle = '#09090b';
         ctx.lineWidth = 1.6;
@@ -3579,6 +3846,7 @@ export class CampusHUD {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('★', sx, sy + 0.5);
+        ctx.restore();
       }
     }
 
@@ -3592,7 +3860,10 @@ export class CampusHUD {
         const sy = toScreenY(lm.cz);
         if (sx < -16 || sx > cssW + 16 || sy < -16 || sy > cssH + 16) continue;
         const hovered = this._mapHoverLandmark === lm;
+        const inRegion = activeRegion === 'all' || lm.regionGroup === activeRegion;
         const r = hovered ? 6 : 4.2;
+        ctx.save();
+        ctx.globalAlpha = (hovered || inRegion) ? 1 : 0.22;
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(Math.PI / 4);
@@ -3609,6 +3880,71 @@ export class CampusHUD {
           ctx.fillStyle = hovered ? '#ffffff' : 'rgba(255, 255, 255, 0.88)';
           ctx.fillText(lm.name, sx + 12, sy);
         }
+        ctx.restore();
+      }
+    }
+
+    // Layer: Cornell Campus Passport Stamps (12 iconic landmarks)
+    if (this._mapLayers.passport) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.0055);
+      for (const s of PASSPORT_STAMPS) {
+        const sx = toScreenX(s.x);
+        const sy = toScreenY(s.z);
+        if (sx < -24 || sx > cssW + 24 || sy < -24 || sy > cssH + 24) continue;
+        const stamped = Boolean(this.passportStamps?.[s.id]);
+        const hovered = this._mapHoverPassport === s;
+        const inRegion = activeRegion === 'all' || regionForZoneId(zoneAt(s.x, s.z)?.id, s.x, s.z) === activeRegion;
+        ctx.save();
+        ctx.globalAlpha = (hovered || inRegion) ? 1 : 0.22;
+
+        if (stamped) {
+          const r = hovered ? 8.5 : 6.8;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+          ctx.fillStyle = '#B31B1B';
+          ctx.fill();
+          ctx.strokeStyle = hovered ? '#ffffff' : '#E5252B';
+          ctx.lineWidth = hovered ? 2 : 1.5;
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 9px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('✓', sx, sy + 0.5);
+        } else {
+          const ringR = (hovered ? 10 : 7.5) + pulse * 2.2;
+          ctx.beginPath();
+          ctx.setLineDash([3, 2.5]);
+          ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+          ctx.strokeStyle = hovered ? '#fde68a' : '#fbbf24';
+          ctx.lineWidth = hovered ? 2 : 1.6;
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.beginPath();
+          ctx.arc(sx, sy, hovered ? 4.2 : 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.strokeStyle = '#09090b';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+
+        if (hovered || this._mapZoom >= 1.35) {
+          const pill = stamped ? `✓ ${s.code} · ${s.name}` : `${s.code} · ${s.name}`;
+          ctx.font = '700 9px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          const tw = ctx.measureText(pill).width + 10;
+          ctx.fillStyle = stamped ? 'rgba(120, 18, 22, 0.9)' : 'rgba(9, 9, 13, 0.88)';
+          ctx.fillRect(sx + 10, sy - 7.5, tw, 15);
+          ctx.strokeStyle = stamped ? 'rgba(229, 37, 43, 0.7)' : 'rgba(251, 191, 36, 0.65)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 10, sy - 7.5, tw, 15);
+          ctx.fillStyle = stamped ? '#ffffff' : '#fde68a';
+          ctx.fillText(pill, sx + 15, sy);
+        }
+        ctx.restore();
       }
     }
 
@@ -3881,6 +4217,7 @@ export class CampusHUD {
       writeStorage(PASSPORT_KEY, '{}');
     }
     this._updatePassportPill();
+    this._syncMapPassportCard();
     if (this._passportOpen) this._renderPassportModal();
   }
 
@@ -3912,6 +4249,7 @@ export class CampusHUD {
     this.passportStamps[stamp.id] = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
     this._savePassportStamps();
     this._updatePassportPill();
+    this._syncMapPassportCard();
     if (this._passportOpen) this._renderPassportModal();
     if (silent) return;
 

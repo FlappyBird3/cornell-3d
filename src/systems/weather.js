@@ -369,6 +369,8 @@ const WEATHER_QUALITY_TIERS = {
     shadowMapSize: 2048,
     shadowFrustumHalf: 180,
     fogDensityScale: 0.90,
+    horizonFadeStart: 920,
+    horizonFadeEnd: 1320,
     particleScale: 1.0,
     showMotes: true,
     cloudUpdateInterval: 1,
@@ -378,6 +380,8 @@ const WEATHER_QUALITY_TIERS = {
     shadowMapSize: 1024,
     shadowFrustumHalf: 160,
     fogDensityScale: 1.0,
+    horizonFadeStart: 860,
+    horizonFadeEnd: 1260,
     particleScale: 1.0,
     showMotes: true,
     cloudUpdateInterval: 2,
@@ -387,6 +391,8 @@ const WEATHER_QUALITY_TIERS = {
     shadowMapSize: 512,
     shadowFrustumHalf: 120,
     fogDensityScale: 1.32,
+    horizonFadeStart: 760,
+    horizonFadeEnd: 1180,
     particleScale: 0.5,
     showMotes: false,
     cloudUpdateInterval: 3,
@@ -440,6 +446,7 @@ export class WeatherSystem {
     this._lightningTint = new THREE.Color('#c4d8f5');
     this._qualityTier = 'med'; // 'high' | 'med' | 'eco'
     this._shadowFrustumHalf = WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
+    this._baseFogDensity = 0.00058;
     this._cloudFrame = 0;
     this.nightLights = [];
     this._sunDir = new THREE.Vector3();
@@ -537,6 +544,35 @@ export class WeatherSystem {
     return tex;
   }
 
+  _makeHorizontalFlareTexture(width = 256, height = 64) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(width, height);
+    for (let y = 0; y < height; y++) {
+      const ny = ((y + 0.5) / height) * 2 - 1;
+      const edgeY = Math.max(0, 1 - ny * ny);
+      for (let x = 0; x < width; x++) {
+        const nx = ((x + 0.5) / width) * 2 - 1;
+        const edgeX = Math.max(0, 1 - nx * nx);
+        const core = Math.exp(-nx * nx * 16.0) * Math.exp(-ny * ny * 6.5) * 0.52;
+        const streak = Math.exp(-nx * nx * 4.8) * Math.exp(-ny * ny * 18.0) * 0.85;
+        const a = Math.min(1, (core + streak) * edgeX * edgeY);
+        const warm = Math.min(1, Math.abs(nx) * 0.65 + Math.abs(ny) * 0.35);
+        const i = (y * width + x) * 4;
+        img.data[i] = 255;
+        img.data[i + 1] = Math.round(252 - warm * 54);
+        img.data[i + 2] = Math.round(236 - warm * 120);
+        img.data[i + 3] = Math.round(a * 255);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   _createSkyDome() {
     const geo = new THREE.SphereGeometry(1260, 32, 18);
     this.skyUniforms = {
@@ -547,6 +583,9 @@ export class WeatherSystem {
       uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.3).normalize() },
       uSunGlowColor: { value: new THREE.Color('#fff2cf') },
       uSunGlowStrength: { value: 0.28 },
+      uSunShaftStrength: { value: 0.0 },
+      uHorizonWarmth: { value: 0.0 },
+      uAltitudeNorm: { value: 0.0 },
       uAntiSolarStrength: { value: 0.0 },
       uTime: { value: 0.0 },
       uCirrusColor: { value: new THREE.Color('#ffb184') },
@@ -575,6 +614,9 @@ export class WeatherSystem {
         uniform vec3 uSunDir;
         uniform vec3 uSunGlowColor;
         uniform float uSunGlowStrength;
+        uniform float uSunShaftStrength;
+        uniform float uHorizonWarmth;
+        uniform float uAltitudeNorm;
         uniform float uAntiSolarStrength;
         uniform float uTime;
         uniform vec3 uCirrusColor;
@@ -614,8 +656,9 @@ export class WeatherSystem {
         // Horizon ridges: integer harmonics of azimuth keep the skyline seamless behind West Hill (az = +-PI)
         vec3 blendRidges(vec3 col, vec3 dir, vec3 sunNorm) {
           float h = dir.y;
+          float hEff = h + uAltitudeNorm * 0.028;
           if (h > 0.07) return col;
-          vec2 flatDir = normalize(dir.xz);
+          vec2 flatDir = normalize(dir.xz + vec2(1e-5, 0.0));
           float az = atan(dir.z, dir.x);
           float basin = smoothstep(0.80, 0.99, dot(flatDir, vec2(-0.565, -0.825)));
           float west = smoothstep(-0.2, 0.8, dot(flatDir, vec2(-0.86, 0.51)));
@@ -627,18 +670,21 @@ export class WeatherSystem {
           farTop *= 1.0 - 0.62 * basin;
           nearTop = mix(nearTop, -0.012, basin * 0.85);
 
-          float sunFacing = pow(max(dot(flatDir, normalize(sunNorm.xz)), 0.0), 9.0);
+          float sunFacing = pow(max(dot(flatDir, normalize(sunNorm.xz + vec2(1e-5, 0.0))), 0.0), 9.0);
           vec3 rim = uSunGlowColor * uSunGlowStrength * sunFacing;
-          float farMask = 1.0 - smoothstep(farTop - 0.0011, farTop + 0.0011, h);
-          float nearMask = 1.0 - smoothstep(nearTop - 0.0011, nearTop + 0.0011, h);
-          vec3 farCol = mix(uRidgeColorFar, uHorizonColor, 0.22) + rim * (0.16 + 0.3 * exp(-max(farTop - h, 0.0) * 150.0));
-          vec3 nearCol = uRidgeColorNear + rim * (0.07 + 0.2 * exp(-max(nearTop - h, 0.0) * 190.0));
+          float farMask = 1.0 - smoothstep(farTop - 0.0011, farTop + 0.0011, hEff);
+          float nearMask = 1.0 - smoothstep(nearTop - 0.0011, nearTop + 0.0011, hEff);
+          vec3 farCol = mix(uRidgeColorFar, uHorizonColor, 0.22) + rim * (0.16 + 0.3 * exp(-max(farTop - hEff, 0.0) * 150.0));
+          vec3 nearCol = uRidgeColorNear + rim * (0.07 + 0.2 * exp(-max(nearTop - hEff, 0.0) * 190.0));
           // Valley haze pools at the foot of the hills and hides the far clip edge of the lake
           float footHaze = smoothstep(0.012, -0.075, h);
           farCol = mix(farCol, uHorizonColor, footHaze * 0.5);
           nearCol = mix(nearCol, uHorizonColor, footHaze * 0.62);
           col = mix(col, farCol, farMask * uRidgeStrength);
-          return mix(col, nearCol, nearMask * uRidgeStrength);
+          col = mix(col, nearCol, nearMask * uRidgeStrength);
+          // Below-horizon valley mist band merges seamlessly into uHorizonColor
+          float valleyMist = 1.0 - smoothstep(-0.09, 0.015, h);
+          return mix(col, uHorizonColor, valleyMist * 0.85);
         }
 
         void main() {
@@ -664,6 +710,26 @@ export class WeatherSystem {
           float wideScatter = pow(sunCos, 4.0) * (0.35 + 0.65 * horizonBoost);
           float tightScatter = pow(sunCos, 28.0) * 0.55;
           col += uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter);
+
+          // Azimuth-focused golden-hour Mie horizon warmth band over Cayuga Lake / West Hill
+          vec2 flatDir = normalize(dir.xz + vec2(1e-5, 0.0));
+          vec2 sunFlat = normalize(sunNorm.xz + vec2(1e-5, 0.0));
+          float mieWarmth = exp(-abs(h - 0.015) * 16.0) * pow(max(dot(flatDir, sunFlat), 0.0), 3.2) * uHorizonWarmth;
+          col += uSunGlowColor * mieWarmth;
+
+          // Procedural crepuscular sun-shafts fanning above the ridges (blended before blendRidges)
+          if (uSunShaftStrength > 0.002 && sunCos > 0.15) {
+            vec3 refUp = abs(sunNorm.y) > 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+            vec3 shaftRight = normalize(cross(refUp, sunNorm));
+            vec3 shaftUp = cross(sunNorm, shaftRight);
+            float rayAngle = atan(dot(dir, shaftUp), dot(dir, shaftRight));
+            float r7 = 0.5 + 0.5 * sin(rayAngle * 7.0 + uTime * 0.045);
+            float r13 = 0.5 + 0.5 * sin(rayAngle * 13.0 - uTime * 0.032 + 1.4);
+            float r23 = 0.5 + 0.5 * sin(rayAngle * 23.0 + uTime * 0.021 + 2.7);
+            float rays = pow(r7 * 0.45 + r13 * 0.35 + r23 * 0.20, 2.2);
+            float shaftGate = pow(sunCos, 5.5) * smoothstep(-0.02, 0.08, h) * (1.0 - smoothstep(0.28, 0.62, h));
+            col += uSunGlowColor * rays * shaftGate * uSunShaftStrength;
+          }
 
           float antiCos = max(dot(dir, -sunNorm), 0.0);
           float antiBand = smoothstep(-0.02, 0.14, h) * (1.0 - smoothstep(0.14, 0.42, h));
@@ -874,6 +940,22 @@ export class WeatherSystem {
     this.sunOuterHalo.scale.set(460, 460, 1);
     this.sunOuterHalo.renderOrder = -5;
     group.add(this.sunOuterHalo);
+
+    // Soft horizontal golden-hour solar corona streak
+    const streakTex = this._makeHorizontalFlareTexture(256, 64);
+    this.sunStreakHaloMat = new THREE.SpriteMaterial({
+      map: streakTex,
+      color: '#ffbe70',
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    });
+    this.sunStreakHalo = new THREE.Sprite(this.sunStreakHaloMat);
+    this.sunStreakHalo.scale.set(680, 110, 1);
+    this.sunStreakHalo.renderOrder = -5;
+    group.add(this.sunStreakHalo);
 
     return group;
   }
@@ -1389,6 +1471,7 @@ export class WeatherSystem {
       if (this.skyUniforms) {
         this.skyUniforms.uMidColor.value.copy(this._baseSkyMid);
         this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon);
+        this.terrain?.setHorizonFogColor?.(this.skyUniforms.uHorizonColor.value);
       }
       this.hemi.intensity = this._baseHemiIntensity;
       this.sun.intensity = this._baseSunIntensity;
@@ -1426,6 +1509,7 @@ export class WeatherSystem {
         if (this.skyUniforms) {
           this.skyUniforms.uMidColor.value.copy(this._baseSkyMid);
           this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon);
+          this.terrain?.setHorizonFogColor?.(this.skyUniforms.uHorizonColor.value);
         }
         this.hemi.intensity = this._baseHemiIntensity;
         this.sun.intensity = this._baseSunIntensity;
@@ -1445,6 +1529,7 @@ export class WeatherSystem {
         if (this.skyUniforms) {
           this.skyUniforms.uMidColor.value.copy(this._baseSkyMid).lerp(this._lightningTint, env * 0.42);
           this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon).lerp(this._lightningTint, env * 0.48);
+          this.terrain?.setHorizonFogColor?.(this.skyUniforms.uHorizonColor.value);
         }
         this.hemi.intensity = this._baseHemiIntensity + env * 0.82;
         this.sun.intensity = this._baseSunIntensity + env * 1.08;
@@ -1655,6 +1740,7 @@ export class WeatherSystem {
       this.leafMesh.geometry.setDrawRange(0, this._activeLeafCount);
     }
 
+    this.terrain?.setHorizonFadeRange?.(cfg.horizonFadeStart, cfg.horizonFadeEnd);
     this.apply();
     if (this._renderer) {
       this._renderer.shadowMap.needsUpdate = true;
@@ -1752,6 +1838,8 @@ export class WeatherSystem {
 
     const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
     fogDensity *= qCfg.fogDensityScale;
+    this._baseFogDensity = fogDensity;
+    this.terrain?.setHorizonFadeRange?.(qCfg.horizonFadeStart, qCfg.horizonFadeEnd);
 
     if (this.scene.background?.isColor) {
       this.scene.background.copy(midColor);
@@ -1765,6 +1853,12 @@ export class WeatherSystem {
       this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
     }
 
+    const hrs = this.timeHours;
+    const dawnPeak = smoothstep01((hrs - 5.25) / 1.0) * (1.0 - smoothstep01((hrs - 7.0) / 1.5));
+    const duskPeak = smoothstep01((hrs - 16.0) / 1.8) * (1.0 - smoothstep01((hrs - 19.25) / 1.0));
+    const daySubtle = smoothstep01((hrs - 7.0) / 2.0) * (1.0 - smoothstep01((hrs - 17.5) / 1.5));
+    const goldenPeak = Math.max(dawnPeak * 0.88, duskPeak);
+
     // Update sky dome gradient uniforms
     if (this.skyUniforms) {
       this.skyUniforms.uZenithColor.value.copy(zenithColor);
@@ -1775,7 +1869,12 @@ export class WeatherSystem {
       this.skyUniforms.uSunDir.value.copy(this._sunDir);
       this.skyUniforms.uSunGlowColor.value.copy(sunGlowColor);
       this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
+      const weatherShaftScale = this.weather === 'rain' ? 0.08 : (this.weather === 'winter' ? 0.55 : 1.0);
+      const tierShaftScale = this._qualityTier === 'eco' ? 0.65 : 1.0;
+      this.skyUniforms.uSunShaftStrength.value = Math.max(goldenPeak, daySubtle * 0.08) * weatherShaftScale * tierShaftScale * 0.45;
+      this.skyUniforms.uHorizonWarmth.value = Math.max(goldenPeak, daySubtle * 0.06) * weatherShaftScale * tierShaftScale * 0.55;
       this.skyUniforms.uAntiSolarStrength.value = this.weather === 'clear' ? antiSolarStrength : 0.0;
+      this.terrain?.setHorizonFogColor?.(this.skyUniforms.uHorizonColor.value);
 
       if (this.weather === 'clear') {
         lerpColorHex(a.ridgeNear, b.ridgeNear, t, this.skyUniforms.uRidgeColorNear.value);
@@ -1871,6 +1970,16 @@ export class WeatherSystem {
       lerpColorHex(a.outerHaloColor, b.outerHaloColor, t, this.sunHaloMat.color);
       const outerBase = lerpNum(a.outerHaloOpacity, b.outerHaloOpacity, t);
       this.sunHaloMat.opacity = clearWeather ? outerBase : (rainWeather ? outerBase * 0.22 : outerBase * 0.54);
+
+      if (this.sunStreakHalo && this.sunStreakHaloMat) {
+        const streakFactor = isNight ? 0.0 : goldenPeak;
+        const streakWeather = clearWeather ? 1.0 : (rainWeather ? 0.12 : 0.58);
+        const streakOpacity = streakFactor * streakWeather * 0.62;
+        this.sunStreakHalo.visible = streakOpacity > 0.01;
+        this.sunStreakHaloMat.color.copy(sunGlowColor);
+        this.sunStreakHaloMat.opacity = streakOpacity;
+        this.sunStreakHalo.scale.set(540 + streakFactor * 360, 88 + streakFactor * 42, 1);
+      }
     }
 
     if (this.cloudMat) {
@@ -2022,6 +2131,11 @@ export class WeatherSystem {
     this.sun.target.updateMatrixWorld();
 
     this.skyUniforms.uTime.value = t;
+    this.skyUniforms.uAltitudeNorm.value = Math.max(0, Math.min(1, (playerPos.y - 10.0) / 140.0));
+    if (this.scene.fog?.isFogExp2 && Number.isFinite(this._baseFogDensity)) {
+      const altT = smoothstep01((playerPos.y - 25.0) / 115.0);
+      this.scene.fog.density = this._baseFogDensity * (1.0 - 0.14 * altT);
+    }
     if (this._renderer) {
       const dpr = this._renderer.getPixelRatio();
       this._starUniforms.uPixelRatio.value = dpr;

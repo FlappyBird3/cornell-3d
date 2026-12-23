@@ -159,11 +159,26 @@ export function buildSector(ctx) {
     group.add(m);
   }
 
-  function addParkedCar(x, z, rotY, bodyColor, isSuv = false) {
-    const y = getH(x, z);
+  // Seat a vehicle on the DEM plane under its four wheels; `lift` is the paving height above grade
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, halfBase, lift) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getH(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
+    vehicle.position.set(x, (fl + fr + rl + rr) / 4 + lift, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(
+      -Math.atan((fl + fr - rl - rr) / (4 * halfBase)),
+      yaw,
+      Math.atan((fr + rr - fl - rl) / (4 * halfTrack))
+    );
+  }
+
+  function addParkedCar(x, z, rotY, bodyColor, isSuv = false, lift = 0) {
     const car = new THREE.Group();
-    car.position.set(x, y, z);
-    car.rotation.y = rotY;
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.45 });
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.9 });
     const len = isSuv ? 4.5 : 4.35;
@@ -171,6 +186,7 @@ export function buildSector(ctx) {
     const lowerH = isSuv ? 0.82 : 0.66;
     const cabinH = isSuv ? 0.72 : 0.58;
     const cabinLen = isSuv ? 2.85 : 2.15;
+    seatVehicle(car, x, z, rotY, wid * 0.48, len * 0.31, lift);
     addBox(car, wid, lowerH, len, 0, 0.34 + lowerH * 0.5, 0, bodyMat);
     addBox(car, wid * 0.86, cabinH, cabinLen, 0, 0.34 + lowerH + cabinH * 0.45, isSuv ? -0.25 : -0.15, bodyMat);
     addBox(car, wid * 0.88, cabinH * 0.72, cabinLen * 0.84, 0, 0.34 + lowerH + cabinH * 0.45, isSuv ? -0.25 : -0.15, matGlass);
@@ -579,11 +595,16 @@ export function buildSector(ctx) {
   // =========================================================================
   {
     // 3a. Concrete Sidewalk & Granite Curb along south side of Edgemoor Lane (in front of Chi Phi)
+    // following the lane's slight diagonal
+    const walkSlope = (462.7 - 464.2) / (-314 - -366);
+    const walkZ = (x) => 464.2 + (x + 366) * walkSlope;
+    const walkYaw = -Math.atan(walkSlope);
     for (let sx = -366; sx <= -314; sx += 4.0) {
-      const sz = 462.6;
+      const sz = walkZ(sx);
       const sy = getH(sx, sz);
-      addBox(group, 4.1, 0.65, 2.1, sx, sy - 0.22, sz, matConcrete);
-      addBox(group, 4.1, 0.72, 0.22, sx, sy - 0.19, sz - 1.05, matCurb);
+      const grade = Math.atan((getH(sx + 2, walkZ(sx + 2)) - getH(sx - 2, walkZ(sx - 2))) / 4);
+      addBox(group, 4.1, 0.65, 2.1, sx, sy - 0.22, sz, matConcrete, 0, walkYaw, grade);
+      addBox(group, 4.1, 0.72, 0.22, sx, sy - 0.19, sz - 1.08, matCurb, 0, walkYaw, grade);
     }
 
     // 3b. Sloped Granite Curb along SW lawn edge of 112 Edgemoor Lane
@@ -603,7 +624,7 @@ export function buildSector(ctx) {
 
     // 3c. Curved Sloped Granite Curb on west verge of driveway entrance
     const westCurbPts = [
-      [-344.2, 456.4],
+      [-344.4, 454.4],
       [-342.8, 453.8],
       [-342.3, 450.8],
       [-342.5, 447.6],
@@ -667,8 +688,8 @@ export function buildSector(ctx) {
     addParkingMeter(-318.0, 461.9, 0);
 
     // 3f. Parked Vehicles (matching Street View)
-    // Dark blue sedan parked on south curb of Edgemoor Lane (real_060, real_120)
-    addParkedCar(-314.8, 460.0, Math.PI * 0.5, 0x263f63, false);
+    // Dark blue sedan parked on south curb of Edgemoor Lane, whose level asphalt sits ~0.49m above the DEM here (real_060, real_120)
+    addParkedCar(-314.8, 460.0, Math.PI * 0.5, 0x263f63, false, 0.49);
     // Cars parked in the north/west driveway lot (real_000, real_060, real_300)
     addParkedCar(-347.2, 422.8, Math.PI * 0.48, 0x9e2a2b, false);
     addParkedCar(-355.5, 424.2, Math.PI * 0.5, 0x3b424c, true);
@@ -679,13 +700,13 @@ export function buildSector(ctx) {
       [-348.2, 447.2, 2.3, 1.7, 2.4, false],
       [-349.0, 443.2, 2.4, 1.8, 2.5, true],
       [-349.2, 439.0, 2.3, 1.7, 2.4, false],
-      [-348.8, 434.8, 2.2, 1.6, 2.3, true],
+      [-348.8, 436.2, 2.2, 1.6, 2.3, true],
       [-351.2, 449.2, 2.6, 1.9, 2.7, true],
       [-354.5, 450.0, 2.8, 2.0, 2.7, false],
       [-358.2, 450.6, 2.7, 1.9, 2.6, true],
       [-362.5, 451.2, 2.6, 1.9, 2.6, false],
       [-352.5, 441.5, 2.8, 2.0, 2.9, false],
-      [-353.0, 436.2, 2.6, 1.8, 2.6, true],
+      [-353.0, 436.7, 2.6, 1.8, 2.6, true],
     ];
     for (const [sx, sz, rx, ry, rz, dark] of westShrubs) {
       addShrubCluster(sx, sz, rx, ry, rz, dark);
@@ -694,7 +715,7 @@ export function buildSector(ctx) {
     // Towering mature canopy trees lining west embankment, north of 112 Edgemoor, and flanking Chi Phi
     addDeciduousTree(-353.5, 447.8, 16.5, 5.2, 1);   // Giant maple overhanging west Edgemoor Ln (real_240 & real_300)
     addDeciduousTree(-363.0, 450.0, 14.5, 4.6, 2);   // West hillside tree
-    addDeciduousTree(-349.0, 429.5, 13.5, 4.2, 3);   // North-west driveway canopy
+    addDeciduousTree(-349.5, 436.0, 13.5, 4.2, 3);   // North-west driveway canopy
     addPineTree(-329.0, 417.0, 17.5, 3.2);           // Tall spruce behind NW corner of 112 Edgemoor (real_000 & real_060!)
     addDeciduousTree(-321.5, 416.5, 15.0, 4.8, 1);   // Mature tree behind 112 Edgemoor
     addDeciduousTree(-310.5, 417.5, 14.0, 4.4, 2);   // Tree behind NE of 112 Edgemoor

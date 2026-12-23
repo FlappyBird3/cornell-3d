@@ -134,7 +134,7 @@ export function buildSector(ctx) {
 
   // --- 3. Bluestone/granite entry stair rising east along Boldt's south face ---------------
   const stairX0 = -369.0;
-  const stairZ = -104.4;
+  const stairZ = -103.82;
   const stairW = 3.2;
   const nSteps = 9;
   const tread = 0.36;
@@ -326,8 +326,8 @@ export function buildSector(ctx) {
     const bx = -389.5, bz = -88.5, by = getHeight(bx, bz);
     add(new THREE.BoxGeometry(1.8, 0.06, 0.45), M.wood, bx, by + 0.46, bz, 0.5);
     add(new THREE.BoxGeometry(1.8, 0.4, 0.05), M.wood, bx - 0.1, by + 0.72, bz - 0.2, 0.5);
-    for (const o of [-0.75, 0.75]) add(new THREE.BoxGeometry(0.06, 0.46, 0.45), M.bronze,
-      bx + o * Math.cos(0.5), by + 0.23, bz - o * Math.sin(0.5), 0.5);
+    for (const o of [-0.75, 0.75]) add(new THREE.BoxGeometry(0.06, 0.91, 0.45), M.bronze,
+      bx + o * Math.cos(0.5), by + 0.005, bz - o * Math.sin(0.5), 0.5);
   }
 
   // Storm drain grates at the lane edges.

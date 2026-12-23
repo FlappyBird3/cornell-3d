@@ -231,12 +231,14 @@ export function buildSector(ctx) {
       const mx = x0 + (x1 - x0) * t;
       const mz = z0 + (z1 - z0) * t;
       const pieceLen = segLen / steps + 0.15;
-      // North curb (-normal) & South curb (+normal), clear of 7m road (3.5m half-width)
+      // North curb (-normal) & South curb (+normal), clear of 7m road (3.5m half-width) incl. its inside bends
       for (const side of [-1, 1]) {
         // Leave opening on south side for the parking lot entrance (-448..-428)
         if (side === 1 && mx > -449 && mx < -427) continue;
-        const cx = mx + nx * side * 3.72;
-        const cz = mz + nz * side * 3.72;
+        const cx = mx + nx * side * 3.84;
+        const cz = mz + nz * side * 3.84;
+        // Phi Gamma Delta's SW corner stands right at the road edge here
+        if (side === -1 && cx > -407 && cx < -403) continue;
         addGroundedBox(pieceLen, 0.22, 0.28, mats.concrete, cx, cz, yaw, 1.5);
       }
     }
@@ -284,20 +286,20 @@ export function buildSector(ctx) {
   // 4. Landscaped Teardrop Island in McGraw Place Fork (East-Southeast, ~34m)
   // ---------------------------------------------------------------------------
   {
-    const ix = -388.5;
-    const iz = -362.8;
+    const ix = -392.5;
+    const iz = -356.5;
     const iy = getH(ix, iz);
     const curbCyl = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 2.2, 18), mats.concrete);
     curbCyl.scale.set(1.25, 1, 0.82);
     curbCyl.position.set(ix, iy + 0.24 - 1.1, iz);
-    curbCyl.rotation.y = 0.55;
+    curbCyl.rotation.y = -0.6;
     curbCyl.receiveShadow = true;
     group.add(curbCyl);
 
     const grassCap = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.25, 0.16, 18), mats.grassIsland);
     grassCap.scale.set(1.25, 1, 0.82);
     grassCap.position.set(ix, iy + 0.3, iz);
-    grassCap.rotation.y = 0.55;
+    grassCap.rotation.y = -0.6;
     grassCap.receiveShadow = true;
     group.add(grassCap);
   }
@@ -310,23 +312,25 @@ export function buildSector(ctx) {
     const lotYaw = 0.13; // aligns roughly with McGraw Pl slope here
     // Split into 3 terrain-conforming asphalt bays with deep concrete retaining aprons
     const bays = [
-      { x: -446.5, z: -357.5, w: 9.0, d: 13.0 },
-      { x: -437.8, z: -358.8, w: 9.0, d: 13.0 },
-      { x: -429.2, z: -360.0, w: 8.6, d: 12.2 },
+      { x: -446.5, z: -357.05, w: 9.0, d: 12.1 },
+      { x: -437.8, z: -358.35, w: 9.0, d: 12.1 },
+      { x: -429.2, z: -359.55, w: 8.6, d: 11.3 },
     ];
     for (const b of bays) {
       // Concrete foundation skirt sunk 2.6m so downslope edge never floats
-      addGroundedBox(b.w + 0.3, 0.08, b.d + 0.3, mats.concrete, b.x, b.z, lotYaw, 2.6);
+      const skirt = addGroundedBox(b.w + 0.3, 0.08, b.d + 0.3, mats.concrete, b.x, b.z, lotYaw, 2.6);
       // Asphalt deck
-      addGroundedBox(b.w, 0.14, b.d, mats.asphalt, b.x, b.z, lotYaw, 0.3);
+      const deck = addGroundedBox(b.w, 0.14, b.d, mats.asphalt, b.x, b.z, lotYaw, 0.3);
+      seatVehicle(skirt, b.x, b.z, lotYaw, b.w * 0.5, b.d * 0.5, 0.08 - 1.34);
+      seatVehicle(deck, b.x, b.z, lotYaw, b.w * 0.5, b.d * 0.5, 0.14 - 0.22);
     }
 
     // White parking stall lines & concrete wheel stops along north and south rows
     for (let i = 0; i < 8; i++) {
       const sx = -449.5 + i * 3.1;
-      const szNorth = -362.5 + (sx + 450) * -0.13;
-      const gyN = getH(sx, szNorth);
-      addBox(0.12, 0.04, 4.4, mats.stripe, sx, gyN + 0.17, szNorth, lotYaw);
+      const szNorth = -361.25 + (sx + 450) * -0.13;
+      // North stripes stop at the wheel stops, short of McGraw Place
+      seatVehicle(addBox(0.12, 0.04, 3.8, mats.stripe, 0, 0, 0), sx, szNorth + 0.3, lotYaw, 0.5, 1.9, 0.17);
       if (i < 7) {
         const wsX = sx + 1.55;
         const wsZ = szNorth - 1.5;
@@ -334,8 +338,7 @@ export function buildSector(ctx) {
       }
 
       const szSouth = -352.8 + (sx + 450) * -0.13;
-      const gyS = getH(sx, szSouth);
-      addBox(0.12, 0.04, 4.4, mats.stripe, sx, gyS + 0.17, szSouth, lotYaw);
+      seatVehicle(addBox(0.12, 0.04, 4.4, mats.stripe, 0, 0, 0), sx, szSouth, lotYaw, 0.5, 2.2, 0.17);
       if (i < 7) {
         const wsX = sx + 1.55;
         const wsZ = szSouth + 1.6;
@@ -343,12 +346,28 @@ export function buildSector(ctx) {
       }
     }
 
+    // Seat a vehicle on the DEM plane under its four wheels; `lift` is the paving height above grade
+    function seatVehicle(vehicle, x, z, yaw, halfTrack, halfBase, lift) {
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      const wheelY = (lx, lz) => getH(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+      const fl = wheelY(-halfTrack, halfBase);
+      const fr = wheelY(halfTrack, halfBase);
+      const rl = wheelY(-halfTrack, -halfBase);
+      const rr = wheelY(halfTrack, -halfBase);
+      vehicle.position.set(x, (fl + fr + rl + rr) / 4 + lift, z);
+      vehicle.rotation.order = 'YXZ';
+      vehicle.rotation.set(
+        -Math.atan((fl + fr - rl - rr) / (4 * halfBase)),
+        yaw,
+        Math.atan((fr + rr - fl - rl) / (4 * halfTrack))
+      );
+    }
+
     // Helper: realistic parked car
     function addParkedCar(x, z, yaw, bodyHex, isSuv = false) {
       const car = new THREE.Group();
-      const gy = getH(x, z);
-      car.position.set(x, gy + 0.15, z);
-      car.rotation.y = yaw;
+      seatVehicle(car, x, z, yaw, 0.9, 1.32, 0.14);
 
       const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.34, metalness: 0.48 });
       const bodyH = isSuv ? 0.82 : 0.66;
@@ -383,9 +402,9 @@ export function buildSector(ctx) {
       group.add(car);
     }
 
-    addParkedCar(-447.8, -361.4, lotYaw + Math.PI, 0x263952, false); // dark navy sedan
-    addParkedCar(-441.5, -362.1, lotYaw + Math.PI, 0xbec4cb, true);  // silver SUV
-    addParkedCar(-432.4, -363.2, lotYaw + Math.PI, 0x8f2226, false); // Cornell red sedan
+    addParkedCar(-447.8, -360.4, lotYaw + Math.PI, 0x263952, false); // dark navy sedan
+    addParkedCar(-441.5, -361.1, lotYaw + Math.PI, 0xbec4cb, true);  // silver SUV
+    addParkedCar(-432.4, -362.2, lotYaw + Math.PI, 0x8f2226, false); // Cornell red sedan
     addParkedCar(-438.4, -353.3, lotYaw, 0x3b4047, true);            // charcoal SUV
   }
 
@@ -463,7 +482,7 @@ export function buildSector(ctx) {
       const rack = new THREE.Group();
       rack.position.set(rx, ry, rz);
       rack.rotation.y = 0.14;
-      addBox(2.4, 0.12, 0.65, mats.concrete, 0, -0.02, 0, 0, rack);
+      addBox(2.4, 0.64, 0.65, mats.concrete, 0, 0.04 - 0.32, 0, 0, rack);
       for (let i = -2; i <= 2; i++) {
         const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.032, 8, 14, Math.PI), mats.iron);
         hoop.position.set(i * 0.46, 0.48, 0);
@@ -681,8 +700,8 @@ export function buildSector(ctx) {
     [-397, -352, 1.3, 12],
     [-416, -349, 1.3, 13],
     [-407, -346, 1.45, 14],
-    [-399, -343, 1.25, 15],
-    [-388.5, -362.8, 0.72, 16], // centerpiece tree on teardrop island
+    [-398.0, -338.5, 1.25, 15],
+    [-392.5, -356.5, 0.72, 16], // centerpiece tree on teardrop island
   ];
   for (const [x, z, sc, sd] of southDeciduous) addDeciduousTree(x, z, sc, sd);
 
@@ -703,14 +722,14 @@ export function buildSector(ctx) {
 
   // Foundation hedges along Phi Gamma Delta & north retaining wall
   const shrubSpots = [
-    [-404.0, -374.8, 3, 0.78],
-    [-390.0, -376.4, 3, 0.78],
+    [-385.8, -374.0, 3, 0.78],
+    [-389.2, -374.4, 3, 0.78],
     [-409.5, -379.5, 3, 0.8],
     [-409.5, -388.5, 3, 0.8],
     [-425.0, -376.2, 2, 0.72],
     [-412.5, -376.2, 2, 0.72],
     [-440.5, -374.5, 2, 0.72],
-    [-386.8, -362.2, 3, 0.62], // teardrop island shrubs
+    [-391.0, -356.0, 3, 0.62], // teardrop island shrubs
     [-418.0, -364.2, 3, 0.85], // south slope understory
     [-409.0, -363.0, 3, 0.85],
   ];

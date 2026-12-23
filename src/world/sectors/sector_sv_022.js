@@ -227,12 +227,28 @@ export function buildSector(ctx) {
     group.add(lGroup);
   }
 
+  // Seat a vehicle on the DEM plane under its four wheels; `lift` is the paving height above grade
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, halfBase, lift) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
+    vehicle.position.set(x, (fl + fr + rl + rr) / 4 + lift, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(
+      -Math.atan((fl + fr - rl - rr) / (4 * halfBase)),
+      yaw,
+      Math.atan((fr + rr - fl - rl) / (4 * halfTrack))
+    );
+  }
+
   // Helper: parked car (compact sedan / SUV)
   function addParkedCar(x, z, rotY, colorHex, isSuv = false) {
-    const y = getHeight(x, z);
     const cGroup = new THREE.Group();
-    cGroup.position.set(x, y + 0.04, z);
-    cGroup.rotation.y = rotY;
+    seatVehicle(cGroup, x, z, rotY, 0.88, 1.32, 0.04);
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.34, metalness: 0.45 });
     const tireMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 });
@@ -563,7 +579,8 @@ export function buildSector(ctx) {
   // 3a. Concrete curbs bordering the main driveway (parallel to road vector, segmented for slope)
   for (let i = 0; i < 3; i++) {
     const t = i - 1; // -1, 0, +1 along road direction (+0.887, -0.462)
-    addGroundedBox(4.2, 0.22, 0.30, -356.2 + t * 4.3 * 0.887, 255.8 + t * 4.3 * (-0.462), 0.48, curbMat, 0.6);
+    // The south curb stops short of the parking-branch mouth
+    if (i === 0) addGroundedBox(4.2, 0.22, 0.30, -356.2 + t * 4.3 * 0.887, 255.8 + t * 4.3 * (-0.462), 0.48, curbMat, 0.6);
     addGroundedBox(4.2, 0.22, 0.30, -354.0 + t * 4.3 * 0.887, 248.0 + t * 4.3 * (-0.462), 0.48, curbMat, 0.6);
   }
 
@@ -572,7 +589,7 @@ export function buildSector(ctx) {
   addGroundedBox(9.0, 0.85, 0.68, -388.2, 275.5, 1.25, stoneMat, 2.2);
 
   // 3c. Stone retaining wall along east edge of parking / lawn toward Mary Ann Wood Dr
-  addGroundedBox(13.5, 0.75, 0.65, -333.8, 270.0, 1.08, stoneMat, 2.0);
+  addGroundedBox(13.5, 0.75, 0.65, -333.8, 270.0, -1.07, stoneMat, 2.0);
 
   // 3d. Campus acorn street lamps (north driveway corner, west lawn edge, parking lot entrance)
   addStreetLamp(-361.8, 259.6, true);
@@ -606,8 +623,8 @@ export function buildSector(ctx) {
 
   // 3f. Red fire hydrant near driveway split
   {
-    const hx = -352.6;
-    const hz = 255.6;
+    const hx = -359.5;
+    const hz = 259.6;
     const hy = getHeight(hx, hz);
     const hydMat = new THREE.MeshStandardMaterial({ color: '#c4241c', roughness: 0.42, metalness: 0.35 });
     const hGroup = new THREE.Group();
@@ -635,8 +652,8 @@ export function buildSector(ctx) {
     bGroup.position.set(bx, by, bz);
     bGroup.rotation.y = -0.45;
     for (const lx of [-0.72, 0.72]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.52), ironMat);
-      leg.position.set(lx, 0.22, 0);
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.95, 0.52), ironMat);
+      leg.position.set(lx, 0.02, 0);
       bGroup.add(leg);
     }
     const seat = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.08, 0.48), woodMat);
@@ -655,10 +672,10 @@ export function buildSector(ctx) {
   // 4. PARKED CARS IN DELTA TAU DELTA EAST PARKING LOT (seen in real_0 / real_60)
   //    Parked neatly along west edge of parking branch, clear of travel lane
   // =========================================================================
-  addParkedCar(-346.8, 267.5, -0.52, '#3d4c5e', false);
-  addParkedCar(-344.2, 272.2, -0.52, '#d2d4d8', true);
-  addParkedCar(-341.8, 277.0, -0.52, '#24272c', false);
-  addParkedCar(-344.6, 286.4, -0.52, '#9e2622', false);
+  addParkedCar(-350.1, 269.2, 0.53, '#3d4c5e', false);
+  addParkedCar(-347.7, 273.7, 0.53, '#d2d4d8', true);
+  addParkedCar(-345.0, 278.6, 0.53, '#24272c', false);
+  addParkedCar(-344.6, 286.4, 0.14, '#9e2622', false);
 
   // =========================================================================
   // 5. MATURE DECIDUOUS TREES (Red Oaks & Maples) — Lush Canopy Across All 6 Angles
@@ -670,9 +687,9 @@ export function buildSector(ctx) {
     [-355.0, 243.5, 1.25, 2],
     [-360.8, 231.2, 1.12, 3],
     // Framing east side of driveway & parking lot (60°, 120°)
-    [-349.8, 261.0, 1.15, 4],
-    [-336.4, 261.2, 1.28, 5],
-    [-335.2, 249.5, 1.08, 6],
+    [-352.5, 263.8, 1.15, 4],
+    [-339.2, 263.5, 1.28, 5],
+    [-331.5, 249.5, 1.08, 6],
     // West hillside lawn beside Delta Tau Delta & Phi Kappa Psi (240°, 300°)
     [-382.6, 261.4, 1.22, 7],
     [-389.5, 267.8, 1.32, 8],

@@ -519,15 +519,19 @@ export function buildSector(ctx) {
   // Trash & recycling bin pair near walkway (-423.8, 91.6)
   {
     const tx = -423.8, tz = 91.6;
-    const ty = hAt(tx, tz);
     for (const [ox, col] of [[-0.36, 0x2c3035], [0.36, 0x25537a]]) {
       const bin = new THREE.Mesh(
         new THREE.CylinderGeometry(0.26, 0.24, 0.95, 12),
         new THREE.MeshStandardMaterial({ color: col, roughness: 0.55, metalness: 0.35 })
       );
-      bin.position.set(tx + ox, ty + 0.38, tz);
+      const by = hAt(tx + ox, tz);
+      bin.position.set(tx + ox, by + 0.05 + 0.475, tz);
       bin.castShadow = true;
       group.add(bin);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.4, 0.72), concreteMat);
+      pad.position.set(tx + ox, by + 0.05 - 0.2, tz);
+      pad.receiveShadow = true;
+      group.add(pad);
     }
   }
 
@@ -638,12 +642,28 @@ export function buildSector(ctx) {
   }
 
   // Parked cars along east parking lane of Stewart Ave (white SUV + gray SUV + dark sedan from sv_0 & sv_60)
+  // Seat a vehicle on the DEM plane under its four wheels; `lift` is the paving height above grade
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, halfBase, lift) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => hAt(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
+    vehicle.position.set(x, (fl + fr + rl + rr) / 4 + lift, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(
+      -Math.atan((fl + fr - rl - rr) / (4 * halfBase)),
+      yaw,
+      Math.atan((fr + rr - fl - rl) / (4 * halfTrack))
+    );
+  }
+
   function addParkedCar(z, bodyColor, isSUV = true) {
-    const x = stewartEastX(z) - 1.15; // parked right beside east curb
-    const y = hAt(x, z);
+    const x = stewartEastX(z) - 1.15; // parked right beside east curb, on asphalt ~0.3m above the DEM
     const car = new THREE.Group();
-    car.position.set(x, y + 0.06, z);
-    car.rotation.y = stewartHeading;
+    seatVehicle(car, x, z, stewartHeading, 0.9, 1.35, 0.3);
 
     const paintMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.32, metalness: 0.45 });
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x1c1e21, roughness: 0.9 });

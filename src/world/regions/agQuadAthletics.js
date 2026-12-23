@@ -2717,15 +2717,15 @@ export function buildRegion(ctx) {
   //     Greenhouse open court: x=[576..626], z=[6..34] (North of Tower Rd z=45.7)
   // =========================================================================
   {
-    const psX = 624.8;
-    const psZ = -57.25;
+    const psX = 600.6;
+    const psZ = -46.3;
     const psY = getH(psX, psZ - 2.0);
     const plantSci = new THREE.Group();
     plantSci.name = 'plantSciencePortico';
     plantSci.position.set(psX, psY, psZ);
     group.add(plantSci);
 
-    // Stripped-Classical limestone entrance surround facing North (-Z) onto Ag Quad
+    // Stripped-Classical limestone entrance surround facing North (-Z) onto Ag Quad (flush on north OSM facade z=-46.3)
     placeMesh(plantSci, new THREE.BoxGeometry(13.8, 10.2, 2.6), mats.limestone, 0, 4.9, -1.2);
     placeMesh(plantSci, new THREE.BoxGeometry(14.6, 0.85, 3.1), mats.creamStone, 0, 10.25, -1.2);
     for (const px of [-5.8, -3.4, 3.4, 5.8]) {
@@ -2752,8 +2752,8 @@ export function buildRegion(ctx) {
       lampMat: mats.warmLamp,
       centerRail: true,
     });
-    addPlanter(plantSci, -7.8, 0.05, -3.6, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
-    addPlanter(plantSci, 7.8, 0.05, -3.6, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(plantSci, -7.8, getH(psX - 7.8, psZ - 3.6) - psY + 0.05, -3.6, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
+    addPlanter(plantSci, 7.8, getH(psX + 7.8, psZ - 3.6) - psY + 0.05, -3.6, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
     const psBenchY = getH(psX - 11.5, psZ - 6.5) - psY;
     addBench(plantSci, -11.5, psBenchY, -6.5, Math.PI, mats.wood, mats.jetBlack);
     const psRackY = getH(psX + 12.2, psZ - 6.5) - psY;
@@ -2853,48 +2853,53 @@ export function buildRegion(ctx) {
 
     anchors.plantScienceGreenhouses = new THREE.Vector3(ghCenterX, ghBaseY, ghCenterZ);
 
-    // Plant Science Rooftop Botanical Headhouse Monitors & Central Lab Exhaust Screen (OSM x=[556.7, 692.9], z=[-57.1, -6.2])
+    // Plant Science Rooftop Botanical Headhouse Monitors & Central Lab Exhaust Screen (strictly inside OSM polygon at roofBase=42.60m)
     let psMaxH = -Infinity;
     for (const [rx, rz] of [
-      [556.7, -57.1], [624.8, -57.1], [692.9, -57.1],
-      [556.7, -6.2], [624.8, -6.2], [692.9, -6.2],
+      [556.80, -6.18], [569.78, -6.21], [631.16, -6.43], [654.56, -7.50],
+      [692.90, -7.57], [692.86, -30.02], [692.84, -39.80], [675.29, -57.11],
+      [630.37, -46.33], [570.79, -46.23], [556.73, -48.95],
     ]) {
       psMaxH = Math.max(psMaxH, getH(rx, rz));
     }
-    const psRoofY = psMaxH + 14.6 + 0.76;
+    const psRoofY = psMaxH + 14.6 + 0.76; // world 42.60m
     const psRoofG = new THREE.Group();
     psRoofG.name = 'plantScienceRooftopMonitors';
-    psRoofG.position.set(624.8, psRoofY, -31.6);
+    psRoofG.position.set(625.0, psRoofY, -38.2);
     group.add(psRoofG);
 
-    // Twin glazed gabled rooftop botanical greenhouse monitors (~22m x 3.4m x 10m each)
-    const monW = 10.0;
-    const monL = 22.0;
+    // Glazed gabled rooftop botanical greenhouse monitors seated strictly inside Plant Science's OSM roof polygon
+    const monW = 8.4;
     const monWallH = 1.65;
-    const monPeakH = 1.75;
+    const monPeakH = 1.65;
     const monGable = new THREE.Shape();
     monGable.moveTo(-monW / 2, 0);
     monGable.lineTo(monW / 2, 0);
     monGable.lineTo(0, monPeakH);
     monGable.closePath();
-    const monGableGeo = new THREE.ExtrudeGeometry(monGable, { depth: monL, bevelEnabled: false });
-    monGableGeo.translate(0, 0, -monL / 2);
-    monGableGeo.rotateY(Math.PI / 2);
     const monSlopeLen = Math.hypot(monW / 2, monPeakH) + 0.1;
     const monSlopeAng = Math.atan2(monPeakH, monW / 2);
     const monRafterGeo = new THREE.BoxGeometry(0.12, 0.14, monSlopeLen);
 
-    for (const mx of [-36.0, 36.0]) {
+    for (const spec of [
+      { lx: 591.0 - 625.0, lz: -38.2 - (-38.2), len: 22.0 }, // West monitor at world (591.0, -38.2), 22m x 8.4m
+      { lx: 670.0 - 625.0, lz: -34.0 - (-38.2), len: 18.0 }, // East monitor at world (670.0, -34.0), 18m x 8.4m
+    ]) {
+      const monL = spec.len;
+      const monGableGeo = new THREE.ExtrudeGeometry(monGable, { depth: monL, bevelEnabled: false });
+      monGableGeo.translate(0, 0, -monL / 2);
+      monGableGeo.rotateY(Math.PI / 2);
       const mon = new THREE.Group();
-      mon.position.set(mx, 0, 0);
+      mon.position.set(spec.lx, 0, spec.lz);
       placeMesh(mon, new THREE.BoxGeometry(monL + 0.4, 0.48, monW + 0.4), mats.limestone, 0, 0.24, 0);
       placeMesh(mon, new THREE.BoxGeometry(monL, monWallH, monW), mats.greenhouseGlass, 0, 0.48 + monWallH * 0.5, 0, false);
       placeMesh(mon, monGableGeo, mats.greenhouseGlass, 0, 0.48 + monWallH, 0, false);
       placeMesh(mon, new THREE.BoxGeometry(monL + 0.3, 0.22, 0.24), mats.crispWhite, 0, 0.48 + monWallH + monPeakH + 0.04, 0, false);
       // Warm dusk interior botanical grow-light strips (0 PointLights)
-      placeMesh(mon, new THREE.BoxGeometry(monL - 2.4, 0.1, 0.28), mats.warmLamp, 0, 0.48 + monWallH + 0.35, -2.0, false);
-      placeMesh(mon, new THREE.BoxGeometry(monL - 2.4, 0.1, 0.28), mats.warmLamp, 0, 0.48 + monWallH + 0.35, 2.0, false);
-      for (let rx = -9.0; rx <= 9.01; rx += 3.0) {
+      placeMesh(mon, new THREE.BoxGeometry(monL - 2.4, 0.1, 0.28), mats.warmLamp, 0, 0.48 + monWallH + 0.35, -1.8, false);
+      placeMesh(mon, new THREE.BoxGeometry(monL - 2.4, 0.1, 0.28), mats.warmLamp, 0, 0.48 + monWallH + 0.35, 1.8, false);
+      const rHalf = Math.floor((monL * 0.5 - 1.5) / 3.0) * 3.0;
+      for (let rx = -rHalf; rx <= rHalf + 0.01; rx += 3.0) {
         placeMesh(mon, new THREE.BoxGeometry(0.12, monWallH, 0.12), mats.crispWhite, rx, 0.48 + monWallH * 0.5, -monW / 2 - 0.03, false);
         placeMesh(mon, new THREE.BoxGeometry(0.12, monWallH, 0.12), mats.crispWhite, rx, 0.48 + monWallH * 0.5, monW / 2 + 0.03, false);
         for (const side of [-1, 1]) {
@@ -2905,16 +2910,16 @@ export function buildRegion(ctx) {
       psRoofG.add(mon);
     }
 
-    // Central screened white-metal lab fume-hood exhaust penthouse between the two botanical monitors
-    placeMesh(psRoofG, new THREE.BoxGeometry(16.0, 2.8, 10.4), mats.darkConcrete, 0, 1.4, 0);
+    // Central screened white-metal lab fume-hood exhaust penthouse at world (625.0, -38.2), 16m x 8.8m
+    placeMesh(psRoofG, new THREE.BoxGeometry(14.0, 2.8, 7.6), mats.darkConcrete, 0, 1.4, 0);
     for (let sy = 0.55; sy <= 2.95; sy += 0.48) {
-      placeMesh(psRoofG, new THREE.BoxGeometry(18.2, 0.16, 0.14), mats.crispWhite, 0, sy, 6.0, false);
-      placeMesh(psRoofG, new THREE.BoxGeometry(18.2, 0.16, 0.14), mats.crispWhite, 0, sy, -6.0, false);
-      placeMesh(psRoofG, new THREE.BoxGeometry(0.14, 0.16, 12.0), mats.crispWhite, -9.1, sy, 0, false);
-      placeMesh(psRoofG, new THREE.BoxGeometry(0.14, 0.16, 12.0), mats.crispWhite, 9.1, sy, 0, false);
+      placeMesh(psRoofG, new THREE.BoxGeometry(16.0, 0.16, 0.14), mats.crispWhite, 0, sy, 4.4, false);
+      placeMesh(psRoofG, new THREE.BoxGeometry(16.0, 0.16, 0.14), mats.crispWhite, 0, sy, -4.4, false);
+      placeMesh(psRoofG, new THREE.BoxGeometry(0.14, 0.16, 8.8), mats.crispWhite, -8.0, sy, 0, false);
+      placeMesh(psRoofG, new THREE.BoxGeometry(0.14, 0.16, 8.8), mats.crispWhite, 8.0, sy, 0, false);
     }
-    placeMesh(psRoofG, new THREE.BoxGeometry(18.5, 0.22, 12.3), mats.barrelMetal, 0, 3.22, 0, false);
-    for (const sx of [-4.8, 0, 4.8]) {
+    placeMesh(psRoofG, new THREE.BoxGeometry(16.3, 0.22, 9.1), mats.barrelMetal, 0, 3.22, 0, false);
+    for (const sx of [-4.4, 0, 4.4]) {
       placeMesh(psRoofG, new THREE.CylinderGeometry(0.46, 0.54, 3.6, 10), mats.barrelMetal, sx, 4.6, 0);
     }
   }
@@ -2968,42 +2973,46 @@ export function buildRegion(ctx) {
     addPlanter(warren, 8.4, 0.05, 5.4, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
     addBench(warren, -9.2, getH(wx - 9.2, wz + 9.2) - wy, 9.2, 0, mats.wood, mats.jetBlack);
 
-    // Symmetrical Beaux-Arts flanking-wing pediments & pilasters on West & East projecting South wings (local x=+/-34, z=+18.4)
+    // Beaux-Arts flanking-wing pediments & pilasters snapped flush onto Warren Hall's real asymmetric OSM south wings
     const wingPedShape = new THREE.Shape();
     wingPedShape.moveTo(-6.6, 0);
     wingPedShape.lineTo(6.6, 0);
     wingPedShape.lineTo(0, 2.15);
     wingPedShape.closePath();
     const wingPedGeo = new THREE.ExtrudeGeometry(wingPedShape, { depth: 0.7, bevelEnabled: false });
-    for (const wingX of [-34.0, 34.0]) {
-      const wingGndY = getH(wx + wingX, wz + 18.4) - wy;
-      placeMesh(warren, new THREE.BoxGeometry(13.6, 2.2, 1.6), mats.limestone, wingX, wingGndY - 0.15, 18.4);
+    for (const wing of [
+      { wingX: -51.3, wingZ: 3.7 },  // West wing: world (559.7, -120.9), flush on (552.2,-120.9)->(567.2,-120.9)
+      { wingX: 52.0, wingZ: 18.4 },  // East wing: world (663.0, -106.2), flush on (653.9,-106.2)->(672.0,-106.2)
+    ]) {
+      const { wingX, wingZ } = wing;
+      const wingGndY = getH(wx + wingX, wz + wingZ) - wy;
+      placeMesh(warren, new THREE.BoxGeometry(13.6, 2.2, 1.6), mats.limestone, wingX, wingGndY - 0.15, wingZ);
       for (const px of [-5.2, -1.8, 1.8, 5.2]) {
-        placeMesh(warren, new THREE.BoxGeometry(0.75, 10.6, 0.55), mats.creamStone, wingX + px, wingGndY + 6.1, 18.55);
+        placeMesh(warren, new THREE.BoxGeometry(0.75, 10.6, 0.55), mats.creamStone, wingX + px, wingGndY + 6.1, wingZ + 0.15);
       }
-      placeMesh(warren, new THREE.BoxGeometry(13.8, 0.95, 1.35), mats.creamStone, wingX, wingGndY + 11.75, 18.5);
-      placeMesh(warren, wingPedGeo, mats.limestone, wingX, wingGndY + 12.22, 18.18);
-      placeMesh(warren, new THREE.BoxGeometry(14.0, 0.25, 1.5), mats.limestone, wingX, wingGndY + 12.2, 18.55);
+      placeMesh(warren, new THREE.BoxGeometry(13.8, 0.95, 1.35), mats.creamStone, wingX, wingGndY + 11.75, wingZ + 0.1);
+      placeMesh(warren, wingPedGeo, mats.limestone, wingX, wingGndY + 12.22, wingZ - 0.22);
+      placeMesh(warren, new THREE.BoxGeometry(14.0, 0.25, 1.5), mats.limestone, wingX, wingGndY + 12.2, wingZ + 0.15);
     }
 
-    // Low Indiana-limestone courtyard balustrade walls with coping caps framing Warren's U-shaped South approach lawn
+    // Low Indiana-limestone courtyard balustrade walls with coping caps terminating cleanly inside Warren's open South approach lawn
     for (const side of [-1, 1]) {
       const bx = side * 23.5;
-      for (let bz = 5.5; bz <= 17.5; bz += 3.0) {
+      for (let bz = 6.0; bz <= 16.5; bz += 3.0) {
         const bGnd = getH(wx + bx, wz + bz) - wy;
         placeMesh(warren, new THREE.BoxGeometry(0.55, 1.15, 3.05), mats.limestone, bx, bGnd + 0.3, bz);
         placeMesh(warren, new THREE.BoxGeometry(0.72, 0.16, 3.1), mats.creamStone, bx, bGnd + 0.94, bz);
       }
       // Corner pier + front return balustrade leaving central entry lawn wide open (|x| < 11)
-      const cGnd = getH(wx + bx, wz + 18.6) - wy;
-      placeMesh(warren, new THREE.BoxGeometry(0.95, 1.45, 0.95), mats.creamStone, bx, cGnd + 0.45, 18.6);
+      const cGnd = getH(wx + bx, wz + 18.0) - wy;
+      placeMesh(warren, new THREE.BoxGeometry(0.95, 1.45, 0.95), mats.creamStone, bx, cGnd + 0.45, 18.0);
       for (let rx = 12.5; rx <= 22.0; rx += 3.15) {
-        const rGnd = getH(wx + side * rx, wz + 18.6) - wy;
-        placeMesh(warren, new THREE.BoxGeometry(3.2, 1.15, 0.55), mats.limestone, side * rx, rGnd + 0.3, 18.6);
-        placeMesh(warren, new THREE.BoxGeometry(3.25, 0.16, 0.72), mats.creamStone, side * rx, rGnd + 0.94, 18.6);
+        const rGnd = getH(wx + side * rx, wz + 18.0) - wy;
+        placeMesh(warren, new THREE.BoxGeometry(3.2, 1.15, 0.55), mats.limestone, side * rx, rGnd + 0.3, 18.0);
+        placeMesh(warren, new THREE.BoxGeometry(3.25, 0.16, 0.72), mats.creamStone, side * rx, rGnd + 0.94, 18.0);
       }
-      const endGnd = getH(wx + side * 11.0, wz + 18.6) - wy;
-      placeMesh(warren, new THREE.BoxGeometry(0.95, 1.45, 0.95), mats.creamStone, side * 11.0, endGnd + 0.45, 18.6);
+      const endGnd = getH(wx + side * 11.0, wz + 18.0) - wy;
+      placeMesh(warren, new THREE.BoxGeometry(0.95, 1.45, 0.95), mats.creamStone, side * 11.0, endGnd + 0.45, 18.0);
     }
     addBikeRack(warren, 9.5, getH(wx + 9.5, wz + 9.2) - wy, 9.2, 0, 6, mats.steel, mats.concrete);
     anchors.warrenHall = new THREE.Vector3(wx, wy, wz + 5);
@@ -3451,11 +3460,17 @@ export function buildRegion(ctx) {
     fernow.position.set(fx, fy, fz);
     group.add(fernow);
 
-    // Overhanging Prairie-style limestone cornice & hipped slate roof crown atop y=12.5
-    placeMesh(fernow, new THREE.BoxGeometry(48.2, 0.65, 21.8), mats.creamStone, 0, 12.6, 0);
-    const fernRoof = placeMesh(fernow, new THREE.ConeGeometry(16.5, 4.2, 4), mats.slateRoof, 0, 15.0, 0);
-    fernRoof.rotation.y = Math.PI / 4;
-    fernRoof.scale.set(2.15, 1.0, 0.96);
+    // Limestone cornice trim anchored to exact campusBuilder 3-story eaveY = maxH + 10.95 (41.53m), inset inside OSM bounds
+    // (campusBuilder.js builds Fernow Hall's polygon-exact hipped slate roof)
+    let fernMaxH = -Infinity;
+    for (const [rx, rz] of [
+      [744.70, -56.97], [745.03, -39.65], [757.39, -38.12], [778.14, -38.52],
+      [791.30, -40.01], [790.97, -58.27], [777.60, -59.67], [757.18, -59.29],
+    ]) {
+      fernMaxH = Math.max(fernMaxH, getH(rx, rz));
+    }
+    const fernEaveY = fernMaxH + 10.95 - fy; // world ~41.53m
+    placeMesh(fernow, new THREE.BoxGeometry(46.2, 0.65, 18.0), mats.creamStone, 0, fernEaveY, 0);
 
     // South Mann Dr classical limestone entrance portico (z = +10.6 -> world z = -38.2)
     const fernEntryY = getH(fx, -36.5) - fy;
@@ -3496,10 +3511,17 @@ export function buildRegion(ctx) {
     rice.position.set(rix, riy, riz);
     group.add(rice);
 
-    placeMesh(rice, new THREE.BoxGeometry(44.2, 0.65, 20.6), mats.creamStone, 0, 12.6, 0);
-    const riceRoof = placeMesh(rice, new THREE.ConeGeometry(15.2, 4.0, 4), mats.slateRoof, 0, 14.9, 0);
-    riceRoof.rotation.y = Math.PI / 4;
-    riceRoof.scale.set(2.1, 1.0, 0.96);
+    // Limestone cornice trim anchored to exact campusBuilder 3-story eaveY = maxH + 10.95 (37.10m), inset inside OSM bounds
+    // (campusBuilder.js builds Rice Hall's polygon-exact hipped slate roof)
+    let riceMaxH = -Infinity;
+    for (const [rx, rz] of [
+      [842.76, 23.78], [852.08, 24.88], [875.83, 24.89], [885.11, 23.86],
+      [885.12, 8.08], [875.51, 5.37], [852.13, 5.37], [842.77, 7.87],
+    ]) {
+      riceMaxH = Math.max(riceMaxH, getH(rx, rz));
+    }
+    const riceEaveY = riceMaxH + 10.95 - riy; // world ~37.10m
+    placeMesh(rice, new THREE.BoxGeometry(42.0, 0.65, 15.8), mats.creamStone, 0, riceEaveY, 0);
 
     const riceEntryY = getH(rix, 26.5) - riy;
     placeMesh(rice, new THREE.BoxGeometry(10.0, 1.8, 3.6), mats.limestone, 0, riceEntryY - 0.1, 10.6);
@@ -3552,21 +3574,27 @@ export function buildRegion(ctx) {
     smHall.position.set(smx, smy, smz);
     group.add(smHall);
 
-    // Authentic 1913 Italian Renaissance overhanging bracketed eaves & red Spanish tile hipped roof
-    placeMesh(smHall, new THREE.BoxGeometry(61.4, 0.75, 26.8), mats.creamStone, 0, 12.6, 0);
-    // Decorative timber/stone eaves brackets along North & South cornices
-    for (let bx = -28.0; bx <= 28.0; bx += 4.0) {
-      placeMesh(smHall, new THREE.BoxGeometry(0.42, 0.65, 0.85), mats.wood, bx, 12.0, -13.1, false);
-      placeMesh(smHall, new THREE.BoxGeometry(0.42, 0.65, 0.85), mats.wood, bx, 12.0, 13.1, false);
+    // Authentic 1913 Italian Renaissance bracketed cornice anchored to exact campusBuilder 3-story eaveY = maxH + 10.95 (30.41m)
+    // (campusBuilder.js builds Schoellkopf Memorial Hall's polygon-exact hipped roof)
+    let smMaxH = -Infinity;
+    for (const [rx, rz] of [
+      [519.55, 344.18], [511.78, 344.42], [464.68, 344.92], [460.32, 338.01],
+      [460.14, 320.56], [512.32, 320.03], [519.24, 321.95],
+    ]) {
+      smMaxH = Math.max(smMaxH, getH(rx, rz));
     }
-    const smRoof = placeMesh(smHall, new THREE.ConeGeometry(20.5, 5.2, 4), mats.spanishTile, 0, 15.5, 0);
-    smRoof.rotation.y = Math.PI / 4;
-    smRoof.scale.set(2.18, 1.0, 0.94);
-    // Roof dormers punctuating the Spanish tile hipped roof
+    const smEaveY = smMaxH + 10.95 - smy; // world ~30.41m
+    placeMesh(smHall, new THREE.BoxGeometry(46.8, 0.70, 23.4), mats.creamStone, -1.3, smEaveY, -0.05);
+    // Decorative timber/stone eaves brackets inset within real OSM North & South facades (x=[464.7..511.7], z=[320.6..344.3])
+    for (let bx = -22.0; bx <= 20.01; bx += 4.0) {
+      placeMesh(smHall, new THREE.BoxGeometry(0.42, 0.65, 0.85), mats.wood, bx, smEaveY - 0.55, -11.5, false);
+      placeMesh(smHall, new THREE.BoxGeometry(0.42, 0.65, 0.85), mats.wood, bx, smEaveY - 0.55, 11.4, false);
+    }
+    // Roof dormers seated cleanly above campusBuilder roofBase (smEaveY + 0.68) inside the OSM roof polygon
     for (const dx of [-14.0, 0, 14.0]) {
-      placeMesh(smHall, new THREE.BoxGeometry(2.8, 1.9, 2.6), mats.buffBrick, dx, 14.35, -9.6);
-      placeMesh(smHall, new THREE.BoxGeometry(3.2, 0.35, 3.0), mats.spanishTile, dx, 15.45, -9.6);
-      placeMesh(smHall, new THREE.BoxGeometry(1.6, 1.2, 0.18), mats.archedGlass, dx, 14.35, -10.92, false);
+      placeMesh(smHall, new THREE.BoxGeometry(2.8, 1.9, 2.6), mats.buffBrick, dx, smEaveY + 1.65, -8.5);
+      placeMesh(smHall, new THREE.BoxGeometry(3.2, 0.35, 3.0), mats.spanishTile, dx, smEaveY + 2.75, -8.5);
+      placeMesh(smHall, new THREE.BoxGeometry(1.6, 1.2, 0.18), mats.archedGlass, dx, smEaveY + 1.65, -9.82, false);
     }
 
     // North Campus Rd projecting 2-story classical arched entrance wing (world z ~ 320.0)
@@ -4255,9 +4283,20 @@ export function buildRegion(ctx) {
     emerson.position.set(emx, emy, emz);
     group.add(emerson);
 
-    const emRoofY = getH(711.0, -42.0) - emy + 12.5;
+    // Compute campusBuilder's exact 3-story roof datum from Emerson's L-shaped OSM polygon maxH (~29.98m)
+    let emMaxH = -Infinity;
+    for (const [rx, rz] of [
+      [745.74, -9.74], [745.69, -35.10], [741.76, -35.10], [741.73, -50.51],
+      [729.20, -50.49], [729.19, -54.92], [692.85, -54.87], [692.84, -39.80],
+      [692.86, -30.02], [724.76, -30.06], [724.80, -4.79], [734.26, -4.80],
+      [734.25, -9.71], [743.50, -9.72],
+    ]) {
+      emMaxH = Math.max(emMaxH, getH(rx, rz));
+    }
+    const emEaveY = emMaxH + 10.95 - emy; // world ~40.93m
+    const emPentY = emEaveY + 0.76;       // world ~41.69m
     // Franzen precast concrete parapet coping & continuous upper ribbon clerestory along Mann Dr (-Z)
-    placeMesh(emerson, new THREE.BoxGeometry(36.8, 0.78, 1.4), mats.creamStone, 0, emRoofY + 0.3, 0.6);
+    placeMesh(emerson, new THREE.BoxGeometry(36.3, 0.78, 1.4), mats.creamStone, 0, emEaveY + 0.3, 0.6);
     placeMesh(emerson, new THREE.BoxGeometry(33.0, 2.1, 0.32), mats.mullionGlass, 0, 9.2, -0.15, false);
     placeMesh(emerson, new THREE.BoxGeometry(33.6, 0.45, 0.55), mats.darkBronzeSpandrel, 0, 10.35, -0.2, false);
     placeMesh(emerson, new THREE.BoxGeometry(33.6, 0.45, 0.55), mats.creamStone, 0, 8.05, -0.2, false);
@@ -4290,40 +4329,75 @@ export function buildRegion(ctx) {
     addPlanter(emerson, -7.2, 0.05, -4.2, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
     addPlanter(emerson, 7.2, 0.05, -4.2, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
 
-    // West (x=692.6 => lx=-18.4) & South (z=-4.6 => lz=50.3) Ulrich Franzen vertical brick/precast structural piers
-    for (let wz = 3.0; wz <= 47.0; wz += 6.2) {
-      const pGnd = getH(emx - 18.4, emz + wz) - emy;
-      const pH = Math.max(10.0, emRoofY - pGnd + 0.4);
-      placeMesh(emerson, new THREE.BoxGeometry(0.95, pH, 1.15), mats.bradfieldBrick, -18.4, pGnd + pH * 0.5, wz);
-      placeMesh(emerson, new THREE.BoxGeometry(1.1, 0.45, 1.3), mats.creamStone, -18.4, emRoofY + 0.4, wz);
+    // West structural piers & parapet trimmed to north-wing west face z=[-54.9..-30.0] (lx=-18.15, wz=3..23)
+    for (let wz = 3.0; wz <= 23.01; wz += 5.0) {
+      const pGnd = getH(emx - 18.15, emz + wz) - emy;
+      const pH = Math.max(10.0, emEaveY - pGnd + 0.4);
+      placeMesh(emerson, new THREE.BoxGeometry(0.95, pH, 1.15), mats.bradfieldBrick, -18.15, pGnd + pH * 0.5, wz);
+      placeMesh(emerson, new THREE.BoxGeometry(1.1, 0.45, 1.3), mats.creamStone, -18.15, emEaveY + 0.4, wz);
     }
-    placeMesh(emerson, new THREE.BoxGeometry(1.15, 0.65, 48.0), mats.creamStone, -18.3, emRoofY + 0.35, 25.0);
+    placeMesh(emerson, new THREE.BoxGeometry(1.15, 0.65, 25.0), mats.creamStone, -18.15, emEaveY + 0.35, 12.5);
 
-    for (let sx = -15.0; sx <= 31.0; sx += 6.5) {
-      const pGnd = getH(emx + sx, emz + 50.3) - emy;
-      const pH = Math.max(10.0, emRoofY - pGnd + 0.4);
-      placeMesh(emerson, new THREE.BoxGeometry(1.15, pH, 0.95), mats.bradfieldBrick, sx, pGnd + pH * 0.5, 50.3);
-      placeMesh(emerson, new THREE.BoxGeometry(1.3, 0.45, 1.1), mats.creamStone, sx, emRoofY + 0.4, 50.3);
+    // South structural piers & parapet trimmed to real stepped east-wing south faces:
+    // West sub-face x=[724.8..734.26], z=-4.80 (lz=50.1) & East sub-face x=[734.25..745.74], z=-9.72 (lz=45.18)
+    for (const sx of [14.6, 18.8, 22.8]) {
+      const pGnd = getH(emx + sx, emz + 50.1) - emy;
+      const pH = Math.max(10.0, emEaveY - pGnd + 0.4);
+      placeMesh(emerson, new THREE.BoxGeometry(1.15, pH, 0.95), mats.bradfieldBrick, sx, pGnd + pH * 0.5, 50.1);
+      placeMesh(emerson, new THREE.BoxGeometry(1.3, 0.45, 1.1), mats.creamStone, sx, emEaveY + 0.4, 50.1);
     }
-    placeMesh(emerson, new THREE.BoxGeometry(49.5, 0.65, 1.15), mats.creamStone, 8.0, emRoofY + 0.35, 50.2);
+    placeMesh(emerson, new THREE.BoxGeometry(9.5, 0.65, 1.15), mats.creamStone, 18.55, emEaveY + 0.35, 50.1);
+    for (const sx of [24.5, 29.2, 33.8]) {
+      const pGnd = getH(emx + sx, emz + 45.18) - emy;
+      const pH = Math.max(10.0, emEaveY - pGnd + 0.4);
+      placeMesh(emerson, new THREE.BoxGeometry(1.15, pH, 0.95), mats.bradfieldBrick, sx, pGnd + pH * 0.5, 45.18);
+      placeMesh(emerson, new THREE.BoxGeometry(1.3, 0.45, 1.1), mats.creamStone, sx, emEaveY + 0.4, 45.18);
+    }
+    placeMesh(emerson, new THREE.BoxGeometry(11.4, 0.65, 1.15), mats.creamStone, 29.0, emEaveY + 0.35, 45.18);
 
-    // Brutalist concrete rooftop mechanical penthouse, louver screens & twin lab exhaust stacks (emRoofY + 0.76)
-    const emPentY = emRoofY + 0.76;
-    placeMesh(emerson, new THREE.BoxGeometry(15.6, 2.9, 9.6), mats.concrete, 8.0, emPentY + 1.45, 25.0);
-    placeMesh(emerson, new THREE.BoxGeometry(16.2, 0.32, 10.2), mats.creamStone, 8.0, emPentY + 3.05, 25.0);
+    // Inner-L courtyard structural piers along recessed north-wing south wall (z=-30.04, x=696..722) & east-wing west wall (x=724.78, z=-27..-8)
+    for (let cx = -15.0; cx <= 11.01; cx += 6.5) {
+      const pGnd = getH(emx + cx, emz + 24.86) - emy;
+      const pH = Math.max(10.0, emEaveY - pGnd + 0.4);
+      placeMesh(emerson, new THREE.BoxGeometry(1.15, pH, 0.95), mats.bradfieldBrick, cx, pGnd + pH * 0.5, 24.86);
+      placeMesh(emerson, new THREE.BoxGeometry(1.3, 0.45, 1.1), mats.creamStone, cx, emEaveY + 0.4, 24.86);
+    }
+    placeMesh(emerson, new THREE.BoxGeometry(31.8, 0.65, 1.15), mats.creamStone, -2.2, emEaveY + 0.35, 24.86);
+    for (let cz = 27.9; cz <= 46.91; cz += 6.3) {
+      const pGnd = getH(emx + 13.78, emz + cz) - emy;
+      const pH = Math.max(10.0, emEaveY - pGnd + 0.4);
+      placeMesh(emerson, new THREE.BoxGeometry(0.95, pH, 1.15), mats.bradfieldBrick, 13.78, pGnd + pH * 0.5, cz);
+      placeMesh(emerson, new THREE.BoxGeometry(1.1, 0.45, 1.3), mats.creamStone, 13.78, emEaveY + 0.4, cz);
+    }
+    placeMesh(emerson, new THREE.BoxGeometry(1.15, 0.65, 25.2), mats.creamStone, 13.78, emEaveY + 0.35, 37.5);
+
+    // Brutalist concrete rooftop mechanical penthouse, louver screens & twin lab exhaust stacks seated at emPentY inside north wing (world 716.0, -42.5)
+    const pentLx = 5.0;
+    const pentLz = 12.4;
+    placeMesh(emerson, new THREE.BoxGeometry(15.6, 2.9, 9.6), mats.concrete, pentLx, emPentY + 1.45, pentLz);
+    placeMesh(emerson, new THREE.BoxGeometry(16.2, 0.32, 10.2), mats.creamStone, pentLx, emPentY + 3.05, pentLz);
     for (let ly = 0.65; ly <= 2.45; ly += 0.45) {
-      placeMesh(emerson, new THREE.BoxGeometry(12.8, 0.16, 0.16), mats.darkConcrete, 8.0, emPentY + ly, 29.88, false);
-      placeMesh(emerson, new THREE.BoxGeometry(12.8, 0.16, 0.16), mats.darkConcrete, 8.0, emPentY + ly, 20.12, false);
+      placeMesh(emerson, new THREE.BoxGeometry(12.8, 0.16, 0.16), mats.darkConcrete, pentLx, emPentY + ly, pentLz + 4.88, false);
+      placeMesh(emerson, new THREE.BoxGeometry(12.8, 0.16, 0.16), mats.darkConcrete, pentLx, emPentY + ly, pentLz - 4.88, false);
     }
-    for (const sx of [4.2, 11.8]) {
-      placeMesh(emerson, new THREE.CylinderGeometry(0.45, 0.54, 3.6, 10), mats.barrelMetal, sx, emPentY + 4.8, 25.0);
+    for (const sx of [pentLx - 3.8, pentLx + 3.8]) {
+      placeMesh(emerson, new THREE.CylinderGeometry(0.45, 0.54, 3.6, 10), mats.barrelMetal, sx, emPentY + 4.8, pentLz);
     }
 
     // Grounded elevated brick-and-concrete terrace link from Emerson South (z=-4.5) toward Bradfield North plinth (z=5.5, x=720..732)
     const linkLocalX = 15.0; // world x=726.0 (x=720..732)
     const linkLocalZ = 55.4; // world z=+0.5 (z=-4.5..+5.5)
+    let linkMinDem = Infinity;
+    for (const lx of [720.0, 732.0]) {
+      for (const lz of [-4.5, 5.5]) {
+        linkMinDem = Math.min(linkMinDem, getH(lx, lz));
+      }
+    }
     const linkGndY = getH(emx + linkLocalX, emz + linkLocalZ) - emy;
-    placeMesh(emerson, new THREE.BoxGeometry(12.0, 2.6, 10.4), mats.darkConcrete, linkLocalX, linkGndY - 0.85, linkLocalZ);
+    const linkBaseTop = linkGndY + 0.45;
+    const linkBaseBot = (linkMinDem - 0.8) - emy;
+    const linkBaseH = linkBaseTop - linkBaseBot;
+    placeMesh(emerson, new THREE.BoxGeometry(12.0, linkBaseH, 10.4), mats.darkConcrete, linkLocalX, (linkBaseTop + linkBaseBot) * 0.5, linkLocalZ);
     placeMesh(emerson, new THREE.BoxGeometry(12.2, 0.24, 10.6), mats.concrete, linkLocalX, linkGndY + 0.55, linkLocalZ);
     for (const side of [-1, 1]) {
       placeMesh(emerson, new THREE.BoxGeometry(0.65, 1.05, 10.4), mats.bradfieldBrick, linkLocalX + side * 5.75, linkGndY + 1.15, linkLocalZ);
@@ -4346,8 +4420,45 @@ export function buildRegion(ctx) {
     botanic.position.set(bgx, bgy, bgz);
     group.add(botanic);
 
-    // Local Finger Lakes limestone terraced base (sunk 4.0m for smooth grounding)
-    placeMesh(botanic, new THREE.BoxGeometry(24.0, 4.6, 16.0), mats.warmStone, 0, -1.9, 2.0);
+    // Local Finger Lakes limestone terraced base extended downward to minCornerDEM - 1.2m (~9.0m world) across the 9.7m slope
+    let nevinMinH = Infinity;
+    for (const sx of [-12.0, 12.0]) {
+      for (const sz of [-6.0, 10.0]) {
+        nevinMinH = Math.min(nevinMinH, getH(bgx + sx, bgz + sz));
+      }
+    }
+    const plinthTop = 0.40;
+    const plinthBot = (nevinMinH - 1.2) - bgy;
+    const plinthH = plinthTop - plinthBot;
+    placeMesh(botanic, new THREE.BoxGeometry(24.0, plinthH, 16.0), mats.warmStone, 0, (plinthTop + plinthBot) * 0.5, 2.0);
+    // Stepped uphill retaining cheek wall along the south/SW hillside edge (DEM up to 17.46m)
+    const addSteppedRetainingCheek = (x1, z1, x2, z2, thickness, hAboveDem) => {
+      const dist = Math.hypot(x2 - x1, z2 - z1);
+      const segs = Math.max(1, Math.round(dist / 3.5));
+      const isAlongX = Math.abs(x2 - x1) >= Math.abs(z2 - z1);
+      for (let i = 0; i < segs; i++) {
+        const t0 = i / segs;
+        const t1 = (i + 1) / segs;
+        const ax = x1 + (x2 - x1) * t0;
+        const az = z1 + (z2 - z1) * t0;
+        const bx = x1 + (x2 - x1) * t1;
+        const bz = z1 + (z2 - z1) * t1;
+        const h0 = getH(bgx + ax, bgz + az);
+        const h1 = getH(bgx + bx, bgz + bz);
+        const segTop = (Math.max(h0, h1) + hAboveDem) - bgy;
+        const segBot = Math.min(plinthTop - 0.5, (Math.min(h0, h1) - 0.8) - bgy);
+        const segH = segTop - segBot;
+        const mx = (ax + bx) * 0.5;
+        const mz = (az + bz) * 0.5;
+        const segLen = dist / segs + 0.08;
+        const sx = isAlongX ? segLen : thickness;
+        const sz = isAlongX ? thickness : segLen;
+        placeMesh(botanic, new THREE.BoxGeometry(sx, segH, sz), mats.warmStone, mx, (segTop + segBot) * 0.5, mz);
+        placeMesh(botanic, new THREE.BoxGeometry(sx + 0.16, 0.18, sz + 0.16), mats.creamStone, mx, segTop + 0.09, mz);
+      }
+    };
+    addSteppedRetainingCheek(-12.0, 10.2, 12.0, 10.2, 0.85, 0.55);
+    addSteppedRetainingCheek(-12.2, 2.0, -12.2, 10.2, 0.85, 0.55);
     // Nevin Welcome Center 2-story glass-and-ipe-wood pavilion (Baird Sampson Neuert, 2011)
     placeMesh(botanic, new THREE.BoxGeometry(19.6, 6.8, 12.2), mats.mullionGlass, 0, 3.8, 2.0);
     // Interior/rear Finger Lakes stone feature wall anchoring the pavilion into the garden slope
@@ -4426,11 +4537,32 @@ export function buildRegion(ctx) {
       lampMat: mats.warmLamp,
     });
 
-    // Dry-laid Finger Lakes stone garden walls framing the Robison Herb Garden terrace (-Z toward Forest Home Dr)
+    // Dry-laid Finger Lakes stone garden walls stepped in ~3.5m terrain-following segments across the 9.7m slope
     const addStoneWall = (wx, wz, lenX, lenZ, h = 1.15) => {
-      const wy = getH(bgx + wx, bgz + wz) - bgy;
-      placeMesh(botanic, new THREE.BoxGeometry(lenX, h + 1.2, lenZ), mats.warmStone, wx, wy + h / 2 - 0.6, wz);
-      placeMesh(botanic, new THREE.BoxGeometry(lenX + 0.16, 0.18, lenZ + 0.16), mats.creamStone, wx, wy + h + 0.06, wz);
+      const isAlongX = lenX >= lenZ;
+      const totalLen = isAlongX ? lenX : lenZ;
+      const thickness = isAlongX ? lenZ : lenX;
+      const segs = Math.max(1, Math.round(totalLen / 3.5));
+      const stepLen = totalLen / segs;
+      for (let i = 0; i < segs; i++) {
+        const off0 = -totalLen * 0.5 + i * stepLen;
+        const off1 = off0 + stepLen;
+        const ax = isAlongX ? wx + off0 : wx;
+        const az = isAlongX ? wz : wz + off0;
+        const bx = isAlongX ? wx + off1 : wx;
+        const bz = isAlongX ? wz : wz + off1;
+        const h0 = getH(bgx + ax, bgz + az);
+        const h1 = getH(bgx + bx, bgz + bz);
+        const wallTop = (Math.max(h0, h1) + h) - bgy;
+        const wallBot = (Math.min(h0, h1) - 0.6) - bgy;
+        const wallH = wallTop - wallBot;
+        const mx = (ax + bx) * 0.5;
+        const mz = (az + bz) * 0.5;
+        const sx = isAlongX ? stepLen + 0.06 : thickness;
+        const sz = isAlongX ? thickness : stepLen + 0.06;
+        placeMesh(botanic, new THREE.BoxGeometry(sx, wallH, sz), mats.warmStone, mx, (wallTop + wallBot) * 0.5, mz);
+        placeMesh(botanic, new THREE.BoxGeometry(sx + 0.16, 0.18, sz + 0.16), mats.creamStone, mx, wallTop + 0.09, mz);
+      }
     };
     // North perimeter stone garden walls with central gateway opening
     addStoneWall(-12.5, -15.5, 13.0, 0.85, 1.1);

@@ -2754,41 +2754,68 @@ export function buildRegion(ctx) {
     portico.add(plaque);
     dickson.add(portico);
 
+    // Compute campusBuilder's exact 5-story roof datum from Clara Dickson's OSM footprint maxH (16.37m)
+    let cdMaxH = -Infinity;
+    for (const [rx, rz] of [
+      [431.48, -748.55], [440.25, -757.82], [455.22, -759.78], [464.25, -751.23],
+      [473.71, -761.24], [480.20, -756.88], [419.22, -735.58], [445.20, -786.95],
+      [507.93, -751.69], [431.98, -671.51], [393.71, -732.22],
+    ]) {
+      cdMaxH = Math.max(cdMaxH, getH(rx, rz));
+    }
+    const cdEaveY = cdMaxH + 18.25;       // 34.62m
+    const cdRoofBase = cdEaveY + 0.68;    // 35.30m
+    const cdRoofPeak = cdRoofBase + 2.60; // 37.90m
+
     // Signature Georgian octagonal white-painted wood cupola crowning the central ridge behind the SE portico
     const sinR = Math.sin(rotY);
     const cosR = Math.cos(rotY);
     const cupola = new THREE.Group();
-    cupola.position.set(-sinR * 5.5, entGround, -cosR * 5.5);
+    const cupolaBaseY = (cdRoofPeak - 0.60) - py;
+    cupola.position.set(459.5 - px, cupolaBaseY, -765.0 - pz);
     cupola.rotation.y = rotY;
-    addBox(cupola, 3.8, 3.4, 3.8, mat.crispWhite, 0, 15.1, 0, true);
-    addBox(cupola, 4.15, 0.28, 4.15, mat.crispWhite, 0, 16.9, 0, true);
-    addCyl(cupola, 1.56, 1.62, 2.8, 8, mat.crispWhite, 0, 18.4, 0, true);
-    addCyl(cupola, 1.48, 1.48, 1.65, 8, mat.warmWindow, 0, 18.4, 0, false);
+    addBox(cupola, 3.8, 3.4, 3.8, mat.crispWhite, 0, 1.7, 0, true);
+    addBox(cupola, 4.15, 0.28, 4.15, mat.crispWhite, 0, 3.5, 0, true);
+    addCyl(cupola, 1.56, 1.62, 2.8, 8, mat.crispWhite, 0, 5.0, 0, true);
+    addCyl(cupola, 1.48, 1.48, 1.65, 8, mat.warmWindow, 0, 5.0, 0, false);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const pil = addBox(cupola, 0.24, 2.75, 0.26, mat.crispWhite, Math.cos(a) * 1.58, 18.4, Math.sin(a) * 1.58, false);
+      const pil = addBox(cupola, 0.24, 2.75, 0.26, mat.crispWhite, Math.cos(a) * 1.58, 5.0, Math.sin(a) * 1.58, false);
       pil.rotation.y = -a + Math.PI / 2;
     }
-    addCyl(cupola, 1.82, 1.82, 0.24, 8, mat.crispWhite, 0, 19.9, 0, true);
+    addCyl(cupola, 1.82, 1.82, 0.24, 8, mat.crispWhite, 0, 6.5, 0, true);
     const cupolaDome = new THREE.Mesh(
       new THREE.SphereGeometry(1.58, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
       mat.copperPatina
     );
-    cupolaDome.position.set(0, 20.0, 0);
+    cupolaDome.position.set(0, 6.6, 0);
     cupolaDome.castShadow = true;
     cupola.add(cupolaDome);
-    addCyl(cupola, 0.22, 0.62, 0.9, 8, mat.copperPatina, 0, 21.75, 0, true);
-    addCyl(cupola, 0.03, 0.09, 2.1, 6, mat.crispWhite, 0, 23.15, 0, false);
+    addCyl(cupola, 0.22, 0.62, 0.9, 8, mat.copperPatina, 0, 8.35, 0, true);
+    addCyl(cupola, 0.03, 0.09, 2.1, 6, mat.crispWhite, 0, 9.75, 0, false);
     dickson.add(cupola);
 
-    // Crisp white-trimmed gabled slate 5th-floor dormers (InstancedMesh) along inner U-courtyard roof slopes
+    // Crisp white-trimmed gabled slate 5th-floor dormers (InstancedMesh) inset 1.8m inside real OSM inner-courtyard roof slopes
     const dormerSpecs = [];
-    for (const dx of [-16.0, -11.5, -7.0, 7.0, 11.5, 16.0]) {
-      dormerSpecs.push({ px: dx, pz: -2.2, ry: rotY });
-    }
-    for (const dz of [4.5, 9.5, 14.5, 19.5]) {
-      dormerSpecs.push({ px: 18.5, pz: dz, ry: rotY - Math.PI / 2 });
-      dormerSpecs.push({ px: -18.5, pz: dz, ry: rotY + Math.PI / 2 });
+    const dormerEdges = [
+      { a: [464.25, -751.23], b: [455.22, -759.78], fracs: [0.26, 0.55, 0.84] },
+      { a: [473.71, -761.24], b: [464.25, -751.23], fracs: [0.18, 0.48, 0.76] },
+      { a: [480.20, -756.88], b: [474.61, -762.19], fracs: [0.30, 0.70] },
+      { a: [440.25, -757.82], b: [431.48, -748.55], fracs: [0.20, 0.50, 0.80] },
+      { a: [431.48, -748.55], b: [419.22, -735.58], fracs: [0.20, 0.50, 0.80] },
+    ];
+    for (const edge of dormerEdges) {
+      const dx = edge.b[0] - edge.a[0];
+      const dz = edge.b[1] - edge.a[1];
+      const len = Math.hypot(dx, dz);
+      const inX = -dz / len;
+      const inZ = dx / len;
+      const outRy = Math.atan2(-inX, -inZ);
+      for (const f of edge.fracs) {
+        const wx = edge.a[0] + dx * f + inX * 1.8;
+        const wz = edge.a[1] + dz * f + inZ * 1.8;
+        dormerSpecs.push({ lx: wx - px, lz: wz - pz, ry: outRy });
+      }
     }
     const dormBodyGeo = new THREE.BoxGeometry(1.48, 1.52, 1.45);
     const dormWinGeo = new THREE.BoxGeometry(0.86, 1.08, 0.12);
@@ -2803,20 +2830,18 @@ export function buildRegion(ctx) {
     const dormWins = new THREE.InstancedMesh(dormWinGeo, mat.warmWindow, dormerSpecs.length);
     const dormRoofs = new THREE.InstancedMesh(dormRoofGeo, mat.slateRoof, dormerSpecs.length);
     const dDummy = new THREE.Object3D();
+    const dormerY = (cdRoofBase + 0.35) - py;
     dormerSpecs.forEach((ds, idx) => {
-      const lx = ds.px * cosR + ds.pz * sinR;
-      const lz = -ds.px * sinR + ds.pz * cosR;
-      const ly = entGround + 12.6;
-      dDummy.position.set(lx, ly + 0.76, lz);
+      dDummy.position.set(ds.lx, dormerY + 0.76, ds.lz);
       dDummy.rotation.set(0, ds.ry, 0);
       dDummy.updateMatrix();
       dormBodies.setMatrixAt(idx, dDummy.matrix);
 
-      dDummy.position.set(lx + Math.sin(ds.ry) * 0.74, ly + 0.78, lz + Math.cos(ds.ry) * 0.74);
+      dDummy.position.set(ds.lx + Math.sin(ds.ry) * 0.74, dormerY + 0.78, ds.lz + Math.cos(ds.ry) * 0.74);
       dDummy.updateMatrix();
       dormWins.setMatrixAt(idx, dDummy.matrix);
 
-      dDummy.position.set(lx, ly + 1.52, lz);
+      dDummy.position.set(ds.lx, dormerY + 1.52, ds.lz);
       dDummy.updateMatrix();
       dormRoofs.setMatrixAt(idx, dDummy.matrix);
     });
@@ -2825,15 +2850,15 @@ export function buildRegion(ctx) {
     dormRoofs.instanceMatrix.needsUpdate = true;
     dickson.add(dormBodies, dormWins, dormRoofs);
 
-    // Two Georgian brick-and-limestone wing-end secondary entrances where branching courtyard walks meet U-wings
+    // Two Georgian brick-and-limestone wing-end secondary entrances snapped flush onto real NE & SW inner-courtyard OSM edges
     const wingEntrances = [
-      { px: 13.5, pz: 11.0, ry: rotY - Math.PI / 2 },
-      { px: -12.5, pz: 11.0, ry: rotY + Math.PI / 2 },
+      { wx: 477.41, wz: -759.54, ry: -0.760 }, // NE inner-courtyard edge (480.20,-756.88)->(474.61,-762.19)
+      { wx: 435.87, wz: -753.18, ry: 0.813 },  // SW inner-courtyard edge (440.25,-757.82)->(431.48,-748.55)
     ];
     for (const we of wingEntrances) {
-      const lx = we.px * cosR + we.pz * sinR;
-      const lz = -we.px * sinR + we.pz * cosR;
-      const weY = getH(px + lx, pz + lz) - py;
+      const lx = we.wx - px;
+      const lz = we.wz - pz;
+      const weY = getH(we.wx, we.wz) - py;
       const wg = new THREE.Group();
       wg.position.set(lx, weY, lz);
       wg.rotation.y = we.ry;
@@ -2852,10 +2877,13 @@ export function buildRegion(ctx) {
       dickson.add(wg);
     }
 
-    // Terrain-following main courtyard walk + branching paths to the north & south U-wings
+    // Terrain-following main courtyard walk + branching paths meeting the NE & SW wing-end stoops
     addTerrainWalkway(dickson, sinR * 4.8, cosR * 4.8, sinR * 17.5, cosR * 17.5, 4.0, mat.bluestone, mat.limestone);
-    addTerrainWalkway(dickson, sinR * 11.0, cosR * 11.0, sinR * 11.0 + cosR * 11.0, cosR * 11.0 - sinR * 11.0, 2.4, mat.bluestone);
-    addTerrainWalkway(dickson, sinR * 11.0, cosR * 11.0, sinR * 11.0 - cosR * 10.0, cosR * 11.0 + sinR * 10.0, 2.4, mat.bluestone);
+    for (const we of wingEntrances) {
+      const targetX = (we.wx - px) + Math.sin(we.ry) * 2.2;
+      const targetZ = (we.wz - pz) + Math.cos(we.ry) * 2.2;
+      addTerrainWalkway(dickson, sinR * 11.0, cosR * 11.0, targetX, targetZ, 2.4, mat.bluestone);
+    }
 
     // Courtyard monument sign, benches, planters, foundation shrubs, ornamental trees & bike rack
     addMonumentSign(dickson, 12.2, 16.0, rotY, 'CLARA DICKSON HALL', '#B31B1B', '#FFFFFF', 3.8);
@@ -4310,14 +4338,31 @@ export function buildRegion(ctx) {
 
     function addTownhouseRow(lx, lz, rotY, units = 4) {
       const row = new THREE.Group();
-      const ry = getH(cx + lx, cz + lz) - cy;
-      row.position.set(lx, ry, lz);
-      row.rotation.y = rotY;
       const unitW = 6.2;
       const totalW = units * unitW;
       const depth = 9.2;
-      // Sunk concrete foundation + warm brick lower story + off-white clapboard upper story
-      addBox(row, totalW + 0.4, 3.0, depth + 0.4, mat.concrete, 0, -1.2, 0, true);
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      let minCornerH = Infinity;
+      let maxCornerH = -Infinity;
+      for (const sx of [-totalW / 2, totalW / 2]) {
+        for (const sz of [-depth / 2, depth / 2]) {
+          const wx = cx + lx + sx * cosR + sz * sinR;
+          const wz = cz + lz - sx * sinR + sz * cosR;
+          const h = getH(wx, wz);
+          if (h < minCornerH) minCornerH = h;
+          if (h > maxCornerH) maxCornerH = h;
+        }
+      }
+      const floorWorldY = maxCornerH + 0.15;
+      const ry = floorWorldY - cy;
+      row.position.set(lx, ry, lz);
+      row.rotation.y = rotY;
+      // Sloped concrete foundation extending down to minCornerH - 1.0 + warm brick lower story + clapboard upper story
+      const foundTop = 0.30;
+      const foundBot = (minCornerH - 1.0) - floorWorldY;
+      const foundH = foundTop - foundBot;
+      addBox(row, totalW + 0.4, foundH, depth + 0.4, mat.concrete, 0, (foundTop + foundBot) * 0.5, 0, true);
       addBox(row, totalW, 3.2, depth, mat.brickWarm, 0, 1.9, 0, true);
       addBox(row, totalW + 0.16, 0.22, depth + 0.16, mat.precastTrim, 0, 3.55, 0, false);
       addBox(row, totalW, 2.8, depth, mat.offWhite, 0, 5.05, 0, true);
@@ -4326,10 +4371,18 @@ export function buildRegion(ctx) {
       // Individual townhouse unit doors, pitched entry canopies & 6-over-6 windows
       for (let u = 0; u < units; u++) {
         const ux = -totalW / 2 + (u + 0.5) * unitW;
-        // Front (+Z) door + small timber porch canopy + concrete step
+        // Front (+Z) door + small timber porch canopy + locally DEM-grounded concrete step
         addBox(row, 1.15, 2.2, 0.16, mat.timber, ux - 1.35, 1.4, depth / 2 + 0.05, false);
         addBox(row, 1.9, 0.16, 1.15, mat.slateRoof, ux - 1.35, 2.72, depth / 2 + 0.55, true);
-        addBox(row, 1.8, 0.5, 1.1, mat.concrete, ux - 1.35, 0.08, depth / 2 + 0.55, true);
+        const stepLx = ux - 1.35;
+        const stepLz = depth / 2 + 0.55;
+        const stepWx = cx + lx + stepLx * cosR + stepLz * sinR;
+        const stepWz = cz + lz - stepLx * sinR + stepLz * cosR;
+        const stepLocalDem = getH(stepWx, stepWz) - floorWorldY;
+        const stepTop = Math.max(0.30, stepLocalDem + 0.25);
+        const stepBot = stepLocalDem - 0.60;
+        const stepH = stepTop - stepBot;
+        addBox(row, 1.8, stepH, 1.1, mat.concrete, stepLx, (stepTop + stepBot) * 0.5, stepLz, true);
         // Front ground & upper windows
         addBox(row, 1.4, 1.35, 0.14, mat.warmWindow, ux + 1.1, 1.9, depth / 2 + 0.06, false);
         addBox(row, 0.08, 1.4, 0.18, mat.crispWhite, ux + 1.1, 1.9, depth / 2 + 0.09, false);
@@ -4342,8 +4395,21 @@ export function buildRegion(ctx) {
       th.add(row);
     }
 
-    // Grounded grassy quad lawn pad for the Townhouse Community (extends cleanly north of terrain z_min)
-    addBox(th, 82.0, 1.2, 54.0, mat.pineGreen, 0, -0.68, 2.0, true);
+    // Terrain-draped grassy quad lawn pad following the E-W DEM slope across 82m x 54m
+    const lawnGeo = new THREE.PlaneGeometry(82.0, 54.0, 16, 12);
+    lawnGeo.rotateX(-Math.PI / 2);
+    const lawnPos = lawnGeo.attributes.position;
+    for (let i = 0; i < lawnPos.count; i++) {
+      const vx = lawnPos.getX(i);
+      const vz = lawnPos.getZ(i);
+      lawnPos.setY(i, getH(cx + vx, cz + 2.0 + vz) - cy + 0.05);
+    }
+    lawnPos.needsUpdate = true;
+    lawnGeo.computeVertexNormals();
+    const lawnMesh = new THREE.Mesh(lawnGeo, mat.pineGreen);
+    lawnMesh.position.set(0, 0, 2.0);
+    lawnMesh.receiveShadow = true;
+    th.add(lawnMesh);
 
     // Two paired townhouse clusters (Units A–D west quad, Units E–H east quad)
     addTownhouseRow(-24.0, -10.0, 0, 4);
@@ -4352,10 +4418,23 @@ export function buildRegion(ctx) {
     addTownhouseRow(24.0, 8.5, Math.PI, 4);
 
     // Townhouse Community Center pavilion between the quads facing south toward Jessup Rd
-    const ccY = getH(cx, cz + 18.0) - cy;
+    let ccMinH = Infinity;
+    let ccMaxH = -Infinity;
+    for (const sx of [-7.0, 7.0]) {
+      for (const sz of [-4.6, 4.6]) {
+        const h = getH(cx + sx, cz + 18.0 + sz);
+        if (h < ccMinH) ccMinH = h;
+        if (h > ccMaxH) ccMaxH = h;
+      }
+    }
+    const ccFloorWorldY = ccMaxH + 0.15;
+    const ccY = ccFloorWorldY - cy;
     const cc = new THREE.Group();
     cc.position.set(0, ccY, 18.0);
-    addBox(cc, 14.4, 3.0, 9.6, mat.concrete, 0, -1.2, 0, true);
+    const ccFoundTop = 0.30;
+    const ccFoundBot = (ccMinH - 1.0) - ccFloorWorldY;
+    const ccFoundH = ccFoundTop - ccFoundBot;
+    addBox(cc, 14.4, ccFoundH, 9.6, mat.concrete, 0, (ccFoundTop + ccFoundBot) * 0.5, 0, true);
     addBox(cc, 14.0, 4.0, 9.2, mat.brickRed, 0, 2.3, 0, true);
     addGableRoof(cc, 10.0, 2.6, 14.6, mat.slateRoof, 0, 4.3, 0, false);
     addBox(cc, 4.6, 2.7, 0.22, mat.atriumGlass, 0, 1.75, 4.62, false);

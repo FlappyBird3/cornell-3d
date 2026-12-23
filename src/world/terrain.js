@@ -46,6 +46,35 @@ const glslColor = (hex) => {
   return `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
 };
 
+// Sun/moon glint + rain response of the water surface per weather & time preset (cayuga / campus = glint strength)
+const WATER_GLINT = {
+  clear: {
+    day: { color: '#fff5dc', cayuga: 0.65, campus: 0.65 },
+    sunset: { color: '#ffbe6b', cayuga: 1.15, campus: 0.95 },
+    night: { color: '#bdd6ff', cayuga: 0.88, campus: 0.88 },
+  },
+  winter: {
+    day: { color: '#eaf2fc', cayuga: 0.42, campus: 0.42 },
+    sunset: { color: '#ffd0a0', cayuga: 0.42, campus: 0.42 },
+    night: { color: '#c4d6f2', cayuga: 0.42, campus: 0.42 },
+  },
+  rain: {
+    day: { color: '#c4d2e0', cayuga: 0.18, campus: 0.18 },
+    sunset: { color: '#dcb99c', cayuga: 0.18, campus: 0.18 },
+    night: { color: '#8fa6c8', cayuga: 0.18, campus: 0.18 },
+  },
+};
+
+const SNOW_EMISSIVE = {
+  day: { color: '#c8d8eb', intensity: 0.28, sparkle: 0.9 },
+  sunset: { color: '#ddbca8', intensity: 0.2, sparkle: 0.7 },
+  night: { color: '#3d5478', intensity: 0.1, sparkle: 0.35 },
+};
+
+const WET_SHEEN = { day: 0.22, sunset: 0.26, night: 0.12 };
+
+const SKIRT_COLOR = { winter: '#9fb2c7', rain: '#25303b', sunset: '#2c2734', night: '#0d1526', day: '#233328' };
+
 const smoothstep = (e0, e1, x) => {
   const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
@@ -141,11 +170,19 @@ export class CampusTerrain {
       uTime: { value: 0 },
       uFlowSpeed: { value: 1.0 },
       uSkySheen: { value: new THREE.Color('#8ec5e8') },
+      uSunDir: { value: new THREE.Vector3(-440, 108, -90).normalize() },
+      uGlintColor: { value: new THREE.Color('#ffbe6b') },
+      uGlintStrength: { value: 0.95 },
+      uRainRipples: { value: 0 },
     };
     this._lakeUniforms = {
       uTime: this._waterUniforms.uTime,
       uFlowSpeed: { value: 0.42 },
       uSkySheen: this._waterUniforms.uSkySheen,
+      uSunDir: this._waterUniforms.uSunDir,
+      uGlintColor: this._waterUniforms.uGlintColor,
+      uGlintStrength: { value: 1.15 },
+      uRainRipples: this._waterUniforms.uRainRipples,
     };
     this._grassUniforms = {
       uTime: { value: 0 },
@@ -158,11 +195,17 @@ export class CampusTerrain {
     this._terrainUniforms = {
       uSnowBlend: { value: 0 },
       uRainWet: { value: 0 },
+      uSunDir: this._waterUniforms.uSunDir,
+      uSkySheen: this._waterUniforms.uSkySheen,
+      uWetSheenStrength: { value: WET_SHEEN.sunset },
+      uSnowSparkle: { value: SNOW_EMISSIVE.sunset.sparkle },
     };
+    this._timePreset = 'sunset';
     this._mistUniforms = null;
     this.waterfalls = [];
     this.waterMat = null;
     this.lakeMat = null;
+    this.skirtMat = null;
     this.foamMat = null;
     this.plungeMat = null;
     this.waterTex = null;
@@ -227,6 +270,10 @@ export class CampusTerrain {
       shader.uniforms.uTime = uniforms.uTime;
       shader.uniforms.uFlowSpeed = uniforms.uFlowSpeed;
       shader.uniforms.uSkySheen = uniforms.uSkySheen;
+      shader.uniforms.uSunDir = uniforms.uSunDir;
+      shader.uniforms.uGlintColor = uniforms.uGlintColor;
+      shader.uniforms.uGlintStrength = uniforms.uGlintStrength;
+      shader.uniforms.uRainRipples = uniforms.uRainRipples;
 
       if (enableShoreFoam) {
         shader.vertexShader =
@@ -240,8 +287,37 @@ export class CampusTerrain {
 
       shader.fragmentShader =
         (enableShoreFoam ? '#define USE_SHORE_FOAM\nvarying float vShore;\n' : '') +
-        'uniform float uTime;\nuniform float uFlowSpeed;\nuniform vec3 uSkySheen;\n' +
-        shader.fragmentShader;
+        `uniform float uTime;
+         uniform float uFlowSpeed;
+         uniform vec3 uSkySheen;
+         uniform vec3 uSunDir;
+         uniform vec3 uGlintColor;
+         uniform float uGlintStrength;
+         uniform float uRainRipples;
+
+         vec3 rippleHash(vec2 c) {
+           vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
+           q += dot(q, q.yxz + 33.33);
+           return fract((q.xxy + q.yzz) * q.zyx);
+         }
+
+         // One expanding, fading ring per cell; returns the surface tilt (xy) it adds
+         vec2 rainRings(vec2 uv, float cells, float rate, float footprint) {
+           vec2 p = uv * cells;
+           float fade = 1.0 - smoothstep(0.12, 0.42, footprint * cells);
+           if (fade <= 0.0) return vec2(0.0);
+           vec2 cell = floor(p);
+           float seed = rippleHash(cell).x;
+           float cycle = uTime * rate + seed;
+           float age = fract(cycle);
+           vec3 h = rippleHash(cell + floor(cycle) * 7.0);
+           vec2 d = fract(p) - 0.5 - (h.yz - 0.5) * 0.3;
+           float dist = length(d);
+           float front = dist - age * 0.34;
+           float ring = sin(front * 46.0) * exp(-front * front * 260.0) * (1.0 - age) * step(0.35, h.x);
+           return d / max(dist, 0.001) * ring * fade;
+         }
+` + shader.fragmentShader;
 
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
@@ -252,16 +328,37 @@ export class CampusTerrain {
            vec3 mapN2 = texture2D( normalMap, wUv2 ).xyz * 2.0 - 1.0;
            vec3 mapN = normalize( vec3( ( mapN1.xy + mapN2.xy ) * 0.65, max( 0.25, ( mapN1.z + mapN2.z ) * 0.5 ) ) );
            mapN.xy *= normalScale;
+           if ( uRainRipples > 0.01 ) {
+             vec2 wFoot = fwidth( vNormalMapUv );
+             float wFootprint = max( wFoot.x, wFoot.y );
+             vec2 wRipple = rainRings( vNormalMapUv, 34.0, 1.15, wFootprint );
+             wRipple += rainRings( vNormalMapUv + 0.37, 19.0, 0.85, wFootprint );
+             wRipple += rainRings( vNormalMapUv + 0.71, 6.0, 0.55, wFootprint ) * 0.6;
+             mapN.xy += wRipple * 0.42 * uRainRipples;
+           }
            normal = normalize( tbn * mapN );
          #endif`
       );
 
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `float wNdotV = max( dot( normalize( normal ), normalize( vViewPosition ) ), 0.0 );
-         float wFresnel = pow( 1.0 - wNdotV, 3.2 );
-         float wGlint = pow( max( 0.0, sin( vNormalMapUv.x * 14.0 + uTime * 1.7 * uFlowSpeed ) * cos( vNormalMapUv.y * 12.0 - uTime * 1.9 * uFlowSpeed ) ), 3.0 );
-         outgoingLight += uSkySheen * ( wFresnel * 0.24 + wGlint * 0.09 );
+        `vec3 wN = normalize( normal );
+         vec3 wV = normalize( vViewPosition );
+         vec3 wL = normalize( ( viewMatrix * vec4( normalize( uSunDir ), 0.0 ) ).xyz );
+         vec3 wH = normalize( wL + wV );
+         float wNdotV = max( dot( wN, wV ), 0.0 );
+         float wNdotH = max( dot( wN, wH ), 0.0 );
+         float wFresnel = 0.04 + 0.96 * pow( 1.0 - wNdotV, 3.8 );
+         // Broad crests stay resolvable on distant Cayuga; fine crests break up the glitter up close
+         float wCrest = 0.5;
+         #ifdef USE_NORMALMAP_TANGENTSPACE
+           vec2 wSwell = texture2D( normalMap, vNormalMapUv * 0.17 + vec2( uTime * 0.011, -uTime * 0.017 ) * uFlowSpeed ).xy - 0.5;
+           wCrest = clamp( 0.5 + ( wSwell.x + wSwell.y ) * 0.7 + ( mapN1.x + mapN2.y ) * 0.45, 0.0, 1.0 );
+         #endif
+         float wRibbon = pow( wNdotH, 26.0 ) * ( 0.32 + 0.68 * wFresnel ) * ( 0.72 + 0.56 * wCrest );
+         float wGlitter = pow( wNdotH, 160.0 ) * ( 0.25 + 1.5 * smoothstep( 0.42, 0.86, wCrest ) );
+         outgoingLight += uSkySheen * wFresnel * 0.24;
+         outgoingLight += uGlintColor * uGlintStrength * ( wRibbon * 0.62 + wGlitter );
          #ifdef USE_SHORE_FOAM
            float shallowMask = smoothstep( 0.25, 0.92, vShore );
            outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.88, 1.06, 0.98 ) + vec3( 0.03, 0.06, 0.05 ), shallowMask * 0.35 );
@@ -766,19 +863,32 @@ export class CampusTerrain {
     const skirtGeo = new THREE.PlaneGeometry(7500, 7500);
     skirtGeo.rotateX(-Math.PI / 2);
     const skirtMat = new THREE.MeshStandardMaterial({
-      color: '#1b2620',
+      color: SKIRT_COLOR.sunset,
       roughness: 0.96,
     });
+    this.skirtMat = skirtMat;
     const skirt = new THREE.Mesh(skirtGeo, skirtMat);
+    skirt.userData.noBatch = true;
     skirt.position.set(cx, -132, cz);
     this.group.add(skirt);
 
     // Cayuga Lake glowing water sheet far to the west-northwest!
-    const lakeGeo = new THREE.PlaneGeometry(1800, 4200);
+    const lakeX = -1780;
+    const lakeZ = -780;
+    const lakeYaw = 0.2;
+    const lakeGeo = new THREE.PlaneGeometry(1650, 4200, 1, 48);
     lakeGeo.rotateX(-Math.PI / 2);
+    // The yawed sheet would run under the DEM's south-west corner, so its eastern shore is held west of x = -930
+    const lakePos = lakeGeo.attributes.position;
     const lakeUv = lakeGeo.attributes.uv;
-    for (let i = 0; i < lakeUv.count; i++) {
-      lakeUv.setXY(i, lakeUv.getX(i) * 75, lakeUv.getY(i) * 175);
+    for (let i = 0; i < lakePos.count; i++) {
+      const lz = lakePos.getZ(i);
+      if (lakePos.getX(i) > 0) {
+        const shoreX = -944 + Math.sin(lz * 0.0061) * 9 + Math.sin(lz * 0.0173 + 1.2) * 5;
+        const maxX = (shoreX - lakeX - lz * Math.sin(lakeYaw)) / Math.cos(lakeYaw);
+        lakePos.setX(i, Math.min(lakePos.getX(i), maxX));
+      }
+      lakeUv.setXY(i, lakePos.getX(i) / 24, -lz / 24);
     }
     const lakeMat = new THREE.MeshStandardMaterial({
       color: '#1a4a6e',
@@ -787,22 +897,26 @@ export class CampusTerrain {
       roughness: 0.18,
       metalness: 0.45,
     });
-    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v1');
+    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v2');
     this.lakeMat = lakeMat;
     const lake = new THREE.Mesh(lakeGeo, lakeMat);
     lake.userData.noBatch = true;
-    lake.position.set(-2100, -126, -900);
-    lake.rotation.y = 0.22;
+    lake.position.set(lakeX, -126, lakeZ);
+    lake.rotation.y = lakeYaw;
     this.group.add(lake);
     this.waterMeshes.push(lake);
   }
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v1';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v2';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
       shader.uniforms.uRainWet = this._terrainUniforms.uRainWet;
+      shader.uniforms.uSunDir = this._terrainUniforms.uSunDir;
+      shader.uniforms.uSkySheen = this._terrainUniforms.uSkySheen;
+      shader.uniforms.uWetSheenStrength = this._terrainUniforms.uWetSheenStrength;
+      shader.uniforms.uSnowSparkle = this._terrainUniforms.uSnowSparkle;
 
       shader.vertexShader =
         'attribute float aCliff;\nvarying float vCliff;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNormal;\n' +
@@ -817,9 +931,30 @@ export class CampusTerrain {
       shader.fragmentShader =
         `uniform float uSnowBlend;
          uniform float uRainWet;
+         uniform vec3 uSunDir;
+         uniform vec3 uSkySheen;
+         uniform float uWetSheenStrength;
+         uniform float uSnowSparkle;
          varying float vCliff;
          varying vec3 vWorldPos;
          varying vec3 vWorldNormal;
+
+         float groundHash(vec2 c) {
+           vec3 q = fract(vec3(c.xyx) * 0.1031);
+           q += dot(q, q.yzx + 33.33);
+           return fract((q.x + q.y) * q.z);
+         }
+
+         float groundNoise(vec2 p) {
+           vec2 i = floor(p);
+           vec2 f = fract(p);
+           f = f * f * (3.0 - 2.0 * f);
+           return mix(
+             mix(groundHash(i), groundHash(i + vec2(1.0, 0.0)), f.x),
+             mix(groundHash(i + vec2(0.0, 1.0)), groundHash(i + vec2(1.0, 1.0)), f.x),
+             f.y
+           );
+         }
 
          // Fades a sine band toward its mean once its period drops below a few pixels (no distant moire)
          float strataFade(float phase) {
@@ -865,7 +1000,53 @@ export class CampusTerrain {
          if (rockMask > 0.001) {
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * shaleStrata(vWorldPos, rockUp), rockMask);
            totalEmissiveRadiance *= 1.0 - 0.6 * rockMask;
+         }
+         float groundFlat = smoothstep(0.84, 0.99, rockUp);
+         float wetAmount = uRainWet * (1.0 - uSnowBlend);
+         float puddle = 0.0;
+         if (wetAmount > 0.005) {
+           float damp = groundNoise(vWorldPos.xz * 0.055) * 0.5
+             + groundNoise(vWorldPos.xz * 0.19 + 17.3) * 0.32
+             + groundNoise(vWorldPos.xz * 0.83 + 5.1) * 0.18;
+           puddle = smoothstep(0.5, 0.7, damp) * groundFlat;
+           diffuseColor.rgb *= 1.0 - wetAmount * (1.0 - rockMask) * (0.08 + 0.26 * puddle);
+         }
+         if (uSnowBlend > 0.005) {
+           float drift = sin(vWorldPos.x * 0.21 + vWorldPos.z * 0.09 + sin(vWorldPos.z * 0.047) * 2.2) * 0.6
+             + sin(vWorldPos.x * 0.063 - vWorldPos.z * 0.118 + 1.7) * 0.4;
+           diffuseColor.rgb *= 1.0 + (drift * 0.055 - 0.02) * uSnowBlend * groundFlat;
          }`
+      );
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `if (wetAmount > 0.005 || uSnowBlend > 0.005) {
+           vec3 wV = normalize(cameraPosition - vWorldPos);
+           vec3 wN = normalize(vWorldNormal);
+           float wNdotH = max(dot(wN, normalize(normalize(uSunDir) + wV)), 0.0);
+           float directLit = smoothstep(0.01, 0.16, dot(reflectedLight.directDiffuse, vec3(0.3333)));
+           if (wetAmount > 0.005) {
+             float grazing = pow(1.0 - max(dot(wN, wV), 0.0), 3.4);
+             float film = 0.12 + 0.3 * puddle + 0.08 * rockMask;
+             outgoingLight += uSkySheen * grazing * film * wetAmount;
+             outgoingLight += mix(uSkySheen, vec3(1.0), 0.35) * pow(wNdotH, 28.0)
+               * uWetSheenStrength * (0.35 + 0.65 * puddle) * (0.4 + 0.6 * directLit) * wetAmount;
+           }
+           float viewDist = distance(cameraPosition, vWorldPos);
+           float grainFootprint = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z)) * 7.0;
+           if (uSnowBlend > 0.005 && viewDist < 65.0) {
+             vec2 grainUv = vWorldPos.xz * 7.0;
+             vec2 grainCell = floor(grainUv);
+             float grain = groundHash(grainCell);
+             float facet = 0.5 + 0.5 * sin(grain * 251.0 + dot(wV, vec3(37.0, 23.0, 31.0)));
+             float grainDot = 1.0 - smoothstep(0.12, 0.42, length(fract(grainUv) - 0.5));
+             float grainFade = (1.0 - smoothstep(24.0, 65.0, viewDist))
+               * (1.0 - smoothstep(0.35, 1.1, grainFootprint));
+             outgoingLight += vec3(0.92, 0.96, 1.0) * smoothstep(0.955, 0.995, grain) * facet * grainDot
+               * pow(wNdotH, 18.0) * uSnowSparkle * grainFade * directLit * groundFlat * uSnowBlend;
+           }
+         }
+         #include <opaque_fragment>`
       );
     };
   }
@@ -903,7 +1084,7 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
-    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v2', true);
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v3', true);
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
@@ -1786,15 +1967,24 @@ export class CampusTerrain {
     mat.color.copy(this._dryColor).lerp(this._wetColor, wetFactor);
 
     if (this.currentSnow > 0.05) {
-      mat.emissive.set('#c8d8eb');
-      mat.emissiveIntensity = this.currentSnow * 0.42;
+      const glow = SNOW_EMISSIVE[this._timePreset] || SNOW_EMISSIVE.day;
+      mat.emissive.set(glow.color);
+      mat.emissiveIntensity = this.currentSnow * glow.intensity;
     } else if (this.currentRainWet > 0.005) {
-      mat.emissive.set('#1d2d3d');
-      mat.emissiveIntensity = this.currentRainWet * 0.12;
+      mat.emissive.set('#182433');
+      mat.emissiveIntensity = this.currentRainWet * 0.06;
     } else {
       mat.emissive.set('#000000');
       mat.emissiveIntensity = 0;
     }
+
+    const snowy = this.currentSnow > 0.05;
+    const rainy = !snowy && this.currentRainWet > 0.005;
+    const stoneTint = snowy ? '#dce6f2' : (rainy ? '#c4ccd4' : '#ffffff');
+    this.cobbleMesh?.material.color.set(stoneTint);
+    this.gorgeOutcropMesh?.material.color.set(stoneTint);
+    const skirtMood = snowy ? 'winter' : (rainy ? 'rain' : this._timePreset);
+    this.skirtMat?.color.set(SKIRT_COLOR[skirtMood] || SKIRT_COLOR.day);
   }
 
   _updateWaterAppearance() {
@@ -1867,7 +2057,22 @@ export class CampusTerrain {
     }
   }
 
-  setAtmosphereMood(weather, timePreset) {
+  setSunDirection(dir) {
+    if (dir && dir.lengthSq() > 0) this._waterUniforms.uSunDir.value.copy(dir).normalize();
+  }
+
+  setAtmosphereMood(weather, timePreset, sunDir) {
+    this._timePreset = timePreset;
+    this.setSunDirection(sunDir);
+    const glintSet = WATER_GLINT[weather] || WATER_GLINT.clear;
+    const glint = glintSet[timePreset] || glintSet.day;
+    this._waterUniforms.uGlintColor.value.set(glint.color);
+    this._waterUniforms.uGlintStrength.value = glint.campus;
+    this._lakeUniforms.uGlintStrength.value = glint.cayuga;
+    this._waterUniforms.uRainRipples.value = weather === 'rain' ? 1.0 : 0.0;
+    this._terrainUniforms.uWetSheenStrength.value = WET_SHEEN[timePreset] ?? WET_SHEEN.day;
+    this._terrainUniforms.uSnowSparkle.value = (SNOW_EMISSIVE[timePreset] || SNOW_EMISSIVE.day).sparkle;
+
     if (weather === 'rain') {
       this._grassUniforms.uGrassTint.value.set('#8da890');
       this._grassUniforms.uTipGlowColor.value.set('#9ab5a8');

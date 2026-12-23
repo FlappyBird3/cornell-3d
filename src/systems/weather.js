@@ -69,6 +69,31 @@ const TIME_PRESETS = {
   },
 };
 
+// Finger Lakes ridge silhouettes on the horizon + high-altitude cirrus, per weather & time preset
+const HORIZON_MOODS = {
+  clear: {
+    day: { near: '#48695f', far: '#86a3b8', ridge: 0.92, cirrus: '#ffffff', cirrusStrength: 0.22 },
+    sunset: { near: '#33263f', far: '#80505f', ridge: 0.94, cirrus: '#ffb184', cirrusStrength: 0.42 },
+    night: { near: '#070d1a', far: '#0d1629', ridge: 0.92, cirrus: '#64779b', cirrusStrength: 0.18 },
+  },
+  winter: {
+    day: { near: '#94a8bc', far: '#bccbdb', ridge: 0.88, cirrus: '#ffffff', cirrusStrength: 0.15 },
+    sunset: { near: '#8b758c', far: '#c1999c', ridge: 0.88, cirrus: '#ffc9a8', cirrusStrength: 0.28 },
+    night: { near: '#26364f', far: '#2a3b57', ridge: 0.85, cirrus: '#64779b', cirrusStrength: 0.1 },
+  },
+  rain: {
+    day: { near: '#4b5865', far: '#5d6b7b', ridge: 0.7, cirrus: '#a9b7c6', cirrusStrength: 0.05 },
+    sunset: { near: '#4d4a53', far: '#665f66', ridge: 0.7, cirrus: '#c2a9a0', cirrusStrength: 0.05 },
+    night: { near: '#111823', far: '#151e2b', ridge: 0.7, cirrus: '#6f83a3', cirrusStrength: 0.05 },
+  },
+};
+
+const SNOWFLAKE_MOODS = {
+  day: { color: '#ffffff', opacity: 0.9 },
+  sunset: { color: '#ffe9d6', opacity: 0.86 },
+  night: { color: '#b8d0f2', opacity: 0.78 },
+};
+
 const WEATHER_QUALITY_TIERS = {
   high: {
     shadowMapSize: 2048,
@@ -211,6 +236,12 @@ export class WeatherSystem {
       uSunGlowColor: { value: new THREE.Color('#fff2cf') },
       uSunGlowStrength: { value: 0.28 },
       uAntiSolarStrength: { value: 0.0 },
+      uTime: { value: 0.0 },
+      uCirrusColor: { value: new THREE.Color('#ffb184') },
+      uCirrusStrength: { value: 0.42 },
+      uRidgeColorNear: { value: new THREE.Color('#33263f') },
+      uRidgeColorFar: { value: new THREE.Color('#80505f') },
+      uRidgeStrength: { value: 0.94 },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,
@@ -233,7 +264,70 @@ export class WeatherSystem {
         uniform vec3 uSunGlowColor;
         uniform float uSunGlowStrength;
         uniform float uAntiSolarStrength;
+        uniform float uTime;
+        uniform vec3 uCirrusColor;
+        uniform float uCirrusStrength;
+        uniform vec3 uRidgeColorNear;
+        uniform vec3 uRidgeColorFar;
+        uniform float uRidgeStrength;
         varying vec3 vWorldDir;
+
+        float skyHash(vec2 c) {
+          vec3 q = fract(vec3(c.xyx) * 0.1031);
+          q += dot(q, q.yzx + 33.33);
+          return fract((q.x + q.y) * q.z);
+        }
+
+        float skyNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), f.x),
+            mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
+        float cirrusWisps(vec3 dir) {
+          vec2 p = dir.xz / max(dir.y, 0.12) + vec2(uTime * 0.006, uTime * 0.0025);
+          p = mat2(0.86, 0.51, -0.51, 0.86) * p;
+          float warp = skyNoise(p * 0.7) - 0.5;
+          vec2 q = vec2(p.x * 0.62, p.y * 2.5 + warp * 2.6 + p.x * 0.35);
+          float n = skyNoise(q) * 0.62 + skyNoise(q * vec2(2.7, 3.3) + 11.7) * 0.38;
+          float patches = smoothstep(0.3, 0.7, skyNoise(p * 0.45 + 4.2));
+          return smoothstep(0.42, 0.86, n) * patches;
+        }
+
+        // Horizon ridges: integer harmonics of azimuth keep the skyline seamless behind West Hill (az = +-PI)
+        vec3 blendRidges(vec3 col, vec3 dir, vec3 sunNorm) {
+          float h = dir.y;
+          if (h > 0.07) return col;
+          vec2 flatDir = normalize(dir.xz);
+          float az = atan(dir.z, dir.x);
+          float basin = smoothstep(0.80, 0.99, dot(flatDir, vec2(-0.565, -0.825)));
+          float west = smoothstep(-0.2, 0.8, dot(flatDir, vec2(-0.86, 0.51)));
+          float farTop = 0.021 + 0.013 * west
+            + 0.0060 * sin(az * 3.0 + 0.6) + 0.0042 * sin(az * 7.0 + 2.1) + 0.0020 * sin(az * 16.0 + 4.0);
+          float nearTop = 0.005 + 0.019 * west
+            + 0.0050 * sin(az * 4.0 + 3.4) + 0.0036 * sin(az * 9.0 + 0.9) + 0.0014 * sin(az * 23.0 + 1.3)
+            + 0.0006 * sin(az * 71.0);
+          farTop *= 1.0 - 0.62 * basin;
+          nearTop = mix(nearTop, -0.012, basin * 0.85);
+
+          float sunFacing = pow(max(dot(flatDir, normalize(sunNorm.xz)), 0.0), 9.0);
+          vec3 rim = uSunGlowColor * uSunGlowStrength * sunFacing;
+          float farMask = 1.0 - smoothstep(farTop - 0.0011, farTop + 0.0011, h);
+          float nearMask = 1.0 - smoothstep(nearTop - 0.0011, nearTop + 0.0011, h);
+          vec3 farCol = mix(uRidgeColorFar, uHorizonColor, 0.22) + rim * (0.16 + 0.3 * exp(-max(farTop - h, 0.0) * 150.0));
+          vec3 nearCol = uRidgeColorNear + rim * (0.07 + 0.2 * exp(-max(nearTop - h, 0.0) * 190.0));
+          // Valley haze pools at the foot of the hills and hides the far clip edge of the lake
+          float footHaze = smoothstep(0.012, -0.075, h);
+          farCol = mix(farCol, uHorizonColor, footHaze * 0.5);
+          nearCol = mix(nearCol, uHorizonColor, footHaze * 0.62);
+          col = mix(col, farCol, farMask * uRidgeStrength);
+          return mix(col, nearCol, nearMask * uRidgeStrength);
+        }
 
         void main() {
           vec3 dir = normalize(vWorldDir);
@@ -263,6 +357,13 @@ export class WeatherSystem {
           float antiBand = smoothstep(-0.02, 0.14, h) * (1.0 - smoothstep(0.14, 0.42, h));
           col += vec3(0.82, 0.46, 0.62) * uAntiSolarStrength * pow(antiCos, 2.2) * antiBand;
 
+          if (h > 0.05) {
+            float wisps = cirrusWisps(dir) * smoothstep(0.06, 0.28, h);
+            vec3 wispCol = uCirrusColor * (1.0 + 0.35 * pow(sunCos, 3.0));
+            col = mix(col, wispCol, clamp(wisps * uCirrusStrength, 0.0, 1.0));
+          }
+          col = blendRidges(col, dir, sunNorm);
+
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -280,6 +381,8 @@ export class WeatherSystem {
     const count = 1400;
     const pos = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
+    const phases = new Float32Array(count);
+    const sizes = new Float32Array(count);
     const palette = [
       new THREE.Color('#ffffff'),
       new THREE.Color('#dbe9ff'),
@@ -299,32 +402,110 @@ export class WeatherSystem {
       colors[i * 3] = c.r * brightness;
       colors[i * 3 + 1] = c.g * brightness;
       colors[i * 3 + 2] = c.b * brightness;
+      phases[i] = Math.random() * Math.PI * 2;
+      sizes[i] = 2.4 + Math.pow(Math.random(), 4) * 3.4;
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-    const starTex = this._makeRadialSpriteTexture([
-      [0, 'rgba(255, 255, 255, 1.0)'],
-      [0.35, 'rgba(235, 244, 255, 0.75)'],
-      [0.75, 'rgba(200, 220, 255, 0.15)'],
-      [1, 'rgba(200, 220, 255, 0)'],
-    ], 64);
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
 
-    const mat = new THREE.PointsMaterial({
-      map: starTex,
+    this._starUniforms = {
+      uTime: this.skyUniforms.uTime,
+      uOpacity: { value: 0.25 },
+      uPixelRatio: { value: 1.0 },
+    };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this._starUniforms,
       vertexColors: true,
-      size: 8.0,
-      sizeAttenuation: true,
       transparent: true,
-      opacity: 0.25,
       depthWrite: false,
       fog: false,
       blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute float aPhase;
+        attribute float aSize;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying vec3 vStarColor;
+        varying vec3 vStarDir;
+        varying float vTwinkle;
+        void main() {
+          vStarColor = color;
+          vStarDir = position;
+          vTwinkle = 0.76 + 0.24 * sin(uTime * (0.9 + fract(aPhase * 3.7) * 1.9) + aPhase);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vStarColor;
+        varying vec3 vStarDir;
+        varying float vTwinkle;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float core = 1.0 - smoothstep(0.15, 1.0, d);
+          float haze = smoothstep(0.04, 0.24, normalize(vStarDir).y);
+          gl_FragColor = vec4(vStarColor, core * haze * vTwinkle * uOpacity);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
     });
     const pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false;
     pts.renderOrder = -8;
     return pts;
+  }
+
+  // Near-side lunar disc for a sphere whose +Z faces the viewer (repeat.x = 2 maps the full canvas onto that side)
+  _createMoonTexture(size = 128) {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    // [x, y, radius, depth] on the unit disc
+    const maria = [
+      [-0.42, 0.36, 0.34, 0.34], [-0.52, -0.02, 0.36, 0.3], [0.16, 0.46, 0.22, 0.32], [0.33, 0.18, 0.24, 0.36],
+      [0.55, 0.02, 0.2, 0.28], [0.68, 0.34, 0.13, 0.32], [-0.18, -0.36, 0.22, 0.24], [0.46, -0.2, 0.15, 0.2],
+    ];
+    const craters = [[-0.12, -0.7, 0.07], [-0.33, 0.1, 0.045], [-0.6, 0.42, 0.035], [0.3, -0.52, 0.05], [0.05, -0.2, 0.035]];
+    for (let py = 0; py < size; py++) {
+      const lat = (0.5 - (py + 0.5) / size) * Math.PI;
+      for (let px = 0; px < size; px++) {
+        const lon = ((px + 0.5) / size - 0.5) * Math.PI;
+        const x = Math.sin(lon) * Math.cos(lat);
+        const y = Math.sin(lat);
+        const facing = Math.max(0, Math.cos(lon) * Math.cos(lat));
+        const wobble = Math.sin(x * 13 + y * 7) * 0.035 + Math.sin(y * 19 - x * 11) * 0.025;
+        let shade = 0.97 + Math.sin(x * 41 + Math.sin(y * 37) * 2) * 0.018;
+        for (const [mx, my, mr, depth] of maria) {
+          const d = (Math.hypot(x - mx, y - my) + wobble) / mr;
+          const k = Math.max(0, Math.min(1, (1.15 - d) / 0.55));
+          shade -= depth * k * k * (3 - 2 * k) * (shade - 0.4);
+        }
+        for (const [cx, cy, cr] of craters) {
+          const d = Math.hypot(x - cx, y - cy) / cr;
+          shade += 0.16 * Math.exp(-((d - 1) ** 2) * 6) - 0.1 * Math.exp(-d * d * 3);
+        }
+        const limb = 0.66 + 0.34 * Math.sqrt(facing);
+        const v = Math.max(0, Math.min(1, shade * limb)) * 255;
+        const i = (py * size + px) * 4;
+        img.data[i] = v;
+        img.data[i + 1] = v * 0.985;
+        img.data[i + 2] = v * 0.96;
+        img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.set(2, 1);
+    return tex;
   }
 
   _createSunAndHalo() {
@@ -337,6 +518,7 @@ export class WeatherSystem {
       fog: false,
       depthWrite: false,
     });
+    this._moonTex = this._createMoonTexture();
     this.sunDisc = new THREE.Mesh(sunGeo, this.sunDiscMat);
     this.sunDisc.renderOrder = -6;
     group.add(this.sunDisc);
@@ -603,7 +785,7 @@ export class WeatherSystem {
       this._envCache.set(key, rt);
     }
 
-    const baseIntensity = this.timePreset === 'sunset' ? 0.85 : (this.timePreset === 'night' ? 0.42 : 0.72);
+    const baseIntensity = this.timePreset === 'sunset' ? 0.85 : (this.timePreset === 'night' ? 0.48 : 0.72);
     const weatherMult = this.weather === 'rain' ? 0.65 : (this.weather === 'winter' ? 1.05 : 1.0);
     this.scene.environment = rt.texture;
     this.scene.environmentIntensity = baseIntensity * weatherMult;
@@ -852,6 +1034,13 @@ export class WeatherSystem {
       this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
       this.skyUniforms.uAntiSolarStrength.value =
         this.weather === 'clear' && this.timePreset === 'sunset' ? 0.28 : 0.0;
+
+      const mood = (HORIZON_MOODS[this.weather] || HORIZON_MOODS.clear)[this.timePreset];
+      this.skyUniforms.uRidgeColorNear.value.set(mood.near);
+      this.skyUniforms.uRidgeColorFar.value.set(mood.far);
+      this.skyUniforms.uRidgeStrength.value = mood.ridge;
+      this.skyUniforms.uCirrusColor.value.set(mood.cirrus);
+      this.skyUniforms.uCirrusStrength.value = mood.cirrusStrength;
     }
 
     this.sun.color.copy(sunColor);
@@ -871,7 +1060,7 @@ export class WeatherSystem {
     this.hemi.groundColor.copy(hemiGround);
     this.hemi.intensity = hemiIntensity;
 
-    this.stars.material.opacity = this.weather === 'clear' ? p.starsOpacity : p.starsOpacity * 0.2;
+    this._starUniforms.uOpacity.value = this.weather === 'clear' ? p.starsOpacity : p.starsOpacity * 0.2;
     this.rainMesh.visible = this.weather === 'rain';
     this.snowMesh.visible = this.weather === 'winter';
     if (this.moteMesh) {
@@ -888,6 +1077,12 @@ export class WeatherSystem {
           this.moteMesh.material.opacity = 0.18;
         }
       }
+    }
+
+    if (this.snowMesh?.material) {
+      const flake = SNOWFLAKE_MOODS[this.timePreset];
+      this.snowMesh.material.color.set(flake.color);
+      this.snowMesh.material.opacity = flake.opacity;
     }
 
     // Match rain streak color & opacity to time of day
@@ -908,9 +1103,18 @@ export class WeatherSystem {
     if (this.sunDiscMat && this.sunHaloMat && this.sunInnerHaloMat) {
       const clearWeather = this.weather === 'clear';
       const rainWeather = this.weather === 'rain';
+      const discMap = p.isNight ? this._moonTex : null;
+      if (this.sunDiscMat.map !== discMap) {
+        this.sunDiscMat.map = discMap;
+        this.sunDiscMat.needsUpdate = true;
+      }
+      // Turn the textured near side toward the campus
+      this.sunDisc.quaternion.setFromUnitVectors(this._altUp, this._lightRight.copy(this._sunDir).negate());
+      // The moon draws over its corona so the additive glow never bleaches the maria
+      this.sunDisc.renderOrder = p.isNight ? -4 : -6;
       if (p.isNight) {
         this.sunDisc.scale.setScalar(0.68);
-        this.sunDiscMat.color.set('#ebf2ff');
+        this.sunDiscMat.color.set('#d3def2');
         this.sunDiscMat.opacity = rainWeather ? 0.28 : 0.96;
         this.sunInnerHaloMat.color.set('#a8c5f5');
         this.sunInnerHaloMat.opacity = clearWeather ? 0.52 : (rainWeather ? 0.14 : 0.32);
@@ -1007,7 +1211,7 @@ export class WeatherSystem {
     }
     this.terrain.setSnowBlend(this.weather === 'winter' ? 0.92 : 0.0);
     this.terrain.setRainWetness(this.weather === 'rain' ? 1.0 : 0.0);
-    this.terrain.setAtmosphereMood?.(this.weather, this.timePreset);
+    this.terrain.setAtmosphereMood?.(this.weather, this.timePreset, this._sunDir);
 
     const maxLights = qCfg.maxNightLights;
     const lightScale = p.isNight ? 1.0 : (this.timePreset === 'sunset' ? 0.55 : 0);
@@ -1077,6 +1281,9 @@ export class WeatherSystem {
     );
     this.sun.target.updateMatrixWorld();
 
+    this.skyUniforms.uTime.value = t;
+    if (this._renderer) this._starUniforms.uPixelRatio.value = this._renderer.getPixelRatio();
+
     // Keep sky dome & stars centered on the player
     if (this.skyDome) {
       this.skyDome.position.set(playerPos.x, playerPos.y, playerPos.z);
@@ -1115,11 +1322,28 @@ export class WeatherSystem {
       const arr = pos.array;
       const fall = 96 * dt;
       const count = this._activeRainCount;
+      // Streaks lean with slow wind gusts and travel along their own slant
+      const gust = Math.sin(t * 0.7) * 0.6 + Math.sin(t * 0.31 + 1.4) * 0.4;
+      const slantX = -0.7 - gust * 0.55;
+      const slantZ = -0.2 - Math.sin(t * 0.43 + 0.8) * 0.22;
+      const driftX = (slantX / 4.0) * fall;
+      const driftZ = (slantZ / 4.0) * fall;
       for (let i = 0; i < count; i++) {
-        let y = arr[i * 6 + 1] - fall;
+        const k = i * 6;
+        let x = arr[k] + driftX;
+        let y = arr[k + 1] - fall;
+        let z = arr[k + 2] + driftZ;
         if (y < 0) y += 110;
-        arr[i * 6 + 1] = y;
-        arr[i * 6 + 4] = y - 4.0;
+        if (x < -110) x += 220;
+        else if (x > 110) x -= 220;
+        if (z < -110) z += 220;
+        else if (z > 110) z -= 220;
+        arr[k] = x;
+        arr[k + 1] = y;
+        arr[k + 2] = z;
+        arr[k + 3] = x + slantX;
+        arr[k + 4] = y - 4.0;
+        arr[k + 5] = z + slantZ;
       }
       pos.needsUpdate = true;
     } else if (this.weather === 'winter') {
@@ -1128,12 +1352,20 @@ export class WeatherSystem {
       const arr = pos.array;
       const baseFall = 11.5 * dt;
       const count = this._activeSnowCount;
+      const gustX = (Math.sin(t * 0.37) * 1.5 + Math.sin(t * 0.83 + 2.1) * 0.7) * dt;
+      const gustZ = Math.sin(t * 0.29 + 0.9) * 0.9 * dt;
       for (let i = 0; i < count; i++) {
         let y = arr[i * 3 + 1] - baseFall * this._snowSpeeds[i];
         if (y < 0) y += 100;
         arr[i * 3 + 1] = y;
-        arr[i * 3] += Math.sin(t * 1.3 + i * 0.7) * 1.8 * dt;
-        arr[i * 3 + 2] += Math.cos(t * 1.1 + i * 0.5) * 1.1 * dt;
+        let x = arr[i * 3] + Math.sin(t * 1.3 + i * 0.7) * 1.8 * dt + gustX * this._snowSpeeds[i];
+        let z = arr[i * 3 + 2] + Math.cos(t * 1.1 + i * 0.5) * 1.1 * dt + gustZ;
+        if (x < -110) x += 220;
+        else if (x > 110) x -= 220;
+        if (z < -110) z += 220;
+        else if (z > 110) z -= 220;
+        arr[i * 3] = x;
+        arr[i * 3 + 2] = z;
       }
       pos.needsUpdate = true;
     } else if (this.moteMesh && this.moteMesh.visible && this._activeMoteCount > 0) {

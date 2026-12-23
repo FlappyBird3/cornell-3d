@@ -156,6 +156,7 @@
     "windowStyle": "gothic_lancet"
   },
   "Alpha Epsilon Pi": {
+    "hasChimneys": true,
     "hasDormers": false,
     "hasPortico": false,
     "name": "Alpha Epsilon Pi",
@@ -207,6 +208,7 @@
     "windowStyle": "double_hung"
   },
   "Alpha Xi Delta Sorority": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Alpha Xi Delta Sorority",
@@ -382,7 +384,7 @@
     "roofStyle": "gable",
     "stories": 4,
     "trimColor": "#e8e2d4",
-    "wallColor": "#9e4c3d",
+    "wallColor": "#a45041",
     "windowStyle": "brick_punched"
   },
   "Beebe Hall": {
@@ -517,6 +519,7 @@
     "windowStyle": "midcentury_ribbon"
   },
   "Caldwell Hall": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Caldwell Hall",
@@ -661,6 +664,7 @@
     "windowStyle": "tudor_brick"
   },
   "Clara Dickson Hall": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Clara Dickson Hall",
@@ -838,6 +842,7 @@
     "windowStyle": "tudor_brick"
   },
   "Delta Delta Delta": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Delta Delta Delta",
@@ -850,6 +855,7 @@
     "windowStyle": "brick_punched"
   },
   "Delta Gamma": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasLouvers": true,
     "hasPortico": true,
@@ -902,6 +908,7 @@
     "windowStyle": "tudor_brick"
   },
   "Dolgen Hall": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Dolgen Hall",
@@ -1001,6 +1008,7 @@
     "windowStyle": "art_deco_stone"
   },
   "Fernow Hall": {
+    "hasChimneys": true,
     "hasDormers": false,
     "hasPortico": false,
     "name": "Fernow Hall",
@@ -1130,7 +1138,7 @@
     "roofStyle": "flat_parapet",
     "stories": 5,
     "trimColor": "#353a42",
-    "wallColor": "#a85240",
+    "wallColor": "#a14e3d",
     "windowStyle": "modern_panel"
   },
   "George Jameson Hall": {
@@ -1426,6 +1434,7 @@
     "windowStyle": "classical_tall"
   },
   "Kappa Delta": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": false,
     "name": "Kappa Delta",
@@ -1438,6 +1447,7 @@
     "windowStyle": "double_hung"
   },
   "Kappa Kappa Gamma": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Kappa Kappa Gamma",
@@ -1471,7 +1481,7 @@
     "roofStyle": "gable",
     "stories": 4,
     "trimColor": "#e8e2d4",
-    "wallColor": "#9e4c3d",
+    "wallColor": "#98493b",
     "windowStyle": "brick_punched"
   },
   "Kennedy Hall": {
@@ -1514,6 +1524,7 @@
     "windowStyle": "midcentury_ribbon"
   },
   "King Shaw Hall": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "King Shaw Hall",
@@ -1638,7 +1649,7 @@
     "roofStyle": "flat_parapet",
     "stories": 3,
     "trimColor": "#d2cab9",
-    "wallColor": "#9c5240",
+    "wallColor": "#954d3c",
     "windowStyle": "midcentury_ribbon"
   },
   "Lynah Rink": {
@@ -1807,7 +1818,7 @@
     "roofStyle": "gable",
     "stories": 3,
     "trimColor": "#e8e2d4",
-    "wallColor": "#9e4c3d",
+    "wallColor": "#96473a",
     "windowStyle": "brick_punched"
   },
   "Milstein Hall": {
@@ -1833,7 +1844,7 @@
     "roofStyle": "mansard",
     "stories": 4,
     "trimColor": "#d6cfc0",
-    "wallColor": "#8e897e",
+    "wallColor": "#888378",
     "windowStyle": "roman_arched"
   },
   "Morrison Dining": {
@@ -2066,6 +2077,7 @@
     "windowStyle": "modern_curtain"
   },
   "Pi Kappa Alpha": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Pi Kappa Alpha",
@@ -2227,7 +2239,7 @@
     "roofStyle": "flat_parapet",
     "stories": 4,
     "trimColor": "#383e46",
-    "wallColor": "#9c4b3c",
+    "wallColor": "#a35040",
     "windowStyle": "modern_panel"
   },
   "Sage Hall": {
@@ -2436,6 +2448,7 @@
     "windowStyle": "tudor_brick"
   },
   "Sigma Pi Fraternity": {
+    "hasChimneys": true,
     "hasDormers": true,
     "hasPortico": true,
     "name": "Sigma Pi Fraternity",
@@ -2880,7 +2893,7 @@
     "roofStyle": "mansard",
     "stories": 4,
     "trimColor": "#d6cfc0",
-    "wallColor": "#8e897e",
+    "wallColor": "#958f84",
     "windowStyle": "roman_arched"
   },
   "Willard Straight Hall": {

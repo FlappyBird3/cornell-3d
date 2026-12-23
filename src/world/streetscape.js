@@ -3708,6 +3708,306 @@ export function buildStreetscape(ctx) {
   }
 
   // =========================================================================
+  // 8 Instanced Animated Cornell Cyclists on Feeney Way (East Ave), Tower Rd & Campus Rd
+  // =========================================================================
+  {
+    const cyclistGroup = new THREE.Group();
+    cyclistGroup.name = 'CampusCyclists';
+    cyclistGroup.userData.dynamic = true;
+
+    const CURB_OFFSET = 2.6;
+    const WHEEL_R = 0.32;
+    const WHEEL_Z = 0.54;
+
+    const buildCyclistTrack = (waypoints, reverse = false) => {
+      const pts = reverse ? waypoints.slice().reverse() : waypoints;
+      const n = pts.length;
+      const segs = [];
+      let totalLen = 0;
+      for (let i = 0; i < n; i++) {
+        const [x0, z0] = pts[i];
+        const [x1, z1] = pts[(i + 1) % n];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const len = Math.hypot(dx, dz);
+        if (len < 0.05) continue;
+        segs.push({ x0, z0, ux: dx / len, uz: dz / len, len, start: totalLen });
+        totalLen += len;
+      }
+      const sampleCount = Math.max(4, Math.round(totalLen / 2.0));
+      const sx = new Float32Array(sampleCount);
+      const sy = new Float32Array(sampleCount);
+      const sz = new Float32Array(sampleCount);
+      for (let k = 0; k < sampleCount; k++) {
+        const d = (k / sampleCount) * totalLen;
+        let seg = segs[segs.length - 1];
+        for (let s = 0; s < segs.length; s++) {
+          if (d < segs[s].start + segs[s].len) {
+            seg = segs[s];
+            break;
+          }
+        }
+        const localD = d - seg.start;
+        // Right-hand curb offset: forward (ux, 0, uz) x up (0, 1, 0) = (-uz, 0, ux)
+        const x = seg.x0 + seg.ux * localD - seg.uz * CURB_OFFSET;
+        const z = seg.z0 + seg.uz * localD + seg.ux * CURB_OFFSET;
+        sx[k] = x;
+        sy[k] = getHeight(x, z) + 0.14;
+        sz[k] = z;
+      }
+      const sample = (d, out) => {
+        let w = d % totalLen;
+        if (w < 0) w += totalLen;
+        const f = (w / totalLen) * sampleCount;
+        const i0 = Math.floor(f) % sampleCount;
+        const i1 = (i0 + 1) % sampleCount;
+        const frac = f - Math.floor(f);
+        out.x = sx[i0] + (sx[i1] - sx[i0]) * frac;
+        out.y = sy[i0] + (sy[i1] - sy[i0]) * frac;
+        out.z = sz[i0] + (sz[i1] - sz[i0]) * frac;
+      };
+      return { totalLen, sample };
+    };
+
+    const LOOP_A_PTS = [
+      [151, 47], [152, 58], [154, 104], [155, 121], [159, 229], [162, 304],
+      [163, 315], [171, 314], [212, 311], [240, 309], [248, 309], [256, 308],
+      [319, 306], [384, 305], [393, 305], [394, 300], [394, 278], [395, 273],
+      [395, 270], [396, 262], [395, 212], [396, 193], [396, 172], [396, 54],
+      [397, 44], [387, 44], [232, 47], [161, 48],
+    ];
+    const LOOP_B_PTS = [
+      [151.3, 47.0], [148.4, -24.7], [140.1, -246.4], [145.3, -312.6], [173.7, -346.6],
+      [145.3, -312.6], [140.1, -246.4], [148.4, -24.7],
+    ];
+    const LOOP_C_PTS = [
+      [397.1, 43.7], [488.9, 44.4], [623.5, 45.7], [746.5, 47.0],
+      [623.5, 45.7], [488.9, 44.4],
+    ];
+
+    const trackACW = buildCyclistTrack(LOOP_A_PTS, false);
+    const trackACCW = buildCyclistTrack(LOOP_A_PTS, true);
+    const trackB = buildCyclistTrack(LOOP_B_PTS, false);
+    const trackC = buildCyclistTrack(LOOP_C_PTS, false);
+
+    const cyclists = [
+      { track: trackACW,  dist: 40,  speed: 6.8, roll: 0, crank: 0.0, frameColor: '#B31B1B', riderColor: '#233b5d' },
+      { track: trackACW,  dist: 520, speed: 7.4, roll: 0, crank: 1.4, frameColor: '#edeae2', riderColor: '#B31B1B' },
+      { track: trackACCW, dist: 190, speed: 6.4, roll: 0, crank: 2.7, frameColor: '#233b5d', riderColor: '#4a5160' },
+      { track: trackACCW, dist: 670, speed: 7.2, roll: 0, crank: 4.1, frameColor: '#2e5b3a', riderColor: '#edeae2' },
+      { track: trackB,    dist: 60,  speed: 6.3, roll: 0, crank: 0.8, frameColor: '#4a5160', riderColor: '#B31B1B' },
+      { track: trackB,    dist: 460, speed: 7.1, roll: 0, crank: 3.5, frameColor: '#B31B1B', riderColor: '#2e5b3a' },
+      { track: trackC,    dist: 80,  speed: 6.7, roll: 0, crank: 1.9, frameColor: '#233b5d', riderColor: '#d97706' },
+      { track: trackC,    dist: 430, speed: 7.6, roll: 0, crank: 5.0, frameColor: '#edeae2', riderColor: '#1f2937' },
+    ];
+    const CYCLIST_COUNT = cyclists.length;
+
+    const cPlace = (geo, x, y, z, rx = 0) => {
+      if (rx) geo.rotateX(rx);
+      geo.translate(x, y, z);
+      return geo;
+    };
+    const cTube = (y0, z0, y1, z1, r = 0.022) => cPlace(
+      new THREE.CylinderGeometry(r, r, Math.hypot(y1 - y0, z1 - z0), 6),
+      0, (y0 + y1) / 2, (z0 + z1) / 2, Math.atan2(z1 - z0, y1 - y0)
+    );
+
+    const frameParts = [
+      cTube(0.35, -0.06, 0.84, -0.20),
+      cTube(0.35, -0.06, 0.86, 0.34),
+      cTube(0.79, -0.19, 0.87, 0.34),
+      cTube(0.33, -WHEEL_Z, 0.35, -0.06),
+      cTube(0.33, -WHEEL_Z, 0.79, -0.19),
+      cTube(0.33, WHEEL_Z, 0.99, 0.33),
+      cPlace(new THREE.BoxGeometry(0.52, 0.035, 0.035), 0, 1.0, 0.33),
+      cPlace(new THREE.BoxGeometry(0.14, 0.05, 0.27), 0, 0.87, -0.21),
+    ];
+    const cFrameGeo = mergeGeometries(frameParts, false);
+    for (const p of frameParts) p.dispose();
+
+    const tireGeo = new THREE.TorusGeometry(WHEEL_R, 0.03, 6, 16);
+    tireGeo.rotateY(Math.PI / 2);
+    const hubGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.08, 6);
+    hubGeo.rotateZ(Math.PI / 2);
+    const spokeA = new THREE.BoxGeometry(0.014, WHEEL_R * 1.9, 0.014);
+    const spokeB = new THREE.BoxGeometry(0.014, 0.014, WHEEL_R * 1.9);
+    const wheelParts = [tireGeo, hubGeo, spokeA, spokeB];
+    const cWheelGeo = mergeGeometries(wheelParts, false);
+    for (const p of wheelParts) p.dispose();
+
+    const riderParts = [
+      cPlace(new THREE.BoxGeometry(0.36, 0.52, 0.22), 0, 1.24, -0.06, 0.34), // leaned torso
+      cPlace(new THREE.BoxGeometry(0.26, 0.36, 0.14), 0, 1.26, -0.22, 0.34), // backpack
+      cPlace(new THREE.SphereGeometry(0.125, 8, 6), 0, 1.59, 0.08),          // head
+      cPlace(new THREE.SphereGeometry(0.145, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.58), 0, 1.62, 0.08), // helmet
+      cPlace(new THREE.CylinderGeometry(0.045, 0.04, 0.46, 6), -0.20, 1.18, 0.17, 0.88), // left arm
+      cPlace(new THREE.CylinderGeometry(0.045, 0.04, 0.46, 6), 0.20, 1.18, 0.17, 0.88),  // right arm
+    ];
+    const cRiderGeo = mergeGeometries(riderParts, false);
+    for (const p of riderParts) p.dispose();
+
+    const legParts = [
+      cPlace(new THREE.CylinderGeometry(0.058, 0.046, 0.46, 6), 0, -0.23, 0),
+      cPlace(new THREE.BoxGeometry(0.09, 0.06, 0.17), 0, -0.47, 0.04),
+    ];
+    const cLegGeo = mergeGeometries(legParts, false);
+    for (const p of legParts) p.dispose();
+
+    const cHeadGeo = new THREE.SphereGeometry(0.045, 6, 5);
+    const cTailGeo = new THREE.SphereGeometry(0.04, 6, 5);
+
+    const cFrameMat = new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.28 });
+    const cWheelMat = new THREE.MeshStandardMaterial({ color: '#1b1f26', roughness: 0.72, metalness: 0.15 });
+    const cRiderMat = new THREE.MeshStandardMaterial({ roughness: 0.78 });
+    const cLegMat = new THREE.MeshStandardMaterial({ color: '#273142', roughness: 0.82 });
+    const cHeadMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      emissive: new THREE.Color('#fff6d6'),
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    });
+    const cTailMat = new THREE.MeshStandardMaterial({
+      color: '#ff2b2b',
+      emissive: new THREE.Color('#ff1e1e'),
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    });
+
+    const cFrameMesh = new THREE.InstancedMesh(cFrameGeo, cFrameMat, CYCLIST_COUNT);
+    const cWheelMesh = new THREE.InstancedMesh(cWheelGeo, cWheelMat, CYCLIST_COUNT * 2);
+    const cRiderMesh = new THREE.InstancedMesh(cRiderGeo, cRiderMat, CYCLIST_COUNT);
+    const cLegMesh = new THREE.InstancedMesh(cLegGeo, cLegMat, CYCLIST_COUNT * 2);
+    const cHeadMesh = new THREE.InstancedMesh(cHeadGeo, cHeadMat, CYCLIST_COUNT);
+    const cTailMesh = new THREE.InstancedMesh(cTailGeo, cTailMat, CYCLIST_COUNT);
+
+    cFrameMesh.castShadow = true;
+    cRiderMesh.castShadow = true;
+    cFrameMesh.frustumCulled = false;
+    cWheelMesh.frustumCulled = false;
+    cRiderMesh.frustumCulled = false;
+    cLegMesh.frustumCulled = false;
+    cHeadMesh.frustumCulled = false;
+    cTailMesh.frustumCulled = false;
+
+    const cCol = new THREE.Color();
+    for (let i = 0; i < CYCLIST_COUNT; i++) {
+      cFrameMesh.setColorAt(i, cCol.set(cyclists[i].frameColor));
+      cRiderMesh.setColorAt(i, cCol.set(cyclists[i].riderColor));
+    }
+    if (cFrameMesh.instanceColor) cFrameMesh.instanceColor.needsUpdate = true;
+    if (cRiderMesh.instanceColor) cRiderMesh.instanceColor.needsUpdate = true;
+
+    cyclistGroup.add(cFrameMesh, cWheelMesh, cRiderMesh, cLegMesh, cHeadMesh, cTailMesh);
+    group.add(cyclistGroup);
+
+    // Pre-allocated scratch objects for zero-GC cyclist updates
+    const cPosNow = new THREE.Vector3();
+    const cPosAhead = new THREE.Vector3();
+    const cPosBehind = new THREE.Vector3();
+    const cPosTurn = new THREE.Vector3();
+    const cRootObj = new THREE.Object3D();
+    cRootObj.rotation.order = 'YXZ';
+    const cPartObj = new THREE.Object3D();
+    const cFinalMat = new THREE.Matrix4();
+
+    const updateCyclists = (_elapsed, dt, state) => {
+      const stepDt = Math.min(dt || 0.016, 0.1);
+      const preset = state && state.timePreset
+        ? String(state.timePreset).toLowerCase()
+        : (state && state.isNight ? 'night' : 'day');
+      const ledTarget = preset === 'night' ? 2.4 : (preset === 'sunset' ? 1.5 : 0.25);
+      const ledAlpha = Math.min(1, stepDt * 3.0);
+      cHeadMat.emissiveIntensity += (ledTarget - cHeadMat.emissiveIntensity) * ledAlpha;
+      cTailMat.emissiveIntensity += (ledTarget - cTailMat.emissiveIntensity) * ledAlpha;
+
+      for (let i = 0; i < CYCLIST_COUNT; i++) {
+        const c = cyclists[i];
+        c.track.sample(c.dist - 0.8, cPosBehind);
+        c.track.sample(c.dist + 0.8, cPosAhead);
+        const slopeGrade = (cPosAhead.y - cPosBehind.y) / 1.6;
+        const gradeSpeed = Math.max(0.75, Math.min(1.18, 1 - slopeGrade * 1.4));
+        const curSpeed = c.speed * gradeSpeed;
+
+        c.dist = (c.dist + curSpeed * stepDt) % c.track.totalLen;
+        c.crank += curSpeed * stepDt * (slopeGrade > 0.02 ? 1.15 : 1.42);
+
+        c.track.sample(c.dist, cPosNow);
+        c.track.sample(c.dist - 0.8, cPosBehind);
+        c.track.sample(c.dist + 0.8, cPosAhead);
+        c.track.sample(c.dist + 4.5, cPosTurn);
+
+        const yaw = Math.atan2(cPosAhead.x - cPosBehind.x, cPosAhead.z - cPosBehind.z);
+        const turnYaw = Math.atan2(cPosTurn.x - cPosNow.x, cPosTurn.z - cPosNow.z);
+        const dYaw = Math.atan2(Math.sin(turnYaw - yaw), Math.cos(turnYaw - yaw));
+        const pitch = -Math.atan2(cPosAhead.y - cPosBehind.y, Math.max(0.5, Math.hypot(cPosAhead.x - cPosBehind.x, cPosAhead.z - cPosBehind.z)));
+        const targetRoll = Math.max(-0.26, Math.min(0.26, -dYaw * 0.95));
+        c.roll += (targetRoll - c.roll) * Math.min(1, stepDt * 6.0);
+
+        cRootObj.position.copy(cPosNow);
+        cRootObj.rotation.set(pitch, yaw, c.roll);
+        cRootObj.updateMatrix();
+
+        cFrameMesh.setMatrixAt(i, cRootObj.matrix);
+        cRiderMesh.setMatrixAt(i, cRootObj.matrix);
+
+        // Spinning front & rear wheels
+        const wheelSpin = c.dist / WHEEL_R;
+        cPartObj.position.set(0, WHEEL_R, WHEEL_Z);
+        cPartObj.rotation.set(wheelSpin, 0, 0);
+        cPartObj.updateMatrix();
+        cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
+        cWheelMesh.setMatrixAt(i * 2, cFinalMat);
+
+        cPartObj.position.set(0, WHEEL_R, -WHEEL_Z);
+        cPartObj.rotation.set(wheelSpin, 0, 0);
+        cPartObj.updateMatrix();
+        cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
+        cWheelMesh.setMatrixAt(i * 2 + 1, cFinalMat);
+
+        // Pedaling left & right legs
+        const legL = Math.sin(c.crank) * 0.52;
+        const legR = Math.sin(c.crank + Math.PI) * 0.52;
+        cPartObj.position.set(-0.12, 0.88, -0.14);
+        cPartObj.rotation.set(legL, 0, 0);
+        cPartObj.updateMatrix();
+        cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
+        cLegMesh.setMatrixAt(i * 2, cFinalMat);
+
+        cPartObj.position.set(0.12, 0.88, -0.14);
+        cPartObj.rotation.set(legR, 0, 0);
+        cPartObj.updateMatrix();
+        cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
+        cLegMesh.setMatrixAt(i * 2 + 1, cFinalMat);
+
+        // Front white & rear red LED bike lights
+        cPartObj.position.set(0, 0.99, 0.39);
+        cPartObj.rotation.set(0, 0, 0);
+        cPartObj.updateMatrix();
+        cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
+        cHeadMesh.setMatrixAt(i, cFinalMat);
+
+        cPartObj.position.set(0, 0.81, -0.34);
+        cPartObj.rotation.set(0, 0, 0);
+        cPartObj.updateMatrix();
+        cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
+        cTailMesh.setMatrixAt(i, cFinalMat);
+      }
+
+      cFrameMesh.instanceMatrix.needsUpdate = true;
+      cWheelMesh.instanceMatrix.needsUpdate = true;
+      cRiderMesh.instanceMatrix.needsUpdate = true;
+      cLegMesh.instanceMatrix.needsUpdate = true;
+      cHeadMesh.instanceMatrix.needsUpdate = true;
+      cTailMesh.instanceMatrix.needsUpdate = true;
+    };
+
+    updateCyclists(0, 0.016, { timePreset: 'day' });
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateCyclists });
+    }
+  }
+
+  // =========================================================================
   // Time-of-Day Glow Ramp for Carriage Lamps, TCAT Shelters & Blue Light Phones
   // =========================================================================
   {

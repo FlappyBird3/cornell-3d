@@ -1964,9 +1964,22 @@ function createPlinthTexture() {
   return { map, bumpMap };
 }
 
+function hashBuildingSeed(cx, cz, name = '') {
+  let h = Math.imul(Math.round(cx * 3.1) | 0, 0x27d4eb2d) ^ Math.imul(Math.round(cz * 3.1) | 0, 0x165667b1);
+  for (let i = 0; i < name.length; i++) {
+    h = Math.imul(h ^ name.charCodeAt(i), 0x85ebca6b);
+  }
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return h >>> 0;
+}
+
 // Build a world-space UV-mapped wall mesh around a polygon footprint so windows never stretch
 function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, opts = {}) {
-  const { enableAO = true } = opts || {};
+  const { enableAO = true, tintRgb = [1, 1, 1], uOffset = 0 } = opts || {};
   const useAO = Boolean(enableAO) && height > 2.6;
   const positions = [];
   const normals = [];
@@ -1988,19 +2001,23 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
   cz /= n;
   const flip = area < 0;
 
+  const clampC = (v) => Math.max(0.4, Math.min(1.12, v));
+  const [tR, tG, tB] = tintRgb;
+  const tintC = (c) => [clampC(c[0] * tR), clampC(c[1] * tG), clampC(c[2] * tB)];
+
   const hBot = useAO ? Math.min(1.6, height * 0.22) : 0;
   const hTop = useAO ? Math.min(0.95, height * 0.14) : 0;
   const strips = useAO
     ? [
-        { yA: baseY, yB: baseY + hBot, vA: 0, vB: hBot / tileH, cA: [0.74, 0.73, 0.71], cB: [1.0, 1.0, 1.0] },
-        { yA: baseY + hBot, yB: baseY + height - hTop, vA: hBot / tileH, vB: (height - hTop) / tileH, cA: [1.0, 1.0, 1.0], cB: [1.0, 1.0, 1.0] },
-        { yA: baseY + height - hTop, yB: baseY + height, vA: (height - hTop) / tileH, vB: height / tileH, cA: [1.0, 1.0, 1.0], cB: [0.82, 0.82, 0.84] },
+        { yA: baseY, yB: baseY + hBot, vA: 0, vB: hBot / tileH, cA: tintC([0.74, 0.73, 0.71]), cB: tintC([1.0, 1.0, 1.0]) },
+        { yA: baseY + hBot, yB: baseY + height - hTop, vA: hBot / tileH, vB: (height - hTop) / tileH, cA: tintC([1.0, 1.0, 1.0]), cB: tintC([1.0, 1.0, 1.0]) },
+        { yA: baseY + height - hTop, yB: baseY + height, vA: (height - hTop) / tileH, vB: height / tileH, cA: tintC([1.0, 1.0, 1.0]), cB: tintC([0.82, 0.82, 0.84]) },
       ]
     : [
         { yA: baseY, yB: baseY + height, vA: 0, vB: height / tileH, cA: null, cB: null },
       ];
 
-  let uAcc = 0;
+  let uAcc = uOffset;
   for (let i = 0; i < n; i++) {
     const p0 = pts[i];
     const p1 = pts[(i + 1) % n];
@@ -2495,6 +2512,8 @@ export class CampusBuilder {
     this.roadMaterial = null;
     this.pathMaterial = null;
     this._roofTextures = null;
+    this._roofWeatherUniforms = { uSnowAmount: { value: 0.0 }, uRainWet: { value: 0.0 } };
+    this._plinthMat = null;
     this.foliageMesh = null;
     this.foliageMat = null;
     this.buildingColliders = [];
@@ -3123,9 +3142,16 @@ export class CampusBuilder {
   _defaultSpecFor(b) {
     // Zone-aware architectural variety for unnamed Cornell / Collegetown / Ithaca buildings
     // so adjacent houses, dorms & campus wings never repeat one identical window style!
-    const p0 = b.p?.[0] || [0, 0];
-    const x = p0[0], z = p0[1];
-    const hash = Math.abs(Math.round(x * 13 + z * 29)) % 6;
+    const pts = b.p && b.p.length ? b.p : [[0, 0]];
+    let x = 0;
+    let z = 0;
+    for (let i = 0; i < pts.length; i++) {
+      x += pts[i][0];
+      z += pts[i][1];
+    }
+    x /= pts.length;
+    z /= pts.length;
+    const hash = hashBuildingSeed(x, z) % 6;
 
     if (z > 460) {
       // Collegetown: varied residential clapboard, brick apartment, modern student housing
@@ -3152,10 +3178,16 @@ export class CampusBuilder {
       return north[hash];
     }
     if (x < -210) {
-      // West Campus: Collegiate Gothic Llenroc stone & Tudor brick houses
-      return hash % 2 === 0
-        ? { wallColor: '#8b8578', trimColor: '#d6cfc0', roofColor: '#393f48', roofStyle: 'gothic_steep', windowStyle: 'gothic_lancet', stories: 3.5 }
-        : { wallColor: '#8f4438', trimColor: '#e2dac8', roofColor: '#3f444c', roofStyle: 'gable',        windowStyle: 'tudor_brick',   stories: 3.0 };
+      // West Campus: Collegiate Gothic Llenroc stone, Tudor brick, Arts-and-Crafts shingle & Ithaca clapboard
+      const west = [
+        { wallColor: '#8b8578', trimColor: '#d6cfc0', roofColor: '#393f48', roofStyle: 'gothic_steep', windowStyle: 'gothic_lancet', stories: 3.5 },
+        { wallColor: '#8f4438', trimColor: '#e2dac8', roofColor: '#3f444c', roofStyle: 'gable',        windowStyle: 'tudor_brick',   stories: 3.0 },
+        { wallColor: '#9c9588', trimColor: '#dfd8c8', roofColor: '#434952', roofStyle: 'hip',          windowStyle: 'gothic_lancet', stories: 3.5 },
+        { wallColor: '#a65743', trimColor: '#ebe4d6', roofColor: '#3b4048', roofStyle: 'gothic_steep', windowStyle: 'brick_punched', stories: 3.0 },
+        { wallColor: '#7a7265', trimColor: '#e6dfd0', roofColor: '#363b42', roofStyle: 'gable',        windowStyle: 'double_hung',   stories: 2.5 },
+        { wallColor: '#cfc8b8', trimColor: '#f2eee4', roofColor: '#3c4048', roofStyle: 'gable',        windowStyle: 'double_hung',   stories: 2.5 },
+      ];
+      return west[hash];
     }
     if (x > 460) {
       // Ag / East Campus: limestone academic halls, greenhouses, barns & mid-century labs
@@ -3208,6 +3240,7 @@ export class CampusBuilder {
         hvac: new THREE.MeshLambertMaterial({ color: '#889098' }),
         plaqueBronze: new THREE.MeshStandardMaterial({ color: '#2d2620', roughness: 0.44, metalness: 0.52 }),
         roofFlash: new THREE.MeshStandardMaterial({ color: '#2e333a', roughness: 0.48, metalness: 0.55, side: THREE.DoubleSide }),
+        chimneyBrick: new THREE.MeshLambertMaterial({ color: '#8e4638' }),
         flueClay: new THREE.MeshStandardMaterial({ color: '#8c4a36', roughness: 0.86, metalness: 0.04 }),
         louverDark: new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.72, metalness: 0.25 }),
       };
@@ -3225,6 +3258,7 @@ export class CampusBuilder {
       roughness: 0.92,
       side: THREE.DoubleSide,
     });
+    this._plinthMat = plinthMat;
     const roofMatCache = new Map();
     const trimMatCache = new Map();
     const roofTextures = {
@@ -3253,7 +3287,7 @@ export class CampusBuilder {
       if (!roofMatCache.has(key)) {
         const bumpScale = kind === 'slate' ? 0.09 : (kind === 'copper' ? 0.08 : (kind === 'metal' ? 0.075 : 0.06));
         const metalness = kind === 'metal' ? 0.52 : (kind === 'copper' ? 0.48 : (kind === 'slate' ? 0.12 : 0.04));
-        roofMatCache.set(key, new THREE.MeshStandardMaterial({
+        const roofM = new THREE.MeshStandardMaterial({
           color: hex,
           map: roofTextures[kind].map,
           bumpMap: roofTextures[kind].bumpMap,
@@ -3265,7 +3299,9 @@ export class CampusBuilder {
           polygonOffset: kind === 'flat',
           polygonOffsetFactor: kind === 'flat' ? -0.5 : 0,
           polygonOffsetUnits: kind === 'flat' ? -0.5 : 0,
-        }));
+        });
+        this._patchRoofWeather(roofM, kind);
+        roofMatCache.set(key, roofM);
       }
       return roofMatCache.get(key);
     };
@@ -3341,7 +3377,22 @@ export class CampusBuilder {
         greenhouse_glass:  [12.0, 9.0],
         barn_timber:       [14.0, 10.5],
       }[windowStyle] || [18.0, 12.5];
-      const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH, styleUV[0], styleUV[1]);
+      const bCx = (minX + maxX) * 0.5;
+      const bCz = (minZ + maxZ) * 0.5;
+      const bSeed = hashBuildingSeed(bCx, bCz, b.n || '');
+      const u01 = ((bSeed & 0xffff) / 65535) * 2 - 1;
+      const u02 = (((bSeed >>> 16) & 0xffff) / 65535) * 2 - 1;
+      const isGlassyFacade = windowStyle === 'modern_curtain' || windowStyle === 'greenhouse_glass';
+      const lumAmp = isGlassyFacade ? 0.035 : 0.055;
+      const chromaAmp = isGlassyFacade ? 0.018 : 0.03;
+      const lumShift = 1.0 + u01 * lumAmp;
+      const tintRgb = [
+        lumShift + u02 * chromaAmp,
+        lumShift + u02 * chromaAmp * 0.15,
+        lumShift - u02 * chromaAmp,
+      ];
+      const uOffset = ((bSeed % 100) / 100) * styleUV[0];
+      const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH, styleUV[0], styleUV[1], { tintRgb, uOffset });
       const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle);
       const wallMesh = new THREE.Mesh(wallGeo, wallMat);
       wallMesh.castShadow = true;
@@ -3413,6 +3464,28 @@ export class CampusBuilder {
             coping.castShadow = true;
             coping.receiveShadow = true;
             this.group.add(coping);
+          }
+
+          // Raised limestone corner pier blocks + overhanging cap pads at major parapet corners
+          let cornerPierCount = 0;
+          for (let pi = 0; pi < b.p.length && cornerPierCount < 12; pi++) {
+            const prev = b.p[(pi - 1 + b.p.length) % b.p.length];
+            const curr = b.p[pi];
+            const next = b.p[(pi + 1) % b.p.length];
+            const lenPrev = Math.hypot(curr[0] - prev[0], curr[1] - prev[1]);
+            const lenNext = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
+            if (lenPrev < 4.0 || lenNext < 4.0) continue;
+            const pier = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.30, 0.78), trimM);
+            pier.position.set(curr[0], eaveY + 1.44, curr[1]);
+            pier.castShadow = true;
+            pier.receiveShadow = true;
+            this.group.add(pier);
+            const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.10, 0.90), trimM);
+            pierCap.position.set(curr[0], eaveY + 1.64, curr[1]);
+            pierCap.castShadow = true;
+            pierCap.receiveShadow = true;
+            this.group.add(pierCap);
+            cornerPierCount++;
           }
         }
 
@@ -3706,46 +3779,62 @@ export class CampusBuilder {
         }
       }
 
-      // 3D Brick/Stone Chimneys with base flashing, corbeled stone crown & twin clay flue pots (strictly inside footprint)
+      // 3D Brick/Stone Chimneys with base flashing, stepped shoulder, corbeled stone crown & twin clay flue pots (strictly inside footprint)
       const oppEdgeIdx = Math.floor(n / 2);
       if (spec.hasChimneys && ((i === 0 && len >= 10) || (i === oppEdgeIdx && oppEdgeIdx !== 0 && len >= 18))) {
         const chX = (x0 + x1) * 0.5 - nx * 1.8;
         const chZ = (z0 + z1) * 0.5 - nz * 1.8;
         if (isPointInPolygon(pts, chX, chZ)) {
+          const isBrickWall = winStyle === 'tudor_brick' || winStyle === 'brick_punched' || winStyle === 'double_hung';
+          const shaftMat = isBrickWall ? dm.chimneyBrick : trimMat;
+          const isSteepRoof = roofStyle === 'gothic_steep' || roofStyle === 'gable' || roofStyle === 'hip';
           const chGroup = new THREE.Group();
-          chGroup.position.set(chX, eaveY + 0.72, chZ);
+          chGroup.position.set(chX, eaveY + (isSteepRoof ? 1.45 : 0.72), chZ);
           chGroup.rotation.y = angle;
+          // Grounded lower skirt into roof deck so elevated flashing never floats
+          if (isSteepRoof) {
+            const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.22, 1.0, 1.22), shaftMat);
+            skirt.position.y = -0.42;
+            chGroup.add(skirt);
+          }
           // Dark metal base flashing collar
-          const collar = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.24, 1.36), dm.roofFlash);
+          const collar = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.24, 1.38), dm.roofFlash);
           collar.position.y = 0.12;
           chGroup.add(collar);
-          // Masonry shaft
-          const shaft = new THREE.Mesh(new THREE.BoxGeometry(1.12, 3.4, 1.12), trimMat);
-          shaft.position.y = 1.82;
-          shaft.castShadow = true;
-          chGroup.add(shaft);
+          // Lower masonry shaft
+          const lowerShaft = new THREE.Mesh(new THREE.BoxGeometry(1.22, 1.45, 1.22), shaftMat);
+          lowerShaft.position.y = 0.85;
+          lowerShaft.castShadow = true;
+          chGroup.add(lowerShaft);
+          // Stepped mid-shaft masonry shoulder band
+          const shoulder = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.18, 1.30), trimMat);
+          shoulder.position.y = 1.62;
+          shoulder.castShadow = true;
+          chGroup.add(shoulder);
+          // Upper masonry shaft
+          const upperShaft = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.85, 1.06), shaftMat);
+          upperShaft.position.y = 2.60;
+          upperShaft.castShadow = true;
+          chGroup.add(upperShaft);
+          // Necking band below crown
+          const necking = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.16, 1.22), trimMat);
+          necking.position.y = 3.46;
+          necking.castShadow = true;
+          chGroup.add(necking);
           // Overhanging corbeled stone crown cap
-          const crown = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.28, 1.38), trimMat);
-          crown.position.y = 3.62;
+          const crown = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.28, 1.40), trimMat);
+          crown.position.y = 3.68;
           crown.castShadow = true;
           chGroup.add(crown);
           // Twin cylindrical terracotta clay flue pots
           for (const fz of [-0.26, 0.26]) {
             const flue = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.62, 8), dm.flueClay);
-            flue.position.set(0, 4.04, fz);
+            flue.position.set(0, 4.10, fz);
             flue.castShadow = true;
             chGroup.add(flue);
           }
           this.group.add(chGroup);
         }
-      }
-
-      // 3D Cantilevered Glass/Metal Entrance Canopy on contemporary buildings
-      if (spec.hasCanopy && bestEdge && bestEdge.x0 === x0 && bestEdge.z0 === z0 && len >= 14) {
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, Math.min(8.5, len * 0.35)), finMat);
-        canopy.position.set((x0 + x1) * 0.5 + nx * 1.4, wallBaseY + 3.6, (z0 + z1) * 0.5 + nz * 1.4);
-        canopy.rotation.y = angle;
-        this.group.add(canopy);
       }
 
       // Crisp stone water-table belt band near the base of classical/gothic/roman_arched major facades
@@ -3757,31 +3846,96 @@ export class CampusBuilder {
         this.group.add(waterTable);
       }
 
-      // 3D Roof Dormers on historic dorms & gothic/mansard halls (with recessed glass pane & projecting sill)
+      // 3D Roof Dormers on historic dorms & gothic/mansard halls (pitched gable roof, bargeboard, framed mullioned window)
       if (spec.hasDormers && len >= 14 && roofStyle !== 'flat_parapet' && roofStyle !== 'modern_cantilever') {
         const dormers = Math.min(5, Math.floor(len / 10));
         for (let k = 1; k <= dormers; k++) {
           const t = k / (dormers + 1);
           const dmx = x0 + dx * t - nx * 0.7;
           const dmz = z0 + dz * t - nz * 0.7;
+          if (!isPointInPolygon(pts, dmx, dmz)) continue;
+          const dGroup = new THREE.Group();
+          dGroup.position.set(dmx, eaveY + 1.35, dmz);
+          dGroup.rotation.y = angle;
+          // Dormer body
           const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 1.4), trimMat);
-          dBox.position.set(dmx, eaveY + 1.35, dmz);
-          dBox.rotation.y = angle;
-          this.group.add(dBox);
-          const dPane = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.05, 0.84), dm.doorGlass);
-          dPane.position.set(dmx + nx * 0.74, eaveY + 1.38, dmz + nz * 0.74);
-          dPane.rotation.y = angle;
-          this.group.add(dPane);
-          const dSill = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 1.06), trimMat);
-          dSill.position.set(dmx + nx * 0.82, eaveY + 0.80, dmz + nz * 0.82);
-          dSill.rotation.y = angle;
-          this.group.add(dSill);
-          const dCap = new THREE.Mesh(new THREE.ConeGeometry(1.25, 1.1, 4), roofMat);
-          dCap.position.set(dmx, eaveY + 2.65, dmz);
-          dCap.rotation.y = angle + Math.PI / 4;
-          this.group.add(dCap);
+          dGroup.add(dBox);
+          // Dark window frame surround + recessed glass pane + vertical sash mullion + projecting sill
+          const dFrame = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.18, 0.96), dm.doorFrame);
+          dFrame.position.set(0.74, 0.03, 0);
+          dGroup.add(dFrame);
+          const dPane = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.02, 0.80), dm.doorGlass);
+          dPane.position.set(0.76, 0.03, 0);
+          dGroup.add(dPane);
+          const dMullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.06, 0.07), dm.doorFrame);
+          dMullion.position.set(0.78, 0.03, 0);
+          dGroup.add(dMullion);
+          const dSill = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 1.12), trimMat);
+          dSill.position.set(0.82, -0.58, 0);
+          dGroup.add(dSill);
+          // Triangular front pediment gable face
+          const gShape = new THREE.Shape();
+          gShape.moveTo(-0.70, 0);
+          gShape.lineTo(0.70, 0);
+          gShape.lineTo(0, 0.72);
+          gShape.closePath();
+          const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: 1.52, bevelEnabled: false });
+          gGeo.translate(0, 0, -0.76);
+          gGeo.rotateY(Math.PI / 2);
+          const gMesh = new THREE.Mesh(gGeo, trimMat);
+          gMesh.position.y = 0.85;
+          dGroup.add(gMesh);
+          // Pitched gable roof planes + overhanging front bargeboard fascia trim
+          for (const side of [-1, 1]) {
+            const roofSlope = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.10, 1.14), roofMat);
+            roofSlope.position.set(0.06, 1.23, side * 0.40);
+            roofSlope.rotation.x = side * 0.80;
+            dGroup.add(roofSlope);
+            const barge = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 1.12), trimMat);
+            barge.position.set(0.95, 1.19, side * 0.40);
+            barge.rotation.x = side * 0.80;
+            dGroup.add(barge);
+          }
+          this.group.add(dGroup);
         }
       }
+    }
+
+    // 3D Glazed Architectural Entrance Canopy with perimeter fascia & tension tie-rods on contemporary hasCanopy buildings
+    if (spec.hasCanopy && bestEdge && bestEdge.len >= 14) {
+      const canopyW = Math.min(8.5, bestEdge.len * 0.35);
+      const canopyD = 2.8;
+      const canopyGroup = new THREE.Group();
+      canopyGroup.position.set((bestEdge.x0 + bestEdge.x1) * 0.5, wallBaseY + 3.6, (bestEdge.z0 + bestEdge.z1) * 0.5);
+      canopyGroup.rotation.y = bestEdge.angle;
+      // Dark metallic perimeter fascia frame
+      const frontFascia = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, canopyW), dm.roofFlash);
+      frontFascia.position.set(canopyD - 0.08, 0, 0);
+      canopyGroup.add(frontFascia);
+      const backLedger = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, canopyW), dm.roofFlash);
+      backLedger.position.set(0.08, 0, 0);
+      canopyGroup.add(backLedger);
+      for (const side of [-1, 1]) {
+        const sideFascia = new THREE.Mesh(new THREE.BoxGeometry(canopyD, 0.24, 0.16), dm.roofFlash);
+        sideFascia.position.set(canopyD * 0.5, 0, side * (canopyW * 0.5 - 0.08));
+        canopyGroup.add(sideFascia);
+      }
+      // Recessed tinted glass skylight panel inset into canopy deck
+      const canopyGlass = new THREE.Mesh(new THREE.BoxGeometry(canopyD - 0.32, 0.08, canopyW - 0.32), dm.doorGlass);
+      canopyGlass.position.set(canopyD * 0.5, 0.02, 0);
+      canopyGroup.add(canopyGlass);
+      // Twin angled brushed-steel tension tie-rods anchoring outer canopy corners back into wall at wallBaseY + 4.95
+      for (const side of [-1, 1]) {
+        const rz = side * (canopyW * 0.5 - 0.35);
+        const tieRod = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.06, 0.06), dm.railMetal);
+        tieRod.position.set(1.055, 0.725, rz);
+        tieRod.rotation.z = -0.56;
+        canopyGroup.add(tieRod);
+        const wallAnchor = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.16), dm.roofFlash);
+        wallAnchor.position.set(0.05, 1.35, rz);
+        canopyGroup.add(wallAnchor);
+      }
+      this.group.add(canopyGroup);
     }
 
     // Crisp 3D Building Name Plaque + Fine-Detail Entrance Stoop (steps, dual handrails, glass double doors,
@@ -3885,11 +4039,39 @@ export class CampusBuilder {
       const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.8, 0.14), dm.doorFrame);
       centerMullion.position.set(0.4, 2.15, 0);
       entGroup.add(centerMullion);
-      // Overhead entrance canopy / stone lintel (skip duplicate lintel if building already has a 3D modern canopy on this edge)
+      const kickplate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.20, 2.75), dm.railMetal);
+      kickplate.position.set(0.38, 0.80, 0);
+      entGroup.add(kickplate);
+      // Era-appropriate overhead entrance hood / pitched awning (skip if building already has a 3D modern canopy on this edge)
       if (!(spec.hasCanopy && bestEdge.len >= 14)) {
-        const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.24, 4.1), trimMat);
-        lintel.position.set(0.82, 3.92, 0);
-        entGroup.add(lintel);
+        const isAwningStyle = winStyle === 'double_hung' || winStyle === 'tudor_brick' || winStyle === 'brick_punched';
+        if (isAwningStyle) {
+          const awning = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.10, 4.0), dm.roofFlash);
+          awning.position.set(0.92, 3.88, 0);
+          awning.rotation.z = -0.24;
+          entGroup.add(awning);
+          for (const sz of [-1.78, 1.78]) {
+            const strut = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.06, 0.06), dm.railMetal);
+            strut.position.set(0.62, 3.40, sz);
+            strut.rotation.z = 0.52;
+            entGroup.add(strut);
+          }
+        } else {
+          const hoodLower = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.18, 4.0), trimMat);
+          hoodLower.position.set(0.78, 3.88, 0);
+          entGroup.add(hoodLower);
+          const hoodUpper = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 4.24), trimMat);
+          hoodUpper.position.set(0.86, 4.05, 0);
+          entGroup.add(hoodUpper);
+          for (const sz of [-1.75, 1.75]) {
+            const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.24), trimMat);
+            corbel.position.set(0.34, 3.52, sz);
+            entGroup.add(corbel);
+          }
+          const transomBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 2.74), dm.doorFrame);
+          transomBar.position.set(0.40, 3.16, 0);
+          entGroup.add(transomBar);
+        }
       }
       // Flanking wall-mounted entrance sconces
       for (const sz of [-1.95, 1.95]) {
@@ -4794,6 +4976,62 @@ export class CampusBuilder {
     }
   }
 
+  // Slope-aware snow-frost & rain-wetness shader response on campus roofs
+  _patchRoofWeather(mat, kind) {
+    const isFlat = kind === 'flat';
+    const baseSnowGain = isFlat ? 0.94 : (kind === 'slate' ? 0.72 : 0.58);
+    mat.customProgramCacheKey = () => `cornell-roof-weather-v1-${kind}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
+      shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;
+      shader.vertexShader =
+        'varying vec3 vRoofWorldPos;\nvarying vec3 vRoofWorldNormal;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vRoofWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vRoofWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+      shader.fragmentShader =
+        'uniform float uSnowAmount;\nuniform float uRainWet;\nvarying vec3 vRoofWorldPos;\nvarying vec3 vRoofWorldNormal;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             float roofSnowCov = 0.0;
+             if (uSnowAmount > 0.001) {
+               float rN1 = sin(vRoofWorldPos.x * 0.17 + vRoofWorldPos.z * 0.13) * cos(vRoofWorldPos.z * 0.19 - vRoofWorldPos.x * 0.11);
+               float rN2 = sin(vRoofWorldPos.x * 0.43 - vRoofWorldPos.z * 0.37) * 0.5 + cos(vRoofWorldPos.z * 0.51 + vRoofWorldPos.x * 0.29) * 0.5;
+               float rDrift = 0.5 + 0.32 * rN1 + 0.18 * rN2;
+               float rSlope = smoothstep(0.32, 0.88, vRoofWorldNormal.y);
+               float rMask = clamp(rSlope * ${isFlat ? '1.12' : '0.92'} + (rDrift - 0.5) * ${isFlat ? '0.28' : '0.52'}, 0.0, 1.0);
+               roofSnowCov = clamp(rMask * ${baseSnowGain.toFixed(2)} * uSnowAmount, 0.0, 0.95);
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.89, 0.93, 0.98), roofSnowCov);
+             }
+             if (uRainWet > 0.001) {
+               diffuseColor.rgb *= mix(1.0, 0.74, uRainWet);
+             }`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             if (roofSnowCov > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.86, roofSnowCov);
+             }
+             if (uRainWet > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.24, uRainWet * 0.72);
+             }`
+          )
+          .replace(
+            '#include <metalnessmap_fragment>',
+            `#include <metalnessmap_fragment>
+             if (roofSnowCov > 0.001) {
+               metalnessFactor = mix(metalnessFactor, 0.02, roofSnowCov);
+             }`
+          );
+    };
+  }
+
   // Sways instanced crowns in the vertex shader using the same wind uniforms as the quad grass
   _patchCanopyWind(mat) {
     const wind = this.terrain.getWindUniforms?.() || { uTime: { value: 0 }, uWindStrength: { value: 1.0 } };
@@ -4846,6 +5084,24 @@ export class CampusBuilder {
   }
 
   setWeatherVisuals(weather) {
+    if (this._roofWeatherUniforms) {
+      this._roofWeatherUniforms.uSnowAmount.value = weather === 'winter' ? 1.0 : 0.0;
+      this._roofWeatherUniforms.uRainWet.value = weather === 'rain' ? 1.0 : 0.0;
+    }
+    if (this._plinthMat) {
+      this._plinthMat.roughness = weather === 'rain' ? 0.54 : 0.92;
+    }
+    if (this._detailMats) {
+      if (this._detailMats.roofFlash) {
+        this._detailMats.roofFlash.roughness = weather === 'rain' ? 0.22 : 0.48;
+      }
+      if (this._detailMats.hedge) {
+        this._detailMats.hedge.color.set(weather === 'winter' ? '#6e8c78' : (weather === 'rain' ? '#264d29' : '#2f5c30'));
+      }
+      if (this._detailMats.stepStone) {
+        this._detailMats.stepStone.color.set(weather === 'winter' ? '#b6c0ca' : (weather === 'rain' ? '#6b6e6a' : '#8f908a'));
+      }
+    }
     if (this.roadMaterial) {
       this.roadMaterial.roughness = weather === 'rain' ? 0.36 : (weather === 'winter' ? 0.82 : 1.0);
       this.roadMaterial.metalness = weather === 'rain' ? 0.32 : 0.08;

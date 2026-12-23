@@ -147,6 +147,10 @@ export class MinigameManager {
     this._slDir = new THREE.Vector3();
     this._slToPlayer = new THREE.Vector3();
     this._slPerp = new THREE.Vector3();
+    this._guideDelta = new THREE.Vector3();
+    this._guideYaw = 0;
+    this._guidePitch = 0;
+    this._guideInitialized = false;
 
     // Shared procedural VFX textures (zero PointLights)
     this._beamTex = createVerticalFadeTexture();
@@ -200,6 +204,8 @@ export class MinigameManager {
     this._lastTime = 0;
     this.challengePads = [];
     this._buildChallengeVisuals();
+    this._buildGuideArrow();
+    this._buildNextSightline();
     this._buildChimesPad();
     this._restoreProgress();
   }
@@ -579,7 +585,38 @@ export class MinigameManager {
     );
     group.add(pillar);
 
-    return { group, innerRing, outerRing, pillar };
+    const crownGeo = new THREE.OctahedronGeometry(1.55, 0);
+    crownGeo.scale(1, 1.55, 1);
+    const crown = new THREE.Mesh(
+      crownGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ef3340',
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    crown.position.y = 38;
+    group.add(crown);
+
+    const pulseRingGeo = new THREE.RingGeometry(2.7, 3.4, 32);
+    pulseRingGeo.rotateX(-Math.PI / 2);
+    const pulseRing = new THREE.Mesh(
+      pulseRingGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ef3340',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    pulseRing.position.y = 0.2;
+    group.add(pulseRing);
+
+    return { group, innerRing, outerRing, pillar, crown, pulseRing, tintHex: '#ef3340' };
   }
 
   _buildChallengeVisuals() {
@@ -733,6 +770,39 @@ export class MinigameManager {
     cpCrown.position.y = CHECKPOINT_CROWN_Y;
     cpGroup.add(cpCrown);
 
+    // Rising/expanding pulse ring for clear ground & mid-range readability
+    const cpPulseGeo = new THREE.RingGeometry(3.4, 4.15, 36);
+    cpPulseGeo.rotateX(-Math.PI / 2);
+    const cpPulseRing = new THREE.Mesh(
+      cpPulseGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffd166',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    cpPulseRing.position.y = 0.2;
+    cpGroup.add(cpPulseRing);
+
+    // Vertical aerial fly-through hoop for elevated checkpoints (e.g., McGraw Belfry Spire)
+    const cpAerialGateGeo = new THREE.TorusGeometry(4.2, 0.22, 10, 32);
+    const cpAerialGate = new THREE.Mesh(
+      cpAerialGateGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffd166',
+        transparent: true,
+        opacity: 0.86,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    cpAerialGate.visible = false;
+    cpGroup.add(cpAerialGate);
+
     this.scene.add(cpGroup);
     this._checkpointBeacon = {
       group: cpGroup,
@@ -740,6 +810,8 @@ export class MinigameManager {
       outer: cpOuter,
       beam: cpBeam,
       crown: cpCrown,
+      pulseRing: cpPulseRing,
+      aerialGate: cpAerialGate,
     };
 
     // Subtle preview ring for the upcoming checkpoint
@@ -759,6 +831,94 @@ export class MinigameManager {
     previewRing.visible = false;
     this.scene.add(previewRing);
     this._previewRing = previewRing;
+  }
+
+  _buildGuideArrow() {
+    const group = new THREE.Group();
+    group.rotation.order = 'YXZ';
+    group.visible = false;
+
+    const outerShape = new THREE.Shape();
+    outerShape.moveTo(0, 0.95);
+    outerShape.lineTo(0.72, -0.45);
+    outerShape.lineTo(0.44, -0.45);
+    outerShape.lineTo(0, 0.30);
+    outerShape.lineTo(-0.44, -0.45);
+    outerShape.lineTo(-0.72, -0.45);
+    outerShape.closePath();
+
+    const outerGeo = new THREE.ExtrudeGeometry(outerShape, { depth: 0.16, bevelEnabled: false });
+    outerGeo.translate(0, 0, -0.08);
+    outerGeo.rotateX(Math.PI / 2);
+
+    const innerShape = new THREE.Shape();
+    innerShape.moveTo(0, 0.68);
+    innerShape.lineTo(0.42, -0.30);
+    innerShape.lineTo(0.24, -0.30);
+    innerShape.lineTo(0, 0.14);
+    innerShape.lineTo(-0.24, -0.30);
+    innerShape.lineTo(-0.42, -0.30);
+    innerShape.closePath();
+
+    const innerGeo = new THREE.ExtrudeGeometry(innerShape, { depth: 0.18, bevelEnabled: false });
+    innerGeo.translate(0, 0, -0.09);
+    innerGeo.rotateX(Math.PI / 2);
+
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: '#ffd166',
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    });
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      fog: false,
+    });
+
+    const outer = new THREE.Mesh(outerGeo, outerMat);
+    const inner = new THREE.Mesh(innerGeo, innerMat);
+    group.add(outer, inner);
+    this.scene.add(group);
+    this._guideArrow = { group, outer, inner, outerMat, tintHex: '#ffd166' };
+  }
+
+  _buildNextSightline() {
+    const group = new THREE.Group();
+    group.visible = false;
+
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 1.35);
+    shape.lineTo(1.15, -0.55);
+    shape.lineTo(0.68, -0.55);
+    shape.lineTo(0, 0.55);
+    shape.lineTo(-0.68, -0.55);
+    shape.lineTo(-1.15, -0.55);
+    shape.closePath();
+
+    const chevronGeo = new THREE.ShapeGeometry(shape);
+    chevronGeo.rotateX(Math.PI / 2);
+
+    const chevrons = [];
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#ffd166',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(chevronGeo, mat);
+      group.add(mesh);
+      chevrons.push({ mesh, mat });
+    }
+    this.scene.add(group);
+    this._nextSightline = { group, chevrons };
   }
 
   _syncPadVisuals() {
@@ -838,6 +998,9 @@ export class MinigameManager {
     this._objectiveBeacon.group.visible = false;
     this._checkpointBeacon.group.visible = false;
     this._previewRing.visible = false;
+    if (this._guideArrow) this._guideArrow.group.visible = false;
+    if (this._nextSightline) this._nextSightline.group.visible = false;
+    this._guideInitialized = false;
   }
 
   cancelActiveMission() {
@@ -978,22 +1141,67 @@ export class MinigameManager {
     if (!this.challenge.active) {
       this._checkpointBeacon.group.visible = false;
       this._previewRing.visible = false;
+      if (this._nextSightline) this._nextSightline.group.visible = false;
       return;
     }
-    const cur = this.challenge.checkpoints[this.challenge.checkpointIdx];
+    const cps = this.challenge.checkpoints;
+    const cur = cps[this.challenge.checkpointIdx];
+    const isFinal = this.challenge.checkpointIdx === cps.length - 1;
     if (cur) {
-      this._checkpointBeacon.group.position.copy(cur.pos);
-      this._checkpointBeacon.group.visible = true;
+      const cp = this._checkpointBeacon;
+      const tintHex = isFinal ? '#22c55e' : '#ffd166';
+      const beamHex = isFinal ? '#22c55e' : '#ffb703';
+      cp.outer.material.color.set(tintHex);
+      cp.beam.material.color.set(beamHex);
+      cp.crown.material.color.set(tintHex);
+      cp.pulseRing.material.color.set(tintHex);
+      cp.aerialGate.material.color.set(tintHex);
+      cp.aerialGate.visible = Boolean(cur.isAerial);
+      cp.group.position.copy(cur.pos);
+      cp.group.visible = true;
     } else {
       this._checkpointBeacon.group.visible = false;
     }
 
-    const next = this.challenge.checkpoints[this.challenge.checkpointIdx + 1];
+    const next = cps[this.challenge.checkpointIdx + 1];
     if (next) {
       this._previewRing.position.set(next.pos.x, next.pos.y + 0.14, next.pos.z);
       this._previewRing.visible = true;
     } else {
       this._previewRing.visible = false;
+    }
+
+    if (this._nextSightline) {
+      if (cur && next) {
+        const dx = next.pos.x - cur.pos.x;
+        const dz = next.pos.z - cur.pos.z;
+        const horizDist = Math.hypot(dx, dz);
+        if (horizDist > 0.5) {
+          const ux = dx / horizDist;
+          const uz = dz / horizDist;
+          const yaw = Math.atan2(ux, uz);
+          const nextIsFinal = (this.challenge.checkpointIdx + 1) === cps.length - 1;
+          const sightColor = nextIsFinal ? '#22c55e' : '#ffd166';
+          const isAerialLink = cur.isAerial || next.isAerial;
+          for (let i = 0; i < this._nextSightline.chevrons.length; i++) {
+            const dist = 6 + i * 4;
+            const cx = cur.pos.x + ux * dist;
+            const cz = cur.pos.z + uz * dist;
+            const cy = isAerialLink
+              ? cur.pos.y + (next.pos.y - cur.pos.y) * Math.min(1, dist / horizDist)
+              : this.terrain.getHeight(cx, cz) + 0.25;
+            const ch = this._nextSightline.chevrons[i];
+            ch.mesh.position.set(cx, cy, cz);
+            ch.mesh.rotation.set(0, yaw, 0);
+            ch.mat.color.set(sightColor);
+          }
+          this._nextSightline.group.visible = true;
+        } else {
+          this._nextSightline.group.visible = false;
+        }
+      } else {
+        this._nextSightline.group.visible = false;
+      }
     }
   }
 
@@ -1016,14 +1224,91 @@ export class MinigameManager {
     return null;
   }
 
-  _positionObjectiveBeacon(targetPos, t) {
+  _positionObjectiveBeacon(targetPos, t, tintHex = '#ef3340') {
     const ob = this._objectiveBeacon;
+    if (ob.tintHex !== tintHex) {
+      ob.tintHex = tintHex;
+      ob.outerRing.material.color.set(tintHex);
+      ob.pillar.material.color.set(tintHex);
+      ob.crown.material.color.set(tintHex);
+      ob.pulseRing.material.color.set(tintHex);
+    }
     ob.group.visible = true;
     ob.group.position.set(targetPos.x, targetPos.y - 0.9, targetPos.z);
     const pulse = 1 + Math.sin(t * 4.0) * 0.16;
     ob.outerRing.scale.setScalar(pulse);
     ob.innerRing.rotation.z = t * 0.8;
     ob.pillar.rotation.y = -t * 0.5;
+    ob.crown.rotation.y = t * 1.25;
+    ob.crown.position.y = 38 + Math.sin(t * 2.2) * 0.6;
+    const u = (t * 0.9) % 1;
+    ob.pulseRing.scale.setScalar(0.85 + u * 0.80);
+    ob.pulseRing.position.y = 0.2 + u * 4.3;
+    ob.pulseRing.material.opacity = (1 - u) * 0.74;
+  }
+
+  _updateGuideArrow(dt, t) {
+    if (!this._guideArrow) return;
+    const wp = this.getActiveWaypoint();
+    if (!wp || !wp.pos) {
+      this._guideArrow.group.visible = false;
+      this._guideInitialized = false;
+      return;
+    }
+    const pPos = this.player.pos;
+    this._guideDelta.copy(wp.pos).sub(pPos);
+    const distSq = this._guideDelta.lengthSq();
+    if (distSq <= 144) {
+      this._guideArrow.group.visible = false;
+      this._guideInitialized = false;
+      return;
+    }
+
+    let tintHex = '#ffd166';
+    if (this.heist.active) {
+      tintHex = '#ff6d00';
+    } else if (this.louiesRun.active) {
+      tintHex = '#ef3340';
+    } else if (this.challenge.active) {
+      const isFinal = this.challenge.checkpointIdx === this.challenge.checkpoints.length - 1;
+      tintHex = isFinal ? '#22c55e' : '#ffd166';
+    }
+    if (this._guideArrow.tintHex !== tintHex) {
+      this._guideArrow.tintHex = tintHex;
+      this._guideArrow.outerMat.color.set(tintHex);
+    }
+
+    const bob = Math.sin(t * 3.4) * 0.14;
+    if (this.player.cameraMode === 'firstPerson') {
+      const cy = this.player.camYaw;
+      this._guideArrow.group.position.set(
+        pPos.x - Math.sin(cy) * 2.8,
+        pPos.y + 2.4 + bob,
+        pPos.z - Math.cos(cy) * 2.8
+      );
+    } else {
+      this._guideArrow.group.position.set(pPos.x, pPos.y + 3.4 + bob, pPos.z);
+    }
+
+    this._guideDelta.copy(wp.pos).sub(this._guideArrow.group.position);
+    const horiz = Math.hypot(this._guideDelta.x, this._guideDelta.z);
+    const targetYaw = Math.atan2(this._guideDelta.x, this._guideDelta.z);
+    const rawPitch = -Math.atan2(this._guideDelta.y, Math.max(0.001, horiz));
+    const targetPitch = rawPitch < -0.85 ? -0.85 : (rawPitch > 0.85 ? 0.85 : rawPitch);
+
+    if (!this._guideInitialized) {
+      this._guideYaw = targetYaw;
+      this._guidePitch = targetPitch;
+      this._guideInitialized = true;
+    } else {
+      const alpha = 1 - Math.exp(-10 * dt);
+      const dYaw = Math.atan2(Math.sin(targetYaw - this._guideYaw), Math.cos(targetYaw - this._guideYaw));
+      this._guideYaw += dYaw * alpha;
+      this._guidePitch += (targetPitch - this._guidePitch) * alpha;
+    }
+
+    this._guideArrow.group.rotation.set(this._guidePitch, this._guideYaw, 0);
+    this._guideArrow.group.visible = true;
   }
 
   update(dt, t) {
@@ -1138,7 +1423,7 @@ export class MinigameManager {
       this.heist.timer += dt;
 
       if (!this.heist.carrying) {
-        this._positionObjectiveBeacon(this.heist.pickupPos, t);
+        this._positionObjectiveBeacon(this.heist.pickupPos, t, '#ff6d00');
         this.heist.groundPumpkin.rotation.y = t * 1.6;
         this.heist.groundPumpkin.position.y = this.heist.pickupPos.y + Math.sin(t * 3) * 0.3;
         if (pPos.distanceTo(this.heist.pickupPos) < 5.5) {
@@ -1155,7 +1440,7 @@ export class MinigameManager {
           this.audio.playChimes([440, 554.37, 659.25]);
         }
       } else {
-        this._positionObjectiveBeacon(this.heist.targetPos, t);
+        this._positionObjectiveBeacon(this.heist.targetPos, t, '#ff6d00');
         this.heist.carriedPumpkin.rotation.y = t * 2.5;
         // Sweep searchlights & check detection (zero per-frame Vector3 allocations)
         let inBeam = false;
@@ -1228,7 +1513,7 @@ export class MinigameManager {
       }
     } else if (this.louiesRun.active) {
       this.louiesRun.timer += dt;
-      this._positionObjectiveBeacon(this.louiesRun.targetPos, t);
+      this._positionObjectiveBeacon(this.louiesRun.targetPos, t, '#ef3340');
       const dist = Math.round(pPos.distanceTo(this.louiesRun.targetPos));
       if (dist < 10) {
         this.louiesRun.active = false;
@@ -1264,23 +1549,46 @@ export class MinigameManager {
       const cur = cps[this.challenge.checkpointIdx];
 
       if (cur) {
-        // Animate active checkpoint & preview ring
-        const pulse = 1 + Math.sin(t * 4.2) * 0.16;
-        this._checkpointBeacon.outer.scale.setScalar(pulse);
-        this._checkpointBeacon.inner.rotation.z = t * 1.1;
-        this._checkpointBeacon.beam.rotation.y = -t * 0.6;
-        this._checkpointBeacon.crown.rotation.y = t * 1.2;
-        this._checkpointBeacon.crown.position.y = CHECKPOINT_CROWN_Y + Math.sin(t * 2.2) * 0.6;
-        if (this._previewRing.visible) {
-          this._previewRing.rotation.z = -t * 0.5;
-        }
-
         const dx = pPos.x - cur.pos.x;
         const dz = pPos.z - cur.pos.z;
         const horizDist = Math.hypot(dx, dz);
         const fullDist = pPos.distanceTo(cur.pos);
         const hitDist = cur.isAerial ? fullDist : horizDist;
-        const dist = Math.round(hitDist);
+
+        // Animate active checkpoint, proximity surge, rising pulse ring, aerial gate & next sightline
+        const prox = hitDist < 32 ? (1 - hitDist / 32) : 0;
+        const pulseFreq = 4.2 + prox * 3.8;
+        const pulse = 1 + Math.sin(t * pulseFreq) * (0.16 + prox * 0.08);
+        const cp = this._checkpointBeacon;
+        cp.outer.scale.setScalar(pulse);
+        cp.outer.material.opacity = 0.72 + prox * 0.20;
+        cp.inner.rotation.z = t * 1.1;
+        cp.beam.rotation.y = -t * 0.6;
+        cp.crown.rotation.y = t * 1.2;
+        cp.crown.position.y = CHECKPOINT_CROWN_Y + Math.sin(t * 2.2) * 0.6;
+
+        const u = (t * (0.9 + prox * 0.45)) % 1;
+        cp.pulseRing.scale.setScalar(0.85 + u * 0.80);
+        cp.pulseRing.position.y = 0.2 + u * 4.3;
+        cp.pulseRing.material.opacity = (1 - u) * (0.72 + prox * 0.20);
+
+        if (cp.aerialGate.visible) {
+          cp.aerialGate.rotation.y = Math.atan2(dx, dz);
+          cp.aerialGate.scale.setScalar(1 + Math.sin(t * 3.2) * 0.04);
+        }
+
+        if (this._previewRing.visible) {
+          this._previewRing.rotation.z = -t * 0.5;
+        }
+        if (this._nextSightline && this._nextSightline.group.visible) {
+          for (let i = 0; i < this._nextSightline.chevrons.length; i++) {
+            const ch = this._nextSightline.chevrons[i];
+            const wave = 0.5 + 0.5 * Math.sin(t * 5.2 - i * 1.15);
+            ch.mat.opacity = 0.18 + wave * 0.68;
+            const s = 0.92 + wave * 0.16;
+            ch.mesh.scale.set(s, 1, s);
+          }
+        }
 
         if (hitDist < cur.radius && (!cur.isAerial || Math.abs(pPos.y - cur.pos.y) < cur.radius + 4)) {
           this._triggerBurst(cur.pos.x, cur.pos.y, cur.pos.z, '#ffd166');
@@ -1357,7 +1665,10 @@ export class MinigameManager {
       this._objectiveBeacon.group.visible = false;
       this._checkpointBeacon.group.visible = false;
       this._previewRing.visible = false;
+      if (this._nextSightline) this._nextSightline.group.visible = false;
       this.hud.updateMissionCard({ active: false });
     }
+
+    this._updateGuideArrow(dt, t);
   }
 }

@@ -11,15 +11,6 @@ const MAX_TOTAL_JS_BYTES = 3500 * 1000;
 const MAX_CSS_BYTES = 80 * 1000;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
-const LEGACY_REGION_POINT_LIGHT_CAPS = {
-  'src/world/regions/centralCampus.js': 4,
-  'src/world/regions/engQuad.js': 4,
-  'src/world/regions/northCampus.js': 2,
-  'src/world/regions/agQuadAthletics.js': 1,
-};
-const MAX_LEGACY_REGION_POINT_LIGHTS = 11;
-const MAX_LEGACY_SECTOR_POINT_LIGHTS = 53;
-
 const args = process.argv.slice(2);
 const unknownArgs = args.filter((a) => a !== '--data-only' && a !== '--build-only');
 if (unknownArgs.length || args.length > 1) {
@@ -223,8 +214,6 @@ function verifyData() {
   });
 
   check('dynamic light performance budget', (fail) => {
-    let regionPointLights = 0;
-    let sectorPointLights = 0;
     for (const rel of srcJsFiles) {
       const code = stripJsComments(readText(rel));
       const spotMatches = code.match(/\bnew\s+(?:THREE\.)?SpotLight\b/g);
@@ -236,27 +225,11 @@ function verifyData() {
         fail(`${rel}: ${rectMatches.length} RectAreaLight(s) not allowed (limit: 0)`);
       }
       const pointMatches = code.match(/\bnew\s+(?:THREE\.)?PointLight\b/g);
-      if (!pointMatches) continue;
-      const count = pointMatches.length;
-      if (rel.startsWith('src/world/sectors/')) {
-        sectorPointLights += count;
-      } else if (Object.prototype.hasOwnProperty.call(LEGACY_REGION_POINT_LIGHT_CAPS, rel)) {
-        regionPointLights += count;
-        const cap = LEGACY_REGION_POINT_LIGHT_CAPS[rel];
-        if (count > cap) {
-          fail(`${rel}: ${count} PointLight(s) exceeds legacy cap ${cap}`);
-        }
-      } else {
-        fail(`${rel}: ${count} PointLight(s) not allowed (limit: 0)`);
+      if (pointMatches) {
+        fail(`${rel}: ${pointMatches.length} PointLight(s) not allowed (limit: 0)`);
       }
     }
-    if (regionPointLights > MAX_LEGACY_REGION_POINT_LIGHTS) {
-      fail(`src/world/regions/ total: ${regionPointLights} PointLight(s) exceeds cap ${MAX_LEGACY_REGION_POINT_LIGHTS}`);
-    }
-    if (sectorPointLights > MAX_LEGACY_SECTOR_POINT_LIGHTS) {
-      fail(`src/world/sectors/ total: ${sectorPointLights} PointLight(s) exceeds cap ${MAX_LEGACY_SECTOR_POINT_LIGHTS}`);
-    }
-    return `0 SpotLights, 0 RectAreaLights, 0 new PointLights (legacy: ${regionPointLights}/${MAX_LEGACY_REGION_POINT_LIGHTS} regions, ${sectorPointLights}/${MAX_LEGACY_SECTOR_POINT_LIGHTS} sectors)`;
+    return '0 SpotLights, 0 RectAreaLights, 0 PointLights campus-wide';
   });
 }
 

@@ -246,18 +246,12 @@ function buildParkedCar(x, z, rotY, colorHex, isSUV, getHeight) {
   return g;
 }
 
-function buildLampPost(x, z, getHeight, nightLights) {
+function buildLampPost(x, z, getHeight, lampMats) {
   const g = new THREE.Group();
   const y = getHeight(x, z);
   g.position.set(x, y, z);
 
-  const poleMat = new THREE.MeshStandardMaterial({ color: '#9aa0a6', roughness: 0.42, metalness: 0.65 });
-  const headMat = new THREE.MeshStandardMaterial({ color: '#3b4046', roughness: 0.45, metalness: 0.55 });
-  const bulbMat = new THREE.MeshStandardMaterial({
-    color: '#fff4d6',
-    emissive: '#ffdf9e',
-    emissiveIntensity: 0.6,
-  });
+  const { poleMat, headMat, bulbMat, haloMat } = lampMats;
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.4, 8), poleMat);
   base.position.y = -0.35;
@@ -280,19 +274,43 @@ function buildLampPost(x, z, getHeight, nightLights) {
   lens.position.set(0, 6.07, -0.78);
   g.add(lens);
 
-  if (Array.isArray(nightLights)) {
-    const pt = new THREE.PointLight('#ffdf9e', 0, 16, 1.8);
-    pt.position.set(x, y + 5.8, z - 0.78);
-    g.add(pt);
-    nightLights.push(pt);
+  if (haloMat) {
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), haloMat);
+    halo.position.set(0, 6.0, -0.78);
+    halo.scale.set(1.2, 0.72, 1.2);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    g.add(halo);
   }
   return g;
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_098';
+
+  const lampPoleMat = new THREE.MeshStandardMaterial({ color: '#9aa0a6', roughness: 0.42, metalness: 0.65 });
+  const lampHeadMat = new THREE.MeshStandardMaterial({ color: '#3b4046', roughness: 0.45, metalness: 0.55 });
+  const lampBulbMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d6',
+    emissive: '#ffdf9e',
+    emissiveIntensity: 0.3,
+    roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffdf9e,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lampMats = {
+    poleMat: lampPoleMat,
+    headMat: lampHeadMat,
+    bulbMat: lampBulbMat,
+    haloMat: warmHaloMat,
+  };
 
   const concreteMat = new THREE.MeshStandardMaterial({ color: '#aba79e', roughness: 0.88 });
   const curbMat = new THREE.MeshStandardMaterial({ color: '#9c9890', roughness: 0.9 });
@@ -485,9 +503,9 @@ export function buildSector(ctx) {
   }
 
   // Campus light poles & parking signs along the gorge rim (SV 120°, 180°, 240°)
-  group.add(buildLampPost(63.5, 508.8, getHeight, nightLights));
-  group.add(buildLampPost(82.0, 508.8, getHeight, nightLights));
-  group.add(buildLampPost(98.5, 508.8, getHeight, nightLights));
+  group.add(buildLampPost(63.5, 508.8, getHeight, lampMats));
+  group.add(buildLampPost(82.0, 508.8, getHeight, lampMats));
+  group.add(buildLampPost(98.5, 508.8, getHeight, lampMats));
   addSignPost(74.0, 508.5, Math.PI);
   addSignPost(94.5, 508.5, Math.PI);
 
@@ -620,7 +638,7 @@ export function buildSector(ctx) {
     group.add(stairGroup);
 
     // Lamp post & sign at foot of Ward Center stairs (seen in SV 60° & 120°)
-    group.add(buildLampPost(105.2, 495.8, getHeight, nightLights));
+    group.add(buildLampPost(105.2, 495.8, getHeight, lampMats));
     addSignPost(105.0, 496.6, -Math.PI * 0.5);
 
     // Ward Center coursed Llenroc stone lower podium & white-framed horizontal ribbon windows
@@ -699,6 +717,21 @@ export function buildSector(ctx) {
   group.add(buildTree(56.5, 485.8, 10.5, 3.8, earlyFallPalette, getHeight, 1.8));
   group.add(buildTree(51.5, 491.0, 11.2, 4.0, summerGreenPalette, getHeight, 1.8));
   group.add(buildShrub(58.5, 481.5, 2.2, 1.5, 1.9, '#4c6d31', getHeight));
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampBulbMat.emissiveIntensity += (glowTarget - lampBulbMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

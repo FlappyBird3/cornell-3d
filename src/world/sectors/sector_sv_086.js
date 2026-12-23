@@ -123,7 +123,7 @@ function makeWelcomeBoardTex() {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_086';
 
@@ -174,6 +174,20 @@ export function buildSector(ctx) {
     emissive: new THREE.Color('#ffcf78'),
     emissiveIntensity: 1.5,
     roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd288,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const boothHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffe0a3,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   // Helper: terrain-conforming flat ground patch (no blocky edges on slopes)
@@ -317,12 +331,16 @@ export function buildSector(ctx) {
       lg.add(globe);
     }
 
-    if (Array.isArray(nightLights)) {
-      const pl = new THREE.PointLight('#ffd288', 0, 18, 1.8);
-      pl.position.set(x, y + height, z);
-      group.add(pl);
-      nightLights.push(pl);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(cobra ? 1.0 : 0.7, 10, 8), warmHaloMat);
+    if (cobra) {
+      halo.position.set(Math.cos(cobraYaw) * 1.4, height - 0.25, Math.sin(cobraYaw) * 1.4);
+      halo.scale.set(1.2, 0.72, 1.2);
+    } else {
+      halo.position.set(0, height + 0.14, 0);
     }
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lg.add(halo);
     group.add(lg);
   };
 
@@ -542,13 +560,16 @@ export function buildSector(ctx) {
       southSign.position.set(-0.8, 0.38 + bH - 0.12, bWid / 2 + 0.09);
       bg.add(southSign);
 
-      // Subtle interior night glow
-      if (Array.isArray(nightLights)) {
-        const boothLight = new THREE.PointLight('#ffe0a3', 0, 12, 2);
-        boothLight.position.set(bx, by + 2.2, iz);
-        group.add(boothLight);
-        nightLights.push(boothLight);
-      }
+      // Subtle interior dusk/night glow
+      const boothCeilingPanel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.6), lampGlowMat);
+      boothCeilingPanel.position.set(bx, by + 2.2, iz);
+      group.add(boothCeilingPanel);
+      const boothAura = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), boothHaloMat);
+      boothAura.position.set(bx, by + 2.2, iz);
+      boothAura.scale.set(1.2, 0.65, 1.0);
+      boothAura.castShadow = false;
+      boothAura.receiveShadow = false;
+      group.add(boothAura);
 
       group.add(bg);
     }
@@ -862,6 +883,24 @@ export function buildSector(ctx) {
   addStreetLamp(36.0, 312.2, 5.2, false);
   addStreetLamp(-22.2, 322.2, 7.2, true, -Math.PI / 2);
   addStreetLamp(21.5, 328.4, 5.2, false);
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const boothTarget = isNight ? 0.18 : (isSunset ? 0.10 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        boothHaloMat.opacity += (boothTarget - boothHaloMat.opacity) * blend;
+        boothHaloMat.visible = boothHaloMat.opacity > 0.003;
+        lampGlowMat.emissiveIntensity += (glowTarget - lampGlowMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

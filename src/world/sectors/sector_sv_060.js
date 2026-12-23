@@ -57,6 +57,13 @@ export function buildSector(ctx) {
     emissive: '#ffca6b',
     emissiveIntensity: 0.85,
   });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf75,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
 
   const foliageMats = [
     new THREE.MeshStandardMaterial({ color: '#345e2b', roughness: 0.88 }),
@@ -118,7 +125,7 @@ export function buildSector(ctx) {
   }
 
   // Helper: historic Cornell cast-iron lamppost
-  function addCampusLamp(x, z, withPointLight = false) {
+  function addCampusLamp(x, z, _withGlow = false) {
     const y = getH(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -144,13 +151,11 @@ export function buildSector(ctx) {
     cap.position.y = 4.38;
     g.add(cap);
 
-    if (withPointLight && ctx.nightLights) {
-      const pl = new THREE.PointLight('#ffcf75', 0, 26);
-      pl.position.set(x, y + 4.1, z);
-      pl.userData.nightIntensity = 12;
-      ctx.nightLights.push(pl);
-      group.add(pl);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 8), warmHaloMat);
+    halo.position.y = 4.05;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    g.add(halo);
 
     group.add(g);
   }
@@ -739,6 +744,21 @@ export function buildSector(ctx) {
   addDeciduousTree(-193.5, 595.5, 1.0, 1);
   addDeciduousTree(-165.0, 594.5, 0.95, 3);
   addDeciduousTree(-155.5, 594.8, 0.85, 0);
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lanternGlowMat.emissiveIntensity += (glowTarget - lanternGlowMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

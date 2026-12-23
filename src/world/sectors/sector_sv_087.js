@@ -66,7 +66,7 @@ function makeCoursedStoneTexture() {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, makeSignTexture, nightLights } = ctx;
+  const { getHeight, makeSignTexture } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_087';
 
@@ -100,6 +100,13 @@ export function buildSector(ctx) {
     emissive: '#1e6bff',
     emissiveIntensity: 1.8,
     roughness: 0.2,
+  });
+  const blueHaloMat = new THREE.MeshBasicMaterial({
+    color: 0x2b7cff,
+    transparent: true,
+    opacity: 0.08,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
   const warmGlowMat = new THREE.MeshStandardMaterial({
     color: '#fff2d0',
@@ -553,12 +560,11 @@ export function buildSector(ctx) {
     blueBeacon.position.set(-0.9, 4.28, 0);
     bl.add(blueBeacon);
 
-    if (Array.isArray(nightLights)) {
-      const pt = new THREE.PointLight('#2b7cff', 0.8, 14);
-      pt.position.set(lx - 0.9, ly + 4.2, lz);
-      group.add(pt);
-      nightLights.push(pt);
-    }
+    const beaconHalo = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), blueHaloMat);
+    beaconHalo.position.set(-0.9, 4.28, 0);
+    beaconHalo.castShadow = false;
+    beaconHalo.receiveShadow = false;
+    bl.add(beaconHalo);
 
     // Yellow emergency call box
     const callBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.18), yellowBoxMat);
@@ -731,6 +737,21 @@ export function buildSector(ctx) {
   addParkedVehicle(8.8, 457.8, 0.06, '#9e2323', false);  // Red sedan (sv_0, sv_300)
   addParkedVehicle(13.6, 458.0, 0.04, '#262b33', false); // Dark SUV (sv_0, sv_300)
   addParkedVehicle(3.2, 458.4, 0.08, '#eceee8', true);   // White Cornell service van (sv_0)
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const blueHaloTarget = isNight ? 0.34 : (isSunset ? 0.2 : 0.08);
+        const blueGlowTarget = isNight ? 2.7 : (isSunset ? 2.0 : 1.2);
+        blueHaloMat.opacity += (blueHaloTarget - blueHaloMat.opacity) * blend;
+        blueHaloMat.visible = blueHaloMat.opacity > 0.003;
+        blueGlowMat.emissiveIntensity += (blueGlowTarget - blueGlowMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

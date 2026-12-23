@@ -257,18 +257,12 @@ function addParkedVehicle(group, getHeight, { x, z, yaw, color, type = 'sedan', 
   group.add(car);
 }
 
-function addCampusLamp(group, getHeight, nightLights, x, z) {
+function addCampusLamp(group, getHeight, lampMats, x, z) {
   const y = getHeight(x, z);
   const lamp = new THREE.Group();
   lamp.position.set(x, y, z);
 
-  const ironMat = new THREE.MeshStandardMaterial({ color: '#242724', roughness: 0.55, metalness: 0.65 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: '#fff2cf',
-    emissive: '#ffcf7d',
-    emissiveIntensity: 0.25,
-    roughness: 0.2,
-  });
+  const { ironMat, glassMat, haloMat } = lampMats;
 
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.5, 8), ironMat);
   base.position.y = -0.35;
@@ -288,11 +282,12 @@ function addCampusLamp(group, getHeight, nightLights, x, z) {
   cap.position.y = 4.46;
   lamp.add(cap);
 
-  if (Array.isArray(nightLights)) {
-    const pt = new THREE.PointLight('#ffcf84', 0, 14, 1.8);
-    pt.position.set(0, 4.1, 0);
-    lamp.add(pt);
-    nightLights.push(pt);
+  if (haloMat) {
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 8), haloMat);
+    halo.position.y = 4.1;
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lamp.add(halo);
   }
 
   group.add(lamp);
@@ -620,9 +615,24 @@ function buildOlinHallEastDetails(group, getHeight) {
 export function buildSector(ctx) {
   const group = new THREE.Group();
   group.name = 'sector_sv_091_sage_ave';
-  const { getHeight, makeSignTexture, nightLights } = ctx;
+  const { getHeight, makeSignTexture } = ctx;
 
   // Shared materials
+  const lampIronMat = new THREE.MeshStandardMaterial({ color: '#242724', roughness: 0.55, metalness: 0.65 });
+  const lampGlassMat = new THREE.MeshStandardMaterial({
+    color: '#fff2cf',
+    emissive: '#ffcf7d',
+    emissiveIntensity: 0.3,
+    roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffcf84,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lampMats = { ironMat: lampIronMat, glassMat: lampGlassMat, haloMat: warmHaloMat };
   const asphaltMat = new THREE.MeshStandardMaterial({ color: '#585c62', roughness: 0.92 });
   const concreteMat = new THREE.MeshStandardMaterial({ color: '#b4b2aa', roughness: 0.88 });
   const curbMat = new THREE.MeshStandardMaterial({ color: '#c4c0b6', roughness: 0.85 });
@@ -756,9 +766,9 @@ export function buildSector(ctx) {
   }
 
   // 8. Cornell Heritage Campus Street Lamps
-  addCampusLamp(group, getHeight, nightLights, 42.4, 209.5);
-  addCampusLamp(group, getHeight, nightLights, 58.6, 221.0);
-  addCampusLamp(group, getHeight, nightLights, 63.4, 260.2);
+  addCampusLamp(group, getHeight, lampMats, 42.4, 209.5);
+  addCampusLamp(group, getHeight, lampMats, 58.6, 221.0);
+  addCampusLamp(group, getHeight, lampMats, 63.4, 260.2);
 
   // 9. Campus Parking & No-Parking Signage
   addParkingSign(group, getHeight, 58.2, 227.5, -Math.PI * 0.5, 'PERMIT ONLY', '#f4f3ee', '#8c1d1d', makeSignTexture);
@@ -767,6 +777,21 @@ export function buildSector(ctx) {
   addParkingSign(group, getHeight, 58.5, 246.5, -Math.PI * 0.5, 'RESERVED', '#f4f3ee', '#1d3b6b', makeSignTexture);
   addParkingSign(group, getHeight, 42.0, 210.5, Math.PI * 0.5, 'NO PARKING', '#f4f3ee', '#b31b1b', makeSignTexture);
   addParkingSign(group, getHeight, 41.8, 244.0, Math.PI * 0.5, 'PERMIT ONLY', '#f4f3ee', '#8c1d1d', makeSignTexture);
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlassMat.emissiveIntensity += (glowTarget - lampGlassMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

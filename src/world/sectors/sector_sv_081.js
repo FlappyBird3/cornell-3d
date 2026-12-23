@@ -60,7 +60,7 @@ function onRoad(x, z, pad = 0) {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_081_wait_thurston';
 
@@ -85,6 +85,13 @@ export function buildSector(ctx) {
     tire: new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 }),
     lampGlow: new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: new THREE.Color('#ffd58a'), emissiveIntensity: 1.2, roughness: 0.2 }),
   };
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd58a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
 
   const add = (mesh, cast = true) => {
     mesh.castShadow = cast;
@@ -321,13 +328,12 @@ export function buildSector(ctx) {
       const lens = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.04, 0.55), mats.lampGlow);
       lens.position.set(x, ly - 0.16, z + lightDir * 3.25);
       add(lens, false);
-      if (nightLights) {
-        const pl = new THREE.PointLight('#ffd58a', 0, 26, 2);
-        pl.position.set(x, ly - 0.5, z + lightDir * 3.25);
-        pl.userData.nightIntensity = 16;
-        group.add(pl);
-        nightLights.push(pl);
-      }
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), warmHaloMat);
+      halo.position.set(x, ly - 0.24, z + lightDir * 3.25);
+      halo.scale.set(1.2, 0.72, 1.2);
+      halo.castShadow = false;
+      halo.receiveShadow = false;
+      group.add(halo);
     }
     poleTops.push([x, y + h - 0.45, z]);
   }
@@ -439,6 +445,21 @@ export function buildSector(ctx) {
   car(-22.5, thurstonZ(-22.5) + 2.9, Math.PI, '#1f2124');
   car(-7, thurstonZ(-7) + 2.9, Math.PI, '#3d4248');
   car(-54, thurstonZ(-54) - 2.9, 0, '#55585e');
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        mats.lampGlow.emissiveIntensity += (glowTarget - mats.lampGlow.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

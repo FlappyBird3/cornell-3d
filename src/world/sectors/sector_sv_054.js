@@ -330,7 +330,7 @@ function buildTerrainRibbon(pts, width, yOffset, skirtDepth, getHeight, material
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_054_campus_road';
 
@@ -354,6 +354,13 @@ export function buildSector(ctx) {
     emissive: '#ffd285',
     emissiveIntensity: 0.9,
     roughness: 0.25,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd690,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
   });
 
   const foliageMats = [
@@ -816,12 +823,12 @@ export function buildSector(ctx) {
     lens.position.set(0, 9.16, 2.38);
     lg.add(lens);
 
-    if (nightLights) {
-      const pl = new THREE.PointLight('#ffd690', 1.1, 28, 1.7);
-      pl.position.set(0, 8.9, 2.38);
-      lg.add(pl);
-      nightLights.push(pl);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 8), warmHaloMat);
+    halo.position.set(0, 9.08, 2.38);
+    halo.scale.set(1.2, 0.72, 1.2);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lg.add(halo);
     group.add(lg);
   }
 
@@ -936,6 +943,21 @@ export function buildSector(ctx) {
     sign.rotation.y = 0.6;
     spg.add(sign);
     group.add(spg);
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampLensMat.emissiveIntensity += (glowTarget - lampLensMat.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

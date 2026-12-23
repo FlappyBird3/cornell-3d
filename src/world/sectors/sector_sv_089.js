@@ -136,7 +136,7 @@ function sampleRoadPolyline(pts) {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_089_fall_creek_dr';
   const rng = makeRng(890326);
@@ -614,6 +614,19 @@ export function buildSector(ctx) {
   // =========================================================================
   // 5. WOODEN UTILITY POLE & STREETLIGHT ON ENE CURVE (visible in sv_60/120)
   // =========================================================================
+  const lampGlow = new THREE.MeshStandardMaterial({
+    color: '#fff4d6',
+    emissive: '#ffd078',
+    emissiveIntensity: 0.3,
+    roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffd288,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   {
     const p = road.at(road.totalLen - 3.0);
     const px = p.x - p.sx * 4.5;
@@ -638,22 +651,31 @@ export function buildSector(ctx) {
     arm.rotation.y = Math.atan2(-p.sz, p.sx);
     group.add(arm);
 
-    const lampGlow = new THREE.MeshStandardMaterial({
-      color: '#fff4d6',
-      emissive: new THREE.Color('#ffd078'),
-      emissiveIntensity: 1.3,
-      roughness: 0.2,
-    });
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.24), lampGlow);
     head.position.set(px + p.sx * 2.0, py + 7.42, pz + p.sz * 2.0);
     group.add(head);
 
-    if (Array.isArray(nightLights)) {
-      const pt = new THREE.PointLight('#ffd288', 0, 22, 1.8);
-      pt.position.set(px + p.sx * 2.0, py + 7.1, pz + p.sz * 2.0);
-      group.add(pt);
-      nightLights.push(pt);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 8), warmHaloMat);
+    halo.position.set(px + p.sx * 2.0, py + 7.34, pz + p.sz * 2.0);
+    halo.scale.set(1.2, 0.72, 1.2);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    group.add(halo);
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        lampGlow.emissiveIntensity += (glowTarget - lampGlow.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

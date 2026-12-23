@@ -362,7 +362,7 @@ function addHedgeRun(parent, getHeight, pts, width, height, mat) {
 }
 
 export function buildSector(ctx) {
-  const { getHeight, nightLights } = ctx;
+  const { getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_095';
 
@@ -403,6 +403,20 @@ export function buildSector(ctx) {
       emissive: 0xffd28a,
       emissiveIntensity: 0.9,
       roughness: 0.25,
+    }),
+    blueHalo: new THREE.MeshBasicMaterial({
+      color: 0x4a6bff,
+      transparent: true,
+      opacity: 0.08,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+    warmHalo: new THREE.MeshBasicMaterial({
+      color: 0xffd28a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     }),
     bark: new THREE.MeshStandardMaterial({ color: 0x4f3d2f, roughness: 0.94 }),
     pineBark: new THREE.MeshStandardMaterial({ color: 0x5c3e2e, roughness: 0.95 }),
@@ -635,10 +649,11 @@ export function buildSector(ctx) {
     // Yellow emergency call box on lower pole
     addBox(pole, 0.28, 0.48, 0.22, mats.yellowBox, -0.14, 1.45, 0.08);
 
-    const blueLight = new THREE.PointLight(0x4a6bff, 1.1, 14, 1.8);
-    blueLight.position.set(x + 1.05, y + 4.7, z);
-    group.add(blueLight);
-    if (nightLights) nightLights.push(blueLight);
+    const beaconHalo = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), mats.blueHalo);
+    beaconHalo.position.set(1.05, 4.72, 0);
+    beaconHalo.castShadow = false;
+    beaconHalo.receiveShadow = false;
+    pole.add(beaconHalo);
     group.add(pole);
   }
 
@@ -664,10 +679,11 @@ export function buildSector(ctx) {
     cap.position.y = 4.95;
     lamp.add(cap);
 
-    const lgt = new THREE.PointLight(0xffd28a, 1.4, 18, 1.6);
-    lgt.position.set(x, y + 4.5, z);
-    group.add(lgt);
-    if (nightLights) nightLights.push(lgt);
+    const lampHalo = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), mats.warmHalo);
+    lampHalo.position.set(0, 4.55, 0);
+    lampHalo.castShadow = false;
+    lampHalo.receiveShadow = false;
+    lamp.add(lampHalo);
     group.add(lamp);
   }
 
@@ -869,6 +885,26 @@ export function buildSector(ctx) {
     [62.0, 64.8, 0.90],
   ]) {
     addOrnamentalTree(group, getHeight, tx, tz, sc, mats);
+  }
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        mats.warmHalo.opacity += (haloTarget - mats.warmHalo.opacity) * blend;
+        mats.warmHalo.visible = mats.warmHalo.opacity > 0.003;
+        mats.lampGlow.emissiveIntensity += (glowTarget - mats.lampGlow.emissiveIntensity) * blend;
+        const blueHaloTarget = isNight ? 0.34 : (isSunset ? 0.2 : 0.08);
+        const blueGlowTarget = isNight ? 2.7 : (isSunset ? 2.0 : 1.2);
+        mats.blueHalo.opacity += (blueHaloTarget - mats.blueHalo.opacity) * blend;
+        mats.blueHalo.visible = mats.blueHalo.opacity > 0.003;
+        mats.blueBeacon.emissiveIntensity += (blueGlowTarget - mats.blueBeacon.emissiveIntensity) * blend;
+      },
+    });
   }
 
   return { group };

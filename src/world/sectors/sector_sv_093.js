@@ -685,6 +685,19 @@ export function buildSector(ctx) {
   });
 
   // Gooseneck / shepherd's-crook streetlamp on north verge (sv_240, sv_300)
+  const bulbMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d6',
+    emissive: '#ffdf9e',
+    emissiveIntensity: 0.3,
+    roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffdf9e,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   {
     const lx = 34.5;
     const lz = thurstonCenterZ(lx) - 5.2;
@@ -701,22 +714,15 @@ export function buildSector(ctx) {
     arm.position.set(0, 5.75, 0.55);
     lampGroup.add(arm);
 
-    const bulbMat = new THREE.MeshStandardMaterial({
-      color: '#fff4d6',
-      emissive: '#ffdf9e',
-      emissiveIntensity: 0.3,
-      roughness: 0.2,
-    });
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), bulbMat);
     bulb.position.set(0, 5.52, 1.15);
     lampGroup.add(bulb);
 
-    if (Array.isArray(ctx.nightLights)) {
-      const pt = new THREE.PointLight('#ffdf9e', 0, 18);
-      pt.position.set(0, 5.3, 1.15);
-      lampGroup.add(pt);
-      ctx.nightLights.push(pt);
-    }
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), warmHaloMat);
+    halo.position.set(0, 5.52, 1.15);
+    halo.castShadow = false;
+    halo.receiveShadow = false;
+    lampGroup.add(halo);
     group.add(lampGroup);
   }
 
@@ -818,6 +824,21 @@ export function buildSector(ctx) {
   // Olive-grey SUV & silver sedan parked along west edge of Fall Creek Dr (sv_060, sv_120, sv_180)
   addVehicle(74.8, -607.0, Math.PI / 2 - 0.17, '#6b6f5c', 'suv');
   addVehicle(75.9, -600.2, Math.PI / 2 - 0.17, '#aeb4ba', 'sedan');
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        bulbMat.emissiveIntensity += (glowTarget - bulbMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

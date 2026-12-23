@@ -269,7 +269,7 @@ function hideGenericMilsteinHall(scene) {
   });
 }
 
-function addMilsteinHall(group, getHeight, nightLights) {
+function addMilsteinHall(group, getHeight, glowMats) {
   const mg = new THREE.Group();
   mg.name = 'milsteinHallCustom';
 
@@ -551,12 +551,24 @@ function addMilsteinHall(group, getHeight, nightLights) {
   subSign.position.set(104.2, signY + 1.56, -374.0);
   mg.add(subSign);
 
-  // Register subtle warm night point light under the cantilever
-  if (nightLights) {
-    const underLight = new THREE.PointLight(0xffe7b8, 0, 26, 1.5);
-    underLight.position.set(102, soffitY - 0.6, -376);
-    mg.add(underLight);
-    nightLights.push(underLight);
+  // Recessed linear soffit light strip & subtle additive under-cantilever aura
+  if (glowMats) {
+    const soffitStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(8.0, 0.08, 0.45),
+      glowMats.soffitGlowMat
+    );
+    soffitStrip.position.set(102, soffitY - 0.06, -376);
+    mg.add(soffitStrip);
+
+    const underAura = new THREE.Mesh(
+      new THREE.SphereGeometry(2.2, 12, 8),
+      glowMats.warmHaloMat
+    );
+    underAura.position.set(102, soffitY - 0.5, -376);
+    underAura.scale.set(2.4, 0.35, 1.1);
+    underAura.castShadow = false;
+    underAura.receiveShadow = false;
+    mg.add(underAura);
   }
 
   group.add(mg);
@@ -829,7 +841,7 @@ function addRandHallNorthDetails(group, getHeight) {
   group.add(rg);
 }
 
-function addStreetscapeAndFoliage(group, getHeight, nightLights) {
+function addStreetscapeAndFoliage(group, getHeight, glowMats) {
   const sg = new THREE.Group();
   sg.name = 'streetscapeSV099';
 
@@ -931,16 +943,19 @@ function addStreetscapeAndFoliage(group, getHeight, nightLights) {
   sg.add(headArm);
   const lampLens = new THREE.Mesh(
     new THREE.BoxGeometry(0.32, 0.08, 0.65),
-    new THREE.MeshStandardMaterial({ color: '#fff8e2', emissive: '#ffdf9e', emissiveIntensity: 0.7 })
+    glowMats.streetLensMat
   );
   lampLens.position.set(124.2, lampY + 8.05, -375.35);
   sg.add(lampLens);
-  if (nightLights) {
-    const streetPt = new THREE.PointLight(0xffe0a8, 0, 28, 1.5);
-    streetPt.position.set(124.2, lampY + 7.6, -375.4);
-    sg.add(streetPt);
-    nightLights.push(streetPt);
-  }
+  const streetHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(1.1, 10, 8),
+    glowMats.warmHaloMat
+  );
+  streetHalo.position.set(124.2, lampY + 7.95, -375.35);
+  streetHalo.scale.set(1.2, 0.72, 1.2);
+  streetHalo.castShadow = false;
+  streetHalo.receiveShadow = false;
+  sg.add(streetHalo);
 
   // 6. Red-and-Yellow Fire Hydrant on north grass verge (x = 126.5, z = -384.9)
   const hyY = getHeight(126.5, -384.9);
@@ -1072,18 +1087,55 @@ function addStreetscapeAndFoliage(group, getHeight, nightLights) {
 }
 
 export function buildSector(ctx) {
-  const { scene, getHeight, nightLights } = ctx;
+  const { scene, getHeight } = ctx;
   const group = new THREE.Group();
   group.name = 'sector_sv_099';
+
+  const soffitGlowMat = new THREE.MeshStandardMaterial({
+    color: '#fff4d8',
+    emissive: '#ffe7b8',
+    emissiveIntensity: 0.3,
+    roughness: 0.25,
+  });
+  const streetLensMat = new THREE.MeshStandardMaterial({
+    color: '#fff8e2',
+    emissive: '#ffdf9e',
+    emissiveIntensity: 0.35,
+    roughness: 0.2,
+  });
+  const warmHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffe0a8,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const glowMats = { soffitGlowMat, streetLensMat, warmHaloMat };
 
   // Hide CampusBuilder's solid Milstein Hall extrusion that blocks University Avenue
   hideGenericMilsteinHall(scene);
 
   // Build authentic 3D architecture & streetscape for Point 099
-  addMilsteinHall(group, getHeight, nightLights);
+  addMilsteinHall(group, getHeight, glowMats);
   addTheFoundryDetails(group, getHeight);
   addRandHallNorthDetails(group, getHeight);
-  addStreetscapeAndFoliage(group, getHeight, nightLights);
+  addStreetscapeAndFoliage(group, getHeight, glowMats);
+
+  if (Array.isArray(ctx?.animatables)) {
+    ctx.animatables.push({
+      update(_t, dt, state) {
+        const isNight = Boolean(state?.isNight);
+        const isSunset = !isNight && state?.timePreset === 'sunset';
+        const blend = Math.min(1, (dt || 0.016) * 3.5);
+        const haloTarget = isNight ? 0.22 : (isSunset ? 0.12 : 0);
+        const glowTarget = isNight ? 1.85 : (isSunset ? 1.15 : 0.3);
+        warmHaloMat.opacity += (haloTarget - warmHaloMat.opacity) * blend;
+        warmHaloMat.visible = warmHaloMat.opacity > 0.003;
+        soffitGlowMat.emissiveIntensity += (glowTarget - soffitGlowMat.emissiveIntensity) * blend;
+        streetLensMat.emissiveIntensity += (glowTarget - streetLensMat.emissiveIntensity) * blend;
+      },
+    });
+  }
 
   return { group };
 }

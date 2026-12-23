@@ -3041,6 +3041,7 @@ export class CampusBuilder {
 
     const treadPos = [];
     const cheekPos = [];
+    const copingPos = [];
     const railPos = [];
 
     const pushBox = (arr, cx, cy, cz, w, h, d, ux, uz, rx, rz) => {
@@ -3081,11 +3082,44 @@ export class CampusBuilder {
       quad(bR1, bR0, bL0, bL1); // end cap
     };
 
+    const pushNewel = (nx, ny, nz, ux, uz, rx, rz, isCenter = false) => {
+      const baseTop = ny + (isCenter ? 0.22 : 0.42);
+      const shaftTop = ny + 1.24;
+      const shaftBot = baseTop - 0.22;
+      const shaftH = shaftTop - shaftBot;
+      // Base escutcheon flange
+      pushBox(railPos, nx, baseTop + 0.03, nz, 0.15, 0.06, 0.15, ux, uz, rx, rz);
+      // Square newel shaft
+      pushBox(railPos, nx, shaftBot + shaftH * 0.5, nz, 0.11, shaftH, 0.11, ux, uz, rx, rz);
+      // Stepped pyramidal finial cap
+      pushBox(railPos, nx, shaftTop + 0.0175, nz, 0.14, 0.035, 0.14, ux, uz, rx, rz);
+      pushBox(railPos, nx, shaftTop + 0.0525, nz, 0.10, 0.035, 0.10, ux, uz, rx, rz);
+      pushBox(railPos, nx, shaftTop + 0.0825, nz, 0.05, 0.025, 0.05, ux, uz, rx, rz);
+    };
+
     for (const st of stepsList) {
       if (!st.p || st.p.length < 2) continue;
       const w = st.w || 2.6;
       const hasRail = st.hr !== 0;
+      const cheekOff = w * 0.5 + 0.18;
+      const isGorgeTrail = /gorge|cascadilla|fall creek/i.test(st.n || '');
+      const railOffsets = w >= 3.8 ? [-cheekOff, 0, cheekOff] : [-cheekOff, cheekOff];
 
+      const crossGround = (x, z, rx, rz) => {
+        const hC = this.terrain.getHeight(x, z);
+        const hL = this.terrain.getHeight(x - rx * cheekOff, z - rz * cheekOff);
+        const hR = this.terrain.getHeight(x + rx * cheekOff, z + rz * cheekOff);
+        return {
+          hi: Math.max(hC, hL, hR),
+          lo: Math.min(
+            this._groundY(x, z),
+            this._groundY(x - rx * cheekOff, z - rz * cheekOff),
+            this._groundY(x + rx * cheekOff, z + rz * cheekOff)
+          ),
+        };
+      };
+
+      const validSegs = [];
       for (let i = 0; i < st.p.length - 1; i++) {
         const [ax, az] = st.p[i];
         const [bx, bz] = st.p[i + 1];
@@ -3093,14 +3127,86 @@ export class CampusBuilder {
         const fullDz = bz - az;
         const fullLen = Math.hypot(fullDx, fullDz);
         if (fullLen < 0.8) continue;
-
         const ux = fullDx / fullLen;
         const uz = fullDz / fullLen;
-        const rx = -uz;
-        const rz = ux;
+        validSegs.push({ i, ax, az, bx, bz, fullDx, fullDz, fullLen, ux, uz, rx: -uz, rz: ux });
+      }
+      if (!validSegs.length) continue;
+
+      let prevEndY = null;
+      let prevSeg = null;
+
+      for (let sIdx = 0; sIdx < validSegs.length; sIdx++) {
+        const segInfo = validSegs[sIdx];
+        const { ax, az, fullDx, fullDz, fullLen, ux, uz, rx, rz } = segInfo;
 
         // Subdivide long stair flights every ~5m so cheek walls, treads & handrails hug curved hills cleanly
         const subSegs = Math.max(1, Math.ceil(fullLen / 5.0));
+        const nodeG = [];
+        for (let k = 0; k <= subSegs; k++) {
+          const xk = ax + fullDx * (k / subSegs);
+          const zk = az + fullDz * (k / subSegs);
+          nodeG.push(crossGround(xk, zk, rx, rz));
+        }
+        const yStart = nodeG[0].hi;
+        const yEnd = nodeG[subSegs].hi;
+        const nodeY = [];
+        for (let k = 0; k <= subSegs; k++) {
+          const linYk = yStart + (yEnd - yStart) * (k / subSegs);
+          nodeY.push(Math.max(linYk, nodeG[k].hi));
+        }
+
+        // Close polyline turn V-gaps with grounded landing block, cheek junction piers, coping caps & turn newels
+        if (prevSeg && Math.hypot(ax - prevSeg.bx, az - prevSeg.bz) < 0.5) {
+          const turnY = Math.max(prevEndY, nodeY[0]);
+          const gTurn = nodeG[0];
+          const landTop = turnY + 0.22;
+          const landH = Math.min(MAX_SKIRT, Math.max(0.55, landTop - (gTurn.lo - FOOTING)));
+          pushBox(treadPos, ax, landTop - landH * 0.5, az, w, landH, w, ux, uz, rx, rz);
+
+          // Bisector of adjacent right normals for outer/inner cheek junction piers
+          let bxN = prevSeg.rx + rx;
+          let bzN = prevSeg.rz + rz;
+          const bLen = Math.hypot(bxN, bzN);
+          if (bLen > 0.01) {
+            bxN /= bLen;
+            bzN /= bLen;
+          } else {
+            bxN = rx;
+            bzN = rz;
+          }
+          const cheekTop = turnY + 0.34;
+          const pierH = Math.min(MAX_SKIRT, Math.max(0.65, cheekTop - (gTurn.lo - FOOTING)));
+          for (const side of [-1, 1]) {
+            const jx = ax + bxN * side * cheekOff;
+            const jz = az + bzN * side * cheekOff;
+            pushBox(cheekPos, jx, cheekTop - pierH * 0.5, jz, 0.42, pierH, 0.42, ux, uz, rx, rz);
+            pushBox(copingPos, jx, cheekTop + 0.04, jz, 0.48, 0.08, 0.48, ux, uz, rx, rz);
+            if (hasRail) {
+              pushNewel(jx, turnY, jz, ux, uz, rx, rz, false);
+              // Bridge top & mid rails from previous end and current start into the turn newel
+              const pxPrev = prevSeg.bx + prevSeg.rx * side * cheekOff;
+              const pzPrev = prevSeg.bz + prevSeg.rz * side * cheekOff;
+              const pxCur = ax + rx * side * cheekOff;
+              const pzCur = az + rz * side * cheekOff;
+              const linkRail = (p1x, p1y, p1z, p2x, p2y, p2z, halfW, halfH) => {
+                const ldx = p2x - p1x, ldz = p2z - p1z;
+                const lLen = Math.hypot(ldx, ldz);
+                if (lLen > 0.03) {
+                  pushSlopedBeam(railPos, p1x, p1y, p1z, p2x, p2y, p2z, halfW, halfH, -ldz / lLen, ldx / lLen);
+                }
+              };
+              linkRail(pxPrev, prevEndY + 1.14, pzPrev, jx, turnY + 1.14, jz, 0.035, 0.035);
+              linkRail(jx, turnY + 1.14, jz, pxCur, nodeY[0] + 1.14, pzCur, 0.035, 0.035);
+              linkRail(pxPrev, prevEndY + 0.76, pzPrev, jx, turnY + 0.76, jz, 0.022, 0.022);
+              linkRail(jx, turnY + 0.76, jz, pxCur, nodeY[0] + 0.76, pzCur, 0.022, 0.022);
+            }
+          }
+          if (hasRail && w >= 3.8) {
+            pushNewel(ax, turnY, az, ux, uz, rx, rz, true);
+          }
+        }
+
         for (let seg = 0; seg < subSegs; seg++) {
           const x0 = ax + fullDx * (seg / subSegs);
           const z0 = az + fullDz * (seg / subSegs);
@@ -3111,26 +3217,12 @@ export class CampusBuilder {
           const len = Math.hypot(dx, dz);
           if (len < 0.4) continue;
 
-          // Ground across the full stair width (left cheek, center, right cheek)
-          const cheekOff = w * 0.5 + 0.16;
-          const crossGround = (x, z) => {
-            const hC = this.terrain.getHeight(x, z);
-            const hL = this.terrain.getHeight(x - rx * cheekOff, z - rz * cheekOff);
-            const hR = this.terrain.getHeight(x + rx * cheekOff, z + rz * cheekOff);
-            return {
-              hi: Math.max(hC, hL, hR),
-              lo: Math.min(
-                this._groundY(x, z),
-                this._groundY(x - rx * cheekOff, z - rz * cheekOff),
-                this._groundY(x + rx * cheekOff, z + rz * cheekOff)
-              ),
-            };
-          };
-          const g0 = crossGround(x0, z0);
-          const g1 = crossGround(x1, z1);
-          const y0 = g0.hi;
-          const y1 = g1.hi;
+          const g0 = nodeG[seg];
+          const g1 = nodeG[seg + 1];
+          const y0 = nodeY[seg];
+          const y1 = nodeY[seg + 1];
           const dy = y1 - y0;
+          const isSteep = isGorgeTrail || (Math.abs(dy) / len >= 0.22);
 
           // Number of individual stone steps along this sub-flight (~0.42m tread)
           const nSteps = Math.max(2, Math.min(30, Math.round(len / 0.42)));
@@ -3144,76 +3236,133 @@ export class CampusBuilder {
             const sx = x0 + dx * frac;
             const sz = z0 + dz * frac;
             const linY = y0 + dy * frac;
-            const g = crossGround(sx, sz);
+            const g = crossGround(sx, sz, rx, rz);
             const sy = Math.max(linY, g.hi) + 0.22;
             const blockH = Math.min(MAX_SKIRT, Math.max(riserH, sy - (g.lo - FOOTING)));
             pushBox(treadPos, sx, sy - blockH * 0.5, sz, w, blockH, treadD, ux, uz, rx, rz);
             sag = Math.max(sag, g0.lo + (g1.lo - g0.lo) * frac - g.lo);
           }
 
-          // Flanking Ithaca bluestone/limestone cheek walls hugging the sub-segment slope
+          // Flanking Ithaca bluestone/limestone cheek walls + overhanging bluestone coping caps
           for (const side of [-1, 1]) {
             const ox = rx * side * cheekOff;
             const oz = rz * side * cheekOff;
-            const cheekDrop = (y, g) => Math.min(MAX_SKIRT, Math.max(0.56, y + 0.15 - (g.lo - sag - FOOTING)));
+            const cheekDrop = (y, g) => Math.min(MAX_SKIRT, Math.max(0.50, y + 0.15 - (g.lo - sag - FOOTING)));
             pushSlopedBeam(
               cheekPos,
               x0 + ox, y0 + 0.15, z0 + oz,
               x1 + ox, y1 + 0.15, z1 + oz,
-              0.16, 0.56, rx, rz, cheekDrop(y0, g0), cheekDrop(y1, g1)
+              0.16, 0.19, rx, rz, cheekDrop(y0, g0), cheekDrop(y1, g1)
+            );
+            // Overhanging 0.40m-wide x 0.08m-thick weathered Ithaca bluestone coping cap
+            pushSlopedBeam(
+              copingPos,
+              x0 + ox, y0 + 0.38, z0 + oz,
+              x1 + ox, y1 + 0.38, z1 + oz,
+              0.20, 0.04, rx, rz
             );
           }
 
-          // Dark wrought-iron handrails & stanchion posts anchored directly to the rail height
+          // Metallic wrought-iron handrails, terminal newels, finials, return ends & steep-slope balusters
           if (hasRail) {
-            const railOffsets = w >= 3.8 ? [-w * 0.5 - 0.04, 0, w * 0.5 + 0.04] : [-w * 0.5 - 0.04, w * 0.5 + 0.04];
+            const isFlightStart = (sIdx === 0 && seg === 0);
+            const isFlightEnd = (sIdx === validSegs.length - 1 && seg === subSegs - 1);
             for (const roff of railOffsets) {
+              const isCenter = roff === 0;
               const ox = rx * roff;
               const oz = rz * roff;
               // Top bar
               pushSlopedBeam(
                 railPos,
-                x0 + ox, y0 + 1.12, z0 + oz,
-                x1 + ox, y1 + 1.12, z1 + oz,
+                x0 + ox, y0 + 1.14, z0 + oz,
+                x1 + ox, y1 + 1.14, z1 + oz,
                 0.035, 0.035, rx, rz
               );
               // Mid bar
               pushSlopedBeam(
                 railPos,
-                x0 + ox, y0 + 0.68, z0 + oz,
-                x1 + ox, y1 + 0.68, z1 + oz,
+                x0 + ox, y0 + 0.76, z0 + oz,
+                x1 + ox, y1 + 0.76, z1 + oz,
                 0.022, 0.022, rx, rz
               );
-              // Vertical posts anchored cleanly from rail top down into cheek/tread
+              // Lower safety rail + slender vertical baluster pickets on steep / gorge flights
+              if (isSteep) {
+                const lowerY0 = y0 + (isCenter ? 0.50 : 0.50);
+                const lowerY1 = y1 + (isCenter ? 0.50 : 0.50);
+                pushSlopedBeam(
+                  railPos,
+                  x0 + ox, lowerY0, z0 + oz,
+                  x1 + ox, lowerY1, z1 + oz,
+                  0.020, 0.020, rx, rz
+                );
+                const nBal = Math.max(2, Math.floor(len / 0.45));
+                for (let b = 1; b < nBal; b++) {
+                  const frac = b / nBal;
+                  const bxP = x0 + dx * frac + ox;
+                  const bzP = z0 + dz * frac + oz;
+                  const by = y0 + dy * frac;
+                  const balBot = by + (isCenter ? 0.22 : 0.40);
+                  const balTop = by + 1.14;
+                  const balH = balTop - balBot;
+                  pushBox(railPos, bxP, balBot + balH * 0.5, bzP, 0.022, balH, 0.022, ux, uz, rx, rz);
+                }
+              }
+              // Vertical stanchion posts anchored cleanly from rail top down into cheek/tread
               const nPosts = Math.max(2, Math.ceil(len / 2.6) + 1);
               for (let p = 0; p < nPosts; p++) {
+                if ((isFlightStart && p === 0) || (isFlightEnd && p === nPosts - 1)) continue;
                 const frac = p / (nPosts - 1);
                 const px = x0 + dx * frac + ox;
                 const pz = z0 + dz * frac + oz;
-                const railTopY = y0 + dy * frac + 1.12;
-                const postH = 1.12 + 0.3; // embedded into the cheek wall / tread block
+                const railTopY = y0 + dy * frac + 1.14;
+                const postH = isCenter ? 1.12 : 0.94;
                 pushBox(railPos, px, railTopY - postH * 0.5, pz, 0.055, postH, 0.055, ux, uz, rx, rz);
+              }
+              // Terminal newel posts + horizontal 0.20m handrail return extensions at flight start & end
+              if (isFlightStart) {
+                const rx0 = x0 + ox;
+                const rz0 = z0 + oz;
+                const rx1 = rx0 - ux * 0.20;
+                const rz1 = rz0 - uz * 0.20;
+                pushSlopedBeam(railPos, rx1, y0 + 1.14, rz1, rx0, y0 + 1.14, rz0, 0.035, 0.035, rx, rz);
+                pushSlopedBeam(railPos, rx1, y0 + 0.76, rz1, rx0, y0 + 0.76, rz0, 0.022, 0.022, rx, rz);
+                pushNewel(rx1, y0, rz1, ux, uz, rx, rz, isCenter);
+              }
+              if (isFlightEnd) {
+                const rx0 = x1 + ox;
+                const rz0 = z1 + oz;
+                const rx1 = rx0 + ux * 0.20;
+                const rz1 = rz0 + uz * 0.20;
+                pushSlopedBeam(railPos, rx0, y1 + 1.14, rz0, rx1, y1 + 1.14, rz1, 0.035, 0.035, rx, rz);
+                pushSlopedBeam(railPos, rx0, y1 + 0.76, rz0, rx1, y1 + 0.76, rz1, 0.022, 0.022, rx, rz);
+                pushNewel(rx1, y1, rz1, ux, uz, rx, rz, isCenter);
               }
             }
           }
         }
+
+        prevEndY = nodeY[subSegs];
+        prevSeg = segInfo;
       }
     }
 
-    const addBatched = (posArr, colorHex) => {
+    const addBatched = (posArr, matOrColor) => {
       if (!posArr.length) return;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
       geo.computeVertexNormals();
-      const mat = new THREE.MeshLambertMaterial({ color: colorHex });
+      const mat = (matOrColor && matOrColor.isMaterial)
+        ? matOrColor
+        : new THREE.MeshLambertMaterial({ color: matOrColor });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
       this.group.add(mesh);
     };
 
-    addBatched(treadPos, '#a8a49a'); // Ithaca bluestone / weathered concrete treads
-    addBatched(cheekPos, '#7a756b'); // Llenroc stone stair cheek walls
-    addBatched(railPos,  '#22252a'); // Dark wrought-iron Cornell handrails
+    addBatched(treadPos, new THREE.MeshStandardMaterial({ color: '#a8a49a', roughness: 0.88, metalness: 0.04 }));
+    addBatched(cheekPos, new THREE.MeshStandardMaterial({ color: '#7a756b', roughness: 0.90, metalness: 0.03 }));
+    addBatched(copingPos, new THREE.MeshStandardMaterial({ color: '#b8b3a7', roughness: 0.82, metalness: 0.04 }));
+    addBatched(railPos, new THREE.MeshStandardMaterial({ color: '#24282e', roughness: 0.34, metalness: 0.78 }));
   }
 
   _defaultSpecFor(b) {
@@ -3328,6 +3477,13 @@ export class CampusBuilder {
           metalness: 0.42,
         }),
         solarPanel: new THREE.MeshStandardMaterial({ color: '#17253e', roughness: 0.24, metalness: 0.58 }),
+        vestibuleInterior: new THREE.MeshStandardMaterial({
+          color: '#d8c29a',
+          emissive: new THREE.Color('#ffbe66'),
+          emissiveIntensity: 0.12,
+          roughness: 0.85,
+        }),
+        doorBrass: new THREE.MeshStandardMaterial({ color: '#b8944f', roughness: 0.30, metalness: 0.82 }),
       };
     }
     return this._detailMats;
@@ -3342,8 +3498,16 @@ export class CampusBuilder {
       bumpScale: 0.09,
       roughness: 0.92,
       side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
     });
     this._plinthMat = plinthMat;
+    const quoinInstances = [];
+    const _qX = new THREE.Vector3();
+    const _qY = new THREE.Vector3();
+    const _qZ = new THREE.Vector3();
+    const _qPos = new THREE.Vector3();
     const roofMatCache = new Map();
     const trimMatCache = new Map();
     const roofTextures = {
@@ -3436,7 +3600,7 @@ export class CampusBuilder {
       shape.closePath();
 
       const wallBottom = maxH - 0.45;
-      const plinthTop = wallBottom - 0.02;
+      const plinthTop = wallBottom + 0.03;
       const plinthH = Math.max(3.0, plinthTop - baseY);
       const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthH, bevelEnabled: false });
       plinthGeo.rotateX(-Math.PI / 2);
@@ -3907,8 +4071,91 @@ export class CampusBuilder {
 
       // 6. Real 3D Era-Specific Architectural Relief (buttresses, modern fins/floor slabs, pilasters, dormers)
       //    + Engraved 3D Building Name Plaque on every named Cornell building!
-      //    Pass wallBottom & wallTotalH so relief seats flush onto plinthTop (= wallBottom - 0.02) on hillside slopes!
-      this._addEraReliefAndSign(b, spec, wallBottom, wallTotalH, eaveY, getTrimMat(trimColor), roofMat);
+      //    Pass wallBottom & wallTotalH so relief seats flush onto plinthTop on hillside slopes!
+      this._addEraReliefAndSign(b, spec, wallBottom, wallTotalH, eaveY, getTrimMat(trimColor), roofMat, slopeDrop);
+
+      // 6b. Collect alternating rusticated limestone corner quoins for historic masonry buildings
+      const isQuoinStyle = windowStyle === 'gothic_lancet' || windowStyle === 'roman_arched' || windowStyle === 'tudor_brick' || windowStyle === 'art_deco_stone';
+      if (spec.hasQuoins || (isQuoinStyle && wallTotalH >= 7.0)) {
+        const rawPts = b.p;
+        let qPts = rawPts.slice();
+        if (qPts.length > 3) {
+          const first = qPts[0];
+          const last = qPts[qPts.length - 1];
+          if (Math.hypot(first[0] - last[0], first[1] - last[1]) < 0.05) qPts.pop();
+        }
+        const qn = qPts.length;
+        if (qn >= 3) {
+          let qArea = 0;
+          for (let i = 0; i < qn; i++) {
+            const [x0, z0] = qPts[i];
+            const [x1, z1] = qPts[(i + 1) % qn];
+            qArea += (x0 * z1 - x1 * z0);
+          }
+          if (qArea < 0) qPts = qPts.slice().reverse();
+
+          const minTurn = (50 * Math.PI) / 180;
+          const maxTurn = (135 * Math.PI) / 180;
+          const courseH = 0.42;
+          const courseStep = 0.48;
+          const yLo = wallBottom + 0.35 + courseH * 0.5;
+          const yHi = eaveY - 0.35 - courseH * 0.5;
+
+          for (let i = 0; i < qn; i++) {
+            const prev = qPts[(i - 1 + qn) % qn];
+            const cur = qPts[i];
+            const next = qPts[(i + 1) % qn];
+            const ePrevX = cur[0] - prev[0];
+            const ePrevZ = cur[1] - prev[1];
+            const eNextX = next[0] - cur[0];
+            const eNextZ = next[1] - cur[1];
+            const lenPrev = Math.hypot(ePrevX, ePrevZ);
+            const lenNext = Math.hypot(eNextX, eNextZ);
+            if (lenPrev < 3.0 || lenNext < 3.0) continue;
+
+            const pUx = ePrevX / lenPrev, pUz = ePrevZ / lenPrev;
+            const nUx = eNextX / lenNext, nUz = eNextZ / lenNext;
+            const cross = pUx * nUz - pUz * nUx;
+            if (cross <= 0) continue;
+            const dot = pUx * nUx + pUz * nUz;
+            const turnAngle = Math.atan2(cross, dot);
+            if (turnAngle < minTurn || turnAngle > maxTurn) continue;
+
+            // Wall directions going away from corner vertex along edge A (next) and edge B (prev)
+            const dirAx = nUx, dirAz = nUz;
+            const dirBx = -pUx, dirBz = -pUz;
+            const proud = Math.min(0.14, Math.max(0.08, 0.08 / Math.max(0.5, cross)));
+
+            let courseIdx = 0;
+            for (let qy = yLo; qy <= yHi; qy += courseStep, courseIdx++) {
+              const isLongA = (courseIdx % 2) === 0;
+              const lenA = isLongA ? 0.68 : 0.38;
+              const lenB = isLongA ? 0.38 : 0.68;
+              const sx = lenA + proud;
+              const sz = lenB + proud;
+              const cx = cur[0] + dirAx * ((lenA - proud) * 0.5) + dirBx * ((lenB - proud) * 0.5);
+              const cz = cur[1] + dirAz * ((lenA - proud) * 0.5) + dirBz * ((lenB - proud) * 0.5);
+
+              _qX.set(dirAx * sx, 0, dirAz * sx);
+              _qY.set(0, courseH, 0);
+              _qZ.set(dirBx * sz, 0, dirBz * sz);
+              _qPos.set(cx, qy, cz);
+              const mat4 = new THREE.Matrix4().makeBasis(_qX, _qY, _qZ);
+              mat4.setPosition(_qPos);
+
+              const hTint = ((bSeed ^ ((i * 73 + courseIdx * 31) * 2654435761)) >>> 0) % 1000 / 1000;
+              const shade = 0.93 + hTint * 0.12;
+              const warm = (hTint - 0.5) * 0.04;
+              const col = new THREE.Color(
+                Math.min(1.06, shade + warm),
+                Math.min(1.05, shade),
+                Math.min(1.04, shade - warm)
+              );
+              quoinInstances.push({ mat4, col });
+            }
+          }
+        }
+      }
 
       // 7. Bespoke 3D architectural crowns (towers, spires, cupolas, vaulted glass atriums) for iconic named halls
       this._addBespokeBuildingFeatures(b, nameLower, (minX + maxX) * 0.5, (minZ + maxZ) * 0.5, maxX - minX, maxZ - minZ, eaveY, getTrimMat(trimColor), roofMat, shape);
@@ -3919,9 +4166,28 @@ export class CampusBuilder {
         name: b.n || '',
       });
     }
+
+    // Single campus-wide InstancedMesh for all alternating rusticated limestone corner quoins
+    if (quoinInstances.length > 0) {
+      const quoinGeo = new THREE.BoxGeometry(1, 1, 1);
+      const quoinMat = new THREE.MeshStandardMaterial({
+        color: '#ddd6c7',
+        roughness: 0.86,
+        metalness: 0.04,
+      });
+      const quoinMesh = new THREE.InstancedMesh(quoinGeo, quoinMat, quoinInstances.length);
+      quoinMesh.receiveShadow = true;
+      for (let i = 0; i < quoinInstances.length; i++) {
+        quoinMesh.setMatrixAt(i, quoinInstances[i].mat4);
+        quoinMesh.setColorAt(i, quoinInstances[i].col);
+      }
+      quoinMesh.instanceMatrix.needsUpdate = true;
+      if (quoinMesh.instanceColor) quoinMesh.instanceColor.needsUpdate = true;
+      this.group.add(quoinMesh);
+    }
   }
 
-  _addEraReliefAndSign(b, spec, wallBaseY, wallH, eaveY, trimMat, roofMat) {
+  _addEraReliefAndSign(b, spec, wallBaseY, wallH, eaveY, trimMat, roofMat, slopeDrop = 0) {
     const pts = b.p;
     const n = pts.length;
     if (n < 3) return;
@@ -3948,6 +4214,21 @@ export class CampusBuilder {
 
     let longestLen = 0;
     let bestEdge = null;
+    let bestEdgeIdx = -1;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[i];
+      const p1 = pts[(i + 1) % n];
+      const [x0, z0] = flip ? p1 : p0;
+      const [x1, z1] = flip ? p0 : p1;
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      if (len >= 6.0 && len > longestLen) {
+        longestLen = len;
+        bestEdgeIdx = i;
+        bestEdge = { x0, z0, x1, z1, nx: dz / len, nz: -dx / len, len, angle: Math.atan2(dx, dz) };
+      }
+    }
     if (!this._finMatCache) this._finMatCache = new Map();
     const finHex = spec.trimColor || '#c5ccd4';
     let finMat = trimMat;
@@ -3971,11 +4252,7 @@ export class CampusBuilder {
       const nx = dz / len;
       const nz = -dx / len;
       const angle = Math.atan2(dx, dz);
-
-      if (len > longestLen) {
-        longestLen = len;
-        bestEdge = { x0, z0, x1, z1, nx, nz, len, angle };
-      }
+      const isBestEdge = i === bestEdgeIdx;
 
       // Era-specific 3D wall relief along major facades
       if (isGothic && len >= 10) {
@@ -4106,12 +4383,58 @@ export class CampusBuilder {
       }
 
       // Crisp stone water-table belt band near the base of classical/gothic/roman_arched major facades
+      // Split around the entrance opening (+/- 2.4m) on bestEdge for named buildings so it never intersects surrounds/vestibules
       if (hasWaterTable && len >= 12) {
-        const waterTable = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, len * 0.99), trimMat);
-        waterTable.position.set((x0 + x1) * 0.5 + nx * 0.10, wallBaseY + 0.58, (z0 + z1) * 0.5 + nz * 0.10);
-        waterTable.rotation.y = angle;
-        waterTable.receiveShadow = true;
-        this.group.add(waterTable);
+        if (isBestEdge && b.n) {
+          const halfGap = 2.4;
+          const segLen = len * 0.495 - halfGap;
+          if (segLen > 0.4) {
+            const ux = dx / len;
+            const uz = dz / len;
+            const midX = (x0 + x1) * 0.5 + nx * 0.10;
+            const midZ = (z0 + z1) * 0.5 + nz * 0.10;
+            for (const dir of [-1, 1]) {
+              const off = dir * (halfGap + segLen * 0.5);
+              const wtSeg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, segLen), trimMat);
+              wtSeg.position.set(midX + ux * off, wallBaseY + 0.58, midZ + uz * off);
+              wtSeg.rotation.y = angle;
+              wtSeg.receiveShadow = true;
+              this.group.add(wtSeg);
+            }
+          }
+        } else {
+          const waterTable = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, len * 0.99), trimMat);
+          waterTable.position.set((x0 + x1) * 0.5 + nx * 0.10, wallBaseY + 0.58, (z0 + z1) * 0.5 + nz * 0.10);
+          waterTable.rotation.y = angle;
+          waterTable.receiveShadow = true;
+          this.group.add(waterTable);
+        }
+      } else if (!hasWaterTable && slopeDrop >= 0.6 && len >= 10) {
+        // Thin projecting stone drip-cap band at wallBottom to cap sloped plinth transitions cleanly
+        if (isBestEdge && b.n && len >= 12) {
+          const halfGap = 2.4;
+          const segLen = len * 0.495 - halfGap;
+          if (segLen > 0.4) {
+            const ux = dx / len;
+            const uz = dz / len;
+            const midX = (x0 + x1) * 0.5 + nx * 0.03;
+            const midZ = (z0 + z1) * 0.5 + nz * 0.03;
+            for (const dir of [-1, 1]) {
+              const off = dir * (halfGap + segLen * 0.5);
+              const dripSeg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, segLen), trimMat);
+              dripSeg.position.set(midX + ux * off, wallBaseY + 0.02, midZ + uz * off);
+              dripSeg.rotation.y = angle;
+              dripSeg.receiveShadow = true;
+              this.group.add(dripSeg);
+            }
+          }
+        } else {
+          const dripCap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, len * 0.99), trimMat);
+          dripCap.position.set((x0 + x1) * 0.5 + nx * 0.03, wallBaseY + 0.02, (z0 + z1) * 0.5 + nz * 0.03);
+          dripCap.rotation.y = angle;
+          dripCap.receiveShadow = true;
+          this.group.add(dripCap);
+        }
       }
 
       // 3D Roof Dormers on historic dorms & gothic/mansard halls (pitched gable roof, bargeboard, framed mullioned window)
@@ -4280,73 +4603,28 @@ export class CampusBuilder {
         this.group.add(signMesh);
       }
 
-      // 2. 3D Corner Pilasters / Quoins for crisper building geometry
-      for (const [cxp, czp] of [[bestEdge.x0, bestEdge.z0], [bestEdge.x1, bestEdge.z1]]) {
-        const cornerP = new THREE.Mesh(new THREE.BoxGeometry(0.55, wallH * 0.98, 0.55), trimMat);
-        cornerP.position.set(cxp + bestEdge.nx * 0.14, wallBaseY + wallH * 0.49, czp + bestEdge.nz * 0.14);
-        cornerP.rotation.y = bestEdge.angle;
-        this.group.add(cornerP);
+      // 2. Era-appropriate 3D Corner Pilasters (only on classical/double_hung buildings not using rusticated quoins;
+      //    omitted on modern curtain-wall, brutalist, and quoined historic masonry facades)
+      const isQuoinStyle = winStyle === 'gothic_lancet' || winStyle === 'roman_arched' || winStyle === 'tudor_brick' || winStyle === 'art_deco_stone';
+      const usesQuoins = !!(spec.hasQuoins || (isQuoinStyle && wallH >= 7.0));
+      if (!usesQuoins && !isModern && !isBrutalist && (isClassical || winStyle === 'double_hung')) {
+        for (const [cxp, czp] of [[bestEdge.x0, bestEdge.z0], [bestEdge.x1, bestEdge.z1]]) {
+          const cornerP = new THREE.Mesh(new THREE.BoxGeometry(0.55, wallH * 0.98, 0.55), trimMat);
+          cornerP.position.set(cxp + bestEdge.nx * 0.14, wallBaseY + wallH * 0.49, czp + bestEdge.nz * 0.14);
+          cornerP.rotation.y = bestEdge.angle;
+          this.group.add(cornerP);
+        }
       }
 
-      // 3. Detailed 3D Entrance Group: recessed double glass doors, transom, lintel/canopy, sconces,
-      //    3 Ithaca bluestone steps, dual metal handrails, U-loop bike rack, trash/recycling bin & hedges!
+      // 3. Detailed 3D Entrance Group: projecting warm-lit glass vestibule (on major hasVestibule halls)
+      //    OR recessed double glass doors with hardware, lintel/canopy, sconces,
+      //    3 Ithaca bluestone steps with bullnose nosings, dual metal handrails, bike rack, bins & hedges!
       const entGroup = new THREE.Group();
       const entGroundY = this.terrain.getHeight(mxBase + bestEdge.nx * 2.2, mzBase + bestEdge.nz * 2.2);
       const entY = Math.min(entGroundY, wallBaseY);
       entGroup.position.set(mxBase, entY, mzBase);
       // Local +X points outward along (nx, nz), Local +Z points along facade edge (tx, tz)
       entGroup.rotation.y = bestEdge.angle;
-
-      // Recessed double-door surround & glass entry doors
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.25, 3.3), dm.doorFrame);
-      frame.position.set(0.18, 2.25, 0);
-      entGroup.add(frame);
-      const glassDoor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.75, 2.7), dm.doorGlass);
-      glassDoor.position.set(0.36, 2.15, 0);
-      entGroup.add(glassDoor);
-      const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.8, 0.14), dm.doorFrame);
-      centerMullion.position.set(0.4, 2.15, 0);
-      entGroup.add(centerMullion);
-      const kickplate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.20, 2.75), dm.railMetal);
-      kickplate.position.set(0.38, 0.80, 0);
-      entGroup.add(kickplate);
-      // Era-appropriate overhead entrance hood / pitched awning (skip if building already has a 3D modern canopy on this edge)
-      if (!(spec.hasCanopy && bestEdge.len >= 14)) {
-        const isAwningStyle = winStyle === 'double_hung' || winStyle === 'tudor_brick' || winStyle === 'brick_punched';
-        if (isAwningStyle) {
-          const awning = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.10, 4.0), dm.roofFlash);
-          awning.position.set(0.92, 3.88, 0);
-          awning.rotation.z = -0.24;
-          entGroup.add(awning);
-          for (const sz of [-1.78, 1.78]) {
-            const strut = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.06, 0.06), dm.railMetal);
-            strut.position.set(0.62, 3.40, sz);
-            strut.rotation.z = 0.52;
-            entGroup.add(strut);
-          }
-        } else {
-          const hoodLower = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.18, 4.0), trimMat);
-          hoodLower.position.set(0.78, 3.88, 0);
-          entGroup.add(hoodLower);
-          const hoodUpper = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 4.24), trimMat);
-          hoodUpper.position.set(0.86, 4.05, 0);
-          entGroup.add(hoodUpper);
-          for (const sz of [-1.75, 1.75]) {
-            const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.24), trimMat);
-            corbel.position.set(0.34, 3.52, sz);
-            entGroup.add(corbel);
-          }
-          const transomBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 2.74), dm.doorFrame);
-          transomBar.position.set(0.40, 3.16, 0);
-          entGroup.add(transomBar);
-        }
-      }
-      // Flanking wall-mounted entrance sconces
-      for (const sz of [-1.95, 1.95]) {
-        const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.22), dm.sconceGlow);
-        sconce.position.set(0.32, 2.85, sz);
-        entGroup.add(sconce);
-      }
 
       const localGroundOffset = (lx, lz) => {
         const wx = mxBase + bestEdge.nx * lx + tx * lz;
@@ -4374,18 +4652,184 @@ export class CampusBuilder {
         entGroup.add(m);
       };
 
-      // 3 Ithaca bluestone entrance steps + top landing, skirted below the lowest corner of the whole stoop
       const stoopBase = Math.min(-0.8, localGroundRange(1.42, 0, 2.84, 4.2).min - FOOTING);
-      const landingH = 0.72 - stoopBase;
-      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.5, landingH, 4.2), dm.stepStone);
-      landing.position.set(0.75, 0.72 - landingH * 0.5, 0);
+      const useVestibule = !!(spec.hasVestibule && bestEdge.len >= 12);
+
+      if (useVestibule) {
+        const vestMat = (isModern || isBrutalist) ? dm.roofFlash : trimMat;
+        const hasCanopyHere = !!(spec.hasCanopy && bestEdge.len >= 14);
+        const vestTopY = hasCanopyHere ? Math.min(3.60, (wallBaseY - entY) + 3.44) : 3.60;
+        const vestDepth = 1.25;
+        const pierTop = vestTopY - 0.16;
+        const pierH = pierTop - stoopBase;
+
+        // Grounded left & right cheek piers (width = 4.4m outer-to-outer: z = +/-2.07, width 0.26)
+        for (const sz of [-2.07, 2.07]) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(vestDepth, pierH, 0.26), vestMat);
+          pier.position.set(vestDepth * 0.5, pierTop - pierH * 0.5, sz);
+          entGroup.add(pier);
+        }
+
+        // Warm-lit interior vestibule lobby backdrop proud of wall at x = 0.08 (zero z-fighting)
+        const lobbyH = Math.max(1.8, (vestTopY - 0.20) - 0.72);
+        const lobbyBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, lobbyH, 3.86), dm.vestibuleInterior);
+        lobbyBack.position.set(0.08, 0.72 + lobbyH * 0.5, 0);
+        entGroup.add(lobbyBack);
+
+        // Glazed front entry assembly recessed slightly inside the 1.25m vestibule (frame face at x = 1.22, glass at x = 1.12)
+        const doorTopY = Math.min(2.84, vestTopY - 0.58);
+        const doorH = doorTopY - 0.74;
+        const transomTopY = vestTopY - 0.24;
+        const transomH = Math.max(0.24, transomTopY - (doorTopY + 0.06));
+
+        // Central double glass doors
+        const vGlassDoor = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH, 2.56), dm.doorGlass);
+        vGlassDoor.position.set(1.12, 0.74 + doorH * 0.5, 0);
+        entGroup.add(vGlassDoor);
+
+        // Flanking vertical sidelight glazing panels at z = +/-1.65
+        for (const sz of [-1.65, 1.65]) {
+          const sidelight = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH, 0.52), dm.doorGlass);
+          sidelight.position.set(1.14, 0.74 + doorH * 0.5, sz);
+          entGroup.add(sidelight);
+        }
+
+        // Upper glazed transom band
+        const transomGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, transomH, 3.82), dm.doorGlass);
+        transomGlass.position.set(1.14, doorTopY + 0.06 + transomH * 0.5, 0);
+        entGroup.add(transomGlass);
+
+        // Perimeter & dividing mullions (dm.doorFrame)
+        const headerBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 3.88), dm.doorFrame);
+        headerBar.position.set(1.16, vestTopY - 0.21, 0);
+        entGroup.add(headerBar);
+        const transomBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 3.88), dm.doorFrame);
+        transomBar.position.set(1.16, doorTopY + 0.03, 0);
+        entGroup.add(transomBar);
+        const fullFrameH = (vestTopY - 0.20) - 0.72;
+        const centerMul = new THREE.Mesh(new THREE.BoxGeometry(0.14, doorH, 0.10), dm.doorFrame);
+        centerMul.position.set(1.16, 0.74 + doorH * 0.5, 0);
+        entGroup.add(centerMul);
+        for (const mz of [-1.91, -1.34, 1.34, 1.91]) {
+          const mul = new THREE.Mesh(new THREE.BoxGeometry(0.16, fullFrameH, 0.10), dm.doorFrame);
+          mul.position.set(1.16, 0.72 + fullFrameH * 0.5, mz);
+          entGroup.add(mul);
+        }
+
+        // Stainless kickplates on both door leaves + twin brushed-brass door pull handles
+        for (const kz of [-0.66, 0.66]) {
+          const kp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 1.18), dm.railMetal);
+          kp.position.set(1.16, 0.85, kz);
+          entGroup.add(kp);
+        }
+        for (const hz of [-0.22, 0.22]) {
+          const pull = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.58, 0.04), dm.doorBrass);
+          pull.position.set(1.22, 1.88, hz);
+          entGroup.add(pull);
+        }
+
+        // Crisp cornice roof cap seated cleanly beneath any hasCanopy fascia
+        const corniceLower = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.12, 4.46), vestMat);
+        corniceLower.position.set(0.66, vestTopY - 0.14, 0);
+        entGroup.add(corniceLower);
+        const corniceUpper = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.08, 4.56), vestMat);
+        corniceUpper.position.set(0.70, vestTopY - 0.04, 0);
+        entGroup.add(corniceUpper);
+
+        // Flanking entrance sconces mounted on front faces of vestibule cheek piers
+        for (const sz of [-2.07, 2.07]) {
+          const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.20), dm.sconceGlow);
+          sconce.position.set(vestDepth + 0.08, Math.min(2.65, vestTopY - 0.65), sz);
+          entGroup.add(sconce);
+        }
+      } else {
+        // Recessed double-door surround (outer face at x = 0.44) with recessed glass doors (x = 0.28) & brass pull bars
+        for (const jz of [-1.48, 1.48]) {
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.44, 3.16, 0.34), dm.doorFrame);
+          jamb.position.set(0.22, 2.30, jz);
+          entGroup.add(jamb);
+        }
+        const headFrame = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.30, 3.30), dm.doorFrame);
+        headFrame.position.set(0.22, 3.73, 0);
+        entGroup.add(headFrame);
+        const sillFrame = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 3.30), dm.doorFrame);
+        sillFrame.position.set(0.22, 0.78, 0);
+        entGroup.add(sillFrame);
+
+        const glassDoor = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.74, 2.62), dm.doorGlass);
+        glassDoor.position.set(0.28, 2.21, 0);
+        entGroup.add(glassDoor);
+        const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.76, 0.12), dm.doorFrame);
+        centerMullion.position.set(0.34, 2.21, 0);
+        entGroup.add(centerMullion);
+        const transomBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 2.64), dm.doorFrame);
+        transomBar.position.set(0.35, 3.16, 0);
+        entGroup.add(transomBar);
+        const kickplate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 2.60), dm.railMetal);
+        kickplate.position.set(0.33, 0.94, 0);
+        entGroup.add(kickplate);
+        for (const hz of [-0.22, 0.22]) {
+          const pull = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.04), dm.doorBrass);
+          pull.position.set(0.39, 1.94, hz);
+          entGroup.add(pull);
+        }
+
+        // Era-appropriate overhead entrance hood / pitched awning (skip if building already has a 3D modern canopy on this edge)
+        if (!(spec.hasCanopy && bestEdge.len >= 14)) {
+          const isAwningStyle = winStyle === 'double_hung' || winStyle === 'tudor_brick' || winStyle === 'brick_punched';
+          if (isAwningStyle) {
+            const awning = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.10, 4.0), dm.roofFlash);
+            awning.position.set(0.92, 3.88, 0);
+            awning.rotation.z = -0.24;
+            entGroup.add(awning);
+            for (const sz of [-1.78, 1.78]) {
+              const strut = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.06, 0.06), dm.railMetal);
+              strut.position.set(0.62, 3.40, sz);
+              strut.rotation.z = 0.52;
+              entGroup.add(strut);
+            }
+          } else {
+            const hoodLower = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.18, 4.0), trimMat);
+            hoodLower.position.set(0.78, 3.88, 0);
+            entGroup.add(hoodLower);
+            const hoodUpper = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 4.24), trimMat);
+            hoodUpper.position.set(0.86, 4.05, 0);
+            entGroup.add(hoodUpper);
+            for (const sz of [-1.75, 1.75]) {
+              const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.24), trimMat);
+              corbel.position.set(0.34, 3.52, sz);
+              entGroup.add(corbel);
+            }
+          }
+        }
+        // Flanking wall-mounted entrance sconces
+        for (const sz of [-1.95, 1.95]) {
+          const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.22), dm.sconceGlow);
+          sconce.position.set(0.32, 2.85, sz);
+          entGroup.add(sconce);
+        }
+      }
+
+      // 3 Ithaca bluestone entrance steps + top landing: non-overlapping abutted risers with overhanging bullnose nosings
+      const landingBaseH = (0.72 - 0.05) - stoopBase;
+      const landing = new THREE.Mesh(new THREE.BoxGeometry(1.50, landingBaseH, 4.20), dm.stepStone);
+      landing.position.set(0.75, 0.67 - landingBaseH * 0.5, 0);
       entGroup.add(landing);
+      const landingNosing = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.05, 4.26), dm.stepStone);
+      landingNosing.position.set(0.77, 0.695, 0);
+      entGroup.add(landingNosing);
       for (let st = 0; st < 3; st++) {
         const stepTop = 0.22 * (3 - st);
-        const stepH = stepTop - stoopBase;
-        const stepM = new THREE.Mesh(new THREE.BoxGeometry(0.46, stepH, 4.2), dm.stepStone);
-        stepM.position.set(1.5 + st * 0.44 + 0.22, stepTop - stepH * 0.5, 0);
+        const riserTop = stepTop - 0.05;
+        const stepH = riserTop - stoopBase;
+        const riserW = 4.20 - 0.008 * (st + 1);
+        const stepX = 1.50 + st * 0.44 + 0.22;
+        const stepM = new THREE.Mesh(new THREE.BoxGeometry(0.44, stepH, riserW), dm.stepStone);
+        stepM.position.set(stepX, riserTop - stepH * 0.5, 0);
         entGroup.add(stepM);
+        const stepNosing = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 4.26), dm.stepStone);
+        stepNosing.position.set(stepX + 0.02, stepTop - 0.025, 0);
+        entGroup.add(stepNosing);
       }
 
       // Dual metal handrails on both sides of the entrance steps
@@ -5370,6 +5814,9 @@ export class CampusBuilder {
       }
       if (this._detailMats.skylightGlass) {
         this._detailMats.skylightGlass.emissiveIntensity = isDay ? 0 : (isSunset ? 0.48 : 0.72);
+      }
+      if (this._detailMats.vestibuleInterior) {
+        this._detailMats.vestibuleInterior.emissiveIntensity = isDay ? 0.12 : (isSunset ? 0.85 : 1.35);
       }
     }
     if (this._bespokeGlassMat) {

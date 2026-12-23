@@ -343,7 +343,7 @@ export function buildSector(ctx) {
   addCampusStreetLamp(-364.8, -315.5, -Math.PI * 0.5);  // East retaining wall side, pointing west
   addCampusStreetLamp(-374.8, -321.5, Math.PI * 0.5);   // West side south of point 020
   addCampusStreetLamp(-368.0, -342.8, -Math.PI * 0.65); // East curve north of point 020
-  addCampusStreetLamp(-382.0, -350.0, Math.PI * 0.35);  // NW fork
+  addCampusStreetLamp(-380.2, -347.2, Math.PI * 0.35);  // NW fork
 
   // "NO PARKING / FIRE LANE" signs (exact match to sv_240 & sv_300)
   const fireLaneTex = makeFireLaneSignTexture();
@@ -653,22 +653,43 @@ export function buildSector(ctx) {
     const baseBar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 0.65), concreteMat);
     baseBar.position.y = 0.02;
     rack.add(baseBar);
+    const legGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.44, 6);
     for (let i = -2; i <= 2; i++) {
       const loop = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.028, 6, 14, Math.PI), darkMetalMat);
       loop.position.set(i * 0.48, 0.42, 0);
       loop.rotation.y = Math.PI * 0.5;
       loop.castShadow = true;
       rack.add(loop);
+      for (const lz of [-0.32, 0.32]) {
+        const leg = new THREE.Mesh(legGeo, darkMetalMat);
+        leg.position.set(i * 0.48, 0.22, lz);
+        leg.castShadow = true;
+        rack.add(leg);
+      }
     }
     group.add(rack);
   }
 
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, zFront, zRear) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, zFront);
+    const fr = wheelY(halfTrack, zFront);
+    const rl = wheelY(-halfTrack, zRear);
+    const rr = wheelY(halfTrack, zRear);
+    const pitchSlope = (fl + fr - rl - rr) / (2 * (zFront - zRear));
+    const rollSlope = (fr + rr - fl - rl) / (4 * halfTrack);
+    const originY = (fl + fr + rl + rr) / 4 - pitchSlope * (zFront + zRear) * 0.5;
+    vehicle.position.set(x, originY, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(-Math.atan(pitchSlope), yaw, Math.atan(rollSlope));
+  }
+
   // Parked sedan cleanly tucked along the wide east shoulder (strictly clear of travel lanes)
   function addParkedCar(x, z, rotY, colorHex) {
-    const y = getHeight(x, z);
     const car = new THREE.Group();
-    car.position.set(x, y + 0.08, z);
-    car.rotation.y = rotY;
+    seatVehicle(car, x, z, rotY, 0.84, 1.28, -1.28);
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.32, metalness: 0.45 });
     const glassMat = new THREE.MeshStandardMaterial({ color: '#243442', roughness: 0.15, metalness: 0.5 });
@@ -700,8 +721,8 @@ export function buildSector(ctx) {
     group.add(car);
   }
 
-  // Parked car tucked on the wide east side-loop turnout near Phi Gamma Delta (-367.5, -356.2)
-  addParkedCar(-367.5, -356.2, 0.52, '#3d4f63');
+  // Parked car tucked on the wide east side-loop turnout near Phi Gamma Delta (-362.5, -353.0)
+  addParkedCar(-362.5, -353.0, 0.52, '#3d4f63');
 
   // Smooth day / sunset / night fade for lamp lenses & additive halos
   if (Array.isArray(ctx?.animatables)) {

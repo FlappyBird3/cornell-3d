@@ -415,13 +415,14 @@ export function buildSector(ctx) {
     }
   }
 
-  const northCurbPts = offsetPolyline(CAMPUS_ROAD_PTS, 4.18);
-  const southCurbPts = offsetPolyline(CAMPUS_ROAD_PTS, -4.18);
+  const campusCurbRoadPts = CAMPUS_ROAD_PTS.slice(0, -1);
+  const northCurbPts = offsetPolyline(campusCurbRoadPts, 4.18);
+  const southCurbPts = offsetPolyline(campusCurbRoadPts, -4.18);
   buildGraniteCurb(northCurbPts);
   buildGraniteCurb(southCurbPts);
 
-  const northWalkPts = offsetPolyline(CAMPUS_ROAD_PTS, 5.25);
-  const southWalkPts = offsetPolyline(CAMPUS_ROAD_PTS, -5.25);
+  const northWalkPts = offsetPolyline(campusCurbRoadPts, 5.25);
+  const southWalkPts = offsetPolyline(campusCurbRoadPts, -5.25);
   group.add(buildTerrainRibbon(northWalkPts, 1.95, 0.08, 0.75, getHeight, asphaltSidewalkMat));
   group.add(buildTerrainRibbon(southWalkPts, 1.95, 0.08, 0.75, getHeight, asphaltSidewalkMat));
 
@@ -833,12 +834,12 @@ export function buildSector(ctx) {
   }
 
   addCobraStreetlight(-217.8, 182.2, Math.PI + 0.32); // WSW south sidewalk, arm points NNE over road
-  addCobraStreetlight(-163.8, 190.4, Math.PI - 0.62); // ESE south sidewalk, arm points NNW over road
+  addCobraStreetlight(-164.8, 191.6, Math.PI - 0.62); // ESE south sidewalk, arm points NNW over road
 
   // 6c. Yellow Pedestrian Crossing Diamond Sign + Arrow Plaque at ESE Crosswalk (sv_120, sv_180)
   {
-    const px = -165.4;
-    const pz = 189.2;
+    const px = -166.3;
+    const pz = 190.5;
     const py = getHeight(px, pz);
     const pg = new THREE.Group();
     pg.position.set(px, py, pz);

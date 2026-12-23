@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Central Campus & Arts Quad region for CORNELL SIMULATOR.
@@ -156,6 +157,11 @@ function addArchedWindow(parent, {
   // Exact arched glass pane (ShapeGeometry flush in front of stone surround, never square!)
   const inner = makeArchShape(w, h, style);
   const glassGeo = new THREE.ShapeGeometry(inner.shape, 14);
+  if (glassMat.userData.fitToPane) {
+    // ShapeGeometry UVs are in metres; stretch pictorial glass across the whole pane
+    const uv = glassGeo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / w + 0.5, uv.getY(i) / h + 0.5);
+  }
   const glassMesh = new THREE.Mesh(glassGeo, glassMat);
   glassMesh.position.z = frameDepth * 0.5 + 0.025;
   g.add(glassMesh);
@@ -478,60 +484,308 @@ function makeSlateRoofBumpTexture() {
 
 function makeRoseWindowTexture(ctx) {
   if (typeof document !== 'undefined') {
-    const size = 256;
+    const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const c = canvas.getContext('2d');
     if (c) {
-      const cx = size / 2;
-      const cy = size / 2;
-      const r = size * 0.46;
-
-      c.fillStyle = '#141418';
-      c.fillRect(0, 0, size, size);
-
-      c.beginPath();
-      c.arc(cx, cy, r, 0, Math.PI * 2);
-      c.fillStyle = '#24182a';
-      c.fill();
-
-      const petals = 12;
-      const colors = ['#B31B1B', '#e09a2b', '#2b5ca8', '#c93b2b'];
-      for (let i = 0; i < petals; i++) {
-        const a0 = (i / petals) * Math.PI * 2;
-        const a1 = ((i + 0.8) / petals) * Math.PI * 2;
+      const mid = size / 2;
+      const r = size * 0.485;
+      const lead = '#0d0c10';
+      const disc = (x, y, rad, fill, lw = 4) => {
         c.beginPath();
-        c.moveTo(cx, cy);
-        c.arc(cx, cy, r * 0.88, a0, a1);
-        c.closePath();
-        c.fillStyle = colors[i % colors.length];
+        c.arc(x, y, rad, 0, Math.PI * 2);
+        c.fillStyle = fill;
         c.fill();
-        c.lineWidth = 4;
-        c.strokeStyle = '#111111';
+        if (lw) {
+          c.lineWidth = lw;
+          c.strokeStyle = lead;
+          c.stroke();
+        }
+      };
+      c.fillStyle = lead;
+      c.fillRect(0, 0, size, size);
+      disc(mid, mid, r, '#1c3f8f');
+
+      // 12 leaded petals, each built from three jewel-tone panes brightening toward the rim
+      const petals = [
+        ['#7d0f1c', '#c21f2e', '#ee5a4a'],
+        ['#12306f', '#2458c4', '#5a97ee'],
+        ['#a45f10', '#e59a22', '#ffd05a'],
+        ['#0f5238', '#1f8f5c', '#5cc98a'],
+      ];
+      for (let i = 0; i < 12; i++) {
+        const a0 = (i / 12) * Math.PI * 2;
+        const a1 = ((i + 1) / 12) * Math.PI * 2;
+        const am = (a0 + a1) / 2;
+        petals[i % 4].forEach((col, k) => {
+          const r0 = r * (0.3 + k * 0.13);
+          const r1 = r * (0.43 + k * 0.13);
+          c.beginPath();
+          c.arc(mid, mid, r1, a0, a1);
+          c.arc(mid, mid, r0, a1, a0, true);
+          c.closePath();
+          c.fillStyle = col;
+          c.fill();
+          c.lineWidth = 4;
+          c.strokeStyle = lead;
+          c.stroke();
+        });
+        // Pointed amber heart in each petal
+        c.save();
+        c.translate(mid + Math.cos(am) * r * 0.52, mid + Math.sin(am) * r * 0.52);
+        c.rotate(am);
+        c.beginPath();
+        c.moveTo(-r * 0.13, 0);
+        c.quadraticCurveTo(0, -r * 0.085, r * 0.12, 0);
+        c.quadraticCurveTo(0, r * 0.085, -r * 0.13, 0);
+        c.fillStyle = i % 2 ? '#ffe39a' : '#8fc0ff';
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = lead;
         c.stroke();
+        c.restore();
+        // Outer quatrefoil roundel
+        const qx = mid + Math.cos(am) * r * 0.82;
+        const qy = mid + Math.sin(am) * r * 0.82;
+        disc(qx, qy, r * 0.125, i % 2 ? '#7d0f1c' : '#0f5238', 5);
+        for (let q = 0; q < 4; q++) {
+          const qa = am + (q / 4) * Math.PI * 2;
+          disc(qx + Math.cos(qa) * r * 0.05, qy + Math.sin(qa) * r * 0.05, r * 0.045, i % 2 ? '#ffc648' : '#e8483c', 2);
+        }
+        disc(qx, qy, r * 0.03, '#fff0c2', 2);
       }
 
+      // Central golden rosette
+      disc(mid, mid, r * 0.3, '#5c1016', 7);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        disc(mid + Math.cos(a) * r * 0.19, mid + Math.sin(a) * r * 0.19, r * 0.062, i % 2 ? '#ffb92e' : '#ffdf80', 3);
+      }
+      disc(mid, mid, r * 0.115, '#ffd35e', 5);
+      disc(mid, mid, r * 0.05, '#fff4cf', 3);
       c.beginPath();
-      c.arc(cx, cy, r * 0.34, 0, Math.PI * 2);
-      c.fillStyle = '#f5c24c';
-      c.fill();
-      c.lineWidth = 5;
-      c.strokeStyle = '#111111';
-      c.stroke();
-
-      c.beginPath();
-      c.arc(cx, cy, r, 0, Math.PI * 2);
-      c.lineWidth = 8;
+      c.arc(mid, mid, r, 0, Math.PI * 2);
+      c.lineWidth = 12;
       c.strokeStyle = '#8b8378';
       c.stroke();
 
       const tex = new THREE.CanvasTexture(canvas);
-      tex.needsUpdate = true;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
       return tex;
     }
   }
   return ctx.makeSignTexture ? ctx.makeSignTexture('*', '#B31B1B', '#ffd26b', 256, 256) : null;
+}
+
+// Tiffany-style leaded lancet: diamond quarries, ruby/gold border, three medallions & a trefoil head
+function makeStainedGlassLancetTexture() {
+  if (typeof document === 'undefined') return null;
+  const W = 256;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  const lead = '#0c0b10';
+  let seed = 1875;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed >>> 8) / 0xffffff;
+  };
+  g.fillStyle = lead;
+  g.fillRect(0, 0, W, H);
+  g.lineJoin = 'round';
+
+  // Sapphire & cobalt diamond quarries with scattered teal and violet panes
+  const quarry = ['#123a94', '#1b4fbd', '#2a66d6', '#0f2f78', '#3f80e4', '#176d8c', '#4b3799'];
+  const dw = 32;
+  const dh = 44;
+  g.lineWidth = 3;
+  g.strokeStyle = lead;
+  for (let row = -1; row <= (H / dh) * 2 + 1; row++) {
+    for (let col = -1; col <= W / dw + 1; col++) {
+      const x = col * dw + (row % 2 ? dw / 2 : 0);
+      const y = row * (dh / 2);
+      g.beginPath();
+      g.moveTo(x, y - dh / 2);
+      g.lineTo(x + dw / 2, y);
+      g.lineTo(x, y + dh / 2);
+      g.lineTo(x - dw / 2, y);
+      g.closePath();
+      g.fillStyle = quarry[Math.floor(rand() * quarry.length)];
+      g.fill();
+      g.stroke();
+    }
+  }
+
+  // Ruby, amber & emerald border blocks down both jambs and across the sill
+  const border = ['#b5121f', '#f0a428', '#c71f2c', '#1d8a55'];
+  g.lineWidth = 4;
+  const block = (x, y, w, h, i) => {
+    g.fillStyle = border[i % border.length];
+    g.fillRect(x, y, w, h);
+    g.strokeRect(x, y, w, h);
+  };
+  for (let i = 0; i < 16; i++) {
+    block(4, i * 32, 22, 32, i);
+    block(W - 26, i * 32, 22, 32, i);
+  }
+  for (let i = 0; i < 7; i++) block(26 + i * 29.2, H - 26, 29.2, 22, i + 1);
+
+  const disc = (x, y, r, fill, lw = 4) => {
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = fill;
+    g.fill();
+    g.lineWidth = lw;
+    g.stroke();
+  };
+  // Three stacked medallions
+  [[206, '#b5121f', '#1f9a60'], [312, '#0f7a4c', '#e2342f'], [418, '#b5121f', '#2a66d6']].forEach(([y, ground, foil]) => {
+    disc(128, y, 50, '#f3ad2e', 5);
+    disc(128, y, 41, ground, 4);
+    for (let q = 0; q < 8; q++) {
+      const a = (q / 8) * Math.PI * 2;
+      disc(128 + Math.cos(a) * 24, y + Math.sin(a) * 24, 10, q % 2 ? '#ffd56a' : foil, 3);
+    }
+    disc(128, y, 14, '#ffcb4d', 4);
+    disc(128, y, 6, '#fff3cc', 2);
+  });
+
+  // Gothic trefoil in the arch head
+  for (const [tx, ty] of [[128, 66], [98, 114], [158, 114]]) disc(tx, ty, 31, '#c71f2c', 5);
+  for (const [tx, ty] of [[128, 66], [98, 114], [158, 114]]) disc(tx, ty, 17, '#ffbf3c', 4);
+  disc(128, 98, 17, '#1f9a60', 4);
+  disc(128, 98, 7, '#fff3cc', 2);
+
+  // Streaky opalescent glass variation
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = i % 2 ? 'rgba(255,246,220,0.07)' : 'rgba(6,8,24,0.1)';
+    g.fillRect(rand() * W, rand() * H, 3 + rand() * 10, 24 + rand() * 70);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Radial jewel-tone falloff for additive light thrown on the ground by lit stained glass
+function makeStainedSpillTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000000';
+  g.fillRect(0, 0, 128, 128);
+  g.globalCompositeOperation = 'lighter';
+  for (const [x, y, r, rgb] of [
+    [64, 64, 62, '150,84,34'], [42, 52, 36, '92,18,20'], [86, 54, 34, '20,34,92'], [64, 86, 32, '92,58,14'], [84, 84, 26, '14,58,34'],
+  ]) {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(${rgb},1)`);
+    grad.addColorStop(0.5, `rgba(${rgb},0.42)`);
+    grad.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Bronze roundel with two clasped hands in white relief (Ezra & A.D. White's midnight handshake)
+function makeHandshakeMedallionTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const g = c.getContext('2d');
+  const field = g.createRadialGradient(256, 256, 30, 256, 256, 256);
+  field.addColorStop(0, '#8d6d42');
+  field.addColorStop(1, '#5c4427');
+  g.fillStyle = field;
+  g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = '#d9bd84';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(256, 256, 168, 0, Math.PI * 2);
+  g.stroke();
+
+  g.fillStyle = '#efe0bd';
+  g.font = 'bold 40px Georgia, "Times New Roman", serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const arcText = (text, radius, mid, dir) => {
+    const stepA = 0.165;
+    for (let i = 0; i < text.length; i++) {
+      const a = mid + dir * (i - (text.length - 1) / 2) * stepA;
+      g.save();
+      g.translate(256 + Math.cos(a) * radius, 256 + Math.sin(a) * radius);
+      g.rotate(a + (dir * Math.PI) / 2);
+      g.fillText(text[i], 0, 0);
+      g.restore();
+    }
+  };
+  arcText('EZRA & ANDREW', 208, -Math.PI / 2, 1);
+  arcText('1865', 208, Math.PI / 2, -1);
+
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.strokeStyle = '#4a3519';
+  g.lineWidth = 6;
+  const cuff = (sx) => {
+    g.save();
+    g.translate(256, 256);
+    g.scale(sx, 1);
+    g.fillStyle = '#c9a869';
+    g.fillRect(-160, -42, 44, 84);
+    g.strokeRect(-160, -42, 44, 84);
+    g.restore();
+  };
+  // Right-hand palm behind, then left hand gripping across it with four finger strokes
+  g.fillStyle = '#f7f1e2';
+  g.beginPath();
+  g.moveTo(376, 224);
+  g.lineTo(306, 212);
+  g.quadraticCurveTo(250, 198, 222, 228);
+  g.lineTo(206, 268);
+  g.quadraticCurveTo(232, 306, 300, 300);
+  g.lineTo(376, 288);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.fillStyle = '#fffaf0';
+  g.beginPath();
+  g.moveTo(136, 224);
+  g.lineTo(204, 214);
+  g.quadraticCurveTo(250, 196, 284, 222);
+  g.quadraticCurveTo(296, 240, 268, 244);
+  g.lineTo(240, 242);
+  g.lineTo(312, 262);
+  g.quadraticCurveTo(322, 296, 276, 300);
+  g.lineTo(206, 300);
+  g.lineTo(136, 288);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.lineWidth = 5;
+  for (let i = 0; i < 3; i++) {
+    g.beginPath();
+    g.moveTo(252 + i * 5, 262 + i * 11);
+    g.lineTo(306 - i * 5, 272 + i * 9);
+    g.stroke();
+  }
+  cuff(1);
+  cuff(-1);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function makeSignMaterial(ctx, text, bg, fg, w = 512, h = 128) {
@@ -663,6 +917,111 @@ function makeDrapedPlaneGeo(getHeight, w, d, segW, segD, cx, cz, lift) {
   }
   geo.computeVertexNormals();
   return geo;
+}
+
+// Vertical skirt that closes the edge of a draped slab from its lifted lip down below grade.
+// The face looks toward the right-hand side of the (x0, z0) -> (x1, z1) direction seen from above.
+function makeDrapedSkirtGeo(getHeight, x0, z0, x1, z1, segs, lift, drop = 0.3) {
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const geo = new THREE.PlaneGeometry(len, 1, segs, 1);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) / len + 0.5;
+    const wx = x0 + (x1 - x0) * u;
+    const wz = z0 + (z1 - z0) * u;
+    pos.setXYZ(i, wx, getHeight(wx, wz) + (pos.getY(i) > 0 ? lift : -drop), wz);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Upright hollow curved wall. Angles run counter-clockwise seen from above: 0 = local +X, PI / 2 = local -Z.
+function makeHollowArcGeo(innerR, outerR, height, startAngle, endAngle, segs = 24) {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, outerR, startAngle, endAngle, false);
+  shape.absarc(0, 0, innerR, endAngle, startAngle, true);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: segs });
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function makeFaceted(geo) {
+  const flat = geo.index ? geo.toNonIndexed() : geo;
+  flat.computeVertexNormals();
+  return flat;
+}
+
+// Sloped square moulding (truncated pyramid) centred on its own origin
+function makeSquareFrustumGeo(topW, botW, h) {
+  const geo = new THREE.CylinderGeometry(topW * Math.SQRT1_2, botW * Math.SQRT1_2, h, 4);
+  geo.rotateY(Math.PI / 4);
+  return makeFaceted(geo);
+}
+
+// Tapered round bar between two points (r0 at p0, r1 at p1)
+function addRod(parent, p0, p1, r0, r1, segs, mat, cast = true) {
+  const a = new THREE.Vector3(p0[0], p0[1], p0[2]);
+  const b = new THREE.Vector3(p1[0], p1[1], p1[2]);
+  const dir = b.clone().sub(a);
+  const len = dir.length();
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, len, segs), mat);
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.divideScalar(len));
+  enableShadows(mesh, cast, true);
+  parent.add(mesh);
+  return mesh;
+}
+
+function addEllipsoid(parent, rx, ry, rz, mat, x, y, z, segsW = 12, segsH = 9) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, segsW, segsH), mat);
+  mesh.scale.set(rx, ry, rz);
+  mesh.position.set(x, y, z);
+  enableShadows(mesh, true, true);
+  parent.add(mesh);
+  return mesh;
+}
+
+function addLathe(parent, profile, segs, mat, x, y, z, scaleZ = 1, phiStart = 0, phiLength = Math.PI * 2) {
+  const geo = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), segs, phiStart, phiLength);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.scale.z = scaleZ;
+  mesh.position.set(x, y, z);
+  enableShadows(mesh, true, true);
+  parent.add(mesh);
+  return mesh;
+}
+
+// Classical monument die: square shaft with framed dado panels, moulded base & dentiled cornice
+function addMonumentPedestal(parent, { size, y0, y1, z = 0, dieMat, trimMat, plinthMat }) {
+  const g = new THREE.Group();
+  g.position.set(0, 0, z);
+  const h = y1 - y0;
+  const mid = (y0 + y1) / 2;
+  addBox(g, size, h, size, dieMat, 0, mid, 0);
+  addShared(g, makeSquareFrustumGeo(size + 0.04, size + 0.5, 0.2), trimMat, 0, y0 + 0.1, 0);
+  addShared(g, makeSquareFrustumGeo(size + 0.46, size + 0.06, 0.2), trimMat, 0, y1 - 0.02, 0);
+  addBox(g, size + 0.62, 0.18, size + 0.62, plinthMat, 0, y1 + 0.17, 0);
+  const panelW = size - 0.44;
+  const panelH = h - 0.72;
+  const railGeo = new THREE.BoxGeometry(panelW + 0.1, 0.09, 0.07);
+  const stileGeo = new THREE.BoxGeometry(0.09, panelH, 0.07);
+  const dentilGeo = new THREE.BoxGeometry(0.11, 0.12, 0.12);
+  const dentils = Math.floor((size + 0.1) / 0.24);
+  for (let f = 0; f < 4; f++) {
+    const face = new THREE.Group();
+    face.rotation.y = (f * Math.PI) / 2;
+    for (const s of [-1, 1]) {
+      addShared(face, railGeo, trimMat, 0, mid + s * (panelH / 2), size / 2 + 0.025, false, true);
+      addShared(face, stileGeo, trimMat, s * (panelW / 2), mid, size / 2 + 0.025, false, true);
+    }
+    for (let d = 0; d < dentils; d++) {
+      addShared(face, dentilGeo, trimMat, (d - (dentils - 1) / 2) * 0.24, y1 - 0.2, size / 2 + 0.05, false, true);
+    }
+    g.add(face);
+  }
+  parent.add(g);
+  return g;
 }
 
 function addBikeRack(parent, metalMat, x, y, z, rotY = 0, hoops = 4) {
@@ -995,6 +1354,252 @@ function makeBluestoneFlagstoneTexture(repeatX = 2, repeatY = 24) {
   return { map, bumpMap };
 }
 
+// Warm-grey & rose-charcoal speckled Ithaca granite setts with pale mortar (deterministic)
+function makeGranitePaverTexture() {
+  if (typeof document === 'undefined') return null;
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = S;
+  cb.height = S;
+  const bg = cb.getContext('2d');
+  g.fillStyle = '#aaa59b';
+  g.fillRect(0, 0, S, S);
+  bg.fillStyle = 'rgb(58,58,58)';
+  bg.fillRect(0, 0, S, S);
+  let seed = 8191;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed >>> 8) / 0xffffff;
+  };
+  const tones = [[128, 122, 114], [118, 112, 106], [138, 131, 122], [122, 108, 105], [108, 100, 98], [131, 118, 112]];
+  const rows = 12;
+  const cols = 8;
+  const rh = S / rows;
+  const cw = S / cols;
+  for (let r = 0; r < rows; r++) {
+    const y0 = r * rh;
+    const off = (r % 2) * (cw / 2);
+    for (let k = 0; k < cols; k++) {
+      const [tr, tg, tb] = tones[Math.floor(rand() * tones.length)];
+      const d = (rand() - 0.5) * 16;
+      const bv = 196 + Math.round(rand() * 36);
+      // Wrapped twice so the half-bond rows tile seamlessly
+      for (const x0 of [k * cw + off, k * cw + off - S]) {
+        if (x0 > S || x0 + cw < 0) continue;
+        g.fillStyle = `rgb(${Math.round(tr + d)},${Math.round(tg + d)},${Math.round(tb + d)})`;
+        g.fillRect(x0 + 2, y0 + 2, cw - 4, rh - 4);
+        g.fillStyle = 'rgba(255,250,240,0.13)';
+        g.fillRect(x0 + 2, y0 + 2, cw - 4, 2);
+        g.fillStyle = 'rgba(30,24,22,0.2)';
+        g.fillRect(x0 + 2, y0 + rh - 4, cw - 4, 2);
+        bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bg.fillRect(x0 + 3, y0 + 3, cw - 6, rh - 6);
+      }
+    }
+  }
+  const grains = ['rgba(236,230,219,0.5)', 'rgba(52,46,45,0.5)', 'rgba(176,140,130,0.45)', 'rgba(88,82,80,0.45)'];
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = grains[i & 3];
+    const sz = 1 + Math.floor(rand() * 2);
+    g.fillRect(Math.floor(rand() * S), Math.floor(rand() * S), sz, sz);
+  }
+  const map = new THREE.CanvasTexture(c);
+  const bumpMap = new THREE.CanvasTexture(cb);
+  map.colorSpace = THREE.SRGBColorSpace;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  for (const tex of [map, bumpMap]) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(14, 30);
+    tex.anisotropy = 4;
+  }
+  return { map, bumpMap };
+}
+
+// Pale granite promenade slabs: a centre course flanked by staggered side courses
+function makePaleGraniteSlabTexture() {
+  if (typeof document === 'undefined') return null;
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = S;
+  cb.height = S;
+  const bg = cb.getContext('2d');
+  g.fillStyle = '#8f897e';
+  g.fillRect(0, 0, S, S);
+  bg.fillStyle = 'rgb(80,80,80)';
+  bg.fillRect(0, 0, S, S);
+  let seed = 3307;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed >>> 8) / 0xffffff;
+  };
+  const slab = (x0, y0, w, h) => {
+    const v = 188 + Math.round((rand() - 0.5) * 16);
+    for (const y of [y0, y0 - S]) {
+      g.fillStyle = `rgb(${v},${v - 5},${v - 15})`;
+      g.fillRect(x0 + 1, y + 1, w - 2, h - 2);
+      bg.fillStyle = 'rgb(214,214,214)';
+      bg.fillRect(x0 + 1.5, y + 1.5, w - 3, h - 3);
+    }
+  };
+  for (let i = 0; i < 4; i++) {
+    slab(0, i * 64, 64, 64);
+    slab(64, i * 64 + 32, 128, 64);
+    slab(192, i * 64, 64, 64);
+  }
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = i % 3 === 0 ? 'rgba(92,84,78,0.35)' : 'rgba(255,252,244,0.35)';
+    g.fillRect(Math.floor(rand() * S), Math.floor(rand() * S), 1, 1);
+  }
+  const map = new THREE.CanvasTexture(c);
+  const bumpMap = new THREE.CanvasTexture(cb);
+  map.colorSpace = THREE.SRGBColorSpace;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  for (const tex of [map, bumpMap]) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 20);
+    tex.anisotropy = 4;
+  }
+  return { map, bumpMap };
+}
+
+// Lit Cornell Store interior in 4 bays: bookshelves on the outer bays, Carnelian apparel behind the doors
+function makeBookstoreWindowTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const g = c.getContext('2d');
+  let seed = 1868;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed >>> 8) / 0xffffff;
+  };
+  const wall = g.createLinearGradient(0, 0, 0, 512);
+  wall.addColorStop(0, '#e9c891');
+  wall.addColorStop(0.45, '#b98a55');
+  wall.addColorStop(1, '#5d4029');
+  g.fillStyle = wall;
+  g.fillRect(0, 0, 1024, 512);
+
+  const spines = ['#B31B1B', '#274b6d', '#d8c9a5', '#3c5a3c', '#7a2f22', '#c98f3a', '#efe7d6', '#40324f'];
+  for (const bx of [0, 768]) {
+    g.fillStyle = '#4a311f';
+    g.fillRect(bx + 14, 96, 228, 400);
+    for (let shelf = 0; shelf < 4; shelf++) {
+      const floorY = 184 + shelf * 98;
+      g.fillStyle = '#a87c4b';
+      g.fillRect(bx + 22, floorY - 80, 212, 80);
+      let px = bx + 26;
+      while (px < bx + 222) {
+        const w = 7 + Math.floor(rand() * 9);
+        const h = 44 + Math.floor(rand() * 28);
+        g.fillStyle = spines[Math.floor(rand() * spines.length)];
+        g.fillRect(px, floorY - h, w, h);
+        g.fillStyle = 'rgba(255,244,214,0.4)';
+        g.fillRect(px + 2, floorY - h + 8, w - 4, 3);
+        px += w + 1;
+      }
+      g.fillStyle = '#d9ab6b';
+      g.fillRect(bx + 18, floorY, 220, 7);
+    }
+    g.fillStyle = '#B31B1B';
+    g.fillRect(bx + 40, 34, 176, 46);
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 28px Georgia, "Times New Roman", serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('BOOKS', bx + 128, 58);
+  }
+
+  const hoodie = (hx, hy, sc, body, ink) => {
+    g.save();
+    g.translate(hx, hy);
+    g.scale(sc, sc);
+    g.fillStyle = body;
+    g.beginPath();
+    g.moveTo(-22, -52);
+    g.quadraticCurveTo(0, -74, 22, -52);
+    g.lineTo(58, -34);
+    g.lineTo(70, 46);
+    g.lineTo(46, 50);
+    g.lineTo(38, -4);
+    g.lineTo(38, 74);
+    g.lineTo(-38, 74);
+    g.lineTo(-38, -4);
+    g.lineTo(-46, 50);
+    g.lineTo(-70, 46);
+    g.lineTo(-58, -34);
+    g.closePath();
+    g.fill();
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.beginPath();
+    g.ellipse(0, -50, 16, 9, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = ink;
+    g.font = 'bold 15px Georgia, "Times New Roman", serif';
+    g.textAlign = 'center';
+    g.fillText('CORNELL', 0, 2);
+    g.restore();
+  };
+  for (const bx of [256, 512]) {
+    g.fillStyle = '#3a2a1e';
+    g.fillRect(bx + 20, 118, 216, 5);
+    hoodie(bx + 76, 210, 1.05, '#B31B1B', '#ffffff');
+    hoodie(bx + 184, 210, 1.05, bx === 256 ? '#e9e4da' : '#2b2b2f', bx === 256 ? '#B31B1B' : '#ffffff');
+    // Folded stacks on a display table
+    g.fillStyle = '#7d5735';
+    g.fillRect(bx + 22, 420, 212, 16);
+    for (let i = 0; i < 4; i++) {
+      for (let k = 0; k < 4; k++) {
+        g.fillStyle = (i + k) % 3 === 0 ? '#efe9dc' : '#a51a1a';
+        g.fillRect(bx + 32 + i * 50, 404 - k * 15, 42, 13);
+      }
+    }
+    g.fillStyle = '#B31B1B';
+    g.beginPath();
+    g.moveTo(bx + 62, 42);
+    g.lineTo(bx + 206, 66);
+    g.lineTo(bx + 62, 92);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.fillRect(bx + 56, 40, 7, 54);
+  }
+  // Ceiling spot pools & faint diagonal glass reflection
+  for (let i = 0; i < 8; i++) {
+    const lx = 64 + i * 128;
+    const pool = g.createRadialGradient(lx, 14, 2, lx, 40, 90);
+    pool.addColorStop(0, 'rgba(255,246,214,0.85)');
+    pool.addColorStop(1, 'rgba(255,226,160,0)');
+    g.fillStyle = pool;
+    g.fillRect(lx - 90, 0, 180, 140);
+  }
+  g.fillStyle = 'rgba(206,228,244,0.1)';
+  for (const rx of [120, 620]) {
+    g.beginPath();
+    g.moveTo(rx, 0);
+    g.lineTo(rx + 130, 0);
+    g.lineTo(rx - 80, 512);
+    g.lineTo(rx - 210, 512);
+    g.closePath();
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export function buildRegion(ctx) {
   const group = new THREE.Group();
   group.name = 'centralCampus';
@@ -1012,6 +1617,7 @@ export function buildRegion(ctx) {
   const boardConcreteTex = makeBoardConcreteTexture();
   const victorianBrickTex = makeVictorianBrickTexture();
   const slateRoofBump = makeSlateRoofBumpTexture();
+  const stainedLancetTex = makeStainedGlassLancetTexture();
 
   // Shared Cornell lamp-pole banner materials (double-sided)
   const bannerRedMat = new THREE.MeshStandardMaterial({
@@ -1117,6 +1723,8 @@ export function buildRegion(ctx) {
     benchWood: new THREE.MeshStandardMaterial({ color: 0x7a5233, roughness: 0.82, metalness: 0.04 }),
     copperPatina: new THREE.MeshStandardMaterial({ color: 0x4c8d79, roughness: 0.52, metalness: 0.35 }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x4f3e2d, roughness: 0.4, metalness: 0.72 }),
+    statueBronze: new THREE.MeshStandardMaterial({ color: 0x7d6244, roughness: 0.46, metalness: 0.55 }),
+    bellBronze: new THREE.MeshStandardMaterial({ color: 0x9a7440, roughness: 0.36, metalness: 0.7 }),
     granite: new THREE.MeshStandardMaterial({ color: 0x7e7a73, roughness: 0.84, metalness: 0.05 }),
     glassDark: new THREE.MeshStandardMaterial({
       map: makeArchGlassTexture('#6085a8', '#2a4056', '#c8c3b6', 3, 2),
@@ -1151,9 +1759,11 @@ export function buildRegion(ctx) {
       metalness: 0.1,
     }),
     stainedGlass: new THREE.MeshStandardMaterial({
-      color: 0xd96b43,
-      emissive: 0xb8352a,
-      emissiveIntensity: 0.45,
+      map: stainedLancetTex || undefined,
+      color: stainedLancetTex ? 0xffffff : 0x8a4f6a,
+      emissive: 0xffc278,
+      emissiveMap: stainedLancetTex || undefined,
+      emissiveIntensity: 0.35,
       roughness: 0.3,
       metalness: 0.1,
     }),
@@ -1162,13 +1772,18 @@ export function buildRegion(ctx) {
       emissive: 0xffffff,
       emissiveIntensity: 0.12,
       roughness: 0.5,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
     }),
   };
+
+  mats.stainedGlass.userData.fitToPane = true;
 
   nightEmissiveMats.push(
     { mat: mats.warmWindow, day: 0.35, sunset: 0.9, night: 1.35 },
     { mat: mats.amberBay, day: 0.75, sunset: 1.35, night: 1.85 },
-    { mat: mats.stainedGlass, day: 0.35, sunset: 0.85, night: 1.25 },
+    { mat: mats.stainedGlass, day: 0.35, sunset: 1.05, night: 1.55 },
     { mat: mats.footprintWhite, day: 0.08, sunset: 0.22, night: 0.42 },
     { mat: mats.lampGlow, day: 0.35, sunset: 1.3, night: 1.75 }
   );
@@ -1189,6 +1804,25 @@ export function buildRegion(ctx) {
     depthWrite: false,
   });
   softenHalo(amberHaloMat);
+  const stainedGlassHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffa652,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  softenHalo(stainedGlassHaloMat);
+  const stainedSpillMat = new THREE.MeshBasicMaterial({
+    map: makeStainedSpillTexture() || undefined,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  });
   activeWarmHaloMat = warmHaloMat;
 
   // =========================================================================
@@ -1303,6 +1937,12 @@ export function buildRegion(ctx) {
     const clockRingGeo = new THREE.TorusGeometry(2.42, 0.16, 8, 32);
     const clockBezelGeo = new THREE.TorusGeometry(2.32, 0.065, 8, 32);
     const clockKeystoneGeo = new THREE.BoxGeometry(0.46, 0.56, 0.24);
+    const hoodArc = new THREE.Shape();
+    hoodArc.absarc(0, 0, 2.7, Math.PI * 0.06, Math.PI * 0.94, false);
+    hoodArc.absarc(0, 0, 2.6, Math.PI * 0.94, Math.PI * 0.06, true);
+    hoodArc.closePath();
+    const clockHoodGeo = new THREE.ExtrudeGeometry(hoodArc, { depth: 0.34, bevelEnabled: false, curveSegments: 28 });
+    const clockHoodRingGeo = new THREE.TorusGeometry(2.62, 0.055, 6, 40);
     for (const cf of clockFaces) {
       const faceGroup = new THREE.Group();
       faceGroup.position.set(cf.pos[0], cf.pos[1], cf.pos[2]);
@@ -1325,6 +1965,14 @@ export function buildRegion(ctx) {
         enableShadows(ks, true, false);
         faceGroup.add(ks);
       }
+      // Projecting dark-bronze weather hood over the upper half of the dial, clear of the hands
+      const hood = new THREE.Mesh(clockHoodGeo, mats.darkBronze);
+      hood.position.z = 0.02;
+      enableShadows(hood, true, false);
+      faceGroup.add(hood);
+      const hoodRing = new THREE.Mesh(clockHoodRingGeo, mats.darkBronze);
+      hoodRing.position.z = 0.05;
+      faceGroup.add(hoodRing);
       // Flattened additive backlit milk-glass glow halo for sunset/night illumination (0 PointLights)
       addHaloSphere(faceGroup, 2.75, warmHaloMat, 0, 0, 0.06, 1, 1, 0.28, 12, 8);
 
@@ -1354,13 +2002,43 @@ export function buildRegion(ctx) {
       tower.add(faceGroup);
     }
 
+    // Slim Romanesque colonnettes on the four clock-stage corners, between the 33.6m & 39.8m stringcourses
+    const colBaseGeo = new THREE.CylinderGeometry(0.22, 0.3, 0.26, 10);
+    const colShaftGeo = new THREE.CylinderGeometry(0.17, 0.19, 4.9, 10);
+    const colCapGeo = new THREE.CylinderGeometry(0.33, 0.19, 0.34, 10);
+    for (const cx of [-3.98, 3.98]) {
+      for (const cz of [-3.98, 3.98]) {
+        addShared(tower, colBaseGeo, mats.limestone, cx, 34.0, cz);
+        addShared(tower, colShaftGeo, mats.stoneTrim, cx, 36.56, cz);
+        addShared(tower, colCapGeo, mats.limestone, cx, 39.16, cz);
+        addBox(tower, 0.66, 0.2, 0.66, mats.limestone, cx, 39.43, cz);
+      }
+    }
+
     // Open arched belfry (40m - 45m)
     const belfryBaseY = 40.0;
+    addBox(tower, 6.7, 0.1, 6.7, mats.stoneDark, 0, belfryBaseY + 0.08, 0, false, true);
     // Stone balustrade
     addBox(tower, 7.6, 0.9, 0.45, mats.stoneTrim, 0, belfryBaseY + 0.45, 3.55);
     addBox(tower, 7.6, 0.9, 0.45, mats.stoneTrim, 0, belfryBaseY + 0.45, -3.55);
     addBox(tower, 0.45, 0.9, 6.65, mats.stoneTrim, 3.55, belfryBaseY + 0.45, 0);
     addBox(tower, 0.45, 0.9, 6.65, mats.stoneTrim, -3.55, belfryBaseY + 0.45, 0);
+    // Recessed blind arches between limestone pilaster strips, under a projecting coping between the corner piers
+    const blindArchGeo = new THREE.ShapeGeometry(makeArchShape(0.42, 0.62, 'round').shape, 8);
+    const blindPierGeo = new THREE.BoxGeometry(0.13, 0.7, 0.07);
+    for (let f = 0; f < 4; f++) {
+      const side = new THREE.Group();
+      side.rotation.y = (f * Math.PI) / 2;
+      addBox(side, 4.84, 0.15, 0.68, mats.limestone, 0, belfryBaseY + 0.96, 3.56);
+      addBox(side, 4.84, 0.08, 0.1, mats.limestone, 0, belfryBaseY + 0.82, 3.8, false, true);
+      for (let i = 0; i < 8; i++) {
+        addShared(side, blindArchGeo, mats.stoneAO, (i - 3.5) * 0.59, belfryBaseY + 0.44, 3.785, false, true);
+      }
+      for (let i = 0; i <= 8; i++) {
+        addShared(side, blindPierGeo, mats.limestone, (i - 4) * 0.59, belfryBaseY + 0.43, 3.8, false, true);
+      }
+      tower.add(side);
+    }
 
     // 4 open corner piers & upper arch lintels
     for (const [px, pz] of [
@@ -1372,6 +2050,7 @@ export function buildRegion(ctx) {
       addBox(tower, 1.35, 5.1, 1.35, mats.stoneBuff, px, belfryBaseY + 2.55, pz);
     }
     // Central slender mullions & Romanesque stone arch spandrels on each belfry opening
+    const cushionCapGeo = makeSquareFrustumGeo(0.66, 0.4, 0.36);
     for (const [mx, mz] of [
       [0, 3.25],
       [0, -3.25],
@@ -1381,6 +2060,12 @@ export function buildRegion(ctx) {
       addCyl(tower, 0.22, 0.25, 4.4, 8, mats.stoneTrim, mx, belfryBaseY + 2.4, mz);
       // Capitals & upper Romanesque arch lintel beam
       addBox(tower, 0.62, 0.28, 0.62, mats.stoneTrim, mx, belfryBaseY + 4.45, mz);
+      // Abacus plinth, base roll & carved cushion capital at the arch springline
+      addBox(tower, 0.68, 0.3, 0.68, mats.limestone, mx, belfryBaseY + 1.14, mz);
+      addCyl(tower, 0.27, 0.34, 0.16, 10, mats.limestone, mx, belfryBaseY + 1.36, mz);
+      addCyl(tower, 0.25, 0.25, 0.07, 10, mats.limestone, mx, belfryBaseY + 2.98, mz, false, true);
+      addShared(tower, cushionCapGeo, mats.limestone, mx, belfryBaseY + 3.18, mz);
+      addBox(tower, 0.72, 0.13, 0.72, mats.limestone, mx, belfryBaseY + 3.42, mz);
     }
     // Romanesque twin semicircular stone voussoir arches on all 4 belfry faces
     const belfryArchGeo = new THREE.TorusGeometry(1.18, 0.2, 8, 14, Math.PI);
@@ -1416,34 +2101,98 @@ export function buildRegion(ctx) {
     addBox(tower, 8.0, 0.35, 8.0, mats.stoneBuff, 0, 44.85, 0);
     addBox(tower, 8.4, 0.75, 8.4, mats.stoneTrim, 0, 45.35, 0);
 
-    // Hanging bronze Cornell Chimes bells inside open belfry
-    addBox(tower, 5.4, 0.28, 0.28, mats.jetBlack, 0, 44.3, 0);
-    addBox(tower, 0.28, 0.28, 5.4, mats.jetBlack, 0, 44.3, 0);
+    // 21-bell Cornell Chimes on a dark-iron two-tier bell frame inside the open belfry
+    const FRAME = 2.1;
+    const frameMat = mats.jetBlack;
+    for (const px of [-FRAME, FRAME]) {
+      for (const pz of [-FRAME, FRAME]) {
+        addBox(tower, 0.17, 4.5, 0.17, frameMat, px, 42.35, pz);
+        addBox(tower, 0.42, 0.08, 0.42, frameMat, px, 40.17, pz, false, false);
+      }
+    }
+    for (const s of [-1, 1]) {
+      // Lower & upper perimeter cradle beams
+      for (const by of [42.62, 44.3]) {
+        addBox(tower, FRAME * 2, 0.18, 0.14, frameMat, 0, by, s * FRAME, false, false);
+        addBox(tower, 0.14, 0.18, FRAME * 2, frameMat, s * FRAME, by, 0, false, false);
+      }
+      // Lower-tier transverse cradles carrying the bass bells
+      addBox(tower, FRAME * 2, 0.18, 0.12, frameMat, 0, 42.62, s * 1.28, false, false);
+      // Upper-tier rails carrying the treble rows
+      addBox(tower, FRAME * 2, 0.14, 0.12, frameMat, 0, 44.24, s * 1.15, false, false);
+      // Diagonal cross-braces on the two side bays
+      addRod(tower, [s * FRAME, 40.3, -FRAME], [s * FRAME, 42.5, FRAME], 0.035, 0.035, 5, frameMat, false);
+      addRod(tower, [s * FRAME, 40.3, FRAME], [s * FRAME, 42.5, -FRAME], 0.035, 0.035, 5, frameMat, false);
+    }
+    addBox(tower, FRAME * 2, 0.18, 0.12, frameMat, 0, 42.62, 0, false, false);
+
+    // Shared unit bell (lip radius 1, height 1, mouth down): inner wall, sound-bow rim, curved waist, shoulder & crown loop
+    const bellProfile = [
+      [0, -0.1], [0.4, -0.14], [0.5, -0.5], [0.72, -0.84], [0.88, -0.985], [0.95, -1.0], [1.0, -0.97], [0.96, -0.9],
+      [0.8, -0.77], [0.67, -0.6], [0.59, -0.4], [0.55, -0.2], [0.5, -0.08], [0.38, -0.01], [0, 0.02],
+    ].map(([r, h]) => new THREE.Vector2(r, h));
+    const crownLoopGeo = new THREE.TorusGeometry(0.17, 0.055, 6, 10);
+    crownLoopGeo.scale(1, 0.65, 1);
+    crownLoopGeo.translate(0, 0.11, 0);
+    const bellGeo = mergeGeometries([new THREE.LatheGeometry(bellProfile, 20), crownLoopGeo]);
+    const yokeGeo = mergeGeometries([
+      new THREE.BoxGeometry(1.7, 0.18, 0.26).translate(0, 0.24, 0),
+      new THREE.BoxGeometry(0.1, 0.3, 0.3).translate(-0.42, 0.1, 0),
+      new THREE.BoxGeometry(0.1, 0.3, 0.3).translate(0.42, 0.1, 0),
+    ]);
+    const clapperGeo = mergeGeometries([
+      new THREE.CylinderGeometry(0.035, 0.05, 0.92, 6).translate(0, -0.46, 0),
+      new THREE.SphereGeometry(0.15, 10, 8).translate(0, -0.97, 0),
+    ]);
+
+    // 5 swinging lower-tier bass bells
     const bellSpecs = [
       { x: 0, z: 0, r: 0.72, h: 1.15, phase: 0 },
-      { x: -1.45, z: -0.9, r: 0.52, h: 0.85, phase: 1.2 },
-      { x: 1.45, z: -0.9, r: 0.48, h: 0.8, phase: 2.4 },
-      { x: -1.35, z: 1.05, r: 0.44, h: 0.72, phase: 3.5 },
-      { x: 1.35, z: 1.05, r: 0.56, h: 0.9, phase: 4.7 },
+      { x: -1.28, z: -1.28, r: 0.54, h: 0.88, phase: 1.2 },
+      { x: 1.28, z: -1.28, r: 0.5, h: 0.82, phase: 2.4 },
+      { x: -1.28, z: 1.28, r: 0.46, h: 0.76, phase: 3.5 },
+      { x: 1.28, z: 1.28, r: 0.57, h: 0.92, phase: 4.7 },
     ];
     for (const b of bellSpecs) {
       const pivot = new THREE.Group();
-      pivot.position.set(b.x, 44.2, b.z);
-      const bellBody = new THREE.Mesh(
-        new THREE.CylinderGeometry(b.r * 0.45, b.r, b.h, 12),
-        mats.bronze
-      );
-      bellBody.position.y = -b.h * 0.55;
+      pivot.position.set(b.x, 42.32, b.z);
+      pivot.userData.dynamic = true;
+      const bellBody = new THREE.Mesh(bellGeo, mats.bellBronze);
+      const yoke = new THREE.Mesh(yokeGeo, frameMat);
+      const clapper = new THREE.Mesh(clapperGeo, frameMat);
+      clapper.position.y = -b.h * 0.12;
+      for (const part of [bellBody, yoke, clapper]) {
+        part.scale.set(b.r, b.h, b.r);
+        part.userData.dynamic = true;
+        pivot.add(part);
+      }
       enableShadows(bellBody, true, false);
-      pivot.add(bellBody);
-
-      const clapper = new THREE.Mesh(new THREE.SphereGeometry(b.r * 0.24, 8, 8), mats.jetBlack);
-      clapper.position.y = -b.h * 1.05;
-      pivot.add(clapper);
-
       tower.add(pivot);
-      chimesBells.push({ pivot, phase: b.phase });
+      chimesBells.push({ pivot, clapper, phase: b.phase });
     }
+
+    // 16 fixed upper-tier treble bells: two rows of 8, stepping down in size as the pitch rises
+    const trebleStemGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.2, 5);
+    for (let i = 0; i < 16; i++) {
+      const row = i < 8 ? -1 : 1;
+      const col = i % 8;
+      const r = 0.235 - i * 0.0065;
+      const tx = (row < 0 ? col - 3.5 : 3.5 - col) * 0.52;
+      const treble = addShared(tower, bellGeo, mats.bellBronze, tx, 44.02, row * 1.15, false, false);
+      treble.scale.set(r, r * 1.62, r);
+      addShared(tower, trebleStemGeo, frameMat, tx, 44.12, row * 1.15, false, false);
+    }
+
+    // Warm backlit ceiling that silhouettes the bells at dusk & night
+    const belfryGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xf2dcb2,
+      emissive: 0xffb45a,
+      emissiveIntensity: 0.12,
+      roughness: 0.6,
+      metalness: 0.02,
+    });
+    nightEmissiveMats.push({ mat: belfryGlowMat, day: 0.12, sunset: 0.85, night: 1.35 });
+    addBox(tower, 5.3, 0.06, 5.3, belfryGlowMat, 0, 44.62, 0, false, false);
 
     // Steep historic chevron-ribbed lead-coated copper pyramid spire (2025 restored roof) rising to y + 54.4m
     const spireTex = makeChevronCopperSpireTextures();
@@ -1525,10 +2274,8 @@ export function buildRegion(ctx) {
     addBox(tower, 1.35, 0.06, 0.06, mats.darkBronze, 0, 55.65, 0, false, false);
     addBox(tower, 0.06, 0.06, 1.35, mats.darkBronze, 0, 55.65, 0, false, false);
 
-    // Belfry emissive lantern core & concentric additive dusk/night halos (0 PointLights)
-    addHaloSphere(tower, 0.55, mats.lampGlow, 0, 42.6, 0, 1, 1, 1, 10, 8);
-    addHaloSphere(tower, 2.8, warmHaloMat, 0, 42.6, 0, 1, 1, 1, 12, 8);
-    addHaloSphere(tower, 5.2, warmHaloMat, 0, 42.6, 0, 1, 1, 1, 12, 8);
+    // Belfry additive dusk/night aura around the backlit bell chamber (0 PointLights)
+    addHaloSphere(tower, 5.2, warmHaloMat, 0, 42.8, 0, 1, 1, 1, 24, 16);
 
     group.add(tower);
     anchors.mcgrawSpire = new THREE.Vector3(x, y + 53.0, z);
@@ -1630,25 +2377,64 @@ export function buildRegion(ctx) {
     // East-facing Richardsonian Romanesque main entrance porch with semicircular voussoir arch & stone steps
     const urisEastGround = ctx.getHeight(x + 10.5, z) - y;
     addBox(uris, 2.6, 5.4, 6.8, mats.stoneTrim, 9.8, urisEastGround + 2.7, 0);
+    // The stair rises from the bluestone apron (terrain + 0.16) to a door sill 1.0m above the porch grade
+    const urisApronLift = 0.16;
+    const urisStairRun = 3.2;
+    const urisStairFootX = 11.1 + urisStairRun;
+    const urisStairBaseY = ctx.getHeight(x + urisStairFootX, z) - y + urisApronLift;
+    const urisSillY = urisEastGround + 1.0;
+    const urisSpringY = urisEastGround + 3.0;
     // Recessed double doors strictly below the arch springline + true semicircular fanlight inside voussoir arch
-    addBox(uris, 0.45, 2.6, 3.3, mats.darkBronze, 10.95, urisEastGround + 1.5, 0, false, false);
-    addBox(uris, 0.3, 2.35, 2.75, mats.glassDark, 11.1, urisEastGround + 1.48, 0, false, false);
-    addBox(uris, 0.14, 2.4, 0.14, mats.darkBronze, 11.2, urisEastGround + 1.48, 0, false, false);
-    const urisFan = new THREE.Mesh(new THREE.CircleGeometry(1.62, 16, 0, Math.PI), mats.warmWindow);
-    urisFan.position.set(11.14, urisEastGround + 2.8, 0);
+    addBox(uris, 0.45, 2.02, 3.3, mats.darkBronze, 10.95, urisSillY + 1.0, 0, false, false);
+    addBox(uris, 0.3, 1.86, 2.75, mats.glassDark, 11.1, urisSillY + 0.99, 0, false, false);
+    addBox(uris, 0.14, 1.92, 0.14, mats.darkBronze, 11.2, urisSillY + 0.99, 0, false, false);
+    const urisFan = new THREE.Mesh(new THREE.CircleGeometry(1.62, 20, 0, Math.PI), mats.warmWindow);
+    urisFan.position.set(11.14, urisSpringY, 0);
     urisFan.rotation.y = Math.PI / 2;
     uris.add(urisFan);
-    for (const fa of [-0.6, 0, 0.6]) {
+    for (const fa of [-1.05, -0.52, 0, 0.52, 1.05]) {
       const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.56, 0.08), mats.darkBronze);
-      spoke.position.set(11.18, urisEastGround + 2.8 + Math.cos(fa) * 0.78, Math.sin(fa) * 0.78);
-      spoke.rotation.x = -fa;
+      spoke.position.set(11.18, urisSpringY + Math.cos(fa) * 0.78, Math.sin(fa) * 0.78);
+      spoke.rotation.x = fa;
       uris.add(spoke);
     }
-    // Radiating Romanesque stone arch over east doorway
-    const urisArch = new THREE.Mesh(new THREE.TorusGeometry(1.78, 0.28, 8, 18, Math.PI), mats.stoneBuff);
-    urisArch.position.set(11.12, urisEastGround + 2.8, 0);
-    urisArch.rotation.y = Math.PI / 2;
-    uris.add(urisArch);
+    addBox(uris, 0.2, 0.12, 3.26, mats.darkBronze, 11.18, urisSpringY, 0, false, false);
+    // Two stepped orders of alternating sandstone voussoirs; the outer order stands back toward the wall
+    const addVoussoirOrder = (radius, count, radial, depth, cx, matA, matB) => {
+      const stone = new THREE.BoxGeometry(depth, radial, ((Math.PI * (radius - radial * 0.1)) / count) * 0.97);
+      for (let i = 0; i < count; i++) {
+        const a = ((i + 0.5) / count) * Math.PI;
+        const v = addShared(uris, stone, i % 2 === 0 ? matA : matB, cx, urisSpringY + Math.sin(a) * radius, Math.cos(a) * radius);
+        v.rotation.x = Math.PI / 2 - a;
+      }
+    };
+    addVoussoirOrder(2.13, 17, 0.4, 0.34, 11.13, mats.stoneBuff, mats.limestone);
+    addVoussoirOrder(1.76, 13, 0.32, 0.5, 11.2, mats.limestone, mats.stoneBuff);
+    const urisHood = new THREE.Mesh(new THREE.TorusGeometry(2.38, 0.075, 6, 28, Math.PI), mats.stoneDark);
+    urisHood.position.set(11.24, urisSpringY, 0);
+    urisHood.rotation.y = Math.PI / 2;
+    uris.add(urisHood);
+    // Clustered granite jamb shafts with moulded bases & carved cushion capitals carrying both arch orders
+    const jambShaftGeo = new THREE.CylinderGeometry(0.13, 0.14, 1.42, 10);
+    const jambBaseGeo = new THREE.CylinderGeometry(0.15, 0.22, 0.2, 10);
+    const jambCapGeo = makeSquareFrustumGeo(0.42, 0.24, 0.26);
+    for (const side of [-1, 1]) {
+      addBox(uris, 0.52, 0.24, 1.0, mats.limestone, 11.26, urisSillY + 0.02, side * 1.98);
+      for (const [jx, jz] of [[11.3, 1.77], [11.22, 2.16]]) {
+        addShared(uris, jambBaseGeo, mats.limestone, jx, urisSillY + 0.22, side * jz);
+        addShared(uris, jambShaftGeo, mats.granite, jx, urisSillY + 0.98, side * jz);
+        addShared(uris, jambCapGeo, mats.limestone, jx, urisSillY + 1.78, side * jz);
+      }
+      addBox(uris, 0.56, 0.11, 0.98, mats.limestone, 11.24, urisSpringY - 0.05, side * 1.98);
+    }
+    // Carved limestone name tablet in the porch gable above the arch crown
+    addBox(uris, 0.2, 0.92, 3.3, mats.stoneTrim, 11.27, urisEastGround + 5.92, 0);
+    const urisLintel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.76, 3.1),
+      makeSignMaterial(ctx, 'URIS LIBRARY', '#d9d1c1', '#2f2a24', 512, 126)
+    );
+    urisLintel.position.set(11.35, urisEastGround + 5.92, 0);
+    uris.add(urisLintel);
     const porchRoof = makeGableRoof(7.2, 3.0, 2.1, mats.roofSlate);
     porchRoof.rotation.y = Math.PI / 2;
     porchRoof.position.set(9.8, urisEastGround + 5.4, 0);
@@ -1656,16 +2442,71 @@ export function buildRegion(ctx) {
     addBox(uris, 3.1, 0.18, 0.26, mats.roofFlash, 9.8, urisEastGround + 7.56, 0);
     addStepsWithRails(uris, mats.stoneTrim, mats.darkBronze, {
       x: 11.1,
-      y: urisEastGround - 0.1,
+      y: urisStairBaseY,
       z: 0,
-      width: 5.4,
-      run: 2.1,
-      height: 0.75,
-      steps: 3,
+      width: 6.4,
+      run: urisStairRun,
+      height: urisSillY - urisStairBaseY,
+      steps: 5,
       facing: '+X',
     });
-    addCampusLamp(uris, mats.darkBronze, mats.lampGlow, 13.6, ctx.getHeight(x + 13.6, z - 3.6) - y, -3.6);
-    addCampusLamp(uris, mats.darkBronze, mats.lampGlow, 13.6, ctx.getHeight(x + 13.6, z + 3.6) - y, 3.6);
+    // Stepped sandstone cheek-walls with overhanging granite coping & twin iron newel lanterns
+    const cheekLen = urisStairRun / 3;
+    for (const side of [-1, 1]) {
+      const cz = side * 3.52;
+      for (let i = 0; i < 3; i++) {
+        const cx = 11.1 + cheekLen * (i + 0.5);
+        const topY = urisSillY + 0.34 - i * 0.34;
+        const baseY = urisEastGround - 0.9;
+        addBox(uris, cheekLen + 0.02, topY - baseY, 0.6, i % 2 === 0 ? mats.stoneBuff : mats.stoneTrim, cx, (topY + baseY) / 2, cz);
+        addBox(uris, cheekLen + 0.14, 0.12, 0.76, mats.granite, cx + 0.04, topY + 0.06, cz);
+      }
+      const nx = urisStairFootX - 0.42;
+      const ny = urisSillY + 0.34 - 0.68 + 0.12;
+      addCyl(uris, 0.13, 0.19, 0.16, 8, mats.darkBronze, nx, ny + 0.08, cz);
+      addCyl(uris, 0.045, 0.065, 0.95, 8, mats.darkBronze, nx, ny + 0.62, cz);
+      addCyl(uris, 0.2, 0.09, 0.1, 6, mats.darkBronze, nx, ny + 1.14, cz, false, false);
+      addCyl(uris, 0.2, 0.15, 0.42, 6, mats.lampGlow, nx, ny + 1.4, cz, false, false);
+      addCyl(uris, 0.03, 0.25, 0.24, 6, mats.darkBronze, nx, ny + 1.73, cz, false, false);
+      addHaloSphere(uris, 0.62, warmHaloMat, nx, ny + 1.4, cz, 1, 1, 1, 10, 8);
+    }
+
+    // Terrain-conforming Ithaca bluestone threshold apron from under the stair foot toward Olin / Uris Plaza
+    {
+      const apronTex = makeBluestoneFlagstoneTexture(4, 3);
+      const apronMat = new THREE.MeshStandardMaterial({
+        map: apronTex ? apronTex.map : undefined,
+        bumpMap: apronTex ? apronTex.bumpMap : undefined,
+        bumpScale: 0.07,
+        color: 0xf4f0ea,
+        roughness: 0.86,
+        metalness: 0.05,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const ax0 = -39.8;
+      const ax1 = -26.0;
+      const halfW = 4.5;
+      const apron = new THREE.Group();
+      apron.position.set(-x, -y, -z);
+      addShared(apron, makeDrapedPlaneGeo(ctx.getHeight, ax1 - ax0, halfW * 2, 14, 9, (ax0 + ax1) / 2, z, urisApronLift), apronMat, 0, 0, 0, false, true);
+      for (const side of [-1, 1]) {
+        addShared(apron, makeDrapedPlaneGeo(ctx.getHeight, ax1 - ax0, 0.34, 14, 1, (ax0 + ax1) / 2, z + side * (halfW - 0.1), urisApronLift + 0.02), mats.stoneTrim, 0, 0, 0, false, true);
+      }
+      addShared(apron, makeDrapedPlaneGeo(ctx.getHeight, 0.34, halfW * 2 + 0.14, 1, 9, ax1 - 0.1, z, urisApronLift + 0.025), mats.stoneTrim, 0, 0, 0, false, true);
+      const lip = urisApronLift + 0.02;
+      const edge = halfW + 0.07;
+      const ex = ax1 + 0.07;
+      addShared(apron, makeDrapedSkirtGeo(ctx.getHeight, ex, z - edge, ax0, z - edge, 14, lip), mats.stoneTrim, 0, 0, 0, false, true);
+      addShared(apron, makeDrapedSkirtGeo(ctx.getHeight, ex, z + edge, ex, z - edge, 9, lip), mats.stoneTrim, 0, 0, 0, false, true);
+      addShared(apron, makeDrapedSkirtGeo(ctx.getHeight, ax0, z + edge, ex, z + edge, 14, lip), mats.stoneTrim, 0, 0, 0, false, true);
+      addShared(apron, makeDrapedSkirtGeo(ctx.getHeight, ax0, z - edge, ax0, z + edge, 9, lip), mats.stoneTrim, 0, 0, 0, false, true);
+      uris.add(apron);
+    }
+
+    addCampusLamp(uris, mats.darkBronze, mats.lampGlow, 14.6, ctx.getHeight(x + 14.6, z - 5.1) - y, -5.1);
+    addCampusLamp(uris, mats.darkBronze, mats.lampGlow, 14.6, ctx.getHeight(x + 14.6, z + 5.1) - y, 5.1);
     addCampusBench(uris, mats.benchWood, mats.darkBronze, 12.6, ctx.getHeight(x + 12.6, z - 6.0) - y, -6.0, -Math.PI / 2);
     addBikeRack(uris, mats.darkBronze, 12.4, ctx.getHeight(x + 12.4, z + 6.5) - y, 6.5, Math.PI / 2, 5);
 
@@ -2151,60 +2992,119 @@ export function buildRegion(ctx) {
     ezra.position.set(ex, ey, quadZ);
     ezra.rotation.y = Math.PI / 2;
 
-    // Tiered granite pedestal + Hermon Atkins MacNeil semi-circular granite exedra bench plaza (sunk 2.5m)
-    const ezraPlaza = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.7, 2.8, 20), mats.granite);
-    ezraPlaza.position.set(0, -1.25, 0);
+    // Hermon Atkins MacNeil granite exedra: round plaza (sunk 2.5m) with a true hollow curved wall & stepped seat behind Ezra
+    const ezraPlazaTop = 0.15;
+    const ezraPlaza = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.75, 2.8, 36), mats.granite);
+    ezraPlaza.position.set(0, ezraPlazaTop - 1.4, 0);
     enableShadows(ezraPlaza, true, true);
     ezra.add(ezraPlaza);
-    // Semi-circular curved granite exedra wall & bench wrapping behind Ezra (local -Z is West behind statue)
-    const exedraBack = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.15, 4.25, 1.35, 18, 1, false, Math.PI * 0.58, Math.PI * 0.84),
-      mats.stoneTrim
-    );
-    exedraBack.position.set(0, 0.78, 0);
-    enableShadows(exedraBack, true, true);
-    ezra.add(exedraBack);
-    const exedraBench = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.7, 3.7, 0.48, 18, 1, false, Math.PI * 0.62, Math.PI * 0.76),
-      mats.granite
-    );
-    exedraBench.position.set(0, 0.36, 0);
-    enableShadows(exedraBench, true, true);
-    ezra.add(exedraBench);
-    // Flanking exedra end piers & Arts Quad lanterns
-    addBox(ezra, 0.75, 1.55, 0.75, mats.stoneTrim, -3.85, 0.85, 1.0);
-    addBox(ezra, 0.75, 1.55, 0.75, mats.stoneTrim, 3.85, 0.85, 1.0);
-    addBox(ezra, 3.3, 0.7, 3.3, mats.granite, 0, 0.55, 0.25);
-    addBox(ezra, 2.2, 2.2, 2.2, mats.stoneTrim, 0, 2.0, 0.25);
-    addBox(ezra, 2.5, 0.3, 2.5, mats.granite, 0, 3.25, 0.25);
-    // Inscribed bronze plaque
-    const ezraPlaqueMat = makeSignMaterial(ctx, 'EZRA CORNELL', '#3f3021', '#e8d5a8', 512, 128);
-    const ezraPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.72, 0.12), ezraPlaqueMat);
-    ezraPlaque.position.set(0, 2.05, 1.38);
-    ezra.add(ezraPlaque);
-    addCampusLamp(ezra, mats.darkBronze, mats.lampGlow, -4.6, 0, 2.6);
-    addCampusLamp(ezra, mats.darkBronze, mats.lampGlow, 4.6, 0, 2.6);
+    const exA0 = -Math.PI * 0.045;
+    const exA1 = Math.PI * 1.045;
+    const exY = ezraPlazaTop - 0.03;
+    addShared(ezra, makeHollowArcGeo(3.86, 4.42, 0.2, exA0, exA1, 32), mats.granite, 0, exY, 0);
+    addShared(ezra, makeHollowArcGeo(3.92, 4.33, 1.35, exA0, exA1, 32), mats.stoneTrim, 0, exY, 0);
+    addShared(ezra, makeHollowArcGeo(3.84, 4.42, 0.1, exA0, exA1, 32), mats.limestone, 0, exY + 1.35, 0);
+    addShared(ezra, makeHollowArcGeo(3.9, 4.36, 0.07, exA0, exA1, 32), mats.limestone, 0, exY + 1.45, 0);
+    // Seat riser recessed under a projecting seat slab
+    addShared(ezra, makeHollowArcGeo(3.3, 3.94, 0.38, exA0, exA1, 32), mats.granite, 0, exY, 0);
+    addShared(ezra, makeHollowArcGeo(3.15, 3.94, 0.1, exA0, exA1, 32), mats.limestone, 0, exY + 0.38, 0);
+    // End piers crowned with carved scroll volutes
+    const voluteGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.94, 16);
+    voluteGeo.rotateZ(Math.PI / 2);
+    const voluteEyeGeo = new THREE.TorusGeometry(0.13, 0.035, 6, 14);
+    voluteEyeGeo.rotateY(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      addBox(ezra, 1.16, 1.5, 0.62, mats.stoneTrim, side * 3.78, 0.85, 0.72);
+      addBox(ezra, 1.3, 0.16, 0.74, mats.granite, side * 3.78, ezraPlazaTop + 0.08, 0.72);
+      addBox(ezra, 1.28, 0.12, 0.74, mats.limestone, side * 3.78, 1.66, 0.72);
+      addShared(ezra, voluteGeo, mats.limestone, side * 3.78, 1.9, 0.84);
+      for (const e of [-0.48, 0.48]) {
+        addShared(ezra, voluteEyeGeo, mats.stoneDark, side * 3.78 + e, 1.9, 0.84, false, true);
+      }
+      addBox(ezra, 0.94, 0.3, 0.4, mats.limestone, side * 3.78, 1.8, 0.6);
+    }
 
-    // Standing bronze figure in frock coat
-    addBox(ezra, 0.85, 0.22, 0.85, mats.bronze, 0, 3.5, 0.25);
-    addCyl(ezra, 0.16, 0.18, 1.25, 8, mats.bronze, -0.2, 4.2, 0.25);
-    addCyl(ezra, 0.16, 0.18, 1.25, 8, mats.bronze, 0.2, 4.2, 0.33);
-    // Long coat torso & sculpted shoulders/lapels
-    addCyl(ezra, 0.4, 0.54, 1.45, 10, mats.bronze, 0, 5.15, 0.25);
-    addBox(ezra, 0.96, 0.28, 0.44, mats.bronze, 0, 5.78, 0.25);
-    // Head & beard
-    const eHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), mats.bronze);
-    eHead.position.set(0, 6.18, 0.29);
-    enableShadows(eHead);
-    ezra.add(eHead);
-    const eBeard = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.3, 6), mats.bronze);
-    eBeard.position.set(0, 5.95, 0.42);
-    eBeard.rotation.x = Math.PI;
-    ezra.add(eBeard);
-    // Arms holding a scroll/book
-    addCyl(ezra, 0.11, 0.12, 0.95, 8, mats.bronze, -0.46, 5.3, 0.37).rotation.z = 0.25;
-    addCyl(ezra, 0.11, 0.12, 0.95, 8, mats.bronze, 0.46, 5.3, 0.43).rotation.x = -0.45;
-    addBox(ezra, 0.36, 0.46, 0.14, mats.bronze, 0.38, 5.15, 0.71);
+    // Three-tier granite pedestal with moulded plinth, framed dado panels & dentiled cornice
+    addBox(ezra, 3.5, 0.32, 3.5, mats.granite, 0, 0.28, 0.25);
+    addBox(ezra, 3.1, 0.46, 3.1, mats.granite, 0, 0.66, 0.25);
+    addMonumentPedestal(ezra, {
+      size: 2.2,
+      y0: 0.88,
+      y1: 3.14,
+      z: 0.25,
+      dieMat: mats.stoneTrim,
+      trimMat: mats.limestone,
+      plinthMat: mats.granite,
+    });
+    // Inscribed plaque in a raised bronze frame
+    const ezraPlaqueMat = makeSignMaterial(ctx, 'EZRA CORNELL', '#3f3021', '#e8d5a8', 512, 168);
+    addBox(ezra, 1.6, 0.86, 0.08, mats.statueBronze, 0, 2.02, 1.39);
+    const ezraPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.72, 0.12), ezraPlaqueMat);
+    ezraPlaque.position.set(0, 2.02, 1.4);
+    ezra.add(ezraPlaque);
+    for (const lx of [-4.6, 4.6]) {
+      addCampusLamp(ezra, mats.darkBronze, mats.lampGlow, lx, ctx.getHeight(ex + 2.6, quadZ - lx) - ey, 2.6);
+    }
+
+    // Standing bronze figure in a flared Victorian frock coat, resting on a cane & holding the 1865 Charter scroll
+    const sb = mats.statueBronze;
+    addBox(ezra, 1.2, 0.2, 1.0, sb, 0, 3.5, 0.25);
+    const fig = new THREE.Group();
+    fig.position.set(0, 3.6, 0.25);
+    for (const side of [-1, 1]) {
+      addEllipsoid(fig, 0.105, 0.085, 0.21, sb, side * 0.18, 0.07, 0.1);
+      addRod(fig, [side * 0.18, 0.05, 0], [side * 0.15, 1.0, 0], 0.105, 0.15, 10, sb);
+    }
+    addLathe(fig, [
+      [0.04, 0.68], [0.5, 0.62], [0.47, 0.84], [0.4, 1.14], [0.345, 1.42], [0.37, 1.66], [0.42, 1.9], [0.415, 2.05],
+      [0.32, 2.17], [0.17, 2.26], [0.1, 2.3],
+    ], 20, sb, 0, 0, 0, 0.74);
+    // Longer flared coat tail wrapping the back half
+    addLathe(fig, [
+      [0.08, 0.4], [0.56, 0.36], [0.52, 0.7], [0.44, 1.08], [0.36, 1.42], [0.3, 1.5],
+    ], 14, sb, 0, 0, 0, 0.84, Math.PI * 0.58, Math.PI * 0.84);
+    addRod(fig, [0, 0.42, -0.485], [0, 1.4, -0.315], 0.018, 0.018, 5, sb, false);
+    // Coat front edge, buttons, lapels, collar roll & cravat
+    addRod(fig, [0.03, 0.66, 0.375], [0.03, 1.42, 0.27], 0.02, 0.018, 5, sb, false);
+    for (let i = 0; i < 4; i++) {
+      addEllipsoid(fig, 0.024, 0.024, 0.016, sb, 0.085, 1.4 + i * 0.13, 0.268 + i * 0.013, 6, 5);
+    }
+    for (const side of [-1, 1]) {
+      const lapel = addBox(fig, 0.13, 0.5, 0.05, sb, side * 0.13, 1.92, 0.3, false, true);
+      lapel.rotation.set(-0.06, side * 0.25, side * -0.3);
+      addEllipsoid(fig, 0.17, 0.15, 0.17, sb, side * 0.37, 2.02, 0);
+    }
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.05, 7, 16), sb);
+    collar.position.set(0, 2.25, 0.02);
+    collar.rotation.x = Math.PI / 2 + 0.22;
+    enableShadows(collar);
+    fig.add(collar);
+    addEllipsoid(fig, 0.09, 0.055, 0.05, sb, 0, 2.17, 0.21, 8, 6);
+    // Right arm down to the cane
+    addRod(fig, [-0.42, 2.02, 0], [-0.55, 1.5, -0.03], 0.125, 0.1, 9, sb);
+    addEllipsoid(fig, 0.105, 0.105, 0.105, sb, -0.55, 1.5, -0.03, 8, 6);
+    addRod(fig, [-0.55, 1.5, -0.03], [-0.53, 1.12, 0.24], 0.1, 0.085, 9, sb);
+    addEllipsoid(fig, 0.075, 0.08, 0.09, sb, -0.53, 1.07, 0.29, 8, 6);
+    addRod(fig, [-0.53, 1.06, 0.31], [-0.55, 0, 0.36], 0.028, 0.022, 6, sb);
+    // Left arm bent across, gripping the rolled Charter
+    addRod(fig, [0.42, 2.02, 0], [0.55, 1.52, 0.04], 0.125, 0.1, 9, sb);
+    addEllipsoid(fig, 0.105, 0.105, 0.105, sb, 0.55, 1.52, 0.04, 8, 6);
+    addRod(fig, [0.55, 1.52, 0.04], [0.34, 1.5, 0.4], 0.1, 0.08, 9, sb);
+    addEllipsoid(fig, 0.08, 0.09, 0.08, sb, 0.31, 1.51, 0.44, 8, 6);
+    addRod(fig, [0.24, 1.24, 0.47], [0.36, 1.8, 0.47], 0.062, 0.062, 10, sb);
+    for (const [px, py] of [[0.245, 1.265], [0.355, 1.775]]) {
+      addEllipsoid(fig, 0.082, 0.026, 0.082, sb, px, py, 0.47, 10, 5);
+    }
+    // Head: hair, brow, nose, moustache & full beard
+    addRod(fig, [0, 2.18, 0], [0, 2.44, 0.02], 0.12, 0.1, 9, sb);
+    addEllipsoid(fig, 0.2, 0.265, 0.225, sb, 0, 2.58, 0.04, 14, 12);
+    addEllipsoid(fig, 0.222, 0.2, 0.225, sb, 0, 2.67, -0.02, 12, 9);
+    addEllipsoid(fig, 0.15, 0.05, 0.05, sb, 0, 2.655, 0.225, 8, 6);
+    addEllipsoid(fig, 0.034, 0.07, 0.055, sb, 0, 2.585, 0.27, 7, 6);
+    addEllipsoid(fig, 0.105, 0.03, 0.045, sb, 0, 2.505, 0.25, 8, 6);
+    addEllipsoid(fig, 0.17, 0.15, 0.13, sb, 0, 2.42, 0.15, 10, 8);
+    addEllipsoid(fig, 0.115, 0.2, 0.085, sb, 0, 2.29, 0.2, 9, 8);
+    ezra.add(fig);
 
     group.add(ezra);
     anchors.ezraCornellStatue = new THREE.Vector3(ex, ey + 6.7, quadZ);
@@ -2217,39 +3117,128 @@ export function buildRegion(ctx) {
     adw.position.set(ax, ay, quadZ);
     adw.rotation.y = -Math.PI / 2;
 
-    // Karl Bitter broad stepped granite terrace & flanking stone exedra wings (sunk 2.5m)
-    addBox(adw, 7.6, 2.8, 5.6, mats.granite, 0, -1.2, 0);
-    addBox(adw, 6.4, 0.42, 4.6, mats.stoneTrim, 0, 0.4, 0.1);
-    // Flanking curved-feel stone exedra bench walls on left & right of pedestal
-    addBox(adw, 2.1, 1.05, 0.65, mats.stoneTrim, -2.55, 1.05, -1.25);
-    addBox(adw, 2.1, 1.05, 0.65, mats.stoneTrim, 2.55, 1.05, -1.25);
-    addBox(adw, 1.9, 0.42, 0.85, mats.granite, -2.55, 0.78, -0.65);
-    addBox(adw, 1.9, 0.42, 0.85, mats.granite, 2.55, 0.78, -0.65);
-    addBox(adw, 3.6, 0.55, 3.6, mats.granite, 0, 0.85, 0);
-    addBox(adw, 2.6, 1.9, 2.6, mats.stoneTrim, 0, 2.05, 0);
-    const adwPlaqueMat = makeSignMaterial(ctx, 'A. D. WHITE', '#3f3021', '#e8d5a8', 512, 128);
-    const adwPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.7, 0.12), adwPlaqueMat);
-    adwPlaque.position.set(0, 2.05, 1.32);
-    adw.add(adwPlaque);
-    addCampusLamp(adw, mats.darkBronze, mats.lampGlow, -4.4, 0, 2.2);
-    addCampusLamp(adw, mats.darkBronze, mats.lampGlow, 4.4, 0, 2.2);
-    // Stone throne chair (high back + armrests)
-    addBox(adw, 1.85, 0.9, 1.55, mats.stoneTrim, 0, 3.55, -0.1);
-    addBox(adw, 1.85, 2.1, 0.35, mats.stoneTrim, 0, 4.75, -0.72);
-    addBox(adw, 0.3, 0.8, 1.35, mats.stoneTrim, -0.82, 4.35, -0.05);
-    addBox(adw, 0.3, 0.8, 1.35, mats.stoneTrim, 0.82, 4.35, -0.05);
+    // Karl Bitter granite terrace: rounded rear, straight front, top held above the uphill (east) grade
+    const adwTop = 0.34;
+    addBox(adw, 8.2, 2.9, 2.6, mats.granite, 0, adwTop - 1.45, 1.0);
+    const adwTerrace = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 4.2, 2.9, 36), mats.granite);
+    adwTerrace.position.set(0, adwTop - 1.45, 0);
+    adwTerrace.scale.z = 0.999;
+    enableShadows(adwTerrace, true, true);
+    adw.add(adwTerrace);
+    // Curved flanking exedra wings with coping, seat slab & scrolled end piers
+    const wingArcs = [[-Math.PI * 0.03, Math.PI * 0.35], [Math.PI * 0.65, Math.PI * 1.03]];
+    const wingY = adwTop - 0.03;
+    for (const [w0, w1] of wingArcs) {
+      addShared(adw, makeHollowArcGeo(3.42, 3.8, 1.12, w0, w1, 16), mats.stoneTrim, 0, wingY, 0);
+      addShared(adw, makeHollowArcGeo(3.34, 3.88, 0.11, w0, w1, 16), mats.limestone, 0, wingY + 1.12, 0);
+      addShared(adw, makeHollowArcGeo(2.94, 3.44, 0.38, w0, w1, 16), mats.granite, 0, wingY, 0);
+      addShared(adw, makeHollowArcGeo(2.8, 3.44, 0.1, w0, w1, 16), mats.limestone, 0, wingY + 0.38, 0);
+      for (const a of [w0, w1]) {
+        const pier = new THREE.Group();
+        pier.position.set(Math.cos(a) * 3.38, 0, -Math.sin(a) * 3.38);
+        pier.rotation.y = a;
+        addBox(pier, 1.0, 1.3, 0.42, mats.stoneTrim, 0, adwTop + 0.62, 0);
+        addBox(pier, 1.12, 0.12, 0.54, mats.limestone, 0, adwTop + 1.32, 0);
+        const roll = addCyl(pier, 0.17, 0.17, 0.86, 14, mats.limestone, 0, adwTop + 1.5, 0);
+        roll.rotation.z = Math.PI / 2;
+        adw.add(pier);
+      }
+    }
+    // Two concentric front steps down to the lower west grade
+    const adwStepFoot = ctx.getHeight(ax - 4.9, quadZ) - ay;
+    const adwRise = (adwTop - adwStepFoot) / 3;
+    const stepA0 = -Math.PI * 0.79;
+    const stepA1 = -Math.PI * 0.21;
+    addShared(adw, makeHollowArcGeo(3.9, 4.52, 1.4, stepA0, stepA1, 24), mats.limestone, 0, adwTop - adwRise - 1.4, 0);
+    addShared(adw, makeHollowArcGeo(3.9, 4.94, 1.4, stepA0, stepA1, 24), mats.stoneTrim, 0, adwTop - adwRise * 2 - 1.4, 0);
 
-    // Seated bronze scholar figure
-    addBox(adw, 0.95, 1.25, 0.72, mats.bronze, 0, 4.6, -0.12);
-    // Seated lap & lower legs
-    addBox(adw, 0.9, 0.38, 0.85, mats.bronze, 0, 4.12, 0.45);
-    addCyl(adw, 0.16, 0.16, 0.95, 8, mats.bronze, -0.24, 3.62, 0.72);
-    addCyl(adw, 0.16, 0.16, 0.95, 8, mats.bronze, 0.24, 3.62, 0.72);
-    // Head
-    const aHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), mats.bronze);
-    aHead.position.set(0, 5.55, -0.05);
-    enableShadows(aHead);
-    adw.add(aHead);
+    addBox(adw, 3.5, 0.34, 3.5, mats.granite, 0, adwTop + 0.14, 0);
+    addBox(adw, 3.1, 0.4, 3.1, mats.granite, 0, adwTop + 0.46, 0);
+    addMonumentPedestal(adw, {
+      size: 2.5,
+      y0: 0.98,
+      y1: 2.86,
+      dieMat: mats.stoneTrim,
+      trimMat: mats.limestone,
+      plinthMat: mats.granite,
+    });
+    const adwPlaqueMat = makeSignMaterial(ctx, 'A. D. WHITE', '#3f3021', '#e8d5a8', 512, 168);
+    addBox(adw, 1.6, 0.82, 0.08, mats.statueBronze, 0, 1.92, 1.29);
+    const adwPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.68, 0.12), adwPlaqueMat);
+    adwPlaque.position.set(0, 1.92, 1.3);
+    adw.add(adwPlaque);
+    for (const lx of [-4.4, 4.4]) {
+      addCampusLamp(adw, mats.darkBronze, mats.lampGlow, lx, ctx.getHeight(ax - 2.2, quadZ + lx) - ay, 2.2);
+    }
+
+    // Carved armchair: panelled seat, tall crested back & scroll-ended armrests
+    const chairMat = mats.stoneTrim;
+    addBox(adw, 1.85, 0.9, 1.5, chairMat, 0, 3.55, -0.14);
+    addBox(adw, 1.95, 0.12, 1.6, mats.limestone, 0, 3.17, -0.12);
+    addBox(adw, 1.72, 2.0, 0.3, chairMat, 0, 4.72, -0.76);
+    addBox(adw, 1.3, 1.45, 0.06, mats.limestone, 0, 4.85, -0.6, false, true);
+    const crest = addCyl(adw, 0.86, 0.86, 0.3, 24, chairMat, 0, 5.7, -0.76);
+    crest.rotation.x = Math.PI / 2;
+    crest.scale.set(1, 1, 0.34);
+    const armVoluteGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.32, 16);
+    armVoluteGeo.rotateZ(Math.PI / 2);
+    const armEyeGeo = new THREE.TorusGeometry(0.09, 0.028, 6, 14);
+    armEyeGeo.rotateY(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      addBox(adw, 0.28, 0.62, 1.2, chairMat, side * 0.83, 4.28, -0.12);
+      addBox(adw, 0.32, 0.12, 1.36, mats.limestone, side * 0.83, 4.63, -0.06);
+      addShared(adw, armVoluteGeo, mats.limestone, side * 0.83, 4.55, 0.62);
+      addShared(adw, armVoluteGeo, mats.limestone, side * 0.83, 5.66, -0.74);
+      addShared(adw, armEyeGeo, mats.stoneDark, side * 1.0, 4.55, 0.62, false, true);
+      addShared(adw, armEyeGeo, mats.stoneDark, side * 1.0, 5.66, -0.74, false, true);
+      addRod(adw, [side * 0.83, 3.2, 0.58], [side * 0.83, 4.46, 0.58], 0.13, 0.1, 10, chairMat);
+    }
+
+    // Seated bronze scholar in academic robes with an open book on his lap
+    const sb2 = mats.statueBronze;
+    addBox(adw, 1.5, 0.1, 0.62, sb2, 0, 3.11, 0.94);
+    addLathe(adw, [
+      [0.05, 3.98], [0.52, 4.0], [0.46, 4.25], [0.4, 4.55], [0.43, 4.85], [0.42, 5.02], [0.31, 5.15], [0.16, 5.25], [0.1, 5.29],
+    ], 20, sb2, 0, 0, -0.2, 0.74);
+    for (const side of [-1, 1]) {
+      // Thighs, shins & shoes
+      addRod(adw, [side * 0.22, 4.18, -0.1], [side * 0.26, 4.2, 0.72], 0.21, 0.17, 10, sb2);
+      addEllipsoid(adw, 0.18, 0.18, 0.18, sb2, side * 0.26, 4.19, 0.74, 10, 8);
+      addRod(adw, [side * 0.26, 4.15, 0.76], [side * 0.25, 3.24, 0.84], 0.15, 0.1, 10, sb2);
+      addEllipsoid(adw, 0.1, 0.08, 0.2, sb2, side * 0.26, 3.21, 0.97, 10, 7);
+      // Broad bell sleeves: shoulder, upper arm, forearm & hand laid over the armrest volute
+      addEllipsoid(adw, 0.19, 0.17, 0.19, sb2, side * 0.42, 5.0, -0.2, 10, 8);
+      addRod(adw, [side * 0.46, 5.0, -0.2], [side * 0.76, 4.79, -0.08], 0.155, 0.15, 10, sb2);
+      addEllipsoid(adw, 0.15, 0.13, 0.15, sb2, side * 0.76, 4.79, -0.08, 10, 8);
+      addRod(adw, [side * 0.76, 4.79, -0.08], [side * 0.81, 4.79, 0.42], 0.12, 0.18, 10, sb2);
+      addRod(adw, [side * 0.81, 4.77, 0.4], [side * 0.82, 4.76, 0.56], 0.07, 0.065, 8, sb2);
+      addEllipsoid(adw, 0.085, 0.05, 0.11, sb2, side * 0.82, 4.75, 0.63, 9, 7);
+      // Robe facings (stole) falling from the shoulders
+      const stole = addBox(adw, 0.15, 0.95, 0.04, sb2, side * 0.17, 4.7, 0.13, false, true);
+      stole.rotation.set(0.03, 0, side * -0.06);
+    }
+    // Robe skirt draped between & beside the knees with vertical pleats
+    addLathe(adw, [[0.03, 3.3], [0.56, 3.28], [0.52, 3.6], [0.47, 4.0], [0.44, 4.28], [0.03, 4.34]], 18, sb2, 0, 0, 0.5, 0.62);
+    for (let i = -3; i <= 3; i++) {
+      const pa = i * 0.36;
+      addRod(adw, [Math.sin(pa) * 0.56, 3.28, 0.5 + Math.cos(pa) * 0.345], [Math.sin(pa) * 0.45, 4.18, 0.5 + Math.cos(pa) * 0.275], 0.045, 0.025, 6, sb2, false);
+    }
+    // Open book: two leaning leaves about a sewn spine
+    for (const side of [-1, 1]) {
+      const leaf = addBox(adw, 0.34, 0.05, 0.44, sb2, side * 0.165, 4.47, 0.42);
+      leaf.rotation.set(0.24, 0, side * 0.2);
+      const page = addBox(adw, 0.3, 0.03, 0.38, mats.bellBronze, side * 0.16, 4.505, 0.425, false, true);
+      page.rotation.set(0.24, 0, side * 0.16);
+    }
+    addRod(adw, [0, 4.36, 0.62], [0, 4.47, 0.2], 0.03, 0.03, 6, sb2, false);
+    // Head: hair, brow, nose, moustache & trimmed beard
+    addRod(adw, [0, 5.18, -0.2], [0, 5.4, -0.14], 0.12, 0.1, 9, sb2);
+    addEllipsoid(adw, 0.2, 0.26, 0.225, sb2, 0, 5.56, -0.1, 14, 12);
+    addEllipsoid(adw, 0.218, 0.19, 0.225, sb2, 0, 5.65, -0.16, 12, 9);
+    addEllipsoid(adw, 0.15, 0.045, 0.05, sb2, 0, 5.635, 0.085, 8, 6);
+    addEllipsoid(adw, 0.034, 0.07, 0.055, sb2, 0, 5.565, 0.13, 7, 6);
+    addEllipsoid(adw, 0.12, 0.036, 0.05, sb2, 0, 5.485, 0.11, 8, 6);
+    addEllipsoid(adw, 0.155, 0.15, 0.12, sb2, 0, 5.39, 0.0, 10, 8);
 
     group.add(adw);
     anchors.adWhiteStatue = new THREE.Vector3(ax, ay + 5.8, quadZ);
@@ -2257,38 +3246,107 @@ export function buildRegion(ctx) {
     // 4c. Legendary White Painted Footprints meeting at Arts Quad center (15, -145)
     const footprints = new THREE.Group();
     footprints.name = 'ArtsQuadFootprints';
-    const footGeo = new THREE.CylinderGeometry(0.18, 0.14, 0.05, 8);
-    footGeo.scale(1.85, 1.0, 0.95);
 
-    const placeFootprint = (fx, fz, dirSign) => {
-      const fy = ctx.getHeight(fx, fz);
-      const fp = new THREE.Mesh(footGeo, mats.footprintWhite);
-      fp.position.set(fx, fy + 0.06, fz);
-      fp.rotation.y = dirSign > 0 ? 0 : Math.PI;
-      fp.receiveShadow = true;
-      footprints.add(fp);
+    // Two-part shoeprint (tapered sole + separate heel), toe toward local +X, one mirrored geometry per foot
+    const makeShoeprintGeo = (foot) => {
+      const sole = new THREE.Shape();
+      sole.moveTo(-0.08, -0.075 * foot);
+      sole.bezierCurveTo(0.0, -0.09 * foot, 0.06, -0.15 * foot, 0.16, -0.145 * foot);
+      sole.bezierCurveTo(0.29, -0.14 * foot, 0.35, -0.05 * foot, 0.335, 0.03 * foot);
+      sole.bezierCurveTo(0.32, 0.1 * foot, 0.22, 0.125 * foot, 0.13, 0.115 * foot);
+      sole.bezierCurveTo(0.04, 0.105 * foot, 0.0, 0.07 * foot, -0.08, 0.075 * foot);
+      sole.closePath();
+      const heel = new THREE.Shape();
+      heel.moveTo(-0.13, -0.085);
+      heel.lineTo(-0.13, 0.085);
+      heel.lineTo(-0.22, 0.095);
+      heel.bezierCurveTo(-0.345, 0.095, -0.345, -0.095, -0.22, -0.095);
+      heel.closePath();
+      const geo = new THREE.ExtrudeGeometry([sole, heel], { depth: 0.035, bevelEnabled: false, curveSegments: 6 });
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(0, -0.02, 0);
+      return geo;
     };
 
-    // From Ezra (-9 -> 14.3)
+    // OSM campus footpaths crossing the walk; their paving is drawn up to 0.32m above the DEM
+    const crossingPaths = [
+      [-29.32, -115.5, 6.83, -156.88],
+      [6.83, -156.88, 15.43, -144.84],
+      [15.43, -144.84, 35.12, -118.16],
+      [-29.32, -115.5, 15.43, -144.84],
+      [15.43, -144.84, 66.26, -179.07],
+    ];
+    const pathDistance = (px, pz) => {
+      let best = Infinity;
+      for (const [x0, z0, x1, z1] of crossingPaths) {
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const u = Math.max(0, Math.min(1, ((px - x0) * dx + (pz - z0) * dz) / (dx * dx + dz * dz)));
+        best = Math.min(best, Math.hypot(px - x0 - dx * u, pz - z0 - dz * u));
+      }
+      return best;
+    };
+    const footprintLift = (fx, fz) => {
+      const fromCenter = Math.abs(fx - 15);
+      if (pathDistance(fx, fz) < 1.6) return fromCenter < 2.6 ? 0.335 : 0.245;
+      return fromCenter <= 5.75 ? 0.185 : 0.07;
+    };
+
+    const leftPrints = [];
+    const rightPrints = [];
+    const placeFootprint = (fx, fz, dirSign) => {
+      const onExedra = Math.hypot(fx - ex, fz - quadZ) < 4.55;
+      const slope = onExedra ? 0 : Math.atan2(ctx.getHeight(fx + 0.33, fz) - ctx.getHeight(fx - 0.33, fz), 0.66);
+      const m = new THREE.Object3D();
+      m.rotation.set(0, dirSign > 0 ? 0 : Math.PI, dirSign * slope, 'YXZ');
+      m.position.set(fx, onExedra ? ey + ezraPlazaTop + 0.02 : ctx.getHeight(fx, fz) + footprintLift(fx, fz), fz);
+      m.updateMatrix();
+      ((fz - quadZ) * dirSign < 0 ? leftPrints : rightPrints).push(m.matrix);
+    };
+
+    // From Ezra (-9) and from the foot of A.D. White's steps (36.6), stopping at the central medallion
     let step = 0;
-    for (let fx = -9.0; fx <= 14.3; fx += 1.35) {
-      const fz = quadZ + (step % 2 === 0 ? -0.26 : 0.26);
-      placeFootprint(fx, fz, 1);
+    for (let fx = -9.0; fx <= 13.4; fx += 1.35) {
+      placeFootprint(fx, quadZ + (step % 2 === 0 ? -0.26 : 0.26), 1);
       step++;
     }
-    // From A.D. White (39 -> 15.7)
     step = 0;
-    for (let fx = 39.0; fx >= 15.7; fx -= 1.35) {
-      const fz = quadZ + (step % 2 === 0 ? 0.26 : -0.26);
-      placeFootprint(fx, fz, -1);
+    for (let fx = 36.6; fx >= 16.6; fx -= 1.35) {
+      placeFootprint(fx, quadZ + (step % 2 === 0 ? 0.26 : -0.26), -1);
       step++;
+    }
+    for (const [foot, prints] of [[1, leftPrints], [-1, rightPrints]]) {
+      const mesh = new THREE.InstancedMesh(makeShoeprintGeo(foot), mats.footprintWhite, prints.length);
+      prints.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.receiveShadow = true;
+      footprints.add(mesh);
     }
 
-    // Center handshake meeting ring at (15, -145)
+    // Center handshake medallion at (15, -145), set just proud of the crossing footpaths
     const cy = ctx.getHeight(15, quadZ);
-    const meetRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 24), mats.footprintWhite);
+    const medallionY = cy + 0.335;
+    addCyl(footprints, 1.2, 1.24, 0.34, 40, mats.stoneTrim, 15, medallionY - 0.17, quadZ, false, true);
+    const medallion = new THREE.Mesh(
+      new THREE.CircleGeometry(1.02, 40),
+      new THREE.MeshStandardMaterial({
+        map: makeHandshakeMedallionTexture() || undefined,
+        color: 0xffffff,
+        roughness: 0.5,
+        metalness: 0.3,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      })
+    );
+    medallion.rotation.x = -Math.PI / 2;
+    medallion.position.set(15, medallionY + 0.012, quadZ);
+    medallion.receiveShadow = true;
+    footprints.add(medallion);
+    const meetRing = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.14, 40), mats.footprintWhite);
     meetRing.rotation.x = -Math.PI / 2;
-    meetRing.position.set(15, cy + 0.08, quadZ);
+    meetRing.position.set(15, medallionY + 0.018, quadZ);
+    meetRing.receiveShadow = true;
     footprints.add(meetRing);
 
     group.add(footprints);
@@ -3341,7 +4399,17 @@ export function buildRegion(ctx) {
       wallH: 10.5,
     });
 
-    // Transept end triple stained-glass lancets & gable oculus windows
+    // Transept end triple stained-glass lancets & gable oculus windows (oculi share the Rose Window glass)
+    const roseTex = makeRoseWindowTexture(ctx);
+    const roseMat = new THREE.MeshStandardMaterial({
+      map: roseTex || undefined,
+      color: 0xb4b4b4,
+      emissive: 0xffc278,
+      emissiveMap: roseTex || undefined,
+      emissiveIntensity: 0.65,
+      roughness: 0.3,
+    });
+    nightEmissiveMats.push({ mat: roseMat, day: 0.45, sunset: 0.75, night: 1.4 });
     const transeptOculusGeo = new THREE.CircleGeometry(0.8, 20);
     const transeptOculusRingGeo = new THREE.TorusGeometry(0.88, 0.12, 6, 20);
     for (const side of [1, -1]) {
@@ -3377,7 +4445,7 @@ export function buildRegion(ctx) {
           frameDepth: 0.16,
         });
       }
-      const oculus = new THREE.Mesh(transeptOculusGeo, mats.stainedGlass);
+      const oculus = new THREE.Mesh(transeptOculusGeo, roseMat);
       oculus.position.set(1.5, 13.6, side * 12.36);
       oculus.rotation.y = rotY;
       sage.add(oculus);
@@ -3432,16 +4500,6 @@ export function buildRegion(ctx) {
     }
 
     // Prominent west-facing stained-glass Rose Window with stone ring molding & flanking lancets
-    const roseTex = makeRoseWindowTexture(ctx);
-    const roseMat = new THREE.MeshStandardMaterial({
-      map: roseTex || undefined,
-      color: 0xffffff,
-      emissive: 0xffaa66,
-      emissiveMap: roseTex || undefined,
-      emissiveIntensity: 0.65,
-      roughness: 0.3,
-    });
-    nightEmissiveMats.push({ mat: roseMat, day: 0.45, sunset: 1.05, night: 1.4 });
     const roseRing = new THREE.Mesh(new THREE.TorusGeometry(3.22, 0.22, 8, 24), mats.stoneTrim);
     roseRing.position.set(-14.30, 9.2, 0);
     roseRing.rotation.y = -Math.PI / 2;
@@ -3450,6 +4508,24 @@ export function buildRegion(ctx) {
     roseMesh.position.set(-14.36, 9.2, 0);
     roseMesh.rotation.y = -Math.PI / 2;
     sage.add(roseMesh);
+    // Carved limestone wheel tracery standing proud of the glass: hub ring, 12 radial spokes & cusped rim arches
+    const wheel = new THREE.Group();
+    wheel.position.set(-14.44, 9.2, 0);
+    wheel.rotation.y = -Math.PI / 2;
+    const wheelHub = new THREE.Mesh(new THREE.TorusGeometry(0.93, 0.085, 8, 32), mats.limestone);
+    enableShadows(wheelHub, false, true);
+    wheel.add(wheelHub);
+    const wheelSpokeGeo = new THREE.BoxGeometry(0.085, 2.06, 0.13);
+    const wheelCuspGeo = new THREE.TorusGeometry(0.42, 0.045, 6, 12, Math.PI);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const wheelSpoke = addShared(wheel, wheelSpokeGeo, mats.limestone, Math.cos(a) * 1.98, Math.sin(a) * 1.98, 0, false, true);
+      wheelSpoke.rotation.z = a - Math.PI / 2;
+      const am = a + Math.PI / 12;
+      const cusp = addShared(wheel, wheelCuspGeo, mats.limestone, Math.cos(am) * 2.6, Math.sin(am) * 2.6, 0, false, true);
+      cusp.rotation.z = am - Math.PI / 2;
+    }
+    sage.add(wheel);
     // Alternating limestone and dark-brick voussoir ring framing the Rose Window
     const voussoirGeo = new THREE.BoxGeometry(0.12, 0.5, 0.42);
     for (let i = 0; i < 24; i++) {
@@ -3534,6 +4610,124 @@ export function buildRegion(ctx) {
     enableShadows(steeple);
     sage.add(steeple);
     addCyl(sage, 0.04, 0.08, 1.6, 6, mats.bronze, -4.5, 30.6, -8.5);
+
+    // Sage Memorial Apse (1898): five-sided brick & limestone apse projecting from the east nave gable
+    {
+      const APSE_X = 14.0;
+      const APSE_R = 5.0;
+      const APSE_TOP = 8.7;
+      const apothem = APSE_R * Math.cos(Math.PI / 10);
+      // The terrain tree scatter planted a hemlock inside the apse footprint; shift it onto the open east lawn
+      const treeMat4 = new THREE.Matrix4();
+      ctx.scene.traverse((o) => {
+        if (!o.isInstancedMesh || !/^trees-.*-(trunks|crowns)$/.test(o.name)) return;
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, treeMat4);
+          const e = treeMat4.elements;
+          if (e[12] < x + APSE_X - 0.5 || Math.hypot(e[12] - x - APSE_X, e[14] - z) > APSE_R + 2.8) continue;
+          const nx = e[12] + 6.5;
+          e[13] += ctx.getHeight(nx, e[14]) - ctx.getHeight(e[12], e[14]);
+          e[12] = nx;
+          o.setMatrixAt(i, treeMat4);
+          o.instanceMatrix.needsUpdate = true;
+          o.boundingSphere = null;
+          o.boundingBox = null;
+        }
+      });
+
+      const addApseTier = (r, yBot, yTop, mat, cast = true) => {
+        const geo = makeFaceted(new THREE.CylinderGeometry(r, r, yTop - yBot, 5, 1, false, 0, Math.PI));
+        return addShared(sage, geo, mat, APSE_X, (yBot + yTop) / 2, 0, cast, true);
+      };
+      addApseTier(APSE_R + 0.42, -3.5, 1.0, mats.stoneDark);
+      addApseTier(APSE_R + 0.24, 1.0, 1.36, mats.stoneTrim);
+      addApseTier(APSE_R, 1.0, APSE_TOP, mats.brickRed);
+      addApseTier(APSE_R + 0.16, 2.42, 2.64, mats.limestone);
+      for (const bandY of [3.3, 6.2]) {
+        addApseTier(APSE_R + 0.03, bandY - 0.08, bandY + 0.08, mats.brickDark, false);
+        addApseTier(APSE_R + 0.035, bandY + 0.12, bandY + 0.22, mats.limestone, false);
+      }
+      addApseTier(APSE_R + 0.16, APSE_TOP - 0.62, APSE_TOP - 0.4, mats.limestone);
+      addApseTier(APSE_R + 0.34, APSE_TOP - 0.2, APSE_TOP + 0.14, mats.stoneTrim);
+
+      const deg = Math.PI / 180;
+      for (const phi of [-72, -36, 0, 36, 72]) {
+        const nx = Math.cos(phi * deg);
+        const nz = Math.sin(phi * deg);
+        addArchedWindow(sage, {
+          x: APSE_X + nx * (apothem + 0.06),
+          y: 5.1,
+          z: nz * (apothem + 0.06),
+          rotY: Math.atan2(nx, nz),
+          w: 1.3,
+          h: 4.5,
+          style: 'lancet',
+          glassMat: mats.stainedGlass,
+          frameMat: mats.stoneTrim,
+          mullionMat: mats.darkBronze,
+          framePad: 0.2,
+          frameDepth: 0.2,
+        });
+        // Dentil corbels under the eave
+        for (let k = -3; k <= 3; k++) {
+          const cor = addBox(
+            sage, 0.2, 0.24, 0.2, mats.limestone,
+            APSE_X + nx * (apothem + 0.12) - nz * k * 0.38,
+            APSE_TOP - 0.3,
+            nz * (apothem + 0.12) + nx * k * 0.38,
+            false, true
+          );
+          cor.rotation.y = Math.atan2(nx, nz);
+        }
+      }
+      // Stepped limestone buttresses on the four free corners
+      for (const phi of [-54, -18, 18, 54]) {
+        const nx = Math.cos(phi * deg);
+        const nz = Math.sin(phi * deg);
+        for (const [reach, topY, w] of [[0.62, 4.2, 0.62], [0.36, 7.7, 0.5]]) {
+          const but = addBox(sage, w, topY + 1.4, reach, mats.stoneTrim, APSE_X + nx * (APSE_R + reach / 2 - 0.1), (topY - 1.4) / 2, nz * (APSE_R + reach / 2 - 0.1));
+          but.rotation.y = Math.atan2(nx, nz);
+          const cap = addBox(sage, w + 0.08, 0.12, reach + 0.12, mats.limestone, APSE_X + nx * (APSE_R + reach / 2 - 0.1), topY + 0.05, nz * (APSE_R + reach / 2 - 0.1));
+          cap.rotation.y = Math.atan2(nx, nz);
+        }
+      }
+      // Faceted conical slate roof with lead hips & bronze finial, dying into the brick gable
+      const roofR = APSE_R + 0.55;
+      const roofH = 4.6;
+      const apseRoof = new THREE.Mesh(
+        makeFaceted(new THREE.ConeGeometry(roofR, roofH, 5, 1, false, 0, Math.PI)),
+        mats.roofSlate
+      );
+      apseRoof.position.set(APSE_X, APSE_TOP + 0.14 + roofH / 2, 0);
+      enableShadows(apseRoof, true, true);
+      sage.add(apseRoof);
+      for (const phi of [-90, -54, -18, 18, 54, 90]) {
+        addRod(
+          sage,
+          [APSE_X + Math.cos(phi * deg) * roofR, APSE_TOP + 0.16, Math.sin(phi * deg) * roofR],
+          [APSE_X, APSE_TOP + 0.16 + roofH, 0],
+          0.07, 0.05, 5, mats.roofFlash, false
+        );
+      }
+      const finY = APSE_TOP + 0.1 + roofH;
+      addCyl(sage, 0.09, 0.2, 0.3, 8, mats.bronze, APSE_X + 0.16, finY + 0.05, 0, false, false);
+      addCyl(sage, 0.03, 0.06, 1.1, 6, mats.bronze, APSE_X + 0.16, finY + 0.7, 0, false, false);
+      addEllipsoid(sage, 0.11, 0.11, 0.11, mats.bronze, APSE_X + 0.16, finY + 0.5, 0, 8, 6);
+      addBox(sage, 0.05, 0.05, 0.4, mats.bronze, APSE_X + 0.16, finY + 1.02, 0, false, false);
+    }
+
+    // Dusk & night stained-glass aura on the Rose Window, transept lancets & apse (0 PointLights)
+    addHaloSphere(sage, 4.2, stainedGlassHaloMat, -14.1, 9.2, 0, 1, 1, 1, 20, 14);
+    for (const side of [-1, 1]) {
+      addHaloSphere(sage, 4.0, stainedGlassHaloMat, 1.5, 6.9, side * 12.2, 1, 1, 1, 20, 14);
+    }
+    addHaloSphere(sage, 5.6, stainedGlassHaloMat, 14.6, 5.1, 0, 1.08, 0.6, 1.08, 16, 10);
+
+    // Coloured light spilling onto the west terrace and the north & south lawns, draped just above the paving
+    for (const [px, pz, pw, pd] of [[62.5, 115, 9.5, 11], [86.5, 98.2, 12, 7.5], [86.5, 131.8, 12, 7.5]]) {
+      const spill = addShared(sage, makeDrapedPlaneGeo(ctx.getHeight, pw, pd, 8, 8, px, pz, 0.36), stainedSpillMat, -x, -y, -z, false, false);
+      spill.renderOrder = 2;
+    }
 
     group.add(sage);
     anchors.sageChapel = new THREE.Vector3(x - 4.5, y + 31.0, z - 8.5);
@@ -4470,58 +5664,12 @@ export function buildRegion(ctx) {
     hoRef.name = 'HoPlazaAndCornellStore';
 
     // 13a. Crisp terrain-conforming Ho Plaza cobblestone apron (prevents grass poke-through)
-    let cobbleTex = null;
-    let cobbleBumpTex = null;
-    if (typeof document !== 'undefined') {
-      const cc = document.createElement('canvas');
-      cc.width = 256;
-      cc.height = 256;
-      const cg = cc.getContext('2d');
-      const cb = document.createElement('canvas');
-      cb.width = 256;
-      cb.height = 256;
-      const cbg = cb.getContext('2d');
-      cg.fillStyle = '#303338';
-      cg.fillRect(0, 0, 256, 256);
-      cbg.fillStyle = 'rgb(66,66,66)';
-      cbg.fillRect(0, 0, 256, 256);
-      const rows = 16;
-      const rh = 256 / rows;
-      let seed = 8191;
-      const rand = () => {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        return (seed & 0xffff) / 0xffff;
-      };
-      for (let r = 0; r < rows; r++) {
-        const y0 = r * rh;
-        const off = (r % 2) * 16;
-        for (let x = -16; x < 256; x += 32) {
-          const rv = rand();
-          const v = 54 + Math.round(rv * 24);
-          cg.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-          cg.fillRect(x + off + 1.5, y0 + 1.5, 29, rh - 3);
-          const bv = 192 + Math.round(rv * 38);
-          cbg.fillStyle = `rgb(${bv},${bv},${bv})`;
-          cbg.fillRect(x + off + 2, y0 + 2, 28, rh - 4);
-        }
-      }
-      cobbleTex = new THREE.CanvasTexture(cc);
-      cobbleTex.wrapS = THREE.RepeatWrapping;
-      cobbleTex.wrapT = THREE.RepeatWrapping;
-      cobbleTex.repeat.set(14, 28);
-      cobbleTex.colorSpace = THREE.SRGBColorSpace;
-
-      cobbleBumpTex = new THREE.CanvasTexture(cb);
-      cobbleBumpTex.wrapS = THREE.RepeatWrapping;
-      cobbleBumpTex.wrapT = THREE.RepeatWrapping;
-      cobbleBumpTex.repeat.set(14, 28);
-      cobbleBumpTex.colorSpace = THREE.NoColorSpace;
-    }
+    const paverTex = makeGranitePaverTexture();
     const cobbleMat = new THREE.MeshStandardMaterial({
-      map: cobbleTex || undefined,
-      bumpMap: cobbleBumpTex || undefined,
-      bumpScale: 0.08,
-      color: 0xffffff,
+      map: paverTex ? paverTex.map : undefined,
+      bumpMap: paverTex ? paverTex.bumpMap : undefined,
+      bumpScale: 0.09,
+      color: 0xd6d1ca,
       roughness: 0.88,
       metalness: 0.04,
       polygonOffset: true,
@@ -4565,6 +5713,46 @@ export function buildRegion(ctx) {
       bandMesh.receiveShadow = true;
       hoRef.add(bandMesh);
     }
+
+    // Central north-south pale-granite promenade spine crossing the transverse bands
+    const spineTex = makePaleGraniteSlabTexture();
+    const spineMat = new THREE.MeshStandardMaterial({
+      map: spineTex ? spineTex.map : undefined,
+      bumpMap: spineTex ? spineTex.bumpMap : undefined,
+      bumpScale: 0.06,
+      color: 0xffffff,
+      roughness: 0.84,
+      metalness: 0.05,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    addShared(hoRef, makeDrapedPlaneGeo(ctx.getHeight, 3.6, 76, 3, 38, -28, 142, 0.258), spineMat, 0, 0, 0, false, true);
+
+    // Slotted bronze drain grates let into the paving along both edges of the spine (1 draw call)
+    const slotParts = [
+      new THREE.BoxGeometry(0.03, 0.03, 1.2).translate(-0.135, 0, 0),
+      new THREE.BoxGeometry(0.03, 0.03, 1.2).translate(0.135, 0, 0),
+    ];
+    for (let i = 0; i <= 12; i++) {
+      slotParts.push(new THREE.BoxGeometry(0.26, 0.026, 0.045).translate(0, 0, -0.58 + i * 0.0967));
+    }
+    const spineGrateCoords = [];
+    for (const gz of [117.2, 133.8, 150.2, 166.8]) {
+      spineGrateCoords.push([-30.0, gz], [-26.0, gz]);
+    }
+    const spineGrates = new THREE.InstancedMesh(mergeGeometries(slotParts), mats.bronze, spineGrateCoords.length);
+    const gDummy = new THREE.Object3D();
+    spineGrateCoords.forEach(([gx, gz], i) => {
+      const pitch = Math.atan2(ctx.getHeight(gx, gz - 0.6) - ctx.getHeight(gx, gz + 0.6), 1.2);
+      gDummy.position.set(gx, ctx.getHeight(gx, gz) + 0.25, gz);
+      gDummy.rotation.set(pitch, 0, 0);
+      gDummy.updateMatrix();
+      spineGrates.setMatrixAt(i, gDummy.matrix);
+    });
+    spineGrates.instanceMatrix.needsUpdate = true;
+    spineGrates.receiveShadow = true;
+    hoRef.add(spineGrates);
 
     // Instanced dark cast-iron curb storm drain grates along Ho Plaza east/west granite curbs (1 draw call)
     const drainCoords = [];
@@ -4669,21 +5857,98 @@ export function buildRegion(ctx) {
       }
     }
 
-    // Structural dark-bronze steel & mullioned glass entrance canopy cantilevered west onto Ho Plaza
-    const canopyY = 4.15;
-    addBox(store, 6.2, 0.26, 11.4, mats.darkBronze, -2.6, canopyY, 0);
-    addBox(store, 5.6, 0.14, 10.6, mats.glassDark, -2.6, canopyY + 0.16, 0, false, true);
-    // Structural steel skylight cross-beams, underside steel cross-ribs/purlins & warm recessed soffit light strips
-    for (const mz of [-3.5, 0, 3.5]) {
-      addBox(store, 5.8, 0.2, 0.14, mats.darkBronze, -2.6, canopyY + 0.18, mz, false, false);
+    // Dark-bronze steel canopy cantilevered west onto Ho Plaza, framed around an open skylight well.
+    // canopyY keeps the frame clear above the streetscape.js glass slab.
+    const canopyY = 4.25;
+    const wellW = 4.0;
+    const wellL = 6.6;
+    const canopyX = -2.6;
+    const endL = (11.4 - wellL) / 2;
+    const sideW = (6.2 - wellW) / 2;
+    for (const s of [-1, 1]) {
+      addBox(store, 6.2, 0.26, endL, mats.darkBronze, canopyX, canopyY, s * (wellL + endL) / 2);
+      addBox(store, 5.8, 0.08, endL - 0.3, mats.roofFlash, canopyX, canopyY + 0.16, s * (wellL + endL) / 2, false, true);
+      addBox(store, sideW, 0.26, wellL, mats.darkBronze, canopyX + s * (wellW + sideW) / 2, canopyY, 0);
+      addBox(store, wellW + 0.24, 0.2, 0.14, mats.darkBronze, canopyX, canopyY + 0.2, s * (wellL / 2 + 0.05), false, false);
+      addBox(store, 0.14, 0.2, wellL + 0.24, mats.darkBronze, canopyX + s * (wellW / 2 + 0.05), canopyY + 0.2, 0, false, false);
     }
+    // Underside steel cross-ribs & purlins
     for (const px of [-4.6, -2.6, -0.6]) {
       addBox(store, 0.12, 0.16, 10.8, mats.darkBronze, px, canopyY - 0.16, 0, false, false);
     }
     for (const rz of [-4.8, -2.4, 0, 2.4, 4.8]) {
       addBox(store, 5.6, 0.14, 0.10, mats.darkBronze, -2.6, canopyY - 0.18, rz, false, false);
     }
-    addBox(store, 4.4, 0.08, 8.8, mats.lampGlow, -2.5, canopyY - 0.14, 0, false, false);
+
+    // Hipped translucent skylight crown over the well with steel hip, ridge & rafter mullions
+    {
+      const y0 = canopyY + 0.3;
+      const y1 = y0 + 1.15;
+      const hx = wellW / 2 + 0.08;
+      const hz = wellL / 2 + 0.08;
+      const rz = hz - 1.75;
+      const crownMat = new THREE.MeshStandardMaterial({
+        color: 0xcfe4ee,
+        emissive: 0xffc47a,
+        emissiveIntensity: 0.03,
+        transparent: true,
+        opacity: 0.46,
+        roughness: 0.12,
+        metalness: 0.2,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      nightEmissiveMats.push({ mat: crownMat, day: 0.03, sunset: 0.32, night: 0.55 });
+      const crownGeo = new THREE.BufferGeometry();
+      const A = [-hx, y0, -hz];
+      const B = [hx, y0, -hz];
+      const C = [hx, y0, hz];
+      const D = [-hx, y0, hz];
+      const R0 = [0, y1, -rz];
+      const R1 = [0, y1, rz];
+      const tris = [D, R1, R0, D, R0, A, B, R0, R1, B, R1, C, A, R0, B, C, R1, D];
+      crownGeo.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+      crownGeo.setAttribute('uv', new THREE.Float32BufferAttribute(tris.flatMap(([px, , pz]) => [px / hx, pz / hz]), 2));
+      crownGeo.computeVertexNormals();
+      const crown = new THREE.Mesh(crownGeo, crownMat);
+      crown.position.x = canopyX;
+      store.add(crown);
+      const steel = new THREE.Group();
+      steel.position.x = canopyX;
+      addRod(steel, [0, y1, -rz - 0.05], [0, y1, rz + 0.05], 0.06, 0.06, 6, mats.darkBronze, false);
+      for (const [corner, ridge] of [[A, R0], [B, R0], [C, R1], [D, R1]]) {
+        addRod(steel, corner, ridge, 0.05, 0.05, 6, mats.darkBronze, false);
+      }
+      for (const s of [-1, 1]) {
+        for (let i = 0; i <= 4; i++) {
+          const mz = -rz + (i / 4) * rz * 2;
+          addRod(steel, [s * hx, y0, mz], [0, y1, mz], 0.032, 0.032, 5, mats.darkBronze, false);
+        }
+        addRod(steel, [0, y0, s * hz], [0, y1, s * rz], 0.032, 0.032, 5, mats.darkBronze, false);
+        addRod(steel, [s * hx * 0.5, (y0 + y1) / 2, -(hz + rz) / 2], [s * hx * 0.5, (y0 + y1) / 2, (hz + rz) / 2], 0.026, 0.026, 5, mats.darkBronze, false);
+      }
+      store.add(steel);
+    }
+
+    // Portal parapet & 4 diagonal steel tension tie-rods holding the outer canopy beam back to the concrete
+    addBox(store, 1.5, 2.0, 12.2, mats.concrete, 0.45, 5.9, 0);
+    addBox(store, 1.7, 0.18, 12.4, mats.stoneTrim, 0.45, 6.98, 0);
+    for (const tz of [-5.35, -4.3, 4.3, 5.35]) {
+      addRod(store, [-5.35, canopyY + 0.16, tz], [-0.3, 6.45, tz], 0.04, 0.04, 6, mats.darkBronze, false);
+      addBox(store, 0.3, 0.2, 0.14, mats.darkBronze, -5.35, canopyY + 0.2, tz, false, false);
+      addBox(store, 0.08, 0.36, 0.3, mats.darkBronze, -0.33, 6.45, tz, false, false);
+      addRod(store, [-3.02, 5.29, tz], [-2.63, 5.44, tz], 0.07, 0.07, 6, mats.darkBronze, false);
+    }
+
+    // 6 recessed soffit downlights with bronze trim rings + flattened additive canopy aura (0 PointLights)
+    const lensGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.04, 16);
+    const trimRingGeo = new THREE.TorusGeometry(0.23, 0.035, 6, 18);
+    trimRingGeo.rotateX(Math.PI / 2);
+    for (const [lx, lz] of [[-5.15, -1.3], [-5.15, 1.3], [-3.6, -3.6], [-1.6, -3.6], [-3.6, 3.6], [-1.6, 3.6]]) {
+      addShared(store, lensGeo, mats.lampGlow, lx, canopyY - 0.14, lz, false, false);
+      addShared(store, trimRingGeo, mats.bronze, lx, canopyY - 0.15, lz, false, false);
+    }
+    addHaloSphere(store, 3.4, warmHaloMat, -2.6, canopyY - 0.7, 0, 1, 0.42, 1.6, 14, 8);
     // 4 grounded slender steel support columns under the canopy
     for (const cx of [-5.2, -0.5]) {
       for (const cz of [-5.1, 5.1]) {
@@ -4698,23 +5963,77 @@ export function buildRegion(ctx) {
     csSign.position.set(-5.78, canopyY + 0.22, 0);
     store.add(csSign);
 
-    // Recessed glazed double entrance doors & broad granite steps with iron handrails
-    addBox(store, 0.45, 3.3, 6.2, mats.darkBronze, -0.25, 2.05, 0, false, false);
-    addBox(store, 0.28, 2.9, 5.4, mats.glassDark, -0.4, 2.0, 0, false, false);
-    for (const dz of [-1.4, 0, 1.4]) {
-      addBox(store, 0.14, 2.95, 0.12, mats.darkBronze, -0.52, 2.0, dz, false, false);
+    // Recessed double entrance doors & flanking display windows glazed with the lit bookstore interior
+    const storefrontTex = makeBookstoreWindowTexture();
+    const storefrontMat = new THREE.MeshStandardMaterial({
+      map: storefrontTex || undefined,
+      color: storefrontTex ? 0xffffff : 0x3a3024,
+      emissive: 0xffe2b8,
+      emissiveMap: storefrontTex || undefined,
+      emissiveIntensity: 0.15,
+      roughness: 0.24,
+      metalness: 0.08,
+    });
+    nightEmissiveMats.push({ mat: storefrontMat, day: 0.15, sunset: 0.75, night: 1.15 });
+    const addStorefront = (w, h, cy, cz, u0, u1) => {
+      const geo = new THREE.PlaneGeometry(w, h);
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + (u1 - u0) * uv.getX(i));
+      const pane = new THREE.Mesh(geo, storefrontMat);
+      pane.position.set(-0.5, cy, cz);
+      pane.rotation.y = -Math.PI / 2;
+      store.add(pane);
+    };
+    addBox(store, 0.45, 3.3, 6.2, mats.darkBronze, -0.25, 2.3, 0, false, false);
+    addStorefront(5.6, 2.9, 2.25, 0, 0, 1);
+    for (const dz of [-2.8, -1.4, 0, 1.4, 2.8]) {
+      addBox(store, 0.12, 2.95, 0.11, mats.darkBronze, -0.52, 2.25, dz, false, false);
     }
-    const csStepY = ctx.getHeight(sx - 2.6, sz) - sy;
+    addBox(store, 0.12, 0.1, 5.6, mats.darkBronze, -0.52, 3.05, 0, false, false);
+    for (const dz of [-0.14, 0.14]) {
+      addRod(store, [-0.62, 1.5, dz], [-0.62, 2.4, dz], 0.022, 0.022, 6, mats.bronze, false);
+    }
+    for (const s of [-1, 1]) {
+      addBox(store, 0.3, 2.5, 2.1, mats.darkBronze, -0.32, 2.3, s * 4.45, false, false);
+      addStorefront(1.86, 2.26, 2.3, s * 4.45, s > 0 ? 0 : 0.75, s > 0 ? 0.25 : 1);
+      addBox(store, 0.09, 2.3, 0.07, mats.darkBronze, -0.52, 2.3, s * 4.45, false, false);
+    }
+
+    // Granite stair down the steep forecourt grade to the plaza pavers, retained by low stepped cheek-walls
+    const stairTopY = 0.72;
+    const stairRun = 3.8;
+    const stairFootX = -0.5 - stairRun;
+    const stairFootY = Math.min(
+      ctx.getHeight(sx + stairFootX, sz - 3.2),
+      ctx.getHeight(sx + stairFootX, sz),
+      ctx.getHeight(sx + stairFootX, sz + 3.2)
+    ) - sy + 0.26;
     addStepsWithRails(store, mats.stoneTrim, mats.darkBronze, {
       x: -0.5,
-      y: Math.min(0.1, csStepY) - 0.05,
+      y: stairFootY,
       z: 0,
-      width: 7.4,
-      run: 2.0,
-      height: Math.max(0.6, 0.72 - Math.min(0.1, csStepY)),
-      steps: 3,
+      width: 6.4,
+      run: stairRun,
+      height: stairTopY - stairFootY,
+      steps: 16,
       facing: '-X',
     });
+    const cheekSegs = 5;
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < cheekSegs; i++) {
+        const segL = (stairRun + 0.3) / cheekSegs;
+        const cx = -0.5 - segL * (i + 0.5);
+        const treadY = stairTopY + (stairFootY - stairTopY) * (i / cheekSegs);
+        const gradeY = Math.max(
+          ctx.getHeight(sx + cx - segL / 2, sz + s * 3.9),
+          ctx.getHeight(sx + cx + segL / 2, sz + s * 3.9)
+        ) - sy;
+        const topY = Math.max(treadY + 0.1, gradeY + 0.24);
+        addBox(store, segL + 0.01, topY - stairFootY + 0.7, 0.5, mats.granite, cx, (topY + stairFootY - 0.7) / 2, s * 3.48);
+        addBox(store, segL + 0.08, 0.09, 0.62, mats.limestone, cx, topY + 0.045, s * 3.48);
+      }
+      addStonePlanter(store, mats.granite, mats.foliageMain, -6.9, ctx.getHeight(sx - 6.9, sz + s * 4.5) - sy + 0.16, s * 4.5);
+    }
 
     hoRef.add(store);
     group.add(hoRef);
@@ -6318,6 +7637,7 @@ export function buildRegion(ctx) {
         // 2. Subtle swinging of hanging Cornell Chimes bells
         for (const b of chimesBells) {
           b.pivot.rotation.z = Math.sin(t * 2.2 + b.phase) * 0.14;
+          b.clapper.rotation.z = Math.sin(t * 2.2 + b.phase - 1.1) * 0.2;
         }
 
         // 3. Dragon Day Dragon undulating parade bob & sway
@@ -6371,6 +7691,10 @@ export function buildRegion(ctx) {
         const amberHaloTarget = isNight ? 0.46 : (timePreset === 'sunset' ? 0.26 : 0);
         warmHaloMat.opacity += (warmHaloTarget - warmHaloMat.opacity) * lerpAlpha;
         amberHaloMat.opacity += (amberHaloTarget - amberHaloMat.opacity) * lerpAlpha;
+        const stainedHaloTarget = isNight ? 0.48 : (timePreset === 'sunset' ? 0.28 : 0);
+        stainedGlassHaloMat.opacity += (stainedHaloTarget - stainedGlassHaloMat.opacity) * lerpAlpha;
+        const stainedSpillTarget = isNight ? 0.7 : (timePreset === 'sunset' ? 0.34 : 0);
+        stainedSpillMat.opacity += (stainedSpillTarget - stainedSpillMat.opacity) * lerpAlpha;
 
         // 8. Ho Plaza sidewalk chalk fades in rain and restores in clear weather
         for (const m of chalkMats) {

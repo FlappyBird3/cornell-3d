@@ -365,18 +365,33 @@ export function buildSector(ctx) {
     group.add(bay);
   }
 
+  // Helper: 4-wheel plane-fitting vehicle DEM seating
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, zFront, zRear) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(-halfTrack, zFront);
+    const fr = wheelY(halfTrack, zFront);
+    const rl = wheelY(-halfTrack, zRear);
+    const rr = wheelY(halfTrack, zRear);
+    const pitchSlope = (fl + fr - rl - rr) / (2 * (zFront - zRear));
+    const rollSlope = (fr + rr - fl - rl) / (4 * halfTrack);
+    const originY = (fl + fr + rl + rr) / 4 - pitchSlope * (zFront + zRear) * 0.5;
+    vehicle.position.set(x, originY, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(-Math.atan(pitchSlope), yaw, Math.atan(rollSlope));
+  }
+
   // Helper: Realistic parked car (SUV / hatchback / sedan)
   function addParkedCar(x, z, rotY, bodyColor, isSUV = false) {
-    const y = getHeight(x, z);
     const car = new THREE.Group();
-    car.position.set(x, y - 0.08, z);
-    car.rotation.y = rotY;
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.32, metalness: 0.48 });
     const glassMat = new THREE.MeshStandardMaterial({ color: '#1f2b36', roughness: 0.15, metalness: 0.6 });
     const tireMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 });
 
     const len = isSUV ? 4.5 : 4.2;
+    seatVehicle(car, x, z, rotY, 0.92, len * 0.31, -len * 0.31);
     const hBody = isSUV ? 0.82 : 0.68;
     const cabinH = isSUV ? 0.72 : 0.58;
     const cabinLen = isSUV ? 2.7 : 2.15;
@@ -411,10 +426,8 @@ export function buildSector(ctx) {
 
   // Helper: Pickup truck (iconic yellow-orange pickup at Campus Hill south end, SV 60° & 120°)
   function addPickupTruck(x, z, rotY, bodyColor) {
-    const y = getHeight(x, z);
     const truck = new THREE.Group();
-    truck.position.set(x, y - 0.08, z);
-    truck.rotation.y = rotY;
+    seatVehicle(truck, x, z, rotY, 0.96, 1.65, -1.55);
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.42 });
     const glassMat = new THREE.MeshStandardMaterial({ color: '#1f2b36', roughness: 0.15, metalness: 0.6 });
@@ -556,7 +569,7 @@ export function buildSector(ctx) {
   addPineTree(-435.8, -224.8, 19.5, 4.4);
   // Secondary evergreens flanking East Wing & NW Wing (SV 0° & 60°)
   addPineTree(-438.2, -248.5, 15.5, 3.6);
-  addPineTree(-445.5, -254.0, 14.0, 3.3);
+  addPineTree(-444.0, -249.5, 14.0, 3.3);
   addPineTree(-431.5, -223.0, 13.5, 3.4);
 
   // Dense mature deciduous canopy on West/NW berm (SV 0°, 240°, 300°)
@@ -711,8 +724,8 @@ export function buildSector(ctx) {
 
   // Wooden utility poles & overhead power lines along Stewart Ave (SV 180°, 240°, 300°)
   const poleCoords = [
-    [-472.2, -206.5],
-    [-475.8, -221.5],
+    [-467.8, -205.5],
+    [-472.4, -220.5],
     [-480.2, -234.5],
   ];
   const poleTops = [];

@@ -328,6 +328,7 @@ async function init() {
   const startFlyover = () => {
     if (flyoverActive) return true;
     if (hud.tourActive && typeof hud.stopTour === 'function') hud.stopTour();
+    hud._closeAllModals?.();
     flyoverActive = true;
     flyoverElapsed = 0;
     flyoverEase = 0;
@@ -453,7 +454,9 @@ async function init() {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (e.code === 'KeyO') {
+      if (hud.photoMode) return;
       e.preventDefault();
+      if (!flyoverActive) hud._closeAllModals?.();
       toggleFlyover();
     } else if (flyoverActive && FLYOVER_CANCEL_KEYS.has(e.code)) {
       stopFlyover();
@@ -522,6 +525,7 @@ async function init() {
   setBootProgress(100, 'Far Above Cayuga\'s Waters!');
   setTimeout(() => {
     document.getElementById('boot')?.classList.add('hidden');
+    hud.onBootReady?.();
     hud.showBanner('ENTERING', 'CORNELL UNIVERSITY', 'Ithaca, New York · 1:1 Interactive 3D Campus', 4500);
   }, 320);
 

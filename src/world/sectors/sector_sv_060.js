@@ -193,11 +193,19 @@ export function buildSector(ctx) {
     g.position.set(x, y, z);
 
     const trunkH = 4.2 * scale;
+    const rRoot = 0.6 * scale;
+    const minRootY = Math.min(
+      getH(x - rRoot, z - rRoot),
+      getH(x + rRoot, z - rRoot),
+      getH(x - rRoot, z + rRoot),
+      getH(x + rRoot, z + rRoot)
+    );
+    const sink = Math.max(1.8, y - minRootY + 1.2);
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18 * scale, 0.34 * scale, trunkH + 1.8, 7),
+      new THREE.CylinderGeometry(0.18 * scale, 0.34 * scale, trunkH + sink, 7),
       barkMat
     );
-    trunk.position.y = trunkH * 0.5 - 0.9; // sunk 1.8m into slope
+    trunk.position.y = (trunkH - sink) * 0.5;
     trunk.castShadow = true;
     g.add(trunk);
 
@@ -226,11 +234,20 @@ export function buildSector(ctx) {
     const g = new THREE.Group();
     g.position.set(x, y, z);
 
+    const trunkTop = 3.95 * scale;
+    const rRoot = 0.6 * scale;
+    const minRootY = Math.min(
+      getH(x - rRoot, z - rRoot),
+      getH(x + rRoot, z - rRoot),
+      getH(x - rRoot, z + rRoot),
+      getH(x + rRoot, z + rRoot)
+    );
+    const sink = Math.max(1.8, y - minRootY + 1.2);
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14 * scale, 0.28 * scale, 5.5 * scale, 6),
+      new THREE.CylinderGeometry(0.14 * scale, 0.28 * scale, trunkTop + sink, 6),
       barkMat
     );
-    trunk.position.y = 1.2 * scale; // sunk deep into gorge bank
+    trunk.position.y = (trunkTop - sink) * 0.5;
     g.add(trunk);
 
     const tiers = [
@@ -677,17 +694,32 @@ export function buildSector(ctx) {
     group.add(dome);
   }
 
+  // 4-wheel plane-fitting DEM seating for cars oriented along local X
+  function seatVehicle(vehicle, x, z, yaw, halfTrack, xFront, xRear) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const wheelY = (lx, lz) => getH(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+    const fl = wheelY(xFront, -halfTrack);
+    const fr = wheelY(xFront, halfTrack);
+    const rl = wheelY(xRear, -halfTrack);
+    const rr = wheelY(xRear, halfTrack);
+    const xSlope = (fl + fr - rl - rr) / (2 * (xFront - xRear));
+    const zSlope = (fr + rr - fl - rl) / (4 * halfTrack);
+    const originY = (fl + fr + rl + rr) / 4 - xSlope * (xFront + xRear) * 0.5;
+    vehicle.position.set(x, originY, z);
+    vehicle.rotation.order = 'YXZ';
+    vehicle.rotation.set(-Math.atan(zSlope), yaw, Math.atan(xSlope));
+  }
+
   // Parallel parked cars along the south curb of Cascadilla Place (west of turnaround)
   const parkedCars = [
-    { x: -189.0, z: 589.8, yaw: 0.18, color: '#2b3d54' },
-    { x: -179.5, z: 587.9, yaw: 0.14, color: '#a8adb5' },
-    { x: -171.2, z: 586.9, yaw: 0.08, color: '#6b2226' },
+    { x: -189.0, z: 591.2, yaw: 0.18, color: '#2b3d54' },
+    { x: -179.5, z: 589.4, yaw: 0.14, color: '#a8adb5' },
+    { x: -171.2, z: 588.6, yaw: 0.08, color: '#6b2226' },
   ];
   for (const car of parkedCars) {
-    const cy = getH(car.x, car.z);
     const cg = new THREE.Group();
-    cg.position.set(car.x, cy, car.z);
-    cg.rotation.y = car.yaw;
+    seatVehicle(cg, car.x, car.z, car.yaw, 0.9, 1.35, -1.35);
 
     const paint = new THREE.MeshStandardMaterial({ color: car.color, roughness: 0.32, metalness: 0.45 });
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.82, 1.8), paint);

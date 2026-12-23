@@ -15,6 +15,8 @@ const PASSPORT_KEY = 'cornell3d_passport_stamps_v1';
 const PHOTO_FILTER_KEY = 'cornell3d_photo_filter_v1';
 const TELEMETRY_KEY = 'cornell3d_telemetry_v1';
 const QUALITY_KEY = 'cornell3d_quality_v1';
+const HINTS_DISMISSED_KEY = 'cornell3d_hints_dismissed_v1';
+const VEHICLE_MODES = ['bike', 'car', 'tcat', 'dragon'];
 const VALID_QUALITIES = new Set(['high', 'med', 'eco']);
 const VALID_PHOTO_FILTERS = new Set(PHOTO_FILTERS.map((f) => f.id));
 
@@ -588,11 +590,14 @@ export class CampusHUD {
     this._ftBoosting = false;
     this._ftBraking = false;
     this._activeSeason = 'autumn';
+    this._hintsDismissed = readStorage(HINTS_DISMISSED_KEY) === '1';
+    this._bootReady = false;
 
     this._initMinimap();
     this._initCampusMap();
     this._initTourDots();
     this._bindUI();
+    this._syncQuickHintsUI();
     this.setPhotoFilter(this.photoFilter, { persist: false });
     this._syncTimeOfDayUI(false);
     this._syncCameraModeUI();
@@ -663,6 +668,7 @@ export class CampusHUD {
       minimapN: byId('minimap-n'),
       minimapHint: byId('minimap-hint'),
       tourBtn: byId('btn-tour'),
+      photoBtn: byId('btn-photo'),
       flyoverBtn: byId('btn-flyover'),
       flyoverMenuBtn: byId('btn-flyover-menu'),
       flyoverPill: byId('flyover-pill'),
@@ -673,6 +679,13 @@ export class CampusHUD {
       camModeVal: byId('cam-mode-val'),
       emoteWaveBtn: byId('btn-emote-wave'),
       emoteCheerBtn: byId('btn-emote-cheer'),
+      outfitQuickBtn: byId('btn-outfit-quick'),
+      outfitModeVal: byId('outfit-mode-val'),
+      helpQuickBtn: byId('btn-help-quick'),
+      quickHintStrip: byId('quick-hint-strip'),
+      hintDismissBtn: byId('btn-hint-dismiss'),
+      quickHintsBtn: byId('btn-quick-hints'),
+      helpHintsBtn: byId('btn-help-hints'),
       interactPrompt: byId('interact-prompt'),
       tourCard: byId('tour-card'),
       tourStep: byId('tour-step'),
@@ -1066,6 +1079,64 @@ export class CampusHUD {
       this._syncEmoteUI();
       this._el.emoteCheerBtn.blur();
     });
+    this._el.outfitQuickBtn?.addEventListener('click', () => {
+      const next = this.player.cycleOutfit?.();
+      if (next) {
+        this._syncOutfitUI();
+        this._announceOutfit(next);
+      }
+      this._el.outfitQuickBtn.blur();
+    });
+    this._el.helpQuickBtn?.addEventListener('click', () => {
+      this._toggleHelpModal();
+      this._el.helpQuickBtn.blur();
+    });
+    document.querySelectorAll('.hint-chip[data-hint-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.hintAction;
+        if (action === 'jetpack') {
+          this.player.setMode('jetpack');
+          this.syncModeUI('jetpack');
+        } else if (action === 'vehicles') {
+          const curIdx = VEHICLE_MODES.indexOf(this.player.mode);
+          const nextMode = VEHICLE_MODES[(curIdx + 1) % VEHICLE_MODES.length];
+          this.player.setMode(nextMode);
+          this.syncModeUI(nextMode);
+        } else if (action === 'map') {
+          this.openCampusMap();
+        } else if (action === 'search') {
+          this.openSearchPalette();
+        } else if (action === 'flyover') {
+          this._setSettingsOpen(false);
+          this._closeAllModals();
+          window.__CORNELL__?.toggleFlyover?.();
+          this._syncFlyoverUI(window.__CORNELL__?.isFlyoverActive?.());
+        } else if (action === 'outfit') {
+          const next = this.player.cycleOutfit?.();
+          if (next) {
+            this._syncOutfitUI();
+            this._announceOutfit(next);
+          }
+        } else if (action === 'photo') {
+          this.togglePhotoMode(true);
+        } else if (action === 'help') {
+          this._toggleHelpModal(true);
+        }
+        btn.blur();
+      });
+    });
+    this._el.hintDismissBtn?.addEventListener('click', () => {
+      this.setQuickHintsVisible(false);
+      this._el.hintDismissBtn.blur();
+    });
+    this._el.quickHintsBtn?.addEventListener('click', () => {
+      this.setQuickHintsVisible(this._hintsDismissed);
+      this._el.quickHintsBtn.blur();
+    });
+    this._el.helpHintsBtn?.addEventListener('click', () => {
+      this.setQuickHintsVisible(this._hintsDismissed);
+      this._el.helpHintsBtn.blur();
+    });
     document.querySelectorAll('[data-emote]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.player.triggerEmote?.(btn.dataset.emote);
@@ -1150,37 +1221,49 @@ export class CampusHUD {
         const m = btn.dataset.mode;
         this.player.setMode(m);
         this.syncModeUI(m);
+        btn.blur();
       });
     });
 
     // Pumpkin heist button
-    document.getElementById('btn-pumpkin')?.addEventListener('click', () => {
+    const pumpkinBtn = document.getElementById('btn-pumpkin');
+    pumpkinBtn?.addEventListener('click', () => {
       if (this.tourActive) this.stopTour();
       if (this.onStartPumpkin) this.onStartPumpkin();
+      pumpkinBtn.blur();
     });
 
     // Guided Campus Tour buttons
-    document.getElementById('btn-tour')?.addEventListener('click', () => {
+    const tourBtn = document.getElementById('btn-tour');
+    tourBtn?.addEventListener('click', () => {
       if (this.tourActive) this.stopTour();
       else this.startTour(0);
+      tourBtn.blur();
     });
-    document.getElementById('btn-tour-menu')?.addEventListener('click', () => {
+    const tourMenuBtn = document.getElementById('btn-tour-menu');
+    tourMenuBtn?.addEventListener('click', () => {
       this.startTour(0);
+      tourMenuBtn.blur();
     });
-    document.getElementById('btn-tour-close')?.addEventListener('click', () => {
+    document.getElementById('btn-tour-close')?.addEventListener('click', (e) => {
       this.stopTour();
+      e.currentTarget?.blur?.();
     });
-    document.getElementById('btn-tour-exit')?.addEventListener('click', () => {
+    document.getElementById('btn-tour-exit')?.addEventListener('click', (e) => {
       this.stopTour();
+      e.currentTarget?.blur?.();
     });
-    document.getElementById('btn-tour-prev')?.addEventListener('click', () => {
+    document.getElementById('btn-tour-prev')?.addEventListener('click', (e) => {
       this.prevTourStop();
+      e.currentTarget?.blur?.();
     });
-    document.getElementById('btn-tour-next')?.addEventListener('click', () => {
+    document.getElementById('btn-tour-next')?.addEventListener('click', (e) => {
       this.nextTourStop();
+      e.currentTarget?.blur?.();
     });
-    document.getElementById('btn-tour-auto')?.addEventListener('click', () => {
+    document.getElementById('btn-tour-auto')?.addEventListener('click', (e) => {
       this.toggleTourAuto();
+      e.currentTarget?.blur?.();
     });
 
     // Cinematic Flyover Reel toggle & exit buttons
@@ -1206,6 +1289,7 @@ export class CampusHUD {
     const { settingsBtn, settingsDrawer, settingsWrap } = this._el;
     settingsBtn.addEventListener('click', () => {
       this._setSettingsOpen(settingsDrawer.style.display === 'none');
+      settingsBtn.blur();
     });
     document.addEventListener('pointerdown', (e) => {
       if (settingsDrawer.style.display !== 'none' && !settingsWrap.contains(e.target)) {
@@ -1214,13 +1298,17 @@ export class CampusHUD {
     });
 
     // Telemetry badge toggle
-    this._el.telBtn.addEventListener('click', () => this.setTelemetry(!this.showTelemetry));
+    this._el.telBtn.addEventListener('click', () => {
+      this.setTelemetry(!this.showTelemetry);
+      this._el.telBtn.blur();
+    });
 
     // Sound toggle
     const soundBtn = document.getElementById('btn-sound');
     soundBtn?.addEventListener('click', () => {
       const on = this.audio.toggle();
       this._setButtonLabel(soundBtn, on ? 'Sound Effects: ON' : 'Sound Effects: OFF');
+      soundBtn.blur();
     });
 
     // Waypoints toggle
@@ -1231,6 +1319,7 @@ export class CampusHUD {
       if (this.waypointsLayer) {
         this.waypointsLayer.style.display = this.showWaypoints ? '' : 'none';
       }
+      wpBtn.blur();
     });
 
     // Campus Chat collapse/expand toggle
@@ -1243,11 +1332,15 @@ export class CampusHUD {
     });
 
     // Photo Mode buttons
-    document.getElementById('btn-photo')?.addEventListener('click', () => {
+    const photoBtn = document.getElementById('btn-photo');
+    photoBtn?.addEventListener('click', () => {
       this.togglePhotoMode();
+      photoBtn.blur();
     });
-    document.getElementById('btn-photo-menu')?.addEventListener('click', () => {
+    const photoMenuBtn = document.getElementById('btn-photo-menu');
+    photoMenuBtn?.addEventListener('click', () => {
       this.togglePhotoMode(true);
+      photoMenuBtn.blur();
     });
     document.getElementById('btn-snap-photo')?.addEventListener('click', () => {
       this.capturePostcard();
@@ -1351,7 +1444,9 @@ export class CampusHUD {
 
     // Lore / Easter Eggs modal
     const eggsModal = document.getElementById('eggs-modal');
-    document.getElementById('btn-eggs')?.addEventListener('click', () => {
+    const eggsBtn = document.getElementById('btn-eggs');
+    eggsBtn?.addEventListener('click', () => {
+      eggsBtn.blur();
       if (this.photoMode) return;
       this._closeAllModals('eggs');
       this._clearHeldMovementKeys();
@@ -1364,11 +1459,10 @@ export class CampusHUD {
 
     // Help modal
     const helpModal = document.getElementById('help-modal');
-    document.getElementById('btn-help')?.addEventListener('click', () => {
-      if (this.photoMode) return;
-      this._closeAllModals('help');
-      this._clearHeldMovementKeys();
-      helpModal.style.display = 'flex';
+    const helpBtn = document.getElementById('btn-help');
+    helpBtn?.addEventListener('click', () => {
+      helpBtn.blur();
+      this._toggleHelpModal(true);
     });
     document.getElementById('help-close')?.addEventListener('click', () => {
       helpModal.style.display = 'none';
@@ -1532,10 +1626,12 @@ export class CampusHUD {
     }
 
     searchBtn?.addEventListener('click', () => {
+      searchBtn.blur();
       if (this._searchOpen) this.closeSearchPalette();
       else this.openSearchPalette();
     });
     searchMenuBtn?.addEventListener('click', () => {
+      searchMenuBtn.blur();
       this.openSearchPalette();
     });
     searchClose?.addEventListener('click', () => {
@@ -2171,9 +2267,55 @@ export class CampusHUD {
     }
   }
 
+  onBootReady() {
+    this._bootReady = true;
+    this._syncQuickHintsUI();
+  }
+
+  setQuickHintsVisible(visible, { persist = true } = {}) {
+    this._hintsDismissed = !visible;
+    if (persist) writeStorage(HINTS_DISMISSED_KEY, this._hintsDismissed ? '1' : '0');
+    this._syncQuickHintsUI();
+  }
+
+  _syncQuickHintsUI() {
+    const enabled = !this._hintsDismissed;
+    const show = this._bootReady && enabled;
+    if (this._el.quickHintStrip) {
+      this._el.quickHintStrip.classList.toggle('visible', show);
+      this._el.quickHintStrip.setAttribute('aria-hidden', String(!show));
+    }
+    if (this._el.quickHintsBtn) {
+      this._setButtonLabel(this._el.quickHintsBtn, enabled ? 'Quick Hints: ON' : 'Quick Hints: OFF');
+      this._el.quickHintsBtn.classList.toggle('active', enabled);
+      this._el.quickHintsBtn.setAttribute('aria-pressed', String(enabled));
+    }
+    if (this._el.helpHintsBtn) {
+      this._el.helpHintsBtn.textContent = enabled ? 'Hide Quick Hints' : 'Show Quick Hints';
+      this._el.helpHintsBtn.setAttribute('aria-pressed', String(enabled));
+    }
+  }
+
+  _toggleHelpModal(force) {
+    const helpModal = document.getElementById('help-modal');
+    if (!helpModal) return;
+    const isOpen = helpModal.style.display === 'flex';
+    const next = typeof force === 'boolean' ? force : !isOpen;
+    if (!next) {
+      helpModal.style.display = 'none';
+      return;
+    }
+    if (this.photoMode) return;
+    this._closeAllModals('help');
+    this._clearHeldMovementKeys();
+    helpModal.style.display = 'flex';
+  }
+
   syncModeUI(mode) {
     document.querySelectorAll('[data-mode]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.mode === mode);
+      const active = b.dataset.mode === mode;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
     });
     const lbl = document.getElementById('mode-label');
     if (lbl) lbl.textContent = MODE_CONFIG[mode]?.label || mode.toUpperCase();
@@ -2264,6 +2406,10 @@ export class CampusHUD {
     const outfit = this.player?.outfit || 'hoodie';
     if (this._lastOutfit === outfit) return;
     this._lastOutfit = outfit;
+    const shortLabel = BEAR_OUTFITS[outfit]?.shortLabel || outfit.toUpperCase();
+    if (this._el.outfitModeVal) {
+      this._setText('outfitModeVal', shortLabel);
+    }
     document.querySelectorAll('[data-outfit]').forEach((btn) => {
       const active = btn.dataset.outfit === outfit;
       btn.classList.toggle('active', active);
@@ -2404,7 +2550,7 @@ export class CampusHUD {
       this._setText('missionUnit', `· ALT ${alt}m`);
       this._setText('missionSub', this.player.mode === 'jetpack'
         ? 'SPACE ascend · C descend · SHIFT boost'
-        : 'Switch modes below or open Settings above');
+        : '1-6 Modes · M Map · / Search · ? Help');
       this._setStyle('alertWrap', 'display', 'none');
     }
   }
@@ -2816,6 +2962,10 @@ export class CampusHUD {
     const next = typeof force === 'boolean' ? force : !this.photoMode;
     this.photoMode = next;
     document.body.classList.toggle('photo-mode', next);
+    if (this._el.photoBtn) {
+      this._el.photoBtn.classList.toggle('active', next);
+      this._el.photoBtn.setAttribute('aria-pressed', String(next));
+    }
     const bar = document.getElementById('photo-bar');
     if (bar) bar.style.display = next ? 'flex' : 'none';
     if (next) {

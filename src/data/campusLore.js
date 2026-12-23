@@ -315,6 +315,55 @@ export const CORNELL_EASTER_EGGS = [
     x: 535, z: -75,
     chimes: [349.23, 440, 523.25, 587.33],
   },
+  {
+    id: 'big-red-band',
+    title: 'Big Red Marching Band Rehearsal',
+    lore: 'The "Only Real Marching Band in the Ivy League" — 100% student-run since 1898, rehearsing high-step formations and Davy on Schoellkopf Field.',
+    x: 485, z: 446,
+    chimes: [392, 523.25, 659.25, 783.99, 659.25],
+  },
+  {
+    id: 'libe-slope-sunset',
+    title: 'Libe Slope Sunset Ritual',
+    lore: 'On clear Ithaca afternoons, students spread plaid blankets across the upper-mid slope to watch golden sunsets dip behind Cayuga Lake.',
+    x: -132, z: 26,
+    chimes: [329.63, 415.30, 493.88, 659.25],
+  },
+  {
+    id: 'wilder-brain-collection',
+    title: 'Wilder Brain Collection at Uris Hall',
+    lore: 'Glass display cases inside Uris Hall preserve Burt Green Wilder\'s 19th-century brain collection, including notorious scholar-criminal Edward Rulloff.',
+    x: 164, z: 90,
+    chimes: [293.66, 349.23, 415.30, 523.25],
+  },
+  {
+    id: 'risley-hogwarts',
+    title: 'Risley Hall "Hogwarts" Great Hall',
+    lore: 'Tudor Gothic residential college for arts, music, and theater — complete with a vaulted Hogwarts-style dining hall, printshop, and black-box stage.',
+    x: 218, z: -514,
+    chimes: [329.63, 392, 466.16, 587.33, 493.88],
+  },
+  {
+    id: 'statler-terrace',
+    title: 'Statler Hotel & Terrace Restaurant',
+    lore: 'Home of the School of Hotel Administration — run alongside Hotelie students and famous across campus for legendary Terrace burrito and pho bowls.',
+    x: 248, z: 225,
+    chimes: [349.23, 440, 523.25, 698.46],
+  },
+  {
+    id: 'gates-hall-cis',
+    title: 'Gates Hall 24/7 CS Lab & Cantilever',
+    lore: 'Morphosis\'s perforated steel cantilever houses Cornell Computing & Information Science, late-night OH queues, and endless 24/7 debugging sessions.',
+    x: 256, z: 340,
+    chimes: [261.63, 329.63, 392, 523.25, 659.25],
+  },
+  {
+    id: 'zeus-klarman',
+    title: 'Café Zeus & Klarman Atrium',
+    lore: 'Tucked into Goldwin Smith Hall beneath Klarman\'s sunlit glass atrium — beloved for daily homemade soups, warm bread, and humanities study marathons.',
+    x: 60, z: -108,
+    chimes: [392, 440, 523.25, 587.33, 659.25],
+  },
 ];
 
 export const CAMPUS_CHAT_POOL = [
@@ -352,6 +401,13 @@ export const CAMPUS_CHAT_POOL = [
   { user: 'belfry_racer', text: 'one second off a Gold medal on the clocktower climb. running it back' },
   { user: 'clubfest_crew', text: 'meet under the big red ClubFest arch on Ho Plaza, we have free stickers' },
   { user: 'feather_flags', text: 'the ClubFest banners on Ho Plaza are really flapping in this Ithaca wind' },
+  { user: 'slope_sunset', text: 'grabbed a plaid blanket on upper Libe Slope — Cayuga sunset is peaking right now' },
+  { user: 'arts_quad_disc', text: 'someone just threw a huge soaring frisbee arc right across the middle of the Arts Quad' },
+  { user: 'big_red_brass', text: 'you can hear the Big Red Marching Band rehearsing on Schoellkopf Field from Barton!' },
+  { user: 'uris_neuro', text: 'still cannot believe the Wilder Brain Collection is just chilling in jars inside Uris Hall' },
+  { user: 'zeus_regular', text: 'tomato bisque and crusty bread at Cafe Zeus in Klarman Atrium fixed my entire week' },
+  { user: 'hotelie_bowls', text: 'line at Statler Terrace is moving fast — securing a burrito bowl before 1:25 lecture' },
+  { user: 'gates_nightowl', text: 'still debugging OCaml in Gates Hall at 2am under the cantilever, send coffee' },
 ];
 
 export const CORNELL_CHALLENGES = [

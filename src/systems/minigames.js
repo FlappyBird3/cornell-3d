@@ -414,6 +414,8 @@ export class MinigameManager {
         outerRing,
         beam,
         phase: i * 0.7,
+        spinAngle: i * 0.7,
+        pulsePhase: i * 0.7,
         worldX: egg.x,
         worldY: groundY + 1.65,
         worldZ: egg.z,
@@ -714,7 +716,23 @@ export class MinigameManager {
     pulseRing.position.y = 0.2;
     group.add(pulseRing);
 
-    return { group, innerRing, outerRing, pillar, crown, pulseRing, tintHex: '#ef3340' };
+    const aerialGateGeo = new THREE.TorusGeometry(4.2, 0.22, 10, 32);
+    const aerialGate = new THREE.Mesh(
+      aerialGateGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ef3340',
+        transparent: true,
+        opacity: 0.86,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    aerialGate.position.y = 0.9;
+    aerialGate.visible = false;
+    group.add(aerialGate);
+
+    return { group, innerRing, outerRing, pillar, crown, pulseRing, aerialGate, tintHex: '#ef3340' };
   }
 
   _buildChallengeVisuals() {
@@ -1094,6 +1112,7 @@ export class MinigameManager {
     }
 
     this._objectiveBeacon.group.visible = false;
+    if (this._objectiveBeacon.aerialGate) this._objectiveBeacon.aerialGate.visible = false;
     this._checkpointBeacon.group.visible = false;
     this._previewRing.visible = false;
     if (this._guideArrow) this._guideArrow.group.visible = false;
@@ -1322,7 +1341,7 @@ export class MinigameManager {
     return null;
   }
 
-  _positionObjectiveBeacon(targetPos, t, tintHex = '#ef3340') {
+  _positionObjectiveBeacon(targetPos, t, tintHex = '#ef3340', showAerialGate = false) {
     const ob = this._objectiveBeacon;
     if (ob.tintHex !== tintHex) {
       ob.tintHex = tintHex;
@@ -1330,6 +1349,7 @@ export class MinigameManager {
       ob.pillar.material.color.set(tintHex);
       ob.crown.material.color.set(tintHex);
       ob.pulseRing.material.color.set(tintHex);
+      if (ob.aerialGate) ob.aerialGate.material.color.set(tintHex);
     }
     ob.group.visible = true;
     ob.group.position.set(targetPos.x, targetPos.y - 0.9, targetPos.z);
@@ -1343,6 +1363,15 @@ export class MinigameManager {
     ob.pulseRing.scale.setScalar(0.85 + u * 0.80);
     ob.pulseRing.position.y = 0.2 + u * 4.3;
     ob.pulseRing.material.opacity = (1 - u) * 0.74;
+    if (ob.aerialGate) {
+      ob.aerialGate.visible = Boolean(showAerialGate);
+      if (ob.aerialGate.visible) {
+        const dx = this.player.pos.x - targetPos.x;
+        const dz = this.player.pos.z - targetPos.z;
+        ob.aerialGate.rotation.y = Math.atan2(dx, dz);
+        ob.aerialGate.scale.setScalar(1 + Math.sin(t * 3.2) * 0.04);
+      }
+    }
   }
 
   _updateGuideArrow(dt, t) {
@@ -1417,6 +1446,8 @@ export class MinigameManager {
     this._updateBursts(dt);
     this._updateConfetti(dt);
 
+    const anyMissionActive = this.heist.active || this.louiesRun.active || this.challenge.active;
+
     // Animate, distance-cull & check Easter Egg collectibles
     for (const b of this.eggBeacons) {
       if (this.foundEggs.has(b.egg.id)) continue;
@@ -1428,19 +1459,25 @@ export class MinigameManager {
       b.group.visible = inRange;
       if (!inRange) continue;
 
+      const prox = (!anyMissionActive && distSq < 676) ? (1 - Math.sqrt(distSq) / 26) : 0;
       const phase = b.phase;
-      const bob = Math.sin(t * 2.6 + phase) * 0.34;
+      b.spinAngle += dt * (1.85 + prox * 2.65);
+      b.pulsePhase += dt * (3.2 + prox * 4.2);
+
+      const bob = Math.sin(t * 2.6 + phase) * (0.34 + prox * 0.10);
       b.gem.position.y = 1.65 + bob;
-      b.gem.rotation.y = t * 1.85 + phase;
+      b.gem.rotation.y = b.spinAngle;
       if (b.collar) {
         b.collar.position.y = 1.65 + bob;
-        b.collar.rotation.y = -t * 1.45 - phase;
+        b.collar.rotation.y = -b.spinAngle * 0.78;
       }
       b.glow.position.y = 1.65 + bob;
+      const glowScale = 3.2 + prox * 1.0;
+      b.glow.scale.set(glowScale, glowScale, 1);
 
-      const pulse = 1 + Math.sin(t * 3.2 + phase) * 0.18;
+      const pulse = 1 + Math.sin(b.pulsePhase) * (0.18 + prox * 0.16);
       b.outerRing.scale.setScalar(pulse);
-      b.innerRing.rotation.z = t * 0.7 + phase;
+      b.innerRing.rotation.z = b.spinAngle * 0.38;
       b.beam.rotation.y = -t * 0.4 + phase;
 
       const dy = pPos.y - b.worldY;
@@ -1463,9 +1500,6 @@ export class MinigameManager {
         this.hud.updateEggCount(this.foundEggs.size, CORNELL_EASTER_EGGS.length);
       }
     }
-
-    // Animate & check in-world Challenge start pads
-    const anyMissionActive = this.heist.active || this.louiesRun.active || this.challenge.active;
 
     // Interactive McGraw Chimes Concert Pad at (-22, 48)
     if (this._chimesPad) {
@@ -1518,7 +1552,7 @@ export class MinigameManager {
       this.heist.timer += dt;
 
       if (!this.heist.carrying) {
-        this._positionObjectiveBeacon(this.heist.pickupPos, t, '#ff6d00');
+        this._positionObjectiveBeacon(this.heist.pickupPos, t, '#ff6d00', false);
         this.heist.groundPumpkin.rotation.y = t * 1.6;
         this.heist.groundPumpkin.position.y = this.heist.pickupPos.y + Math.sin(t * 3) * 0.3;
         if (pPos.distanceTo(this.heist.pickupPos) < 5.5) {
@@ -1535,7 +1569,7 @@ export class MinigameManager {
           this.audio.playChimes([440, 554.37, 659.25]);
         }
       } else {
-        this._positionObjectiveBeacon(this.heist.targetPos, t, '#ff6d00');
+        this._positionObjectiveBeacon(this.heist.targetPos, t, '#ff6d00', true);
         this.heist.carriedPumpkin.rotation.y = t * 2.5;
         // Sweep searchlights & check detection (zero per-frame Vector3 allocations)
         let inBeam = false;
@@ -1598,12 +1632,18 @@ export class MinigameManager {
       }
 
       if (this.heist.active) {
+        const goalPos = this.heist.carrying ? this.heist.targetPos : this.heist.pickupPos;
+        const dist = Math.round(Math.hypot(pPos.x - goalPos.x, pPos.z - goalPos.z));
+        const climb = Math.round(goalPos.y - pPos.y);
+        const unitText = (this.heist.carrying && climb > 6)
+          ? `· ${dist}m · +${climb}m UP`
+          : `· ${dist}m LEFT`;
         this.hud.updateMissionCard({
           active: true,
           kicker: 'PLANT THE PUMPKIN',
           big: `${this.heist.timer.toFixed(1)}s`,
-          unit: this.heist.carrying ? '· FLY TO SPIRE' : '· GRAB ON HO PLAZA',
-          sub: this.heist.spotted > 8 ? 'Spotted! Keep moving!' : 'Stay out of CUPD searchlights',
+          unit: unitText,
+          sub: this.heist.spotted > 8 ? 'Spotted! Keep moving!' : (this.heist.carrying ? 'Fly to McGraw Spire · Dodge searchlights' : 'Grab the pumpkin on Ho Plaza'),
           alertPct: this.heist.spotted,
         });
       } else {
@@ -1611,7 +1651,7 @@ export class MinigameManager {
       }
     } else if (this.louiesRun.active) {
       this.louiesRun.timer += dt;
-      this._positionObjectiveBeacon(this.louiesRun.targetPos, t, '#ef3340');
+      this._positionObjectiveBeacon(this.louiesRun.targetPos, t, '#ef3340', false);
       const dist = Math.round(pPos.distanceTo(this.louiesRun.targetPos));
       if (dist < 10) {
         this.louiesRun.active = false;
@@ -1751,11 +1791,27 @@ export class MinigameManager {
           ? Math.round(activeCp.isAerial ? pPos.distanceTo(activeCp.pos) : Math.hypot(pPos.x - activeCp.pos.x, pPos.z - activeCp.pos.z))
           : 0;
         const alertPct = Math.min(100, (this.challenge.timer / cfg.parSec) * 100);
+        const dy = activeCp ? (activeCp.pos.y - pPos.y) : 0;
+        const climbCue = (activeCp?.isAerial && dy > 6) ? ` · ↑ +${Math.round(dy)}m` : '';
+        let paceCue = '';
+        if (done > 0 && activeCp) {
+          const prevCp = cps[done - 1];
+          const segLen = prevCp ? Math.max(1, prevCp.pos.distanceTo(activeCp.pos)) : 1;
+          const segFrac = prevCp ? Math.max(0, Math.min(1, 1 - remainingDist / segLen)) : 0;
+          const liveShare = prevCp
+            ? prevCp.parShare + (activeCp.parShare - prevCp.parShare) * segFrac
+            : activeCp.parShare;
+          if (liveShare > 0.02) {
+            const parDelta = cfg.parSec * liveShare - this.challenge.timer;
+            const absDelta = Math.abs(parDelta).toFixed(1);
+            paceCue = ` · ${absDelta}s ${parDelta >= 0 ? 'ahead' : 'behind'} par`;
+          }
+        }
         const subText = cfg.alertMode === 'melt'
           ? (alertPct >= 100
-              ? `Cone melted! Still reach ${activeCp?.label || 'Ho Plaza'}`
-              : `Cone melt: ${Math.round(alertPct)}% · Next: ${activeCp?.label || ''}${this.challenge.targetText}`)
-          : `Next: ${activeCp?.label || ''}${this.challenge.targetText}`;
+              ? `Cone melted! Still reach ${activeCp?.label || 'Ho Plaza'}${climbCue}`
+              : `Cone melt: ${Math.round(alertPct)}% · Next: ${activeCp?.label || ''}${this.challenge.targetText}${climbCue}${paceCue}`)
+          : `Next: ${activeCp?.label || ''}${this.challenge.targetText}${climbCue}${paceCue}`;
 
         this.hud.updateMissionCard({
           active: true,

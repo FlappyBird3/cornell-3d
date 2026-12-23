@@ -3,6 +3,7 @@ import {
   CAMPUS_ZONES,
   TELEPORT_SPOTS,
   CORNELL_EASTER_EGGS,
+  CORNELL_CHALLENGES,
   CAMPUS_CHAT_POOL,
 } from '../data/campusLore.js';
 import { MODE_CONFIG } from '../entities/player.js';
@@ -130,6 +131,28 @@ const COMPASS_PIP_LIMIT = 71;
 const MINIMAP_SCALE = 0.24;
 const TOUR_AUTO_SECONDS = 10;
 const DEFAULT_ZONE = { id: 'cornell', name: 'Cornell University', sub: 'Ithaca, New York · East Hill' };
+
+const CAMPUS_PRECINCTS = [
+  { name: 'Arts Quad', x: 10, z: -135, zoom: 2.1 },
+  { name: 'Central / Ho Plaza', x: -55, z: 105, zoom: 2.2 },
+  { name: 'Libe Slope', x: -160, z: 65, zoom: 2.1 },
+  { name: 'West Campus', x: -295, z: -15, zoom: 1.9 },
+  { name: 'Collegetown', x: -140, z: 635, zoom: 2.0 },
+  { name: 'Eng Quad', x: 165, z: 375, zoom: 2.0 },
+  { name: 'Ag Quad', x: 585, z: -65, zoom: 1.9 },
+  { name: 'North Campus', x: 380, z: -620, zoom: 1.7 },
+  { name: 'Beebe Lake & Botanic', x: 640, z: -400, zoom: 1.8 },
+  { name: 'Athletics', x: 530, z: 360, zoom: 1.9 },
+];
+
+const ACHIEVEMENT_BADGES = [
+  { id: 'lore-hunter', title: 'Lore Hunter', hint: 'Find 10 Cornell Lore Eggs' },
+  { id: 'lore-master', title: 'Lore Master', hint: 'Find all 28 Cornell Lore Eggs' },
+  { id: 'pumpkin-legend', title: 'Pumpkin Legend', hint: 'Complete 1997 Pumpkin Heist' },
+  { id: 'louies-regular', title: "Louie's Regular", hint: "Complete Louie's Midnight Run" },
+  { id: 'par-master', title: 'Par Master', hint: 'Silver or Gold on 3+ Challenges' },
+  { id: 'grand-champion', title: 'Grand Champion', hint: 'Complete all 8 Campus Challenges' },
+];
 
 const GUIDED_TOUR_STOPS = [
   {
@@ -347,6 +370,20 @@ export class CampusHUD {
     this._miniHover = null;
     this._miniPulseAt = 0;
 
+    // Full-screen Campus Map & Records modal state
+    this._mapOpen = false;
+    this._mapCacheCanvas = null;
+    this._mapCenterX = 210;
+    this._mapCenterZ = -60;
+    this._mapZoom = 1.05;
+    this._mapLayers = { regions: true, landmarks: true, challenges: true, lore: true };
+    this._mapDrag = null;
+    this._mapHoverWorld = null;
+    this._mapHoverLandmark = null;
+    this._recordsOpen = false;
+    this._resetConfirmTimer = null;
+    this._lastRecordsSyncAt = 0;
+
     // Pre-index all named OSM buildings for zero-raycast look-at nameplate & search directory
     const catLabels = {
       landmark: 'LANDMARK',
@@ -466,9 +503,11 @@ export class CampusHUD {
     this.wpPills = [];
 
     this._initMinimap();
+    this._initCampusMap();
     this._initTourDots();
     this._bindUI();
-    this._updateEnvPill();
+    this._syncTimeOfDayUI(false);
+    this._syncRecordsPill();
     this._startAmbientChat();
     this.updateEggCount(0, CORNELL_EASTER_EGGS.length);
   }
@@ -484,6 +523,23 @@ export class CampusHUD {
       locGps: byId('loc-gps'),
       envPill: byId('loc-env-pill'),
       regionsPill: byId('loc-regions-pill'),
+      recordsPill: byId('loc-records-pill'),
+      todSlider: byId('tod-slider'),
+      todReadout: byId('tod-readout'),
+      mapModal: byId('teleport-modal'),
+      mapViewport: byId('campus-map-viewport'),
+      mapCanvas: byId('campus-map-canvas'),
+      mapHover: byId('campus-map-hover'),
+      mapDiscLabel: byId('map-discovery-label'),
+      mapDiscFill: byId('map-discovery-fill'),
+      mapPrecincts: byId('map-precincts'),
+      recordsModal: byId('records-modal'),
+      recordsClose: byId('records-close'),
+      recordsKpis: byId('records-kpis'),
+      recordsBadges: byId('records-badges'),
+      recordsSignature: byId('records-signature'),
+      recordsChallenges: byId('records-challenges'),
+      resetProgressBtn: byId('btn-reset-progress'),
       missionCard: byId('mission-card'),
       missionKicker: byId('mission-kicker'),
       missionBig: byId('mission-big').firstChild,
@@ -634,7 +690,59 @@ export class CampusHUD {
   }
 
   _updateRegionsPill() {
-    this._setText('regionsPill', `REGIONS ${this.discoveredZones.size}/${CAMPUS_ZONES.length}`);
+    const found = this.discoveredZones.size;
+    const total = CAMPUS_ZONES.length;
+    const text = `REGIONS ${found}/${total}`;
+    this._setText('regionsPill', text);
+    if (this._el.mapDiscLabel) this._setText('mapDiscLabel', text);
+    if (this._el.mapDiscFill) {
+      this._setStyle('mapDiscFill', 'transform', `scaleX(${(found / Math.max(1, total)).toFixed(4)})`);
+    }
+  }
+
+  _clearHeldMovementKeys() {
+    const keys = this.player?.keys;
+    if (!keys) return;
+    for (const k of Object.keys(keys)) keys[k] = false;
+  }
+
+  _closeAllModals(except = null) {
+    this._setSettingsOpen(false);
+    if (except !== 'search') this.closeSearchPalette();
+    if (except !== 'map') this.closeCampusMap();
+    if (except !== 'records') this.closeRecordsModal();
+    if (except !== 'eggs') {
+      const m = document.getElementById('eggs-modal');
+      if (m) m.style.display = 'none';
+    }
+    if (except !== 'help') {
+      const m = document.getElementById('help-modal');
+      if (m) m.style.display = 'none';
+    }
+  }
+
+  _syncTimeOfDayUI(fromSlider = false) {
+    const state = this.weather.getState();
+    const hours = typeof this.weather.getTimeOfDay === 'function' ? this.weather.getTimeOfDay() : 18.75;
+    const label = typeof this.weather.getTimeLabel === 'function'
+      ? this.weather.getTimeLabel()
+      : (state.timePreset || 'sunset').toUpperCase();
+
+    if (!fromSlider && this._el.todSlider) {
+      this._el.todSlider.value = hours.toFixed(2);
+    }
+    if (this._el.todReadout) {
+      this._setText('todReadout', `${state.clock} · ${label}`);
+    }
+    document.querySelectorAll('[data-time]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.time === state.timePreset);
+    });
+    document.querySelectorAll('[data-tod-hour]').forEach((b) => {
+      const h = parseFloat(b.dataset.todHour);
+      b.classList.toggle('active', Number.isFinite(h) && Math.abs(hours - h) < 0.35);
+    });
+    this._setText('locTime', state.clock);
+    this._updateEnvPill();
   }
 
   _showDiscoveryToast(zone) {
@@ -787,13 +895,41 @@ export class CampusHUD {
       });
     });
 
-    // Time buttons
+    // Time preset buttons & continuous 24-hour Time-of-Day scrubber
     document.querySelectorAll('[data-time]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tm = btn.dataset.time;
         this.weather.setTimePreset(tm);
-        document.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('active', b === btn));
-        this._updateEnvPill();
+        this._syncTimeOfDayUI(false);
+      });
+    });
+    if (this._el.todSlider) {
+      this._el.todSlider.addEventListener('input', () => {
+        const val = parseFloat(this._el.todSlider.value);
+        if (!Number.isFinite(val)) return;
+        if (typeof this.weather.setTimeOfDay === 'function') {
+          this.weather.setTimeOfDay(val, { finalizeEnv: false });
+        }
+        this._syncTimeOfDayUI(true);
+      });
+      this._el.todSlider.addEventListener('change', () => {
+        const val = parseFloat(this._el.todSlider.value);
+        if (!Number.isFinite(val)) return;
+        if (typeof this.weather.setTimeOfDay === 'function') {
+          this.weather.setTimeOfDay(val, { finalizeEnv: true });
+        }
+        this._syncTimeOfDayUI(false);
+      });
+    }
+    document.querySelectorAll('[data-tod-hour]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const h = parseFloat(btn.dataset.todHour);
+        if (!Number.isFinite(h)) return;
+        if (typeof this.weather.setTimeOfDay === 'function') {
+          this.weather.setTimeOfDay(h, { finalizeEnv: true });
+        }
+        this._syncTimeOfDayUI(false);
+        btn.blur();
       });
     });
 
@@ -926,40 +1062,69 @@ export class CampusHUD {
       if (this.onStartLouies) this.onStartLouies();
     });
 
-    // Fast-travel modal
+    // Full-Screen Interactive Campus Map / Fast-Travel modal
     const tpModal = document.getElementById('teleport-modal');
     const tpGrid = document.getElementById('teleport-grid');
-    const openTeleport = () => {
-      if (this.tourActive) this.stopTour();
-      this._syncTeleportBadges();
-      tpModal.style.display = 'flex';
-    };
     this._teleportSpots = [];
     TELEPORT_SPOTS.forEach((spot) => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'tp-btn';
       b.innerHTML = `<div class="tp-name">${spot.name}<span class="tp-check" title="Region discovered">✓</span></div><div class="tp-desc">${spot.desc}</div>`;
       b.addEventListener('click', () => {
         if (this.tourActive) this.stopTour();
         this.player.teleport(spot.x, spot.z, spot.yaw);
-        tpModal.style.display = 'none';
+        this._miniPulseAt = performance.now();
+        this.closeCampusMap();
       });
       tpGrid.appendChild(b);
       this._teleportSpots.push({ btn: b, zoneId: zoneAt(spot.x, spot.z)?.id });
     });
-    document.getElementById('btn-teleport')?.addEventListener('click', openTeleport);
+    document.getElementById('btn-teleport')?.addEventListener('click', () => this.openCampusMap());
     this._el.regionsPill.addEventListener('click', () => {
       // Drop focus so Space (jump) doesn't re-open the map
       this._el.regionsPill.blur();
-      openTeleport();
+      this.openCampusMap();
     });
-    document.getElementById('teleport-close')?.addEventListener('click', () => {
-      tpModal.style.display = 'none';
+    document.getElementById('teleport-close')?.addEventListener('click', () => this.closeCampusMap());
+
+    // Challenge Records, Medals & Badges modal
+    this._el.recordsPill?.addEventListener('click', () => {
+      this._el.recordsPill.blur();
+      this.openRecordsModal();
+    });
+    document.getElementById('btn-records-menu')?.addEventListener('click', () => this.openRecordsModal());
+    this._el.recordsClose?.addEventListener('click', () => this.closeRecordsModal());
+    this._el.recordsModal?.addEventListener('click', (e) => {
+      if (e.target === this._el.recordsModal) this.closeRecordsModal();
+    });
+    this._el.resetProgressBtn?.addEventListener('click', () => {
+      const btn = this._el.resetProgressBtn;
+      if (!btn.classList.contains('confirming')) {
+        btn.classList.add('confirming');
+        btn.textContent = 'CONFIRM RESET?';
+        clearTimeout(this._resetConfirmTimer);
+        this._resetConfirmTimer = setTimeout(() => {
+          btn.classList.remove('confirming');
+          btn.textContent = 'RESET PROGRESS';
+        }, 4000);
+        return;
+      }
+      clearTimeout(this._resetConfirmTimer);
+      btn.classList.remove('confirming');
+      btn.textContent = 'RESET PROGRESS';
+      window.__CORNELL__?.minigames?.resetProgress?.();
+      this._syncRecordsPill();
+      this._renderRecordsModal();
+      this.addChat('RECORDS', 'All challenge bests, medals, badges, and lore progress reset.', true);
     });
 
     // Lore / Easter Eggs modal
     const eggsModal = document.getElementById('eggs-modal');
     document.getElementById('btn-eggs')?.addEventListener('click', () => {
+      if (this.photoMode) return;
+      this._closeAllModals('eggs');
+      this._clearHeldMovementKeys();
       this._renderEggsModal();
       eggsModal.style.display = 'flex';
     });
@@ -970,6 +1135,9 @@ export class CampusHUD {
     // Help modal
     const helpModal = document.getElementById('help-modal');
     document.getElementById('btn-help')?.addEventListener('click', () => {
+      if (this.photoMode) return;
+      this._closeAllModals('help');
+      this._clearHeldMovementKeys();
       helpModal.style.display = 'flex';
     });
     document.getElementById('help-close')?.addEventListener('click', () => {
@@ -977,7 +1145,8 @@ export class CampusHUD {
     });
 
     // Close modals on backdrop click
-    [tpModal, eggsModal, helpModal].forEach((m) => {
+    tpModal?.addEventListener('click', (e) => { if (e.target === tpModal) this.closeCampusMap(); });
+    [eggsModal, helpModal].forEach((m) => {
       m?.addEventListener('click', (e) => { if (e.target === m) m.style.display = 'none'; });
     });
 
@@ -1055,12 +1224,27 @@ export class CampusHUD {
         const next = order[(order.indexOf(this.weather.timePreset) + 1) % order.length];
         document.querySelector(`[data-time="${next}"]`)?.click();
       } else if (e.code === 'KeyM') {
-        if (tpModal.style.display === 'flex') tpModal.style.display = 'none';
-        else openTeleport();
+        if (!e.repeat) {
+          if (this._mapOpen) this.closeCampusMap();
+          else this.openCampusMap();
+        }
+      } else if (e.code === 'KeyB') {
+        if (!e.repeat) {
+          if (this._recordsOpen) this.closeRecordsModal();
+          else this.openRecordsModal();
+        }
       } else if (e.code === 'KeyI' || e.code === 'Backquote') {
         if (!e.repeat) this.setTelemetry(!this.showTelemetry);
       } else if (e.key === '?') {
-        if (!e.repeat) helpModal.style.display = helpModal.style.display === 'flex' ? 'none' : 'flex';
+        if (!e.repeat) {
+          if (helpModal.style.display === 'flex') {
+            helpModal.style.display = 'none';
+          } else if (!this.photoMode) {
+            this._closeAllModals('help');
+            this._clearHeldMovementKeys();
+            helpModal.style.display = 'flex';
+          }
+        }
       } else if (e.code === 'KeyH') {
         if (this.player.mode === 'car' || this.player.mode === 'tcat' || this.player.mode === 'bike') {
           this.audio.playHorn();
@@ -1075,10 +1259,7 @@ export class CampusHUD {
         } else if (this.tourActive) {
           this.stopTour();
         }
-        this._setSettingsOpen(false);
-        tpModal.style.display = 'none';
-        eggsModal.style.display = 'none';
-        helpModal.style.display = 'none';
+        this._closeAllModals();
       }
     });
   }
@@ -1283,17 +1464,8 @@ export class CampusHUD {
     const { searchModal, searchBtn, searchInput } = this._el;
     if (!searchModal || !searchInput) return;
 
-    this._setSettingsOpen(false);
-    for (const id of ['teleport-modal', 'eggs-modal', 'help-modal']) {
-      const m = document.getElementById(id);
-      if (m) m.style.display = 'none';
-    }
-
-    // Halt any held movement keys immediately so WASD never sticks while typing
-    const keys = this.player?.keys;
-    if (keys) {
-      for (const k of Object.keys(keys)) keys[k] = false;
-    }
+    this._closeAllModals('search');
+    this._clearHeldMovementKeys();
 
     this._searchOpen = true;
     searchModal.style.display = 'flex';
@@ -1796,12 +1968,7 @@ export class CampusHUD {
   }
 
   startTour(idx = 0) {
-    this.closeSearchPalette();
-    this._setSettingsOpen(false);
-    for (const id of ['teleport-modal', 'eggs-modal', 'help-modal']) {
-      const m = document.getElementById(id);
-      if (m) m.style.display = 'none';
-    }
+    this._closeAllModals();
     this.tourActive = true;
     this._tourAutoElapsed = 0;
     document.body.classList.add('tour-active');
@@ -2145,7 +2312,9 @@ export class CampusHUD {
   }
 
   _updateEnvPill() {
-    const tLabel = (this.weather.timePreset || 'sunset').toUpperCase();
+    const tLabel = typeof this.weather.getTimeLabel === 'function'
+      ? this.weather.getTimeLabel()
+      : (this.weather.timePreset || 'sunset').toUpperCase();
     const wRaw = this.weather.weather || 'clear';
     const wLabel = wRaw === 'winter' ? 'SNOW' : wRaw.toUpperCase();
     const text = `${tLabel} · ${wLabel}`;
@@ -2159,12 +2328,7 @@ export class CampusHUD {
     const bar = document.getElementById('photo-bar');
     if (bar) bar.style.display = next ? 'flex' : 'none';
     if (next) {
-      this.closeSearchPalette();
-      this._setSettingsOpen(false);
-      for (const id of ['teleport-modal', 'eggs-modal', 'help-modal']) {
-        const m = document.getElementById(id);
-        if (m) m.style.display = 'none';
-      }
+      this._closeAllModals();
       this._el.toast?.classList.remove('show');
       document.getElementById('center-banner')?.classList.remove('show');
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -2487,6 +2651,779 @@ export class CampusHUD {
     this._updateCompass(camera, activeMissionWp);
     this._updateTelemetry(perf);
     this._drawMinimap(activeMissionWp);
+    if (this._mapOpen) {
+      this._drawCampusMap(activeMissionWp);
+    }
+    const nowMs = performance.now();
+    if (nowMs - this._lastRecordsSyncAt >= 1000) {
+      this._lastRecordsSyncAt = nowMs;
+      this._syncRecordsPill();
+    }
     this._updateWaypoints(camera, activeMissionWp);
+  }
+
+  _initCampusMap() {
+    const canvas = this._el.mapCanvas;
+    const viewport = this._el.mapViewport;
+    if (!canvas || !viewport) return;
+    this._mapCtx = canvas.getContext('2d');
+    this._mapLandmarks = this.buildingIndex.filter((b) => b.styleKey === 'landmark');
+
+    // Populate 10 core campus precinct quick-pan/jump pills
+    if (this._el.mapPrecincts) {
+      this._el.mapPrecincts.textContent = '';
+      for (const pr of CAMPUS_PRECINCTS) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'map-precinct-btn';
+        btn.textContent = pr.name;
+        btn.title = `Focus ${pr.name} on map`;
+        btn.addEventListener('click', () => {
+          this._mapCenterX = pr.x;
+          this._mapCenterZ = pr.z;
+          this._mapZoom = pr.zoom;
+        });
+        this._el.mapPrecincts.appendChild(btn);
+      }
+    }
+
+    // Layer toggle chips
+    document.querySelectorAll('[data-map-layer]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const layer = chip.dataset.mapLayer;
+        if (!(layer in this._mapLayers)) return;
+        this._mapLayers[layer] = !this._mapLayers[layer];
+        chip.classList.toggle('active', this._mapLayers[layer]);
+        chip.setAttribute('aria-pressed', String(this._mapLayers[layer]));
+      });
+    });
+
+    // Zoom & view controls
+    document.getElementById('map-zoom-in')?.addEventListener('click', () => {
+      this._mapZoom = Math.min(4.5, this._mapZoom * 1.28);
+    });
+    document.getElementById('map-zoom-out')?.addEventListener('click', () => {
+      this._mapZoom = Math.max(0.85, this._mapZoom / 1.28);
+    });
+    document.getElementById('map-reset')?.addEventListener('click', () => {
+      this._mapCenterX = 210;
+      this._mapCenterZ = -60;
+      this._mapZoom = 1.05;
+    });
+    document.getElementById('map-center-me')?.addEventListener('click', () => {
+      this._mapCenterX = this.player.pos.x;
+      this._mapCenterZ = this.player.pos.z;
+      this._mapZoom = Math.max(1.8, this._mapZoom);
+    });
+
+    // Wheel zoom around cursor
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const before = this._mapClientToWorld(e.clientX, e.clientY);
+      if (!before) return;
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      const nextZoom = Math.max(0.85, Math.min(4.5, this._mapZoom * factor));
+      if (nextZoom === this._mapZoom) return;
+      this._mapZoom = nextZoom;
+      const after = this._mapClientToWorld(e.clientX, e.clientY);
+      if (after) {
+        this._mapCenterX += before.worldX - after.worldX;
+        this._mapCenterZ += before.worldZ - after.worldZ;
+      }
+    }, { passive: false });
+
+    // Drag-to-pan & click-anywhere teleport
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      canvas.setPointerCapture?.(e.pointerId);
+      this._mapDrag = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        moved: 0,
+      };
+      viewport.classList.add('dragging');
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (this._mapDrag && this._mapDrag.pointerId === e.pointerId) {
+        const dx = e.clientX - this._mapDrag.lastX;
+        const dy = e.clientY - this._mapDrag.lastY;
+        this._mapDrag.lastX = e.clientX;
+        this._mapDrag.lastY = e.clientY;
+        this._mapDrag.moved += Math.hypot(dx, dy);
+        const scale = this._getMapPixelsPerMeter();
+        if (scale > 0) {
+          this._mapCenterX -= dx / scale;
+          this._mapCenterZ -= dy / scale;
+        }
+        return;
+      }
+      this._updateCampusMapHover(e.clientX, e.clientY);
+    });
+
+    const endDrag = (e) => {
+      if (!this._mapDrag || this._mapDrag.pointerId !== e.pointerId) return;
+      const moved = this._mapDrag.moved;
+      this._mapDrag = null;
+      viewport.classList.remove('dragging');
+      canvas.releasePointerCapture?.(e.pointerId);
+      if (moved <= 5) {
+        this._handleCampusMapClick(e.clientX, e.clientY);
+      }
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('pointerleave', () => {
+      this._mapHoverWorld = null;
+      this._mapHoverLandmark = null;
+      if (this._el.mapHover) {
+        this._setText('mapHover', 'Click anywhere to teleport · Drag to pan · Scroll to zoom');
+      }
+    });
+  }
+
+  _getMapWorldBounds() {
+    const t = this.data?.terrain;
+    const xMin = Number.isFinite(t?.x_min) ? t.x_min : -1200;
+    const xMax = Number.isFinite(t?.x_max) ? t.x_max : 1200;
+    const zMin = Number.isFinite(t?.z_min) ? t.z_min : -1200;
+    const zMax = Number.isFinite(t?.z_max) ? t.z_max : 1200;
+    return { xMin, xMax, zMin, zMax };
+  }
+
+  _getMapPixelsPerMeter() {
+    const canvas = this._el.mapCanvas;
+    if (!canvas) return 0.5;
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width || 600;
+    const h = rect.height || 500;
+    return (Math.min(w, h) / 1680) * this._mapZoom;
+  }
+
+  _mapClientToWorld(clientX, clientY) {
+    const canvas = this._el.mapCanvas;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const scale = this._getMapPixelsPerMeter();
+    const worldX = this._mapCenterX + (sx - rect.width * 0.5) / scale;
+    const worldZ = this._mapCenterZ + (sy - rect.height * 0.5) / scale;
+    return { sx, sy, worldX, worldZ, rectW: rect.width, rectH: rect.height };
+  }
+
+  _findLandmarkNearClient(sx, sy, rectW, rectH) {
+    if (!this._mapLayers.landmarks || !this._mapLandmarks?.length) return null;
+    const scale = this._getMapPixelsPerMeter();
+    const cx = rectW * 0.5;
+    const cy = rectH * 0.5;
+    let best = null;
+    let bestD = 16;
+    for (let i = 0; i < this._mapLandmarks.length; i++) {
+      const lm = this._mapLandmarks[i];
+      const lx = cx + (lm.cx - this._mapCenterX) * scale;
+      const ly = cy + (lm.cz - this._mapCenterZ) * scale;
+      const d = Math.hypot(lx - sx, ly - sy);
+      if (d < bestD) {
+        bestD = d;
+        best = lm;
+      }
+    }
+    return best;
+  }
+
+  _updateCampusMapHover(clientX, clientY) {
+    const pt = this._mapClientToWorld(clientX, clientY);
+    if (!pt) return;
+    this._mapHoverWorld = { x: pt.worldX, z: pt.worldZ };
+    const hitLm = this._findLandmarkNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
+    this._mapHoverLandmark = hitLm;
+
+    const zone = zoneAt(pt.worldX, pt.worldZ);
+    const regionName = zone ? zone.name : 'Cornell Campus';
+    let nearest = hitLm;
+    let nearestD = hitLm ? 0 : 95;
+    if (!nearest) {
+      for (let i = 0; i < this.buildingIndex.length; i++) {
+        const b = this.buildingIndex[i];
+        const d = Math.hypot(b.cx - pt.worldX, b.cz - pt.worldZ);
+        if (d < nearestD) {
+          nearestD = d;
+          nearest = b;
+        }
+      }
+    }
+    const playerDist = Math.round(Math.hypot(pt.worldX - this.player.pos.x, pt.worldZ - this.player.pos.z));
+    const bldgText = nearest ? ` · Near ${nearest.name}` : '';
+    const actionText = hitLm ? ` · Click to teleport to ${hitLm.name}` : ' · Click to teleport';
+    if (this._el.mapHover) {
+      this._setText('mapHover', `${regionName}${bldgText} · ${playerDist} m away${actionText}`);
+    }
+  }
+
+  _handleCampusMapClick(clientX, clientY) {
+    const pt = this._mapClientToWorld(clientX, clientY);
+    if (!pt) return;
+    if (this.tourActive) this.stopTour();
+
+    const hitLm = this._findLandmarkNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
+    if (hitLm) {
+      const spot = this._computeBuildingFrontSpot(hitLm);
+      const dist = Math.round(Math.hypot(spot.x - this.player.pos.x, spot.z - this.player.pos.z));
+      this.player.camPitch = 0.24;
+      this.player.teleport(spot.x, spot.z, spot.yaw);
+      this._miniPulseAt = performance.now();
+      this.closeCampusMap();
+      this.addChat('MAP', `Teleported to ${hitLm.name} (${hitLm.region}, ${dist} m).`, true);
+      return;
+    }
+
+    const t = this.player?.terrain;
+    const xMin = Number.isFinite(t?.xMin) ? t.xMin + 25 : -1175;
+    const xMax = Number.isFinite(t?.xMax) ? t.xMax - 25 : 1175;
+    const zMin = Number.isFinite(t?.zMin) ? t.zMin + 25 : -1175;
+    const zMax = Number.isFinite(t?.zMax) ? t.zMax - 25 : 1175;
+    const wx = Math.max(xMin, Math.min(xMax, pt.worldX));
+    const wz = Math.max(zMin, Math.min(zMax, pt.worldZ));
+    const dist = Math.round(Math.hypot(wx - this.player.pos.x, wz - this.player.pos.z));
+    this.player.teleport(wx, wz, this.player.camYaw);
+    this._miniPulseAt = performance.now();
+    this.closeCampusMap();
+    const z = zoneAt(wx, wz);
+    this.addChat('MAP', `Teleported to ${z ? z.name : 'Cornell Campus'} (${dist} m).`, true);
+  }
+
+  _buildCampusMapCache() {
+    if (this._mapCacheCanvas) return this._mapCacheCanvas;
+    const size = 2048;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const { xMin, xMax, zMin, zMax } = this._getMapWorldBounds();
+    const spanX = Math.max(1, xMax - xMin);
+    const spanZ = Math.max(1, zMax - zMin);
+    const tx = (x) => ((x - xMin) / spanX) * size;
+    const tz = (z) => ((z - zMin) / spanZ) * size;
+
+    ctx.fillStyle = '#07090e';
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle topographic 200m grid
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = Math.ceil(xMin / 200) * 200; x <= xMax; x += 200) {
+      const gx = tx(x);
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, size);
+    }
+    for (let z = Math.ceil(zMin / 200) * 200; z <= zMax; z += 200) {
+      const gy = tz(z);
+      ctx.moveTo(0, gy);
+      ctx.lineTo(size, gy);
+    }
+    ctx.stroke();
+
+    // 41 OSM campus greens / quads
+    ctx.fillStyle = 'rgba(34, 92, 52, 0.36)';
+    ctx.strokeStyle = 'rgba(72, 152, 96, 0.48)';
+    ctx.lineWidth = 1.2;
+    for (const gr of (this.data.greens || [])) {
+      if (!Array.isArray(gr?.p) || gr.p.length < 3) continue;
+      ctx.beginPath();
+      for (let i = 0; i < gr.p.length; i++) {
+        const px = tx(gr.p[i][0]);
+        const py = tz(gr.p[i][1]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 20 OSM waters (Beebe Lake polygons + Fall Creek / Cascadilla Creek polylines)
+    for (const wt of (this.data.waters || [])) {
+      if (!Array.isArray(wt?.p) || wt.p.length < 2) continue;
+      ctx.beginPath();
+      for (let i = 0; i < wt.p.length; i++) {
+        const px = tx(wt.p[i][0]);
+        const py = tz(wt.p[i][1]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      if (wt.poly && wt.p.length >= 3) {
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(26, 86, 134, 0.72)';
+        ctx.strokeStyle = '#3b9ad9';
+        ctx.lineWidth = 1.6;
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = 'rgba(46, 128, 184, 0.78)';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+    }
+
+    // 1539 OSM roads & footpaths
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    for (const rd of (this.data.roads || [])) {
+      if (!rd || rd.k === 'road' || !Array.isArray(rd.p) || rd.p.length < 2) continue;
+      for (let i = 0; i < rd.p.length; i++) {
+        const px = tx(rd.p[i][0]);
+        const py = tz(rd.p[i][1]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (const rd of (this.data.roads || [])) {
+      if (!rd || rd.k !== 'road' || !Array.isArray(rd.p) || rd.p.length < 2) continue;
+      for (let i = 0; i < rd.p.length; i++) {
+        const px = tx(rd.p[i][0]);
+        const py = tz(rd.p[i][1]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+
+    // 710 OSM building footprints (landmarks accented in Cornell Red #E5252B)
+    for (const b of (this.data.buildings || [])) {
+      if (!Array.isArray(b?.p) || b.p.length < 3) continue;
+      const isLandmark = b.s === 'landmark';
+      ctx.beginPath();
+      for (let i = 0; i < b.p.length; i++) {
+        const px = tx(b.p[i][0]);
+        const py = tz(b.p[i][1]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = isLandmark ? 'rgba(229, 37, 43, 0.68)' : 'rgba(216, 222, 234, 0.34)';
+      ctx.strokeStyle = isLandmark ? '#E5252B' : 'rgba(255, 255, 255, 0.32)';
+      ctx.lineWidth = isLandmark ? 1.8 : 0.9;
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    this._mapCacheCanvas = c;
+    return c;
+  }
+
+  openCampusMap() {
+    if (this.photoMode || !this._el.mapModal) return;
+    if (this.tourActive) this.stopTour();
+    this._closeAllModals('map');
+    this._clearHeldMovementKeys();
+    this._syncTeleportBadges();
+    this._updateRegionsPill();
+    this._buildCampusMapCache();
+    this._mapOpen = true;
+    this._el.mapModal.style.display = 'flex';
+    this._drawCampusMap(null);
+  }
+
+  closeCampusMap() {
+    if (!this._mapOpen && this._el.mapModal?.style.display === 'none') return;
+    this._mapOpen = false;
+    this._mapDrag = null;
+    this._el.mapViewport?.classList.remove('dragging');
+    if (this._el.mapModal) this._el.mapModal.style.display = 'none';
+  }
+
+  _drawCampusMap(activeMissionWp) {
+    const canvas = this._el.mapCanvas;
+    const ctx = this._mapCtx;
+    if (!canvas || !ctx) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width));
+    const cssH = Math.max(1, Math.round(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.fillStyle = '#07090e';
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    const scale = (Math.min(cssW, cssH) / 1680) * this._mapZoom;
+    const cx = cssW * 0.5;
+    const cy = cssH * 0.5;
+    const toScreenX = (wx) => cx + (wx - this._mapCenterX) * scale;
+    const toScreenY = (wz) => cy + (wz - this._mapCenterZ) * scale;
+
+    // Blit pre-rendered static OSM vector layers in a single GPU draw
+    const cache = this._buildCampusMapCache();
+    const { xMin, xMax, zMin, zMax } = this._getMapWorldBounds();
+    const dx = toScreenX(xMin);
+    const dy = toScreenY(zMin);
+    const dw = (xMax - xMin) * scale;
+    const dh = (zMax - zMin) * scale;
+    ctx.drawImage(cache, dx, dy, dw, dh);
+
+    // Layer: Regions
+    if (this._mapLayers.regions) {
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const z of CAMPUS_ZONES) {
+        const sx = toScreenX(z.x);
+        const sy = toScreenY(z.z);
+        const sr = z.r * scale;
+        if (sx + sr < -40 || sx - sr > cssW + 40 || sy + sr < -40 || sy - sr > cssH + 40) continue;
+        const disc = this.discoveredZones.has(z.id);
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fillStyle = disc ? 'rgba(179, 27, 27, 0.11)' : 'rgba(255, 255, 255, 0.03)';
+        ctx.fill();
+        ctx.strokeStyle = disc ? 'rgba(229, 37, 43, 0.55)' : 'rgba(255, 255, 255, 0.18)';
+        ctx.lineWidth = disc ? 1.2 : 0.9;
+        ctx.stroke();
+
+        const label = disc ? `✓ ${z.name}` : z.name;
+        ctx.fillStyle = 'rgba(7, 9, 14, 0.78)';
+        const tw = ctx.measureText(label).width + 8;
+        ctx.fillRect(sx - tw * 0.5, sy - 7, tw, 14);
+        ctx.fillStyle = disc ? '#ffffff' : 'rgba(255, 255, 255, 0.7)';
+        ctx.fillText(label, sx, sy);
+      }
+    }
+
+    // Layer: Lore Easter Eggs
+    if (this._mapLayers.lore) {
+      const foundSet = this.foundEggsRef || new Set();
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005);
+      for (const egg of CORNELL_EASTER_EGGS) {
+        const sx = toScreenX(egg.x);
+        const sy = toScreenY(egg.z);
+        if (sx < -10 || sx > cssW + 10 || sy < -10 || sy > cssH + 10) continue;
+        const found = foundSet.has(egg.id);
+        ctx.beginPath();
+        ctx.arc(sx, sy, found ? 3 : 3.5 + pulse * 1.2, 0, Math.PI * 2);
+        ctx.fillStyle = found ? 'rgba(110, 231, 183, 0.65)' : '#fbbf24';
+        ctx.fill();
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // Layer: Challenges start pads (colored by Gold/Silver/Bronze/Open medal)
+    if (this._mapLayers.challenges) {
+      const stats = window.__CORNELL__?.minigames?.getChallengeStats?.();
+      const medalById = new Map((stats?.challenges || []).map((c) => [c.id, c.medal]));
+      const medalColors = { gold: '#f5c542', silver: '#cbd5e1', bronze: '#cd7f32' };
+      for (const ch of CORNELL_CHALLENGES) {
+        const cp0 = ch.checkpoints?.[0];
+        if (!cp0) continue;
+        const sx = toScreenX(cp0.x);
+        const sy = toScreenY(cp0.z);
+        if (sx < -16 || sx > cssW + 16 || sy < -16 || sy > cssH + 16) continue;
+        const col = medalColors[medalById.get(ch.id)] || '#38bdf8';
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#09090b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#09090b';
+        ctx.font = '800 8px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('★', sx, sy + 0.5);
+      }
+    }
+
+    // Layer: Major Landmark pins
+    if (this._mapLayers.landmarks && this._mapLandmarks?.length) {
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (const lm of this._mapLandmarks) {
+        const sx = toScreenX(lm.cx);
+        const sy = toScreenY(lm.cz);
+        if (sx < -16 || sx > cssW + 16 || sy < -16 || sy > cssH + 16) continue;
+        const hovered = this._mapHoverLandmark === lm;
+        const r = hovered ? 6 : 4.2;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = hovered ? '#ffffff' : '#E5252B';
+        ctx.strokeStyle = hovered ? '#E5252B' : '#ffffff';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-r, -r, r * 2, r * 2);
+        ctx.strokeRect(-r, -r, r * 2, r * 2);
+        ctx.restore();
+        if (hovered || this._mapZoom >= 1.55) {
+          ctx.fillStyle = 'rgba(7, 9, 14, 0.82)';
+          const tw = ctx.measureText(lm.name).width + 8;
+          ctx.fillRect(sx + 8, sy - 7, tw, 14);
+          ctx.fillStyle = hovered ? '#ffffff' : 'rgba(255, 255, 255, 0.88)';
+          ctx.fillText(lm.name, sx + 12, sy);
+        }
+      }
+    }
+
+    // Active mission objective marker
+    if (activeMissionWp) {
+      const mx = toScreenX(activeMissionWp.pos.x);
+      const my = toScreenY(activeMissionWp.pos.z);
+      ctx.beginPath();
+      ctx.arc(mx, my, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff9900';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    // Live pulsing player marker + heading cone
+    const px = toScreenX(this.player.pos.x);
+    const py = toScreenY(this.player.pos.z);
+    const tPulse = (performance.now() % 1400) / 1400;
+    const headingAngle = (this._camDir.x || this._camDir.z)
+      ? Math.atan2(this._camDir.z, this._camDir.x)
+      : (-this.player.camYaw - Math.PI * 0.5);
+
+    // Heading cone
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(headingAngle);
+    const coneGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 34);
+    coneGrad.addColorStop(0, 'rgba(229, 37, 43, 0.55)');
+    coneGrad.addColorStop(1, 'rgba(229, 37, 43, 0)');
+    ctx.fillStyle = coneGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 34, -0.45, 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Expanding pulse ring
+    ctx.beginPath();
+    ctx.arc(px, py, 6 + tPulse * 18, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(229, 37, 43, ${(1 - tPulse).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Crisp white/Cornell Red player dot
+    ctx.beginPath();
+    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#E5252B';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Hover crosshair
+    if (this._mapHoverWorld) {
+      const hx = toScreenX(this._mapHoverWorld.x);
+      const hy = toScreenY(this._mapHoverWorld.z);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(hx - 8, hy);
+      ctx.lineTo(hx + 8, hy);
+      ctx.moveTo(hx, hy - 8);
+      ctx.lineTo(hx, hy + 8);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  _syncRecordsPill() {
+    if (!this._el.recordsPill) return;
+    const stats = window.__CORNELL__?.minigames?.getChallengeStats?.();
+    const completed = stats ? stats.completedCount : 0;
+    const total = stats ? stats.totalChallenges : CORNELL_CHALLENGES.length;
+    this._setText('recordsPill', `MEDALS ${completed}/${total}`);
+  }
+
+  openRecordsModal() {
+    if (this.photoMode || !this._el.recordsModal) return;
+    this._closeAllModals('records');
+    this._clearHeldMovementKeys();
+    this._recordsOpen = true;
+    this._renderRecordsModal();
+    this._el.recordsModal.style.display = 'flex';
+  }
+
+  closeRecordsModal() {
+    if (!this._recordsOpen && this._el.recordsModal?.style.display === 'none') return;
+    this._recordsOpen = false;
+    clearTimeout(this._resetConfirmTimer);
+    if (this._el.resetProgressBtn) {
+      this._el.resetProgressBtn.classList.remove('confirming');
+      this._el.resetProgressBtn.textContent = 'RESET PROGRESS';
+    }
+    if (this._el.recordsModal) this._el.recordsModal.style.display = 'none';
+  }
+
+  _renderRecordsModal() {
+    const minigames = window.__CORNELL__?.minigames;
+    const stats = minigames?.getChallengeStats?.() || {
+      completedCount: 0,
+      totalChallenges: CORNELL_CHALLENGES.length,
+      goldCount: 0,
+      badges: [],
+      heistBestSec: null,
+      louiesBestSec: null,
+      foundEggsCount: this.foundEggsRef?.size || 0,
+      totalEggs: CORNELL_EASTER_EGGS.length,
+      challenges: CORNELL_CHALLENGES.map((ch) => ({
+        id: ch.id, title: ch.title, parSec: ch.parSec, bestSec: null, completed: false, medal: null,
+      })),
+    };
+    this._syncRecordsPill();
+
+    // 1. Summary KPI Strip
+    if (this._el.recordsKpis) {
+      const kpis = [
+        ['CHALLENGES', `${stats.completedCount}/${stats.totalChallenges}`],
+        ['GOLD MEDALS', `${stats.goldCount}`],
+        ['BADGES', `${stats.badges.length}/${ACHIEVEMENT_BADGES.length}`],
+        ['LORE EGGS', `${stats.foundEggsCount}/${stats.totalEggs}`],
+        ['REGIONS', `${this.discoveredZones.size}/${CAMPUS_ZONES.length}`],
+      ];
+      this._el.recordsKpis.textContent = '';
+      for (const [lbl, val] of kpis) {
+        const card = document.createElement('div');
+        card.className = 'kpi-card';
+        card.innerHTML = `<div class="kpi-lbl">${lbl}</div><div class="kpi-val">${val}</div>`;
+        this._el.recordsKpis.appendChild(card);
+      }
+    }
+
+    // 2. 6 Achievement Badges Grid
+    if (this._el.recordsBadges) {
+      const unlockedSet = new Set(stats.badges || []);
+      this._el.recordsBadges.textContent = '';
+      for (const badge of ACHIEVEMENT_BADGES) {
+        const unlocked = unlockedSet.has(badge.id);
+        const card = document.createElement('div');
+        card.className = `badge-card${unlocked ? ' unlocked' : ''}`;
+        card.innerHTML = `
+          <div class="badge-title"><span>${badge.title}</span><span>${unlocked ? '✓' : '○'}</span></div>
+          <div class="badge-desc">${unlocked ? 'UNLOCKED' : badge.hint}</div>
+        `;
+        this._el.recordsBadges.appendChild(card);
+      }
+    }
+
+    // 3. Signature Runs (1997 Pumpkin Heist & Louie's Lunch Midnight Run)
+    if (this._el.recordsSignature) {
+      this._el.recordsSignature.textContent = '';
+      const sigs = [
+        {
+          title: '1997 McGraw Tower Pumpkin Heist',
+          pb: stats.heistBestSec !== null ? `PB ${stats.heistBestSec.toFixed(1)}s` : 'Not yet completed',
+          onStart: () => {
+            this.closeRecordsModal();
+            if (this.tourActive) this.stopTour();
+            if (this.onStartPumpkin) this.onStartPumpkin();
+          },
+        },
+        {
+          title: "Louie's Lunch Midnight Run",
+          pb: stats.louiesBestSec !== null ? `PB ${stats.louiesBestSec.toFixed(1)}s` : 'Not yet completed',
+          onStart: () => {
+            this.closeRecordsModal();
+            if (this.tourActive) this.stopTour();
+            if (this.onStartLouies) this.onStartLouies();
+          },
+        },
+      ];
+      for (const sig of sigs) {
+        const card = document.createElement('div');
+        card.className = 'sig-card';
+        const left = document.createElement('div');
+        left.innerHTML = `<div class="sig-title">${sig.title}</div><div class="sig-meta">${sig.pb}</div>`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chal-start-btn';
+        btn.textContent = 'START';
+        btn.addEventListener('click', sig.onStart);
+        card.appendChild(left);
+        card.appendChild(btn);
+        this._el.recordsSignature.appendChild(card);
+      }
+    }
+
+    // 4. All 8 CORNELL_CHALLENGES rows
+    if (this._el.recordsChallenges) {
+      this._el.recordsChallenges.textContent = '';
+      for (const item of stats.challenges) {
+        const cfg = CORNELL_CHALLENGES.find((c) => c.id === item.id);
+        const row = document.createElement('div');
+        row.className = 'chal-row';
+        const medal = item.medal || 'open';
+        const medalLabel = item.medal ? item.medal.toUpperCase() : 'OPEN';
+        const bestText = item.bestSec !== null ? `${item.bestSec.toFixed(1)}s` : '--';
+
+        const titleEl = document.createElement('div');
+        titleEl.className = 'chal-title';
+        titleEl.textContent = item.title;
+
+        const parEl = document.createElement('div');
+        parEl.className = 'chal-par';
+        parEl.textContent = `Par ${item.parSec}s`;
+
+        const bestEl = document.createElement('div');
+        bestEl.className = 'chal-best';
+        bestEl.innerHTML = `Best: <strong>${bestText}</strong>`;
+
+        const pillEl = document.createElement('span');
+        pillEl.className = `medal-pill medal-${medal}`;
+        pillEl.textContent = medalLabel;
+
+        const startBtn = document.createElement('button');
+        startBtn.type = 'button';
+        startBtn.className = 'chal-start-btn';
+        startBtn.textContent = 'START';
+        startBtn.addEventListener('click', () => {
+          this.closeRecordsModal();
+          if (this.tourActive) this.stopTour();
+          const cp0 = cfg?.checkpoints?.[0];
+          if (cp0) {
+            this.player.teleport(cp0.x, cp0.z, 0);
+            this._miniPulseAt = performance.now();
+          }
+          window.__CORNELL__?.minigames?.startChallenge?.(item.id);
+        });
+
+        row.appendChild(titleEl);
+        row.appendChild(parEl);
+        row.appendChild(bestEl);
+        row.appendChild(pillEl);
+        row.appendChild(startBtn);
+        this._el.recordsChallenges.appendChild(row);
+      }
+    }
   }
 }

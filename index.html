@@ -47,7 +47,10 @@
       </div>
       <div class="loc-foot">
         <div class="loc-gps" id="loc-gps">42.44800° N &nbsp;76.48460° W</div>
-        <button type="button" id="loc-regions-pill" title="Regions discovered — open Fast Travel (M)">REGIONS 0/19</button>
+        <div class="loc-pills">
+          <button type="button" id="loc-regions-pill" title="Regions discovered — open Full-Screen Campus Map (M)">REGIONS 0/19</button>
+          <button type="button" id="loc-records-pill" title="Challenge medals &amp; badges — open Records (B)">MEDALS 0/8</button>
+        </div>
       </div>
     </div>
 
@@ -103,6 +106,19 @@
             <button type="button" class="env-btn active" data-time="sunset">SUNSET</button>
             <button type="button" class="env-btn" data-time="night">NIGHT</button>
           </div>
+          <div class="tod-scrubber">
+            <div class="tod-head">
+              <span class="tod-sub-lbl">SOLAR ARC</span>
+              <span id="tod-readout">18:45 · GOLDEN HOUR</span>
+            </div>
+            <input type="range" id="tod-slider" min="0" max="24" step="0.05" value="18.75" aria-label="Time of Day" />
+            <div class="tod-ticks">
+              <button type="button" class="tod-tick" data-tod-hour="6.5">DAWN</button>
+              <button type="button" class="tod-tick" data-tod-hour="13.25">NOON</button>
+              <button type="button" class="tod-tick active" data-tod-hour="18.75">GOLDEN</button>
+              <button type="button" class="tod-tick" data-tod-hour="22.5">NIGHT</button>
+            </div>
+          </div>
         </div>
         <div class="set-sec">
           <div class="set-lbl">WEATHER</div>
@@ -134,7 +150,8 @@
           <div class="set-col">
             <button type="button" class="set-action" id="btn-search-menu"><span class="set-action-label">Search 230+ Buildings</span><kbd class="set-kbd">/</kbd></button>
             <button type="button" class="set-action" id="btn-tour-menu"><span class="set-action-label">Guided Campus Tour</span><kbd class="set-kbd">G</kbd></button>
-            <button type="button" class="set-action" id="btn-teleport"><span class="set-action-label">Fast Travel Map</span><kbd class="set-kbd">M</kbd></button>
+            <button type="button" class="set-action" id="btn-teleport"><span class="set-action-label">Campus Map &amp; Fast Travel</span><kbd class="set-kbd">M</kbd></button>
+            <button type="button" class="set-action" id="btn-records-menu"><span class="set-action-label">Records &amp; Badges</span><kbd class="set-kbd">B</kbd></button>
             <button type="button" class="set-action" id="btn-louies-run"><span class="set-action-label">Louie's Lunch Midnight Run</span><kbd class="set-kbd">L</kbd></button>
             <button type="button" class="set-action" id="btn-ring-chimes"><span class="set-action-label">Ring McGraw Chimes</span><kbd class="set-kbd">H</kbd></button>
             <button type="button" class="set-action" id="btn-photo-menu"><span class="set-action-label">Photo Mode</span><kbd class="set-kbd">F</kbd></button>
@@ -276,7 +293,7 @@
       </button>
       <button class="dock-slot dock-wide" id="btn-eggs" title="Cornell Easter Eggs Discovered">
         <span class="dock-lbl-top">LORE</span>
-        <span class="dock-lbl-sub" id="egg-counter">0/10</span>
+        <span class="dock-lbl-sub" id="egg-counter">0/28</span>
       </button>
     </div>
 
@@ -309,14 +326,67 @@
       </div>
     </div>
 
-    <!-- Fast-Travel / Teleport Modal -->
-    <div class="modal-backdrop" id="teleport-modal" style="display:none">
-      <div class="modal-box">
+    <!-- Full-Screen Interactive Campus Map / Fast-Travel Modal -->
+    <div class="modal-backdrop" id="teleport-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="teleport-modal-title">
+      <div class="modal-box map-modal-box">
         <div class="modal-head">
-          <span>CORNELL FAST TRAVEL · 1:1 ITHACA CAMPUS</span>
-          <button class="modal-close" id="teleport-close">✕</button>
+          <span id="teleport-modal-title">CORNELL INTERACTIVE CAMPUS MAP · 1:1 ITHACA</span>
+          <button type="button" class="modal-close" id="teleport-close" aria-label="Close Campus Map">✕</button>
         </div>
-        <div class="teleport-grid" id="teleport-grid"></div>
+        <div class="campus-map-layout">
+          <div class="campus-map-viewport" id="campus-map-viewport">
+            <canvas id="campus-map-canvas" aria-label="Interactive Cornell Campus Map"></canvas>
+            <div class="map-layers" role="group" aria-label="Map Layers">
+              <button type="button" class="map-chip active" data-map-layer="regions" aria-pressed="true">REGIONS</button>
+              <button type="button" class="map-chip active" data-map-layer="landmarks" aria-pressed="true">LANDMARKS</button>
+              <button type="button" class="map-chip active" data-map-layer="challenges" aria-pressed="true">CHALLENGES</button>
+              <button type="button" class="map-chip active" data-map-layer="lore" aria-pressed="true">LORE</button>
+            </div>
+            <div class="map-controls" role="group" aria-label="Map Zoom Controls">
+              <button type="button" class="map-ctrl-btn" id="map-zoom-in" title="Zoom In">+</button>
+              <button type="button" class="map-ctrl-btn" id="map-zoom-out" title="Zoom Out">−</button>
+              <button type="button" class="map-ctrl-btn" id="map-reset" title="Reset Full Campus View">RESET</button>
+              <button type="button" class="map-ctrl-btn primary" id="map-center-me" title="Center on Player">CENTER ON ME</button>
+            </div>
+            <div id="campus-map-hover">Click anywhere to teleport · Drag to pan · Scroll to zoom</div>
+          </div>
+          <aside class="campus-map-sidebar">
+            <div class="map-disc-card">
+              <div class="map-disc-head">
+                <span id="map-discovery-label">REGIONS 0/19</span>
+                <span class="map-disc-hint">FAST TRAVEL</span>
+              </div>
+              <div class="map-disc-bar"><div class="map-disc-fill" id="map-discovery-fill"></div></div>
+            </div>
+            <div class="map-side-lbl">CAMPUS PRECINCTS</div>
+            <div class="map-precincts" id="map-precincts"></div>
+            <div class="map-side-lbl">LANDMARK TELEPORTS</div>
+            <div class="teleport-grid" id="teleport-grid"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <!-- Challenge Records, Medals & Achievement Badges Modal -->
+    <div class="modal-backdrop" id="records-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="records-modal-title">
+      <div class="modal-box records-box">
+        <div class="modal-head">
+          <span id="records-modal-title">CORNELL RECORDS · MEDALS &amp; ACHIEVEMENT BADGES</span>
+          <button type="button" class="modal-close" id="records-close" aria-label="Close Records Modal">✕</button>
+        </div>
+        <div class="records-body">
+          <div class="records-kpis" id="records-kpis"></div>
+          <div class="records-sec-lbl">ACHIEVEMENT BADGES</div>
+          <div class="records-badges" id="records-badges"></div>
+          <div class="records-sec-lbl">SIGNATURE CORNELL RUNS</div>
+          <div class="records-signature" id="records-signature"></div>
+          <div class="records-sec-lbl">CAMPUS CHALLENGES · TIMED CHECKPOINT RUNS</div>
+          <div class="records-challenges" id="records-challenges"></div>
+          <div class="records-foot">
+            <span class="records-foot-note">Gold ≤ 80% Par · Silver ≤ Par · Bronze Complete</span>
+            <button type="button" class="records-reset-btn" id="btn-reset-progress">RESET PROGRESS</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -351,14 +421,15 @@
           <div><kbd>R</kbd></div><div>Cycle Weather (Clear / Rain / Winter)</div>
           <div><kbd>T</kbd></div><div>Cycle Time (Day / Sunset / Night)</div>
           <div><kbd>/</kbd> / <kbd>Ctrl+K</kbd></div><div>Search 230+ Buildings &amp; Teleport</div>
-          <div><kbd>M</kbd></div><div>Fast Travel Map</div>
+          <div><kbd>M</kbd></div><div>Full-Screen Interactive Campus Map</div>
+          <div><kbd>B</kbd></div><div>Challenge Records, Medals &amp; Badges</div>
           <div><kbd>G</kbd></div><div>Guided Campus Tour</div>
           <div><kbd>[</kbd> / <kbd>]</kbd></div><div>Tour Prev / Next Stop</div>
           <div><kbd>Click Minimap</kbd></div><div>Click-to-Teleport</div>
           <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
           <div><kbd>H</kbd></div><div>Horn / Bike Bell / McGraw Chimes</div>
           <div><kbd>I</kbd> / <kbd>`</kbd></div><div>Toggle Telemetry</div>
-          <div><kbd>Settings</kbd></div><div>Graphics Quality (HIGH / MED / ECO)</div>
+          <div><kbd>Settings</kbd></div><div>Time-of-Day Scrubber &amp; Graphics Quality</div>
           <div><kbd>Chimes</kbd></div><div>Select Alma Mater, Evening Song, or Rag</div>
           <div><kbd>?</kbd></div><div>Controls Guide</div>
         </div>

@@ -224,13 +224,47 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   enableShadows(southSkin);
   g.add(southSkin);
 
-  // Diagonal exterior steel exoskeleton pleats & Zahner-style 3D staggered perforated rainscreen panels
-  for (let i = 0; i < 9; i++) {
+  // Interlocking Morphosis diagonal steel diagrid / X-truss exoskeleton (InstancedMesh) + horizontal chord rails
+  const diagBayCount = 9;
+  const diagDummy = new THREE.Object3D();
+  // Continuous upper & lower horizontal steel chord rails on North & South facades
+  for (const sz of [-18.08, 18.08]) {
+    addBox(g, 66.8, 0.48, 0.66, shared.steelDark, 0.4, 21.15, sz, true, false);
+    addBox(g, 66.8, 0.48, 0.66, shared.steelDark, 0.4, 8.45, sz, true, false);
+  }
+  const diagStruts = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.46, 14.6, 0.56),
+    shared.steelDark,
+    diagBayCount * 4
+  );
+  diagStruts.castShadow = true;
+  const diagGussets = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1.18, 1.18, 0.68),
+    shared.steelDark,
+    diagBayCount * 6
+  );
+  let dsIdx = 0;
+  let dgIdx = 0;
+  for (let i = 0; i < diagBayCount; i++) {
     const rx = -30 + i * 7.6;
-    const ribS = addBox(g, 0.52, 14.5, 0.62, shared.steelDark, rx, 14.8, 18.05, true, false);
-    ribS.rotation.z = 0.22;
-    const ribN = addBox(g, 0.52, 14.5, 0.62, shared.steelDark, rx, 14.8, -18.05, true, false);
-    ribN.rotation.z = -0.20;
+    for (const sz of [18.08, -18.08]) {
+      // Counter-leaning X-truss diagonal pair
+      for (const tilt of [0.34, -0.34]) {
+        diagDummy.position.set(rx, 14.8, sz);
+        diagDummy.rotation.set(0, 0, tilt);
+        diagDummy.scale.set(1, 1, 1);
+        diagDummy.updateMatrix();
+        diagStruts.setMatrixAt(dsIdx++, diagDummy.matrix);
+      }
+      // Diamond gusset connector plates at mid X-node and top/bottom chord intersections
+      for (const gyNode of [8.45, 14.8, 21.15]) {
+        diagDummy.position.set(rx, gyNode, sz + Math.sign(sz) * 0.04);
+        diagDummy.rotation.set(0, 0, Math.PI / 4);
+        diagDummy.scale.set(1, 1, 1);
+        diagDummy.updateMatrix();
+        diagGussets.setMatrixAt(dgIdx++, diagDummy.matrix);
+      }
+    }
 
     // Staggered faceted stainless-steel rainscreen fins mounted on dark steel stand-off anchor tabs
     if (i < 8) {
@@ -249,6 +283,9 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
       addBox(g, 0.22, 0.22, 0.95, shared.steelDark, px + 2.2, 11.4, -17.95, false, false);
     }
   }
+  diagStruts.instanceMatrix.needsUpdate = true;
+  diagGussets.instanceMatrix.needsUpdate = true;
+  g.add(diagStruts, diagGussets);
 
   // Horizontal perforated solar-control louver bands along the South facade overlooking Bowers CIS Green
   for (const ly of [6.4, 10.3, 14.2]) {
@@ -350,6 +387,68 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   // Sweeping sculptural upper roof canopy / folded metal hood curving across the top of Gates Hall
   const roofHood = addBox(cantileverGroup, 72, 1.4, 36.4, exoskeletonMat, 23, 13.6, 0, true, true);
   roofHood.rotation.z = 0.03;
+
+  // Tapered knife-edge brushed stainless-steel corner prow fins along the cantilevered West hood
+  const prowWedgeShape = new THREE.Shape();
+  prowWedgeShape.moveTo(0, 0);
+  prowWedgeShape.lineTo(1.75, 0.35);
+  prowWedgeShape.lineTo(1.75, -0.35);
+  prowWedgeShape.closePath();
+  const prowKnifeGeo = new THREE.ExtrudeGeometry(prowWedgeShape, { depth: 36.0, bevelEnabled: false });
+  prowKnifeGeo.translate(0, 0, -18.0);
+  const topKnifeFin = new THREE.Mesh(prowKnifeGeo, shared.silverPanel);
+  topKnifeFin.position.set(prowX - 2.25, 13.15, 0);
+  enableShadows(topKnifeFin, true, false);
+  cantileverGroup.add(topKnifeFin);
+  const botKnifeFin = new THREE.Mesh(prowKnifeGeo, shared.silverPanel);
+  botKnifeFin.position.set(prowX - 1.95, 0.15, 0);
+  botKnifeFin.scale.set(0.72, 0.68, 0.99);
+  enableShadows(botKnifeFin, true, false);
+  cantileverGroup.add(botKnifeFin);
+  const cheekBladeShape = new THREE.Shape();
+  cheekBladeShape.moveTo(0, 0);
+  cheekBladeShape.lineTo(1.85, 0.6);
+  cheekBladeShape.lineTo(1.85, 12.8);
+  cheekBladeShape.lineTo(0, 13.3);
+  cheekBladeShape.closePath();
+  const cheekBladeGeo = new THREE.ExtrudeGeometry(cheekBladeShape, { depth: 0.28, bevelEnabled: false });
+  for (const cz of [-17.85, 17.57]) {
+    const blade = new THREE.Mesh(cheekBladeGeo, shared.silverPanel);
+    blade.position.set(prowX - 2.15, 0.05, cz);
+    enableShadows(blade, true, false);
+    cantileverGroup.add(blade);
+  }
+
+  // Articulated sunset-orange soffit architectural baffle ribs (InstancedMesh) + recessed warm/cool dusk LED coves
+  const baffleCount = 18;
+  const baffleInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.24, 0.34, 33.4),
+    morphosisOrangeMat,
+    baffleCount
+  );
+  const baffleDummy = new THREE.Object3D();
+  for (let b = 0; b < baffleCount; b++) {
+    const bx = -11.6 + (b / (baffleCount - 1)) * 23.2;
+    baffleDummy.position.set(bx, -0.34, 0);
+    baffleDummy.rotation.set(0, 0, 0);
+    baffleDummy.scale.set(1, 1, 1);
+    baffleDummy.updateMatrix();
+    baffleInst.setMatrixAt(b, baffleDummy.matrix);
+  }
+  baffleInst.instanceMatrix.needsUpdate = true;
+  cantileverGroup.add(baffleInst);
+
+  const warmSoffitCoveMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4b5,
+    emissive: new THREE.Color(PALETTE.warmGlow),
+    emissiveIntensity: 0.24,
+    roughness: 0.2,
+    metalness: 0.1,
+  });
+  nightEmissives.push({ mat: warmSoffitCoveMat, day: 0.16, night: 1.25 });
+  // Two recessed linear LED soffit light coves flanking the central beacon strip
+  addBox(cantileverGroup, 22.8, 0.14, 0.42, warmSoffitCoveMat, -0.4, -0.26, -7.8, false, false);
+  addBox(cantileverGroup, 22.8, 0.14, 0.42, coolGlassGlowMat, -0.4, -0.26, 7.8, false, false);
   // Glowing LED soffit strip under the orange belly
   const soffitStrip = addBox(cantileverGroup, 20, 0.22, 0.9, coolGlassGlowMat, -1, -0.35, 0, false, false);
   animatedRefs.gatesBeacon = soffitStrip.material;
@@ -2438,26 +2537,80 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
     addBox(eg, len + 0.3, 0.38, 0.44, champagneFinMat, 0, eaveY + 0.12, 0.24, true, false);
 
     // Signature Leers Weinzapfel wave-patterned sculptural folded light-metal fins on floors 2-4
+    // with instanced angled top/bottom folded champagne-metal return brackets
     const finSpacing = opts.finSpacing || 3.1;
     const finCount = Math.max(2, Math.floor((len - 1.6) / finSpacing));
     const finH = wallH - 3.95; // Floors 2-4
     const finCy = maxH + 3.85 + finH / 2;
+    const bracketInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.18, 0.22, 0.72),
+      champagneFinMat,
+      (finCount + 1) * 2
+    );
+    const bDummy = new THREE.Object3D();
+    let brIdx = 0;
     for (let i = 0; i <= finCount; i++) {
       const lx = -len / 2 + 0.9 + (i / finCount) * (len - 1.8);
       const wave = Math.sin(i * 0.72 + (opts.phase || 0));
       const finDepth = 0.46 + 0.16 * Math.abs(wave);
       const fin = addBox(eg, 0.15, finH, finDepth, champagneFinMat, lx, finCy, 0.36 + finDepth * 0.35, true, false);
       fin.rotation.y = wave * 0.26;
+      // Angled top & bottom folded champagne-metal return brackets anchoring each sunshade fin
+      for (const endSign of [-1, 1]) {
+        bDummy.position.set(lx, finCy + endSign * (finH / 2 - 0.08), 0.34 + finDepth * 0.25);
+        bDummy.rotation.set(endSign * 0.28, wave * 0.26, 0);
+        bDummy.scale.set(1, 1, 1);
+        bDummy.updateMatrix();
+        bracketInst.setMatrixAt(brIdx++, bDummy.matrix);
+      }
       // Crisp dark-steel vertical mullion behind every second fin
       if (i % 2 === 0) {
         addBox(eg, 0.14, wallH - 0.4, 0.16, shared.steelDark, lx, maxH + wallH / 2, 0.18, false, false);
       }
     }
+    bracketInst.instanceMatrix.needsUpdate = true;
+    eg.add(bracketInst);
 
-    // Warm timber-slat ground-floor student "ramble" soffit & horizontal cedar beam along courtyard / Hoy Rd faces
+    // Warm instanced cedar-slat ground-floor student "ramble" soffit, exposed glulam cross-beams & dusk LED cove
     if (opts.timberBase) {
-      addBox(eg, len - 0.6, 0.34, 0.95, cedarTimberMat, 0, maxH + 3.55, 0.56, true, false);
-      addBox(eg, len - 0.4, 0.16, 1.05, champagneFinMat, 0, maxH + 3.76, 0.58, false, false);
+      addBox(eg, len - 0.4, 0.16, 1.18, champagneFinMat, 0, maxH + 3.78, 0.62, true, false);
+      const slatCount = Math.max(8, Math.floor((len - 1.0) / 0.52));
+      const edgeSlats = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.16, 0.09, 1.04),
+        cedarTimberMat,
+        slatCount
+      );
+      for (let s = 0; s < slatCount; s++) {
+        const sx = -len / 2 + 0.6 + (s / (slatCount - 1)) * (len - 1.2);
+        bDummy.position.set(sx, maxH + 3.63, 0.6);
+        bDummy.rotation.set(0, 0, 0);
+        bDummy.scale.set(1, 1, 1);
+        bDummy.updateMatrix();
+        edgeSlats.setMatrixAt(s, bDummy.matrix);
+      }
+      edgeSlats.instanceMatrix.needsUpdate = true;
+      eg.add(edgeSlats);
+
+      const glulamCount = Math.max(3, Math.floor((len - 1.2) / 3.2) + 1);
+      const edgeGlulam = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.24, 0.24, 1.12),
+        shared.warmWood,
+        glulamCount
+      );
+      edgeGlulam.castShadow = true;
+      for (let k = 0; k < glulamCount; k++) {
+        const gx = -len / 2 + 0.8 + (k / (glulamCount - 1)) * (len - 1.6);
+        bDummy.position.set(gx, maxH + 3.48, 0.58);
+        bDummy.rotation.set(0, 0, 0);
+        bDummy.scale.set(1, 1, 1);
+        bDummy.updateMatrix();
+        edgeGlulam.setMatrixAt(k, bDummy.matrix);
+      }
+      edgeGlulam.instanceMatrix.needsUpdate = true;
+      eg.add(edgeGlulam);
+
+      // Recessed warm linear dusk LED cove strip along ground-floor student ramble
+      addBox(eg, len - 1.4, 0.07, 0.16, warmLobbyGlowMat, 0, maxH + 3.55, 0.36, false, false);
     }
 
     g.add(eg);
@@ -2494,11 +2647,46 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
     addBox(entry, 0.16, canopyY - 0.3, 0.2, shared.steelDark, mx, (canopyY - 0.3) / 2 + 0.1, 0.96, false, false);
   }
 
-  // Deep cantilevered cedar-timber soffit canopy + champagne-metal fascia
-  addBox(entry, 14.4, 0.26, 4.4, cedarTimberMat, 0, canopyY, 2.3, true, true);
-  addBox(entry, 14.6, 0.24, 4.55, champagneFinMat, 0, canopyY + 0.24, 2.3, true, false);
-  for (let sl = -6.2; sl <= 6.2; sl += 1.24) {
-    addBox(entry, 0.12, 0.08, 4.1, shared.warmWood, sl, canopyY - 0.15, 2.3, false, false);
+  // Deep cantilevered cedar-slat soffit canopy + exposed glulam beams + champagne-metal fascia + dusk LED coves
+  addBox(entry, 14.6, 0.26, 4.55, champagneFinMat, 0, canopyY + 0.22, 2.3, true, true);
+  const entryDummy = new THREE.Object3D();
+  const entrySlatCount = 36;
+  const entrySlats = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.16, 0.09, 4.2),
+    cedarTimberMat,
+    entrySlatCount
+  );
+  for (let i = 0; i < entrySlatCount; i++) {
+    const sx = -6.85 + (i / (entrySlatCount - 1)) * 13.7;
+    entryDummy.position.set(sx, canopyY + 0.02, 2.3);
+    entryDummy.rotation.set(0, 0, 0);
+    entryDummy.scale.set(1, 1, 1);
+    entryDummy.updateMatrix();
+    entrySlats.setMatrixAt(i, entryDummy.matrix);
+  }
+  entrySlats.instanceMatrix.needsUpdate = true;
+  entry.add(entrySlats);
+
+  const entryGlulamCount = 7;
+  const entryGlulam = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.24, 0.24, 4.25),
+    shared.warmWood,
+    entryGlulamCount
+  );
+  entryGlulam.castShadow = true;
+  for (let i = 0; i < entryGlulamCount; i++) {
+    const gx = -6.2 + (i / (entryGlulamCount - 1)) * 12.4;
+    entryDummy.position.set(gx, canopyY - 0.12, 2.3);
+    entryDummy.rotation.set(0, 0, 0);
+    entryDummy.scale.set(1, 1, 1);
+    entryDummy.updateMatrix();
+    entryGlulam.setMatrixAt(i, entryDummy.matrix);
+  }
+  entryGlulam.instanceMatrix.needsUpdate = true;
+  entry.add(entryGlulam);
+  // Two recessed warm linear dusk LED cove strips along SW entry canopy underside
+  for (const cz of [1.2, 3.35]) {
+    addBox(entry, 13.2, 0.07, 0.18, warmLobbyGlowMat, 0, canopyY - 0.03, cz, false, false);
   }
   // Two slender brushed-steel support columns grounded cleanly into the terrace
   for (const cx of [-6.2, 6.2]) {
@@ -2588,13 +2776,61 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   bridge.name = 'BowersGatesSkybridge';
   bridge.position.set(brMidX, brBaseY, brMidZ);
   bridge.rotation.y = Math.atan2(brDx, brDz);
-  // Warm timber underside soffit + brushed champagne roof fascia
-  addBox(bridge, 4.6, 0.42, brLen, cedarTimberMat, 0, 0.21, 0, true, true);
+  // Structural floor deck + instanced warm cedar underside soffit slats + brushed champagne roof fascia
+  addBox(bridge, 4.6, 0.24, brLen, shared.steelDark, 0, 0.3, 0, true, true);
   addBox(bridge, 4.8, 0.48, brLen + 0.2, champagneFinMat, 0, brH + 0.24, 0, true, true);
-  // Transparent glass walls + crisp dark-steel vertical mullions & mid floor slab
+  const brDummy = new THREE.Object3D();
+  const brSlatCount = 26;
+  const brSlats = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(4.45, 0.1, 0.2),
+    cedarTimberMat,
+    brSlatCount
+  );
+  for (let i = 0; i < brSlatCount; i++) {
+    const bz = -brLen / 2 + 0.4 + (i / (brSlatCount - 1)) * (brLen - 0.8);
+    brDummy.position.set(0, 0.09, bz);
+    brDummy.rotation.set(0, 0, 0);
+    brDummy.scale.set(1, 1, 1);
+    brDummy.updateMatrix();
+    brSlats.setMatrixAt(i, brDummy.matrix);
+  }
+  brSlats.instanceMatrix.needsUpdate = true;
+  bridge.add(brSlats);
+  // Subtle underside linear dusk glow strip recessed into the cedar soffit
+  addBox(bridge, 0.24, 0.06, brLen - 1.2, warmLobbyGlowMat, 0, 0.03, 0, false, false);
+
+  // Transparent glass walls + crisp dark-steel vertical mullions, mid floor slab & exposed diagonal side-truss chords
   addBox(bridge, 0.14, brH - 0.2, brLen - 0.3, shared.glassAtrium, -2.18, brH / 2 + 0.1, 0, false, false);
   addBox(bridge, 0.14, brH - 0.2, brLen - 0.3, shared.glassAtrium, 2.18, brH / 2 + 0.1, 0, false, false);
   addBox(bridge, 4.3, 0.28, brLen - 0.2, shared.steelDark, 0, brH / 2 + 0.1, 0, false, false);
+  for (const sx of [-2.24, 2.24]) {
+    addBox(bridge, 0.2, 0.24, brLen, shared.steelDark, sx, 0.34, 0, false, false);
+    addBox(bridge, 0.2, 0.24, brLen, shared.steelDark, sx, brH - 0.06, 0, false, false);
+  }
+  const trussBays = 5;
+  const bayLen = (brLen - 1.4) / trussBays;
+  const diagLen = Math.hypot(bayLen, brH - 0.5);
+  const diagAngle = Math.atan2(bayLen, brH - 0.5);
+  const brDiags = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.16, diagLen, 0.18),
+    shared.steelDark,
+    trussBays * 4
+  );
+  let bdIdx = 0;
+  for (let b = 0; b < trussBays; b++) {
+    const bzCenter = -brLen / 2 + 0.7 + (b + 0.5) * bayLen;
+    for (const sx of [-2.24, 2.24]) {
+      for (const sgn of [-1, 1]) {
+        brDummy.position.set(sx, brH / 2 + 0.12, bzCenter);
+        brDummy.rotation.set(sgn * diagAngle, 0, 0);
+        brDummy.scale.set(1, 1, 1);
+        brDummy.updateMatrix();
+        brDiags.setMatrixAt(bdIdx++, brDummy.matrix);
+      }
+    }
+  }
+  brDiags.instanceMatrix.needsUpdate = true;
+  bridge.add(brDiags);
   for (let bz = -brLen / 2 + 1.2; bz <= brLen / 2 - 1.0; bz += 2.6) {
     addBox(bridge, 0.18, brH, 0.18, shared.steelDark, -2.22, brH / 2 + 0.1, bz, false, false);
     addBox(bridge, 0.18, brH, 0.18, shared.steelDark, 2.22, brH / 2 + 0.1, bz, false, false);

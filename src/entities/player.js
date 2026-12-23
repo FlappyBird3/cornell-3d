@@ -53,6 +53,21 @@ const MAX_STEER_ANGLE = {
 
 const LANDING_RING_POOL = 3;
 
+const CAMERA_MODES = ['follow', 'shoulder', 'firstPerson'];
+const CAMERA_MODE_META = {
+  follow:      { label: 'THIRD-PERSON FOLLOW', sub: 'Classic wide campus view' },
+  shoulder:    { label: 'OVER-THE-SHOULDER',   sub: 'Close cinematic framing' },
+  firstPerson: { label: 'FIRST-PERSON VIEW',   sub: 'Pedestrian eye-level · drag to look' },
+};
+const FIRST_PERSON_EYE_Y = {
+  walk: 1.82,
+  jetpack: 1.82,
+  bike: 1.52,
+  car: 1.38,
+  tcat: 2.45,
+  dragon: 1.32,
+};
+
 function clamp(v, lo, hi) {
   return v < lo ? lo : (v > hi ? hi : v);
 }
@@ -74,6 +89,7 @@ export class PlayerController {
     this.altitude = 0;
 
     // Camera orbit & dynamic feel state (pre-allocated for zero-GC updates)
+    this.cameraMode = 'follow';
     this.camYaw = this.yaw;
     this.camPitch = 0.12;
     this.camZoom = 1.0;
@@ -86,6 +102,12 @@ export class PlayerController {
     this._camDip = 0;
     this._camDipVel = 0;
     this._camRoll = 0;
+    this._headBobY = 0;
+    this._headBobSway = 0;
+
+    // Interactive mascot emote & jetpack air-brake state
+    this._emote = { active: null, lastName: null, elapsed: 0, duration: 0, blend: 0 };
+    this._airBrakeCooldown = 0;
 
     // Slope, banking, suspension & squash-and-stretch state
     this._pitch = 0;
@@ -138,6 +160,7 @@ export class PlayerController {
 
     // Enhance Touchdown Bear with ear references & Cornell knit scarf
     this._bearEars = [];
+    this._scarfGroup = null;
     this._scarfTail = null;
     this._scarfTailTip = null;
     this._enhanceTouchdownBear();
@@ -270,6 +293,7 @@ export class PlayerController {
     scarfGroup.add(scarfTail);
     bear.group.add(scarfGroup);
 
+    this._scarfGroup = scarfGroup;
     this._scarfTail = scarfTail;
     this._scarfTailTip = scarfTailTip;
   }
@@ -1087,6 +1111,14 @@ export class PlayerController {
     window.addEventListener('keydown', (e) => {
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
       this.keys[e.code] = true;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'KeyV') {
+        this.cycleCameraMode();
+      } else if (e.code === 'KeyB') {
+        this.triggerEmote('wave');
+      } else if (e.code === 'KeyY') {
+        this.triggerEmote('cheer');
+      }
     });
     window.addEventListener('keyup', (e) => {
       this.keys[e.code] = false;
@@ -1106,7 +1138,11 @@ export class PlayerController {
       this.lastMouse.x = e.clientX;
       this.lastMouse.y = e.clientY;
       this.camYaw -= dx * 0.006;
-      this.camPitch = Math.max(-0.1, Math.min(1.15, this.camPitch + dy * 0.005));
+      if (this.cameraMode === 'firstPerson') {
+        this.camPitch = clamp(this.camPitch - dy * 0.005, -0.78, 0.85);
+      } else {
+        this.camPitch = clamp(this.camPitch + dy * 0.005, -0.1, 1.15);
+      }
     });
     canvas.addEventListener('wheel', (e) => {
       this.camZoom = Math.max(0.55, Math.min(2.2, this.camZoom + e.deltaY * 0.0008));
@@ -1124,6 +1160,87 @@ export class PlayerController {
     });
   }
 
+  _syncFirstPersonVisibility() {
+    const bear = this.models && this.models.bear;
+    if (!bear) return;
+    const hideHead = this.cameraMode === 'firstPerson' && (this.mode === 'walk' || this.mode === 'jetpack');
+    if (bear.head) bear.head.visible = !hideHead;
+    if (this._scarfGroup) this._scarfGroup.visible = !hideHead;
+  }
+
+  setCameraMode(mode) {
+    if (!CAMERA_MODES.includes(mode)) return;
+    const changed = this.cameraMode !== mode;
+    this.cameraMode = mode;
+    if (mode === 'firstPerson') {
+      this.camPitch = clamp(this.camPitch, -0.78, 0.85);
+    } else {
+      this.camPitch = clamp(this.camPitch, -0.1, 1.15);
+    }
+    this._syncFirstPersonVisibility();
+    if (changed) {
+      this.audio?.playCameraSwitch?.(this.cameraMode);
+      const meta = CAMERA_MODE_META[this.cameraMode];
+      if (meta && typeof window !== 'undefined') {
+        window.__CORNELL__?.hud?.showBanner?.('CAMERA', meta.label, meta.sub, 1500);
+      }
+    }
+  }
+
+  cycleCameraMode() {
+    const idx = CAMERA_MODES.indexOf(this.cameraMode);
+    const next = CAMERA_MODES[(idx + 1) % CAMERA_MODES.length];
+    this.setCameraMode(next);
+    return this.cameraMode;
+  }
+
+  triggerEmote(name) {
+    if (name !== 'wave' && name !== 'cheer') return false;
+    if (this.mode !== 'walk' && this.mode !== 'jetpack') return false;
+
+    const duration = name === 'cheer' ? 1.35 : 1.85;
+    this._emote.active = name;
+    this._emote.lastName = name;
+    this._emote.elapsed = 0;
+    this._emote.duration = duration;
+
+    if (name === 'cheer') {
+      if (this.mode === 'walk' && this.grounded) {
+        this.vy = 8.2;
+        this.grounded = false;
+        this._squashY = 1.18;
+        this._squashVel = 1.2;
+        this._earBounce = 1.0;
+      } else {
+        this._earBounce = Math.max(this._earBounce, 0.9);
+      }
+      // 10-particle Carnelian-and-gold celebratory sparkle burst (zero-GC instanced pool)
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + Math.random() * 0.4;
+        const spd = 1.8 + Math.random() * 1.9;
+        const isGold = (i & 1) === 0;
+        this._spawnParticle(
+          this.pos.x + Math.cos(ang) * 0.35,
+          this.pos.y + 1.85 + Math.random() * 0.35,
+          this.pos.z + Math.sin(ang) * 0.35,
+          Math.cos(ang) * spd,
+          2.2 + Math.random() * 2.0,
+          Math.sin(ang) * spd,
+          0.55 + Math.random() * 0.25,
+          0.22,
+          -0.18,
+          isGold ? 1.0 : 0.78, isGold ? 0.88 : 0.14, isGold ? 0.35 : 0.14,
+          isGold ? 1.0 : 1.0,  isGold ? 0.98 : 0.36, isGold ? 0.82 : 0.26
+        );
+      }
+    } else {
+      this._earBounce = Math.max(this._earBounce, 0.75);
+    }
+
+    this.audio?.playEmote?.(name);
+    return true;
+  }
+
   setMode(mode) {
     if (!MODE_CONFIG[mode]) return;
     this.mode = mode;
@@ -1133,7 +1250,7 @@ export class PlayerController {
     this._steerAngle = 0;
     this._setTaillightBrake(this.models.car, false);
     this._setTaillightBrake(this.models.tcat, false);
-    this.audio.setVehicleMotion?.(mode, 0, false);
+    this.audio?.setVehicleMotion?.(mode, 0, false);
 
     if (mode === 'walk' || mode === 'jetpack') {
       this.models.bear.group.visible = true;
@@ -1148,19 +1265,62 @@ export class PlayerController {
         this._earBounce = 1.0;
         this._spawnDustBurst(this.pos.x, this.pos.y, this.pos.z, 8, 3.0);
         this._spawnLandingRing(this.pos.x, this.pos.y, this.pos.z, 3.0, 0xf7dda8);
-        this.audio.playJump?.(true);
+        this.audio?.playJump?.(true);
       }
     } else if (this.models[mode]) {
+      this._emote.active = null;
+      this._emote.blend = 0;
       this.models[mode].group.visible = true;
     }
 
+    this._syncFirstPersonVisibility();
+
     if (mode !== 'jetpack') {
-      this.audio.setJetpackThrust(0, false);
+      this.audio?.setJetpackThrust?.(0, false, false);
     }
   }
 
   _snapCamera() {
     const cfg = MODE_CONFIG[this.mode] || MODE_CONFIG.walk;
+    if (this.cameraMode === 'firstPerson') {
+      const eyeH = FIRST_PERSON_EYE_Y[this.mode] || 1.82;
+      this._desiredCam.set(this.pos.x, this.pos.y + eyeH, this.pos.z);
+      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.5;
+      if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+      this.camera.position.copy(this._desiredCam);
+      const cosP = Math.cos(this.camPitch);
+      this._smoothLookAt.set(
+        this._desiredCam.x - Math.sin(this.camYaw) * cosP * 18,
+        this._desiredCam.y + Math.sin(this.camPitch) * 18,
+        this._desiredCam.z - Math.cos(this.camYaw) * cosP * 18
+      );
+      this.camera.lookAt(this._smoothLookAt);
+      return;
+    }
+
+    if (this.cameraMode === 'shoulder') {
+      const dist = cfg.camDist * 0.52 * this.camZoom;
+      const horiz = Math.cos(this.camPitch) * dist;
+      const vert = Math.sin(this.camPitch) * dist + cfg.camH * 0.34;
+      const rightX = Math.cos(this.camYaw);
+      const rightZ = -Math.sin(this.camYaw);
+      this._desiredCam.set(
+        this.pos.x + Math.sin(this.camYaw) * horiz + rightX * 0.92,
+        this.pos.y + vert,
+        this.pos.z + Math.cos(this.camYaw) * horiz + rightZ * 0.92
+      );
+      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.3;
+      if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+      this.camera.position.copy(this._desiredCam);
+      this._smoothLookAt.set(
+        this.pos.x - Math.sin(this.camYaw) * 3.2 + rightX * 0.58,
+        this.pos.y + 1.85,
+        this.pos.z - Math.cos(this.camYaw) * 3.2 + rightZ * 0.58
+      );
+      this.camera.lookAt(this._smoothLookAt);
+      return;
+    }
+
     const dist = cfg.camDist * this.camZoom;
     const horiz = Math.cos(this.camPitch) * dist;
     const vert = Math.sin(this.camPitch) * dist + cfg.camH * 0.45;
@@ -1292,6 +1452,60 @@ export class PlayerController {
       this._headPitch += (targetHeadPitch - this._headPitch) * damp8;
       b.head.rotation.y = this._headYaw;
       b.head.rotation.x = this._headPitch;
+      b.head.rotation.z += (0 - b.head.rotation.z) * damp8;
+    }
+
+    // 4b. Interactive mascot emotes ('wave' & 'cheer') blended smoothly over base pose
+    const em = this._emote;
+    let emoteName = em.active;
+    if (emoteName) {
+      em.elapsed += dt;
+      if (em.elapsed >= em.duration) {
+        em.active = null;
+        emoteName = null;
+      }
+    }
+    if (emoteName) {
+      const fadeIn = clamp(em.elapsed / 0.18, 0, 1);
+      const fadeOut = clamp((em.duration - em.elapsed) / 0.25, 0, 1);
+      const targetBlend = Math.min(fadeIn, fadeOut);
+      em.blend += (targetBlend - em.blend) * (1 - Math.exp(-18 * dt));
+    } else if (em.blend > 0.001) {
+      em.blend = Math.max(0, em.blend - dt / 0.25);
+    } else {
+      em.blend = 0;
+    }
+
+    const w = em.blend;
+    const poseName = emoteName || em.lastName;
+    if (w > 0.001 && poseName === 'wave') {
+      const waveRx = -2.65;
+      const waveRz = 0.35 + Math.sin(t * 14) * 0.32;
+      if (b.rightArm) {
+        b.rightArm.rotation.x += (waveRx - b.rightArm.rotation.x) * w;
+        b.rightArm.rotation.z += (waveRz - b.rightArm.rotation.z) * w;
+      }
+      if (b.head) {
+        b.head.rotation.z += (0.16 * w - b.head.rotation.z) * damp10;
+        b.head.rotation.y += (-0.18 * w);
+      }
+      b.group.rotation.z += Math.sin(t * 7) * 0.055 * w;
+      this._earBounce = Math.max(this._earBounce, 0.55 * w);
+    } else if (w > 0.001 && poseName === 'cheer') {
+      const bounce = Math.sin(t * 16) * 0.08;
+      const cheerRx = -2.75 + bounce;
+      if (b.leftArm) {
+        b.leftArm.rotation.x += (cheerRx - b.leftArm.rotation.x) * w;
+        b.leftArm.rotation.z += (-0.42 - bounce * 0.5 - b.leftArm.rotation.z) * w;
+      }
+      if (b.rightArm) {
+        b.rightArm.rotation.x += (cheerRx - b.rightArm.rotation.x) * w;
+        b.rightArm.rotation.z += (0.42 + bounce * 0.5 - b.rightArm.rotation.z) * w;
+      }
+      if (b.head) {
+        b.head.rotation.x += (-0.16 * w);
+      }
+      this._earBounce = Math.max(this._earBounce, 0.7 * w);
     }
 
     // 5. Ear perk & wiggle
@@ -1326,6 +1540,7 @@ export class PlayerController {
     const boost = !!(this.keys.ShiftLeft || this.keys.ShiftRight);
     const jumpUp = !!this.keys.Space;
     const descend = !!(this.keys.KeyC || this.keys.ControlLeft);
+    const airBrake = !!this.keys.KeyX;
 
     if (this.keys.KeyQ) this.camYaw += 1.9 * dt;
     if (this.keys.KeyE) this.camYaw -= 1.9 * dt;
@@ -1336,12 +1551,19 @@ export class PlayerController {
     this._prevSpeed = this.speed;
     this._dustCooldown = Math.max(0, this._dustCooldown - dt);
     this._carExhaustCooldown = Math.max(0, this._carExhaustCooldown - dt);
+    this._airBrakeCooldown = Math.max(0, this._airBrakeCooldown - dt);
     let braking = false;
 
+    if (this._emote.active && (boost || jumpUp || descend || Math.abs(this.speed) > 4.5)) {
+      this._emote.active = null;
+    }
+
     if (this.mode === 'jetpack') {
-      // Free 3D jetpack flight!
+      // Free 3D jetpack flight with hover stabilization, X-key air-brake & ground-effect cushion
       this.yaw += turn * cfg.turnSpeed * dt;
-      if (!this.dragging) {
+      if (this.cameraMode === 'firstPerson' && Math.abs(turn) > 0.01 && !this.dragging) {
+        this.camYaw += turn * cfg.turnSpeed * dt;
+      } else if (!this.dragging) {
         // Gently align camera behind flying bear
         const diff = Math.atan2(Math.sin(this.yaw - this.camYaw), Math.cos(this.yaw - this.camYaw));
         this.camYaw += diff * Math.min(1, dt * 3.2);
@@ -1349,24 +1571,44 @@ export class PlayerController {
       const fwdX = -Math.sin(this.yaw);
       const fwdZ = -Math.cos(this.yaw);
 
-      const targetVx = fwdX * forward * maxSpd;
-      const targetVz = fwdZ * forward * maxSpd;
-      this.vel.x += (targetVx - this.vel.x) * Math.min(1, dt * 5.0);
-      this.vel.z += (targetVz - this.vel.z) * Math.min(1, dt * 5.0);
+      const brakingAir = airBrake && !this.grounded;
+      const targetVx = brakingAir ? 0 : fwdX * forward * maxSpd;
+      const targetVz = brakingAir ? 0 : fwdZ * forward * maxSpd;
+      const horizDamp = Math.min(1, dt * (brakingAir ? 12.5 : 5.0));
+      this.vel.x += (targetVx - this.vel.x) * horizDamp;
+      this.vel.z += (targetVz - this.vel.z) * horizDamp;
 
-      let targetVy = -1.2; // gentle hover sink unless Space held
+      const curHorizSpd = Math.hypot(this.vel.x, this.vel.z);
+      let targetVy = curHorizSpd < 4.5 ? Math.sin(t * 2.6) * 0.18 : 0;
       let thrust = 0.35;
-      if (jumpUp) {
+      if (brakingAir) {
+        targetVy = 0;
+        thrust = 0.72;
+      } else if (jumpUp) {
         targetVy = boost ? 28 : 18;
         thrust = 1.0;
       } else if (descend) {
         targetVy = -20;
         thrust = 0.1;
       } else if (Math.abs(forward) > 0.1) {
-        targetVy = 0.2;
+        targetVy = 0;
         thrust = boost ? 0.95 : 0.65;
       }
-      this.vy += (targetVy - this.vy) * Math.min(1, dt * 5.5);
+      this.vy += (targetVy - this.vy) * Math.min(1, dt * (brakingAir ? 10.5 : 5.5));
+
+      // Ground-effect soft-landing cushion when gently descending near terrain
+      const preGroundY = this.terrain.getHeight(this.pos.x, this.pos.z);
+      const preAlt = Math.max(0, this.pos.y - preGroundY);
+      if (!brakingAir && !descend && this.vy < -3 && preAlt < 3.2) {
+        this.vy += (-2.5 - this.vy) * Math.min(1, dt * 7.5);
+      }
+
+      if (brakingAir && this._airBrakeCooldown <= 0) {
+        this._airBrakeCooldown = 0.5;
+        this._spawnDualExhaust(0.145, 0.82, 0.34, 4.2, -2.2, true);
+        this._spawnDualExhaust(0.145, 0.82, 0.34, 3.4, -1.8, false);
+        this.audio?.playAirBrake?.();
+      }
 
       this.pos.x += this.vel.x * dt;
       this.pos.z += this.vel.z * dt;
@@ -1385,12 +1627,13 @@ export class PlayerController {
       this.speed = Math.hypot(this.vel.x, this.vel.z);
 
       const activeThrust = this.grounded && !jumpUp ? 0 : thrust;
-      this.audio.setJetpackThrust(activeThrust, boost);
+      const hovering = !this.grounded && !jumpUp && !descend && !boost && !brakingAir && this.speed < 5;
+      this.audio?.setJetpackThrust?.(activeThrust, boost, hovering);
 
       // Smooth thrust ramp + dynamic dual-nozzle flames & instanced exhaust
       const bear = this.models.bear;
       const activeFlame = !this.grounded || jumpUp || Math.abs(forward) > 0.1;
-      const targetFlame = activeFlame ? (boost ? 1.55 : 0.85 + thrust * 0.45) : 0;
+      const targetFlame = activeFlame ? (boost ? 1.55 : (brakingAir ? 1.38 : 0.85 + thrust * 0.45)) : 0;
       this._flameThrust += (targetFlame - this._flameThrust) * (1 - Math.exp(-14 * dt));
 
       if (bear.flameL && bear.flameR) {
@@ -1432,7 +1675,9 @@ export class PlayerController {
         this._pitch += (this._slope.pitch * 0.45 - this._pitch) * orientDamp;
         this._roll += (this._slope.roll * 0.35 - this._roll) * orientDamp;
       } else {
-        const targetPitch = -forward * (boost ? 0.34 : 0.22) + clamp(this.vy * 0.011, -0.16, 0.22);
+        const targetPitch = brakingAir
+          ? 0.24
+          : (-forward * (boost ? 0.34 : 0.22) + clamp(this.vy * 0.011, -0.16, 0.22));
         const targetRoll = clamp(turn * 0.38, -0.38, 0.38);
         this._pitch += (targetPitch - this._pitch) * orientDamp;
         this._roll += (targetRoll - this._roll) * orientDamp;
@@ -1440,9 +1685,19 @@ export class PlayerController {
     } else {
       // Grounded walking / cycling / driving physics
       const turnFactor = this.mode === 'walk' ? 1 : (Math.abs(this.speed) > 0.5 ? Math.sign(this.speed) : 1);
-      this.yaw += turn * cfg.turnSpeed * dt * turnFactor;
+      const dYaw = turn * cfg.turnSpeed * dt * turnFactor;
+      this.yaw += dYaw;
 
-      if (!this.dragging && Math.abs(forward) > 0.05) {
+      if (this.cameraMode === 'firstPerson' && this.mode === 'walk') {
+        if (Math.abs(turn) > 0.01 && !this.dragging) {
+          this.camYaw += dYaw;
+        } else if (Math.abs(forward) > 0.05) {
+          const diff = Math.atan2(Math.sin(this.camYaw - this.yaw), Math.cos(this.camYaw - this.yaw));
+          this.yaw += diff * Math.min(1, dt * 10.0);
+        }
+      } else if (this.cameraMode === 'firstPerson' && Math.abs(turn) > 0.01 && !this.dragging) {
+        this.camYaw += dYaw;
+      } else if (!this.dragging && Math.abs(forward) > 0.05) {
         const diff = Math.atan2(Math.sin(this.yaw - this.camYaw), Math.cos(this.yaw - this.camYaw));
         this.camYaw += diff * Math.min(1, dt * 3.5);
       }
@@ -1465,7 +1720,7 @@ export class PlayerController {
         this._squashVel = 1.25;
         this._earBounce = 1.0;
         this._spawnDustBurst(this.pos.x, groundY, this.pos.z, 7, 2.5);
-        this.audio.playJump?.(false);
+        this.audio?.playJump?.(false);
       }
 
       if (!this.grounded || this.pos.y > groundY + 0.05) {
@@ -1614,7 +1869,7 @@ export class PlayerController {
         const ringTint = this.mode === 'dragon' ? 0xffa670 : 0xede6da;
         this._spawnLandingRing(this.pos.x, this.pos.y, this.pos.z, ringScale, ringTint);
       }
-      this.audio.playLand?.(impact);
+      this.audio?.playLand?.(impact);
     }
 
     // Clamp to campus bounds
@@ -1633,7 +1888,7 @@ export class PlayerController {
       this._updateBearAnimation(dt, t, forward, turn, boost);
       if (this.mode === 'walk' && this.grounded && Math.abs(this.speed) > 1.5) {
         if (Math.floor(prevAnimTime / Math.PI) !== Math.floor(this.animTime / Math.PI)) {
-          this.audio.playFootstep?.(boost);
+          this.audio?.playFootstep?.(boost, this.cameraMode === 'firstPerson');
         }
       }
     } else {
@@ -1663,15 +1918,15 @@ export class PlayerController {
     const speedNorm = clamp(Math.abs(this.speed) / cfg.sprintSpeed, 0, 1);
     const speedForWind = clamp((Math.abs(this.speed) - 14) / 68, 0, 1);
     const altForWind = clamp(this.altitude / 70, 0, 0.75);
-    this.audio.setWindLevel?.(clamp(speedForWind * 0.85 + altForWind * 0.55, 0, 1));
-    this.audio.setVehicleMotion?.(this.mode, speedNorm, boost);
-    this.audio.updateAmbient?.(this.pos, dt);
+    this.audio?.setWindLevel?.(clamp(speedForWind * 0.85 + altForWind * 0.55, 0, 1));
+    this.audio?.setVehicleMotion?.(this.mode, speedNorm, boost);
+    this.audio?.updateAmbient?.(this.pos, dt);
 
     // Update single-draw-call instanced particle system & pooled landing rings
     this._updateParticles(dt);
     this._updateLandingRings(dt);
 
-    // Speed-reactive zero-GC third-person follow camera
+    // Speed-reactive zero-GC multi-mode camera (follow, shoulder, firstPerson)
     const fovAdd = (FOV_BOOST_MAX[this.mode] || 3) * speedNorm
       + ((this.mode === 'jetpack' || this.mode === 'dragon') && boost ? 3 * Math.max(0.35, speedNorm) : 0);
     const targetFov = BASE_FOV + fovAdd;
@@ -1686,32 +1941,89 @@ export class PlayerController {
     this._camDipVel += dipForce * dt;
     this._camDip = clamp(this._camDip + this._camDipVel * dt, -0.1, 0.75);
 
-    const pullback = 1 + speedNorm * (boost ? 0.16 : 0.08);
-    const dist = cfg.camDist * this.camZoom * pullback;
-    const horiz = Math.cos(this.camPitch) * dist;
-    const vert = Math.sin(this.camPitch) * dist + cfg.camH * 0.45;
+    // Subtle grounded walk head-bob for first-person mode (damped to 0 when idle/flying/vehicle)
+    const isFpWalking = this.cameraMode === 'firstPerson' && this.mode === 'walk' && this.grounded && Math.abs(this.speed) > 0.35;
+    const fpBobScale = isFpWalking ? clamp(Math.abs(this.speed) / 12, 0, 1.25) : 0;
+    const targetHeadBobY = isFpWalking ? Math.sin(this.animTime * 2) * 0.032 * fpBobScale : 0;
+    const targetHeadBobSway = isFpWalking ? Math.cos(this.animTime) * 0.022 * fpBobScale : 0;
+    const bobDamp = 1 - Math.exp(-12 * dt);
+    this._headBobY += (targetHeadBobY - this._headBobY) * bobDamp;
+    this._headBobSway += (targetHeadBobSway - this._headBobSway) * bobDamp;
 
-    this._desiredCam.set(
-      this.pos.x + Math.sin(this.camYaw) * horiz,
-      this.pos.y + vert - this._camDip * 0.5,
-      this.pos.z + Math.cos(this.camYaw) * horiz
-    );
-    const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.6;
-    if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
-
-    this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-8.5 * dt));
-
-    // Smooth velocity look-ahead target
     const leadFwdX = -Math.sin(this.yaw);
     const leadFwdZ = -Math.cos(this.yaw);
     const leadDist = speedNorm * ((this.mode === 'jetpack' || this.mode === 'dragon') ? 3.2 : 1.7);
     const leadY = this.mode === 'jetpack' ? clamp(this.vy * 0.075, -1.2, 1.4) : 0;
-    this._lookTarget.set(
-      this.pos.x + leadFwdX * leadDist,
-      this.pos.y + 2.2 + leadY - this._camDip,
-      this.pos.z + leadFwdZ * leadDist
-    );
-    this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-10.5 * dt));
+
+    if (this.cameraMode === 'firstPerson') {
+      const eyeH = FIRST_PERSON_EYE_Y[this.mode] || 1.82;
+      const rightX = Math.cos(this.camYaw);
+      const rightZ = -Math.sin(this.camYaw);
+      this._desiredCam.set(
+        this.pos.x + rightX * this._headBobSway,
+        this.pos.y + eyeH + this._headBobY - this._camDip * 0.35,
+        this.pos.z + rightZ * this._headBobSway
+      );
+      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.5;
+      if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+
+      this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-18.0 * dt));
+
+      const cosP = Math.cos(this.camPitch);
+      this._lookTarget.set(
+        this._desiredCam.x - Math.sin(this.camYaw) * cosP * 18,
+        this._desiredCam.y + Math.sin(this.camPitch) * 18,
+        this._desiredCam.z - Math.cos(this.camYaw) * cosP * 18
+      );
+      this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-20.0 * dt));
+    } else if (this.cameraMode === 'shoulder') {
+      const pullback = 1 + speedNorm * (boost ? 0.12 : 0.06);
+      const dist = cfg.camDist * 0.52 * this.camZoom * pullback;
+      const horiz = Math.cos(this.camPitch) * dist;
+      const vert = Math.sin(this.camPitch) * dist + cfg.camH * 0.34;
+      const rightX = Math.cos(this.camYaw);
+      const rightZ = -Math.sin(this.camYaw);
+
+      this._desiredCam.set(
+        this.pos.x + Math.sin(this.camYaw) * horiz + rightX * 0.92,
+        this.pos.y + vert - this._camDip * 0.45,
+        this.pos.z + Math.cos(this.camYaw) * horiz + rightZ * 0.92
+      );
+      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.3;
+      if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+
+      this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-10.5 * dt));
+
+      const shoulderAhead = 3.2 + leadDist;
+      this._lookTarget.set(
+        this.pos.x - Math.sin(this.camYaw) * shoulderAhead + rightX * 0.58,
+        this.pos.y + 1.85 + leadY * 0.6 - this._camDip * 0.7,
+        this.pos.z - Math.cos(this.camYaw) * shoulderAhead + rightZ * 0.58
+      );
+      this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-12.0 * dt));
+    } else {
+      const pullback = 1 + speedNorm * (boost ? 0.16 : 0.08);
+      const dist = cfg.camDist * this.camZoom * pullback;
+      const horiz = Math.cos(this.camPitch) * dist;
+      const vert = Math.sin(this.camPitch) * dist + cfg.camH * 0.45;
+
+      this._desiredCam.set(
+        this.pos.x + Math.sin(this.camYaw) * horiz,
+        this.pos.y + vert - this._camDip * 0.5,
+        this.pos.z + Math.cos(this.camYaw) * horiz
+      );
+      const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 1.6;
+      if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
+
+      this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-8.5 * dt));
+
+      this._lookTarget.set(
+        this.pos.x + leadFwdX * leadDist,
+        this.pos.y + 2.2 + leadY - this._camDip,
+        this.pos.z + leadFwdZ * leadDist
+      );
+      this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-10.5 * dt));
+    }
 
     // Subtle banking tilt in jetpack / dragon / bike turns, zeroed in walk/idle
     const canBankCam = this.mode === 'jetpack' || this.mode === 'dragon' || this.mode === 'bike';

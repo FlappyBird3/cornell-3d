@@ -2410,7 +2410,417 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
     container.add(sh);
   }
 
+  // 7. Architectural facades, canopies & rooftop mechanical crowns for Upson, Rhodes North, Carpenter, Hollister & Kimball
+  container.add(buildEngQuadHallFacadesAndRooftops(ctx, shared, nightEmissives, animatedRefs));
+
   return container;
+}
+
+function addHvacFanRotorUnit(parent, x, y, z, shared, animatedRefs, radius = 1.15) {
+  animatedRefs.hvacRotors = animatedRefs.hvacRotors || [];
+  const unit = new THREE.Group();
+  unit.position.set(x, y, z);
+
+  // Outer cylindrical cooling-tower fan shroud (open-ended DoubleSide shell + rim)
+  shared._hvacShroudMat =
+    shared._hvacShroudMat ||
+    new THREE.MeshStandardMaterial({
+      color: PALETTE.steelDark,
+      roughness: 0.4,
+      metalness: 0.55,
+      side: THREE.DoubleSide,
+    });
+  const shroud = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius * 1.06, 0.95, 12, 1, true),
+    shared._hvacShroudMat
+  );
+  shroud.position.y = 0.475;
+  enableShadows(shroud, true, true);
+  unit.add(shroud);
+
+  // Top bezel ring & dark recessed fan well
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(radius, 0.08, 6, 14),
+    shared.silverPanel
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.95;
+  unit.add(rim);
+
+  const well = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.94, radius * 0.94, 0.12, 12),
+    shared.jetBlack
+  );
+  well.position.y = 0.12;
+  unit.add(well);
+
+  // Spinning cross-blade rotor group animated around Y by buildRegion's update() loop
+  const rotor = new THREE.Group();
+  rotor.position.y = 0.62;
+  const hub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.22, 0.22, 8),
+    shared.silverPanel
+  );
+  rotor.add(hub);
+  const bladeLen = radius * 1.72;
+  for (let b = 0; b < 2; b++) {
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(bladeLen, 0.05, 0.24),
+      shared.silverPanel
+    );
+    blade.rotation.y = (b * Math.PI) / 2;
+    blade.rotation.x = 0.22;
+    rotor.add(blade);
+  }
+  unit.add(rotor);
+  animatedRefs.hvacRotors.push(rotor);
+  parent.add(unit);
+}
+
+function buildEngQuadHallFacadesAndRooftops(ctx, shared, nightEmissives, animatedRefs) {
+  const g = new THREE.Group();
+  g.name = 'EngQuadHallFacadesAndRooftops';
+  animatedRefs.hvacRotors = animatedRefs.hvacRotors || [];
+
+  const champagneAlumMat = new THREE.MeshStandardMaterial({
+    color: 0xd5cec2,
+    roughness: 0.3,
+    metalness: 0.74,
+  });
+  const brushedAlumMat = new THREE.MeshStandardMaterial({
+    color: 0xcbd2da,
+    roughness: 0.32,
+    metalness: 0.72,
+  });
+  const anodizedDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x262b33,
+    roughness: 0.42,
+    metalness: 0.6,
+  });
+  const warmSoffitMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3d8,
+    emissive: new THREE.Color(PALETTE.warmGlow),
+    emissiveIntensity: 0.35,
+    roughness: 0.25,
+  });
+  nightEmissives.push({ mat: warmSoffitMat, day: 0.2, night: 1.55 });
+
+  const interiorGlassGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x89aec4,
+    emissive: new THREE.Color(0xffc97d),
+    emissiveIntensity: 0.14,
+    roughness: 0.16,
+    metalness: 0.32,
+  });
+  nightEmissives.push({ mat: interiorGlassGlowMat, day: 0.12, night: 0.92 });
+
+  const sampleMaxH = (pts) => {
+    let m = -Infinity;
+    for (const [px, pz] of pts) m = Math.max(m, ctx.getHeight(px, pz));
+    return m;
+  };
+
+  // --------------------------------------------------------------------------
+  // 1. UPSON HALL (2017 Perkins&Will Renovation) — 5 stories (18.25m)
+  //    OSM x=[134.4, 218.0], z=[429.4, 508.0]
+  // --------------------------------------------------------------------------
+  const upsonMaxH = sampleMaxH([
+    [134.4, 429.4], [176.0, 429.4], [218.0, 429.4],
+    [134.4, 468.0], [218.0, 468.0],
+    [134.4, 508.0], [176.0, 508.0], [218.0, 508.0],
+  ]);
+  const upsonEaveY = upsonMaxH + 5 * 3.65;
+  const upsonRoofY = upsonEaveY + 0.76;
+
+  // InstancedMesh vertical champagne/silver anodized-aluminum solar-shading fins across floors 2-5
+  const finPositions = [];
+  const finFloor2Bot = upsonMaxH + 3.65;
+  const finFullH = 4 * 3.65; // floors 2-5
+  for (let fx = 138.0; fx <= 214.0; fx += 3.2) {
+    // Keep fins above the 2-story North Entrance Lounge overhang around x=144..160
+    const overLounge = fx >= 144.0 && fx <= 160.0;
+    const fH = overLounge ? 3 * 3.65 : finFullH;
+    const fY = overLounge ? upsonMaxH + 7.3 + fH * 0.5 : finFloor2Bot + fH * 0.5;
+    finPositions.push({ x: fx, y: fY, z: 429.18, ry: 0, sy: fH });
+  }
+  for (let fz = 434.0; fz <= 502.0; fz += 3.2) {
+    finPositions.push({ x: 218.22, y: finFloor2Bot + finFullH * 0.5, z: fz, ry: Math.PI / 2, sy: finFullH });
+  }
+  const finGeo = new THREE.BoxGeometry(0.14, 1.0, 0.56);
+  const finInst = new THREE.InstancedMesh(finGeo, champagneAlumMat, finPositions.length);
+  const finDummy = new THREE.Object3D();
+  for (let i = 0; i < finPositions.length; i++) {
+    const fp = finPositions[i];
+    finDummy.position.set(fp.x, fp.y, fp.z);
+    finDummy.rotation.set(0, fp.ry, 0);
+    finDummy.scale.set(1, fp.sy, 1);
+    finDummy.updateMatrix();
+    finInst.setMatrixAt(i, finDummy.matrix);
+  }
+  finInst.instanceMatrix.needsUpdate = true;
+  enableShadows(finInst, true, false);
+  g.add(finInst);
+
+  // Dark anodized horizontal floor-slab spandrel bands along North (z=429.2) & East (x=218.2)
+  for (let fl = 1; fl <= 5; fl++) {
+    const fy = upsonMaxH + fl * 3.65;
+    const hBand = fl === 5 ? 0.52 : 0.36;
+    addBox(g, 76.4, hBand, 0.32, anodizedDarkMat, 176.0, fy, 429.22, false, false);
+    addBox(g, 0.32, hBand, 68.4, anodizedDarkMat, 218.18, fy, 468.0, false, false);
+  }
+
+  // Upson 2-story cantilevered glazed North Entrance Lounge & overhanging dark-steel canopy (x=152.0, z=429.2..433.8)
+  const upEntryY = ctx.getHeight(152.0, 431.5);
+  const upLoungeG = new THREE.Group();
+  upLoungeG.position.set(152.0, upEntryY, 431.5);
+  // Sunk foundation plinth
+  addBox(upLoungeG, 14.4, 2.2, 4.8, shared.concreteDark, 0, -0.95, 0, false, true);
+  // 2-story recessed glazed lounge volume
+  addBox(upLoungeG, 13.6, 6.9, 4.2, interiorGlassGlowMat, 0, 3.55, 0, false, false);
+  // Dark-steel structural frame mullions around lounge
+  for (const mx of [-6.8, -3.4, 0, 3.4, 6.8]) {
+    addBox(upLoungeG, 0.22, 7.1, 0.26, anodizedDarkMat, mx, 3.55, 2.15, true, false);
+    addBox(upLoungeG, 0.22, 7.1, 0.26, anodizedDarkMat, mx, 3.55, -2.15, false, false);
+  }
+  addBox(upLoungeG, 14.0, 0.34, 4.45, anodizedDarkMat, 0, 3.65, 0, false, false);
+  // Overhanging cantilevered dark-steel canopy & warm dusk/night emissive soffit strips
+  addBox(upLoungeG, 15.8, 0.44, 5.6, anodizedDarkMat, 0, 7.32, 0.35, true, true);
+  addBox(upLoungeG, 16.0, 0.14, 5.75, champagneAlumMat, 0, 7.56, 0.35, false, false);
+  for (const sz of [-1.4, 0.4, 1.8]) {
+    addBox(upLoungeG, 14.2, 0.08, 0.34, warmSoffitMat, 0, 7.06, sz, false, false);
+  }
+  g.add(upLoungeG);
+
+  // Upson Rooftop Lab Mechanical Penthouse (x=176, z=468, y=upsonRoofY)
+  const upPent = new THREE.Group();
+  upPent.position.set(176.0, upsonRoofY, 468.0);
+  // Recessed mechanical core
+  addBox(upPent, 18.4, 2.9, 11.2, shared.steelDark, 0, 1.45, 0, true, true);
+  // Slatted dark-steel acoustic screen perimeter
+  for (let sy = 0.55; sy <= 3.15; sy += 0.52) {
+    addBox(upPent, 22.0, 0.18, 0.16, anodizedDarkMat, 0, sy, 6.8, false, false);
+    addBox(upPent, 22.0, 0.18, 0.16, anodizedDarkMat, 0, sy, -6.8, false, false);
+    addBox(upPent, 0.16, 0.18, 13.6, anodizedDarkMat, -11.0, sy, 0, false, false);
+    addBox(upPent, 0.16, 0.18, 13.6, anodizedDarkMat, 11.0, sy, 0, false, false);
+  }
+  for (const px of [-11.0, -5.5, 0, 5.5, 11.0]) {
+    addBox(upPent, 0.24, 3.5, 0.24, anodizedDarkMat, px, 1.75, 6.8, true, false);
+    addBox(upPent, 0.24, 3.5, 0.24, anodizedDarkMat, px, 1.75, -6.8, true, false);
+  }
+  // Top coping trim frame
+  addBox(upPent, 22.3, 0.24, 0.36, brushedAlumMat, 0, 3.52, 6.8, false, false);
+  addBox(upPent, 22.3, 0.24, 0.36, brushedAlumMat, 0, 3.52, -6.8, false, false);
+  addBox(upPent, 0.36, 0.24, 13.9, brushedAlumMat, -11.0, 3.52, 0, false, false);
+  addBox(upPent, 0.36, 0.24, 13.9, brushedAlumMat, 11.0, 3.52, 0, false, false);
+  // Twin lab fume-hood exhaust stacks with conical weather nozzles
+  for (const sx of [-4.2, 4.2]) {
+    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 4.4, 10), brushedAlumMat);
+    stack.position.set(sx, 5.0, -2.4);
+    enableShadows(stack, true, false);
+    upPent.add(stack);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.66, 0.9, 10), anodizedDarkMat);
+    nozzle.position.set(sx, 7.6, -2.4);
+    upPent.add(nozzle);
+  }
+  // 2 recessed cylindrical cooling-tower fan shrouds with spinning cross-blade rotors
+  addHvacFanRotorUnit(upPent, -4.6, 2.9, 2.2, shared, animatedRefs, 1.25);
+  addHvacFanRotorUnit(upPent, 4.6, 2.9, 2.2, shared, animatedRefs, 1.25);
+  g.add(upPent);
+
+  // --------------------------------------------------------------------------
+  // 2. RHODES HALL NORTH HOY RD ENTRANCE (Gwathmey Siegel Atrium Drum & Canopy)
+  //    x=265.0, z=476.5 (aligned with addEntrancePlaza('Rhodes', 265.0, 473.2, Math.PI))
+  // --------------------------------------------------------------------------
+  const rhNorthY = ctx.getHeight(265.0, 476.5);
+  const rhAtrium = new THREE.Group();
+  rhAtrium.position.set(265.0, rhNorthY, 476.5);
+  // Sunk granite/limestone threshold plinth
+  addBox(rhAtrium, 11.8, 2.0, 5.2, shared.limestone, 0, -0.85, -0.6, false, true);
+  // 2-story recessed glazed cylindrical atrium drum
+  const drumGlass = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 7.5, 18), interiorGlassGlowMat);
+  drumGlass.position.set(0, 3.85, 0.4);
+  enableShadows(drumGlass, false, false);
+  rhAtrium.add(drumGlass);
+  const drumCap = new THREE.Mesh(new THREE.CylinderGeometry(4.45, 4.45, 0.45, 18), brushedAlumMat);
+  drumCap.position.set(0, 7.75, 0.4);
+  enableShadows(drumCap, true, false);
+  rhAtrium.add(drumCap);
+  const drumMidRing = new THREE.Mesh(new THREE.CylinderGeometry(4.32, 4.32, 0.28, 18), brushedAlumMat);
+  drumMidRing.position.set(0, 4.15, 0.4);
+  rhAtrium.add(drumMidRing);
+  for (let a = 0; a < 9; a++) {
+    const ang = Math.PI + (a / 8) * Math.PI;
+    addBox(rhAtrium, 0.14, 7.5, 0.18, brushedAlumMat, Math.cos(ang) * 4.28, 3.85, 0.4 + Math.sin(ang) * 4.28, false, false);
+  }
+  // Twin cylindrical precast limestone portico columns flanking the Hoy Rd entry
+  for (const cx of [-4.8, 4.8]) {
+    const colBaseY = ctx.getHeight(265.0 + cx, 474.8) - rhNorthY;
+    const colH = Math.max(4.4, 4.35 - (colBaseY - 0.8));
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, colH, 12), shared.limestone);
+    col.position.set(cx, 4.35 - colH * 0.5, -1.7);
+    enableShadows(col, true, true);
+    rhAtrium.add(col);
+  }
+  // Cantilevered silver-aluminum entrance canopy with Carnelian accent fascia & warm backlit soffit
+  addBox(rhAtrium, 12.6, 0.36, 4.4, brushedAlumMat, 0, 4.5, -1.2, true, true);
+  addBox(rhAtrium, 12.8, 0.14, 4.55, shared.carnelian, 0, 4.28, -1.2, false, false);
+  addBox(rhAtrium, 10.4, 0.08, 0.42, warmSoffitMat, 0, 4.26, -2.4, false, false);
+  addBox(rhAtrium, 10.4, 0.08, 0.42, warmSoffitMat, 0, 4.26, -0.4, false, false);
+  g.add(rhAtrium);
+
+  // --------------------------------------------------------------------------
+  // 3. CARPENTER HALL (Mid-Century South Quad Portico & Rooftop Clerestory)
+  //    OSM x=[8.1, 65.3], z=[338.8, 388.2], 2 stories => eaveY = maxH + 7.3
+  //    (Strictly clear of sector_sv_086 North forecourt at z=338.5)
+  // --------------------------------------------------------------------------
+  const carpMaxH = sampleMaxH([
+    [8.1, 338.8], [36.7, 338.8], [65.3, 338.8],
+    [8.1, 388.2], [36.7, 388.2], [65.3, 388.2],
+  ]);
+  const carpEaveY = carpMaxH + 2 * 3.65;
+  const carpSouthY = ctx.getHeight(52.0, 388.4);
+
+  // Travertine/limestone horizontal cornice & mid-level spandrel band along South Quad facade
+  addBox(g, 55.6, 0.38, 0.48, shared.limestone, 36.7, carpEaveY + 0.14, 388.4, true, false);
+  addBox(g, 55.2, 0.32, 0.36, shared.offWhite, 36.7, carpMaxH + 3.65, 388.38, false, false);
+
+  // Recessed full-height mullioned glass reading-room curtain wall with warm interior dusk glow
+  const carpPortico = new THREE.Group();
+  carpPortico.position.set(52.0, carpSouthY, 388.4);
+  addBox(carpPortico, 15.6, 6.7, 0.35, interiorGlassGlowMat, 0, 3.45, -0.05, false, false);
+  for (let i = -3; i <= 3; i++) {
+    addBox(carpPortico, 0.14, 6.8, 0.24, brushedAlumMat, i * 2.45, 3.45, 0.12, false, false);
+  }
+  // Deep cantilevered limestone entrance canopy supported by 4 slender cylindrical limestone columns
+  addBox(carpPortico, 13.8, 0.44, 3.6, shared.limestone, 0, 4.18, 1.65, true, true);
+  addBox(carpPortico, 14.0, 0.12, 3.74, shared.offWhite, 0, 4.44, 1.65, false, false);
+  addBox(carpPortico, 11.4, 0.08, 0.34, warmSoffitMat, 0, 3.94, 1.8, false, false);
+  for (const cx of [-5.6, -2.0, 2.0, 5.6]) {
+    const cGnd = ctx.getHeight(52.0 + cx, 391.2) - carpSouthY;
+    const cH = Math.max(4.0, 4.02 - (cGnd - 0.65));
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, cH, 10), shared.limestone);
+    col.position.set(cx, 4.02 - cH * 0.5, 2.8);
+    enableShadows(col, true, true);
+    carpPortico.add(col);
+  }
+  g.add(carpPortico);
+
+  // Raised central rooftop clerestory daylighting monitor (18m x 2.2m x 12m at x=36.7, z=363.5)
+  const carpClerestory = new THREE.Group();
+  carpClerestory.position.set(36.7, carpEaveY + 0.76, 363.5);
+  addBox(carpClerestory, 18.2, 0.45, 12.2, shared.limestone, 0, 0.22, 0, true, true);
+  addBox(carpClerestory, 17.8, 1.75, 11.8, interiorGlassGlowMat, 0, 1.25, 0, false, false);
+  for (let mx = -8.4; mx <= 8.41; mx += 2.8) {
+    addBox(carpClerestory, 0.14, 1.85, 0.18, anodizedDarkMat, mx, 1.25, 5.95, false, false);
+    addBox(carpClerestory, 0.14, 1.85, 0.18, anodizedDarkMat, mx, 1.25, -5.95, false, false);
+  }
+  for (let mz = -4.0; mz <= 4.01; mz += 4.0) {
+    addBox(carpClerestory, 0.18, 1.85, 0.14, anodizedDarkMat, -8.95, 1.25, mz, false, false);
+    addBox(carpClerestory, 0.18, 1.85, 0.14, anodizedDarkMat, 8.95, 1.25, mz, false, false);
+  }
+  addBox(carpClerestory, 19.2, 0.32, 13.2, anodizedDarkMat, 0, 2.28, 0, true, true);
+  g.add(carpClerestory);
+
+  // --------------------------------------------------------------------------
+  // 4. HOLLISTER HALL (East Quad Facade Mullions, Canopy & Rooftop Hydraulics Penthouse)
+  //    OSM x=[-25.7, 24.9], z=[366.5, 455.5], 4 stories => eaveY = maxH + 14.6
+  //    (Strictly clear of sector_sv_087 South podium at z=454.5)
+  // --------------------------------------------------------------------------
+  const hollMaxH = sampleMaxH([
+    [-25.7, 366.5], [24.9, 366.5],
+    [-25.7, 410.0], [24.9, 410.0],
+    [-25.7, 455.5], [24.9, 455.5],
+  ]);
+  const hollWallH = 4 * 3.65;
+  const hollEaveY = hollMaxH + hollWallH;
+
+  // Horizontal limestone spandrel bands at floors 2-4 + parapet fascia along East facade (x=25.1, z=376..444)
+  for (let fl = 1; fl <= 4; fl++) {
+    const fy = hollMaxH + fl * 3.65;
+    addBox(g, 0.34, fl === 4 ? 0.44 : 0.36, 68.4, shared.limestone, 25.12, fy, 410.0, false, false);
+  }
+  // InstancedMesh vertical brushed-aluminum curtain-wall mullions along East facade (z=376..444)
+  const hollMullionZs = [];
+  for (let hz = 376.0; hz <= 444.01; hz += 3.4) {
+    hollMullionZs.push(hz);
+  }
+  const hollMGeo = new THREE.BoxGeometry(0.2, 1.0, 0.14);
+  const hollMInst = new THREE.InstancedMesh(hollMGeo, brushedAlumMat, hollMullionZs.length);
+  for (let i = 0; i < hollMullionZs.length; i++) {
+    const hz = hollMullionZs[i];
+    const clearsDoor = Math.abs(hz - 415.0) < 3.6;
+    const mH = clearsDoor ? hollWallH - 4.0 : hollWallH - 0.3;
+    const mY = clearsDoor ? hollMaxH + 4.0 + mH * 0.5 : hollMaxH + hollWallH * 0.5;
+    finDummy.position.set(25.16, mY, hz);
+    finDummy.rotation.set(0, 0, 0);
+    finDummy.scale.set(1, mH, 1);
+    finDummy.updateMatrix();
+    hollMInst.setMatrixAt(i, finDummy.matrix);
+  }
+  hollMInst.instanceMatrix.needsUpdate = true;
+  g.add(hollMInst);
+
+  // Crisp cantilevered East entrance canopy with warm backlit soffit at (x=25.2, z=415.0)
+  const hollEastY = ctx.getHeight(26.2, 415.0);
+  addBox(g, 3.2, 0.34, 9.4, anodizedDarkMat, 26.5, hollEastY + 3.92, 415.0, true, true);
+  addBox(g, 3.32, 0.1, 9.52, brushedAlumMat, 26.5, hollEastY + 4.12, 415.0, false, false);
+  addBox(g, 0.38, 0.08, 8.2, warmSoffitMat, 26.8, hollEastY + 3.72, 415.0, false, false);
+
+  // Rooftop hydraulics/environmental-lab screened mechanical penthouse + twin stacks + 1 spinning rotor
+  const hollPent = new THREE.Group();
+  hollPent.position.set(0.0, hollEaveY + 0.76, 410.0);
+  addBox(hollPent, 12.6, 2.5, 8.8, shared.steelDark, 0, 1.25, 0, true, true);
+  for (let sy = 0.5; sy <= 2.6; sy += 0.52) {
+    addBox(hollPent, 14.2, 0.16, 0.14, anodizedDarkMat, 0, sy, 5.1, false, false);
+    addBox(hollPent, 14.2, 0.16, 0.14, anodizedDarkMat, 0, sy, -5.1, false, false);
+    addBox(hollPent, 0.14, 0.16, 10.2, anodizedDarkMat, -7.1, sy, 0, false, false);
+    addBox(hollPent, 0.14, 0.16, 10.2, anodizedDarkMat, 7.1, sy, 0, false, false);
+  }
+  addBox(hollPent, 14.4, 0.22, 10.4, brushedAlumMat, 0, 2.86, 0, false, false);
+  for (const sz of [-2.4, 2.4]) {
+    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 3.6, 10), brushedAlumMat);
+    stack.position.set(-3.6, 4.4, sz);
+    enableShadows(stack, true, false);
+    hollPent.add(stack);
+  }
+  addHvacFanRotorUnit(hollPent, 2.8, 2.95, 0, shared, animatedRefs, 1.15);
+  g.add(hollPent);
+
+  // --------------------------------------------------------------------------
+  // 5. KIMBALL HALL (North Quad Modernist Entry Bay & Stair-Tower Glazing)
+  //    OSM x=[99.7, 127.2], z=[431.0, 472.9], 3 stories => eaveY = maxH + 10.95
+  //    (Strictly clear of sector_sv_098 South utility enclosure)
+  // --------------------------------------------------------------------------
+  const kimbMaxH = sampleMaxH([
+    [99.7, 431.0], [127.2, 431.0],
+    [99.7, 472.9], [127.2, 472.9],
+  ]);
+  const kimbWallH = 3 * 3.65;
+  const kimbNorthY = ctx.getHeight(113.5, 430.8);
+
+  // Recessed modernist entry vestibule with cantilevered concrete canopy & warm soffit strip
+  const kimbEntry = new THREE.Group();
+  kimbEntry.position.set(113.5, kimbNorthY, 430.8);
+  addBox(kimbEntry, 8.2, 3.7, 0.6, interiorGlassGlowMat, 0, 1.85, 0.05, false, false);
+  for (const mx of [-4.0, -1.8, 1.8, 4.0]) {
+    addBox(kimbEntry, 0.18, 3.85, 0.42, anodizedDarkMat, mx, 1.92, -0.1, true, false);
+  }
+  addBox(kimbEntry, 9.8, 0.36, 3.2, shared.limestone, 0, 3.96, -1.35, true, true);
+  addBox(kimbEntry, 9.95, 0.1, 3.34, anodizedDarkMat, 0, 4.18, -1.35, false, false);
+  addBox(kimbEntry, 8.0, 0.08, 0.34, warmSoffitMat, 0, 3.74, -1.5, false, false);
+  g.add(kimbEntry);
+
+  // Full-height vertical aluminum-mullioned stair-tower glazing strip flanking the entry bay
+  const stairX = 105.6;
+  addBox(g, 3.4, kimbWallH - 0.5, 0.36, interiorGlassGlowMat, stairX, kimbMaxH + kimbWallH * 0.5, 430.76, false, false);
+  for (const sx of [-1.7, -0.58, 0.58, 1.7]) {
+    addBox(g, 0.14, kimbWallH - 0.3, 0.24, brushedAlumMat, stairX + sx, kimbMaxH + kimbWallH * 0.5, 430.62, false, false);
+  }
+  for (let fl = 1; fl <= 3; fl++) {
+    addBox(g, 3.6, 0.22, 0.28, brushedAlumMat, stairX, kimbMaxH + fl * 3.65, 430.62, false, false);
+  }
+
+  return g;
 }
 
 // ============================================================================
@@ -3529,6 +3939,8 @@ function buildRhodesAndGrummanRearFacades(ctx, shared, nightEmissives, animatedR
   animatedRefs.rhodesBeaconMat = rhBeaconMat;
   addBox(g, 16.0, 3.4, 9.5, shared.steelDark, 240.0, rhEaveY + 1.85, 516.0, true, true);
   addBox(g, 16.4, 0.32, 9.9, alumMullionMat, 240.0, rhEaveY + 3.65, 516.0, false, false);
+  addHvacFanRotorUnit(g, 235.4, rhEaveY + 3.8, 516.0, shared, animatedRefs, 1.15);
+  addHvacFanRotorUnit(g, 244.6, rhEaveY + 3.8, 516.0, shared, animatedRefs, 1.15);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 3.2, 8), alumMullionMat);
   mast.position.set(240.0, rhEaveY + 5.2, 516.0);
   g.add(mast);

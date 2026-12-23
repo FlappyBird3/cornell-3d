@@ -558,14 +558,55 @@ export function buildRegion(ctx) {
   // Main 11-story windowless warm-brick brutalist tower shaft (Ulrich Franzen, 1969)
   placeMesh(bradfield, new THREE.BoxGeometry(23, 38.0, 17), mats.bradfieldBrick, 0, 20.2, 0);
 
-  // Twin projecting sheer brick mechanical & elevator shafts on East & West facades (Franzen's signature articulated profile)
+  // Brutalist dark-concrete piloti arcade piers & deep shadow reveals (y=0..4.2) on North, South & East faces
+  placeMesh(bradfield, new THREE.BoxGeometry(22.4, 4.1, 0.55), mats.arcadeVoid, 0, 2.05, -8.35, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(22.4, 4.1, 0.55), mats.arcadeVoid, 0, 2.05, 8.35, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(0.55, 4.1, 16.4), mats.arcadeVoid, 11.35, 2.05, 0, false);
+  for (const px of [-9.6, -5.6, -1.8, 1.8, 5.6, 9.6]) {
+    placeMesh(bradfield, new THREE.BoxGeometry(1.15, 4.3, 1.25), mats.darkConcrete, px, 2.1, -8.45);
+    placeMesh(bradfield, new THREE.BoxGeometry(1.15, 4.3, 1.25), mats.darkConcrete, px, 2.1, 8.45);
+  }
+  for (const pz of [-6.4, -2.2, 2.2, 6.4]) {
+    placeMesh(bradfield, new THREE.BoxGeometry(1.25, 4.3, 1.15), mats.darkConcrete, 11.45, 2.1, pz);
+  }
+  placeMesh(bradfield, new THREE.BoxGeometry(23.6, 0.55, 17.6), mats.concrete, 0, 4.3, 0);
+
+  // Twin projecting sheer brick mechanical & elevator shafts on East & West facades (Franzen's articulated profile)
   for (const sx of [-12.6, 12.6]) {
-    placeMesh(bradfield, new THREE.BoxGeometry(2.6, 38.4, 5.2), mats.bradfieldBrick, sx, 20.4, -4.6);
-    placeMesh(bradfield, new THREE.BoxGeometry(2.6, 38.4, 5.2), mats.bradfieldBrick, sx, 20.4, 4.6);
+    const dir = Math.sign(sx);
+    for (const sz of [-4.6, 4.6]) {
+      placeMesh(bradfield, new THREE.BoxGeometry(2.6, 38.4, 5.2), mats.bradfieldBrick, sx, 20.4, sz);
+      // Recessed dark-concrete vertical shadow reveal slots separating shaft from main brick core
+      placeMesh(bradfield, new THREE.BoxGeometry(0.45, 38.0, 0.38), mats.darkConcrete, dir * 11.55, 20.2, sz - 2.62, false);
+      placeMesh(bradfield, new THREE.BoxGeometry(0.45, 38.0, 0.38), mats.darkConcrete, dir * 11.55, 20.2, sz + 2.62, false);
+      // Stepped corbeled brick pilaster fins framing outer shaft corners
+      placeMesh(bradfield, new THREE.BoxGeometry(0.7, 36.2, 0.65), mats.bradfieldBrick, sx + dir * 1.35, 19.3, sz - 2.2);
+      placeMesh(bradfield, new THREE.BoxGeometry(0.7, 36.2, 0.65), mats.bradfieldBrick, sx + dir * 1.35, 19.3, sz + 2.2);
+      placeMesh(bradfield, new THREE.BoxGeometry(0.55, 31.0, 1.6), mats.bradfieldBrick, sx + dir * 1.25, 16.8, sz);
+      // Cantilevered brick exhaust-hood cowl & dark horizontal louver grille capping shaft below y=38.6
+      placeMesh(bradfield, new THREE.BoxGeometry(3.4, 1.35, 5.7), mats.bradfieldBrick, sx + dir * 0.45, 37.9, sz);
+      placeMesh(bradfield, new THREE.BoxGeometry(3.6, 0.24, 5.9), mats.concrete, sx + dir * 0.45, 38.62, sz);
+      for (let ly = 36.6; ly <= 37.15; ly += 0.25) {
+        placeMesh(bradfield, new THREE.BoxGeometry(0.22, 0.1, 4.4), mats.jetBlack, sx + dir * 1.36, ly, sz, false);
+      }
+    }
   }
   // Projecting central brick stairwell piers on North & South sheer walls
   for (const sz of [-9.4, 9.4]) {
+    const dir = Math.sign(sz);
     placeMesh(bradfield, new THREE.BoxGeometry(6.8, 38.4, 2.0), mats.bradfieldBrick, 0, 20.4, sz);
+    // Recessed vertical shadow reveal slots
+    placeMesh(bradfield, new THREE.BoxGeometry(0.38, 38.0, 0.45), mats.darkConcrete, -3.45, 20.2, dir * 8.55, false);
+    placeMesh(bradfield, new THREE.BoxGeometry(0.38, 38.0, 0.45), mats.darkConcrete, 3.45, 20.2, dir * 8.55, false);
+    // Stepped corbeled brick pilaster fins
+    placeMesh(bradfield, new THREE.BoxGeometry(0.8, 36.0, 0.7), mats.bradfieldBrick, -2.9, 19.2, sz + dir * 1.05);
+    placeMesh(bradfield, new THREE.BoxGeometry(0.8, 36.0, 0.7), mats.bradfieldBrick, 2.9, 19.2, sz + dir * 1.05);
+    // Cantilevered brick exhaust-hood cowl & louver grille below y=38.6
+    placeMesh(bradfield, new THREE.BoxGeometry(7.3, 1.35, 2.85), mats.bradfieldBrick, 0, 37.9, sz + dir * 0.45);
+    placeMesh(bradfield, new THREE.BoxGeometry(7.5, 0.24, 3.05), mats.concrete, 0, 38.62, sz + dir * 0.45);
+    for (let ly = 36.6; ly <= 37.15; ly += 0.25) {
+      placeMesh(bradfield, new THREE.BoxGeometry(5.6, 0.1, 0.22), mats.jetBlack, 0, ly, sz + dir * 1.06, false);
+    }
   }
 
   // Subtle horizontal concrete relief reveals across the monolithic brick shaft
@@ -573,13 +614,43 @@ export function buildRegion(ctx) {
     placeMesh(bradfield, new THREE.BoxGeometry(23.5, 0.45, 17.5), mats.concrete, 0, bandY, 0);
   }
 
-  // Signature 11th-story continuous dark-glass ribbon window band right beneath the cantilevered parapet
+  // Signature 11th-story continuous dark-glass ribbon window band with dark-bronze mullions & concrete sun-hood fins
   placeMesh(bradfield, new THREE.BoxGeometry(22.4, 2.2, 16.4), mats.darkConcrete, 0, 39.8, 0);
   placeMesh(bradfield, new THREE.BoxGeometry(22.7, 1.55, 16.7), mats.mullionGlass, 0, 39.8, 0, false);
+  for (let mx = -10.5; mx <= 10.51; mx += 2.1) {
+    placeMesh(bradfield, new THREE.BoxGeometry(0.14, 1.7, 0.22), mats.darkBronzeSpandrel, mx, 39.8, 8.4, false);
+    placeMesh(bradfield, new THREE.BoxGeometry(0.14, 1.7, 0.22), mats.darkBronzeSpandrel, mx, 39.8, -8.4, false);
+    placeMesh(bradfield, new THREE.BoxGeometry(0.24, 0.9, 0.72), mats.concrete, mx, 40.35, 8.65, false);
+    placeMesh(bradfield, new THREE.BoxGeometry(0.24, 0.9, 0.72), mats.concrete, mx, 40.35, -8.65, false);
+  }
+  for (let mz = -7.2; mz <= 7.21; mz += 2.4) {
+    placeMesh(bradfield, new THREE.BoxGeometry(0.22, 1.7, 0.14), mats.darkBronzeSpandrel, 11.4, 39.8, mz, false);
+    placeMesh(bradfield, new THREE.BoxGeometry(0.22, 1.7, 0.14), mats.darkBronzeSpandrel, -11.4, 39.8, mz, false);
+    placeMesh(bradfield, new THREE.BoxGeometry(0.72, 0.9, 0.24), mats.concrete, 11.65, 40.35, mz, false);
+    placeMesh(bradfield, new THREE.BoxGeometry(0.72, 0.9, 0.24), mats.concrete, -11.65, 40.35, mz, false);
+  }
 
   // Stark cantilevered top parapet & mechanical penthouse (up to y + 44m)
   placeMesh(bradfield, new THREE.BoxGeometry(25.2, 1.35, 19.2), mats.bradfieldBrick, 0, 41.35, 0);
   placeMesh(bradfield, new THREE.BoxGeometry(25.6, 0.32, 19.6), mats.concrete, 0, 42.15, 0);
+  // Perimeter concrete maintenance catwalk curb, 4 corner brick exhaust bulkheads & SW meteorological mast
+  placeMesh(bradfield, new THREE.BoxGeometry(23.2, 0.36, 0.45), mats.concrete, 0, 42.48, 8.65, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(23.2, 0.36, 0.45), mats.concrete, 0, 42.48, -8.65, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(0.45, 0.36, 17.2), mats.concrete, -11.4, 42.48, 0, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(0.45, 0.36, 17.2), mats.concrete, 11.4, 42.48, 0, false);
+  for (const bx of [-10.6, 10.6]) {
+    for (const bz of [-7.6, 7.6]) {
+      placeMesh(bradfield, new THREE.BoxGeometry(2.3, 1.35, 2.3), mats.bradfieldBrick, bx, 42.95, bz);
+      placeMesh(bradfield, new THREE.BoxGeometry(2.45, 0.28, 2.45), mats.steel, bx, 43.72, bz, false);
+    }
+  }
+  // Slender stainless-steel meteorological anemometer/sensor mast on SW parapet corner
+  placeMesh(bradfield, new THREE.CylinderGeometry(0.06, 0.1, 5.2, 8), mats.barrelMetal, -11.3, 44.8, 8.3, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(1.4, 0.06, 0.06), mats.barrelMetal, -11.3, 47.0, 8.3, false);
+  placeMesh(bradfield, new THREE.BoxGeometry(0.06, 0.06, 1.4), mats.barrelMetal, -11.3, 46.6, 8.3, false);
+  for (const [ax, az] of [[-12.0, 8.3], [-10.6, 8.3], [-11.3, 9.0]]) {
+    placeMesh(bradfield, new THREE.SphereGeometry(0.11, 6, 6), mats.crispWhite, ax, 47.05, az, false);
+  }
   placeMesh(bradfield, new THREE.BoxGeometry(19.0, 2.1, 13.0), mats.darkConcrete, 0, 43.0, 0);
   // Roof slab cap at y + 44m
   placeMesh(bradfield, new THREE.BoxGeometry(19.8, 0.45, 13.8), mats.concrete, 0, 44.0, 0);
@@ -2039,10 +2110,59 @@ export function buildRegion(ctx) {
   placeMesh(mann, new THREE.BoxGeometry(21.0, 0.28, 0.55), mats.limestone, 0, 20.04, -19.65);
   placeMesh(mann, new THREE.BoxGeometry(0.55, 0.28, 39.8), mats.limestone, -10.25, 20.04, 0);
   placeMesh(mann, new THREE.BoxGeometry(0.55, 0.28, 39.8), mats.limestone, 10.25, 20.04, 0);
-  // Raised rooftop clerestory daylighting monitor crowning the penthouse
+  // Raised rooftop clerestory daylighting monitor crowning the penthouse with bronze mullion ribs & stair bulkhead
   placeMesh(mann, new THREE.BoxGeometry(14.2, 1.85, 28.0), mats.mullionGlass, 0, 20.8, 0, false);
+  for (let mz = -12.0; mz <= 12.01; mz += 4.0) {
+    placeMesh(mann, new THREE.BoxGeometry(0.16, 1.9, 0.16), mats.darkBronzeSpandrel, -7.15, 20.8, mz, false);
+    placeMesh(mann, new THREE.BoxGeometry(0.16, 1.9, 0.16), mats.darkBronzeSpandrel, 7.15, 20.8, mz, false);
+  }
   placeMesh(mann, new THREE.BoxGeometry(15.4, 0.42, 29.2), mats.slateRoof, 0, 21.88, 0);
   placeMesh(mann, new THREE.BoxGeometry(15.6, 0.18, 29.4), mats.limestone, 0, 22.14, 0);
+  // Compact limestone roof-access stair bulkhead on South penthouse deck
+  placeMesh(mann, new THREE.BoxGeometry(4.2, 2.55, 5.0), mats.limestone, 6.4, 21.2, 16.0);
+  placeMesh(mann, new THREE.BoxGeometry(4.45, 0.22, 5.25), mats.creamStone, 6.4, 22.58, 16.0);
+  placeMesh(mann, new THREE.BoxGeometry(1.15, 2.05, 0.14), mats.steel, 6.4, 20.95, 13.46, false);
+
+  // 2000s East Reading Wing & Glazed Skylight Atrium Connector (x=+12..+34, width 22m, depth 36m)
+  placeMesh(mann, new THREE.BoxGeometry(23.5, 4.4, 38.0), mats.darkConcrete, 23.0, -1.8, 0);
+  placeMesh(mann, new THREE.BoxGeometry(22.0, 12.6, 36.0), mats.limestone, 23.0, 6.5, 0);
+  placeMesh(mann, new THREE.BoxGeometry(22.35, 10.6, 31.6), mats.mullionGlass, 23.0, 6.6, 0, false);
+  for (const hy of [4.2, 8.4, 12.6]) {
+    placeMesh(mann, new THREE.BoxGeometry(22.6, 0.55, 36.6), mats.creamStone, 23.0, hy, 0);
+  }
+  for (let ez = -14.0; ez <= 14.01; ez += 4.66) {
+    placeMesh(mann, new THREE.BoxGeometry(0.24, 12.4, 0.22), mats.darkBronzeSpandrel, 34.18, 6.5, ez, false);
+  }
+  for (let ex = 14.0; ex <= 32.01; ex += 4.5) {
+    placeMesh(mann, new THREE.BoxGeometry(0.22, 12.4, 0.24), mats.darkBronzeSpandrel, ex, 6.5, 18.12, false);
+    placeMesh(mann, new THREE.BoxGeometry(0.22, 12.4, 0.24), mats.darkBronzeSpandrel, ex, 6.5, -18.12, false);
+  }
+  // Pitched glazed skylight atrium roof crowning the East Reading Wing with dark-bronze structural mullion ribs
+  const ewSkyW = 14.8;
+  const ewSkyD = 30.0;
+  const ewSkyH = 2.6;
+  const ewGableShape = new THREE.Shape();
+  ewGableShape.moveTo(-ewSkyW / 2, 0);
+  ewGableShape.lineTo(ewSkyW / 2, 0);
+  ewGableShape.lineTo(0, ewSkyH);
+  ewGableShape.closePath();
+  const ewGableGeo = new THREE.ExtrudeGeometry(ewGableShape, { depth: ewSkyD, bevelEnabled: false });
+  ewGableGeo.translate(0, 0, -ewSkyD / 2);
+  placeMesh(mann, new THREE.BoxGeometry(ewSkyW + 0.6, 0.55, ewSkyD + 0.6), mats.limestone, 22.5, 13.05, 0);
+  placeMesh(mann, ewGableGeo, mats.greenhouseGlass, 22.5, 13.3, 0, false);
+  placeMesh(mann, new THREE.BoxGeometry(0.26, 0.28, ewSkyD + 0.4), mats.darkBronzeSpandrel, 22.5, 13.3 + ewSkyH + 0.05, 0, false);
+  const ewSlopeLen = Math.hypot(ewSkyW / 2, ewSkyH) + 0.12;
+  const ewSlopeAng = Math.atan2(ewSkyH, ewSkyW / 2);
+  const ewRibGeo = new THREE.BoxGeometry(ewSlopeLen, 0.14, 0.14);
+  for (let rz = -14.0; rz <= 14.01; rz += 4.66) {
+    for (const side of [-1, 1]) {
+      const rib = placeMesh(mann, ewRibGeo, mats.darkBronzeSpandrel, 22.5 + side * (ewSkyW / 4), 13.3 + ewSkyH * 0.5, rz, false);
+      rib.rotation.z = -side * ewSlopeAng;
+    }
+  }
+  // Low screened rooftop mechanical unit on East Reading Wing roof
+  placeMesh(mann, new THREE.BoxGeometry(4.4, 2.0, 6.2), mats.darkConcrete, 31.4, 13.8, -12.6);
+  placeMesh(mann, new THREE.BoxGeometry(5.0, 2.35, 6.8), mats.steel, 31.4, 13.95, -12.6);
 
   // Horizontal mid-century Stripped Classicism spandrel bands & continuous vertical limestone piers
   for (const hy of [4.6, 9.2, 13.8]) {
@@ -2627,6 +2747,71 @@ export function buildRegion(ctx) {
     placeMesh(ghRange, new THREE.BoxGeometry(7.2, 0.9, 0.16), ghSignMat, 0, wallY + 0.45, 17.46, false);
 
     anchors.plantScienceGreenhouses = new THREE.Vector3(ghCenterX, ghBaseY, ghCenterZ);
+
+    // Plant Science Rooftop Botanical Headhouse Monitors & Central Lab Exhaust Screen (OSM x=[556.7, 692.9], z=[-57.1, -6.2])
+    let psMaxH = -Infinity;
+    for (const [rx, rz] of [
+      [556.7, -57.1], [624.8, -57.1], [692.9, -57.1],
+      [556.7, -6.2], [624.8, -6.2], [692.9, -6.2],
+    ]) {
+      psMaxH = Math.max(psMaxH, getH(rx, rz));
+    }
+    const psRoofY = psMaxH + 14.6 + 0.76;
+    const psRoofG = new THREE.Group();
+    psRoofG.name = 'plantScienceRooftopMonitors';
+    psRoofG.position.set(624.8, psRoofY, -31.6);
+    group.add(psRoofG);
+
+    // Twin glazed gabled rooftop botanical greenhouse monitors (~22m x 3.4m x 10m each)
+    const monW = 10.0;
+    const monL = 22.0;
+    const monWallH = 1.65;
+    const monPeakH = 1.75;
+    const monGable = new THREE.Shape();
+    monGable.moveTo(-monW / 2, 0);
+    monGable.lineTo(monW / 2, 0);
+    monGable.lineTo(0, monPeakH);
+    monGable.closePath();
+    const monGableGeo = new THREE.ExtrudeGeometry(monGable, { depth: monL, bevelEnabled: false });
+    monGableGeo.translate(0, 0, -monL / 2);
+    monGableGeo.rotateY(Math.PI / 2);
+    const monSlopeLen = Math.hypot(monW / 2, monPeakH) + 0.1;
+    const monSlopeAng = Math.atan2(monPeakH, monW / 2);
+    const monRafterGeo = new THREE.BoxGeometry(0.12, 0.14, monSlopeLen);
+
+    for (const mx of [-36.0, 36.0]) {
+      const mon = new THREE.Group();
+      mon.position.set(mx, 0, 0);
+      placeMesh(mon, new THREE.BoxGeometry(monL + 0.4, 0.48, monW + 0.4), mats.limestone, 0, 0.24, 0);
+      placeMesh(mon, new THREE.BoxGeometry(monL, monWallH, monW), mats.greenhouseGlass, 0, 0.48 + monWallH * 0.5, 0, false);
+      placeMesh(mon, monGableGeo, mats.greenhouseGlass, 0, 0.48 + monWallH, 0, false);
+      placeMesh(mon, new THREE.BoxGeometry(monL + 0.3, 0.22, 0.24), mats.crispWhite, 0, 0.48 + monWallH + monPeakH + 0.04, 0, false);
+      // Warm dusk interior botanical grow-light strips (0 PointLights)
+      placeMesh(mon, new THREE.BoxGeometry(monL - 2.4, 0.1, 0.28), mats.warmLamp, 0, 0.48 + monWallH + 0.35, -2.0, false);
+      placeMesh(mon, new THREE.BoxGeometry(monL - 2.4, 0.1, 0.28), mats.warmLamp, 0, 0.48 + monWallH + 0.35, 2.0, false);
+      for (let rx = -9.0; rx <= 9.01; rx += 3.0) {
+        placeMesh(mon, new THREE.BoxGeometry(0.12, monWallH, 0.12), mats.crispWhite, rx, 0.48 + monWallH * 0.5, -monW / 2 - 0.03, false);
+        placeMesh(mon, new THREE.BoxGeometry(0.12, monWallH, 0.12), mats.crispWhite, rx, 0.48 + monWallH * 0.5, monW / 2 + 0.03, false);
+        for (const side of [-1, 1]) {
+          const rf = placeMesh(mon, monRafterGeo, mats.crispWhite, rx, 0.48 + monWallH + monPeakH * 0.5, side * (monW / 4), false);
+          rf.rotation.x = side * monSlopeAng;
+        }
+      }
+      psRoofG.add(mon);
+    }
+
+    // Central screened white-metal lab fume-hood exhaust penthouse between the two botanical monitors
+    placeMesh(psRoofG, new THREE.BoxGeometry(16.0, 2.8, 10.4), mats.darkConcrete, 0, 1.4, 0);
+    for (let sy = 0.55; sy <= 2.95; sy += 0.48) {
+      placeMesh(psRoofG, new THREE.BoxGeometry(18.2, 0.16, 0.14), mats.crispWhite, 0, sy, 6.0, false);
+      placeMesh(psRoofG, new THREE.BoxGeometry(18.2, 0.16, 0.14), mats.crispWhite, 0, sy, -6.0, false);
+      placeMesh(psRoofG, new THREE.BoxGeometry(0.14, 0.16, 12.0), mats.crispWhite, -9.1, sy, 0, false);
+      placeMesh(psRoofG, new THREE.BoxGeometry(0.14, 0.16, 12.0), mats.crispWhite, 9.1, sy, 0, false);
+    }
+    placeMesh(psRoofG, new THREE.BoxGeometry(18.5, 0.22, 12.3), mats.barrelMetal, 0, 3.22, 0, false);
+    for (const sx of [-4.8, 0, 4.8]) {
+      placeMesh(psRoofG, new THREE.CylinderGeometry(0.46, 0.54, 3.6, 10), mats.barrelMetal, sx, 4.6, 0);
+    }
   }
 
   // =========================================================================
@@ -2677,6 +2862,44 @@ export function buildRegion(ctx) {
     addPlanter(warren, -8.4, 0.05, 5.4, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
     addPlanter(warren, 8.4, 0.05, 5.4, 2.0, 1.6, mats.limestone, mats.soil, mats.foliage);
     addBench(warren, -9.2, getH(wx - 9.2, wz + 9.2) - wy, 9.2, 0, mats.wood, mats.jetBlack);
+
+    // Symmetrical Beaux-Arts flanking-wing pediments & pilasters on West & East projecting South wings (local x=+/-34, z=+18.4)
+    const wingPedShape = new THREE.Shape();
+    wingPedShape.moveTo(-6.6, 0);
+    wingPedShape.lineTo(6.6, 0);
+    wingPedShape.lineTo(0, 2.15);
+    wingPedShape.closePath();
+    const wingPedGeo = new THREE.ExtrudeGeometry(wingPedShape, { depth: 0.7, bevelEnabled: false });
+    for (const wingX of [-34.0, 34.0]) {
+      const wingGndY = getH(wx + wingX, wz + 18.4) - wy;
+      placeMesh(warren, new THREE.BoxGeometry(13.6, 2.2, 1.6), mats.limestone, wingX, wingGndY - 0.15, 18.4);
+      for (const px of [-5.2, -1.8, 1.8, 5.2]) {
+        placeMesh(warren, new THREE.BoxGeometry(0.75, 10.6, 0.55), mats.creamStone, wingX + px, wingGndY + 6.1, 18.55);
+      }
+      placeMesh(warren, new THREE.BoxGeometry(13.8, 0.95, 1.35), mats.creamStone, wingX, wingGndY + 11.75, 18.5);
+      placeMesh(warren, wingPedGeo, mats.limestone, wingX, wingGndY + 12.22, 18.18);
+      placeMesh(warren, new THREE.BoxGeometry(14.0, 0.25, 1.5), mats.limestone, wingX, wingGndY + 12.2, 18.55);
+    }
+
+    // Low Indiana-limestone courtyard balustrade walls with coping caps framing Warren's U-shaped South approach lawn
+    for (const side of [-1, 1]) {
+      const bx = side * 23.5;
+      for (let bz = 5.5; bz <= 17.5; bz += 3.0) {
+        const bGnd = getH(wx + bx, wz + bz) - wy;
+        placeMesh(warren, new THREE.BoxGeometry(0.55, 1.15, 3.05), mats.limestone, bx, bGnd + 0.3, bz);
+        placeMesh(warren, new THREE.BoxGeometry(0.72, 0.16, 3.1), mats.creamStone, bx, bGnd + 0.94, bz);
+      }
+      // Corner pier + front return balustrade leaving central entry lawn wide open (|x| < 11)
+      const cGnd = getH(wx + bx, wz + 18.6) - wy;
+      placeMesh(warren, new THREE.BoxGeometry(0.95, 1.45, 0.95), mats.creamStone, bx, cGnd + 0.45, 18.6);
+      for (let rx = 12.5; rx <= 22.0; rx += 3.15) {
+        const rGnd = getH(wx + side * rx, wz + 18.6) - wy;
+        placeMesh(warren, new THREE.BoxGeometry(3.2, 1.15, 0.55), mats.limestone, side * rx, rGnd + 0.3, 18.6);
+        placeMesh(warren, new THREE.BoxGeometry(3.25, 0.16, 0.72), mats.creamStone, side * rx, rGnd + 0.94, 18.6);
+      }
+      const endGnd = getH(wx + side * 11.0, wz + 18.6) - wy;
+      placeMesh(warren, new THREE.BoxGeometry(0.95, 1.45, 0.95), mats.creamStone, side * 11.0, endGnd + 0.45, 18.6);
+    }
     addBikeRack(warren, 9.5, getH(wx + 9.5, wz + 9.2) - wy, 9.2, 0, 6, mats.steel, mats.concrete);
     anchors.warrenHall = new THREE.Vector3(wx, wy, wz + 5);
 
@@ -3961,6 +4184,47 @@ export function buildRegion(ctx) {
     });
     addPlanter(emerson, -7.2, 0.05, -4.2, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
     addPlanter(emerson, 7.2, 0.05, -4.2, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
+
+    // West (x=692.6 => lx=-18.4) & South (z=-4.6 => lz=50.3) Ulrich Franzen vertical brick/precast structural piers
+    for (let wz = 3.0; wz <= 47.0; wz += 6.2) {
+      const pGnd = getH(emx - 18.4, emz + wz) - emy;
+      const pH = Math.max(10.0, emRoofY - pGnd + 0.4);
+      placeMesh(emerson, new THREE.BoxGeometry(0.95, pH, 1.15), mats.bradfieldBrick, -18.4, pGnd + pH * 0.5, wz);
+      placeMesh(emerson, new THREE.BoxGeometry(1.1, 0.45, 1.3), mats.creamStone, -18.4, emRoofY + 0.4, wz);
+    }
+    placeMesh(emerson, new THREE.BoxGeometry(1.15, 0.65, 48.0), mats.creamStone, -18.3, emRoofY + 0.35, 25.0);
+
+    for (let sx = -15.0; sx <= 31.0; sx += 6.5) {
+      const pGnd = getH(emx + sx, emz + 50.3) - emy;
+      const pH = Math.max(10.0, emRoofY - pGnd + 0.4);
+      placeMesh(emerson, new THREE.BoxGeometry(1.15, pH, 0.95), mats.bradfieldBrick, sx, pGnd + pH * 0.5, 50.3);
+      placeMesh(emerson, new THREE.BoxGeometry(1.3, 0.45, 1.1), mats.creamStone, sx, emRoofY + 0.4, 50.3);
+    }
+    placeMesh(emerson, new THREE.BoxGeometry(49.5, 0.65, 1.15), mats.creamStone, 8.0, emRoofY + 0.35, 50.2);
+
+    // Brutalist concrete rooftop mechanical penthouse, louver screens & twin lab exhaust stacks (emRoofY + 0.76)
+    const emPentY = emRoofY + 0.76;
+    placeMesh(emerson, new THREE.BoxGeometry(15.6, 2.9, 9.6), mats.concrete, 8.0, emPentY + 1.45, 25.0);
+    placeMesh(emerson, new THREE.BoxGeometry(16.2, 0.32, 10.2), mats.creamStone, 8.0, emPentY + 3.05, 25.0);
+    for (let ly = 0.65; ly <= 2.45; ly += 0.45) {
+      placeMesh(emerson, new THREE.BoxGeometry(12.8, 0.16, 0.16), mats.darkConcrete, 8.0, emPentY + ly, 29.88, false);
+      placeMesh(emerson, new THREE.BoxGeometry(12.8, 0.16, 0.16), mats.darkConcrete, 8.0, emPentY + ly, 20.12, false);
+    }
+    for (const sx of [4.2, 11.8]) {
+      placeMesh(emerson, new THREE.CylinderGeometry(0.45, 0.54, 3.6, 10), mats.barrelMetal, sx, emPentY + 4.8, 25.0);
+    }
+
+    // Grounded elevated brick-and-concrete terrace link from Emerson South (z=-4.5) toward Bradfield North plinth (z=5.5, x=720..732)
+    const linkLocalX = 15.0; // world x=726.0 (x=720..732)
+    const linkLocalZ = 55.4; // world z=+0.5 (z=-4.5..+5.5)
+    const linkGndY = getH(emx + linkLocalX, emz + linkLocalZ) - emy;
+    placeMesh(emerson, new THREE.BoxGeometry(12.0, 2.6, 10.4), mats.darkConcrete, linkLocalX, linkGndY - 0.85, linkLocalZ);
+    placeMesh(emerson, new THREE.BoxGeometry(12.2, 0.24, 10.6), mats.concrete, linkLocalX, linkGndY + 0.55, linkLocalZ);
+    for (const side of [-1, 1]) {
+      placeMesh(emerson, new THREE.BoxGeometry(0.65, 1.05, 10.4), mats.bradfieldBrick, linkLocalX + side * 5.75, linkGndY + 1.15, linkLocalZ);
+      placeMesh(emerson, new THREE.BoxGeometry(0.8, 0.16, 10.55), mats.creamStone, linkLocalX + side * 5.75, linkGndY + 1.74, linkLocalZ);
+    }
+
     anchors.emersonHall = new THREE.Vector3(emx, emy, emz - 5);
   }
 

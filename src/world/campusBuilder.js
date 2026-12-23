@@ -88,6 +88,83 @@ function findInteriorRoofPoint(pts, hx, hz) {
   return null;
 }
 
+function findInteriorRoofPoints(pts, hx, hz, maxCount = 3, minSep = 8.0) {
+  if (!pts || pts.length < 3 || maxCount <= 0) return [];
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  let vx = 0, vz = 0;
+  let area = 0;
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [x0, z0] = pts[i];
+    const [x1, z1] = pts[(i + 1) % n];
+    if (x0 < minX) minX = x0;
+    if (x0 > maxX) maxX = x0;
+    if (z0 < minZ) minZ = z0;
+    if (z0 > maxZ) maxZ = z0;
+    vx += x0;
+    vz += z0;
+    area += (x0 * z1 - x1 * z0);
+  }
+  vx /= n;
+  vz /= n;
+  const candidates = [
+    [(minX + maxX) * 0.5, (minZ + maxZ) * 0.5],
+    [vx, vz],
+  ];
+
+  const flip = area < 0;
+  const edges = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[i];
+    const p1 = pts[(i + 1) % n];
+    const [x0, z0] = flip ? p1 : p0;
+    const [x1, z1] = flip ? p0 : p1;
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    if (len < 1.0) continue;
+    edges.push({ len, mx: (x0 + x1) * 0.5, mz: (z0 + z1) * 0.5, inx: -dz / len, inz: dx / len });
+  }
+  edges.sort((a, b) => b.len - a.len);
+  const padA = Math.max(hx, hz) + 1.2;
+  const padB = Math.max(hx, hz) + 3.6;
+  for (let ei = 0; ei < Math.min(3, edges.length); ei++) {
+    const e = edges[ei];
+    candidates.push([e.mx + e.inx * padA, e.mz + e.inz * padA]);
+    candidates.push([e.mx + e.inx * padB, e.mz + e.inz * padB]);
+  }
+
+  for (let gx = 0; gx < 5; gx++) {
+    const fx = 0.14 + gx * 0.18;
+    const x = minX + (maxX - minX) * fx;
+    for (let gz = 0; gz < 5; gz++) {
+      const fz = 0.14 + gz * 0.18;
+      const z = minZ + (maxZ - minZ) * fz;
+      candidates.push([x, z]);
+    }
+  }
+
+  const minSepSq = minSep * minSep;
+  const selected = [];
+  for (const [cx, cz] of candidates) {
+    if (!isBoxInPolygon(pts, cx, cz, hx, hz)) continue;
+    let clear = true;
+    for (let i = 0; i < selected.length; i++) {
+      const dx = cx - selected[i][0];
+      const dz = cz - selected[i][1];
+      if (dx * dx + dz * dz < minSepSq) {
+        clear = false;
+        break;
+      }
+    }
+    if (clear) {
+      selected.push([cx, cz]);
+      if (selected.length >= maxCount) break;
+    }
+  }
+  return selected;
+}
+
 function createFacadeTextures(wallHex, trimHex, windowStyle) {
   const W = 512;
   const H = 512;
@@ -3243,6 +3320,14 @@ export class CampusBuilder {
         chimneyBrick: new THREE.MeshLambertMaterial({ color: '#8e4638' }),
         flueClay: new THREE.MeshStandardMaterial({ color: '#8c4a36', roughness: 0.86, metalness: 0.04 }),
         louverDark: new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.72, metalness: 0.25 }),
+        skylightGlass: new THREE.MeshStandardMaterial({
+          color: '#6b94b8',
+          emissive: new THREE.Color('#ffbe66'),
+          emissiveIntensity: 0,
+          roughness: 0.16,
+          metalness: 0.42,
+        }),
+        solarPanel: new THREE.MeshStandardMaterial({ color: '#17253e', roughness: 0.24, metalness: 0.58 }),
       };
     }
     return this._detailMats;
@@ -3497,15 +3582,38 @@ export class CampusBuilder {
           this.group.add(dripMesh);
         }
 
-        // Rooftop architectural penthouse on larger flat buildings (strictly inside polygon; skip Bowers CIS & Weill Hall)
+        // Rooftop architectural penthouse & silhouettes on larger flat buildings (strictly inside polygon; skip Bowers CIS & Weill Hall)
         const hasBespokeCrown = nameLower.includes('computing and information science') || nameLower.includes('weill hall');
+        const isGarage = nameLower.includes('garage');
         if (span > 16 && !hasBespokeCrown) {
+          const roofDeckY = eaveY + 0.76;
+          const usedPads = [];
+          const pickOpenPad = (hx, hz, minSep = 7.5) => {
+            const cands = findInteriorRoofPoints(b.p, hx, hz, 4, minSep);
+            const padR = Math.hypot(hx, hz);
+            for (const [cx, cz] of cands) {
+              let ok = true;
+              for (const u of usedPads) {
+                const need = padR + u.r + 1.0;
+                const dx = cx - u.x;
+                const dz = cz - u.z;
+                if (dx * dx + dz * dz < need * need) {
+                  ok = false;
+                  break;
+                }
+              }
+              if (ok) return [cx, cz];
+            }
+            return null;
+          };
+
           const pentW = Math.min(14, (maxX - minX) * 0.35);
           const pentD = Math.min(12, (maxZ - minZ) * 0.35);
           const pentPt = findInteriorRoofPoint(b.p, pentW * 0.5 + 0.8, pentD * 0.5 + 0.8);
           if (pentPt) {
             const px = pentPt[0];
             const pz = pentPt[1];
+            usedPads.push({ x: px, z: pz, r: Math.hypot(pentW * 0.5, pentD * 0.5) + 1.0 });
             const pent = new THREE.Mesh(
               new THREE.BoxGeometry(pentW, 2.8, pentD),
               getTrimMat(trimColor)
@@ -3551,6 +3659,166 @@ export class CampusBuilder {
               const cap = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.24, 8), dm.roofFlash);
               cap.position.set(px + sox, eaveY + 5.12, pz);
               this.group.add(cap);
+            }
+
+            // Upgraded slatted acoustic equipment screen, cooling-tower shrouds & ductwork trunk on larger roofs (span > 20)
+            if (span > 20) {
+              const scrW = pentW + 1.4;
+              const scrD = pentD + 1.4;
+              if (isBoxInPolygon(b.p, px, pz, scrW * 0.5 + 0.3, scrD * 0.5 + 0.3)) {
+                for (const slatY of [roofDeckY + 0.75, roofDeckY + 1.45, roofDeckY + 2.15]) {
+                  const sN = new THREE.Mesh(new THREE.BoxGeometry(scrW, 0.18, 0.12), dm.roofFlash);
+                  sN.position.set(px, slatY, pz - scrD * 0.5);
+                  this.group.add(sN);
+                  const sS = new THREE.Mesh(new THREE.BoxGeometry(scrW, 0.18, 0.12), dm.roofFlash);
+                  sS.position.set(px, slatY, pz + scrD * 0.5);
+                  this.group.add(sS);
+                  const sW = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, scrD), dm.roofFlash);
+                  sW.position.set(px - scrW * 0.5, slatY, pz);
+                  this.group.add(sW);
+                  const sE = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, scrD), dm.roofFlash);
+                  sE.position.set(px + scrW * 0.5, slatY, pz);
+                  this.group.add(sE);
+                }
+                for (const cxOff of [-scrW * 0.5, scrW * 0.5]) {
+                  for (const czOff of [-scrD * 0.5, scrD * 0.5]) {
+                    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.55, 0.18), dm.louverDark);
+                    post.position.set(px + cxOff, roofDeckY + 1.28, pz + czOff);
+                    this.group.add(post);
+                  }
+                }
+              }
+
+              // 1-2 low-poly 8-sided cylindrical cooling-tower fan shrouds with recessed dark fan wells
+              const fanCount = pentW >= 9.5 ? 2 : 1;
+              for (let fi = 0; fi < fanCount; fi++) {
+                const fx = fanCount === 2 ? px + (fi === 0 ? -pentW * 0.24 : pentW * 0.24) : px;
+                const fz = pz + (pentD >= 7 ? pentD * 0.22 : 0);
+                const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.98, 0.85, 8), dm.hvac);
+                shroud.position.set(fx, eaveY + 4.1, fz);
+                shroud.castShadow = true;
+                this.group.add(shroud);
+                const well = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.12, 8), dm.louverDark);
+                well.position.set(fx, eaveY + 4.5, fz);
+                this.group.add(well);
+              }
+
+              // Horizontal galvanized ductwork trunk bridging off penthouse along interior deck
+              const ductLen = 4.2;
+              const ductX = px + pentW * 0.5 + ductLen * 0.5;
+              if (isBoxInPolygon(b.p, ductX, pz, ductLen * 0.5 + 0.4, 0.9)) {
+                const duct = new THREE.Mesh(new THREE.BoxGeometry(ductLen, 0.68, 0.82), dm.hvac);
+                duct.position.set(ductX, roofDeckY + 0.62, pz);
+                duct.castShadow = true;
+                this.group.add(duct);
+                const riser = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.9, 0.82), dm.hvac);
+                riser.position.set(px + pentW * 0.5 + ductLen - 0.36, roofDeckY + 0.45, pz);
+                this.group.add(riser);
+              }
+            }
+          }
+
+          // Architectural clerestory skylight monitor on secondary non-overlapping roof pad (span >= 18, skip garages)
+          if (span >= 18 && !isGarage) {
+            const skyW = Math.min(8.8, Math.max(5.2, span * 0.24));
+            const skyD = Math.min(5.6, Math.max(3.8, span * 0.17));
+            const skyPt = pickOpenPad(skyW * 0.5 + 0.7, skyD * 0.5 + 0.7, 8.0);
+            if (skyPt) {
+              const [sx, sz] = skyPt;
+              usedPads.push({ x: sx, z: sz, r: Math.hypot(skyW * 0.5, skyD * 0.5) + 0.8 });
+              // Raised perimeter curb
+              const curb = new THREE.Mesh(new THREE.BoxGeometry(skyW + 0.4, 0.55, skyD + 0.4), getTrimMat(trimColor));
+              curb.position.set(sx, roofDeckY + 0.27, sz);
+              curb.castShadow = true;
+              this.group.add(curb);
+
+              if (bSeed % 2 === 0) {
+                // Pitched ridge-glass atrium skylight with dark-metal framing mullions
+                const rise = 1.45;
+                const slopeLen = Math.hypot(skyD * 0.5, rise);
+                const slopeAng = Math.atan2(rise, skyD * 0.5);
+                for (const side of [-1, 1]) {
+                  const pane = new THREE.Mesh(new THREE.BoxGeometry(skyW, 0.1, slopeLen), dm.skylightGlass);
+                  pane.position.set(sx, roofDeckY + 0.55 + rise * 0.5, sz + side * skyD * 0.25);
+                  pane.rotation.x = side * slopeAng;
+                  this.group.add(pane);
+                }
+                const ridge = new THREE.Mesh(new THREE.BoxGeometry(skyW + 0.2, 0.18, 0.2), dm.roofFlash);
+                ridge.position.set(sx, roofDeckY + 0.55 + rise + 0.04, sz);
+                this.group.add(ridge);
+                for (let mi = -1; mi <= 1; mi++) {
+                  const mx = sx + mi * (skyW * 0.34);
+                  for (const side of [-1, 1]) {
+                    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, slopeLen + 0.08), dm.roofFlash);
+                    rib.position.set(mx, roofDeckY + 0.55 + rise * 0.5 + 0.02, sz + side * skyD * 0.25);
+                    rib.rotation.x = side * slopeAng;
+                    this.group.add(rib);
+                  }
+                }
+              } else {
+                // 3-bay sawtooth north-facing clerestory monitor
+                const bays = 3;
+                const bayD = skyD / bays;
+                for (let bi = 0; bi < bays; bi++) {
+                  const bz = sz - skyD * 0.5 + (bi + 0.5) * bayD;
+                  const glassFace = new THREE.Mesh(new THREE.BoxGeometry(skyW - 0.1, 1.2, 0.1), dm.skylightGlass);
+                  glassFace.position.set(sx, roofDeckY + 1.15, bz - bayD * 0.45);
+                  this.group.add(glassFace);
+                  const slopeBackLen = Math.hypot(bayD * 0.92, 1.2);
+                  const slopeBack = new THREE.Mesh(new THREE.BoxGeometry(skyW + 0.1, 0.14, slopeBackLen), dm.roofFlash);
+                  slopeBack.position.set(sx, roofDeckY + 1.15, bz + bayD * 0.02);
+                  slopeBack.rotation.x = Math.atan2(1.2, bayD * 0.92);
+                  slopeBack.castShadow = true;
+                  this.group.add(slopeBack);
+                }
+              }
+            }
+          }
+
+          // Compact roof-access stair/elevator bulkhead on large flat roofs (span >= 22)
+          if (span >= 22) {
+            const bhPt = pickOpenPad(2.4, 2.9, 7.0);
+            if (bhPt) {
+              const [bx, bz] = bhPt;
+              usedPads.push({ x: bx, z: bz, r: 3.4 });
+              const bh = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.8, 4.4), getTrimMat(trimColor));
+              bh.position.set(bx, roofDeckY + 1.4, bz);
+              bh.castShadow = true;
+              this.group.add(bh);
+              const bhCap = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.2, 4.7), dm.roofFlash);
+              bhCap.position.set(bx, roofDeckY + 2.88, bz);
+              this.group.add(bhCap);
+              const bhDoor = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.1, 0.12), dm.louverDark);
+              bhDoor.position.set(bx, roofDeckY + 1.05, bz + 2.22);
+              this.group.add(bhDoor);
+              const bhHood = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.65), dm.roofFlash);
+              bhHood.position.set(bx, roofDeckY + 2.24, bz + 2.48);
+              this.group.add(bhHood);
+              const hatch = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.28, 1.2), dm.hvac);
+              hatch.position.set(bx, roofDeckY + 3.1, bz - 0.6);
+              this.group.add(hatch);
+            }
+          }
+
+          // Angled rooftop solar-panel array rack on select modern buildings
+          const isModernSolar = (windowStyle === 'modern_curtain' || windowStyle === 'modern_panel') && (bSeed % 3 === 0) && !isGarage;
+          if (isModernSolar) {
+            const solPt = pickOpenPad(3.5, 2.7, 7.0);
+            if (solPt) {
+              const [rx, rz] = solPt;
+              usedPads.push({ x: rx, z: rz, r: 4.2 });
+              for (const rowZ of [-1.25, 1.25]) {
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.08, 1.65), dm.solarPanel);
+                panel.position.set(rx, roofDeckY + 0.72, rz + rowZ);
+                panel.rotation.x = 0.32;
+                panel.castShadow = true;
+                this.group.add(panel);
+                for (const legX of [-2.4, 0, 2.4]) {
+                  const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 0.1), dm.railMetal);
+                  strut.position.set(rx + legX, roofDeckY + 0.36, rz + rowZ - 0.45);
+                  this.group.add(strut);
+                }
+              }
             }
           }
         }
@@ -4621,16 +4889,39 @@ export class CampusBuilder {
       pavCap.castShadow = true;
       this.group.add(pavCap);
     } else if (nameLower.includes('warren hall')) {
-      // Warren Hall (1933, Ag Quad): Beaux-Arts rooftop limestone lantern/cupola
+      // Warren Hall (1933, Ag Quad): Beaux-Arts rooftop limestone lantern/cupola with glowing lantern windows, pilasters & verdigris spire
       const base = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.4, 5.2), trimMat);
       base.position.set(cx, eaveY + 5.2, cz);
       this.group.add(base);
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.2, 3.2, 8), trimMat);
       drum.position.set(cx, eaveY + 7.8, cz);
       this.group.add(drum);
+      // Night-glowing arched lantern windows & classical corner pilasters around the octagonal drum
+      for (let i = 0; i < 8; i++) {
+        const winAng = ((i + 0.5) / 8) * Math.PI * 2;
+        const winPane = new THREE.Mesh(new THREE.BoxGeometry(0.82, 1.85, 0.14), glassMat);
+        winPane.position.set(cx + Math.cos(winAng) * 2.08, eaveY + 7.8, cz + Math.sin(winAng) * 2.08);
+        winPane.rotation.y = -winAng + Math.PI / 2;
+        this.group.add(winPane);
+        const pilAng = (i / 8) * Math.PI * 2;
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.3, 0.28), trimMat);
+        pil.position.set(cx + Math.cos(pilAng) * 2.18, eaveY + 7.8, cz + Math.sin(pilAng) * 2.18);
+        pil.rotation.y = -pilAng;
+        this.group.add(pil);
+      }
+      const cornice = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.38, 0.34, 8), trimMat);
+      cornice.position.set(cx, eaveY + 9.48, cz);
+      this.group.add(cornice);
       const cap = new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.6, 8), roofMat);
-      cap.position.set(cx, eaveY + 10.6, cz);
+      cap.position.set(cx, eaveY + 10.85, cz);
       this.group.add(cap);
+      const verdigrisMat = new THREE.MeshStandardMaterial({ color: '#4a8b78', roughness: 0.42, metalness: 0.48 });
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), verdigrisMat);
+      orb.position.set(cx, eaveY + 12.25, cz);
+      this.group.add(orb);
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.1, 2.1, 8), verdigrisMat);
+      spire.position.set(cx, eaveY + 13.35, cz);
+      this.group.add(spire);
     }
   }
 
@@ -5076,6 +5367,9 @@ export class CampusBuilder {
       }
       if (this._detailMats.sconceGlow) {
         this._detailMats.sconceGlow.emissiveIntensity = isDay ? 0 : (isSunset ? 1.25 : 1.85);
+      }
+      if (this._detailMats.skylightGlass) {
+        this._detailMats.skylightGlass.emissiveIntensity = isDay ? 0 : (isSunset ? 0.48 : 0.72);
       }
     }
     if (this._bespokeGlassMat) {

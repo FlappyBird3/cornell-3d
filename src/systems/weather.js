@@ -430,6 +430,17 @@ export class WeatherSystem {
     this._cHemiGround = new THREE.Color();
     this._cTmp = new THREE.Color();
     this._cTmp2 = new THREE.Color();
+    this._cValleyMist = new THREE.Color();
+    // Smooth dynamic rain wetness state (soak-in & post-rain evaporation)
+    this._rainWetness = 0;
+    this._rainActive = 0;
+    this._targetRainWetness = 0;
+    this._appliedTerrainWetness = -1;
+    this._initialApplyDone = false;
+    this._pavementUniforms = null;
+    this._fireflyUniforms = null;
+    this.fireflyCount = 260;
+    this.fireflyMesh = null;
     // Non-strobing rainstorm sheet-lightning state (0 PointLights/SpotLights/RectAreaLights)
     this._lightningCooldown = 8 + Math.random() * 6;
     this._lightningAge = -1;
@@ -523,6 +534,13 @@ export class WeatherSystem {
     this._activeLeafCount = this.leafCount;
     this.leafMesh = this._createSeasonalLeaves();
     scene.add(this.leafMesh);
+
+    // Dusk/night bioluminescent fireflies over Beebe Lake, Botanic Gardens, Arts Quad & gorge rims (1 draw call)
+    this.fireflyMesh = this._createFireflies();
+    if (this.fireflyMesh) scene.add(this.fireflyMesh);
+
+    // Rain-slick puddle roughness, Fresnel sky sheen & raindrop ripples on campus roads and paths
+    this._patchWetPavementMaterials();
 
     this.apply();
   }
@@ -1587,6 +1605,328 @@ export class WeatherSystem {
     return pts;
   }
 
+  _createFireflies() {
+    const totalCount = this.fireflyCount;
+    const origins = new Float32Array(totalCount * 3);
+    const params = new Float32Array(totalCount * 4);
+
+    let seed = 482917;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const getGroundY = (x, z) => (this.terrain?.getHeight ? this.terrain.getHeight(x, z) : 0);
+    let cursor = 0;
+
+    const pushFirefly = (x, y, z) => {
+      if (cursor >= totalCount) return;
+      origins[cursor * 3] = x;
+      origins[cursor * 3 + 1] = y;
+      origins[cursor * 3 + 2] = z;
+      params[cursor * 4] = rand(); // phase
+      params[cursor * 4 + 1] = 1.15 + rand() * 1.45; // freq
+      params[cursor * 4 + 2] = 0.65 + rand() * 1.45; // driftRadius
+      params[cursor * 4 + 3] = 0.55 + rand() * 0.65; // scale
+      cursor++;
+    };
+
+    // Zone 1: Beebe Lake shorelines & island (85 fireflies)
+    const z1Target = 85;
+    let z1Added = 0;
+    for (let attempt = 0; attempt < 2400 && z1Added < z1Target; attempt++) {
+      const x = 410 + rand() * 480;
+      const z = -485 + rand() * 250;
+      const wd = this.terrain?.getWaterDistance ? this.terrain.getWaterDistance(x, z) : 8;
+      if (wd < 1 || wd > 24) continue;
+      pushFirefly(x, getGroundY(x, z) + 1.0 + rand() * 3.5, z);
+      z1Added++;
+    }
+    while (z1Added < z1Target && cursor < totalCount) {
+      const x = 420 + rand() * 460;
+      const z = -475 + rand() * 230;
+      pushFirefly(x, getGroundY(x, z) + 1.0 + rand() * 3.5, z);
+      z1Added++;
+    }
+
+    // Zone 2: Cornell Botanic Gardens & Nevin terraces (55 fireflies)
+    for (let i = 0; i < 55 && cursor < totalCount; i++) {
+      const x = 735 + rand() * 120;
+      const z = -230 + rand() * 135;
+      pushFirefly(x, getGroundY(x, z) + 0.9 + rand() * 3.3, z);
+    }
+
+    // Zone 3: Arts Quad lawn & tree canopy edges (60 fireflies)
+    for (let i = 0; i < 60 && cursor < totalCount; i++) {
+      const x = -42 + rand() * 106;
+      const z = -292 + rand() * 260;
+      pushFirefly(x, getGroundY(x, z) + 1.0 + rand() * 4.0, z);
+    }
+
+    // Zone 4: Fall Creek & Cascadilla gorge rim clearings (remaining 60 fireflies)
+    const remaining = totalCount - cursor;
+    const fallCount = Math.floor(remaining * 0.5);
+    for (let i = 0; i < fallCount && cursor < totalCount; i++) {
+      const x = -180 + rand() * 540;
+      const z = -510 + rand() * 120;
+      pushFirefly(x, getGroundY(x, z) + 1.2 + rand() * 3.3, z);
+    }
+    while (cursor < totalCount) {
+      const x = -220 + rand() * 480;
+      const z = 430 + rand() * 105;
+      pushFirefly(x, getGroundY(x, z) + 1.2 + rand() * 3.3, z);
+    }
+
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.setAttribute('aOrigin', new THREE.InstancedBufferAttribute(origins, 3));
+    geo.setAttribute('aParams', new THREE.InstancedBufferAttribute(params, 4));
+
+    const fireflyUniforms = THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+      },
+    ]);
+    fireflyUniforms.uTime = this.skyUniforms.uTime;
+    this._fireflyUniforms = fireflyUniforms;
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: fireflyUniforms,
+      transparent: true,
+      depthWrite: false,
+      fog: true,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute vec3 aOrigin;
+        attribute vec4 aParams;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vPhase;
+        varying float vFreq;
+        varying float vDistFade;
+        #include <fog_pars_vertex>
+
+        void main() {
+          vUv = uv;
+          float phase = aParams.x;
+          float freq = aParams.y;
+          float driftR = aParams.z;
+          float scale = aParams.w;
+          vPhase = phase;
+          vFreq = freq;
+
+          vec3 center = aOrigin + vec3(
+            sin(uTime * 0.42 + phase * 6.2831) * driftR,
+            sin(uTime * 0.68 + phase * 11.3) * 0.55 + cos(uTime * 0.31 + phase * 4.7) * 0.35,
+            cos(uTime * 0.37 + phase * 8.1) * driftR
+          );
+
+          vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
+          float viewDist = length(mvPosition.xyz);
+          vDistFade = smoothstep(260.0, 90.0, viewDist);
+          mvPosition.xy += position.xy * scale;
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying float vPhase;
+        varying float vFreq;
+        varying float vDistFade;
+        #include <fog_pars_fragment>
+
+        void main() {
+          vec2 p = vUv * 2.0 - 1.0;
+          float r2 = dot(p, p);
+          if (r2 > 1.0) discard;
+
+          float pulse = pow(0.5 + 0.5 * sin(uTime * vFreq + vPhase * 6.2831), 5.0);
+          float restGate = smoothstep(0.18, 0.55, 0.5 + 0.5 * sin(uTime * (0.16 + vFreq * 0.05) + vPhase * 17.3));
+          float blink = 0.06 + 0.94 * pulse * restGate;
+
+          float core = exp(-r2 * 14.0);
+          float halo = exp(-r2 * 3.4) * 0.56;
+          float alpha = (core + halo) * blink * vDistFade * uOpacity;
+          if (alpha < 0.004) discard;
+
+          vec3 col = mix(vec3(0.482, 0.878, 0.235), vec3(0.910, 1.0, 0.502), clamp(core * 1.4, 0.0, 1.0));
+          gl_FragColor = vec4(col * (1.25 + core * 0.9), alpha);
+          #include <fog_fragment>
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+
+    const mesh = new THREE.InstancedMesh(geo, mat, totalCount);
+    mesh.userData.noBatch = true;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    mesh.visible = false;
+    const id = new THREE.Matrix4();
+    for (let i = 0; i < totalCount; i++) mesh.setMatrixAt(i, id);
+    mesh.instanceMatrix.needsUpdate = true;
+    return mesh;
+  }
+
+  _patchWetPavementMaterials() {
+    const mats = [this.campus?.roadMaterial, this.campus?.pathMaterial].filter(Boolean);
+    if (!mats.length || !this.skyUniforms) return;
+
+    this._pavementUniforms = {
+      uTime: this.skyUniforms.uTime,
+      uRainWet: { value: 0 },
+      uRainActive: { value: 0 },
+      uSkySheen: { value: new THREE.Color('#8ec5e8') },
+      uSunDir: this.skyUniforms.uSunDir,
+      uWetSheenStrength: { value: 0.28 },
+    };
+
+    const uniforms = this._pavementUniforms;
+    for (const mat of mats) {
+      mat.customProgramCacheKey = () => 'cornell-wet-pavement-v1';
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = uniforms.uTime;
+        shader.uniforms.uRainWet = uniforms.uRainWet;
+        shader.uniforms.uRainActive = uniforms.uRainActive;
+        shader.uniforms.uSkySheen = uniforms.uSkySheen;
+        shader.uniforms.uSunDir = uniforms.uSunDir;
+        shader.uniforms.uWetSheenStrength = uniforms.uWetSheenStrength;
+
+        shader.vertexShader =
+          'varying vec3 vWetWorldPos;\nvarying vec3 vWetWorldNormal;\n' +
+          shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+             vWetWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+             vWetWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+          );
+
+        shader.fragmentShader =
+          `uniform float uTime;
+           uniform float uRainWet;
+           uniform float uRainActive;
+           uniform vec3 uSkySheen;
+           uniform vec3 uSunDir;
+           uniform float uWetSheenStrength;
+           varying vec3 vWetWorldPos;
+           varying vec3 vWetWorldNormal;
+
+           float wetHash(vec2 c) {
+             vec3 q = fract(vec3(c.xyx) * 0.1031);
+             q += dot(q, q.yzx + 33.33);
+             return fract((q.x + q.y) * q.z);
+           }
+
+           float wetNoise(vec2 p) {
+             vec2 i = floor(p);
+             vec2 f = fract(p);
+             f = f * f * (3.0 - 2.0 * f);
+             return mix(
+               mix(wetHash(i), wetHash(i + vec2(1.0, 0.0)), f.x),
+               mix(wetHash(i + vec2(0.0, 1.0)), wetHash(i + vec2(1.0, 1.0)), f.x),
+               f.y
+             );
+           }
+
+           vec3 wetRippleHash(vec2 c) {
+             vec3 q = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973));
+             q += dot(q, q.yxz + 33.33);
+             return fract((q.xxy + q.yzz) * q.zyx);
+           }
+
+           vec2 wetRainRings(vec2 xz, float cells, float rate, float footprint) {
+             vec2 p = xz * cells;
+             float fade = 1.0 - smoothstep(0.12, 0.42, footprint * cells);
+             if (fade <= 0.0) return vec2(0.0);
+             vec2 cell = floor(p);
+             float seed = wetRippleHash(cell).x;
+             float cycle = uTime * rate + seed;
+             float age = fract(cycle);
+             vec3 h = wetRippleHash(cell + floor(cycle) * 7.0);
+             vec2 d = fract(p) - 0.5 - (h.yz - 0.5) * 0.3;
+             float dist = length(d);
+             float front = dist - age * 0.34;
+             float ring = sin(front * 46.0) * exp(-front * front * 260.0) * (1.0 - age) * step(0.35, h.x);
+             return d / max(dist, 0.001) * ring * fade;
+           }
+` + shader.fragmentShader;
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+           float pPuddle = 0.0;
+           if (uRainWet > 0.005) {
+             float pMask = wetNoise(vWetWorldPos.xz * 0.085) * 0.6 + wetNoise(vWetWorldPos.xz * 0.27) * 0.4;
+             pPuddle = smoothstep(0.46, 0.72, pMask);
+             diffuseColor.rgb *= 1.0 - uRainWet * (0.14 + 0.18 * pPuddle);
+           }`
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           if (uRainWet > 0.005) {
+             roughnessFactor = mix(roughnessFactor, mix(0.32, 0.07, pPuddle), uRainWet);
+           }`
+        );
+
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `if (uRainWet > 0.005) {
+             vec3 pV = normalize(cameraPosition - vWetWorldPos);
+             vec3 pN = normalize(vWetWorldNormal);
+             if (pPuddle > 0.04 && uRainActive > 0.01) {
+               float pFoot = max(fwidth(vWetWorldPos.x), fwidth(vWetWorldPos.z));
+               vec2 pRip = wetRainRings(vWetWorldPos.xz, 0.85, 1.20, pFoot);
+               pRip += wetRainRings(vWetWorldPos.xz + vec2(4.1, 2.3), 0.48, 0.90, pFoot) * 0.75;
+               pN = normalize(pN + vec3(pRip.x, 0.0, pRip.y) * 0.26 * pPuddle * uRainActive);
+             }
+             float pFresnel = pow(1.0 - max(dot(pN, pV), 0.0), 3.4);
+             float pNdotH = max(dot(pN, normalize(normalize(uSunDir) + pV)), 0.0);
+             outgoingLight += uSkySheen * pFresnel * (0.14 + 0.34 * pPuddle) * uRainWet;
+             outgoingLight += mix(uSkySheen, vec3(1.0), 0.35) * pow(pNdotH, 32.0) * uWetSheenStrength * (0.35 + 0.75 * pPuddle) * uRainWet;
+           }
+           #include <opaque_fragment>`
+        );
+      };
+      mat.needsUpdate = true;
+    }
+  }
+
+  _syncWetPavementState() {
+    const isWinter = this.weather === 'winter' || this.season === 'winter';
+    const wet = isWinter ? 0 : this._rainWetness;
+    if (this._pavementUniforms) {
+      this._pavementUniforms.uRainWet.value = wet;
+      this._pavementUniforms.uRainActive.value = isWinter ? 0 : this._rainActive;
+      if (this.timePreset === 'night') {
+        this._pavementUniforms.uSkySheen.value.set('#3b5d94');
+        this._pavementUniforms.uWetSheenStrength.value = 0.16;
+      } else if (this.timePreset === 'sunset') {
+        this._pavementUniforms.uSkySheen.value.set(this.weather === 'rain' ? '#8c8184' : '#f5a673');
+        this._pavementUniforms.uWetSheenStrength.value = 0.34;
+      } else {
+        this._pavementUniforms.uSkySheen.value.set(this.weather === 'rain' ? '#7c93ab' : '#8ec5e8');
+        this._pavementUniforms.uWetSheenStrength.value = 0.28;
+      }
+    }
+    if (this.campus?.roadMaterial) {
+      this.campus.roadMaterial.roughness = isWinter ? 0.82 : lerpNum(1.0, 0.36, wet);
+      this.campus.roadMaterial.metalness = isWinter ? 0.08 : lerpNum(0.08, 0.32, wet);
+      this.campus.roadMaterial.envMapIntensity = lerpNum(1.0, 1.45, wet);
+    }
+    if (this.campus?.pathMaterial) {
+      this.campus.pathMaterial.roughness = isWinter ? 0.88 : lerpNum(1.0, 0.44, wet);
+      this.campus.pathMaterial.metalness = isWinter ? 0.04 : lerpNum(0.04, 0.22, wet);
+      this.campus.pathMaterial.envMapIntensity = lerpNum(1.0, 1.45, wet);
+    }
+  }
+
   setWeather(mode) {
     const prevWeather = this.weather;
     this.weather = mode;
@@ -1739,7 +2079,12 @@ export class WeatherSystem {
     if (this.leafMesh?.geometry) {
       this.leafMesh.geometry.setDrawRange(0, this._activeLeafCount);
     }
+    if (this.fireflyMesh) {
+      const ffScale = norm === 'high' ? 1.0 : (norm === 'eco' ? 0.35 : 0.75);
+      this.fireflyMesh.count = Math.max(1, Math.min(this.fireflyCount, Math.round(this.fireflyCount * ffScale)));
+    }
 
+    this.terrain?.setValleyMistQuality?.(norm === 'high' ? 1.0 : (norm === 'eco' ? 0.4 : 0.75));
     this.terrain?.setHorizonFadeRange?.(cfg.horizonFadeStart, cfg.horizonFadeEnd);
     this.apply();
     if (this._renderer) {
@@ -2034,8 +2379,59 @@ export class WeatherSystem {
       window.__CORNELL__?.audio?.setSeason?.(effectiveSeason);
     }
     this.terrain.setSnowBlend(this.weather === 'winter' ? 0.92 : (this.season === 'winter' ? 0.62 : 0.0));
-    this.terrain.setRainWetness(this.weather === 'rain' ? 1.0 : 0.0);
-    this.terrain.setAtmosphereMood?.(this.weather, this.timePreset, this._sunDir);
+
+    // Smooth dynamic rain wetness state (snap on initial apply or winter; soak/evaporate in update())
+    this._targetRainWetness = this.weather === 'rain' ? 1.0 : 0.0;
+    this._rainActive = this.weather === 'rain' ? 1.0 : 0.0;
+    if (effectiveSeason === 'winter' || this.weather === 'winter') {
+      this._rainWetness = 0;
+      this._targetRainWetness = 0;
+      this._rainActive = 0;
+    } else if (!this._initialApplyDone) {
+      this._rainWetness = this._targetRainWetness;
+    }
+    this._initialApplyDone = true;
+    this._appliedTerrainWetness = this._rainWetness;
+    this.terrain.setRainWetness(this._rainWetness, this._rainActive);
+    this.terrain.setAtmosphereMood?.(this.weather, this.timePreset, this._sunDir, this.timeHours);
+    this._syncWetPavementState();
+
+    // Twilight & night bioluminescent fireflies (fade in 18.25..20.25h, peak 20.25..4.5h, fade out 4.5..5.75h)
+    if (this.fireflyMesh && this._fireflyUniforms) {
+      let ffTime = 0;
+      if (hrs >= 18.25) {
+        ffTime = smoothstep01((hrs - 18.25) / 2.0);
+      } else if (hrs < 5.75) {
+        ffTime = 1.0 - smoothstep01((hrs - 4.5) / 1.25);
+      }
+      const ffOpacity = (this.weather === 'clear' && effectiveSeason !== 'winter') ? ffTime : 0;
+      this._fireflyUniforms.uOpacity.value = ffOpacity;
+      this.fireflyMesh.visible = ffOpacity > 0.005;
+    }
+
+    // Continuous dawn & rain gorge valley mist mood
+    const dawnMistCurve = smoothstep01((hrs - 4.75) / 1.0) * (1.0 - smoothstep01((hrs - 7.25) / 2.0));
+    const nightMistCurve = hrs >= 19.5
+      ? smoothstep01((hrs - 19.5) / 1.25)
+      : (hrs < 5.25 ? 1.0 - smoothstep01((hrs - 4.5) / 0.75) : 0.0);
+    let valleyMistOpacity = 0;
+    if (this.weather === 'rain') {
+      valleyMistOpacity = isNight ? 0.24 : 0.42;
+      this._cValleyMist.set(isNight ? '#5e779c' : '#b9cadb');
+    } else if (effectiveSeason === 'winter') {
+      valleyMistOpacity = Math.max(dawnMistCurve * 0.22, nightMistCurve * 0.10);
+      this._cValleyMist.set(isNight ? '#5c78a3' : '#cfe0f0').lerp(horizonColor, 0.35);
+    } else {
+      const dOp = dawnMistCurve * 0.34;
+      const nOp = nightMistCurve * 0.14;
+      valleyMistOpacity = Math.max(dOp, nOp);
+      if (dOp >= nOp && dOp > 0.001) {
+        this._cValleyMist.set('#f4c8ae').lerp(horizonColor, 0.45);
+      } else {
+        this._cValleyMist.set('#6684b0');
+      }
+    }
+    this.terrain?.setValleyMistMood?.(valleyMistOpacity, this._cValleyMist, sunGlowColor);
 
     // Capture exact baseline values for rainstorm sheet-lightning flashes
     if (this.skyUniforms) {
@@ -2142,6 +2538,21 @@ export class WeatherSystem {
       if (this._snowUniforms) this._snowUniforms.uPixelRatio.value = dpr;
     }
     this._updateLightning(dt);
+
+    // Smooth rain-wetness soak-in (~0.28/s) and post-rain evaporation (~0.10/s)
+    if (Math.abs(this._rainWetness - this._targetRainWetness) > 0.0005) {
+      const rate = this._targetRainWetness > this._rainWetness ? 0.28 : 0.10;
+      const step = Math.min(Math.abs(this._targetRainWetness - this._rainWetness), rate * Math.min(dt, 0.1));
+      this._rainWetness += Math.sign(this._targetRainWetness - this._rainWetness) * step;
+      if (Math.abs(this._rainWetness - this._targetRainWetness) <= 0.0005) {
+        this._rainWetness = this._targetRainWetness;
+      }
+      if (Math.abs(this._rainWetness - this._appliedTerrainWetness) > 0.002 || this._rainWetness === this._targetRainWetness) {
+        this._appliedTerrainWetness = this._rainWetness;
+        this.terrain?.setRainWetness?.(this._rainWetness, this._rainActive);
+      }
+      this._syncWetPavementState();
+    }
 
     // Keep sky dome & stars centered on the player
     if (this.skyDome) {

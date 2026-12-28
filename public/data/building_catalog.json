@@ -10,7 +10,9 @@
     "stories": 3,
     "trimColor": "#f2efe8",
     "wallColor": "#ded8c9",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   },
   "623": {
     "hasChimneys": true,
@@ -23,7 +25,9 @@
     "stories": 3,
     "trimColor": "#3e332c",
     "wallColor": "#d9d4c7",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "625": {
     "hasChimneys": true,
@@ -36,7 +40,9 @@
     "stories": 3,
     "trimColor": "#efeae0",
     "wallColor": "#8d755e",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "112 Edgemoor Lane": {
     "hasChimneys": true,
@@ -49,7 +55,9 @@
     "stories": 3,
     "trimColor": "#f7f5f0",
     "wallColor": "#ebe7dc",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.84
   },
   "312 College Ave": {
     "hasCanopy": true,
@@ -62,7 +70,9 @@
     "stories": 6,
     "trimColor": "#d8d2c6",
     "wallColor": "#964b3c",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.3
   },
   "660 Stewart Coop": {
     "hasChimneys": true,
@@ -75,7 +85,9 @@
     "stories": 3,
     "trimColor": "#efe9dc",
     "wallColor": "#cec2a6",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Academic Surge Facility A": {
     "hasDormers": false,
@@ -87,7 +99,9 @@
     "stories": 1,
     "trimColor": "#4c525a",
     "wallColor": "#c8c6be",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.3
   },
   "Academic Surge Facility B": {
     "hasDormers": false,
@@ -99,7 +113,9 @@
     "stories": 2,
     "trimColor": "#4c525a",
     "wallColor": "#c4c2ba",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.3
   },
   "Akwe:kon": {
     "hasChimneys": true,
@@ -112,7 +128,9 @@
     "stories": 2,
     "trimColor": "#f2efe8",
     "wallColor": "#86898d",
-    "windowStyle": "barn_timber"
+    "windowStyle": "barn_timber",
+    "interiorPalette": "dorm",
+    "weathering": 0.38
   },
   "Alice Cook House": {
     "hasCanopy": true,
@@ -126,7 +144,9 @@
     "stories": 4,
     "trimColor": "#d6cec0",
     "wallColor": "#915342",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.3
   },
   "Alpha Chi Omega": {
     "hasChimneys": true,
@@ -139,7 +159,9 @@
     "stories": 3,
     "trimColor": "#3c4248",
     "wallColor": "#e6e2d8",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Alpha Delta Phi Fraternity": {
     "hasButtresses": true,
@@ -154,7 +176,9 @@
     "stories": 3,
     "trimColor": "#d6cebc",
     "wallColor": "#868277",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.73
   },
   "Alpha Epsilon Pi": {
     "hasChimneys": true,
@@ -167,7 +191,9 @@
     "stories": 3,
     "trimColor": "#e0dbd0",
     "wallColor": "#94493b",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Alpha Gamma Rho Fraternity": {
     "hasChimneys": true,
@@ -180,7 +206,9 @@
     "stories": 3,
     "trimColor": "#edeae2",
     "wallColor": "#96463a",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Alpha Phi": {
     "hasChimneys": true,
@@ -193,7 +221,9 @@
     "stories": 3,
     "trimColor": "#353d38",
     "wallColor": "#ebe8df",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.84
   },
   "Alpha Phi Alpha": {
     "hasChimneys": true,
@@ -206,7 +236,9 @@
     "stories": 3,
     "trimColor": "#f2eee4",
     "wallColor": "#d6ad58",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Alpha Xi Delta Sorority": {
     "hasChimneys": true,
@@ -219,7 +251,9 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#9e4c3f",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Alpha Zeta": {
     "hasChimneys": true,
@@ -232,7 +266,9 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#9a5042",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.38
   },
   "Anabel Taylor Hall": {
     "hasButtresses": true,
@@ -247,7 +283,9 @@
     "stories": 3,
     "trimColor": "#e0d9c8",
     "wallColor": "#948c7d",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "historic",
+    "weathering": 0.61
   },
   "Andrew Dickson White House": {
     "hasButtresses": true,
@@ -262,7 +300,9 @@
     "stories": 3,
     "trimColor": "#e4dbc8",
     "wallColor": "#963e33",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.89
   },
   "Anna Comstock Hall": {
     "hasChimneys": true,
@@ -275,7 +315,9 @@
     "stories": 3,
     "trimColor": "#e6e0d2",
     "wallColor": "#924338",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Appel Commons": {
     "hasDormers": false,
@@ -288,7 +330,9 @@
     "stories": 3,
     "trimColor": "#dfd9cc",
     "wallColor": "#9c473a",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "academic",
+    "weathering": 0.38
   },
   "Bailey Hall": {
     "hasDormers": false,
@@ -302,7 +346,9 @@
     "stories": 3,
     "trimColor": "#e5dfd0",
     "wallColor": "#d6ccb6",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Baker Tower": {
     "hasButtresses": true,
@@ -316,7 +362,9 @@
     "stories": 5,
     "trimColor": "#d6cfc0",
     "wallColor": "#8a867b",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.82
   },
   "Balch Hall": {
     "hasButtresses": true,
@@ -330,7 +378,9 @@
     "stories": 4,
     "trimColor": "#dcd5c5",
     "wallColor": "#948c7d",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.78
   },
   "Bard Hall": {
     "hasDormers": false,
@@ -344,7 +394,9 @@
     "stories": 4,
     "trimColor": "#dcd7cc",
     "wallColor": "#bcb6a8",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "lab",
+    "weathering": 0.56
   },
   "Barnes Hall": {
     "hasChimneys": true,
@@ -359,7 +411,9 @@
     "stories": 3,
     "trimColor": "#a69c8e",
     "wallColor": "#8b4037",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Bartels Hall": {
     "hasCanopy": true,
@@ -373,7 +427,9 @@
     "stories": 3,
     "trimColor": "#d8d2c6",
     "wallColor": "#96483a",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.38
   },
   "Barton Hall": {
     "hasButtresses": true,
@@ -387,7 +443,9 @@
     "stories": 3,
     "trimColor": "#cfc9bc",
     "wallColor": "#8a8579",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "historic",
+    "weathering": 0.82
   },
   "Bauer Hall": {
     "hasDormers": true,
@@ -399,7 +457,9 @@
     "stories": 4,
     "trimColor": "#e8e2d4",
     "wallColor": "#a45041",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.38
   },
   "Beebe Hall": {
     "hasDormers": false,
@@ -412,7 +472,9 @@
     "stories": 2,
     "trimColor": "#e4dcc8",
     "wallColor": "#bfa97d",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.82
   },
   "Bellayre Apartments": {
     "hasDormers": false,
@@ -424,7 +486,9 @@
     "stories": 6,
     "trimColor": "#e4ddd0",
     "wallColor": "#98463a",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Beta Theta Pi Fraternity": {
     "hasButtresses": true,
@@ -439,7 +503,9 @@
     "stories": 3,
     "trimColor": "#d8d2c2",
     "wallColor": "#837e73",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.82
   },
   "Big Red Barn": {
     "hasChimneys": true,
@@ -452,7 +518,9 @@
     "stories": 2,
     "trimColor": "#2e2927",
     "wallColor": "#7d2922",
-    "windowStyle": "barn_timber"
+    "windowStyle": "barn_timber",
+    "interiorPalette": "historic",
+    "weathering": 0.84
   },
   "Bill and Melinda Gates Hall": {
     "hasCanopy": true,
@@ -465,7 +533,9 @@
     "stories": 4,
     "trimColor": "#3a414a",
     "wallColor": "#8d959e",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "lab",
+    "weathering": 0.2
   },
   "Biotechnology Building": {
     "hasCanopy": true,
@@ -480,7 +550,9 @@
     "stories": 4,
     "trimColor": "#454a52",
     "wallColor": "#cfc9be",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "lab",
+    "weathering": 0.38
   },
   "Boldt Hall": {
     "hasButtresses": true,
@@ -495,7 +567,9 @@
     "stories": 4,
     "trimColor": "#dfd8c8",
     "wallColor": "#928a7b",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.82
   },
   "Bradfield Hall": {
     "hasDormers": false,
@@ -507,7 +581,9 @@
     "stories": 11,
     "trimColor": "#32353b",
     "wallColor": "#9b4a3a",
-    "windowStyle": "windowless"
+    "windowStyle": "windowless",
+    "interiorPalette": "lab",
+    "weathering": 0.48
   },
   "Breazzano Center": {
     "hasCanopy": true,
@@ -522,7 +598,9 @@
     "stories": 6,
     "trimColor": "#323840",
     "wallColor": "#d8dce0",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.2
   },
   "Bruckner Laboratory": {
     "hasDormers": false,
@@ -535,7 +613,9 @@
     "stories": 2,
     "trimColor": "#d8d1c4",
     "wallColor": "#a6624f",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "lab",
+    "weathering": 0.48
   },
   "Caldwell Hall": {
     "hasChimneys": true,
@@ -550,7 +630,9 @@
     "stories": 3,
     "trimColor": "#ebe4d6",
     "wallColor": "#ccb996",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Campus Hill Apartments": {
     "hasCanopy": true,
@@ -564,7 +646,9 @@
     "stories": 3,
     "trimColor": "#363b42",
     "wallColor": "#c8bca8",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.24
   },
   "Carl Becker House": {
     "hasCanopy": true,
@@ -578,7 +662,9 @@
     "stories": 5,
     "trimColor": "#d6cec0",
     "wallColor": "#8f5140",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.3
   },
   "Carpenter Hall": {
     "hasCanopy": true,
@@ -593,7 +679,9 @@
     "stories": 2,
     "trimColor": "#e2dcd0",
     "wallColor": "#c9bea6",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "library",
+    "weathering": 0.56
   },
   "Cascadilla Hall": {
     "hasDormers": true,
@@ -606,7 +694,9 @@
     "stories": 5,
     "trimColor": "#b87a62",
     "wallColor": "#8c877c",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "dorm",
+    "weathering": 0.89
   },
   "Cayuga Lodge": {
     "hasChimneys": true,
@@ -619,7 +709,9 @@
     "stories": 3,
     "trimColor": "#f5f2ea",
     "wallColor": "#e2dbc9",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   },
   "Center for Intercultural Dialogue": {
     "hasChimneys": true,
@@ -632,7 +724,9 @@
     "stories": 3,
     "trimColor": "#f2eee4",
     "wallColor": "#9a4638",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "lab",
+    "weathering": 0.56
   },
   "Central Heating Plant": {
     "hasDormers": false,
@@ -644,7 +738,9 @@
     "stories": 4,
     "trimColor": "#cfc6b6",
     "wallColor": "#843e33",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Chesterton House": {
     "hasChimneys": true,
@@ -657,7 +753,9 @@
     "stories": 3,
     "trimColor": "#3b2d23",
     "wallColor": "#8c725a",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "historic",
+    "weathering": 0.7
   },
   "Chi Phi Fraternity": {
     "hasChimneys": true,
@@ -671,7 +769,9 @@
     "stories": 3,
     "trimColor": "#3d3028",
     "wallColor": "#8e897d",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.84
   },
   "Chi Psi Fraternity": {
     "hasButtresses": true,
@@ -686,7 +786,9 @@
     "stories": 3,
     "trimColor": "#dad3c2",
     "wallColor": "#8b3b31",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Clara Dickson Hall": {
     "hasChimneys": true,
@@ -699,7 +801,9 @@
     "stories": 5,
     "trimColor": "#f0ece2",
     "wallColor": "#9e4b3c",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Clara Dickson Hall Loading Dock": {
     "hasDormers": false,
@@ -711,7 +815,9 @@
     "stories": 1,
     "trimColor": "#d6cec0",
     "wallColor": "#9b493c",
-    "windowStyle": "windowless"
+    "windowStyle": "windowless",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Coal Yard Apartments": {
     "hasCanopy": true,
@@ -724,7 +830,9 @@
     "stories": 4,
     "trimColor": "#383d44",
     "wallColor": "#c49c6e",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.3
   },
   "Computing and Communications Center": {
     "hasDormers": true,
@@ -738,7 +846,9 @@
     "stories": 3,
     "trimColor": "#eae3d4",
     "wallColor": "#cdb788",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "lab",
+    "weathering": 0.77
   },
   "Computing and Information Science Building": {
     "hasCanopy": true,
@@ -753,7 +863,9 @@
     "stories": 4,
     "trimColor": "#8d99a6",
     "wallColor": "#e6eaef",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "lab",
+    "weathering": 0.24
   },
   "Comstock Hall": {
     "hasDormers": false,
@@ -766,7 +878,9 @@
     "stories": 4,
     "trimColor": "#d2ccbe",
     "wallColor": "#964c3d",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.38
   },
   "Cornell Center for Jewish Living": {
     "hasChimneys": true,
@@ -779,7 +893,9 @@
     "stories": 3,
     "trimColor": "#eee8dc",
     "wallColor": "#924d3d",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   },
   "Cornell Health": {
     "hasCanopy": true,
@@ -794,7 +910,9 @@
     "stories": 4,
     "trimColor": "#333840",
     "wallColor": "#868b90",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.2
   },
   "Cornell House of Prayer": {
     "hasChimneys": true,
@@ -807,7 +925,9 @@
     "stories": 3,
     "trimColor": "#f5f3ed",
     "wallColor": "#e5e0d5",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Cornell University - Cornell Information Technologies": {
     "hasDormers": false,
@@ -819,7 +939,9 @@
     "stories": 2,
     "trimColor": "#43464c",
     "wallColor": "#9a634f",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "academic",
+    "weathering": 0.5
   },
   "Cornell University Transportation and Delivery Services": {
     "hasDormers": false,
@@ -831,7 +953,9 @@
     "stories": 2,
     "trimColor": "#43464c",
     "wallColor": "#9e8f7e",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "academic",
+    "weathering": 0.5
   },
   "Court Hall": {
     "hasDormers": true,
@@ -843,7 +967,9 @@
     "stories": 4,
     "trimColor": "#e8e2d4",
     "wallColor": "#9e4c3d",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.38
   },
   "Dale R Corson Hall": {
     "hasDormers": false,
@@ -857,7 +983,9 @@
     "stories": 4,
     "trimColor": "#c8c2b6",
     "wallColor": "#9e4c3e",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "lab",
+    "weathering": 0.48
   },
   "Delta Chi": {
     "hasChimneys": true,
@@ -870,7 +998,9 @@
     "stories": 3,
     "trimColor": "#4a3728",
     "wallColor": "#d6ccb9",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Delta Delta Delta": {
     "hasChimneys": true,
@@ -883,7 +1013,9 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#a14d40",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Delta Gamma": {
     "hasChimneys": true,
@@ -897,7 +1029,9 @@
     "stories": 3,
     "trimColor": "#f2efe9",
     "wallColor": "#9c4a3e",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Delta Kappa Epsilon Fraternity": {
     "hasChimneys": true,
@@ -911,7 +1045,9 @@
     "stories": 3,
     "trimColor": "#ded8ca",
     "wallColor": "#969289",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "dorm",
+    "weathering": 0.89
   },
   "Delta Tau Delta": {
     "hasDormers": false,
@@ -924,7 +1060,9 @@
     "stories": 3,
     "trimColor": "#dfd8ca",
     "wallColor": "#944c3c",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.48
   },
   "Delta Upsilon Fraternity": {
     "hasChimneys": true,
@@ -938,7 +1076,9 @@
     "stories": 3,
     "trimColor": "#d8cfc0",
     "wallColor": "#8b4b3c",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Dolgen Hall": {
     "hasChimneys": true,
@@ -953,7 +1093,9 @@
     "stories": 3,
     "trimColor": "#e8e1d2",
     "wallColor": "#c8b38c",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "lab",
+    "weathering": 0.77
   },
   "Dryden Rd Garage": {
     "hasDormers": false,
@@ -965,7 +1107,9 @@
     "stories": 5,
     "trimColor": "#7e7b74",
     "wallColor": "#a6a39c",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "academic",
+    "weathering": 0.38
   },
   "Duffield Hall": {
     "hasCanopy": true,
@@ -979,7 +1123,9 @@
     "stories": 3,
     "trimColor": "#354846",
     "wallColor": "#b8c2c8",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "lab",
+    "weathering": 0.26
   },
   "Eddygate Apartments": {
     "hasDormers": false,
@@ -991,7 +1137,9 @@
     "stories": 7,
     "trimColor": "#dfd9ce",
     "wallColor": "#b8afa4",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.38
   },
   "Emerson Hall": {
     "hasDormers": false,
@@ -1004,7 +1152,9 @@
     "stories": 3,
     "trimColor": "#cfc8ba",
     "wallColor": "#964b3b",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "lab",
+    "weathering": 0.48
   },
   "Faculty Tennis Club Building": {
     "hasChimneys": true,
@@ -1017,7 +1167,9 @@
     "stories": 1,
     "trimColor": "#efeae0",
     "wallColor": "#967e63",
-    "windowStyle": "barn_timber"
+    "windowStyle": "barn_timber",
+    "interiorPalette": "historic",
+    "weathering": 0.68
   },
   "Fairview Apartments": {
     "hasDormers": false,
@@ -1030,7 +1182,9 @@
     "stories": 7,
     "trimColor": "#e6e0d4",
     "wallColor": "#cbc4b8",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Fairview Manor": {
     "hasDormers": false,
@@ -1042,7 +1196,9 @@
     "stories": 3,
     "trimColor": "#eee8dc",
     "wallColor": "#dad2c4",
-    "windowStyle": "art_deco_stone"
+    "windowStyle": "art_deco_stone",
+    "interiorPalette": "academic",
+    "weathering": 0.68
   },
   "Fernow Hall": {
     "hasChimneys": true,
@@ -1056,7 +1212,9 @@
     "stories": 3,
     "trimColor": "#e8e4da",
     "wallColor": "#9c4639",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Fischell Band Center": {
     "hasCanopy": true,
@@ -1069,7 +1227,9 @@
     "stories": 3,
     "trimColor": "#2c3037",
     "wallColor": "#7f94a6",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.2
   },
   "Flora Rose House": {
     "hasCanopy": true,
@@ -1083,7 +1243,9 @@
     "stories": 5,
     "trimColor": "#d6cec0",
     "wallColor": "#935544",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.3
   },
   "Founders Hall": {
     "hasButtresses": true,
@@ -1098,7 +1260,9 @@
     "stories": 3,
     "trimColor": "#e0d9c9",
     "wallColor": "#948c7d",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.82
   },
   "Frank H T Rhodes Hall": {
     "hasCanopy": true,
@@ -1113,7 +1277,9 @@
     "stories": 7,
     "trimColor": "#dcd7cc",
     "wallColor": "#bdb7ab",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "lab",
+    "weathering": 0.38
   },
   "Friedman Wrestling Center": {
     "hasCanopy": true,
@@ -1126,7 +1292,9 @@
     "stories": 2,
     "trimColor": "#e2dcd0",
     "wallColor": "#96483a",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.35
   },
   "Friends Hall": {
     "hasCanopy": true,
@@ -1139,7 +1307,9 @@
     "stories": 3,
     "trimColor": "#e6dfd0",
     "wallColor": "#cbb992",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.3
   },
   "Fuertes Observatory": {
     "hasDormers": false,
@@ -1151,7 +1321,9 @@
     "stories": 1,
     "trimColor": "#ece5d6",
     "wallColor": "#a24e3e",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Ganędagǫ: Hall (east)": {
     "hasCanopy": true,
@@ -1165,7 +1337,9 @@
     "stories": 5,
     "trimColor": "#353a42",
     "wallColor": "#a85240",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.24
   },
   "Ganędagǫ: Hall (west)": {
     "hasCanopy": true,
@@ -1179,7 +1353,9 @@
     "stories": 5,
     "trimColor": "#353a42",
     "wallColor": "#a14e3d",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.24
   },
   "George Jameson Hall": {
     "hasDormers": false,
@@ -1191,7 +1367,9 @@
     "stories": 6,
     "trimColor": "#dcd6ca",
     "wallColor": "#a65b45",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.48
   },
   "Goat House": {
     "hasDormers": false,
@@ -1203,7 +1381,9 @@
     "stories": 1,
     "trimColor": "#a89e8c",
     "wallColor": "#c6aa76",
-    "windowStyle": "windowless"
+    "windowStyle": "windowless",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Goldwin Smith Hall": {
     "hasDormers": false,
@@ -1217,7 +1397,9 @@
     "stories": 3,
     "trimColor": "#f0eadc",
     "wallColor": "#ddd6c6",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Greenhouse": {
     "hasDormers": false,
@@ -1230,7 +1412,9 @@
     "stories": 1,
     "trimColor": "#f4f7fa",
     "wallColor": "#dce8f0",
-    "windowStyle": "greenhouse_glass"
+    "windowStyle": "greenhouse_glass",
+    "interiorPalette": "lab",
+    "weathering": 0.26
   },
   "Grumman Hall": {
     "hasDormers": false,
@@ -1244,7 +1428,9 @@
     "stories": 3,
     "trimColor": "#d6dce0",
     "wallColor": "#3c6860",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "academic",
+    "weathering": 0.56
   },
   "Grumman Squash Courts": {
     "hasDormers": false,
@@ -1256,7 +1442,9 @@
     "stories": 2,
     "trimColor": "#cfc8ba",
     "wallColor": "#8c867a",
-    "windowStyle": "windowless"
+    "windowStyle": "windowless",
+    "interiorPalette": "academic",
+    "weathering": 0.56
   },
   "Hans Bethe House": {
     "hasChimneys": true,
@@ -1270,7 +1458,9 @@
     "stories": 6,
     "trimColor": "#dcd4c4",
     "wallColor": "#8d887d",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.3
   },
   "Helen Newman Hall": {
     "hasCanopy": true,
@@ -1285,7 +1475,9 @@
     "stories": 2,
     "trimColor": "#e0d9cc",
     "wallColor": "#9a4b3d",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "lab",
+    "weathering": 0.56
   },
   "High Rise 5": {
     "hasDormers": false,
@@ -1297,7 +1489,9 @@
     "stories": 6,
     "trimColor": "#dcd6ca",
     "wallColor": "#a45843",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.48
   },
   "Hollister Hall;DeFrees Laboratory": {
     "hasDormers": false,
@@ -1311,7 +1505,9 @@
     "stories": 4,
     "trimColor": "#c8ccd0",
     "wallColor": "#c9bea8",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "lab",
+    "weathering": 0.56
   },
   "Hoy Road Garage": {
     "hasDormers": false,
@@ -1323,7 +1519,9 @@
     "stories": 5,
     "trimColor": "#86837c",
     "wallColor": "#c2bfb8",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "academic",
+    "weathering": 0.52
   },
   "Hu Shih Hall": {
     "hasCanopy": true,
@@ -1337,7 +1535,9 @@
     "stories": 4,
     "trimColor": "#4a525c",
     "wallColor": "#a65a44",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.24
   },
   "Hughes Hall": {
     "hasDormers": true,
@@ -1351,7 +1551,9 @@
     "stories": 3,
     "trimColor": "#d4cec0",
     "wallColor": "#898374",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.61
   },
   "Human Ecology Building": {
     "hasCanopy": true,
@@ -1366,7 +1568,9 @@
     "stories": 3,
     "trimColor": "#353c45",
     "wallColor": "#cfd8df",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "lab",
+    "weathering": 0.26
   },
   "Humphreys Service Building": {
     "hasDormers": false,
@@ -1378,7 +1582,9 @@
     "stories": 2,
     "trimColor": "#d2c9b8",
     "wallColor": "#944a3c",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "academic",
+    "weathering": 0.68
   },
   "ILR Research Building": {
     "hasDormers": true,
@@ -1392,7 +1598,9 @@
     "stories": 3,
     "trimColor": "#e8e1d2",
     "wallColor": "#c9b692",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "lab",
+    "weathering": 0.62
   },
   "Ithaca Fire Station #2": {
     "hasDormers": false,
@@ -1404,7 +1612,9 @@
     "stories": 2,
     "trimColor": "#3c4148",
     "wallColor": "#984435",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.24
   },
   "Ives Hall": {
     "hasCanopy": true,
@@ -1419,7 +1629,9 @@
     "stories": 4,
     "trimColor": "#e6dfd0",
     "wallColor": "#cfc4b0",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.68
   },
   "Jerome Holland International Living Center (HILC)": {
     "hasDormers": false,
@@ -1432,7 +1644,9 @@
     "stories": 3,
     "trimColor": "#cfc6b6",
     "wallColor": "#854539",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.48
   },
   "Judith Eissner Pavilion": {
     "hasDormers": false,
@@ -1444,7 +1658,9 @@
     "stories": 2,
     "trimColor": "#eeeae0",
     "wallColor": "#dcd8ce",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.43
   },
   "Just About Music (JAM)": {
     "hasDormers": false,
@@ -1456,7 +1672,9 @@
     "stories": 3,
     "trimColor": "#d2cab9",
     "wallColor": "#964d3c",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.48
   },
   "Kahin Center": {
     "hasChimneys": true,
@@ -1469,7 +1687,9 @@
     "stories": 3,
     "trimColor": "#ece5d6",
     "wallColor": "#94493b",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Kappa Alpha Theta Sorority": {
     "hasChimneys": true,
@@ -1482,7 +1702,9 @@
     "stories": 3,
     "trimColor": "#efe8da",
     "wallColor": "#d2c09e",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Kappa Delta": {
     "hasChimneys": true,
@@ -1495,7 +1717,9 @@
     "stories": 3,
     "trimColor": "#f2f0ea",
     "wallColor": "#b8b4aa",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.3
   },
   "Kappa Kappa Gamma": {
     "hasChimneys": true,
@@ -1508,7 +1732,9 @@
     "stories": 3,
     "trimColor": "#f2efe8",
     "wallColor": "#98453a",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Kappa Sigma Fraternity": {
     "hasChimneys": true,
@@ -1521,7 +1747,9 @@
     "stories": 3,
     "trimColor": "#f5f2eb",
     "wallColor": "#dcd2bc",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Kay Hall": {
     "hasDormers": true,
@@ -1533,7 +1761,9 @@
     "stories": 4,
     "trimColor": "#e8e2d4",
     "wallColor": "#98493b",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.38
   },
   "Kennedy Hall": {
     "hasCanopy": true,
@@ -1548,7 +1778,9 @@
     "stories": 4,
     "trimColor": "#e0d7c6",
     "wallColor": "#c7b89e",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.38
   },
   "Kiln Shed": {
     "hasDormers": false,
@@ -1560,7 +1792,9 @@
     "stories": 1,
     "trimColor": "#383b40",
     "wallColor": "#6b6862",
-    "windowStyle": "windowless"
+    "windowStyle": "windowless",
+    "interiorPalette": "academic",
+    "weathering": 0.5
   },
   "Kimball Hall": {
     "hasDormers": false,
@@ -1574,7 +1808,9 @@
     "stories": 3,
     "trimColor": "#dbd5c8",
     "wallColor": "#bab4a6",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "lab",
+    "weathering": 0.56
   },
   "King Shaw Hall": {
     "hasChimneys": true,
@@ -1587,7 +1823,9 @@
     "stories": 3,
     "trimColor": "#e3ded3",
     "wallColor": "#9c493b",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Kinzelberg Hall": {
     "hasDormers": false,
@@ -1601,7 +1839,9 @@
     "stories": 3,
     "trimColor": "#e0d8c8",
     "wallColor": "#c4b494",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "lab",
+    "weathering": 0.38
   },
   "Klarman Hall": {
     "hasCanopy": true,
@@ -1616,7 +1856,9 @@
     "stories": 3,
     "trimColor": "#383e46",
     "wallColor": "#e5e0d4",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.2
   },
   "Koko": {
     "hasCanopy": true,
@@ -1629,7 +1871,9 @@
     "stories": 1,
     "trimColor": "#2b2e34",
     "wallColor": "#baa993",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "dorm",
+    "weathering": 0.2
   },
   "Lambda Chi Alpha Fraternity": {
     "hasChimneys": true,
@@ -1642,7 +1886,9 @@
     "stories": 3,
     "trimColor": "#3f3126",
     "wallColor": "#d8cfbe",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.84
   },
   "Lincoln Hall": {
     "hasDormers": true,
@@ -1656,7 +1902,9 @@
     "stories": 3,
     "trimColor": "#dfd6c4",
     "wallColor": "#94493b",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Little Rice Hall": {
     "hasDormers": false,
@@ -1668,7 +1916,9 @@
     "stories": 1,
     "trimColor": "#f0ece2",
     "wallColor": "#d6ccb8",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Llenroc": {
     "hasButtresses": true,
@@ -1683,7 +1933,9 @@
     "stories": 3,
     "trimColor": "#e2dccd",
     "wallColor": "#928e82",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Low Rise 6": {
     "hasDormers": false,
@@ -1695,7 +1947,9 @@
     "stories": 3,
     "trimColor": "#d2cab9",
     "wallColor": "#9c5240",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.48
   },
   "Low Rise 7": {
     "hasDormers": false,
@@ -1708,7 +1962,9 @@
     "stories": 3,
     "trimColor": "#d2cab9",
     "wallColor": "#954d3c",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.48
   },
   "Lynah Rink": {
     "hasDormers": false,
@@ -1721,7 +1977,9 @@
     "stories": 2,
     "trimColor": "#c8c4bc",
     "wallColor": "#94513f",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "academic",
+    "weathering": 0.56
   },
   "Lyon Hall": {
     "hasButtresses": true,
@@ -1736,7 +1994,9 @@
     "stories": 4,
     "trimColor": "#ded7c7",
     "wallColor": "#91897a",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.78
   },
   "Malott Hall": {
     "hasCanopy": true,
@@ -1751,7 +2011,9 @@
     "stories": 4,
     "trimColor": "#e0d9cc",
     "wallColor": "#c8bfae",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "academic",
+    "weathering": 0.56
   },
   "Mann Library": {
     "hasDormers": false,
@@ -1765,7 +2027,9 @@
     "stories": 4,
     "trimColor": "#e2dcd0",
     "wallColor": "#d4cbb8",
-    "windowStyle": "art_deco_stone"
+    "windowStyle": "art_deco_stone",
+    "interiorPalette": "library",
+    "weathering": 0.56
   },
   "Martha Van Rensselaer Hall": {
     "hasDormers": true,
@@ -1779,7 +2043,9 @@
     "stories": 4,
     "trimColor": "#f0ece2",
     "wallColor": "#cbb286",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "historic",
+    "weathering": 0.68
   },
   "Martin H. Tang Welcome Center": {
     "hasCanopy": true,
@@ -1793,7 +2059,9 @@
     "stories": 2,
     "trimColor": "#5a4636",
     "wallColor": "#8d8576",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.2
   },
   "Martin Y. and Margaret Lee Tang Hall": {
     "hasCanopy": true,
@@ -1808,7 +2076,9 @@
     "stories": 4,
     "trimColor": "#30363e",
     "wallColor": "#8c9299",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "lab",
+    "weathering": 0.2
   },
   "Mary Donlon Hall": {
     "hasDormers": false,
@@ -1821,7 +2091,9 @@
     "stories": 6,
     "trimColor": "#dcd6ca",
     "wallColor": "#a85d46",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "McClintock Hall": {
     "hasCanopy": true,
@@ -1835,7 +2107,9 @@
     "stories": 4,
     "trimColor": "#363b42",
     "wallColor": "#b45944",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.24
   },
   "McGraw Hall": {
     "hasDormers": true,
@@ -1849,7 +2123,9 @@
     "stories": 4,
     "trimColor": "#d6cfc0",
     "wallColor": "#8e897e",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "McGraw Tower": {
     "hasDormers": false,
@@ -1862,7 +2138,9 @@
     "stories": 11,
     "trimColor": "#a88d76",
     "wallColor": "#89877e",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Mennen Hall": {
     "hasButtresses": true,
@@ -1876,7 +2154,9 @@
     "stories": 3,
     "trimColor": "#dcd5c5",
     "wallColor": "#8d8678",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.73
   },
   "Mews Hall": {
     "hasButtresses": false,
@@ -1889,7 +2169,9 @@
     "stories": 3,
     "trimColor": "#e8e2d4",
     "wallColor": "#96473a",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.38
   },
   "Milstein Hall": {
     "hasCanopy": true,
@@ -1904,7 +2186,9 @@
     "stories": 2,
     "trimColor": "#2f353d",
     "wallColor": "#c2c7ce",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.26
   },
   "Morrill Hall": {
     "hasDormers": true,
@@ -1918,7 +2202,9 @@
     "stories": 4,
     "trimColor": "#d6cfc0",
     "wallColor": "#888378",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Morrison Dining": {
     "hasCanopy": true,
@@ -1931,7 +2217,9 @@
     "stories": 2,
     "trimColor": "#2f333a",
     "wallColor": "#a85d46",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.2
   },
   "Mott House of Christian Union": {
     "hasChimneys": true,
@@ -1944,7 +2232,9 @@
     "stories": 3,
     "trimColor": "#f5f3ee",
     "wallColor": "#edeae2",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "academic",
+    "weathering": 0.58
   },
   "Myron Taylor Hall": {
     "hasButtresses": true,
@@ -1959,7 +2249,9 @@
     "stories": 4,
     "trimColor": "#dcd5c5",
     "wallColor": "#8e887b",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "historic",
+    "weathering": 0.78
   },
   "Newman Laboratory": {
     "hasDormers": false,
@@ -1972,7 +2264,9 @@
     "stories": 4,
     "trimColor": "#dad3c4",
     "wallColor": "#c0b49c",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "lab",
+    "weathering": 0.56
   },
   "Newman Laboratory Annex": {
     "hasDormers": false,
@@ -1984,7 +2278,9 @@
     "stories": 2,
     "trimColor": "#585c62",
     "wallColor": "#94928c",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "lab",
+    "weathering": 0.52
   },
   "North Baker Hall": {
     "hasButtresses": true,
@@ -1999,7 +2295,9 @@
     "stories": 3,
     "trimColor": "#dfd8c8",
     "wallColor": "#938b7c",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.82
   },
   "Noyes Community Recreation Center": {
     "hasDormers": false,
@@ -2011,7 +2309,9 @@
     "stories": 2,
     "trimColor": "#3c3935",
     "wallColor": "#7f7a70",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.3
   },
   "Olin Chemistry Research Laboratory": {
     "hasDormers": false,
@@ -2024,7 +2324,9 @@
     "stories": 7,
     "trimColor": "#d4ccc0",
     "wallColor": "#afa494",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "lab",
+    "weathering": 0.48
   },
   "Olin Hall": {
     "hasDormers": false,
@@ -2037,7 +2339,9 @@
     "stories": 4,
     "trimColor": "#e4ddd0",
     "wallColor": "#964639",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "lab",
+    "weathering": 0.68
   },
   "Olin Library": {
     "hasDormers": false,
@@ -2051,7 +2355,9 @@
     "stories": 7,
     "trimColor": "#4e463e",
     "wallColor": "#cfc7b8",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "library",
+    "weathering": 0.56
   },
   "Olive Tjaden Hall": {
     "hasDormers": true,
@@ -2065,7 +2371,9 @@
     "stories": 4,
     "trimColor": "#e2d9c8",
     "wallColor": "#994639",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Phi Delta Theta Fraternity": {
     "hasChimneys": true,
@@ -2078,7 +2386,9 @@
     "stories": 3,
     "trimColor": "#f4f1ea",
     "wallColor": "#944236",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Phi Gamma Delta Fraternity": {
     "hasChimneys": true,
@@ -2092,7 +2402,9 @@
     "stories": 3,
     "trimColor": "#4a3b32",
     "wallColor": "#9e5645",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Phi Kappa Psi": {
     "hasDormers": false,
@@ -2104,7 +2416,9 @@
     "stories": 3,
     "trimColor": "#3a3430",
     "wallColor": "#934e3e",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Phi Kappa Tau": {
     "hasChimneys": true,
@@ -2117,7 +2431,9 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#d6cdb8",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Phi Sigma Kappa Fraternity": {
     "hasChimneys": true,
@@ -2130,7 +2446,9 @@
     "stories": 3,
     "trimColor": "#f7f5f0",
     "wallColor": "#edeae2",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Phillips Hall": {
     "hasDormers": false,
@@ -2144,7 +2462,9 @@
     "stories": 4,
     "trimColor": "#c8ccd0",
     "wallColor": "#cfc6b2",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "lab",
+    "weathering": 0.56
   },
   "Physical Sciences Building": {
     "hasCanopy": true,
@@ -2159,7 +2479,9 @@
     "stories": 5,
     "trimColor": "#353c45",
     "wallColor": "#dfe3e8",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "lab",
+    "weathering": 0.26
   },
   "Pi Kappa Alpha": {
     "hasChimneys": true,
@@ -2172,7 +2494,9 @@
     "stories": 3,
     "trimColor": "#edeae2",
     "wallColor": "#944a3d",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Pi Kappa Phi": {
     "hasChimneys": true,
@@ -2185,7 +2509,9 @@
     "stories": 2,
     "trimColor": "#5e4c3c",
     "wallColor": "#dfd4bc",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "academic",
+    "weathering": 0.5
   },
   "Plant Science": {
     "hasDormers": false,
@@ -2199,7 +2525,9 @@
     "stories": 4,
     "trimColor": "#e8e2d5",
     "wallColor": "#c9b896",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "lab",
+    "weathering": 0.68
   },
   "Psi Upsilon Fraternity": {
     "hasButtresses": true,
@@ -2214,7 +2542,9 @@
     "stories": 3,
     "trimColor": "#c8bfb0",
     "wallColor": "#8d4f3d",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Rand Hall": {
     "hasCanopy": true,
@@ -2228,7 +2558,9 @@
     "stories": 3,
     "trimColor": "#2f343c",
     "wallColor": "#c8a86b",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Rice Hall": {
     "hasDormers": true,
@@ -2242,7 +2574,9 @@
     "stories": 3,
     "trimColor": "#ebe4d4",
     "wallColor": "#cbb488",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Risley Hall": {
     "hasChimneys": true,
@@ -2256,7 +2590,9 @@
     "stories": 4,
     "trimColor": "#d8d2c5",
     "wallColor": "#8c3d32",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.78
   },
   "Robert Purcell Community Center": {
     "hasDormers": false,
@@ -2268,7 +2604,9 @@
     "stories": 3,
     "trimColor": "#c9c4b8",
     "wallColor": "#9c5642",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "academic",
+    "weathering": 0.48
   },
   "Roberts Hall": {
     "hasDormers": false,
@@ -2282,7 +2620,9 @@
     "stories": 4,
     "trimColor": "#e2d9c8",
     "wallColor": "#c9baa0",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "academic",
+    "weathering": 0.38
   },
   "Rockefeller Hall": {
     "hasDormers": false,
@@ -2296,7 +2636,9 @@
     "stories": 4,
     "trimColor": "#e6dfd0",
     "wallColor": "#9a4638",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "lab",
+    "weathering": 0.77
   },
   "Rockledge": {
     "hasChimneys": true,
@@ -2309,7 +2651,9 @@
     "stories": 3,
     "trimColor": "#40332a",
     "wallColor": "#8a8275",
-    "windowStyle": "barn_timber"
+    "windowStyle": "barn_timber",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Ruth Bader Ginsburg Hall (north)": {
     "hasCanopy": true,
@@ -2322,7 +2666,9 @@
     "stories": 4,
     "trimColor": "#383e46",
     "wallColor": "#9c4b3c",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.24
   },
   "Ruth Bader Ginsburg Hall (south)": {
     "hasCanopy": true,
@@ -2335,7 +2681,9 @@
     "stories": 4,
     "trimColor": "#383e46",
     "wallColor": "#a35040",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.24
   },
   "Sage Hall": {
     "hasButtresses": true,
@@ -2350,7 +2698,9 @@
     "stories": 4,
     "trimColor": "#ded5c2",
     "wallColor": "#923a30",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Savage Hall": {
     "hasDormers": false,
@@ -2364,7 +2714,9 @@
     "stories": 4,
     "trimColor": "#e6dfd0",
     "wallColor": "#ccb996",
-    "windowStyle": "art_deco_stone"
+    "windowStyle": "art_deco_stone",
+    "interiorPalette": "academic",
+    "weathering": 0.56
   },
   "Schoellkopf Crescent": {
     "hasDormers": false,
@@ -2376,7 +2728,9 @@
     "stories": 3,
     "trimColor": "#96938a",
     "wallColor": "#b5b2a8",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.82
   },
   "Schoellkopf House": {
     "hasCanopy": true,
@@ -2389,7 +2743,9 @@
     "stories": 1,
     "trimColor": "#383d44",
     "wallColor": "#a88d74",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.44
   },
   "Schoellkopf Memorial Hall": {
     "hasButtresses": true,
@@ -2403,7 +2759,9 @@
     "stories": 3,
     "trimColor": "#e6dfd0",
     "wallColor": "#c9b583",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Schoellkopf Pressbox": {
     "hasCanopy": true,
@@ -2416,7 +2774,9 @@
     "stories": 3,
     "trimColor": "#2d3138",
     "wallColor": "#b5b7ba",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "academic",
+    "weathering": 0.34
   },
   "Schwartz Center for the Performing Arts": {
     "hasDormers": false,
@@ -2429,7 +2789,9 @@
     "stories": 4,
     "trimColor": "#f0ece2",
     "wallColor": "#e4dfd4",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "academic",
+    "weathering": 0.38
   },
   "Seal & Serpent Society": {
     "hasChimneys": true,
@@ -2442,7 +2804,9 @@
     "stories": 3,
     "trimColor": "#45352b",
     "wallColor": "#dfd7c6",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "lab",
+    "weathering": 0.68
   },
   "Seeley G Mudd Hall": {
     "hasCanopy": true,
@@ -2457,7 +2821,9 @@
     "stories": 4,
     "trimColor": "#d6cec0",
     "wallColor": "#9a4b3d",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "lab",
+    "weathering": 0.48
   },
   "Sheldon Court": {
     "hasDormers": false,
@@ -2469,7 +2835,9 @@
     "stories": 5,
     "trimColor": "#eae3d4",
     "wallColor": "#96473a",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Sibley Hall": {
     "hasDormers": true,
@@ -2482,7 +2850,9 @@
     "stories": 4,
     "trimColor": "#d8d2c4",
     "wallColor": "#8a877d",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Sigma Alpha Epsilon Fraternity": {
     "hasChimneys": true,
@@ -2496,7 +2866,9 @@
     "stories": 3,
     "trimColor": "#4a3c31",
     "wallColor": "#8f8b80",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.7
   },
   "Sigma Alpha Mu Fraternity": {
     "hasChimneys": true,
@@ -2510,7 +2882,9 @@
     "stories": 3,
     "trimColor": "#4a3e34",
     "wallColor": "#c9bda6",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Sigma Delta Tau": {
     "hasChimneys": true,
@@ -2523,7 +2897,9 @@
     "stories": 3,
     "trimColor": "#f2efe8",
     "wallColor": "#e6e1d5",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Sigma Nu Fraternity": {
     "hasChimneys": true,
@@ -2537,7 +2913,9 @@
     "stories": 3,
     "trimColor": "#d9d0be",
     "wallColor": "#82382e",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Sigma Phi Society": {
     "hasChimneys": true,
@@ -2551,7 +2929,9 @@
     "stories": 3,
     "trimColor": "#d8d1c2",
     "wallColor": "#8c3f34",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Sigma Pi Fraternity": {
     "hasChimneys": true,
@@ -2564,7 +2944,9 @@
     "stories": 3,
     "trimColor": "#f2efe8",
     "wallColor": "#9c4b3d",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.38
   },
   "Snee Hall": {
     "hasCanopy": true,
@@ -2579,7 +2961,9 @@
     "stories": 4,
     "trimColor": "#ded7c8",
     "wallColor": "#9b4c3d",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "lab",
+    "weathering": 0.48
   },
   "South Baker Hall": {
     "hasButtresses": true,
@@ -2594,7 +2978,9 @@
     "stories": 4,
     "trimColor": "#e0d9c9",
     "wallColor": "#958d7e",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "dorm",
+    "weathering": 0.82
   },
   "Space Sciences Building": {
     "hasDormers": false,
@@ -2607,7 +2993,9 @@
     "stories": 6,
     "trimColor": "#cfc9bc",
     "wallColor": "#944a3c",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "lab",
+    "weathering": 0.48
   },
   "St. Luke Lutheran Church": {
     "hasButtresses": true,
@@ -2621,7 +3009,9 @@
     "stories": 2,
     "trimColor": "#dbd5c7",
     "wallColor": "#7e7b74",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "historic",
+    "weathering": 0.82
   },
   "Statler Hall": {
     "hasCanopy": true,
@@ -2636,7 +3026,9 @@
     "stories": 5,
     "trimColor": "#ede7da",
     "wallColor": "#d9d2c2",
-    "windowStyle": "art_deco_stone"
+    "windowStyle": "art_deco_stone",
+    "interiorPalette": "academic",
+    "weathering": 0.56
   },
   "Stewart Little Co-op": {
     "hasChimneys": true,
@@ -2649,7 +3041,9 @@
     "stories": 3,
     "trimColor": "#eeeae0",
     "wallColor": "#c9bfa9",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   },
   "Stimson Hall": {
     "hasDormers": false,
@@ -2663,7 +3057,9 @@
     "stories": 4,
     "trimColor": "#d8d1c2",
     "wallColor": "#b5ae9e",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "historic",
+    "weathering": 0.78
   },
   "Teagle Hall": {
     "hasButtresses": true,
@@ -2677,7 +3073,9 @@
     "stories": 3,
     "trimColor": "#d8d2c4",
     "wallColor": "#8d8678",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "historic",
+    "weathering": 0.61
   },
   "Telluride House": {
     "hasChimneys": true,
@@ -2690,7 +3088,9 @@
     "stories": 3,
     "trimColor": "#e8e0d0",
     "wallColor": "#8f4537",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "The Cornell Store": {
     "hasCanopy": true,
@@ -2703,7 +3103,9 @@
     "stories": 1,
     "trimColor": "#d6d1c6",
     "wallColor": "#aba79d",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "academic",
+    "weathering": 0.48
   },
   "The Dorm Hotel": {
     "hasCanopy": true,
@@ -2716,7 +3118,9 @@
     "stories": 3,
     "trimColor": "#343940",
     "wallColor": "#ece8e0",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "The Foundry": {
     "hasDormers": false,
@@ -2728,7 +3132,9 @@
     "stories": 2,
     "trimColor": "#dcd4c4",
     "wallColor": "#9c4637",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "academic",
+    "weathering": 0.24
   },
   "The Statler Hotel": {
     "hasDormers": false,
@@ -2740,7 +3146,9 @@
     "stories": 9,
     "trimColor": "#9b8285",
     "wallColor": "#cfc9bc",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "dorm",
+    "weathering": 0.38
   },
   "The Student Agencies Building": {
     "hasCanopy": true,
@@ -2753,7 +3161,9 @@
     "stories": 7,
     "trimColor": "#b86342",
     "wallColor": "#7a8894",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "dorm",
+    "weathering": 0.2
   },
   "Theta Delta Chi Fraternity": {
     "hasChimneys": true,
@@ -2767,7 +3177,9 @@
     "stories": 3,
     "trimColor": "#4d3c2e",
     "wallColor": "#9e8e76",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.68
   },
   "Toboggan Lodge": {
     "hasChimneys": true,
@@ -2780,7 +3192,9 @@
     "stories": 2,
     "trimColor": "#4a3c30",
     "wallColor": "#787064",
-    "windowStyle": "barn_timber"
+    "windowStyle": "barn_timber",
+    "interiorPalette": "historic",
+    "weathering": 0.68
   },
   "Toni Morrison Hall": {
     "hasCanopy": true,
@@ -2794,7 +3208,9 @@
     "stories": 5,
     "trimColor": "#cbc4b5",
     "wallColor": "#94493b",
-    "windowStyle": "modern_panel"
+    "windowStyle": "modern_panel",
+    "interiorPalette": "dorm",
+    "weathering": 0.24
   },
   "Triphammer Cooperative": {
     "hasDormers": false,
@@ -2806,7 +3222,9 @@
     "stories": 3,
     "trimColor": "#f0eee9",
     "wallColor": "#6c8296",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "historic",
+    "weathering": 0.77
   },
   "Ujamaa Residential College": {
     "hasDormers": false,
@@ -2818,7 +3236,9 @@
     "stories": 3,
     "trimColor": "#d4ccb9",
     "wallColor": "#9a503e",
-    "windowStyle": "midcentury_ribbon"
+    "windowStyle": "midcentury_ribbon",
+    "interiorPalette": "dorm",
+    "weathering": 0.48
   },
   "Undergraduate Admissions Office, Cornell University": {
     "hasChimneys": true,
@@ -2831,7 +3251,9 @@
     "stories": 3,
     "trimColor": "#f6f4ef",
     "wallColor": "#ebe7de",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   },
   "Upson Hall": {
     "hasCanopy": true,
@@ -2846,7 +3268,9 @@
     "stories": 5,
     "trimColor": "#3b424c",
     "wallColor": "#b6ada2",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "lab",
+    "weathering": 0.52
   },
   "Uris Hall": {
     "hasDormers": false,
@@ -2859,7 +3283,9 @@
     "stories": 4,
     "trimColor": "#4f3429",
     "wallColor": "#6e4737",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "academic",
+    "weathering": 0.48
   },
   "Uris Library": {
     "hasDormers": true,
@@ -2872,7 +3298,9 @@
     "stories": 3,
     "trimColor": "#b8a996",
     "wallColor": "#8b877d",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "library",
+    "weathering": 0.89
   },
   "Wait Ave Coop": {
     "hasChimneys": true,
@@ -2885,7 +3313,9 @@
     "stories": 3,
     "trimColor": "#ede8d5",
     "wallColor": "#d9c37a",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   },
   "Wait Terrace": {
     "hasChimneys": true,
@@ -2898,7 +3328,9 @@
     "stories": 3,
     "trimColor": "#f0ede6",
     "wallColor": "#d8d4c8",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.84
   },
   "Ward Center": {
     "hasDormers": false,
@@ -2911,7 +3343,9 @@
     "stories": 2,
     "trimColor": "#b8b2a6",
     "wallColor": "#756f65",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "lab",
+    "weathering": 0.56
   },
   "Warren Hall": {
     "hasDormers": false,
@@ -2925,7 +3359,9 @@
     "stories": 4,
     "trimColor": "#e6e0d2",
     "wallColor": "#ccbba0",
-    "windowStyle": "classical_tall"
+    "windowStyle": "classical_tall",
+    "interiorPalette": "historic",
+    "weathering": 0.68
   },
   "Water Treatment Plant": {
     "hasDormers": false,
@@ -2937,7 +3373,9 @@
     "stories": 2,
     "trimColor": "#d4cbb9",
     "wallColor": "#995042",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "historic",
+    "weathering": 0.68
   },
   "Watermargin Cooperative": {
     "hasChimneys": true,
@@ -2950,7 +3388,9 @@
     "stories": 3,
     "trimColor": "#f4f1ea",
     "wallColor": "#e2dcd0",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   },
   "Weill Hall": {
     "hasCanopy": true,
@@ -2965,7 +3405,9 @@
     "stories": 5,
     "trimColor": "#dce1e7",
     "wallColor": "#f0f2f5",
-    "windowStyle": "modern_curtain"
+    "windowStyle": "modern_curtain",
+    "interiorPalette": "lab",
+    "weathering": 0.26
   },
   "Weinhold Chilled Water Plant 1": {
     "hasDormers": false,
@@ -2978,7 +3420,9 @@
     "stories": 2,
     "trimColor": "#52565c",
     "wallColor": "#9c9488",
-    "windowStyle": "brutalist_slit"
+    "windowStyle": "brutalist_slit",
+    "interiorPalette": "academic",
+    "weathering": 0.56
   },
   "Westbourne Apartment": {
     "hasChimneys": true,
@@ -2991,7 +3435,9 @@
     "stories": 3,
     "trimColor": "#eae6dc",
     "wallColor": "#93483c",
-    "windowStyle": "brick_punched"
+    "windowStyle": "brick_punched",
+    "interiorPalette": "dorm",
+    "weathering": 0.56
   },
   "Whitby Cooperative": {
     "hasChimneys": true,
@@ -3004,7 +3450,9 @@
     "stories": 3,
     "trimColor": "#5a636b",
     "wallColor": "#8fa7ba",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   },
   "White Hall": {
     "hasDormers": true,
@@ -3018,7 +3466,9 @@
     "stories": 4,
     "trimColor": "#d6cfc0",
     "wallColor": "#958f84",
-    "windowStyle": "roman_arched"
+    "windowStyle": "roman_arched",
+    "interiorPalette": "historic",
+    "weathering": 0.89
   },
   "Willard Straight Hall": {
     "hasButtresses": true,
@@ -3032,7 +3482,9 @@
     "stories": 5,
     "trimColor": "#d6cfc0",
     "wallColor": "#858379",
-    "windowStyle": "gothic_lancet"
+    "windowStyle": "gothic_lancet",
+    "interiorPalette": "historic",
+    "weathering": 0.78
   },
   "William T Keeton House": {
     "hasChimneys": true,
@@ -3045,7 +3497,9 @@
     "stories": 5,
     "trimColor": "#dcd4c4",
     "wallColor": "#898479",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.3
   },
   "Zeta Beta Tau": {
     "hasChimneys": true,
@@ -3059,7 +3513,9 @@
     "stories": 3,
     "trimColor": "#48392e",
     "wallColor": "#d2c6b0",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.77
   },
   "Zeta Psi - Psi Chapter": {
     "hasChimneys": true,
@@ -3072,7 +3528,9 @@
     "stories": 3,
     "trimColor": "#4d392b",
     "wallColor": "#d5cab8",
-    "windowStyle": "tudor_brick"
+    "windowStyle": "tudor_brick",
+    "interiorPalette": "dorm",
+    "weathering": 0.7
   },
   "ΩΤΣ": {
     "hasChimneys": true,
@@ -3085,6 +3543,8 @@
     "stories": 3,
     "trimColor": "#48524b",
     "wallColor": "#e2dfd5",
-    "windowStyle": "double_hung"
+    "windowStyle": "double_hung",
+    "interiorPalette": "dorm",
+    "weathering": 0.58
   }
 }

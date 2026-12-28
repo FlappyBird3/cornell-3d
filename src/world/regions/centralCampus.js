@@ -589,7 +589,19 @@ function makeStainedGlassLancetTexture() {
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = W;
+  cb.height = H;
+  const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rg = cr.getContext('2d');
   const lead = '#0c0b10';
+  const leadB = 'rgb(228,228,228)';
+  const leadR = 'rgb(232,232,232)';
+  const glassB = 'rgb(112,112,112)';
+  const glassR = 'rgb(48,48,48)';
   let seed = 1875;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -597,7 +609,13 @@ function makeStainedGlassLancetTexture() {
   };
   g.fillStyle = lead;
   g.fillRect(0, 0, W, H);
+  bg.fillStyle = leadB;
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = leadR;
+  rg.fillRect(0, 0, W, H);
   g.lineJoin = 'round';
+  bg.lineJoin = 'round';
+  rg.lineJoin = 'round';
 
   // Sapphire & cobalt diamond quarries with scattered teal and violet panes
   const quarry = ['#123a94', '#1b4fbd', '#2a66d6', '#0f2f78', '#3f80e4', '#176d8c', '#4b3799'];
@@ -605,29 +623,53 @@ function makeStainedGlassLancetTexture() {
   const dh = 44;
   g.lineWidth = 3;
   g.strokeStyle = lead;
+  bg.lineWidth = 3;
+  bg.strokeStyle = leadB;
+  rg.lineWidth = 3;
+  rg.strokeStyle = leadR;
   for (let row = -1; row <= (H / dh) * 2 + 1; row++) {
     for (let col = -1; col <= W / dw + 1; col++) {
       const x = col * dw + (row % 2 ? dw / 2 : 0);
       const y = row * (dh / 2);
-      g.beginPath();
-      g.moveTo(x, y - dh / 2);
-      g.lineTo(x + dw / 2, y);
-      g.lineTo(x, y + dh / 2);
-      g.lineTo(x - dw / 2, y);
-      g.closePath();
+      const traceDiamond = (t) => {
+        t.beginPath();
+        t.moveTo(x, y - dh / 2);
+        t.lineTo(x + dw / 2, y);
+        t.lineTo(x, y + dh / 2);
+        t.lineTo(x - dw / 2, y);
+        t.closePath();
+      };
+      traceDiamond(g);
       g.fillStyle = quarry[Math.floor(rand() * quarry.length)];
       g.fill();
       g.stroke();
+      const gv = 104 + Math.floor(rand() * 24);
+      traceDiamond(bg);
+      bg.fillStyle = `rgb(${gv},${gv},${gv})`;
+      bg.fill();
+      bg.stroke();
+      traceDiamond(rg);
+      rg.fillStyle = glassR;
+      rg.fill();
+      rg.stroke();
     }
   }
 
   // Ruby, amber & emerald border blocks down both jambs and across the sill
   const border = ['#b5121f', '#f0a428', '#c71f2c', '#1d8a55'];
   g.lineWidth = 4;
+  bg.lineWidth = 4;
+  rg.lineWidth = 4;
   const block = (x, y, w, h, i) => {
     g.fillStyle = border[i % border.length];
     g.fillRect(x, y, w, h);
     g.strokeRect(x, y, w, h);
+    bg.fillStyle = glassB;
+    bg.fillRect(x, y, w, h);
+    bg.strokeRect(x, y, w, h);
+    rg.fillStyle = glassR;
+    rg.fillRect(x, y, w, h);
+    rg.strokeRect(x, y, w, h);
   };
   for (let i = 0; i < 16; i++) {
     block(4, i * 32, 22, 32, i);
@@ -642,6 +684,18 @@ function makeStainedGlassLancetTexture() {
     g.fill();
     g.lineWidth = lw;
     g.stroke();
+    bg.beginPath();
+    bg.arc(x, y, r, 0, Math.PI * 2);
+    bg.fillStyle = 'rgb(122,122,122)';
+    bg.fill();
+    bg.lineWidth = lw;
+    bg.stroke();
+    rg.beginPath();
+    rg.arc(x, y, r, 0, Math.PI * 2);
+    rg.fillStyle = 'rgb(42,42,42)';
+    rg.fill();
+    rg.lineWidth = lw;
+    rg.stroke();
   };
   // Three stacked medallions
   [[206, '#b5121f', '#1f9a60'], [312, '#0f7a4c', '#e2342f'], [418, '#b5121f', '#2a66d6']].forEach(([y, ground, foil]) => {
@@ -661,15 +715,27 @@ function makeStainedGlassLancetTexture() {
   disc(128, 98, 17, '#1f9a60', 4);
   disc(128, 98, 7, '#fff3cc', 2);
 
-  // Streaky opalescent glass variation
+  // Streaky opalescent glass variation + subtle glass ripple in bump
   for (let i = 0; i < 90; i++) {
+    const sx = rand() * W;
+    const sy = rand() * H;
+    const sw = 3 + rand() * 10;
+    const sh = 24 + rand() * 70;
     g.fillStyle = i % 2 ? 'rgba(255,246,220,0.07)' : 'rgba(6,8,24,0.1)';
-    g.fillRect(rand() * W, rand() * H, 3 + rand() * 10, 24 + rand() * 70);
+    g.fillRect(sx, sy, sw, sh);
+    bg.fillStyle = i % 2 ? 'rgba(160,160,160,0.14)' : 'rgba(84,84,84,0.14)';
+    bg.fillRect(sx, sy, sw, sh);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.anisotropy = 4;
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.anisotropy = 4;
+  return { map, bumpMap, roughnessMap };
 }
 
 // Radial jewel-tone falloff for additive light thrown on the ground by lit stained glass
@@ -1091,20 +1157,28 @@ function addCampusLamp(parent, metalMat, globeMat, x, y, z, haloMat = activeWarm
 
 function makeAshlarStoneTexture(baseR, baseG, baseB, mortarHex = 'rgba(42,38,34,0.34)', repeatX = 3, repeatY = 3) {
   if (typeof document === 'undefined') return null;
+  const W = 256;
+  const H = 256;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d');
   const cb = document.createElement('canvas');
-  cb.width = 256;
-  cb.height = 256;
+  cb.width = W;
+  cb.height = H;
   const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rg = cr.getContext('2d');
   g.fillStyle = `rgb(${baseR},${baseG},${baseB})`;
-  g.fillRect(0, 0, 256, 256);
+  g.fillRect(0, 0, W, H);
   bg.fillStyle = 'rgb(74,74,74)';
-  bg.fillRect(0, 0, 256, 256);
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = 'rgb(244,244,244)';
+  rg.fillRect(0, 0, W, H);
   const rows = 12;
-  const rowH = 256 / rows;
+  const rowH = H / rows;
   let seed = (baseR * 7 + baseG * 13 + baseB * 19) & 0xffff;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -1114,13 +1188,13 @@ function makeAshlarStoneTexture(baseR, baseG, baseB, mortarHex = 'rgba(42,38,34,
     const y0 = Math.round(r * rowH);
     const h = Math.round((r + 1) * rowH) - y0;
     let x = -(r % 2) * 26;
-    while (x < 256) {
+    while (x < W) {
       const w = 36 + Math.round(rand() * 34);
       const delta = Math.round((rand() - 0.5) * 24);
-      const cr = Math.max(0, Math.min(255, baseR + delta));
-      const cg = Math.max(0, Math.min(255, baseG + delta));
+      const crv = Math.max(0, Math.min(255, baseR + delta));
+      const cgv = Math.max(0, Math.min(255, baseG + delta));
       const cbv = Math.max(0, Math.min(255, baseB + delta - 2));
-      g.fillStyle = `rgb(${cr},${cg},${cbv})`;
+      g.fillStyle = `rgb(${crv},${cgv},${cbv})`;
       g.fillRect(x + 1, y0 + 1, w - 2, h - 2);
       g.fillStyle = mortarHex;
       g.fillRect(x, y0, w, 1.5);
@@ -1128,8 +1202,22 @@ function makeAshlarStoneTexture(baseR, baseG, baseB, mortarHex = 'rgba(42,38,34,
       const bv = Math.max(180, Math.min(235, 208 + delta));
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
       bg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
+      const rv = Math.max(185, Math.min(218, 202 - Math.round(delta * 0.55)));
+      rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
       x += w;
     }
+  }
+  // Damp seam micro-grain & subtle mineral mottling
+  for (let i = 0; i < 160; i++) {
+    const sx = Math.floor(rand() * W);
+    const sy = Math.floor(rand() * H);
+    const sw = 2 + Math.floor(rand() * 8);
+    const sh = 1 + Math.floor(rand() * 4);
+    g.fillStyle = i % 3 === 0 ? 'rgba(28,25,22,0.12)' : 'rgba(248,244,235,0.08)';
+    g.fillRect(sx, sy, sw, sh);
+    rg.fillStyle = i % 3 === 0 ? 'rgba(150,150,150,0.22)' : 'rgba(232,232,232,0.18)';
+    rg.fillRect(sx, sy, sw, sh);
   }
   const map = new THREE.CanvasTexture(c);
   map.wrapS = THREE.RepeatWrapping;
@@ -1142,25 +1230,39 @@ function makeAshlarStoneTexture(baseR, baseG, baseB, mortarHex = 'rgba(42,38,34,
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(repeatX, repeatY);
   bumpMap.colorSpace = THREE.NoColorSpace;
-  return { map, bumpMap };
+
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(repeatX, repeatY);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap, roughnessMap };
 }
 
 function makeVictorianBrickTexture() {
   if (typeof document === 'undefined') return null;
+  const W = 256;
+  const H = 256;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d');
   const cb = document.createElement('canvas');
-  cb.width = 256;
-  cb.height = 256;
+  cb.width = W;
+  cb.height = H;
   const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rg = cr.getContext('2d');
   g.fillStyle = '#8b3e33';
-  g.fillRect(0, 0, 256, 256);
+  g.fillRect(0, 0, W, H);
   bg.fillStyle = 'rgb(76,76,76)';
-  bg.fillRect(0, 0, 256, 256);
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = 'rgb(244,244,244)';
+  rg.fillRect(0, 0, W, H);
   const rows = 24;
-  const rowH = 256 / rows;
+  const rowH = H / rows;
   let seed = 4219;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -1169,19 +1271,30 @@ function makeVictorianBrickTexture() {
   for (let r = 0; r < rows; r++) {
     const y0 = r * rowH;
     const offset = (r % 2) * 16;
-    for (let x = -16; x < 256; x += 32) {
+    for (let x = -16; x < W; x += 32) {
       const d = Math.round((rand() - 0.5) * 28);
-      const cr = Math.max(70, Math.min(185, 138 + d));
-      const cg = Math.max(30, Math.min(95, 58 + Math.round(d * 0.45)));
+      const crv = Math.max(70, Math.min(185, 138 + d));
+      const cgv = Math.max(30, Math.min(95, 58 + Math.round(d * 0.45)));
       const cbv = Math.max(25, Math.min(82, 48 + Math.round(d * 0.4)));
-      g.fillStyle = `rgb(${cr},${cg},${cbv})`;
+      g.fillStyle = `rgb(${crv},${cgv},${cbv})`;
       g.fillRect(x + offset + 1, y0 + 1, 30, rowH - 2);
       const bv = Math.max(185, Math.min(232, 210 + Math.round(d * 0.6)));
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
       bg.fillRect(x + offset + 1.2, y0 + 1.2, 29.6, rowH - 2.4);
+      const rv = Math.max(185, Math.min(218, 200 - Math.round(d * 0.45)));
+      rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rg.fillRect(x + offset + 1.2, y0 + 1.2, 29.6, rowH - 2.4);
     }
     g.fillStyle = 'rgba(218, 208, 190, 0.32)';
-    g.fillRect(0, y0, 256, 1.2);
+    g.fillRect(0, y0, W, 1.2);
+  }
+  for (let i = 0; i < 120; i++) {
+    const sx = Math.floor(rand() * W);
+    const sy = Math.floor(rand() * H);
+    g.fillStyle = i % 2 ? 'rgba(30,22,18,0.1)' : 'rgba(245,232,216,0.07)';
+    g.fillRect(sx, sy, 3 + Math.floor(rand() * 5), 2);
+    rg.fillStyle = i % 2 ? 'rgba(165,165,165,0.22)' : 'rgba(235,235,235,0.16)';
+    rg.fillRect(sx, sy, 3 + Math.floor(rand() * 5), 2);
   }
   const map = new THREE.CanvasTexture(c);
   map.wrapS = THREE.RepeatWrapping;
@@ -1194,7 +1307,13 @@ function makeVictorianBrickTexture() {
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(4, 3);
   bumpMap.colorSpace = THREE.NoColorSpace;
-  return { map, bumpMap };
+
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(4, 3);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap, roughnessMap };
 }
 
 function makeUSFlagTexture() {
@@ -1225,34 +1344,63 @@ function makeUSFlagTexture() {
 
 function makeBoardConcreteTexture() {
   if (typeof document === 'undefined') return null;
+  const W = 256;
+  const H = 256;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d');
   const cb = document.createElement('canvas');
-  cb.width = 256;
-  cb.height = 256;
+  cb.width = W;
+  cb.height = H;
   const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rg = cr.getContext('2d');
   g.fillStyle = '#beb9ae';
-  g.fillRect(0, 0, 256, 256);
+  g.fillRect(0, 0, W, H);
   bg.fillStyle = 'rgb(196,196,196)';
-  bg.fillRect(0, 0, 256, 256);
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = 'rgb(208,208,208)';
+  rg.fillRect(0, 0, W, H);
   // Subtle horizontal board-formed concrete pours & vertical tie-rod reveal seams
-  for (let y = 0; y < 256; y += 16) {
+  for (let y = 0; y < H; y += 16) {
     g.fillStyle = y % 32 === 0 ? 'rgba(92,86,78,0.12)' : 'rgba(255,252,245,0.08)';
-    g.fillRect(0, y, 256, 15);
+    g.fillRect(0, y, W, 15);
     g.fillStyle = 'rgba(72,68,62,0.22)';
-    g.fillRect(0, y + 15, 256, 1);
+    g.fillRect(0, y + 15, W, 1);
     bg.fillStyle = y % 32 === 0 ? 'rgb(186,186,186)' : 'rgb(208,208,208)';
-    bg.fillRect(0, y, 256, 15);
+    bg.fillRect(0, y, W, 15);
     bg.fillStyle = 'rgb(96,96,96)';
-    bg.fillRect(0, y + 15, 256, 1.5);
+    bg.fillRect(0, y + 15, W, 1.5);
+    rg.fillStyle = y % 32 === 0 ? 'rgb(214,214,214)' : 'rgb(194,194,194)';
+    rg.fillRect(0, y, W, 15);
+    rg.fillStyle = 'rgb(242,242,242)';
+    rg.fillRect(0, y + 15, W, 1.5);
   }
   g.fillStyle = 'rgba(72,68,62,0.18)';
   bg.fillStyle = 'rgb(88,88,88)';
-  for (let x = 0; x < 256; x += 64) {
-    g.fillRect(x, 0, 2, 256);
-    bg.fillRect(x, 0, 2, 256);
+  rg.fillStyle = 'rgb(244,244,244)';
+  for (let x = 0; x < W; x += 64) {
+    g.fillRect(x, 0, 2, H);
+    bg.fillRect(x, 0, 2, H);
+    rg.fillRect(x, 0, 2, H);
+  }
+  // Damp seam & formwork grain speckles
+  let seed = 7331;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  for (let i = 0; i < 140; i++) {
+    const sx = Math.floor(rand() * W);
+    const sy = Math.floor(rand() * H);
+    const sw = 4 + Math.floor(rand() * 14);
+    g.fillStyle = i % 2 ? 'rgba(60,56,50,0.08)' : 'rgba(255,252,246,0.06)';
+    g.fillRect(sx, sy, sw, 1.5);
+    rg.fillStyle = i % 2 ? 'rgba(170,170,170,0.2)' : 'rgba(232,232,232,0.2)';
+    rg.fillRect(sx, sy, sw, 1.5);
   }
   const map = new THREE.CanvasTexture(c);
   map.wrapS = THREE.RepeatWrapping;
@@ -1265,33 +1413,337 @@ function makeBoardConcreteTexture() {
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(3, 3);
   bumpMap.colorSpace = THREE.NoColorSpace;
-  return { map, bumpMap };
+
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap, roughnessMap };
+}
+
+function makeWeatheredLimestoneTexture() {
+  if (typeof document === 'undefined') return null;
+  const W = 256;
+  const H = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = W;
+  cb.height = H;
+  const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rg = cr.getContext('2d');
+
+  // Neutral bright base so it multiplies cleanly with limestone / stoneTrim / granite / stoneDark colors
+  g.fillStyle = 'rgb(236,234,230)';
+  g.fillRect(0, 0, W, H);
+  bg.fillStyle = 'rgb(108,108,108)';
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = 'rgb(242,242,242)';
+  rg.fillRect(0, 0, W, H);
+
+  let seed = 9187;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  const rows = 8;
+  const rowH = H / rows;
+  for (let r = 0; r < rows; r++) {
+    const y0 = Math.round(r * rowH);
+    const h = Math.round((r + 1) * rowH) - y0;
+    let x = -(r % 2) * 32;
+    while (x < W) {
+      const w = 54 + Math.round(rand() * 38);
+      const d = Math.round((rand() - 0.5) * 20);
+      const v = Math.max(204, Math.min(252, 236 + d));
+      g.fillStyle = `rgb(${v},${v - 1},${v - 3})`;
+      g.fillRect(x + 1, y0 + 1, w - 2, h - 2);
+      g.fillStyle = 'rgba(80,74,66,0.24)';
+      g.fillRect(x, y0, w, 1.5);
+      g.fillRect(x, y0, 1.5, h);
+      const bv = Math.max(178, Math.min(232, 206 + d));
+      bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
+      const rv = Math.max(184, Math.min(220, 200 - Math.round(d * 0.5)));
+      rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
+      x += w;
+    }
+  }
+  // Subtle rain-drip weathering & sedimentary micro-grain
+  for (let i = 0; i < 130; i++) {
+    const sx = Math.floor(rand() * W);
+    const sy = Math.floor(rand() * H);
+    const sw = 2 + Math.floor(rand() * 8);
+    const sh = 4 + Math.floor(rand() * 18);
+    g.fillStyle = i % 3 === 0 ? 'rgba(62,58,52,0.08)' : 'rgba(255,253,248,0.07)';
+    g.fillRect(sx, sy, sw, sh);
+    rg.fillStyle = i % 3 === 0 ? 'rgba(164,164,164,0.2)' : 'rgba(232,232,232,0.18)';
+    rg.fillRect(sx, sy, sw, sh);
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 3);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap, roughnessMap };
+}
+
+function makePatinaMetalTexture(baseHex, patinaHex, streakStrength = 0.4) {
+  if (typeof document === 'undefined') return null;
+  const W = 256;
+  const H = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = W;
+  cb.height = H;
+  const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rg = cr.getContext('2d');
+
+  g.fillStyle = baseHex;
+  g.fillRect(0, 0, W, H);
+  bg.fillStyle = 'rgb(148,148,148)';
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = 'rgb(112,112,112)';
+  rg.fillRect(0, 0, W, H);
+
+  let seed = (baseHex.charCodeAt(1) * 131 + patinaHex.charCodeAt(2) * 37 + Math.round(streakStrength * 100)) & 0xffff;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  // Subtle standing-seam / cast-metal ribs
+  for (let x = 0; x < W; x += 32) {
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    g.fillRect(x, 0, 2, H);
+    bg.fillStyle = 'rgb(218,218,218)';
+    bg.fillRect(x, 0, 2, H);
+    rg.fillStyle = 'rgb(168,168,168)';
+    rg.fillRect(x, 0, 2, H);
+  }
+  // Vertical verdigris / oxidation runoff streaks (rougher where patinated, shinier on burnished ridges)
+  const count = Math.round(80 + streakStrength * 110);
+  for (let i = 0; i < count; i++) {
+    const sx = Math.floor(rand() * W);
+    const sy = Math.floor(rand() * H);
+    const sw = 2 + Math.floor(rand() * 10);
+    const sh = 18 + Math.floor(rand() * 90);
+    g.globalAlpha = 0.08 + rand() * 0.24 * streakStrength;
+    g.fillStyle = patinaHex;
+    g.fillRect(sx, sy, sw, sh);
+    rg.fillStyle = `rgba(218,218,218,${(0.16 + rand() * 0.34 * streakStrength).toFixed(2)})`;
+    rg.fillRect(sx, sy, sw, sh);
+    bg.fillStyle = i % 2 ? 'rgba(182,182,182,0.18)' : 'rgba(116,116,116,0.16)';
+    bg.fillRect(sx, sy, sw, sh);
+  }
+  g.globalAlpha = 1;
+  // Fine brushed-metal grain
+  for (let i = 0; i < 90; i++) {
+    const sx = Math.floor(rand() * W);
+    const sy = Math.floor(rand() * H);
+    g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)';
+    g.fillRect(sx, sy, 1, 14 + Math.floor(rand() * 28));
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 2);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(2, 2);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 2);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap, roughnessMap };
+}
+
+function makeTerracottaTileTexture() {
+  if (typeof document === 'undefined') return null;
+  const W = 256;
+  const H = 256;
+  const cb = document.createElement('canvas');
+  cb.width = W;
+  cb.height = H;
+  const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rg = cr.getContext('2d');
+  bg.fillStyle = 'rgb(88,88,88)';
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = 'rgb(228,228,228)';
+  rg.fillRect(0, 0, W, H);
+  const rows = 14;
+  const cols = 16;
+  const rh = H / rows;
+  const cw = W / cols;
+  for (let r = 0; r < rows; r++) {
+    const y0 = r * rh;
+    for (let col = 0; col < cols; col++) {
+      const x0 = col * cw;
+      const gTile = bg.createLinearGradient(x0, y0, x0 + cw, y0);
+      gTile.addColorStop(0, 'rgb(96,96,96)');
+      gTile.addColorStop(0.5, 'rgb(232,232,232)');
+      gTile.addColorStop(1, 'rgb(96,96,96)');
+      bg.fillStyle = gTile;
+      bg.fillRect(x0 + 0.5, y0 + 1, cw - 1, rh - 2.5);
+      const rv = 162 + (((r * 7 + col * 11) & 15) * 2);
+      rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rg.fillRect(x0 + 1, y0 + 1.5, cw - 2, rh - 3);
+    }
+    bg.fillStyle = 'rgb(52,52,52)';
+    bg.fillRect(0, y0, W, 2);
+    rg.fillStyle = 'rgb(242,242,242)';
+    rg.fillRect(0, y0, W, 2);
+  }
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(4, 4);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(4, 4);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { bumpMap, roughnessMap };
+}
+
+function makeWoodGrainTexture() {
+  if (typeof document === 'undefined') return null;
+  const W = 256;
+  const H = 128;
+  const cb = document.createElement('canvas');
+  cb.width = W;
+  cb.height = H;
+  const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rg = cr.getContext('2d');
+  bg.fillStyle = 'rgb(156,156,156)';
+  bg.fillRect(0, 0, W, H);
+  rg.fillStyle = 'rgb(196,196,196)';
+  rg.fillRect(0, 0, W, H);
+  let seed = 3141;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  for (let y = 0; y < H; y += 3) {
+    const bv = 132 + Math.floor(rand() * 58);
+    const rv = 176 + Math.floor(rand() * 44);
+    bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bg.fillRect(0, y, W, 2);
+    rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rg.fillRect(0, y, W, 2);
+  }
+  for (let y = 0; y < H; y += 32) {
+    bg.fillStyle = 'rgb(64,64,64)';
+    bg.fillRect(0, y, W, 2);
+    rg.fillStyle = 'rgb(242,242,242)';
+    rg.fillRect(0, y, W, 2);
+  }
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(2, 2);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 2);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { bumpMap, roughnessMap };
 }
 
 function makeArchGlassTexture(topHex = '#6288ac', botHex = '#2a4158', mullionHex = '#cfd6de', cols = 4, rows = 2) {
+  const W = 256;
+  const H = 256;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 256);
+  const grad = g.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0, topHex);
   grad.addColorStop(0.55, botHex);
   grad.addColorStop(1, '#1d2d3d');
   g.fillStyle = grad;
-  g.fillRect(0, 0, 256, 256);
+  g.fillRect(0, 0, W, H);
+  // Subtle interior room depth silhouettes (ceiling coffers, bookshelves & warm reading pools)
+  const cellW = W / cols;
+  const cellH = H / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const cx = col * cellW;
+      const cy = r * cellH;
+      // Upper interior shadow band + subtle warm lamp pool
+      g.fillStyle = 'rgba(12, 18, 28, 0.28)';
+      g.fillRect(cx + 3, cy + 3, cellW - 6, cellH * 0.24);
+      const warmPane = ((r * 3 + col * 5) % 3) === 0;
+      if (warmPane) {
+        const pool = g.createRadialGradient(
+          cx + cellW * 0.5, cy + cellH * 0.68, 2,
+          cx + cellW * 0.5, cy + cellH * 0.68, cellW * 0.55
+        );
+        pool.addColorStop(0, 'rgba(255, 214, 146, 0.28)');
+        pool.addColorStop(1, 'rgba(255, 196, 110, 0)');
+        g.fillStyle = pool;
+        g.fillRect(cx + 2, cy + 2, cellW - 4, cellH - 4);
+      }
+      // Faint bookshelf / blind horizontals
+      g.fillStyle = 'rgba(15, 22, 32, 0.16)';
+      for (let s = 1; s <= 3; s++) {
+        g.fillRect(cx + 4, cy + cellH * (0.28 + s * 0.18), cellW - 8, 2);
+      }
+    }
+  }
   // Diagonal sky reflection sheen
   g.fillStyle = 'rgba(218, 238, 255, 0.18)';
   g.beginPath();
   g.moveTo(28, 0);
   g.lineTo(106, 0);
-  g.lineTo(44, 256);
-  g.lineTo(0, 256);
+  g.lineTo(44, H);
+  g.lineTo(0, H);
   g.closePath();
   g.fill();
+  // Mullion drop-shadows for recessed glazing relief
+  g.fillStyle = 'rgba(8, 12, 18, 0.42)';
+  for (let i = 0; i <= cols; i++) g.fillRect(Math.round((W / cols) * i) + 2, 0, 3, H);
+  for (let j = 0; j <= rows; j++) g.fillRect(0, Math.round((H / rows) * j) + 2, W, 3);
   // Crisp architectural mullions & transom
   g.fillStyle = mullionHex;
-  for (let i = 0; i <= cols; i++) g.fillRect(Math.round((256 / cols) * i) - 2, 0, 4, 256);
-  for (let j = 0; j <= rows; j++) g.fillRect(0, Math.round((256 / rows) * j) - 2, 256, 4);
+  for (let i = 0; i <= cols; i++) g.fillRect(Math.round((W / cols) * i) - 2, 0, 4, H);
+  for (let j = 0; j <= rows; j++) g.fillRect(0, Math.round((H / rows) * j) - 2, W, 4);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -1616,8 +2068,75 @@ export function buildRegion(ctx) {
   const llenrocTex = makeAshlarStoneTexture(118, 112, 102, 'rgba(32,30,28,0.44)', 4, 3);
   const boardConcreteTex = makeBoardConcreteTexture();
   const victorianBrickTex = makeVictorianBrickTexture();
+  const weatheredLimestoneTex = makeWeatheredLimestoneTexture();
+  const copperPatinaTex = makePatinaMetalTexture('#4c8d79', '#88c7b2', 0.58);
+  const statueBronzeTex = makePatinaMetalTexture('#7d6244', '#588c7a', 0.44);
+  const bronzeTex = makePatinaMetalTexture('#4f3e2d', '#54786b', 0.3);
+  const bellBronzeTex = makePatinaMetalTexture('#9a7440', '#6d8a74', 0.24);
+  const darkBronzeTex = makePatinaMetalTexture('#2d2a26', '#466157', 0.22);
+  const terracottaTex = makeTerracottaTileTexture();
+  const woodGrainTex = makeWoodGrainTexture();
   const slateRoofBump = makeSlateRoofBumpTexture();
   const stainedLancetTex = makeStainedGlassLancetTexture();
+
+  // Shared hero window parallax & Fresnel uniforms updated per-frame inside ctx.animatables
+  const windowUniforms = {
+    uNightGlow: { value: 0 },
+    uRainWet: { value: 0 },
+  };
+  const patchHeroWindowShader = (mat, opts = {}) => {
+    const variant = opts.variant || 'warm';
+    const roomTint = opts.roomTint || 'vec3(0.98, 0.78, 0.46)';
+    const baseGlow = (opts.baseGlow ?? 0.22).toFixed(3);
+    const nightBoost = (opts.nightBoost ?? 0.95).toFixed(3);
+    const reflStrength = (opts.reflStrength ?? 0.46).toFixed(3);
+    mat.customProgramCacheKey = () => 'cornell-central-window-v1-' + variant;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uNightGlow = windowUniforms.uNightGlow;
+      sh.uniforms.uRainWet = windowUniforms.uRainWet;
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vWinWPos;\nvarying vec3 vWinWNorm;'
+        )
+        .replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nvec4 winWp = modelMatrix * vec4(transformed, 1.0);\nvWinWPos = winWp.xyz;\nvWinWNorm = normalize(mat3(modelMatrix) * objectNormal);'
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nuniform float uNightGlow;\nuniform float uRainWet;\nvarying vec3 vWinWPos;\nvarying vec3 vWinWNorm;'
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+vec3 winN = normalize(vWinWNorm);
+vec3 winV = normalize(cameraPosition - vWinWPos);
+vec3 winUp = abs(winN.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+vec3 winT = normalize(cross(winUp, winN));
+vec3 winB = cross(winN, winT);
+vec2 winCell = vec2(dot(vWinWPos, winT), dot(vWinWPos, winB)) * vec2(0.42, 0.34);
+vec2 roomUV = fract(winCell);
+vec2 roomId = floor(winCell);
+float roomHash = fract(sin(dot(roomId, vec2(127.1, 311.7))) * 43758.5453);
+float ndv = max(dot(winN, winV), 0.14);
+vec2 viewTan = vec2(dot(winV, winT), dot(winV, winB));
+vec2 backUV = clamp(roomUV - (viewTan / ndv) * 0.36, 0.0, 1.0);
+float shelfBand = 0.55 + 0.45 * sin(backUV.y * 26.0) * (0.65 + 0.35 * sin(backUV.x * 18.0 + roomHash * 6.28));
+float ceilingBeam = smoothstep(0.76, 0.96, backUV.y) * (0.72 + 0.28 * step(0.18, fract(backUV.x * 3.0)));
+vec2 lampDelta = backUV - vec2(0.35 + roomHash * 0.3, 0.34);
+float lampPool = exp(-dot(lampDelta, lampDelta) * 8.5);
+float roomLuma = (0.34 + 0.38 * shelfBand + 0.34 * ceilingBeam + 0.65 * lampPool) * (0.72 + 0.38 * roomHash);
+float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(winN, winV), 0.0, 1.0), 4.0);
+vec3 duskSky = mix(vec3(0.36, 0.52, 0.72), vec3(0.92, 0.54, 0.28), clamp(uNightGlow * 2.2 - uNightGlow * uNightGlow * 2.0, 0.0, 1.0));
+vec3 skyRefl = mix(duskSky, vec3(0.11, 0.17, 0.28), smoothstep(0.65, 1.0, uNightGlow));
+float wetBoost = 1.0 + uRainWet * 0.45;
+diffuseColor.rgb = mix(diffuseColor.rgb * (0.78 + 0.32 * roomLuma), skyRefl, clamp(fresnel * ${reflStrength} * wetBoost, 0.0, 0.72));
+totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${nightBoost});`
+        );
+    };
+  };
 
   // Shared Cornell lamp-pole banner materials (double-sided)
   const bannerRedMat = new THREE.MeshStandardMaterial({
@@ -1663,36 +2182,64 @@ export function buildRegion(ctx) {
     stoneBuff: new THREE.MeshStandardMaterial({
       map: stoneBuffTex ? stoneBuffTex.map : undefined,
       bumpMap: stoneBuffTex ? stoneBuffTex.bumpMap : undefined,
+      roughnessMap: stoneBuffTex ? stoneBuffTex.roughnessMap : undefined,
       bumpScale: 0.08,
       color: 0xffffff,
+      roughness: 0.92,
+      metalness: 0.04,
+    }),
+    stoneTrim: new THREE.MeshStandardMaterial({
+      map: weatheredLimestoneTex ? weatheredLimestoneTex.map : undefined,
+      bumpMap: weatheredLimestoneTex ? weatheredLimestoneTex.bumpMap : undefined,
+      roughnessMap: weatheredLimestoneTex ? weatheredLimestoneTex.roughnessMap : undefined,
+      bumpScale: 0.06,
+      color: 0xb8b0a0,
       roughness: 0.88,
       metalness: 0.04,
     }),
-    stoneTrim: new THREE.MeshStandardMaterial({ color: 0xb8b0a0, roughness: 0.82, metalness: 0.04 }),
-    stoneDark: new THREE.MeshStandardMaterial({ color: 0x6c665d, roughness: 0.92, metalness: 0.05 }),
-    limestone: new THREE.MeshStandardMaterial({ color: 0xd7d0c3, roughness: 0.8, metalness: 0.04 }),
+    stoneDark: new THREE.MeshStandardMaterial({
+      map: weatheredLimestoneTex ? weatheredLimestoneTex.map : undefined,
+      bumpMap: weatheredLimestoneTex ? weatheredLimestoneTex.bumpMap : undefined,
+      roughnessMap: weatheredLimestoneTex ? weatheredLimestoneTex.roughnessMap : undefined,
+      bumpScale: 0.07,
+      color: 0x6c665d,
+      roughness: 0.94,
+      metalness: 0.05,
+    }),
+    limestone: new THREE.MeshStandardMaterial({
+      map: weatheredLimestoneTex ? weatheredLimestoneTex.map : undefined,
+      bumpMap: weatheredLimestoneTex ? weatheredLimestoneTex.bumpMap : undefined,
+      roughnessMap: weatheredLimestoneTex ? weatheredLimestoneTex.roughnessMap : undefined,
+      bumpScale: 0.055,
+      color: 0xd7d0c3,
+      roughness: 0.86,
+      metalness: 0.04,
+    }),
     llenrocStone: new THREE.MeshStandardMaterial({
       map: llenrocTex ? llenrocTex.map : undefined,
       bumpMap: llenrocTex ? llenrocTex.bumpMap : undefined,
+      roughnessMap: llenrocTex ? llenrocTex.roughnessMap : undefined,
       bumpScale: 0.09,
       color: 0xffffff,
-      roughness: 0.9,
+      roughness: 0.92,
       metalness: 0.04,
     }),
     concrete: new THREE.MeshStandardMaterial({
       map: boardConcreteTex ? boardConcreteTex.map : undefined,
       bumpMap: boardConcreteTex ? boardConcreteTex.bumpMap : undefined,
+      roughnessMap: boardConcreteTex ? boardConcreteTex.roughnessMap : undefined,
       bumpScale: 0.06,
       color: 0xc2bdb3,
-      roughness: 0.88,
+      roughness: 0.9,
       metalness: 0.04,
     }),
     brickRed: new THREE.MeshStandardMaterial({
       map: victorianBrickTex ? victorianBrickTex.map : undefined,
       bumpMap: victorianBrickTex ? victorianBrickTex.bumpMap : undefined,
+      roughnessMap: victorianBrickTex ? victorianBrickTex.roughnessMap : undefined,
       bumpScale: 0.07,
       color: 0xffffff,
-      roughness: 0.86,
+      roughness: 0.9,
       metalness: 0.04,
     }),
     brickDark: new THREE.MeshStandardMaterial({ color: 0x3b2a27, roughness: 0.86 }),
@@ -1709,7 +2256,14 @@ export function buildRegion(ctx) {
       roughness: 0.2,
       metalness: 0.05,
     }),
-    roofTerracotta: new THREE.MeshStandardMaterial({ color: 0x9c2820, roughness: 0.72, metalness: 0.08 }),
+    roofTerracotta: new THREE.MeshStandardMaterial({
+      color: 0x9c2820,
+      bumpMap: terracottaTex ? terracottaTex.bumpMap : undefined,
+      roughnessMap: terracottaTex ? terracottaTex.roughnessMap : undefined,
+      bumpScale: 0.07,
+      roughness: 0.82,
+      metalness: 0.08,
+    }),
     roofSlate: new THREE.MeshStandardMaterial({
       color: 0x2f353f,
       bumpMap: slateRoofBump || undefined,
@@ -1719,13 +2273,68 @@ export function buildRegion(ctx) {
     }),
     roofFlash: new THREE.MeshStandardMaterial({ color: 0x252930, roughness: 0.46, metalness: 0.52 }),
     stoneAO: new THREE.MeshStandardMaterial({ color: 0x4b4740, roughness: 0.94, metalness: 0.04 }),
-    darkBronze: new THREE.MeshStandardMaterial({ color: 0x2d2a26, roughness: 0.42, metalness: 0.58 }),
-    benchWood: new THREE.MeshStandardMaterial({ color: 0x7a5233, roughness: 0.82, metalness: 0.04 }),
-    copperPatina: new THREE.MeshStandardMaterial({ color: 0x4c8d79, roughness: 0.52, metalness: 0.35 }),
-    bronze: new THREE.MeshStandardMaterial({ color: 0x4f3e2d, roughness: 0.4, metalness: 0.72 }),
-    statueBronze: new THREE.MeshStandardMaterial({ color: 0x7d6244, roughness: 0.46, metalness: 0.55 }),
-    bellBronze: new THREE.MeshStandardMaterial({ color: 0x9a7440, roughness: 0.36, metalness: 0.7 }),
-    granite: new THREE.MeshStandardMaterial({ color: 0x7e7a73, roughness: 0.84, metalness: 0.05 }),
+    darkBronze: new THREE.MeshStandardMaterial({
+      map: darkBronzeTex ? darkBronzeTex.map : undefined,
+      bumpMap: darkBronzeTex ? darkBronzeTex.bumpMap : undefined,
+      roughnessMap: darkBronzeTex ? darkBronzeTex.roughnessMap : undefined,
+      bumpScale: 0.03,
+      color: 0xffffff,
+      roughness: 0.52,
+      metalness: 0.58,
+    }),
+    benchWood: new THREE.MeshStandardMaterial({
+      color: 0x7a5233,
+      bumpMap: woodGrainTex ? woodGrainTex.bumpMap : undefined,
+      roughnessMap: woodGrainTex ? woodGrainTex.roughnessMap : undefined,
+      bumpScale: 0.04,
+      roughness: 0.86,
+      metalness: 0.04,
+    }),
+    copperPatina: new THREE.MeshStandardMaterial({
+      map: copperPatinaTex ? copperPatinaTex.map : undefined,
+      bumpMap: copperPatinaTex ? copperPatinaTex.bumpMap : undefined,
+      roughnessMap: copperPatinaTex ? copperPatinaTex.roughnessMap : undefined,
+      bumpScale: 0.04,
+      color: 0xffffff,
+      roughness: 0.62,
+      metalness: 0.38,
+    }),
+    bronze: new THREE.MeshStandardMaterial({
+      map: bronzeTex ? bronzeTex.map : undefined,
+      bumpMap: bronzeTex ? bronzeTex.bumpMap : undefined,
+      roughnessMap: bronzeTex ? bronzeTex.roughnessMap : undefined,
+      bumpScale: 0.035,
+      color: 0xffffff,
+      roughness: 0.48,
+      metalness: 0.72,
+    }),
+    statueBronze: new THREE.MeshStandardMaterial({
+      map: statueBronzeTex ? statueBronzeTex.map : undefined,
+      bumpMap: statueBronzeTex ? statueBronzeTex.bumpMap : undefined,
+      roughnessMap: statueBronzeTex ? statueBronzeTex.roughnessMap : undefined,
+      bumpScale: 0.04,
+      color: 0xffffff,
+      roughness: 0.56,
+      metalness: 0.56,
+    }),
+    bellBronze: new THREE.MeshStandardMaterial({
+      map: bellBronzeTex ? bellBronzeTex.map : undefined,
+      bumpMap: bellBronzeTex ? bellBronzeTex.bumpMap : undefined,
+      roughnessMap: bellBronzeTex ? bellBronzeTex.roughnessMap : undefined,
+      bumpScale: 0.03,
+      color: 0xffffff,
+      roughness: 0.44,
+      metalness: 0.72,
+    }),
+    granite: new THREE.MeshStandardMaterial({
+      map: weatheredLimestoneTex ? weatheredLimestoneTex.map : undefined,
+      bumpMap: weatheredLimestoneTex ? weatheredLimestoneTex.bumpMap : undefined,
+      roughnessMap: weatheredLimestoneTex ? weatheredLimestoneTex.roughnessMap : undefined,
+      bumpScale: 0.06,
+      color: 0x7e7a73,
+      roughness: 0.88,
+      metalness: 0.05,
+    }),
     glassDark: new THREE.MeshStandardMaterial({
       map: makeArchGlassTexture('#6085a8', '#2a4056', '#c8c3b6', 3, 2),
       roughness: 0.16,
@@ -1759,13 +2368,16 @@ export function buildRegion(ctx) {
       metalness: 0.1,
     }),
     stainedGlass: new THREE.MeshStandardMaterial({
-      map: stainedLancetTex || undefined,
+      map: stainedLancetTex ? stainedLancetTex.map : undefined,
+      bumpMap: stainedLancetTex ? stainedLancetTex.bumpMap : undefined,
+      roughnessMap: stainedLancetTex ? stainedLancetTex.roughnessMap : undefined,
+      bumpScale: 0.05,
       color: stainedLancetTex ? 0xffffff : 0x8a4f6a,
       emissive: 0xffc278,
-      emissiveMap: stainedLancetTex || undefined,
+      emissiveMap: stainedLancetTex ? stainedLancetTex.map : undefined,
       emissiveIntensity: 0.35,
-      roughness: 0.3,
-      metalness: 0.1,
+      roughness: 0.85,
+      metalness: 0.14,
     }),
     footprintWhite: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -1779,6 +2391,27 @@ export function buildRegion(ctx) {
   };
 
   mats.stainedGlass.userData.fitToPane = true;
+  patchHeroWindowShader(mats.glassDark, {
+    variant: 'dark',
+    roomTint: 'vec3(0.95, 0.76, 0.48)',
+    baseGlow: 0.05,
+    nightBoost: 0.48,
+    reflStrength: 0.62,
+  });
+  patchHeroWindowShader(mats.warmWindow, {
+    variant: 'warm',
+    roomTint: 'vec3(1.0, 0.78, 0.42)',
+    baseGlow: 0.16,
+    nightBoost: 0.75,
+    reflStrength: 0.44,
+  });
+  patchHeroWindowShader(mats.amberBay, {
+    variant: 'amber',
+    roomTint: 'vec3(1.0, 0.68, 0.30)',
+    baseGlow: 0.24,
+    nightBoost: 0.88,
+    reflStrength: 0.38,
+  });
 
   nightEmissiveMats.push(
     { mat: mats.warmWindow, day: 0.35, sunset: 0.9, night: 1.35 },
@@ -7589,6 +8222,127 @@ export function buildRegion(ctx) {
   }
 
   // =========================================================================
+  // GROUNDED COURTYARD & PLAZA MICRO-PROPS (Ho Plaza, McGraw/Uris, WSH, Arts Quad)
+  // =========================================================================
+  {
+    const microProps = new THREE.Group();
+    microProps.name = 'CentralCampusMicroProps';
+
+    // 1. Weathered bronze historical plaques on stone plinths (strictly DEM/paving grounded)
+    const addBronzePlaque = (px, pz, rotY, lift = 0) => {
+      const py = ctx.getHeight(px, pz) + lift;
+      const g = new THREE.Group();
+      g.position.set(px, py, pz);
+      g.rotation.y = rotY;
+      // Sunk granite plinth footing (-0.35m) so sloping ground never exposes underside
+      addBox(g, 0.72, 0.65, 0.56, mats.granite, 0, -0.18, 0);
+      addBox(g, 0.56, 0.88, 0.42, mats.limestone, 0, 0.54, 0);
+      addBox(g, 0.62, 0.08, 0.48, mats.stoneTrim, 0, 1.0, 0);
+      // Angled cast-bronze plaque lectern plate
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.04, 0.38), mats.statueBronze);
+      plate.position.set(0, 1.09, 0.02);
+      plate.rotation.x = 0.42;
+      enableShadows(plate, true, true);
+      g.add(plate);
+      const border = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.02, 0.32), mats.bellBronze);
+      border.position.set(0, 1.115, 0.026);
+      border.rotation.x = 0.42;
+      enableShadows(border, false, true);
+      g.add(border);
+      microProps.add(g);
+    };
+    addBronzePlaque(-41.2, 37.8, 0.65, 0);        // McGraw Tower / Uris Terrace historical marker
+    addBronzePlaque(-66.4, 145.1, Math.PI / 2, 0); // Willard Straight Hall porch plaque
+    addBronzePlaque(-31.6, 128.0, Math.PI / 2, 0.24); // Ho Plaza spine marker (matches +0.24m cobble lift)
+    addBronzePlaque(-12.4, -46.0, -0.35, 0);       // Arts Quad south walkway plaque
+
+    // 2. Stone bollards with draped bronze chain accents along the McGraw-Uris terrace rim
+    const rimBollards = [
+      [-45.2, 39.2],
+      [-42.8, 37.6],
+      [-40.4, 36.0],
+      [-38.0, 34.4],
+    ];
+    for (let i = 0; i < rimBollards.length; i++) {
+      const [bx, bz] = rimBollards[i];
+      const by = ctx.getHeight(bx, bz);
+      addCyl(microProps, 0.16, 0.2, 1.05, 8, mats.granite, bx, by + 0.32, bz);
+      addCyl(microProps, 0.18, 0.17, 0.12, 8, mats.limestone, bx, by + 0.88, bz);
+      addCyl(microProps, 0.05, 0.05, 0.08, 6, mats.darkBronze, bx, by + 0.96, bz);
+      if (i < rimBollards.length - 1) {
+        const [nx, nz] = rimBollards[i + 1];
+        const ny = ctx.getHeight(nx, nz);
+        const mx = (bx + nx) * 0.5;
+        const mz = (bz + nz) * 0.5;
+        const my = (by + ny) * 0.5 + 0.74;
+        const span = Math.hypot(nx - bx, nz - bz);
+        const yaw = Math.atan2(nx - bx, nz - bz);
+        const pitch = Math.atan2(ny - by, span);
+        const chain = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, span), mats.darkBronze);
+        chain.position.set(mx, my, mz);
+        chain.rotation.order = 'YXZ';
+        chain.rotation.y = yaw;
+        chain.rotation.x = -pitch;
+        enableShadows(chain, false, true);
+        microProps.add(chain);
+      }
+    }
+
+    // 3. Grounded Olin Library book-drop & Ho Plaza campus bulletin kiosk
+    {
+      const bx = -13.6;
+      const bz = 109.2;
+      const by = ctx.getHeight(bx, bz) + 0.24;
+      const drop = new THREE.Group();
+      drop.position.set(bx, by, bz);
+      drop.rotation.y = -Math.PI / 2;
+      addBox(drop, 0.86, 0.36, 0.76, mats.stoneDark, 0, -0.06, 0);
+      addBox(drop, 0.76, 1.06, 0.68, mats.carnelian, 0, 0.64, 0);
+      addBox(drop, 0.82, 0.14, 0.76, mats.darkBronze, 0, 1.22, 0.02);
+      addBox(drop, 0.54, 0.12, 0.08, mats.bellBronze, 0, 0.96, 0.35);
+      microProps.add(drop);
+    }
+    {
+      const kx = -13.6;
+      const kz = 114.6;
+      const ky = ctx.getHeight(kx, kz) + 0.24;
+      const kiosk = new THREE.Group();
+      kiosk.position.set(kx, ky, kz);
+      kiosk.rotation.y = -Math.PI / 2;
+      addBox(kiosk, 1.56, 0.32, 0.44, mats.granite, 0, -0.04, 0);
+      addCyl(kiosk, 0.055, 0.06, 2.08, 8, mats.darkBronze, -0.66, 1.12, 0);
+      addCyl(kiosk, 0.055, 0.06, 2.08, 8, mats.darkBronze, 0.66, 1.12, 0);
+      addBox(kiosk, 1.28, 1.02, 0.14, mats.benchWood, 0, 1.48, 0);
+      addBox(kiosk, 1.14, 0.86, 0.16, mats.crispWhite, 0, 1.48, 0, false, true);
+      addBox(kiosk, 1.66, 0.12, 0.56, mats.copperPatina, 0, 2.18, 0);
+      microProps.add(kiosk);
+    }
+
+    // 4. Bluestone step-nosing wear strips along Ho Plaza / Willard Straight / Arts Quad thresholds
+    const nosingSpecs = [
+      { x: -28.0, z: 103.5, w: 6.4, rotY: 0, lift: 0.265 },
+      { x: -28.0, z: 180.5, w: 6.4, rotY: 0, lift: 0.265 },
+      { x: -67.8, z: 145.1, w: 5.2, rotY: Math.PI / 2, lift: 0.14 },
+      { x: -18.5, z: 42.0, w: 4.8, rotY: 0.2, lift: 0.12 },
+    ];
+    for (const ns of nosingSpecs) {
+      const ny = ctx.getHeight(ns.x, ns.z) + ns.lift;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(ns.w, 0.045, 0.28), mats.stoneTrim);
+      strip.position.set(ns.x, ny, ns.z);
+      strip.rotation.y = ns.rotY;
+      enableShadows(strip, false, true);
+      microProps.add(strip);
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(ns.w, 0.02, 0.05), mats.bronze);
+      lip.position.set(ns.x, ny + 0.025, ns.z);
+      lip.rotation.y = ns.rotY;
+      enableShadows(lip, false, true);
+      microProps.add(lip);
+    }
+
+    group.add(microProps);
+  }
+
+  // =========================================================================
   // ANIMATABLES (Clock hands, Chimes bells, Dragon Day, Hammocks, Flag, Night glow)
   // =========================================================================
   const clockColorDay = new THREE.Color(0xfaf2de);
@@ -7680,7 +8434,10 @@ export function buildRegion(ctx) {
           quadBluestoneMat.roughness += (targetR - quadBluestoneMat.roughness) * lerpAlpha;
         }
 
-        // 7. Night & sunset emissive glow boost & batched additive halo fade
+        // 7. Night & sunset emissive glow boost, hero window parallax uniforms & batched additive halo fade
+        const winGlowTarget = isNight ? 1.0 : (timePreset === 'sunset' ? 0.62 : 0.0);
+        windowUniforms.uNightGlow.value += (winGlowTarget - windowUniforms.uNightGlow.value) * lerpAlpha;
+        windowUniforms.uRainWet.value += ((isRain ? 1.0 : 0.0) - windowUniforms.uRainWet.value) * lerpAlpha;
         for (const item of nightEmissiveMats) {
           const target = isNight
             ? item.night

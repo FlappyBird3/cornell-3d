@@ -20,6 +20,20 @@ function createWinterGearGeometry(yOffset = 0, zOffset = 0) {
   return merged;
 }
 
+function createUmbrellaGeometry() {
+  const umbHandle = new THREE.CylinderGeometry(0.016, 0.016, 0.14, 6);
+  umbHandle.translate(0, -0.02, 0);
+  const umbShaft = new THREE.CylinderGeometry(0.012, 0.012, 0.78, 6);
+  umbShaft.translate(0, 0.42, 0);
+  const umbCanopy = new THREE.SphereGeometry(0.56, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.38);
+  umbCanopy.translate(0, 0.34, 0);
+  const merged = mergeGeometries([umbHandle, umbShaft, umbCanopy], false);
+  umbHandle.dispose();
+  umbShaft.dispose();
+  umbCanopy.dispose();
+  return merged;
+}
+
 function createBirdGeometry() {
   const col = new THREE.Color();
   const prep = (raw, hex, underHex) => {
@@ -1363,19 +1377,39 @@ export function buildStreetscape(ctx) {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
+    let agentIdx = 0;
     loops.forEach((loop) => {
       for (let i = 0; i < loop.count; i++) {
+        const tier = nextRand();
+        const baseSpeed = tier < 0.26
+          ? (0.90 + nextRand() * 0.14)      // strollers (~0.95 m/s)
+          : (tier < 0.80
+            ? (1.35 + nextRand() * 0.40)    // commuters (~1.35-1.75 m/s)
+            : (1.92 + nextRand() * 0.22));  // brisk walkers (~2.05 m/s)
         agents.push({
           loop,
           dist: ((i + nextRand() * 0.65) / loop.count) * loop.totalLen,
-          speed: 1.15 + nextRand() * 0.50,
+          speed: baseSpeed,
           dir: i % 2 === 0 ? 1 : -1,
           lateral: (nextRand() * 2 - 1) * 1.1,
           phase: nextRand() * Math.PI * 2,
-          strideFreq: 4.8 + nextRand() * 1.1,
+          strideFreq: 4.4 + nextRand() * 1.1,
+          pacePhase: nextRand() * Math.PI * 2,
+          paceFreq: 0.28 + nextRand() * 0.24,
+          glancePhase: nextRand() * Math.PI * 2,
+          headPhase: nextRand() * Math.PI * 2,
+          headFreq: 0.45 + nextRand() * 0.48,
+          headBias: (nextRand() * 2 - 1) * 0.11,
+          hasUmbrella: (agentIdx % 5) !== 0, // 80% carry umbrellas in rain; 20% hurry hunched
+          hasProp: (agentIdx % 2) === 0,     // 50% carry Cornell coffee cup on dry days
+          paceMult: 1,
+          slopeLean: 0,
+          prevY: 0,
+          yInit: false,
           yaw: 0,
           yawInit: false,
         });
+        agentIdx++;
       }
     });
 
@@ -1398,18 +1432,16 @@ export function buildStreetscape(ctx) {
     const armGeo = new THREE.BoxGeometry(0.11, 0.54, 0.13);
     armGeo.translate(0, -0.24, 0);
 
-    const umbHandle = new THREE.CylinderGeometry(0.016, 0.016, 0.14, 6);
-    umbHandle.translate(0, -0.02, 0);
-    const umbShaft = new THREE.CylinderGeometry(0.012, 0.012, 0.78, 6);
-    umbShaft.translate(0, 0.42, 0);
-    const umbCanopy = new THREE.SphereGeometry(0.56, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.38);
-    umbCanopy.translate(0, 0.34, 0);
-    const umbrellaGeo = mergeGeometries([umbHandle, umbShaft, umbCanopy], false);
-    umbHandle.dispose();
-    umbShaft.dispose();
-    umbCanopy.dispose();
-
+    const umbrellaGeo = createUmbrellaGeometry();
     const winterGearGeo = createWinterGearGeometry(0, 0);
+
+    // Lightweight Cornell coffee cup handheld prop (cup + lid rim)
+    const cupBody = new THREE.CylinderGeometry(0.044, 0.032, 0.13, 6);
+    const cupLid = new THREE.CylinderGeometry(0.048, 0.048, 0.018, 6);
+    cupLid.translate(0, 0.07, 0);
+    const propGeo = mergeGeometries([cupBody, cupLid], false);
+    cupBody.dispose();
+    cupLid.dispose();
 
     const torsoMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const headMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -1418,6 +1450,7 @@ export function buildStreetscape(ctx) {
     const armInstMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const umbrellaMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     const winterGearMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const propMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
 
     const torsoMesh = new THREE.InstancedMesh(torsoGeo, torsoMat, count);
     const headMesh = new THREE.InstancedMesh(headGeo, headMat, count);
@@ -1428,9 +1461,11 @@ export function buildStreetscape(ctx) {
     const rightArmMesh = new THREE.InstancedMesh(armGeo, armInstMat, count);
     const umbrellaMesh = new THREE.InstancedMesh(umbrellaGeo, umbrellaMat, count);
     const winterGearMesh = new THREE.InstancedMesh(winterGearGeo, winterGearMat, count);
+    const propMesh = new THREE.InstancedMesh(propGeo, propMat, count);
 
     umbrellaMesh.visible = false;
     winterGearMesh.visible = false;
+    propMesh.visible = true;
 
     [
       torsoMesh,
@@ -1442,6 +1477,7 @@ export function buildStreetscape(ctx) {
       rightArmMesh,
       umbrellaMesh,
       winterGearMesh,
+      propMesh,
     ].forEach((m) => {
       m.frustumCulled = false;
       m.castShadow = false;
@@ -1456,6 +1492,7 @@ export function buildStreetscape(ctx) {
     const packPalette = ['#1b1d22', '#B31B1B', '#223a5e', '#3e4f3c', '#8b6f47', '#3a3f4a'];
     const umbrellaPalette = ['#B31B1B', '#1e3a5f', '#465263', '#2d5a3b', '#edeae2'];
     const winterPalette = ['#B31B1B', '#edeae2', '#1e3a5f', '#2d5a3b', '#d99b26'];
+    const propPalette = ['#f5f1e6', '#B31B1B', '#d8c3a5', '#eae6dc'];
     const tmpColor = new THREE.Color();
     for (let i = 0; i < count; i++) {
       // ~55% Cornell Carnelian hoodies, ~45% charcoal/heather/navy/forest/cream
@@ -1469,6 +1506,7 @@ export function buildStreetscape(ctx) {
       packMesh.setColorAt(i, tmpColor.set(packPalette[i % packPalette.length]));
       umbrellaMesh.setColorAt(i, tmpColor.set(umbrellaPalette[i % umbrellaPalette.length]));
       winterGearMesh.setColorAt(i, tmpColor.set(winterPalette[i % winterPalette.length]));
+      propMesh.setColorAt(i, tmpColor.set(propPalette[i % propPalette.length]));
     }
     torsoMesh.instanceColor.needsUpdate = true;
     leftArmMesh.instanceColor.needsUpdate = true;
@@ -1477,21 +1515,35 @@ export function buildStreetscape(ctx) {
     packMesh.instanceColor.needsUpdate = true;
     umbrellaMesh.instanceColor.needsUpdate = true;
     winterGearMesh.instanceColor.needsUpdate = true;
+    propMesh.instanceColor.needsUpdate = true;
 
     const dummy = new THREE.Object3D();
     dummy.rotation.order = 'YXZ';
 
-    const updateStudents = (_elapsed, dt, wState) => {
+    const updateStudents = (elapsed, dt, wState) => {
+      const tNow = elapsed || 0;
       const stepDt = Math.min(dt || 0, 0.1);
       const isRain = wState?.weather === 'rain';
       const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
-      const weatherMult = isRain ? 1.28 : (isWinter ? 1.12 : 1.0);
+      const weatherMult = isRain ? 1.24 : (isWinter ? 1.10 : 1.0);
       const yawAlpha = stepDt > 0 ? (1 - Math.exp(-8.5 * stepDt)) : 1;
+      const paceAlpha = stepDt > 0 ? (1 - Math.exp(-4.0 * stepDt)) : 1;
+      const leanAlpha = stepDt > 0 ? (1 - Math.exp(-5.0 * stepDt)) : 1;
       umbrellaMesh.visible = isRain;
       winterGearMesh.visible = isWinter;
+      propMesh.visible = !isRain;
       for (let i = 0; i < count; i++) {
         const a = agents[i];
-        const step = a.speed * weatherMult * stepDt;
+
+        // Organic sinusoidal pace modulation + rare brief landmark/corner glance slowdown
+        const organicWave = 1.0 + Math.sin(tNow * a.paceFreq + a.pacePhase) * 0.08;
+        const glanceWave = Math.sin(tNow * 0.21 + a.glancePhase);
+        const isGlancing = !isRain && glanceWave > 0.93;
+        const hurryNoUmb = isRain && !a.hasUmbrella ? 1.16 : 1.0;
+        const targetPace = (isGlancing ? 0.32 : organicWave) * hurryNoUmb;
+        a.paceMult += (targetPace - a.paceMult) * paceAlpha;
+
+        const step = a.speed * weatherMult * a.paceMult * stepDt;
         a.dist += step * a.dir;
         if (a.dist >= a.loop.totalLen) a.dist -= a.loop.totalLen;
         else if (a.dist < 0) a.dist += a.loop.totalLen;
@@ -1510,6 +1562,7 @@ export function buildStreetscape(ctx) {
         const blendZone = Math.min(2.5, seg.len * 0.45);
         let nx = seg.nx;
         let nz = seg.nz;
+        let cornerLookBias = 0;
         if (localD < blendZone) {
           const t = localD / blendZone;
           const u = t * t * (3 - 2 * t);
@@ -1526,6 +1579,9 @@ export function buildStreetscape(ctx) {
             const wCur = 1 - wNext;
             nx = seg.nx * wCur + seg.next.nx * wNext;
             nz = seg.nz * wCur + seg.next.nz * wNext;
+            // Subtle glance toward upcoming turn direction
+            const cross = (seg.ux * seg.next.uz - seg.uz * seg.next.ux) * a.dir;
+            cornerLookBias = Math.max(-0.22, Math.min(0.22, -cross * (1 - u) * 0.35));
           }
         }
 
@@ -1533,7 +1589,19 @@ export function buildStreetscape(ctx) {
         const z = seg.z0 + seg.uz * localD + nz * a.lateral;
         const y = getHeight(x, z) + a.loop.yOffset;
 
+        // Cheap uphill slope lean from previous frame height (zero extra getHeight calls)
+        if (!a.yInit) {
+          a.prevY = y;
+          a.yInit = true;
+        } else if (step > 0.005) {
+          const grade = Math.max(-0.2, Math.min(0.3, (y - a.prevY) / step));
+          a.prevY = y;
+          const targetLean = Math.max(0, grade * 0.32);
+          a.slopeLean += (targetLean - a.slopeLean) * leanAlpha;
+        }
+
         const targetYaw = Math.atan2(seg.ux * a.dir, seg.uz * a.dir);
+        let turnDelta = 0;
         if (!a.yawInit || stepDt === 0) {
           a.yaw = targetYaw;
           a.yawInit = true;
@@ -1541,32 +1609,51 @@ export function buildStreetscape(ctx) {
           let dYaw = targetYaw - a.yaw;
           while (dYaw > Math.PI) dYaw -= Math.PI * 2;
           while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          turnDelta = dYaw;
           a.yaw += dYaw * yawAlpha;
         }
         const yaw = a.yaw;
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
-        const bob = Math.abs(Math.sin(a.phase)) * 0.05;
-        const swing = Math.sin(a.phase) * 0.42;
+        const paceScale = Math.min(1.18, Math.max(0.25, a.paceMult));
+        const bob = Math.abs(Math.sin(a.phase)) * 0.05 * paceScale;
+        const swing = Math.sin(a.phase) * 0.42 * paceScale;
+
+        // Upper-body counter-rotating stride twist (±0.08 rad) and forward rain/uphill lean
+        const torsoTwist = -Math.sin(a.phase) * 0.08 * paceScale;
+        const rainLean = isRain ? (a.hasUmbrella ? 0.05 : 0.14) : 0.03;
+        const torsoLean = rainLean + a.slopeLean;
+
+        // Natural head turns (±0.32 rad) + corner anticipation + subtle nod
+        const rawHeadTurn = Math.sin(tNow * a.headFreq + a.headPhase) * 0.21
+          + a.headBias
+          + cornerLookBias
+          + Math.max(-0.18, Math.min(0.18, turnDelta * 0.35))
+          + (isGlancing ? (a.headBias >= 0 ? 0.14 : -0.14) : 0);
+        const headYaw = Math.max(-0.32, Math.min(0.32, rawHeadTurn));
+        const headPitch = Math.sin(tNow * a.headFreq * 1.35 + a.headPhase) * 0.045
+          + (isRain && !a.hasUmbrella ? 0.16 : 0.02);
 
         // Torso
+        dummy.scale.set(1, 1, 1);
         dummy.position.set(x, y + 1.06 + bob, z);
-        dummy.rotation.set(0, yaw, 0);
+        dummy.rotation.set(torsoLean, yaw + torsoTwist, 0);
         dummy.updateMatrix();
         torsoMesh.setMatrixAt(i, dummy.matrix);
 
-        // Head (& Winter Beanie + Scarf when winter)
-        dummy.position.set(x, y + 1.52 + bob, z);
-        dummy.rotation.set(0, yaw, 0);
+        // Head (& Winter Beanie + Scarf locked to head rotation when winter)
+        const headFwd = torsoLean * 0.28;
+        dummy.position.set(x + sinY * headFwd, y + 1.52 + bob, z + cosY * headFwd);
+        dummy.rotation.set(headPitch, yaw + headYaw, 0);
         dummy.updateMatrix();
         headMesh.setMatrixAt(i, dummy.matrix);
         if (isWinter) {
           winterGearMesh.setMatrixAt(i, dummy.matrix);
         }
 
-        // Backpack (behind torso along -forward)
+        // Backpack (behind torso along -forward, sharing torso twist & lean)
         dummy.position.set(x - sinY * 0.20, y + 1.08 + bob, z - cosY * 0.20);
-        dummy.rotation.set(0, yaw, 0);
+        dummy.rotation.set(torsoLean, yaw + torsoTwist, 0);
         dummy.updateMatrix();
         packMesh.setMatrixAt(i, dummy.matrix);
 
@@ -1582,32 +1669,66 @@ export function buildStreetscape(ctx) {
         dummy.updateMatrix();
         rightLegMesh.setMatrixAt(i, dummy.matrix);
 
-        // Left & Right Arms (shoulder pivot at y + 1.30, swinging opposite leg stride)
+        // Left Arm (shoulder pivot at y + 1.30; steadier carry angle when holding coffee cup)
         const shoulderOff = 0.275;
+        const holdingProp = !isRain && a.hasProp;
         dummy.position.set(x + cosY * shoulderOff, y + 1.30 + bob, z - sinY * shoulderOff);
-        dummy.rotation.set(-swing * 0.85, yaw, 0.06);
+        if (holdingProp) {
+          dummy.rotation.set(-0.62 - swing * 0.22, yaw + torsoTwist * 0.5, 0.08);
+        } else {
+          dummy.rotation.set(-swing * 0.85, yaw + torsoTwist * 0.5, 0.06);
+        }
         dummy.updateMatrix();
         leftArmMesh.setMatrixAt(i, dummy.matrix);
 
+        // Handheld coffee cup prop in left hand on dry days
+        if (!isRain) {
+          if (holdingProp) {
+            dummy.position.set(
+              x + cosY * (shoulderOff - 0.02) + sinY * 0.28,
+              y + 0.94 + bob * 0.8,
+              z - sinY * (shoulderOff - 0.02) + cosY * 0.28
+            );
+            dummy.rotation.set(0.05, yaw, 0);
+            dummy.scale.set(1, 1, 1);
+          } else {
+            dummy.scale.set(0, 0, 0);
+          }
+          dummy.updateMatrix();
+          propMesh.setMatrixAt(i, dummy.matrix);
+          dummy.scale.set(1, 1, 1);
+        }
+
+        // Right Arm (umbrella hold in rain, hunched collar shield if no umbrella, normal swing otherwise)
         dummy.position.set(x - cosY * shoulderOff, y + 1.30 + bob, z + sinY * shoulderOff);
-        if (isRain) {
+        if (isRain && a.hasUmbrella) {
           dummy.rotation.set(-1.32 + bob * 1.1, yaw, -0.06);
+        } else if (isRain && !a.hasUmbrella) {
+          dummy.rotation.set(-1.05 + swing * 0.25, yaw + 0.18, -0.24);
         } else {
-          dummy.rotation.set(swing * 0.85, yaw, -0.06);
+          dummy.rotation.set(swing * 0.85, yaw + torsoTwist * 0.5, -0.06);
         }
         dummy.updateMatrix();
         rightArmMesh.setMatrixAt(i, dummy.matrix);
 
-        // Umbrella held in raised right hand when raining
+        // Umbrella held in raised right hand for ~80% of walkers when raining (wind-tilted + stride bob)
         if (isRain) {
-          dummy.position.set(
-            x - cosY * shoulderOff + sinY * 0.36,
-            y + 1.24 + bob,
-            z + sinY * shoulderOff + cosY * 0.36
-          );
-          dummy.rotation.set(0.22 + bob * 0.8, yaw, -0.06);
+          if (a.hasUmbrella) {
+            const windPitch = 0.22 + bob * 0.8 + Math.sin(tNow * 1.8 + a.phase * 0.35) * 0.07;
+            const windRoll = -0.06 + Math.cos(tNow * 1.45 + a.headPhase) * 0.08;
+            dummy.position.set(
+              x - cosY * shoulderOff + sinY * 0.36,
+              y + 1.24 + bob,
+              z + sinY * shoulderOff + cosY * 0.36
+            );
+            dummy.rotation.set(windPitch, yaw, windRoll);
+            dummy.scale.set(1, 1, 1);
+          } else {
+            dummy.scale.set(0, 0, 0);
+          }
           dummy.updateMatrix();
           umbrellaMesh.setMatrixAt(i, dummy.matrix);
+          dummy.scale.set(1, 1, 1);
         }
       }
       torsoMesh.instanceMatrix.needsUpdate = true;
@@ -1618,6 +1739,7 @@ export function buildStreetscape(ctx) {
       leftArmMesh.instanceMatrix.needsUpdate = true;
       rightArmMesh.instanceMatrix.needsUpdate = true;
       if (isRain) umbrellaMesh.instanceMatrix.needsUpdate = true;
+      if (!isRain) propMesh.instanceMatrix.needsUpdate = true;
       if (isWinter) winterGearMesh.instanceMatrix.needsUpdate = true;
     };
 
@@ -1657,45 +1779,252 @@ export function buildStreetscape(ctx) {
     });
   }
 
-  // 1b) 5 Static Living-Quad Conversation & Study Circles (Ho Plaza Sundial, ClubFest, Arts Quad, Ag Quad)
+  // 1b) 6 Animated Living-Quad Conversation Clusters (Ho Plaza, Arts Quad, Ag Quad, Engineering Quad; 20 Hz)
   {
-    const clusterHoodies = [redMat, whiteMat, slateMat, recycleBlueMat];
+    const convGroup = new THREE.Group();
+    convGroup.name = 'ConversationClusters';
+    convGroup.userData.dynamic = true;
+
     const socialClusters = [
-      { cx: -26, cz: 128, r: 3.6, count: 4, baseAng: 0.4, onPlaza: true },  // Ho Plaza Sundial
-      { cx: -32, cz: 118, r: 1.25, count: 4, baseAng: 0.2, onPlaza: true }, // Ho Plaza ClubFest North
-      { cx: -24, cz: 140, r: 1.25, count: 3, baseAng: 1.1, onPlaza: true }, // Ho Plaza ClubFest South
-      { cx: 28, cz: -118, r: 1.35, count: 4, baseAng: 0.7, onPlaza: false }, // Arts Quad Lawn
-      { cx: 530, cz: -76, r: 1.35, count: 3, baseAng: 0.5, onPlaza: false }, // Ag Quad Lawn
+      { cx: -26, cz: 128, r: 3.6, count: 4, baseAng: 0.4, onPlaza: true, turnDur: 4.8, phaseOffset: 0.0 },   // Ho Plaza Sundial
+      { cx: -32, cz: 118, r: 1.25, count: 4, baseAng: 0.2, onPlaza: true, turnDur: 5.4, phaseOffset: 1.7 },  // Ho Plaza ClubFest North
+      { cx: -24, cz: 140, r: 1.25, count: 3, baseAng: 1.1, onPlaza: true, turnDur: 4.5, phaseOffset: 3.1 },  // Ho Plaza ClubFest South
+      { cx: 28, cz: -118, r: 1.35, count: 4, baseAng: 0.7, onPlaza: false, turnDur: 5.2, phaseOffset: 0.9 }, // Arts Quad Lawn
+      { cx: 530, cz: -76, r: 1.35, count: 3, baseAng: 0.5, onPlaza: false, turnDur: 4.9, phaseOffset: 2.4 }, // Ag Quad Lawn
+      { cx: 92, cz: 356, r: 1.35, count: 4, baseAng: 0.9, onPlaza: false, turnDur: 5.6, phaseOffset: 4.2 },  // Engineering Quad Sundial Lawn
     ];
+
+    const members = [];
     socialClusters.forEach((cl, cIdx) => {
+      const clusterMembers = [];
       for (let k = 0; k < cl.count; k++) {
         const ang = cl.baseAng + (k / cl.count) * Math.PI * 2 + (k % 2) * 0.14;
         const sx = cl.cx + Math.cos(ang) * cl.r;
         const sz = cl.cz + Math.sin(ang) * cl.r;
         const sy = getHeight(sx, sz) + (cl.onPlaza ? 0.12 : 0);
-        const st = new THREE.Group();
-        st.position.set(sx, sy, sz);
-        st.rotation.y = Math.atan2(cl.cx - sx, cl.cz - sz);
-        const legs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.96, 0.22), jeansMat);
-        legs.position.y = 0.30; // sunk -0.18m below terrain
-        st.add(legs);
-        const torso = new THREE.Mesh(
-          new THREE.BoxGeometry(0.44, 0.60, 0.28),
-          clusterHoodies[(cIdx + k) % clusterHoodies.length]
-        );
-        torso.position.y = 1.08;
-        st.add(torso);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 7, 6), skinMat);
-        head.position.y = 1.54;
-        st.add(head);
-        if ((cIdx + k) % 2 === 0) {
-          const pack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, 0.14), packMat);
-          pack.position.set(0, 1.08, -0.20);
-          st.add(pack);
-        }
-        group.add(st);
+        const baseYaw = Math.atan2(cl.cx - sx, cl.cz - sz);
+        const m = {
+          clusterIdx: cIdx,
+          localIdx: k,
+          x: sx,
+          y: sy,
+          z: sz,
+          baseYaw,
+          hasPack: ((cIdx + k) % 2) === 0,
+          phase: (cIdx * 1.9 + k * 2.3) % (Math.PI * 2),
+          nodFreq: 1.7 + ((cIdx + k) % 4) * 0.28,
+          gestureFreq: 2.3 + (k % 3) * 0.42,
+        };
+        clusterMembers.push(m);
+        members.push(m);
       }
+      cl.members = clusterMembers;
     });
+
+    const convCount = members.length; // 22
+    const cLegGeo = new THREE.BoxGeometry(0.36, 0.96, 0.22); // sunk -0.18m below grade at y = 0.30
+    const cTorsoGeo = new THREE.BoxGeometry(0.44, 0.60, 0.28);
+    const cHeadGeo = new THREE.SphereGeometry(0.155, 7, 6);
+    const cArmGeo = new THREE.BoxGeometry(0.11, 0.52, 0.13);
+    cArmGeo.translate(0, -0.23, 0);
+    const cPackGeo = new THREE.BoxGeometry(0.28, 0.38, 0.14);
+    const cWinterGeo = createWinterGearGeometry(0, 0);
+    const cUmbrellaGeo = createUmbrellaGeometry();
+
+    const cLegMat = new THREE.MeshLambertMaterial({ color: '#2b3545' });
+    const cTorsoMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const cHeadMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const cArmMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const cPackMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const cWinterMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const cUmbrellaMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+
+    const cLegMesh = new THREE.InstancedMesh(cLegGeo, cLegMat, convCount);
+    const cTorsoMesh = new THREE.InstancedMesh(cTorsoGeo, cTorsoMat, convCount);
+    const cHeadMesh = new THREE.InstancedMesh(cHeadGeo, cHeadMat, convCount);
+    const cLeftArmMesh = new THREE.InstancedMesh(cArmGeo, cArmMat, convCount);
+    const cRightArmMesh = new THREE.InstancedMesh(cArmGeo, cArmMat, convCount);
+    const cPackMesh = new THREE.InstancedMesh(cPackGeo, cPackMat, convCount);
+    const cWinterMesh = new THREE.InstancedMesh(cWinterGeo, cWinterMat, convCount);
+    const cUmbrellaMesh = new THREE.InstancedMesh(cUmbrellaGeo, cUmbrellaMat, convCount);
+
+    cWinterMesh.visible = false;
+    cUmbrellaMesh.visible = false;
+
+    [
+      cLegMesh,
+      cTorsoMesh,
+      cHeadMesh,
+      cLeftArmMesh,
+      cRightArmMesh,
+      cPackMesh,
+      cWinterMesh,
+      cUmbrellaMesh,
+    ].forEach((m) => {
+      m.frustumCulled = false;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      convGroup.add(m);
+    });
+
+    const convHoodies = ['#B31B1B', '#e8e3d8', '#334155', '#1d4ed8', '#2d5a3b', '#9E1616'];
+    const convSkins = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
+    const convPacks = ['#1b1d22', '#223a5e', '#3e4f3c', '#8b6f47'];
+    const convWinterCols = ['#B31B1B', '#edeae2', '#1e3a5f', '#2d5a3b', '#d99b26'];
+    const convUmbCols = ['#B31B1B', '#1e3a5f', '#465263', '#2d5a3b', '#edeae2'];
+    const convCol = new THREE.Color();
+    const convDummy = new THREE.Object3D();
+    convDummy.rotation.order = 'YXZ';
+
+    for (let i = 0; i < convCount; i++) {
+      const m = members[i];
+      const hHex = convHoodies[(m.clusterIdx + m.localIdx) % convHoodies.length];
+      cTorsoMesh.setColorAt(i, convCol.set(hHex));
+      cLeftArmMesh.setColorAt(i, convCol.set(hHex));
+      cRightArmMesh.setColorAt(i, convCol.set(hHex));
+      cHeadMesh.setColorAt(i, convCol.set(convSkins[(i * 3 + 1) % convSkins.length]));
+      cPackMesh.setColorAt(i, convCol.set(convPacks[i % convPacks.length]));
+      cWinterMesh.setColorAt(i, convCol.set(convWinterCols[i % convWinterCols.length]));
+      cUmbrellaMesh.setColorAt(i, convCol.set(convUmbCols[i % convUmbCols.length]));
+
+      // Static terrain-grounded legs (sunk -0.18m below grade on slopes)
+      convDummy.position.set(m.x, m.y + 0.30, m.z);
+      convDummy.rotation.set(0, m.baseYaw, 0);
+      convDummy.scale.set(1, 1, 1);
+      convDummy.updateMatrix();
+      cLegMesh.setMatrixAt(i, convDummy.matrix);
+    }
+    cLegMesh.instanceMatrix.needsUpdate = true;
+    cTorsoMesh.instanceColor.needsUpdate = true;
+    cLeftArmMesh.instanceColor.needsUpdate = true;
+    cRightArmMesh.instanceColor.needsUpdate = true;
+    cHeadMesh.instanceColor.needsUpdate = true;
+    cPackMesh.instanceColor.needsUpdate = true;
+    cWinterMesh.instanceColor.needsUpdate = true;
+    cUmbrellaMesh.instanceColor.needsUpdate = true;
+
+    const CONV_TICK = 1 / 20;
+    let convClock = CONV_TICK;
+    const updateConversationClusters = (elapsed, dt, wState) => {
+      const isRain = wState?.weather === 'rain';
+      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
+      const visChanged = (cWinterMesh.visible !== isWinter) || (cUmbrellaMesh.visible !== isRain);
+      cWinterMesh.visible = isWinter;
+      cUmbrellaMesh.visible = isRain;
+      convClock += dt || 0;
+      if (!visChanged && convClock < CONV_TICK) return;
+      convClock = 0;
+
+      const t = elapsed || 0;
+      const shoulderOff = 0.275;
+      for (let i = 0; i < convCount; i++) {
+        const m = members[i];
+        const cl = socialClusters[m.clusterIdx];
+        const speakerLocalIdx = Math.floor((t + cl.phaseOffset) / cl.turnDur) % cl.count;
+        const isSpeaker = m.localIdx === speakerLocalIdx;
+        const speaker = cl.members[speakerLocalIdx];
+
+        // Subtle weight-shift sway on torso
+        const swayRoll = Math.sin(t * 0.85 + m.phase) * (isSpeaker ? 0.045 : 0.022);
+        const torsoYaw = m.baseYaw + Math.sin(t * 0.65 + m.phase) * (isSpeaker ? 0.09 : 0.035);
+        const sinY = Math.sin(torsoYaw);
+        const cosY = Math.cos(torsoYaw);
+
+        // Torso
+        convDummy.scale.set(1, 1, 1);
+        convDummy.position.set(m.x, m.y + 1.08, m.z);
+        convDummy.rotation.set(isSpeaker ? 0.035 : 0.01, torsoYaw, swayRoll);
+        convDummy.updateMatrix();
+        cTorsoMesh.setMatrixAt(i, convDummy.matrix);
+
+        // Backpack (if member wears one)
+        if (m.hasPack) {
+          convDummy.position.set(m.x - sinY * 0.20, m.y + 1.08, m.z - cosY * 0.20);
+          convDummy.rotation.set(isSpeaker ? 0.035 : 0.01, torsoYaw, swayRoll);
+          convDummy.scale.set(1, 1, 1);
+        } else {
+          convDummy.scale.set(0, 0, 0);
+        }
+        convDummy.updateMatrix();
+        cPackMesh.setMatrixAt(i, convDummy.matrix);
+        convDummy.scale.set(1, 1, 1);
+
+        // Head: listeners glance toward active speaker and nod; speaker scans circle
+        let headYawOff = 0;
+        let headPitch = 0;
+        if (isSpeaker) {
+          headYawOff = Math.sin(t * 0.9 + m.phase) * 0.28;
+          headPitch = Math.sin(t * 2.1 + m.phase) * 0.07;
+        } else {
+          const toSpeakerYaw = Math.atan2(speaker.x - m.x, speaker.z - m.z);
+          let rel = toSpeakerYaw - m.baseYaw;
+          while (rel > Math.PI) rel -= Math.PI * 2;
+          while (rel < -Math.PI) rel += Math.PI * 2;
+          headYawOff = Math.max(-0.52, Math.min(0.52, rel * 0.65)) + Math.sin(t * 0.5 + m.phase) * 0.06;
+          // Periodic listener nod
+          const nodGate = Math.max(0, Math.sin(t * 0.65 + m.phase * 1.3));
+          headPitch = nodGate * Math.sin(t * m.nodFreq + m.phase) * 0.14;
+        }
+        convDummy.position.set(m.x, m.y + 1.54, m.z);
+        convDummy.rotation.set(headPitch, m.baseYaw + headYawOff, 0);
+        convDummy.updateMatrix();
+        cHeadMesh.setMatrixAt(i, convDummy.matrix);
+        if (isWinter) {
+          cWinterMesh.setMatrixAt(i, convDummy.matrix);
+        }
+
+        // Left Arm: speaker gestures expressively; listener rests gently
+        const gestL = isSpeaker
+          ? (-0.52 + Math.sin(t * m.gestureFreq + m.phase) * 0.34)
+          : (-0.08 + Math.sin(t * 0.7 + m.phase) * 0.05);
+        convDummy.position.set(m.x + cosY * shoulderOff, m.y + 1.31, m.z - sinY * shoulderOff);
+        convDummy.rotation.set(gestL, torsoYaw, isSpeaker ? 0.16 : 0.06);
+        convDummy.updateMatrix();
+        cLeftArmMesh.setMatrixAt(i, convDummy.matrix);
+
+        // Right Arm: holds umbrella in rain, otherwise speaker gestures
+        convDummy.position.set(m.x - cosY * shoulderOff, m.y + 1.31, m.z + sinY * shoulderOff);
+        if (isRain) {
+          convDummy.rotation.set(-1.30, torsoYaw, -0.06);
+        } else if (isSpeaker) {
+          const gestR = -0.58 + Math.cos(t * (m.gestureFreq * 0.88) + m.phase) * 0.38;
+          convDummy.rotation.set(gestR, torsoYaw, -0.18);
+        } else {
+          convDummy.rotation.set(-0.08 + Math.cos(t * 0.65 + m.phase) * 0.05, torsoYaw, -0.06);
+        }
+        convDummy.updateMatrix();
+        cRightArmMesh.setMatrixAt(i, convDummy.matrix);
+
+        // Rain umbrella
+        if (isRain) {
+          const umbTilt = 0.16 + Math.sin(t * 1.5 + m.phase) * 0.05;
+          const umbRoll = -0.04 + Math.cos(t * 1.2 + m.phase) * 0.05;
+          convDummy.position.set(
+            m.x - cosY * shoulderOff + sinY * 0.35,
+            m.y + 1.26,
+            m.z + sinY * shoulderOff + cosY * 0.35
+          );
+          convDummy.rotation.set(umbTilt, torsoYaw, umbRoll);
+          convDummy.updateMatrix();
+          cUmbrellaMesh.setMatrixAt(i, convDummy.matrix);
+        }
+      }
+
+      cTorsoMesh.instanceMatrix.needsUpdate = true;
+      cHeadMesh.instanceMatrix.needsUpdate = true;
+      cLeftArmMesh.instanceMatrix.needsUpdate = true;
+      cRightArmMesh.instanceMatrix.needsUpdate = true;
+      cPackMesh.instanceMatrix.needsUpdate = true;
+      if (isWinter) cWinterMesh.instanceMatrix.needsUpdate = true;
+      if (isRain) cUmbrellaMesh.instanceMatrix.needsUpdate = true;
+    };
+
+    updateConversationClusters(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateConversationClusters });
+    }
+    group.add(convGroup);
   }
 
   // 2) Terrain-conformed picnic blankets with seated students & laptops/backpacks on Arts Quad, Libe Slope & Ag Quad
@@ -1981,6 +2310,43 @@ export function buildStreetscape(ctx) {
     group.add(xarm);
   });
 
+  // Shared additive volumetric headlight beam cones for 4 TCAT buses (0..7) & 8 cyclists (8..15) (0 dynamic lights)
+  const headConeGroup = new THREE.Group();
+  headConeGroup.name = 'VehicleHeadlightCones';
+  headConeGroup.userData.dynamic = true;
+  const headConeGeo = new THREE.ConeGeometry(1.0, 1.0, 10, 1, true);
+  headConeGeo.translate(0, -0.5, 0);
+  headConeGeo.rotateX(-Math.PI / 2); // apex at (0,0,0), expands along +Z to z=1
+  {
+    const posAttr = headConeGeo.attributes.position;
+    const cols = new Float32Array(posAttr.count * 3);
+    for (let i = 0; i < posAttr.count; i++) {
+      const z = Math.max(0, Math.min(1, posAttr.getZ(i)));
+      const fade = (1 - z) * (1 - z);
+      cols[i * 3] = 1.0 * fade;
+      cols[i * 3 + 1] = 0.94 * fade;
+      cols[i * 3 + 2] = 0.78 * fade;
+    }
+    headConeGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  }
+  const headConeMat = new THREE.MeshBasicMaterial({
+    color: '#fff6dc',
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const headConeMesh = new THREE.InstancedMesh(headConeGeo, headConeMat, 16);
+  headConeMesh.frustumCulled = false;
+  headConeMesh.castShadow = false;
+  headConeMesh.receiveShadow = false;
+  headConeMesh.visible = false;
+  headConeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  headConeGroup.add(headConeMesh);
+  group.add(headConeGroup);
+
   // =========================================================================
   // Animated TCAT Route 30 / 81 Gillig Buses on Feeney Way -> Campus Rd -> Garden Ave -> Tower Rd Loop
   // =========================================================================
@@ -2236,11 +2602,8 @@ export function buildStreetscape(ctx) {
     const taillightGeo = mergeGeometries([tlL, tlR]);
     tlL.dispose();
     tlR.dispose();
-    const taillightMat = new THREE.MeshStandardMaterial({
-      color: '#ff3b2a',
-      emissive: new THREE.Color('#ff2a1a'),
-      emissiveIntensity: 1.8,
-      roughness: 0.25,
+    const taillightMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
     });
 
     const headsignGeo = new THREE.PlaneGeometry(1.9, 0.3);
@@ -2284,10 +2647,10 @@ export function buildStreetscape(ctx) {
     });
 
     const buses = [
-      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, yawInit: false, brakeDip: 0 },
-      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, yawInit: false, brakeDip: 0 },
-      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, yawInit: false, brakeDip: 0 },
-      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, yawInit: false, brakeDip: 0 },
+      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0 },
+      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0 },
+      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0 },
+      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0 },
     ];
 
     const ptA = { x: 0, y: 0, z: 0 };
@@ -2296,17 +2659,35 @@ export function buildStreetscape(ctx) {
     const ptAheadB = { x: 0, y: 0, z: 0 };
     const busDummy = new THREE.Object3D();
     busDummy.rotation.order = 'YXZ';
+    const busConeObj = new THREE.Object3D();
+    const busConeMat = new THREE.Matrix4();
+    const tailColor = new THREE.Color();
+    const taillightMesh = busPartMeshes[7];
 
     const updateBuses = (_elapsed, dt, state) => {
       const stepDt = Math.min(dt || 0, 0.1);
       const weather = state && state.weather ? String(state.weather).toLowerCase() : '';
       const isRain = weather.includes('rain') || weather.includes('storm');
+      const preset = state && state.timePreset
+        ? String(state.timePreset).toLowerCase()
+        : (state && state.isNight ? 'night' : 'sunset');
       const cruiseSpeed = isRain ? 8.5 * 0.8 : 8.5;
       const cornerFloor = Math.min(cruiseSpeed, 4.8);
       const yawAlpha = stepDt > 0 ? (1 - Math.exp(-5.5 * stepDt)) : 1;
       const pitchAlpha = stepDt > 0 ? (1 - Math.exp(-6.0 * stepDt)) : 1;
-      const dipAlpha = Math.min(1, stepDt * 6.0);
-      let anyBraking = false;
+      const rollAlpha = stepDt > 0 ? (1 - Math.exp(-5.0 * stepDt)) : 1;
+      const dipAlpha = stepDt > 0 ? (1 - Math.exp(-5.5 * stepDt)) : 1;
+      const brakeAlpha = stepDt > 0 ? (1 - Math.exp(-10.0 * stepDt)) : 1;
+
+      // Smoothly ramp shared emissive headlight cone opacity (0 in clear day, soft at sunset/rain, crisp at night)
+      const coneTarget = preset === 'night'
+        ? (isRain ? 0.28 : 0.24)
+        : (preset === 'day' ? (isRain ? 0.11 : 0) : (isRain ? 0.16 : 0.13));
+      const coneAlpha = stepDt > 0 ? Math.min(1, stepDt * 3.0) : 1;
+      headConeMat.opacity += (coneTarget - headConeMat.opacity) * coneAlpha;
+      headConeMesh.visible = headConeMat.opacity >= 0.01;
+      const updateCones = headConeMesh.visible || stepDt === 0;
+      const tlDayBase = preset === 'night' ? 0.42 : (preset === 'day' ? 0.26 : 0.34);
 
       for (let i = 0; i < BUS_COUNT; i++) {
         const b = buses[i];
@@ -2375,9 +2756,9 @@ export function buildStreetscape(ctx) {
         }
 
         const dv = stepDt > 0 ? (b.speed - prevSpeed) / stepDt : 0;
-        const isBraking = b.dwell > 0 || dv < -0.4;
-        if (isBraking) anyBraking = true;
-        const dipTarget = dv < -0.4 ? 0.015 : (dv > 0.4 ? -0.010 : 0);
+        const isBraking = b.dwell > 0 || dv < -0.35;
+        b.brakeGlow += ((isBraking ? 1 : 0) - b.brakeGlow) * brakeAlpha;
+        const dipTarget = Math.max(-0.014, Math.min(0.022, -dv * 0.009));
         b.brakeDip += (dipTarget - b.brakeDip) * dipAlpha;
 
         b.d = ((b.d + b.dir * b.speed * stepDt) % totalLen + totalLen) % totalLen;
@@ -2393,16 +2774,22 @@ export function buildStreetscape(ctx) {
         const targetYaw = Math.atan2(ux, uz);
         const targetPitch = Math.atan2(ptB.y - ptA.y, horiz);
 
+        let yawRate = 0;
         if (!b.yawInit || stepDt === 0) {
           b.yaw = targetYaw;
           b.pitch = targetPitch;
+          b.roll = 0;
           b.yawInit = true;
         } else {
           let dYaw = targetYaw - b.yaw;
           while (dYaw > Math.PI) dYaw -= Math.PI * 2;
           while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-          b.yaw += dYaw * yawAlpha;
+          const appliedYaw = dYaw * yawAlpha;
+          yawRate = appliedYaw / stepDt;
+          b.yaw += appliedYaw;
           b.pitch += (targetPitch - b.pitch) * pitchAlpha;
+          const targetRoll = Math.max(-0.055, Math.min(0.055, yawRate * (b.speed / 8.5) * 0.14));
+          b.roll += (targetRoll - b.roll) * rollAlpha;
         }
 
         const cx = (ptA.x + ptB.x) * 0.5 - uz * 2.0;
@@ -2410,12 +2797,34 @@ export function buildStreetscape(ctx) {
         const cz = (ptA.z + ptB.z) * 0.5 + ux * 2.0;
 
         busDummy.position.set(cx, cy, cz);
-        busDummy.rotation.set(-b.pitch + b.brakeDip, b.yaw, 0);
+        busDummy.rotation.set(-b.pitch + b.brakeDip, b.yaw, b.roll);
         busDummy.updateMatrix();
 
         for (let p = 0; p < busPartMeshes.length; p++) {
           busPartMeshes[p].setMatrixAt(i, busDummy.matrix);
         }
+
+        // Per-bus brake light modulation (dim running red vs bright brake-red only on braking/dwelling buses)
+        const rBright = tlDayBase + b.brakeGlow * (1.0 - tlDayBase);
+        const gBright = 0.04 + b.brakeGlow * 0.14;
+        const bBright = 0.03 + b.brakeGlow * 0.07;
+        taillightMesh.setColorAt(i, tailColor.setRGB(rBright, gBright, bBright));
+
+        // Dual front emissive headlight cones (indices i*2 and i*2+1)
+        if (updateCones) {
+          busConeObj.rotation.set(0.08, 0, 0);
+          busConeObj.scale.set(1.15, 0.72, 10.5);
+          busConeObj.position.set(-0.85, 0.92, 6.14);
+          busConeObj.updateMatrix();
+          busConeMat.multiplyMatrices(busDummy.matrix, busConeObj.matrix);
+          headConeMesh.setMatrixAt(i * 2, busConeMat);
+
+          busConeObj.position.set(0.85, 0.92, 6.14);
+          busConeObj.updateMatrix();
+          busConeMat.multiplyMatrices(busDummy.matrix, busConeObj.matrix);
+          headConeMesh.setMatrixAt(i * 2 + 1, busConeMat);
+        }
+
         if (i < 2) {
           headsign30Mesh.setMatrixAt(i, busDummy.matrix);
         } else {
@@ -2426,20 +2835,15 @@ export function buildStreetscape(ctx) {
       for (let p = 0; p < busPartMeshes.length; p++) {
         busPartMeshes[p].instanceMatrix.needsUpdate = true;
       }
+      if (taillightMesh.instanceColor) taillightMesh.instanceColor.needsUpdate = true;
+      if (updateCones) headConeMesh.instanceMatrix.needsUpdate = true;
       headsign30Mesh.instanceMatrix.needsUpdate = true;
       headsign81Mesh.instanceMatrix.needsUpdate = true;
 
-      // Smoothly ramp headlight & taillight intensity by time of day and braking/dwell state
-      const preset = state && state.timePreset
-        ? String(state.timePreset).toLowerCase()
-        : (state && state.isNight ? 'night' : 'sunset');
-      const hlTarget = preset === 'night' ? 2.6 : (preset === 'day' ? 0.6 : 1.6);
-      const tlBase = preset === 'night' ? 2.3 : (preset === 'day' ? 0.85 : 1.65);
-      const tlTarget = tlBase + (anyBraking ? 0.75 : 0);
+      // Smoothly ramp headlight emissive intensity by time of day
+      const hlTarget = preset === 'night' ? 2.6 : (preset === 'day' ? (isRain ? 1.4 : 0.6) : 1.6);
       const hlAlpha = Math.min(1, stepDt * 3.0);
-      const tlAlpha = Math.min(1, stepDt * 5.0);
       headlightMat.emissiveIntensity += (hlTarget - headlightMat.emissiveIntensity) * hlAlpha;
-      taillightMat.emissiveIntensity += (tlTarget - taillightMat.emissiveIntensity) * tlAlpha;
     };
 
     updateBuses(0, 0, null);
@@ -4380,14 +4784,14 @@ export function buildStreetscape(ctx) {
     const trackC = buildCyclistTrack(LOOP_C_PTS, false);
 
     const cyclists = [
-      { track: trackACW,  dist: 40,  speed: 6.8, roll: 0, crank: 0.0, frameColor: '#B31B1B', riderColor: '#233b5d' },
-      { track: trackACW,  dist: 520, speed: 7.4, roll: 0, crank: 1.4, frameColor: '#edeae2', riderColor: '#B31B1B' },
-      { track: trackACCW, dist: 190, speed: 6.4, roll: 0, crank: 2.7, frameColor: '#233b5d', riderColor: '#4a5160' },
-      { track: trackACCW, dist: 670, speed: 7.2, roll: 0, crank: 4.1, frameColor: '#2e5b3a', riderColor: '#edeae2' },
-      { track: trackB,    dist: 60,  speed: 6.3, roll: 0, crank: 0.8, frameColor: '#4a5160', riderColor: '#B31B1B' },
-      { track: trackB,    dist: 460, speed: 7.1, roll: 0, crank: 3.5, frameColor: '#B31B1B', riderColor: '#2e5b3a' },
-      { track: trackC,    dist: 80,  speed: 6.7, roll: 0, crank: 1.9, frameColor: '#233b5d', riderColor: '#d97706' },
-      { track: trackC,    dist: 430, speed: 7.6, roll: 0, crank: 5.0, frameColor: '#edeae2', riderColor: '#1f2937' },
+      { track: trackACW,  dist: 40,  speed: 6.8, curSpeed: 6.8, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 0.0, frameColor: '#B31B1B', riderColor: '#233b5d' },
+      { track: trackACW,  dist: 520, speed: 7.4, curSpeed: 7.4, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 1.4, frameColor: '#edeae2', riderColor: '#B31B1B' },
+      { track: trackACCW, dist: 190, speed: 6.4, curSpeed: 6.4, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 2.7, frameColor: '#233b5d', riderColor: '#4a5160' },
+      { track: trackACCW, dist: 670, speed: 7.2, curSpeed: 7.2, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 4.1, frameColor: '#2e5b3a', riderColor: '#edeae2' },
+      { track: trackB,    dist: 60,  speed: 6.3, curSpeed: 6.3, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 0.8, frameColor: '#4a5160', riderColor: '#B31B1B' },
+      { track: trackB,    dist: 460, speed: 7.1, curSpeed: 7.1, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 3.5, frameColor: '#B31B1B', riderColor: '#2e5b3a' },
+      { track: trackC,    dist: 80,  speed: 6.7, curSpeed: 6.7, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 1.9, frameColor: '#233b5d', riderColor: '#d97706' },
+      { track: trackC,    dist: 430, speed: 7.6, curSpeed: 7.6, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 5.0, frameColor: '#edeae2', riderColor: '#1f2937' },
     ];
     const CYCLIST_COUNT = cyclists.length;
 
@@ -4504,43 +4908,88 @@ export function buildStreetscape(ctx) {
       const preset = state && state.timePreset
         ? String(state.timePreset).toLowerCase()
         : (state && state.isNight ? 'night' : 'day');
-      const ledTarget = preset === 'night' ? 2.4 : (preset === 'sunset' ? 1.5 : 0.25);
+      const weather = state && state.weather ? String(state.weather).toLowerCase() : '';
+      const isRain = weather.includes('rain') || weather.includes('storm');
+      const ledTarget = preset === 'night' ? 2.4 : (preset === 'sunset' || isRain ? 1.5 : 0.25);
       const ledAlpha = Math.min(1, stepDt * 3.0);
       cHeadMat.emissiveIntensity += (ledTarget - cHeadMat.emissiveIntensity) * ledAlpha;
       cTailMat.emissiveIntensity += (ledTarget - cTailMat.emissiveIntensity) * ledAlpha;
 
+      const yawAlpha = 1 - Math.exp(-7.5 * stepDt);
+      const pitchAlpha = 1 - Math.exp(-7.0 * stepDt);
+      const speedAlpha = 1 - Math.exp(-4.5 * stepDt);
+      const updateCones = headConeMesh.visible || !cyclists[0].yawInit;
+
       for (let i = 0; i < CYCLIST_COUNT; i++) {
         const c = cyclists[i];
+        c.track.sample(c.dist, cPosNow);
         c.track.sample(c.dist - 0.8, cPosBehind);
         c.track.sample(c.dist + 0.8, cPosAhead);
-        const slopeGrade = (cPosAhead.y - cPosBehind.y) / 1.6;
-        const gradeSpeed = Math.max(0.75, Math.min(1.18, 1 - slopeGrade * 1.4));
-        const curSpeed = c.speed * gradeSpeed;
+        c.track.sample(c.dist + 4.5, cPosTurn);
 
-        c.dist = (c.dist + curSpeed * stepDt) % c.track.totalLen;
-        c.crank += curSpeed * stepDt * (slopeGrade > 0.02 ? 1.15 : 1.42);
+        const slopeGrade = (cPosAhead.y - cPosBehind.y) / 1.6;
+        const rawYaw = Math.atan2(cPosAhead.x - cPosBehind.x, cPosAhead.z - cPosBehind.z);
+        const turnYaw = Math.atan2(cPosTurn.x - cPosNow.x, cPosTurn.z - cPosNow.z);
+        const dYawTurn = Math.atan2(Math.sin(turnYaw - rawYaw), Math.cos(turnYaw - rawYaw));
+
+        // Moderate cyclist speed on uphill grades and sharp corners
+        const gradeSpeed = Math.max(0.72, Math.min(1.18, 1 - slopeGrade * 1.45));
+        const turnSlow = Math.max(0.68, 1 - Math.min(1, Math.abs(dYawTurn) * 1.1) * 0.32);
+        const targetSpeed = c.speed * gradeSpeed * turnSlow * (isRain ? 0.86 : 1.0);
+        c.curSpeed += (targetSpeed - c.curSpeed) * speedAlpha;
+
+        c.dist = (c.dist + c.curSpeed * stepDt) % c.track.totalLen;
+        c.crank += c.curSpeed * stepDt * (slopeGrade > 0.025 ? 1.12 : 1.42);
 
         c.track.sample(c.dist, cPosNow);
         c.track.sample(c.dist - 0.8, cPosBehind);
         c.track.sample(c.dist + 0.8, cPosAhead);
         c.track.sample(c.dist + 4.5, cPosTurn);
 
-        const yaw = Math.atan2(cPosAhead.x - cPosBehind.x, cPosAhead.z - cPosBehind.z);
-        const turnYaw = Math.atan2(cPosTurn.x - cPosNow.x, cPosTurn.z - cPosNow.z);
-        const dYaw = Math.atan2(Math.sin(turnYaw - yaw), Math.cos(turnYaw - yaw));
-        const pitch = -Math.atan2(cPosAhead.y - cPosBehind.y, Math.max(0.5, Math.hypot(cPosAhead.x - cPosBehind.x, cPosAhead.z - cPosBehind.z)));
-        const targetRoll = Math.max(-0.26, Math.min(0.26, -dYaw * 0.95));
+        const targetYaw = Math.atan2(cPosAhead.x - cPosBehind.x, cPosAhead.z - cPosBehind.z);
+        const targetPitch = -Math.atan2(cPosAhead.y - cPosBehind.y, Math.max(0.5, Math.hypot(cPosAhead.x - cPosBehind.x, cPosAhead.z - cPosBehind.z)));
+        const nextTurnYaw = Math.atan2(cPosTurn.x - cPosNow.x, cPosTurn.z - cPosNow.z);
+        const dYaw = Math.atan2(Math.sin(nextTurnYaw - targetYaw), Math.cos(nextTurnYaw - targetYaw));
+
+        // Exponential angular damping eliminates abrupt polyline vertex snaps
+        if (!c.yawInit) {
+          c.yaw = targetYaw;
+          c.pitch = targetPitch;
+          c.yawInit = true;
+        } else {
+          let yawErr = targetYaw - c.yaw;
+          while (yawErr > Math.PI) yawErr -= Math.PI * 2;
+          while (yawErr < -Math.PI) yawErr += Math.PI * 2;
+          c.yaw += yawErr * yawAlpha;
+          c.pitch += (targetPitch - c.pitch) * pitchAlpha;
+        }
+
+        const targetRoll = Math.max(-0.28, Math.min(0.28, -dYaw * 0.95));
         c.roll += (targetRoll - c.roll) * Math.min(1, stepDt * 6.0);
 
         cRootObj.position.copy(cPosNow);
-        cRootObj.rotation.set(pitch, yaw, c.roll);
+        cRootObj.rotation.set(c.pitch, c.yaw, c.roll);
         cRootObj.updateMatrix();
 
         cFrameMesh.setMatrixAt(i, cRootObj.matrix);
-        cRiderMesh.setMatrixAt(i, cRootObj.matrix);
+
+        // Subtle standing/torso sway on steeper uphill grades
+        if (slopeGrade > 0.025) {
+          const climbAmp = Math.min(0.095, (slopeGrade - 0.025) * 1.85);
+          const sway = Math.sin(c.crank) * climbAmp;
+          cPartObj.position.set(0, Math.abs(Math.sin(c.crank)) * 0.045, 0.02);
+          cPartObj.rotation.set(0.05, 0, sway);
+          cPartObj.scale.set(1, 1, 1);
+          cPartObj.updateMatrix();
+          cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
+          cRiderMesh.setMatrixAt(i, cFinalMat);
+        } else {
+          cRiderMesh.setMatrixAt(i, cRootObj.matrix);
+        }
 
         // Spinning front & rear wheels
         const wheelSpin = c.dist / WHEEL_R;
+        cPartObj.scale.set(1, 1, 1);
         cPartObj.position.set(0, WHEEL_R, WHEEL_Z);
         cPartObj.rotation.set(wheelSpin, 0, 0);
         cPartObj.updateMatrix();
@@ -4580,6 +5029,17 @@ export function buildStreetscape(ctx) {
         cPartObj.updateMatrix();
         cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
         cTailMesh.setMatrixAt(i, cFinalMat);
+
+        // Single focused front headlight cone (shared InstancedMesh indices 8..15)
+        if (updateCones) {
+          cPartObj.position.set(0, 0.99, 0.40);
+          cPartObj.rotation.set(0.10, 0, 0);
+          cPartObj.scale.set(0.52, 0.36, 5.2);
+          cPartObj.updateMatrix();
+          cFinalMat.multiplyMatrices(cRootObj.matrix, cPartObj.matrix);
+          headConeMesh.setMatrixAt(8 + i, cFinalMat);
+          cPartObj.scale.set(1, 1, 1);
+        }
       }
 
       cFrameMesh.instanceMatrix.needsUpdate = true;
@@ -4588,6 +5048,7 @@ export function buildStreetscape(ctx) {
       cLegMesh.instanceMatrix.needsUpdate = true;
       cHeadMesh.instanceMatrix.needsUpdate = true;
       cTailMesh.instanceMatrix.needsUpdate = true;
+      if (updateCones) headConeMesh.instanceMatrix.needsUpdate = true;
     };
 
     updateCyclists(0, 0.016, { timePreset: 'day' });

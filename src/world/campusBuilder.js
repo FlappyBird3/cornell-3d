@@ -233,6 +233,76 @@ function findInteriorRoofPoints(pts, hx, hz, maxCount = 3, minSep = 8.0, angle =
   return selected;
 }
 
+function heightCanvasToNormalTexture(heightCanvas, w, h, strength = 2.2) {
+  const cn = document.createElement('canvas');
+  cn.width = w;
+  cn.height = h;
+  const nctx = cn.getContext('2d');
+  const hctx = heightCanvas && heightCanvas.getContext ? heightCanvas.getContext('2d') : null;
+  const srcImg = hctx && hctx.getImageData ? hctx.getImageData(0, 0, w, h) : null;
+  const src = srcImg && srcImg.data ? srcImg.data : null;
+  const outImg = nctx.createImageData(w, h);
+  const out = outImg.data;
+  const totalBytes = w * h * 4;
+
+  let minVal = 255;
+  let maxVal = 0;
+  if (src && src.length >= totalBytes) {
+    for (let i = 0; i < totalBytes; i += 4) {
+      const v = src[i];
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
+    }
+  }
+
+  if (!src || src.length < totalBytes || maxVal === minVal) {
+    for (let i = 0; i < totalBytes; i += 4) {
+      out[i] = 128;
+      out[i + 1] = 128;
+      out[i + 2] = 255;
+      out[i + 3] = 255;
+    }
+  } else {
+    const inv255 = 1 / 255;
+    for (let y = 0; y < h; y++) {
+      const rowM = ((y - 1 + h) % h) * w;
+      const row0 = y * w;
+      const rowP = ((y + 1) % h) * w;
+      for (let x = 0; x < w; x++) {
+        const xm = (x - 1 + w) % w;
+        const xp = (x + 1) % w;
+        const tl = src[(rowM + xm) * 4] * inv255;
+        const tc = src[(rowM + x) * 4] * inv255;
+        const tr = src[(rowM + xp) * 4] * inv255;
+        const ml = src[(row0 + xm) * 4] * inv255;
+        const mr = src[(row0 + xp) * 4] * inv255;
+        const bl = src[(rowP + xm) * 4] * inv255;
+        const bc = src[(rowP + x) * 4] * inv255;
+        const br = src[(rowP + xp) * 4] * inv255;
+        const gx = (tr + 2 * mr + br) - (tl + 2 * ml + bl);
+        const gy = (bl + 2 * bc + br) - (tl + 2 * tc + tr);
+        const nx = -gx * strength;
+        const ny = -gy * strength;
+        const nz = 1.0;
+        const invLen = 1.0 / Math.hypot(nx, ny, nz);
+        const idx = (row0 + x) * 4;
+        out[idx] = Math.round((nx * invLen * 0.5 + 0.5) * 255);
+        out[idx + 1] = Math.round((ny * invLen * 0.5 + 0.5) * 255);
+        out[idx + 2] = Math.round((nz * invLen * 0.5 + 0.5) * 255);
+        out[idx + 3] = 255;
+      }
+    }
+  }
+
+  nctx.putImageData(outImg, 0, 0);
+  const normalMap = new THREE.CanvasTexture(cn);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.anisotropy = 4;
+  normalMap.colorSpace = THREE.NoColorSpace;
+  return normalMap;
+}
+
 function createFacadeTextures(wallHex, trimHex, windowStyle) {
   const W = 512;
   const H = 512;
@@ -306,11 +376,11 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.fillRect(jx + 1.5, y + 2, 1, bandH - 2);
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      paintPBR(jx, y, 1.5, bandH, 108, 224);
+      paintPBR(jx, y, 1.5, bandH, 74, 242);
     }
     // (5) Matching PBR relief on bctx & rctx
-    paintPBR(0, y, W, 2, 242, 212);
-    paintPBR(0, y + 2, W, Math.max(1, bandH - 2), 234, 212);
+    paintPBR(0, y, W, 2, 244, 206);
+    paintPBR(0, y + 2, W, Math.max(1, bandH - 2), 236, 208);
     // (3) Optional classical dentil rhythm blocks along lower edge
     if (hasDentils) {
       const dentH = 4;
@@ -376,17 +446,17 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     ctx.fillStyle = 'rgba(210, 188, 152, 0.08)';
     ctx.fillRect(x + w * 0.1, y + h * 0.56, w * 0.8, h * 0.32);
 
-    // Optional partially pulled interior roller/Venetian blind
+    // Optional partially pulled interior roller/Venetian blind with varied slat contrast for crisp mid/far mips
     if (blindFrac > 0.05) {
       const bh = h * blindFrac;
-      ctx.fillStyle = 'rgba(222, 215, 200, 0.28)';
+      ctx.fillStyle = 'rgba(226, 218, 202, 0.34)';
       ctx.fillRect(x, y, w, bh);
-      ctx.fillStyle = 'rgba(20, 24, 30, 0.22)';
-      for (let by = y + 3; by < y + bh; by += 4) {
-        ctx.fillRect(x, by, w, 1);
+      for (let by = y + 2.5, si = 0; by < y + bh - 1.5; by += 3.5, si++) {
+        ctx.fillStyle = (si & 1) ? 'rgba(255, 248, 232, 0.16)' : 'rgba(20, 24, 30, 0.28)';
+        ctx.fillRect(x, by, w, 1.2);
       }
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-      ctx.fillRect(x, y + bh - 1.5, w, 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.fillRect(x, y + bh - 2, w, 2.5);
     }
 
     // Subtle diagonal sky reflection streak
@@ -399,32 +469,35 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     ctx.closePath();
     ctx.fill();
 
-    // 3D recessed shadow reveal under lintel and along side jambs
-    const topSh = Math.max(4, h * 0.12);
-    const sideSh = Math.max(2, w * 0.07);
-    ctx.fillStyle = `rgba(0, 0, 0, ${deepReveal})`;
+    // Deep 3D recessed shadow reveal under lintel and along side jambs
+    const topSh = Math.max(5, h * 0.14);
+    const sideSh = Math.max(2.5, w * 0.085);
+    const topGrad = ctx.createLinearGradient(x, y, x, y + topSh);
+    topGrad.addColorStop(0, `rgba(0, 0, 0, ${Math.min(0.68, deepReveal + 0.18)})`);
+    topGrad.addColorStop(1, 'rgba(0, 0, 0, 0.06)');
+    ctx.fillStyle = topGrad;
     ctx.fillRect(x, y, w, topSh);
-    ctx.fillStyle = `rgba(0, 0, 0, ${deepReveal * 0.65})`;
+    ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.54, deepReveal * 0.8)})`;
     ctx.fillRect(x, y, sideSh, h);
-    ctx.fillRect(x + w - sideSh * 0.6, y, sideSh * 0.6, h);
+    ctx.fillRect(x + w - sideSh * 0.65, y, sideSh * 0.65, h);
     // Faint sky bounce highlight along bottom interior sill edge
-    ctx.fillStyle = 'rgba(220, 235, 250, 0.12)';
+    ctx.fillStyle = 'rgba(220, 235, 250, 0.15)';
     ctx.fillRect(x, y + h - 2, w, 2);
 
-    // PBR: deeply recessed window glass (~40) & glossy sky-reflective roughness (~36, blinds ~130)
-    bctx.fillStyle = 'rgb(40,40,40)';
+    // PBR: deeply recessed window glass (~38) & glossy sky-reflective roughness (~36; blinds ~56 so whole pane stays <0.30 glass)
+    bctx.fillStyle = 'rgb(38,38,38)';
     bctx.fillRect(x, y, w, h);
-    bctx.fillStyle = 'rgb(26,26,26)';
-    bctx.fillRect(x, y, w, Math.max(2, topSh * 0.5));
-    bctx.fillRect(x, y, Math.max(1.5, sideSh * 0.6), h);
+    bctx.fillStyle = 'rgb(22,22,22)';
+    bctx.fillRect(x, y, w, Math.max(2.5, topSh * 0.55));
+    bctx.fillRect(x, y, Math.max(2, sideSh * 0.65), h);
 
     rctx.fillStyle = 'rgb(36,36,36)';
     rctx.fillRect(x, y, w, h);
     if (blindFrac > 0.05) {
       const bh = h * blindFrac;
-      rctx.fillStyle = 'rgb(130,130,130)';
+      rctx.fillStyle = 'rgb(56,56,56)';
       rctx.fillRect(x, y, w, bh);
-      bctx.fillStyle = 'rgb(64,64,64)';
+      bctx.fillStyle = 'rgb(58,58,58)';
       bctx.fillRect(x, y, w, bh);
     }
 
@@ -465,15 +538,15 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
   ctx.fillStyle = wallHex;
   ctx.fillRect(0, 0, W, H);
 
-  // 1. Era-authentic base wall surface texture (+ matching bumpMap & roughnessMap relief)
+  // 1. Era-authentic base wall surface texture (+ matching height/normal & roughnessMap PBR contrast)
   if ((windowStyle === 'gothic_lancet' || windowStyle === 'roman_arched') && !isRedBrickWall) {
-    // Coursed Ithaca Llenroc fieldstone ashlar blocks
-    const tones = ['rgba(164,154,136,0.48)', 'rgba(136,128,114,0.45)', 'rgba(182,170,148,0.42)', 'rgba(116,112,102,0.44)'];
-    const bHeights = [212, 194, 224, 188];
-    const rVals = [232, 238, 226, 240];
-    bctx.fillStyle = 'rgb(84,84,84)';
+    // Coursed Ithaca Llenroc fieldstone ashlar blocks: deeply recessed matte mortar vs burnished stone faces
+    const tones = ['rgba(164,154,136,0.52)', 'rgba(136,128,114,0.48)', 'rgba(182,170,148,0.46)', 'rgba(116,112,102,0.48)'];
+    const bHeights = [216, 194, 232, 184];
+    const rVals = [194, 208, 188, 216];
+    bctx.fillStyle = 'rgb(64,64,64)';
     bctx.fillRect(0, 0, W, H);
-    rctx.fillStyle = 'rgb(242,242,242)';
+    rctx.fillStyle = 'rgb(246,246,246)';
     rctx.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y += 12) {
       let x = ((y / 12) % 2) * -18;
@@ -489,24 +562,26 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         x += bw;
         idx++;
       }
-      ctx.fillStyle = 'rgba(228,220,206,0.26)';
-      ctx.fillRect(0, y, W, 1);
-      bctx.fillStyle = 'rgb(78,78,78)';
+      ctx.fillStyle = 'rgba(228,220,206,0.28)';
+      ctx.fillRect(0, y, W, 1.5);
+      bctx.fillStyle = 'rgb(58,58,58)';
       bctx.fillRect(0, y, W, 1.5);
+      rctx.fillStyle = 'rgb(246,246,246)';
+      rctx.fillRect(0, y, W, 1.5);
     }
   } else if (windowStyle === 'brick_punched' || windowStyle === 'tudor_brick' || isRedBrickWall) {
-    // Running/Flemish bond Ithaca brick courses with subtle tonal variation
-    const bTones = ['rgba(0,0,0,0.09)', 'rgba(255,220,190,0.06)', 'rgba(60,15,10,0.10)', 'rgba(0,0,0,0.04)'];
-    const bHeights = [208, 220, 198, 214];
-    const rVals = [226, 220, 234, 228];
-    bctx.fillStyle = 'rgb(82,82,82)';
+    // Kiln-fired Ithaca terracotta brick courses with recessed matte mortar & per-brick tonal/roughness jitter
+    const bTones = ['rgba(0,0,0,0.11)', 'rgba(255,214,178,0.08)', 'rgba(68,16,10,0.13)', 'rgba(24,10,6,0.06)'];
+    const bHeights = [212, 226, 196, 218];
+    const rVals = [196, 208, 228, 214];
+    bctx.fillStyle = 'rgb(62,62,62)';
     bctx.fillRect(0, 0, W, H);
-    rctx.fillStyle = 'rgb(240,240,240)';
+    rctx.fillStyle = 'rgb(246,246,246)';
     rctx.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y += 8) {
       const off = ((y / 8) % 2) * 12;
       for (let x = -12; x < W; x += 24) {
-        const ti = ((x + y * 3) & 3);
+        const ti = ((x * 5 + y * 3) & 3);
         ctx.fillStyle = bTones[ti];
         ctx.fillRect(x + off + 1, y + 1, 22, 6);
         bctx.fillStyle = gray(bHeights[ti]);
@@ -514,8 +589,10 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         rctx.fillStyle = gray(rVals[ti]);
         rctx.fillRect(x + off + 1, y + 1, 22, 6);
       }
-      ctx.fillStyle = 'rgba(225,215,200,0.16)';
+      ctx.fillStyle = 'rgba(225,215,200,0.18)';
       ctx.fillRect(0, y, W, 1);
+      bctx.fillStyle = 'rgb(60,60,60)';
+      bctx.fillRect(0, y, W, 1);
     }
   } else if (windowStyle === 'barn_timber') {
     // Vertical board-and-batten timber siding with subtle wood plank variation
@@ -590,17 +667,17 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     }
   } else {
     // Cut Indiana limestone ashlar courses (classical_tall, art_deco_stone)
-    bctx.fillStyle = 'rgb(204,204,204)';
+    bctx.fillStyle = 'rgb(212,212,212)';
     bctx.fillRect(0, 0, W, H);
-    rctx.fillStyle = 'rgb(226,226,226)';
+    rctx.fillStyle = 'rgb(212,212,212)';
     rctx.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y += 16) {
-      ctx.fillStyle = 'rgba(0,0,0,0.08)';
-      ctx.fillRect(0, y, W, 1);
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
-      ctx.fillRect(0, y + 1, W, 1);
-      paintPBR(0, y, W, 1.5, 96, 238);
-      paintPBR(0, y + 1.5, W, 1.5, 214, 222);
+      ctx.fillStyle = 'rgba(0,0,0,0.09)';
+      ctx.fillRect(0, y, W, 1.5);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(0, y + 1.5, W, 1);
+      paintPBR(0, y, W, 1.5, 68, 246);
+      paintPBR(0, y + 1.5, W, 1.5, 222, 206);
     }
   }
 
@@ -672,8 +749,8 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       ctx.fillRect(0, y0, W, 15);
       ctx.fillStyle = '#a8b8c8';
       ctx.fillRect(0, y0 + 15, W, 3);
-      paintPBR(0, y0, W, 15, 192, 150);
-      paintPBR(0, y0 + 15, W, 3, 224, 128);
+      paintPBR(0, y0, W, 15, 192, 114);
+      paintPBR(0, y0 + 15, W, 3, 228, 96);
       const wy = y0 + 18;
       const wh = fH - 18;
       const panes = 6;
@@ -701,8 +778,8 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillRect(px, wy, 3, wh);
         ctx.fillStyle = '#8fa0b0';
         ctx.fillRect(px + 1, wy, 1, wh);
-        paintPBR(px, ty, pW, 3, 182, 150);
-        paintPBR(px, wy, 3, wh, 186, 150);
+        paintPBR(px, ty, pW, 3, 186, 102);
+        paintPBR(px, wy, 3, wh, 190, 98);
         // Strictly mask mullions & transom out of emissive map
         if (lit) {
           maskEmissiveRect(px, ty - 1, pW, 5);
@@ -768,9 +845,9 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillRect(m1, wy, 3.5, wh);
         ctx.fillRect(m2, wy, 3.5, wh);
         ctx.fillRect(bx, ty, bw, 3);
-        paintPBR(m1, wy, 3.5, wh, 176, 154);
-        paintPBR(m2, wy, 3.5, wh, 176, 154);
-        paintPBR(bx, ty, bw, 3, 176, 154);
+        paintPBR(m1, wy, 3.5, wh, 182, 112);
+        paintPBR(m2, wy, 3.5, wh, 182, 112);
+        paintPBR(bx, ty, bw, 3, 182, 112);
         // Strictly mask mullions & transom out of emissive map
         if (lit) {
           maskEmissiveRect(m1 - 1, wy, 5.5, wh);
@@ -841,8 +918,8 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         // Silver anodized vertical mullion
         ctx.fillStyle = '#cfd7de';
         ctx.fillRect(px, wy, 3.5, wh);
-        paintPBR(px, hy, pW, 3, 185, 148);
-        paintPBR(px, wy, 3.5, wh, 188, 148);
+        paintPBR(px, hy, pW, 3, 188, 114);
+        paintPBR(px, wy, 3.5, wh, 190, 110);
         // Strictly mask mullions & hopper transom out of emissive map
         if (lit) {
           maskEmissiveRect(px - 1, wy, 5.5, wh);
@@ -1748,13 +1825,15 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
   bumpMap.anisotropy = 4;
   bumpMap.colorSpace = THREE.NoColorSpace;
 
+  const normalMap = heightCanvasToNormalTexture(cb, W, H, 2.2);
+
   const roughnessMap = new THREE.CanvasTexture(cr);
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
   roughnessMap.anisotropy = 4;
   roughnessMap.colorSpace = THREE.NoColorSpace;
 
-  return { map, emissiveMap, bumpMap, roughnessMap };
+  return { map, emissiveMap, bumpMap, normalMap, roughnessMap };
 }
 
 function createRoadTexture() {
@@ -2124,7 +2203,7 @@ function hashBuildingSeed(cx, cz, name = '') {
 
 // Build a world-space UV-mapped wall mesh around a polygon footprint so windows never stretch
 function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, opts = {}) {
-  const { enableAO = true, tintRgb = [1, 1, 1], uOffset = 0 } = opts || {};
+  const { enableAO = true, tintRgb = [1, 1, 1], uOffset = 0, weathering = 0.55 } = opts || {};
   const useAO = Boolean(enableAO) && height > 2.6;
   const positions = [];
   const normals = [];
@@ -2149,14 +2228,27 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
   const clampC = (v) => Math.max(0.4, Math.min(1.12, v));
   const [tR, tG, tB] = tintRgb;
   const tintC = (c) => [clampC(c[0] * tR), clampC(c[1] * tG), clampC(c[2] * tB)];
+  const wStrength = Math.max(0.2, Math.min(1.0, Number.isFinite(weathering) ? weathering : 0.55));
+  const botBlend = 0.52 + 0.54 * wStrength;
+  const topBlend = 0.68 + 0.36 * wStrength;
+  const botAO = [
+    1.0 - (1.0 - 0.64) * botBlend,
+    1.0 - (1.0 - 0.63) * botBlend,
+    1.0 - (1.0 - 0.59) * botBlend,
+  ];
+  const topAO = [
+    1.0 - (1.0 - 0.77) * topBlend,
+    1.0 - (1.0 - 0.77) * topBlend,
+    1.0 - (1.0 - 0.80) * topBlend,
+  ];
 
-  const hBot = useAO ? Math.min(1.6, height * 0.22) : 0;
-  const hTop = useAO ? Math.min(0.95, height * 0.14) : 0;
+  const hBot = useAO ? Math.min(2.2, height * 0.26) : 0;
+  const hTop = useAO ? Math.min(1.15, height * 0.16) : 0;
   const strips = useAO
     ? [
-        { yA: baseY, yB: baseY + hBot, vA: 0, vB: hBot / tileH, cA: tintC([0.74, 0.73, 0.71]), cB: tintC([1.0, 1.0, 1.0]) },
+        { yA: baseY, yB: baseY + hBot, vA: 0, vB: hBot / tileH, cA: tintC(botAO), cB: tintC([1.0, 1.0, 1.0]) },
         { yA: baseY + hBot, yB: baseY + height - hTop, vA: hBot / tileH, vB: (height - hTop) / tileH, cA: tintC([1.0, 1.0, 1.0]), cB: tintC([1.0, 1.0, 1.0]) },
-        { yA: baseY + height - hTop, yB: baseY + height, vA: (height - hTop) / tileH, vB: height / tileH, cA: tintC([1.0, 1.0, 1.0]), cB: tintC([0.82, 0.82, 0.84]) },
+        { yA: baseY + height - hTop, yB: baseY + height, vA: (height - hTop) / tileH, vB: height / tileH, cA: tintC([1.0, 1.0, 1.0]), cB: tintC(topAO) },
       ]
     : [
         { yA: baseY, yB: baseY + height, vA: 0, vB: height / tileH, cA: null, cB: null },
@@ -2253,11 +2345,11 @@ function createRoofTexture(kind) {
   };
 
   if (kind === 'slate') {
-    // Staggered Ithaca split-slate courses with per-shingle tonal, bump, and roughness variance
-    const shades = ['#f6f6f7', '#e0e2e6', '#eceef0', '#d4d7dc', '#f1f2f4', '#e5e7eb'];
-    bctx.fillStyle = 'rgb(74,74,74)';
+    // Staggered Ithaca split-slate courses with per-shingle mineral sheen, height, and roughness variance
+    const shades = ['#f6f6f7', '#dfe2e7', '#eceef0', '#d0d4da', '#f1f2f4', '#e3e6eb'];
+    bctx.fillStyle = 'rgb(62,62,62)';
     bctx.fillRect(0, 0, S, S);
-    rctx.fillStyle = 'rgb(232,232,232)';
+    rctx.fillStyle = 'rgb(238,238,238)';
     rctx.fillRect(0, 0, S, S);
     const courseH = 32;
     const tileW = 64;
@@ -2266,14 +2358,14 @@ function createRoofTexture(kind) {
       for (let x = -tileW; x < S + tileW; x += tileW) {
         const sx = x + off;
         const si = Math.floor(rand() * shades.length);
-        const bv = Math.floor(184 + rand() * 48);
-        const rv = Math.floor(165 + rand() * 64);
+        const bv = Math.floor(188 + rand() * 48);
+        const rv = Math.floor(148 + rand() * 72);
         ctx.fillStyle = shades[si];
         ctx.fillRect(sx + 2, y + 2, tileW - 3, courseH - 5);
         // Subtle vertical split-slate cleavage gradient
         const g = ctx.createLinearGradient(0, y + 2, 0, y + courseH - 3);
-        g.addColorStop(0, 'rgba(255,255,255,0.08)');
-        g.addColorStop(1, 'rgba(0,0,0,0.10)');
+        g.addColorStop(0, 'rgba(255,255,255,0.11)');
+        g.addColorStop(1, 'rgba(0,0,0,0.13)');
         ctx.fillStyle = g;
         ctx.fillRect(sx + 2, y + 2, tileW - 3, courseH - 5);
 
@@ -2283,18 +2375,18 @@ function createRoofTexture(kind) {
         rctx.fillRect(sx + 2, y + 2, tileW - 3, courseH - 5);
       }
       // Crisp lap-shadow undercut at the bottom of each course
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
       ctx.fillRect(0, y + courseH - 4, S, 4);
-      bctx.fillStyle = 'rgb(54,54,54)';
+      bctx.fillStyle = 'rgb(44,44,44)';
       bctx.fillRect(0, y + courseH - 4, S, 4);
-      rctx.fillStyle = 'rgb(238,238,238)';
+      rctx.fillStyle = 'rgb(244,244,244)';
       rctx.fillRect(0, y + courseH - 4, S, 4);
     }
-    // Fine split-slate mineral grain
+    // Fine split-slate mineral grain & mica sparkle
     for (let i = 0; i < 4000; i++) {
       const gx = Math.floor(rand() * S);
       const gy = Math.floor(rand() * S);
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)';
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
       ctx.fillRect(gx, gy, 3, 1);
     }
   } else if (kind === 'metal') {
@@ -2311,31 +2403,31 @@ function createRoofTexture(kind) {
 
       // Subtle oil-canning tonal wave down the pan
       for (let y = 0; y < S; y += 64) {
-        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)';
         ctx.fillRect(x + 2, y, panW - 9, 64);
       }
 
       // Seam highlight + shadow crevice
-      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.fillStyle = 'rgba(255,255,255,0.38)';
       ctx.fillRect(x + panW - 6, 0, 2, S);
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
       ctx.fillRect(x + panW - 4, 0, 4, S);
 
-      // Bump: flat pan -> raised lock-seam crest -> recessed shadow slot
-      bctx.fillStyle = 'rgb(156,156,156)';
+      // Height: flat pan -> sharp raised lock-seam crest -> deeply recessed shadow slot
+      bctx.fillStyle = 'rgb(154,154,154)';
       bctx.fillRect(x, 0, panW - 7, S);
-      bctx.fillStyle = 'rgb(242,242,242)';
+      bctx.fillStyle = 'rgb(248,248,248)';
       bctx.fillRect(x + panW - 7, 0, 3, S);
-      bctx.fillStyle = 'rgb(76,76,76)';
+      bctx.fillStyle = 'rgb(60,60,60)';
       bctx.fillRect(x + panW - 4, 0, 4, S);
 
-      // Roughness: satin pans (112-145), shinier seam crests (88), matte crevices (210)
-      const panR = Math.floor(112 + rand() * 34);
+      // Roughness: satin pans (106-140), shinier seam crests (82), matte crevices (218)
+      const panR = Math.floor(106 + rand() * 34);
       rctx.fillStyle = `rgb(${panR},${panR},${panR})`;
       rctx.fillRect(x, 0, panW - 7, S);
-      rctx.fillStyle = 'rgb(88,88,88)';
+      rctx.fillStyle = 'rgb(82,82,82)';
       rctx.fillRect(x + panW - 7, 0, 3, S);
-      rctx.fillStyle = 'rgb(210,210,210)';
+      rctx.fillStyle = 'rgb(218,218,218)';
       rctx.fillRect(x + panW - 4, 0, 4, S);
     }
   } else if (kind === 'copper') {
@@ -2343,84 +2435,103 @@ function createRoofTexture(kind) {
     const panW = 32;
     for (let x = 0; x < S; x += panW) {
       const panGrad = ctx.createLinearGradient(x, 0, x + panW - 6, 0);
-      panGrad.addColorStop(0, '#d8efe6');
+      panGrad.addColorStop(0, '#d2ece2');
       panGrad.addColorStop(0.5, '#eaf7f2');
-      panGrad.addColorStop(1, '#cde6dc');
+      panGrad.addColorStop(1, '#c6e2d7');
       ctx.fillStyle = panGrad;
       ctx.fillRect(x, 0, panW - 6, S);
 
-      // Vertical turquoise-mint oxide wash streaks
-      for (let s = 0; s < 5; s++) {
+      // Vertical turquoise-mint oxidized verdigris streaks & bronze runoff
+      for (let s = 0; s < 7; s++) {
         const sx = x + 2 + Math.floor(rand() * (panW - 10));
         const sw = 2 + Math.floor(rand() * 4);
-        ctx.fillStyle = rand() > 0.45 ? 'rgba(130,214,192,0.24)' : 'rgba(176,138,104,0.16)';
+        const isVerdigris = rand() > 0.35;
+        ctx.fillStyle = isVerdigris ? 'rgba(112,208,186,0.30)' : 'rgba(168,124,88,0.22)';
         ctx.fillRect(sx, 0, sw, S);
+        rctx.fillStyle = isVerdigris ? 'rgb(232,232,232)' : 'rgb(148,148,148)';
+        rctx.fillRect(sx, 0, sw, S);
       }
 
       // Warm burnished bronze-copper standing-seam ridge + dark crevice
       ctx.fillStyle = '#e8ba90';
       ctx.fillRect(x + panW - 7, 0, 3, S);
-      ctx.fillStyle = 'rgba(42,36,30,0.34)';
+      ctx.fillStyle = 'rgba(42,36,30,0.38)';
       ctx.fillRect(x + panW - 4, 0, 4, S);
 
-      bctx.fillStyle = 'rgb(154,154,154)';
+      bctx.fillStyle = 'rgb(152,152,152)';
       bctx.fillRect(x, 0, panW - 7, S);
-      bctx.fillStyle = 'rgb(240,240,240)';
+      bctx.fillStyle = 'rgb(246,246,246)';
       bctx.fillRect(x + panW - 7, 0, 3, S);
-      bctx.fillStyle = 'rgb(74,74,74)';
+      bctx.fillStyle = 'rgb(58,58,58)';
       bctx.fillRect(x + panW - 4, 0, 4, S);
 
-      // Matte oxidized pans (195-225) vs smoother burnished copper seams (95-120)
-      const panR = Math.floor(195 + rand() * 31);
-      const seamR = Math.floor(95 + rand() * 26);
+      // Matte oxidized pans (198-232) vs smoother burnished copper seams (86-112)
+      const panR = Math.floor(198 + rand() * 34);
+      const seamR = Math.floor(86 + rand() * 26);
       rctx.fillStyle = `rgb(${panR},${panR},${panR})`;
       rctx.fillRect(x, 0, panW - 7, S);
       rctx.fillStyle = `rgb(${seamR},${seamR},${seamR})`;
       rctx.fillRect(x + panW - 7, 0, 3, S);
-      rctx.fillStyle = 'rgb(228,228,228)';
+      rctx.fillStyle = 'rgb(234,234,234)';
       rctx.fillRect(x + panW - 4, 0, 4, S);
     }
     // Mottled patina speckling
     for (let i = 0; i < 3200; i++) {
       const gx = Math.floor(rand() * S);
       const gy = Math.floor(rand() * S);
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(218,248,238,0.14)' : 'rgba(92,138,122,0.12)';
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(218,248,238,0.16)' : 'rgba(84,132,116,0.14)';
       ctx.fillRect(gx, gy, 3, 5);
     }
   } else {
-    // Flat architectural membrane with granular ballast gravel and lap seams
-    rctx.fillStyle = 'rgb(232,232,232)';
+    // Flat architectural membrane with granular ballast gravel, weathered lap seams & subtle ponding sheen patches
+    rctx.fillStyle = 'rgb(234,234,234)';
     rctx.fillRect(0, 0, S, S);
     for (let i = 0; i < 9000; i++) {
       const gx = Math.floor(rand() * S);
       const gy = Math.floor(rand() * S);
       const sz = rand() > 0.72 ? 3 : 2;
       const bright = rand() > 0.5;
-      ctx.fillStyle = bright ? 'rgba(255,255,255,0.12)' : 'rgba(28,30,34,0.14)';
+      ctx.fillStyle = bright ? 'rgba(255,255,255,0.13)' : 'rgba(28,30,34,0.16)';
       ctx.fillRect(gx, gy, sz, sz);
-      const bv = bright ? Math.floor(196 + rand() * 44) : Math.floor(118 + rand() * 42);
+      const bv = bright ? Math.floor(198 + rand() * 44) : Math.floor(110 + rand() * 44);
       bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
       bctx.fillRect(gx, gy, sz, sz);
-      const rv = Math.floor(215 + rand() * 31);
+      const rv = Math.floor(218 + rand() * 28);
       rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
       rctx.fillRect(gx, gy, sz, sz);
     }
+    // Subtle weathered ponding/damp sheen patches on flat membrane
+    for (let p = 0; p < 7; p++) {
+      const px = Math.floor(rand() * S);
+      const py = Math.floor(rand() * S);
+      const pr = 26 + Math.floor(rand() * 44);
+      const pGrad = ctx.createRadialGradient(px, py, 2, px, py, pr);
+      pGrad.addColorStop(0, 'rgba(22,26,32,0.16)');
+      pGrad.addColorStop(1, 'rgba(22,26,32,0)');
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+      const rGrad = rctx.createRadialGradient(px, py, 2, px, py, pr);
+      rGrad.addColorStop(0, 'rgba(118,118,118,0.85)');
+      rGrad.addColorStop(1, 'rgba(232,232,232,0)');
+      rctx.fillStyle = rGrad;
+      rctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+    }
     for (let y = 0; y < S; y += 128) {
-      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillStyle = 'rgba(0,0,0,0.20)';
       ctx.fillRect(0, y, S, 3);
-      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.fillRect(0, y + 3, S, 2);
-      bctx.fillStyle = 'rgb(92,92,92)';
+      bctx.fillStyle = 'rgb(74,74,74)';
       bctx.fillRect(0, y, S, 3);
-      bctx.fillStyle = 'rgb(214,214,214)';
+      bctx.fillStyle = 'rgb(220,220,220)';
       bctx.fillRect(0, y + 3, S, 2);
-      rctx.fillStyle = 'rgb(242,242,242)';
+      rctx.fillStyle = 'rgb(244,244,244)';
       rctx.fillRect(0, y, S, 3);
     }
     for (let x = 0; x < S; x += 128) {
-      ctx.fillStyle = 'rgba(0,0,0,0.10)';
+      ctx.fillStyle = 'rgba(0,0,0,0.13)';
       ctx.fillRect(x, 0, 3, S);
-      bctx.fillStyle = 'rgb(104,104,104)';
+      bctx.fillStyle = 'rgb(86,86,86)';
       bctx.fillRect(x, 0, 3, S);
     }
   }
@@ -2437,13 +2548,15 @@ function createRoofTexture(kind) {
   bumpMap.anisotropy = 4;
   bumpMap.colorSpace = THREE.NoColorSpace;
 
+  const normalMap = heightCanvasToNormalTexture(cb, S, S, kind === 'flat' ? 1.8 : 2.5);
+
   const roughnessMap = new THREE.CanvasTexture(cr);
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
   roughnessMap.anisotropy = 4;
   roughnessMap.colorSpace = THREE.NoColorSpace;
 
-  return { map, bumpMap, roughnessMap };
+  return { map, bumpMap, normalMap, roughnessMap };
 }
 
 // Build a pitched hip / mansard / gable / barrel roof directly over an arbitrary polygon footprint
@@ -2654,10 +2767,20 @@ export class CampusBuilder {
     this.group = new THREE.Group();
     this.windowMaterials = [];
     this.facadeCache = new Map();
+    this._facadeTexCache = new Map();
     this.roadMaterial = null;
     this.pathMaterial = null;
     this._roofTextures = null;
     this._roofWeatherUniforms = { uSnowAmount: { value: 0.0 }, uRainWet: { value: 0.0 } };
+    this._facadeUniforms = {
+      uNightGlow: { value: 0.0 },
+      uRainWet: { value: 0.0 },
+      uSnowAmount: { value: 0.0 },
+      uSkyTop: { value: new THREE.Color('#4a7eb5') },
+      uSkyHorizon: { value: new THREE.Color('#bcd4ea') },
+    };
+    this._currentWeather = 'clear';
+    this._currentNightIntensity = 0;
     this._plinthMat = null;
     this.foliageMesh = null;
     this.foliageMat = null;
@@ -2669,15 +2792,25 @@ export class CampusBuilder {
     this._buildTrees();
   }
 
-  _getFacadeMaterial(wallHex, trimHex, windowStyle) {
-    const key = `${wallHex}|${trimHex}|${windowStyle}`;
-    if (this.facadeCache.has(key)) return this.facadeCache.get(key);
-    const { map, emissiveMap, bumpMap, roughnessMap } = createFacadeTextures(wallHex, trimHex, windowStyle);
+  _getFacadeMaterial(wallHex, trimHex, windowStyle, interiorPalette = 'academic') {
+    const paletteKey = (interiorPalette === 'historic' || interiorPalette === 'library' || interiorPalette === 'academic' || interiorPalette === 'lab' || interiorPalette === 'dorm')
+      ? interiorPalette
+      : 'academic';
+    const matKey = `${wallHex}|${trimHex}|${windowStyle}|${paletteKey}`;
+    if (this.facadeCache.has(matKey)) return this.facadeCache.get(matKey);
+    const texKey = `${wallHex}|${trimHex}|${windowStyle}`;
+    let textures = this._facadeTexCache.get(texKey);
+    if (!textures) {
+      textures = createFacadeTextures(wallHex, trimHex, windowStyle);
+      this._facadeTexCache.set(texKey, textures);
+    }
+    const { map, emissiveMap, normalMap, roughnessMap } = textures;
     const isGlassy = windowStyle === 'modern_curtain' || windowStyle === 'modern_panel' || windowStyle === 'midcentury_ribbon' || windowStyle === 'greenhouse_glass';
+    const nScale = isGlassy ? 0.45 : 0.85;
     const mat = new THREE.MeshStandardMaterial({
       map,
-      bumpMap,
-      bumpScale: isGlassy ? 0.04 : 0.08,
+      normalMap,
+      normalScale: new THREE.Vector2(nScale, nScale),
       roughnessMap,
       roughness: 1.0,
       emissive: new THREE.Color('#ffbd63'),
@@ -2687,9 +2820,192 @@ export class CampusBuilder {
       vertexColors: true,
       side: THREE.DoubleSide,
     });
-    this.facadeCache.set(key, mat);
+    this._patchFacadeInteriorShader(mat, windowStyle, paletteKey);
+    this.facadeCache.set(matKey, mat);
     this.windowMaterials.push(mat);
     return mat;
+  }
+
+  // GPU interior-mapping parallax room depth, grazing-angle Fresnel sky reflection & masonry micro-weathering
+  _patchFacadeInteriorShader(mat, windowStyle, interiorPalette = 'academic') {
+    let styleGroup = 'classical';
+    let gridX = '3.0';
+    let gridY = '3.0';
+    if (windowStyle === 'modern_curtain' || windowStyle === 'greenhouse_glass') {
+      styleGroup = 'curtain';
+      gridX = '6.0';
+      gridY = '3.0';
+    } else if (windowStyle === 'modern_panel' || windowStyle === 'midcentury_ribbon' || windowStyle === 'brutalist_slit' || windowStyle === 'windowless') {
+      styleGroup = 'modern';
+      gridX = '4.0';
+      gridY = '3.0';
+    } else if (windowStyle === 'gothic_lancet' || windowStyle === 'roman_arched' || windowStyle === 'tudor_brick' || windowStyle === 'barn_timber') {
+      styleGroup = 'historic';
+      gridX = '2.0';
+      gridY = '3.0';
+    }
+
+    const palettePresets = {
+      library:  { wall: 'vec3(0.50, 0.35, 0.22)', ceil: 'vec3(0.75, 0.67, 0.56)', floor: 'vec3(0.24, 0.16, 0.10)', lamp: 'vec3(1.00, 0.77, 0.42)' },
+      historic: { wall: 'vec3(0.64, 0.57, 0.47)', ceil: 'vec3(0.80, 0.75, 0.67)', floor: 'vec3(0.29, 0.21, 0.15)', lamp: 'vec3(1.00, 0.80, 0.48)' },
+      dorm:     { wall: 'vec3(0.73, 0.66, 0.57)', ceil: 'vec3(0.86, 0.82, 0.77)', floor: 'vec3(0.33, 0.25, 0.18)', lamp: 'vec3(1.00, 0.78, 0.46)' },
+      lab:      { wall: 'vec3(0.78, 0.83, 0.88)', ceil: 'vec3(0.92, 0.95, 0.98)', floor: 'vec3(0.38, 0.42, 0.46)', lamp: 'vec3(0.84, 0.93, 1.00)' },
+      academic: { wall: 'vec3(0.71, 0.68, 0.62)', ceil: 'vec3(0.86, 0.84, 0.81)', floor: 'vec3(0.34, 0.30, 0.26)', lamp: 'vec3(0.98, 0.86, 0.64)' },
+    };
+    const pKey = palettePresets[interiorPalette] ? interiorPalette : 'academic';
+    const pal = palettePresets[pKey];
+
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v1-${styleGroup}-${pKey}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
+      shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
+      shader.uniforms.uSnowAmount = this._facadeUniforms.uSnowAmount;
+      shader.uniforms.uSkyTop = this._facadeUniforms.uSkyTop;
+      shader.uniforms.uSkyHorizon = this._facadeUniforms.uSkyHorizon;
+
+      shader.vertexShader =
+        'varying vec3 vFacadeWorldPos;\nvarying vec3 vFacadeWorldNormal;\nvarying vec2 vFacadeUv;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vFacadeWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vFacadeWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+           vFacadeUv = uv;`
+        );
+
+      shader.fragmentShader =
+        `uniform float uNightGlow;
+         uniform float uRainWet;
+         uniform float uSnowAmount;
+         uniform vec3 uSkyTop;
+         uniform vec3 uSkyHorizon;
+         varying vec3 vFacadeWorldPos;
+         varying vec3 vFacadeWorldNormal;
+         varying vec2 vFacadeUv;
+         float facadeHash21(vec2 p) {
+           p = fract(p * vec2(123.34, 456.21));
+           p += dot(p, p + 45.32);
+           return fract(p.x * p.y);
+         }\n` +
+        shader.fragmentShader
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             bool isFacadeGlass = roughnessFactor < 0.30;
+             vec3 facadeGlassEmissive = vec3(0.0);
+             vec3 facadeFresnelSky = vec3(0.0);
+             if (isFacadeGlass) {
+               vec3 fN = normalize(vFacadeWorldNormal);
+               if (!gl_FrontFacing) fN = -fN;
+               vec2 nXZ = fN.xz;
+               float nXZLen = max(length(nXZ), 0.0001);
+               vec3 fT = vec3(-nXZ.y / nXZLen, 0.0, nXZ.x / nXZLen);
+               vec3 fB = vec3(0.0, 1.0, 0.0);
+               vec3 fV = normalize(vFacadeWorldPos - cameraPosition);
+               vec3 rDir = vec3(dot(fV, fT), dot(fV, fB), max(-dot(fV, fN), 0.06));
+
+               vec2 roomGrid = vec2(${gridX}, ${gridY});
+               vec2 roomUvFull = vFacadeUv * roomGrid;
+               vec2 cellId = floor(roomUvFull) + floor(vFacadeWorldPos.xz * 0.07);
+               vec2 cellUv = fract(roomUvFull);
+               float h1 = facadeHash21(cellId);
+               float h2 = facadeHash21(cellId + vec2(17.3, 31.7));
+               float h3 = facadeHash21(cellId + vec2(43.1, 11.9));
+               float roomDepth = mix(0.55, 1.15, h1);
+
+               float tX = rDir.x > 0.0005 ? (1.0 - cellUv.x) / rDir.x : (rDir.x < -0.0005 ? -cellUv.x / rDir.x : 1e4);
+               float tY = rDir.y > 0.0005 ? (1.0 - cellUv.y) / rDir.y : (rDir.y < -0.0005 ? -cellUv.y / rDir.y : 1e4);
+               float tZ = roomDepth / rDir.z;
+               float tHit = min(min(tX, tY), tZ);
+               vec3 hitPos = vec3(cellUv, 0.0) + rDir * tHit;
+               float depthNorm = clamp(hitPos.z / roomDepth, 0.0, 1.0);
+
+               vec3 pWall = ${pal.wall} * mix(0.84, 1.14, h2);
+               vec3 pCeil = ${pal.ceil};
+               vec3 pFloor = ${pal.floor};
+               vec3 roomCol = pWall;
+               float luminaire = 0.0;
+
+               if (tZ <= tX && tZ <= tY) {
+                 // Back wall with bookshelf/desk silhouette & subtle framed wall panel
+                 roomCol = pWall * 0.88;
+                 if (hitPos.y < 0.34) {
+                   float deskMask = step(0.14, hitPos.x) * step(hitPos.x, 0.86);
+                   roomCol = mix(roomCol, pFloor * 0.72, deskMask * 0.65);
+                 } else if (h3 > 0.40 && hitPos.y < 0.76) {
+                   float shelfBar = step(0.74, fract(hitPos.y * 7.5));
+                   float bookVar = 0.65 + 0.35 * sin(hitPos.x * 26.0 + h1 * 12.0);
+                   roomCol = mix(roomCol * bookVar, pFloor * 0.65, shelfBar * 0.55);
+                 } else if (hitPos.y > 0.54 && hitPos.y < 0.82 && hitPos.x > 0.24 && hitPos.x < 0.76) {
+                   roomCol *= 1.09;
+                 }
+               } else if (tY <= tX && tY < tZ) {
+                 if (rDir.y > 0.0) {
+                   roomCol = pCeil;
+                   float inLight = step(abs(hitPos.x - 0.5), 0.21) * step(abs(depthNorm - 0.48), 0.22);
+                   luminaire = inLight;
+                   roomCol = mix(roomCol, vec3(1.0, 0.96, 0.88), inLight * 0.65);
+                 } else {
+                   roomCol = pFloor * (0.85 + 0.15 * sin(hitPos.x * 18.0));
+                 }
+               } else {
+                 roomCol = pWall * mix(0.92, 0.66, depthNorm);
+               }
+
+               float roomAO = mix(0.96, 0.54, depthNorm * 0.75) * mix(0.72, 1.0, smoothstep(0.0, 0.14, cellUv.y));
+               roomCol *= roomAO;
+
+               // Per-window Venetian blind drop with subtle slat modulation
+               float blindDrop = h2 > 0.50 ? mix(0.14, 0.46, fract(h2 * 3.7)) : 0.0;
+               float inBlind = step(1.0 - blindDrop, cellUv.y);
+               if (inBlind > 0.5) {
+                 float slat = mix(0.72, 0.94, 0.5 + 0.5 * sin(cellUv.y * 130.0));
+                 vec3 blindCol = vec3(0.84, 0.81, 0.75) * slat;
+                 roomCol = mix(roomCol, blindCol, mix(0.78, 0.48, uNightGlow * 0.6));
+               }
+
+               vec3 lampTint = mix(${pal.lamp}, (h3 > 0.58 ? vec3(0.84, 0.92, 1.0) : vec3(1.0, 0.76, 0.42)), 0.42);
+               float roomLit = smoothstep(0.24, 0.62, h1);
+               float glowScale = (0.30 + 0.90 * roomLit + 0.75 * luminaire) * (1.0 - 0.35 * inBlind);
+               facadeGlassEmissive = roomCol * lampTint * glowScale * uNightGlow;
+
+               float ndotv = clamp(dot(fN, -fV), 0.0, 1.0);
+               float fresnel = 0.05 + 0.95 * pow(1.0 - ndotv, 4.0);
+               vec3 reflDir = reflect(fV, fN);
+               float skyGrad = clamp(reflDir.y * 0.75 + 0.28, 0.0, 1.0);
+               vec3 skyRefl = mix(uSkyHorizon, uSkyTop, skyGrad) * mix(0.82, 1.08, smoothstep(-0.15, 0.45, reflDir.y));
+               facadeFresnelSky = skyRefl * fresnel * mix(0.56, 0.30, clamp(uNightGlow * 0.55, 0.0, 1.0));
+
+               // Day interior depth + oblique sky reflection
+               diffuseColor.rgb = mix(diffuseColor.rgb, roomCol * mix(0.58, 0.92, luminaire), 0.72);
+               diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, fresnel * 0.36);
+             } else {
+               // Non-glass masonry micro-weathering: subtle vertical drip streaks & rain-responsive plinth dampness
+               float streakA = sin(vFacadeWorldPos.x * 1.15 + vFacadeWorldPos.z * 1.05) * 0.5 + 0.5;
+               float streakB = sin(vFacadeWorldPos.x * 4.3 - vFacadeWorldPos.z * 3.7 + vFacadeWorldPos.y * 0.18) * 0.5 + 0.5;
+               float drip = streakA * streakB;
+               float baseMask = clamp(1.0 - vFacadeUv.y * 1.35, 0.0, 1.0);
+               diffuseColor.rgb *= mix(1.0, 0.91, drip * 0.55);
+               if (uRainWet > 0.01) {
+                 float wetDark = mix(0.80, 0.66, baseMask);
+                 diffuseColor.rgb *= mix(1.0, wetDark, uRainWet);
+                 roughnessFactor = mix(roughnessFactor, 0.34, uRainWet * (0.42 + 0.36 * baseMask));
+               }
+               if (uSnowAmount > 0.01) {
+                 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.95, 0.97, 1.03), uSnowAmount * 0.22);
+               }
+             }`
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             if (isFacadeGlass) {
+               float emMask = clamp(max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 1.35, 0.0, 1.0);
+               totalEmissiveRadiance = mix(totalEmissiveRadiance, facadeGlassEmissive * (0.38 + 0.85 * emMask), clamp(uNightGlow, 0.0, 1.0));
+               totalEmissiveRadiance += facadeFresnelSky;
+             }`
+          );
+    };
   }
 
   // Lowest visible ground at (x, z): LiDAR height or the carved creek/lake channel below it
@@ -3433,6 +3749,38 @@ export class CampusBuilder {
     addBatched(railPos, new THREE.MeshStandardMaterial({ color: '#24282e', roughness: 0.34, metalness: 0.78 }));
   }
 
+  _deriveDefaultFacadeMeta(windowStyle, roofStyle, zoneHint = '') {
+    const styleWeather = {
+      gothic_lancet: 0.78,
+      roman_arched: 0.76,
+      tudor_brick: 0.70,
+      barn_timber: 0.68,
+      art_deco_stone: 0.64,
+      classical_tall: 0.62,
+      brick_punched: 0.56,
+      double_hung: 0.58,
+      midcentury_ribbon: 0.50,
+      brutalist_slit: 0.52,
+      windowless: 0.50,
+      modern_panel: 0.30,
+      modern_curtain: 0.24,
+      greenhouse_glass: 0.26,
+    };
+    let weathering = styleWeather[windowStyle] ?? 0.52;
+    if (roofStyle === 'gothic_steep' || roofStyle === 'mansard') weathering = Math.min(0.88, weathering + 0.05);
+    if (roofStyle === 'modern_cantilever') weathering = Math.max(0.20, weathering - 0.05);
+
+    let interiorPalette = 'academic';
+    if (zoneHint === 'dorm' || windowStyle === 'double_hung') {
+      interiorPalette = 'dorm';
+    } else if (windowStyle === 'modern_curtain' || windowStyle === 'greenhouse_glass' || windowStyle === 'midcentury_ribbon' || windowStyle === 'brutalist_slit') {
+      interiorPalette = 'lab';
+    } else if (windowStyle === 'gothic_lancet' || windowStyle === 'roman_arched' || windowStyle === 'tudor_brick' || windowStyle === 'barn_timber') {
+      interiorPalette = 'historic';
+    }
+    return { weathering, interiorPalette };
+  }
+
   _defaultSpecFor(b) {
     // Zone-aware architectural variety for unnamed Cornell / Collegetown / Ithaca buildings
     // so adjacent houses, dorms & campus wings never repeat one identical window style!
@@ -3447,65 +3795,73 @@ export class CampusBuilder {
     z /= pts.length;
     const hash = hashBuildingSeed(x, z) % 6;
 
-    if (z > 460) {
-      // Collegetown: varied residential clapboard, brick apartment, modern student housing
-      const ctown = [
-        { wallColor: '#d9d2c3', trimColor: '#f2eee4', roofColor: '#3a3d42', roofStyle: 'gable',        windowStyle: 'double_hung',    stories: 2.5 },
-        { wallColor: '#9e4d3e', trimColor: '#e6dfd0', roofColor: '#34383f', roofStyle: 'flat_parapet', windowStyle: 'brick_punched',  stories: 3.5 },
-        { wallColor: '#c2b9a7', trimColor: '#30363e', roofColor: '#2c3038', roofStyle: 'flat_parapet', windowStyle: 'modern_panel',   stories: 4.0 },
-        { wallColor: '#8d9b8c', trimColor: '#f2eee4', roofColor: '#3b3e44', roofStyle: 'gable',        windowStyle: 'double_hung',    stories: 2.5 },
-        { wallColor: '#b56e52', trimColor: '#ede6d8', roofColor: '#40444c', roofStyle: 'hip',          windowStyle: 'tudor_brick',    stories: 3.0 },
-        { wallColor: '#7a8a99', trimColor: '#f0ece2', roofColor: '#353a42', roofStyle: 'gable',        windowStyle: 'double_hung',    stories: 2.5 },
-      ];
-      return ctown[hash];
-    }
-    if (z < -420) {
-      // North Campus / Cayuga Heights: Tudor brick fraternities, modern residential halls & gables
-      const north = [
-        { wallColor: '#8a3d33', trimColor: '#e2dac8', roofColor: '#3a3f47', roofStyle: 'gothic_steep', windowStyle: 'tudor_brick',    stories: 3.0 },
-        { wallColor: '#cfd4d8', trimColor: '#2e343c', roofColor: '#2e333b', roofStyle: 'flat_parapet', windowStyle: 'modern_panel',   stories: 4.0 },
-        { wallColor: '#a85a46', trimColor: '#e8e2d3', roofColor: '#3f444d', roofStyle: 'gable',        windowStyle: 'brick_punched',  stories: 3.0 },
-        { wallColor: '#d6cfc0', trimColor: '#f2eee5', roofColor: '#3c4047', roofStyle: 'gable',        windowStyle: 'double_hung',    stories: 2.5 },
-        { wallColor: '#8e887b', trimColor: '#dad3c2', roofColor: '#3e444e', roofStyle: 'gothic_steep', windowStyle: 'gothic_lancet',  stories: 3.0 },
-        { wallColor: '#9c4b3c', trimColor: '#e5ded0', roofColor: '#42464f', roofStyle: 'hip',          windowStyle: 'tudor_brick',    stories: 3.0 },
-      ];
-      return north[hash];
-    }
-    if (x < -210) {
-      // West Campus: Collegiate Gothic Llenroc stone, Tudor brick, Arts-and-Crafts shingle & Ithaca clapboard
-      const west = [
-        { wallColor: '#8b8578', trimColor: '#d6cfc0', roofColor: '#393f48', roofStyle: 'gothic_steep', windowStyle: 'gothic_lancet', stories: 3.5 },
-        { wallColor: '#8f4438', trimColor: '#e2dac8', roofColor: '#3f444c', roofStyle: 'gable',        windowStyle: 'tudor_brick',   stories: 3.0 },
-        { wallColor: '#9c9588', trimColor: '#dfd8c8', roofColor: '#434952', roofStyle: 'hip',          windowStyle: 'gothic_lancet', stories: 3.5 },
-        { wallColor: '#a65743', trimColor: '#ebe4d6', roofColor: '#3b4048', roofStyle: 'gothic_steep', windowStyle: 'brick_punched', stories: 3.0 },
-        { wallColor: '#7a7265', trimColor: '#e6dfd0', roofColor: '#363b42', roofStyle: 'gable',        windowStyle: 'double_hung',   stories: 2.5 },
-        { wallColor: '#cfc8b8', trimColor: '#f2eee4', roofColor: '#3c4048', roofStyle: 'gable',        windowStyle: 'double_hung',   stories: 2.5 },
-      ];
-      return west[hash];
-    }
-    if (x > 460) {
-      // Ag / East Campus: limestone academic halls, greenhouses, barns & mid-century labs
-      const east = [
-        { wallColor: '#c4baaa', trimColor: '#e8e2d5', roofColor: '#434852', roofStyle: 'hip',          windowStyle: 'classical_tall',    stories: 3.5 },
-        { wallColor: '#8f3a2e', trimColor: '#f2eee6', roofColor: '#3e4249', roofStyle: 'gable',        windowStyle: 'barn_timber',       stories: 2.0 },
-        { wallColor: '#c8d6e2', trimColor: '#f0f5f8', roofColor: '#6f8ea8', roofStyle: 'gable',        windowStyle: 'greenhouse_glass',  stories: 1.5 },
-        { wallColor: '#b5b8ba', trimColor: '#d6dce0', roofColor: '#333840', roofStyle: 'flat_parapet', windowStyle: 'midcentury_ribbon', stories: 3.5 },
-        { wallColor: '#9b4a3c', trimColor: '#e3dcd0', roofColor: '#40454d', roofStyle: 'hip',          windowStyle: 'brick_punched',     stories: 3.0 },
-        { wallColor: '#d4d8dc', trimColor: '#2d333b', roofColor: '#2e333b', roofStyle: 'flat_parapet', windowStyle: 'modern_curtain',    stories: 4.0 },
-      ];
-      return east[hash];
-    }
+    const chosen = (() => {
+      if (z > 460) {
+        // Collegetown: varied residential clapboard, brick apartment, modern student housing
+        const ctown = [
+          { wallColor: '#d9d2c3', trimColor: '#f2eee4', roofColor: '#3a3d42', roofStyle: 'gable',        windowStyle: 'double_hung',    stories: 2.5, interiorPalette: 'dorm' },
+          { wallColor: '#9e4d3e', trimColor: '#e6dfd0', roofColor: '#34383f', roofStyle: 'flat_parapet', windowStyle: 'brick_punched',  stories: 3.5, interiorPalette: 'dorm' },
+          { wallColor: '#c2b9a7', trimColor: '#30363e', roofColor: '#2c3038', roofStyle: 'flat_parapet', windowStyle: 'modern_panel',   stories: 4.0, interiorPalette: 'dorm' },
+          { wallColor: '#8d9b8c', trimColor: '#f2eee4', roofColor: '#3b3e44', roofStyle: 'gable',        windowStyle: 'double_hung',    stories: 2.5, interiorPalette: 'dorm' },
+          { wallColor: '#b56e52', trimColor: '#ede6d8', roofColor: '#40444c', roofStyle: 'hip',          windowStyle: 'tudor_brick',    stories: 3.0, interiorPalette: 'dorm' },
+          { wallColor: '#7a8a99', trimColor: '#f0ece2', roofColor: '#353a42', roofStyle: 'gable',        windowStyle: 'double_hung',    stories: 2.5, interiorPalette: 'dorm' },
+        ];
+        return ctown[hash];
+      }
+      if (z < -420) {
+        // North Campus / Cayuga Heights: Tudor brick fraternities, modern residential halls & gables
+        const north = [
+          { wallColor: '#8a3d33', trimColor: '#e2dac8', roofColor: '#3a3f47', roofStyle: 'gothic_steep', windowStyle: 'tudor_brick',    stories: 3.0, interiorPalette: 'dorm' },
+          { wallColor: '#cfd4d8', trimColor: '#2e343c', roofColor: '#2e333b', roofStyle: 'flat_parapet', windowStyle: 'modern_panel',   stories: 4.0, interiorPalette: 'dorm' },
+          { wallColor: '#a85a46', trimColor: '#e8e2d3', roofColor: '#3f444d', roofStyle: 'gable',        windowStyle: 'brick_punched',  stories: 3.0, interiorPalette: 'dorm' },
+          { wallColor: '#d6cfc0', trimColor: '#f2eee5', roofColor: '#3c4047', roofStyle: 'gable',        windowStyle: 'double_hung',    stories: 2.5, interiorPalette: 'dorm' },
+          { wallColor: '#8e887b', trimColor: '#dad3c2', roofColor: '#3e444e', roofStyle: 'gothic_steep', windowStyle: 'gothic_lancet',  stories: 3.0, interiorPalette: 'dorm' },
+          { wallColor: '#9c4b3c', trimColor: '#e5ded0', roofColor: '#42464f', roofStyle: 'hip',          windowStyle: 'tudor_brick',    stories: 3.0, interiorPalette: 'dorm' },
+        ];
+        return north[hash];
+      }
+      if (x < -210) {
+        // West Campus: Collegiate Gothic Llenroc stone, Tudor brick, Arts-and-Crafts shingle & Ithaca clapboard
+        const west = [
+          { wallColor: '#8b8578', trimColor: '#d6cfc0', roofColor: '#393f48', roofStyle: 'gothic_steep', windowStyle: 'gothic_lancet', stories: 3.5, interiorPalette: 'dorm' },
+          { wallColor: '#8f4438', trimColor: '#e2dac8', roofColor: '#3f444c', roofStyle: 'gable',        windowStyle: 'tudor_brick',   stories: 3.0, interiorPalette: 'dorm' },
+          { wallColor: '#9c9588', trimColor: '#dfd8c8', roofColor: '#434952', roofStyle: 'hip',          windowStyle: 'gothic_lancet', stories: 3.5, interiorPalette: 'dorm' },
+          { wallColor: '#a65743', trimColor: '#ebe4d6', roofColor: '#3b4048', roofStyle: 'gothic_steep', windowStyle: 'brick_punched', stories: 3.0, interiorPalette: 'dorm' },
+          { wallColor: '#7a7265', trimColor: '#e6dfd0', roofColor: '#363b42', roofStyle: 'gable',        windowStyle: 'double_hung',   stories: 2.5, interiorPalette: 'dorm' },
+          { wallColor: '#cfc8b8', trimColor: '#f2eee4', roofColor: '#3c4048', roofStyle: 'gable',        windowStyle: 'double_hung',   stories: 2.5, interiorPalette: 'dorm' },
+        ];
+        return west[hash];
+      }
+      if (x > 460) {
+        // Ag / East Campus: limestone academic halls, greenhouses, barns & mid-century labs
+        const east = [
+          { wallColor: '#c4baaa', trimColor: '#e8e2d5', roofColor: '#434852', roofStyle: 'hip',          windowStyle: 'classical_tall',    stories: 3.5 },
+          { wallColor: '#8f3a2e', trimColor: '#f2eee6', roofColor: '#3e4249', roofStyle: 'gable',        windowStyle: 'barn_timber',       stories: 2.0 },
+          { wallColor: '#c8d6e2', trimColor: '#f0f5f8', roofColor: '#6f8ea8', roofStyle: 'gable',        windowStyle: 'greenhouse_glass',  stories: 1.5 },
+          { wallColor: '#b5b8ba', trimColor: '#d6dce0', roofColor: '#333840', roofStyle: 'flat_parapet', windowStyle: 'midcentury_ribbon', stories: 3.5 },
+          { wallColor: '#9b4a3c', trimColor: '#e3dcd0', roofColor: '#40454d', roofStyle: 'hip',          windowStyle: 'brick_punched',     stories: 3.0 },
+          { wallColor: '#d4d8dc', trimColor: '#2d333b', roofColor: '#2e333b', roofStyle: 'flat_parapet', windowStyle: 'modern_curtain',    stories: 4.0 },
+        ];
+        return east[hash];
+      }
 
-    const defaults = {
-      stone:    { wallColor: '#8d897f', trimColor: '#cfc9bc', roofColor: '#454a52', roofStyle: 'mansard',      windowStyle: 'roman_arched',      stories: 3.5 },
-      brick:    { wallColor: '#984438', trimColor: '#dfd8c8', roofColor: '#3f444c', roofStyle: 'hip',          windowStyle: 'brick_punched',     stories: 3.5 },
-      modern:   { wallColor: '#b7c2cd', trimColor: '#2d333b', roofColor: '#2c3138', roofStyle: 'flat_parapet', windowStyle: 'modern_curtain',    stories: 4 },
-      dorm:     { wallColor: '#9f5746', trimColor: '#e4dfd2', roofColor: '#43474f', roofStyle: 'gable',        windowStyle: 'tudor_brick',       stories: 3 },
-      academic: { wallColor: '#b8ae9e', trimColor: '#e0d9ca', roofColor: '#41464f', roofStyle: 'hip',          windowStyle: 'classical_tall',    stories: 3.5 },
-      athletic: { wallColor: '#84888f', trimColor: '#d8d5ce', roofColor: '#30343b', roofStyle: 'flat_parapet', windowStyle: 'midcentury_ribbon', stories: 3 },
-      landmark: { wallColor: '#a89f91', trimColor: '#dcd6c8', roofColor: '#484d57', roofStyle: 'hip',          windowStyle: 'roman_arched',      stories: 3.5 },
+      const defaults = {
+        stone:    { wallColor: '#8d897f', trimColor: '#cfc9bc', roofColor: '#454a52', roofStyle: 'mansard',      windowStyle: 'roman_arched',      stories: 3.5 },
+        brick:    { wallColor: '#984438', trimColor: '#dfd8c8', roofColor: '#3f444c', roofStyle: 'hip',          windowStyle: 'brick_punched',     stories: 3.5 },
+        modern:   { wallColor: '#b7c2cd', trimColor: '#2d333b', roofColor: '#2c3138', roofStyle: 'flat_parapet', windowStyle: 'modern_curtain',    stories: 4 },
+        dorm:     { wallColor: '#9f5746', trimColor: '#e4dfd2', roofColor: '#43474f', roofStyle: 'gable',        windowStyle: 'tudor_brick',       stories: 3, interiorPalette: 'dorm' },
+        academic: { wallColor: '#b8ae9e', trimColor: '#e0d9ca', roofColor: '#41464f', roofStyle: 'hip',          windowStyle: 'classical_tall',    stories: 3.5 },
+        athletic: { wallColor: '#84888f', trimColor: '#d8d5ce', roofColor: '#30343b', roofStyle: 'flat_parapet', windowStyle: 'midcentury_ribbon', stories: 3 },
+        landmark: { wallColor: '#a89f91', trimColor: '#dcd6c8', roofColor: '#484d57', roofStyle: 'hip',          windowStyle: 'roman_arched',      stories: 3.5 },
+      };
+      return defaults[b.s] || defaults.academic;
+    })();
+    const meta = this._deriveDefaultFacadeMeta(chosen.windowStyle, chosen.roofStyle, b.s || '');
+    return {
+      ...chosen,
+      weathering: chosen.weathering ?? meta.weathering,
+      interiorPalette: chosen.interiorPalette || meta.interiorPalette,
     };
-    return defaults[b.s] || defaults.academic;
   }
 
   _getDetailMats() {
@@ -3602,13 +3958,13 @@ export class CampusBuilder {
           : (roofStyle === 'flat_parapet' ? 'flat' : 'slate'));
       const key = `${hex}|${kind}`;
       if (!roofMatCache.has(key)) {
-        const bumpScale = kind === 'slate' ? 0.09 : (kind === 'copper' ? 0.08 : (kind === 'metal' ? 0.075 : 0.06));
+        const nScale = kind === 'slate' ? 0.85 : (kind === 'copper' ? 0.78 : (kind === 'metal' ? 0.72 : 0.55));
         const metalness = kind === 'metal' ? 0.52 : (kind === 'copper' ? 0.48 : (kind === 'slate' ? 0.12 : 0.04));
         const roofM = new THREE.MeshStandardMaterial({
           color: hex,
           map: roofTextures[kind].map,
-          bumpMap: roofTextures[kind].bumpMap,
-          bumpScale,
+          normalMap: roofTextures[kind].normalMap,
+          normalScale: new THREE.Vector2(nScale, nScale),
           roughnessMap: roofTextures[kind].roughnessMap,
           roughness: 1.0,
           metalness,
@@ -3640,6 +3996,11 @@ export class CampusBuilder {
       const roofColor = spec.roofColor || '#444952';
       const roofStyle = spec.roofStyle || 'hip';
       const windowStyle = spec.windowStyle || 'classical_tall';
+      const derivedMeta = (spec.weathering === undefined || !spec.interiorPalette)
+        ? this._deriveDefaultFacadeMeta(windowStyle, roofStyle, b.s || '')
+        : null;
+      const weathering = Number.isFinite(spec.weathering) ? spec.weathering : derivedMeta.weathering;
+      const interiorPalette = spec.interiorPalette || derivedMeta.interiorPalette;
       const stories = Number(spec.stories) || Math.max(2, b.h / 3.6);
       const wallH = Math.max(5.5, Math.min(48, stories * 3.65));
 
@@ -3709,15 +4070,29 @@ export class CampusBuilder {
         lumShift - u02 * chromaAmp,
       ];
       const uOffset = ((bSeed % 100) / 100) * styleUV[0];
-      const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH, styleUV[0], styleUV[1], { tintRgb, uOffset });
-      const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle);
+      const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH, styleUV[0], styleUV[1], { tintRgb, uOffset, weathering });
+      const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle, interiorPalette);
       const wallMesh = new THREE.Mesh(wallGeo, wallMat);
       wallMesh.castShadow = true;
       wallMesh.receiveShadow = true;
       this.group.add(wallMesh);
 
-      // 3. Cornice / roofline trim slab (wider overhang for modern cantilevers, crisp bevel for classical/historic)
+      // 3. Cornice / roofline trim slab (wider overhang for modern cantilevers, crisp bevel + dark soffit shadow fascia for pitched/classical eaves)
       const isCantilever = roofStyle === 'modern_cantilever';
+      const isPitchedEave = roofStyle === 'hip' || roofStyle === 'gable' || roofStyle === 'gothic_steep' || roofStyle === 'mansard';
+      if (isPitchedEave) {
+        const soffitGeo = new THREE.ExtrudeGeometry(shape, {
+          depth: 0.14,
+          bevelEnabled: true,
+          bevelThickness: 0.04,
+          bevelSize: 0.24,
+          bevelSegments: 1,
+        });
+        soffitGeo.rotateX(-Math.PI / 2);
+        const soffitMesh = new THREE.Mesh(soffitGeo, dm.louverDark);
+        soffitMesh.position.y = eaveY - 0.25;
+        this.group.add(soffitMesh);
+      }
       const corniceGeo = new THREE.ExtrudeGeometry(shape, {
         depth: 0.65,
         bevelEnabled: true,
@@ -3782,6 +4157,24 @@ export class CampusBuilder {
             coping.castShadow = true;
             coping.receiveShadow = true;
             this.group.add(coping);
+
+            // Metallic perimeter cap flashing lip along parapet coping (reuses dm.roofFlash for zero extra draw calls)
+            const flashStrip = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.045, Math.max(0.2, elen - 0.06)), dm.roofFlash);
+            flashStrip.position.set((x0 + x1) * 0.5 + enx * 0.04, eaveY + 1.422 + (pi % 2) * 0.004, (z0 + z1) * 0.5 + enz * 0.04);
+            flashStrip.rotation.y = Math.atan2(edx, edz);
+            this.group.add(flashStrip);
+
+            // Recessed metallic rainwater scupper accent on longer parapet walls
+            if (elen >= 12.0 && (pi % 2 === 0)) {
+              const scup = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.42), dm.louverDark);
+              scup.position.set((x0 + x1) * 0.5 + enx * 0.09, eaveY + 0.96, (z0 + z1) * 0.5 + enz * 0.09);
+              scup.rotation.y = Math.atan2(edx, edz);
+              this.group.add(scup);
+              const scupLip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.48), dm.roofFlash);
+              scupLip.position.set((x0 + x1) * 0.5 + enx * 0.14, eaveY + 0.85, (z0 + z1) * 0.5 + enz * 0.14);
+              scupLip.rotation.y = Math.atan2(edx, edz);
+              this.group.add(scupLip);
+            }
           }
 
           // Raised limestone corner pier blocks + overhanging cap pads at major parapet corners
@@ -6006,11 +6399,43 @@ export class CampusBuilder {
     };
   }
 
+  _syncFacadeSkyUniforms() {
+    if (!this._facadeUniforms) return;
+    const intensity = this._currentNightIntensity || 0;
+    const weather = this._currentWeather || 'clear';
+    const isDay = intensity <= 0.15;
+    const isSunset = intensity > 0.15 && intensity < 0.90;
+    if (isDay) {
+      if (weather === 'rain') {
+        this._facadeUniforms.uSkyTop.value.set('#5a6b7d');
+        this._facadeUniforms.uSkyHorizon.value.set('#96a4b2');
+      } else if (weather === 'winter') {
+        this._facadeUniforms.uSkyTop.value.set('#6889ad');
+        this._facadeUniforms.uSkyHorizon.value.set('#d2dfec');
+      } else {
+        this._facadeUniforms.uSkyTop.value.set('#4a7eb5');
+        this._facadeUniforms.uSkyHorizon.value.set('#bcd4ea');
+      }
+    } else if (isSunset) {
+      this._facadeUniforms.uSkyTop.value.set(weather === 'rain' ? '#3d4559' : '#4d4f7c');
+      this._facadeUniforms.uSkyHorizon.value.set(weather === 'rain' ? '#8c7d78' : '#e89a64');
+    } else {
+      this._facadeUniforms.uSkyTop.value.set('#0c172b');
+      this._facadeUniforms.uSkyHorizon.value.set('#1f324d');
+    }
+  }
+
   setNightGlow(intensity) {
+    this._currentNightIntensity = Number(intensity) || 0;
     const isDay = intensity <= 0.15;
     const isSunset = intensity > 0.15 && intensity < 0.90;
     const facadeTint = isSunset ? '#ffbd63' : '#ffe4b8';
     const facadeIntensity = isDay ? 0 : (isSunset ? intensity * 1.68 : intensity * 1.32);
+
+    if (this._facadeUniforms) {
+      this._facadeUniforms.uNightGlow.value = isDay ? 0.0 : Math.max(0, Math.min(1.4, intensity));
+      this._syncFacadeSkyUniforms();
+    }
 
     for (const m of this.windowMaterials) {
       if (!isDay) m.emissive.set(facadeTint);
@@ -6036,9 +6461,15 @@ export class CampusBuilder {
   }
 
   setWeatherVisuals(weather) {
+    this._currentWeather = weather || 'clear';
     if (this._roofWeatherUniforms) {
       this._roofWeatherUniforms.uSnowAmount.value = weather === 'winter' ? 1.0 : 0.0;
       this._roofWeatherUniforms.uRainWet.value = weather === 'rain' ? 1.0 : 0.0;
+    }
+    if (this._facadeUniforms) {
+      this._facadeUniforms.uSnowAmount.value = weather === 'winter' ? 1.0 : 0.0;
+      this._facadeUniforms.uRainWet.value = weather === 'rain' ? 1.0 : 0.0;
+      this._syncFacadeSkyUniforms();
     }
     if (this._plinthMat) {
       this._plinthMat.roughness = weather === 'rain' ? 0.54 : 0.92;

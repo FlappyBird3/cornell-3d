@@ -145,6 +145,10 @@ const QUAD_ANCHORS = [
   [10, -135],
   [560, -75],
 ];
+const CAMPUS_MURMUR_ANCHORS = [
+  [-28, 124], // Ho Plaza
+  [10, -115], // Arts Quad
+];
 
 export class AudioEngine {
   constructor() {
@@ -162,15 +166,21 @@ export class AudioEngine {
     this.rainPatterGain = null;
     this.windGain = null;
     this.windFilter = null;
+    this.windWhistleOsc = null;
+    this.windWhistleGain = null;
     this.gorgeGain = null;
     this.lakeGain = null;
     this.lakeFilter = null;
     this.townGain = null;
     this.townFilter = null;
+    this.murmurGain = null;
+    this.murmurFilter = null;
     this.chimeEchoIn = null;
     this.vehOsc = null;
     this.vehFilter = null;
     this.vehGain = null;
+    this.vehRollFilter = null;
+    this.vehRollGain = null;
     this._activeChimeBus = null;
     this._activeFanfareBus = null;
     this._chimeCycleIdx = 0;
@@ -310,6 +320,15 @@ export class AudioEngine {
     windSrc.connect(this.windFilter).connect(this.windGain).connect(this.masterGain);
     windSrc.start();
 
+    // 3b. Subtle harmonic wind-whistle overtone for high speed / altitude flight
+    this.windWhistleOsc = this.ctx.createOscillator();
+    this.windWhistleOsc.type = 'sine';
+    this.windWhistleOsc.frequency.value = 520;
+    this.windWhistleGain = this.ctx.createGain();
+    this.windWhistleGain.gain.value = 0;
+    this.windWhistleOsc.connect(this.windWhistleGain).connect(this.masterGain);
+    this.windWhistleOsc.start();
+
     // 4. Spatial Fall Creek / Cascadilla Gorge waterfall & brook ambient bus
     const gorgeSrc = this.ctx.createBufferSource();
     gorgeSrc.buffer = buf;
@@ -355,6 +374,19 @@ export class AudioEngine {
     townSrc.connect(this.townFilter).connect(this.townGain).connect(this.masterGain);
     townSrc.start();
 
+    // 4d. Subtle daytime Ho Plaza / Arts Quad campus-life murmur bus (warm formant bandpass 450-900 Hz)
+    const murmurSrc = this.ctx.createBufferSource();
+    murmurSrc.buffer = buf;
+    murmurSrc.loop = true;
+    this.murmurFilter = this.ctx.createBiquadFilter();
+    this.murmurFilter.type = 'bandpass';
+    this.murmurFilter.frequency.value = 640;
+    this.murmurFilter.Q.value = 1.4;
+    this.murmurGain = this.ctx.createGain();
+    this.murmurGain.gain.value = 0;
+    murmurSrc.connect(this.murmurFilter).connect(this.murmurGain).connect(this.masterGain);
+    murmurSrc.start();
+
     // 5. Reusable McGraw Tower acoustic echo bus (0.26s delay + 1800Hz lowpass + 0.28 feedback)
     this.chimeEchoIn = this.ctx.createGain();
     this.chimeEchoIn.gain.value = 1.0;
@@ -385,6 +417,19 @@ export class AudioEngine {
     this.vehGain.gain.value = 0;
     this.vehOsc.connect(this.vehFilter).connect(this.vehGain).connect(this.masterGain);
     this.vehOsc.start();
+
+    // 6b. Persistent filtered noise vehicle road-roll & cornering tire-scuff bus
+    const vehRollSrc = this.ctx.createBufferSource();
+    vehRollSrc.buffer = buf;
+    vehRollSrc.loop = true;
+    this.vehRollFilter = this.ctx.createBiquadFilter();
+    this.vehRollFilter.type = 'bandpass';
+    this.vehRollFilter.frequency.value = 420;
+    this.vehRollFilter.Q.value = 0.95;
+    this.vehRollGain = this.ctx.createGain();
+    this.vehRollGain.gain.value = 0;
+    vehRollSrc.connect(this.vehRollFilter).connect(this.vehRollGain).connect(this.masterGain);
+    vehRollSrc.start();
   }
 
   _smoothParam(param, target, now, tau = 0.08) {
@@ -421,6 +466,7 @@ export class AudioEngine {
     if (!this.ctx || !this.windGain) return;
     if (!this.enabled) {
       this._smoothParam(this.windGain.gain, 0, now, 0.08);
+      if (this.windWhistleGain) this._smoothParam(this.windWhistleGain.gain, 0, now, 0.08);
       return;
     }
     const lvl = this._windInputLevel;
@@ -467,6 +513,14 @@ export class AudioEngine {
       this._smoothParam(this.windFilter.frequency, targetFreq, now, 0.16);
       this._smoothParam(this.windFilter.Q, targetQ, now, 0.18);
     }
+
+    if (this.windWhistleOsc && this.windWhistleGain) {
+      const highAirDrive = Math.max(0, Math.min(1, (lvl * 0.65 + alt * 0.75 + vert * 0.45 - 0.32) / 0.68));
+      const whistleGain = highAirDrive * highAirDrive * 0.011 * (1 + altGust * 0.18);
+      const whistleFreq = Math.max(440, Math.min(820, 460 + lvl * 175 + alt * 115 + altGust * 38));
+      this._smoothParam(this.windWhistleGain.gain, Math.max(0, Math.min(0.012, whistleGain)), now, 0.18);
+      this._smoothParam(this.windWhistleOsc.frequency, whistleFreq, now, 0.16);
+    }
   }
 
   toggle() {
@@ -486,12 +540,15 @@ export class AudioEngine {
       }
       if (!this.enabled) {
         if (this.vehGain) this._smoothParam(this.vehGain.gain, 0, now, 0.04);
+        if (this.vehRollGain) this._smoothParam(this.vehRollGain.gain, 0, now, 0.04);
         if (this.jetGain) this._smoothParam(this.jetGain.gain, 0, now, 0.04);
         if (this.jetSubGain) this._smoothParam(this.jetSubGain.gain, 0, now, 0.04);
         if (this.windGain) this._smoothParam(this.windGain.gain, 0, now, 0.04);
+        if (this.windWhistleGain) this._smoothParam(this.windWhistleGain.gain, 0, now, 0.04);
         if (this.gorgeGain) this._smoothParam(this.gorgeGain.gain, 0, now, 0.04);
         if (this.lakeGain) this._smoothParam(this.lakeGain.gain, 0, now, 0.04);
         if (this.townGain) this._smoothParam(this.townGain.gain, 0, now, 0.04);
+        if (this.murmurGain) this._smoothParam(this.murmurGain.gain, 0, now, 0.04);
         if (this.rainGain) this._smoothParam(this.rainGain.gain, 0, now, 0.04);
         if (this.rainPatterGain) this._smoothParam(this.rainPatterGain.gain, 0, now, 0.04);
       } else {
@@ -639,40 +696,62 @@ export class AudioEngine {
     subOsc.stop(now + totalDecay + 0.05);
   }
 
-  setVehicleMotion(mode, speedNorm, boost = false) {
+  setVehicleMotion(mode, speedNorm, boost = false, driftNorm = 0) {
     if (!this.ctx || !this.vehGain || !this.vehOsc || !this.vehFilter) return;
     const now = this.ctx.currentTime;
     const s = Math.max(0, Math.min(1, speedNorm || 0));
+    const drift = Math.max(0, Math.min(1, driftNorm || 0));
     if (!this.enabled || mode === 'walk' || mode === 'jetpack' || s < 0.02) {
       this._smoothParam(this.vehGain.gain, 0, now, 0.08);
+      if (this.vehRollGain) this._smoothParam(this.vehRollGain.gain, 0, now, 0.08);
       return;
     }
 
     let freq = 65;
     let cutoff = 220;
     let gain = 0;
+    let rollBaseGain = 0;
+    let rollBaseFreq = 420;
 
     if (mode === 'bike') {
       freq = 140 + s * 135;
       cutoff = 320 + s * 280;
       gain = 0.014 * s;
+      rollBaseGain = 0.0045 * s;
+      rollBaseFreq = 580 + s * 320;
     } else if (mode === 'car') {
       freq = 62 + s * 88 + (boost ? 22 : 0);
       cutoff = 210 + s * 260 + (boost ? 80 : 0);
       gain = (0.026 + (boost ? 0.008 : 0)) * (0.25 + 0.75 * s);
+      rollBaseGain = 0.011 * s;
+      rollBaseFreq = 340 + s * 260;
     } else if (mode === 'tcat') {
       freq = 46 + s * 42 + (boost ? 10 : 0);
       cutoff = 150 + s * 140;
       gain = 0.030 * (0.3 + 0.7 * s);
+      rollBaseGain = 0.013 * s;
+      rollBaseFreq = 260 + s * 180;
     } else if (mode === 'dragon') {
       freq = 92 + s * 155 + (boost ? 45 : 0);
       cutoff = 320 + s * 420 + (boost ? 140 : 0);
       gain = (0.028 + (boost ? 0.010 : 0)) * (0.25 + 0.75 * s);
+      rollBaseGain = 0.009 * s;
+      rollBaseFreq = 460 + s * 340;
     }
 
     this._smoothParam(this.vehOsc.frequency, freq, now, 0.08);
     this._smoothParam(this.vehFilter.frequency, cutoff, now, 0.09);
     this._smoothParam(this.vehGain.gain, gain, now, 0.08);
+
+    if (this.vehRollGain && this.vehRollFilter) {
+      const scuff = drift > 0.08 ? Math.min(1, (drift - 0.08) / 0.72) : 0;
+      const rollFreq = rollBaseFreq + scuff * (mode === 'bike' ? 420 : 880);
+      const rollQ = 0.95 + scuff * 1.45;
+      const rollGain = Math.min(0.032, rollBaseGain + scuff * s * (mode === 'bike' ? 0.008 : 0.021));
+      this._smoothParam(this.vehRollFilter.frequency, rollFreq, now, 0.07);
+      this._smoothParam(this.vehRollFilter.Q, rollQ, now, 0.08);
+      this._smoothParam(this.vehRollGain.gain, rollGain, now, 0.07);
+    }
   }
 
   setWindLevel(level, altitudeNorm = 0, verticalSpeedNorm = 0) {
@@ -881,9 +960,22 @@ export class AudioEngine {
     return (t - now) + hold;
   }
 
-  playCheckpoint(step = 1) {
+  playCheckpoint(step = 1, aheadOfPar = null) {
     const f = CHECKPOINT_LADDER[Math.max(0, Math.min(CHECKPOINT_LADDER.length - 1, Math.floor(step) - 1))];
-    this.playChimes([f, f * 1.5], 0.85);
+    if (aheadOfPar === true) {
+      this.playChimes([
+        { freq: f, dur: 0.11, vel: 0.96 },
+        { freq: f * 1.25, dur: 0.11, vel: 0.92 },
+        { freq: f * 1.5, dur: 0.24, vel: 1.02 },
+      ], 0.88);
+    } else if (aheadOfPar === false) {
+      this.playChimes([
+        { freq: f, dur: 0.14, vel: 0.86 },
+        { freq: f * 1.5, dur: 0.22, vel: 0.80 },
+      ], 0.78);
+    } else {
+      this.playChimes([f, f * 1.5], 0.85);
+    }
   }
 
   _playBirdChirp(season = 'autumn', quadWeight = 0) {
@@ -1129,6 +1221,30 @@ export class AudioEngine {
         quadWeight = horiz * horiz * zoneAltAtten;
       }
 
+      // Subtle daytime distant student-chatter / campus-life murmur near Ho Plaza & Arts Quad
+      if (this.murmurGain) {
+        const weatherType = cornell?.weather?.weather || 'clear';
+        const isRainingNow = this._rainLevel >= 0.08 || weatherType === 'rain';
+        let murmurMinDist = Infinity;
+        for (let i = 0; i < CAMPUS_MURMUR_ANCHORS.length; i++) {
+          const d = Math.hypot(playerPos.x - CAMPUS_MURMUR_ANCHORS[i][0], playerPos.z - CAMPUS_MURMUR_ANCHORS[i][1]);
+          if (d < murmurMinDist) murmurMinDist = d;
+        }
+        let targetMurmur = 0;
+        if (murmurMinDist < 175 && preset !== 'night' && !isRainingNow) {
+          const horiz = 1 - murmurMinDist / 175;
+          const timeMult = preset === 'day' ? 1.0 : 0.72;
+          const seasonMult = season === 'winter' ? 0.55 : 1.0;
+          const swell = 0.78 + 0.22 * Math.sin(this._breezePhase * 0.85 + 0.6);
+          targetMurmur = Math.min(0.015, 0.014 * horiz * horiz * zoneAltAtten * timeMult * seasonMult * swell);
+        }
+        this._smoothParam(this.murmurGain.gain, targetMurmur, nowCtx, 0.42);
+        if (this.murmurFilter) {
+          const formantFreq = 660 + 175 * Math.sin(this._breezePhase * 0.9) + 55 * Math.sin(this._breezePhase * 1.7 + 0.5);
+          this._smoothParam(this.murmurFilter.frequency, Math.max(450, Math.min(900, formantFreq)), nowCtx, 0.35);
+        }
+      }
+
       const st = this._soundscapeState;
       st.weights.gorge = gorgeWeight;
       st.weights.lake = effectiveLakeWeight;
@@ -1284,6 +1400,39 @@ export class AudioEngine {
         ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
         src.connect(filt).connect(ng).connect(this.masterGain);
         src.start(now, Math.random() * 1.5, 0.06);
+
+        // Subtle autumn dry-leaf crunch shimmer on quad/campus paths
+        if (season === 'autumn' && (zone === 'quad' || zone === 'campus')) {
+          const leafSrc = this.ctx.createBufferSource();
+          leafSrc.buffer = this._noiseBuf;
+          const leafBp = this.ctx.createBiquadFilter();
+          leafBp.type = 'bandpass';
+          leafBp.frequency.setValueAtTime((3350 + Math.random() * 900) * parityMult, now);
+          leafBp.Q.value = 2.2;
+          const lg = this.ctx.createGain();
+          lg.gain.setValueAtTime(0.0001, now);
+          lg.gain.exponentialRampToValueAtTime(vol * 0.24, now + 0.005);
+          lg.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+          leafSrc.connect(leafBp).connect(lg).connect(this.masterGain);
+          leafSrc.start(now, Math.random() * 1.5, 0.045);
+        }
+      }
+
+      // Soft low-level cloth/stride swoosh layer while sprinting
+      if (isSprint) {
+        const clothT0 = now + 0.012;
+        const clothSrc = this.ctx.createBufferSource();
+        clothSrc.buffer = this._noiseBuf;
+        const clothBp = this.ctx.createBiquadFilter();
+        clothBp.type = 'bandpass';
+        clothBp.frequency.setValueAtTime((620 + Math.random() * 140) * parityMult, clothT0);
+        clothBp.Q.value = 0.9;
+        const cg = this.ctx.createGain();
+        cg.gain.setValueAtTime(0.0001, clothT0);
+        cg.gain.exponentialRampToValueAtTime(vol * 0.22, clothT0 + 0.014);
+        cg.gain.exponentialRampToValueAtTime(0.0001, clothT0 + 0.064);
+        clothSrc.connect(clothBp).connect(cg).connect(this.masterGain);
+        clothSrc.start(clothT0, Math.random() * 1.4, 0.075);
       }
     }
   }

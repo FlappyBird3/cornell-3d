@@ -267,6 +267,9 @@ export class CampusTerrain {
     this._grassUniforms = {
       uTime: { value: 0 },
       uWindStrength: { value: 1.0 },
+      uWindDir: { value: new THREE.Vector2(0.84, 0.54).normalize() },
+      uPlayerPos: { value: new THREE.Vector3(0, -9999, 0) },
+      uTrampleRadius: { value: 1.55 },
       uGrassTint: { value: new THREE.Color('#ffffff') },
       uTipGlowColor: { value: new THREE.Color('#ffba68') },
       uTipGlowStrength: { value: 0.0 },
@@ -492,7 +495,7 @@ export class CampusTerrain {
          vec3 wH = normalize( wL + wV );
          float wNdotV = max( dot( wN, wV ), 0.0 );
          float wNdotH = max( dot( wN, wH ), 0.0 );
-         float wFresnel = 0.04 + 0.96 * pow( 1.0 - wNdotV, 3.8 );
+         float wFresnel = 0.02 + 0.98 * pow( 1.0 - wNdotV, 5.0 );
          // Broad crests stay resolvable on distant Cayuga; fine crests break up the glitter up close
          float wCrest = 0.5;
          #ifdef USE_NORMALMAP_TANGENTSPACE
@@ -501,13 +504,16 @@ export class CampusTerrain {
          #endif
          float wRibbon = pow( wNdotH, 26.0 ) * ( 0.32 + 0.68 * wFresnel ) * ( 0.72 + 0.56 * wCrest );
          float wGlitter = pow( wNdotH, 160.0 ) * ( 0.25 + 1.5 * smoothstep( 0.42, 0.86, wCrest ) );
-         outgoingLight += uSkySheen * wFresnel * 0.24;
+         outgoingLight += mix( uSkySheen, uHorizonColor, smoothstep( 0.25, 0.92, wFresnel ) ) * wFresnel * 0.34;
          outgoingLight += uGlintColor * uGlintStrength * ( wRibbon * 0.62 + wGlitter );
          #ifdef USE_SHORE_FOAM
            // Finger Lakes bathymetric color ramp: deep slate-indigo -> emerald-teal mid-shallows -> warm olive-amber shale margin
            float deepMask = 1.0 - smoothstep( 0.0, 0.50, vShore );
            float midMask = smoothstep( 0.10, 0.55, vShore ) * ( 1.0 - smoothstep( 0.55, 0.94, vShore ) );
            float shallowMask = smoothstep( 0.42, 0.96, vShore );
+           float depthOptical = deepMask * ( 1.0 - wFresnel * 0.55 );
+           vec3 beerAbsorb = exp( -vec3( 0.72, 0.34, 0.18 ) * depthOptical );
+           outgoingLight *= mix( vec3( 1.0 ), beerAbsorb, 0.55 );
            outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.46, 0.64, 0.80 ) + vec3( 0.008, 0.022, 0.042 ), deepMask * 0.65 );
            outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.76, 1.08, 0.96 ) + vec3( 0.015, 0.055, 0.050 ), midMask * 0.46 );
            outgoingLight = mix( outgoingLight, outgoingLight * vec3( 0.98, 0.94, 0.74 ) + vec3( 0.062, 0.056, 0.030 ), shallowMask * 0.44 );
@@ -538,7 +544,13 @@ export class CampusTerrain {
              outgoingLight = mix( outgoingLight, iceCol, iceShelf * 0.86 );
              outgoingLight += mix( vec3( 0.86, 0.93, 1.0 ), uGlintColor, 0.35 ) * iceGlint * 0.38;
            }
+           float bankFeather = smoothstep( 0.84, 1.0, vShore ) * ( 1.0 - wFresnel * 0.65 ) * ( 1.0 - iceShelf );
+           diffuseColor.a = mix( 0.95, 0.42, bankFeather );
          #else
+           float eastShoreShallow = smoothstep( -1080.0, -945.0, vWorldPos.x );
+           vec3 cayugaDepthTint = mix( vec3( 0.72, 0.84, 1.04 ), vec3( 0.86, 1.06, 1.02 ), eastShoreShallow );
+           outgoingLight *= cayugaDepthTint;
+           outgoingLight += vec3( 0.012, 0.042, 0.046 ) * eastShoreShallow * ( 1.0 - wFresnel * 0.7 );
            if ( uIceBlend > 0.01 && vWorldPos.x > -995.0 ) {
              float cIceNoise = iceNoise( vWorldPos.xz * 0.028 ) * 0.6 + iceNoise( vWorldPos.xz * 0.085 + 3.1 ) * 0.4;
              float cShoreIce = smoothstep( -990.0, -942.0, vWorldPos.x + ( cIceNoise - 0.5 ) * 16.0 ) * uIceBlend;
@@ -1069,7 +1081,7 @@ export class CampusTerrain {
       roughness: 0.18,
       metalness: 0.45,
     });
-    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v4');
+    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v5');
     this.lakeMat = lakeMat;
     const lake = new THREE.Mesh(lakeGeo, lakeMat);
     lake.userData.noBatch = true;
@@ -1297,7 +1309,7 @@ export class CampusTerrain {
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v5';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v6';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._terrainUniforms.uTime;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
@@ -1421,8 +1433,19 @@ export class CampusTerrain {
          }
          float groundFlat = smoothstep(0.84, 0.99, rockUp);
          float turfMask = groundFlat * (1.0 - rockMask) * (1.0 - uSnowBlend);
+         float terrainFoot = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z));
+         float terrainDist = distance(cameraPosition, vWorldPos);
+         float fMacro = 1.0 - smoothstep(0.45, 1.4, terrainFoot * 0.024);
+         float fMeso = 1.0 - smoothstep(0.45, 1.4, terrainFoot * 0.11);
+         float fMicro = (1.0 - smoothstep(0.45, 1.4, terrainFoot * 0.55)) * (1.0 - smoothstep(32.0, 62.0, terrainDist));
+         float tMacro = mix(0.5, groundNoise(vWorldPos.xz * 0.024 + 2.1), fMacro);
+         float tMeso = mix(0.5, groundNoise(vWorldPos.xz * 0.11 + 13.7), fMeso);
+         float tMicro = mix(0.5, groundNoise(vWorldPos.xz * 0.55 + 29.3), fMicro);
+         float turfDetail = tMacro * 0.48 + tMeso * 0.34 + tMicro * 0.18;
+         float microRough = clamp(0.5 + (tMeso - 0.5) * 0.55 + (tMicro - 0.5) * 0.45, 0.0, 1.0);
          if (turfMask > 0.005) {
-           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uSeasonTint, turfMask);
+           vec3 turfDetailTint = mix(vec3(0.92, 0.96, 0.93), vec3(1.08, 1.04, 0.94), turfDetail);
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uSeasonTint * turfDetailTint, turfMask);
            if (uAutumnLeafScatter > 0.005) {
              float leafPatch = groundNoise(vWorldPos.xz * 0.14 + 3.7) * 0.55
                + groundNoise(vWorldPos.xz * 0.48 + 19.2) * 0.45;
@@ -1441,6 +1464,7 @@ export class CampusTerrain {
            puddle = smoothstep(0.5, 0.7, damp) * groundFlat;
            diffuseColor.rgb *= 1.0 - wetAmount * (1.0 - rockMask) * (0.08 + 0.26 * puddle);
          }
+         float microSmooth = clamp((1.0 - microRough) * (1.0 - rockMask * 0.35) + puddle * 0.45 + rockMask * 0.18, 0.0, 1.0);
          if (uSnowBlend > 0.005) {
            float drift = sin(vWorldPos.x * 0.21 + vWorldPos.z * 0.09 + sin(vWorldPos.z * 0.047) * 2.2) * 0.6
              + sin(vWorldPos.x * 0.063 - vWorldPos.z * 0.118 + 1.7) * 0.4;
@@ -1451,19 +1475,24 @@ export class CampusTerrain {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `float directLit = smoothstep(0.01, 0.16, dot(reflectedLight.directDiffuse, vec3(0.3333)));
+         vec3 wV = normalize(cameraPosition - vWorldPos);
+         vec3 wN = normalize(vWorldNormal);
+         float wNdotH = max(dot(wN, normalize(normalize(uSunDir) + wV)), 0.0);
+         float specExp = mix(14.0, 44.0, microSmooth);
          if (uSnowBlend < 0.99) {
            float clearGradeWeight = (1.0 - uSnowBlend) * (1.0 - wetAmount * 0.7);
            outgoingLight *= mix(vec3(1.0), mix(vec3(0.92, 0.96, 1.04), vec3(1.04, 1.02, 0.97), directLit), clearGradeWeight);
+           float dryGrazing = pow(1.0 - max(dot(wN, wV), 0.0), 3.6);
+           float dryWeight = (1.0 - uSnowBlend) * (1.0 - wetAmount * 0.85);
+           outgoingLight += uSkySheen * dryGrazing * (0.025 + 0.055 * microSmooth) * dryWeight;
+           outgoingLight += mix(uSkySheen, vec3(1.0), 0.42) * pow(wNdotH, specExp)
+             * (0.02 + 0.055 * microSmooth) * (0.25 + 0.75 * directLit) * dryWeight;
          }
          if (wetAmount > 0.005 || uSnowBlend > 0.005) {
-           vec3 wV = normalize(cameraPosition - vWorldPos);
-           vec3 wN = normalize(vWorldNormal);
-           float wNdotH = max(dot(wN, normalize(normalize(uSunDir) + wV)), 0.0);
            if (wetAmount > 0.005) {
              if (puddle > 0.04 && uRainActive > 0.01) {
-               float pFoot = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z));
-               vec2 pRip = terrainRainRings(vWorldPos.xz, 0.72, 1.15, pFoot);
-               pRip += terrainRainRings(vWorldPos.xz + vec2(3.7, 1.9), 0.42, 0.85, pFoot) * 0.8;
+               vec2 pRip = terrainRainRings(vWorldPos.xz, 0.72, 1.15, terrainFoot);
+               pRip += terrainRainRings(vWorldPos.xz + vec2(3.7, 1.9), 0.42, 0.85, terrainFoot) * 0.8;
                wN = normalize(wN + vec3(pRip.x, 0.0, pRip.y) * 0.22 * puddle * uRainActive);
                wNdotH = max(dot(wN, normalize(normalize(uSunDir) + wV)), 0.0);
              }
@@ -1471,20 +1500,19 @@ export class CampusTerrain {
              float cliffCrev = rockMask > 0.01
                ? smoothstep(0.76, 0.98, abs(sin((vWorldPos.y + vWorldPos.x * 0.012 - vWorldPos.z * 0.008) * 2.1)))
                : 0.0;
-             float film = 0.12 + 0.3 * puddle + (0.14 + 0.22 * cliffCrev) * rockMask;
+             float film = (0.12 + 0.3 * puddle + (0.14 + 0.22 * cliffCrev) * rockMask) * (0.85 + 0.30 * microSmooth);
              outgoingLight += uSkySheen * grazing * film * wetAmount;
-             outgoingLight += mix(uSkySheen, vec3(1.0), 0.35) * pow(wNdotH, 28.0)
+             outgoingLight += mix(uSkySheen, vec3(1.0), 0.35) * pow(wNdotH, specExp)
                * uWetSheenStrength * (0.35 + 0.65 * puddle + (0.30 + 0.45 * cliffCrev) * rockMask) * (0.4 + 0.6 * directLit) * wetAmount;
            }
-           float viewDist = distance(cameraPosition, vWorldPos);
-           float grainFootprint = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z)) * 7.0;
-           if (uSnowBlend > 0.005 && viewDist < 65.0) {
+           float grainFootprint = terrainFoot * 7.0;
+           if (uSnowBlend > 0.005 && terrainDist < 65.0) {
              vec2 grainUv = vWorldPos.xz * 7.0;
              vec2 grainCell = floor(grainUv);
              float grain = groundHash(grainCell);
              float facet = 0.5 + 0.5 * sin(grain * 251.0 + dot(wV, vec3(37.0, 23.0, 31.0)));
              float grainDot = 1.0 - smoothstep(0.12, 0.42, length(fract(grainUv) - 0.5));
-             float grainFade = (1.0 - smoothstep(24.0, 65.0, viewDist))
+             float grainFade = (1.0 - smoothstep(24.0, 65.0, terrainDist))
                * (1.0 - smoothstep(0.35, 1.1, grainFootprint));
              outgoingLight += vec3(0.92, 0.96, 1.0) * smoothstep(0.955, 0.995, grain) * facet * grainDot
                * pow(wNdotH, 18.0) * uSnowSparkle * grainFade * directLit * groundFlat * uSnowBlend;
@@ -1528,7 +1556,7 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
-    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v6', true);
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v7', true);
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
@@ -2971,9 +2999,9 @@ export class CampusTerrain {
       const baseIdx = positions.length / 3;
 
       const rows = [
-        { y: 0, hw: baseHalfW, arch: 0, ao: 0.48 },
-        { y: hMid, hw: midHalfW, arch: archMid, ao: 0.84 },
-        { y: hTip, hw: tipHalfW, arch: archTip, ao: 1.12 },
+        { y: 0, hw: baseHalfW, arch: 0, ao: 0.36 },
+        { y: hMid, hw: midHalfW, arch: archMid, ao: 0.80 },
+        { y: hTip, hw: tipHalfW, arch: archTip, ao: 1.14 },
       ];
       for (const r of rows) {
         positions.push(
@@ -3005,50 +3033,137 @@ export class CampusTerrain {
       vertexColors: true,
       side: THREE.DoubleSide,
     });
-    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v3';
+    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v4';
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._grassUniforms.uTime;
       shader.uniforms.uWindStrength = this._grassUniforms.uWindStrength;
+      shader.uniforms.uWindDir = this._grassUniforms.uWindDir;
+      shader.uniforms.uPlayerPos = this._grassUniforms.uPlayerPos;
+      shader.uniforms.uTrampleRadius = this._grassUniforms.uTrampleRadius;
       shader.uniforms.uGrassTint = this._grassUniforms.uGrassTint;
       shader.uniforms.uTipGlowColor = this._grassUniforms.uTipGlowColor;
       shader.uniforms.uTipGlowStrength = this._grassUniforms.uTipGlowStrength;
       shader.uniforms.uRainDroop = this._grassUniforms.uRainDroop;
 
       shader.vertexShader =
-        'uniform float uTime;\nuniform float uWindStrength;\nuniform float uRainDroop;\nvarying float vGrassH;\n' +
-        shader.vertexShader;
+        `uniform float uTime;
+         uniform float uWindStrength;
+         uniform vec2 uWindDir;
+         uniform vec3 uPlayerPos;
+         uniform float uTrampleRadius;
+         uniform float uRainDroop;
+         varying float vGrassH;
+         varying float vWindGust;
+         varying vec2 vGrassWorldXZ;
+
+         float grassWindHash(vec2 p) {
+           vec3 q = fract(vec3(p.xyx) * 0.1031);
+           q += dot(q, q.yzx + 33.33);
+           return fract((q.x + q.y) * q.z);
+         }
+
+         float grassWindNoise(vec2 p) {
+           vec2 i = floor(p);
+           vec2 f = fract(p);
+           f = f * f * (3.0 - 2.0 * f);
+           return mix(
+             mix(grassWindHash(i), grassWindHash(i + vec2(1.0, 0.0)), f.x),
+             mix(grassWindHash(i + vec2(0.0, 1.0)), grassWindHash(i + vec2(1.0, 1.0)), f.x),
+             f.y
+           );
+         }
+` + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vGrassH = clamp(position.y / 0.40, 0.0, 1.0);
+         vWindGust = 0.0;
+         vGrassWorldXZ = vec2(0.0);
          #ifdef USE_INSTANCING
-           float gH = max(position.y, 0.0);
-           float gPhase = instanceMatrix[3].x * 0.22 + instanceMatrix[3].z * 0.17;
-           float gGust = sin(uTime * 2.1 + gPhase) * 0.72 + sin(uTime * 3.7 + gPhase * 1.9) * 0.28;
-           float gBend = gH * gH * 0.55 * uWindStrength;
-           transformed.x += gGust * gBend;
-           transformed.z += cos(uTime * 1.65 + gPhase * 1.3) * gBend * 0.45;
+           vec3 bladeRoot = instanceMatrix[3].xyz;
+           vec2 rootXZ = bladeRoot.xz;
+           vGrassWorldXZ = rootXZ;
+
+           float broad = grassWindNoise(rootXZ * 0.022 - uWindDir * uTime * 0.42);
+           float swell = 0.5 + 0.5 * sin(dot(rootXZ, uWindDir) * 0.09 - uTime * 1.45 + broad * 2.4);
+           float eddy = grassWindNoise(rootXZ * 0.075 - uWindDir * uTime * 0.78 + 11.3);
+           float gust = clamp(broad * 0.52 + swell * 0.34 + eddy * 0.14, 0.0, 1.0);
+           vWindGust = gust;
+
+           float bendH = vGrassH * vGrassH;
+           vec2 crossDir = vec2(-uWindDir.y, uWindDir.x);
+           float primaryBend = (0.10 + gust * 0.28) * uWindStrength * bendH;
+           float crossBend = (eddy - 0.5) * 0.14 * uWindStrength * bendH;
+           float flutter = sin(uTime * 5.2 + dot(rootXZ, vec2(1.7, 2.3))) * bendH * vGrassH * 0.06 * uWindStrength;
+           vec2 worldBend = uWindDir * (primaryBend + flutter) + crossDir * crossBend;
+
+           vec2 axX = instanceMatrix[0].xz;
+           vec2 axZ = instanceMatrix[2].xz;
+           axX /= max(length(axX), 0.0001);
+           axZ /= max(length(axZ), 0.0001);
+
+           transformed.xz += vec2(dot(worldBend, axX), dot(worldBend, axZ));
+           float bendLen = length(worldBend);
+           transformed.y -= min(0.14, bendLen * bendLen * 0.38);
+
            if (uRainDroop > 0.001) {
-             float droop = vGrassH * vGrassH * uRainDroop;
+             float droop = bendH * uRainDroop;
              transformed.y -= droop * 0.10;
-             transformed.x += sin(gPhase * 2.3) * droop * 0.08;
-             transformed.z += cos(gPhase * 1.9) * droop * 0.08;
+             float droopAng = dot(rootXZ, vec2(0.37, 0.29));
+             vec2 worldDroop = vec2(sin(droopAng), cos(droopAng)) * droop * 0.08;
+             transformed.xz += vec2(dot(worldDroop, axX), dot(worldDroop, axZ));
+           }
+
+           vec2 toBlade = bladeRoot.xz - uPlayerPos.xz;
+           float pDist = length(toBlade);
+           float vertGate = 1.0 - smoothstep(1.8, 3.2, abs((uPlayerPos.y - 1.1) - bladeRoot.y));
+           float trample = (1.0 - smoothstep(0.22, uTrampleRadius, pDist)) * vertGate;
+           if (trample > 0.001) {
+             vec2 pushXZ = toBlade / max(pDist, 0.001);
+             vec2 localPush = vec2(dot(pushXZ, axX), dot(pushXZ, axZ));
+             transformed.xz += localPush * vGrassH * trample * 0.44;
+             transformed.y *= mix(1.0, 0.30, trample * smoothstep(0.12, 0.85, vGrassH));
            }
          #endif`
       );
 
       shader.fragmentShader =
-        'uniform vec3 uGrassTint;\nuniform vec3 uTipGlowColor;\nuniform float uTipGlowStrength;\nvarying float vGrassH;\n' +
-        shader.fragmentShader;
+        `uniform vec3 uGrassTint;
+         uniform vec3 uTipGlowColor;
+         uniform float uTipGlowStrength;
+         varying float vGrassH;
+         varying float vWindGust;
+         varying vec2 vGrassWorldXZ;
+
+         float grassFragHash(vec2 p) {
+           vec3 q = fract(vec3(p.xyx) * 0.1031);
+           q += dot(q, q.yzx + 33.33);
+           return fract((q.x + q.y) * q.z);
+         }
+
+         float grassFragNoise(vec2 p) {
+           vec2 i = floor(p);
+           vec2 f = fract(p);
+           f = f * f * (3.0 - 2.0 * f);
+           return mix(
+             mix(grassFragHash(i), grassFragHash(i + vec2(1.0, 0.0)), f.x),
+             mix(grassFragHash(i + vec2(0.0, 1.0)), grassFragHash(i + vec2(1.0, 1.0)), f.x),
+             f.y
+           );
+         }
+` + shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-         diffuseColor.rgb *= uGrassTint;`
+         float gPatch = grassFragNoise(vGrassWorldXZ * 0.045) * 0.65 + grassFragNoise(vGrassWorldXZ * 0.13 + 7.4) * 0.35;
+         vec3 meadowShift = mix(vec3(0.92, 0.96, 0.94), vec3(1.08, 1.05, 0.94), gPatch);
+         float grassAo = mix(0.62, 1.08, smoothstep(0.0, 0.85, vGrassH));
+         diffuseColor.rgb *= uGrassTint * meadowShift * grassAo;`
       );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `float gDirectLit = smoothstep(0.02, 0.18, dot(reflectedLight.directDiffuse, vec3(0.3333)));
-         outgoingLight += uTipGlowColor * uTipGlowStrength * smoothstep(0.45, 1.0, vGrassH) * gDirectLit;
+         outgoingLight += uTipGlowColor * uTipGlowStrength * smoothstep(0.45, 1.0, vGrassH) * gDirectLit * (0.75 + 0.55 * vWindGust);
          #include <opaque_fragment>`
       );
     };
@@ -3276,6 +3391,14 @@ export class CampusTerrain {
     }
   }
 
+  setPlayerPosition(pos) {
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z)) {
+      this._grassUniforms.uPlayerPos.value.set(pos.x, pos.y, pos.z);
+    } else {
+      this._grassUniforms.uPlayerPos.value.set(0, -9999, 0);
+    }
+  }
+
   update(dt, t, playerPos, weather, timePreset) {
     this._waterUniforms.uTime.value = t;
     const prof = SEASON_TERRAIN_PROFILES[this.season] || SEASON_TERRAIN_PROFILES.autumn;
@@ -3319,6 +3442,7 @@ export class CampusTerrain {
     const wind = weather === 'rain' ? 1.85 : (weather === 'winter' ? 0.6 : 1.0);
     this._grassUniforms.uTime.value = t;
     this._grassUniforms.uWindStrength.value = wind;
+    this.setPlayerPosition(playerPos);
 
     if (this._mistUniforms) {
       this._mistUniforms.uTime.value = t;

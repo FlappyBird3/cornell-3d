@@ -98,6 +98,269 @@ function createPerforatedMetalTexture() {
   return tex;
 }
 
+const engGlassUniforms = {
+  uNightGlow: { value: 0 },
+  uRainWet: { value: 0 },
+};
+
+function makeEngBrushedMetalMaps(w = 128, h = 128, repX = 2, repY = 2) {
+  if (typeof document === 'undefined') return { bumpMap: null, roughnessMap: null };
+  const bc = document.createElement('canvas');
+  bc.width = w;
+  bc.height = h;
+  const bg = bc.getContext('2d');
+  const rc = document.createElement('canvas');
+  rc.width = w;
+  rc.height = h;
+  const rg = rc.getContext('2d');
+  if (!bg || !rg) return { bumpMap: null, roughnessMap: null };
+
+  bg.fillStyle = '#808080';
+  bg.fillRect(0, 0, w, h);
+  rg.fillStyle = '#6c6c6c';
+  rg.fillRect(0, 0, w, h);
+
+  let seed = 131;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let y = 0; y < h; y += 2) {
+    const v = 112 + Math.floor(rand() * 34);
+    bg.fillStyle = `rgb(${v},${v},${v})`;
+    bg.fillRect(0, y, w, 1);
+    const rv = 82 + Math.floor(rand() * 52);
+    rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rg.fillRect(0, y, w, 2);
+  }
+  // Anodized architectural panel seam grooves
+  bg.fillStyle = '#3c3c3c';
+  bg.fillRect(0, 0, w, 2);
+  bg.fillRect(0, Math.floor(h / 2), w, 1);
+  bg.fillRect(0, 0, 2, h);
+  rg.fillStyle = '#c8c8c8';
+  rg.fillRect(0, 0, w, 2);
+  rg.fillRect(0, 0, 2, h);
+
+  const bumpMap = new THREE.CanvasTexture(bc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  for (const t of [bumpMap, roughnessMap]) {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY);
+  }
+  return { bumpMap, roughnessMap };
+}
+
+function makeEngMasonryMaps(style = 'stone', w = 128, h = 128, repX = 3, repY = 3) {
+  if (typeof document === 'undefined') return { bumpMap: null, roughnessMap: null };
+  const bc = document.createElement('canvas');
+  bc.width = w;
+  bc.height = h;
+  const bg = bc.getContext('2d');
+  const rc = document.createElement('canvas');
+  rc.width = w;
+  rc.height = h;
+  const rg = rc.getContext('2d');
+  if (!bg || !rg) return { bumpMap: null, roughnessMap: null };
+
+  let seed = style === 'brick' ? 73 : style === 'concrete' ? 211 : 47;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  if (style === 'concrete') {
+    bg.fillStyle = '#848484';
+    bg.fillRect(0, 0, w, h);
+    rg.fillStyle = '#d4d4d4';
+    rg.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 32) {
+      bg.fillStyle = '#585858';
+      bg.fillRect(0, y, w, 2);
+      rg.fillStyle = '#ececec';
+      rg.fillRect(0, y, w, 2);
+    }
+    for (let i = 0; i < 240; i++) {
+      const px = Math.floor(rand() * w);
+      const py = Math.floor(rand() * h);
+      const bv = 96 + Math.floor(rand() * 64);
+      bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bg.fillRect(px, py, 2, 2);
+      const rv = 186 + Math.floor(rand() * 54);
+      rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rg.fillRect(px, py, 3, 2);
+    }
+    // Form-tie dimples
+    for (let ty = 16; ty < h; ty += 32) {
+      for (let tx = 24; tx < w; tx += 64) {
+        bg.fillStyle = '#383838';
+        bg.fillRect(tx, ty, 3, 3);
+      }
+    }
+  } else {
+    const courseH = style === 'brick' ? 16 : 32;
+    const blockW = style === 'brick' ? 32 : 64;
+    bg.fillStyle = '#2e2e2e';
+    bg.fillRect(0, 0, w, h);
+    rg.fillStyle = '#f2f2f2';
+    rg.fillRect(0, 0, w, h);
+    for (let row = 0; row * courseH < h; row++) {
+      const y = row * courseH;
+      const off = (row % 2) * Math.floor(blockW * 0.5);
+      for (let x = -blockW; x < w + blockW; x += blockW) {
+        const bv = 132 + Math.floor(rand() * 52);
+        bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+        bg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
+        const rv = style === 'brick'
+          ? 176 + Math.floor(rand() * 44)
+          : 162 + Math.floor(rand() * 48);
+        rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
+      }
+    }
+  }
+
+  const bumpMap = new THREE.CanvasTexture(bc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  for (const t of [bumpMap, roughnessMap]) {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY);
+  }
+  return { bumpMap, roughnessMap };
+}
+
+function makeEngWoodMaps(w = 128, h = 128, repX = 2, repY = 2) {
+  if (typeof document === 'undefined') return { bumpMap: null, roughnessMap: null };
+  const bc = document.createElement('canvas');
+  bc.width = w;
+  bc.height = h;
+  const bg = bc.getContext('2d');
+  const rc = document.createElement('canvas');
+  rc.width = w;
+  rc.height = h;
+  const rg = rc.getContext('2d');
+  if (!bg || !rg) return { bumpMap: null, roughnessMap: null };
+
+  bg.fillStyle = '#888888';
+  bg.fillRect(0, 0, w, h);
+  rg.fillStyle = '#b4b4b4';
+  rg.fillRect(0, 0, w, h);
+
+  let seed = 313;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let y = 0; y < h; y += 2) {
+    const wave = Math.sin(y * 0.25) * 14;
+    const bv = Math.max(40, Math.min(220, Math.round(132 + wave + (rand() - 0.5) * 26)));
+    bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bg.fillRect(0, y, w, 2);
+    const rv = Math.max(120, Math.min(235, Math.round(172 - wave * 0.6 + (rand() - 0.5) * 28)));
+    rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rg.fillRect(0, y, w, 2);
+  }
+  // Cedar/oak plank seams
+  for (let py = 0; py < h; py += 24) {
+    bg.fillStyle = '#363636';
+    bg.fillRect(0, py, w, 2);
+    rg.fillStyle = '#e6e6e6';
+    rg.fillRect(0, py, w, 2);
+  }
+
+  const bumpMap = new THREE.CanvasTexture(bc);
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  for (const t of [bumpMap, roughnessMap]) {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY);
+  }
+  return { bumpMap, roughnessMap };
+}
+
+function patchEngGlassShader(mat, variant = 'cool') {
+  const isAtrium = variant === 'atrium';
+  mat.customProgramCacheKey = () => 'cornell-eng-glass-v1-' + variant;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNightGlow = engGlassUniforms.uNightGlow;
+    shader.uniforms.uRainWet = engGlassUniforms.uRainWet;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vEngWPos;\nvarying vec3 vEngWNorm;'
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 engWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          engWp = instanceMatrix * engWp;
+        #endif
+        engWp = modelMatrix * engWp;
+        vEngWPos = engWp.xyz;
+        mat3 engNm = mat3(modelMatrix);
+        #ifdef USE_INSTANCING
+          engNm = engNm * mat3(instanceMatrix);
+        #endif
+        vEngWNorm = normalize(engNm * objectNormal);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uNightGlow;
+        uniform float uRainWet;
+        varying vec3 vEngWPos;
+        varying vec3 vEngWNorm;`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.04, uRainWet * 0.65);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        vec3 engN = normalize(vEngWNorm);
+        vec3 engV = normalize(cameraPosition - vEngWPos);
+        float engNdotV = clamp(abs(dot(engN, engV)), 0.0, 1.0);
+        float engFresnel = 0.06 + 0.94 * pow(1.0 - engNdotV, 5.0);
+
+        // World-space curtain-wall spandrel & mullion rhythm (horizontal floor slabs + vertical mullions)
+        float engHCoord = (abs(engN.x) > abs(engN.z)) ? vEngWPos.z : vEngWPos.x;
+        float engFloorF = fract(vEngWPos.y / 3.85);
+        float engBayF = fract(engHCoord / 1.85);
+        float engSpandrel = step(engFloorF, 0.14) + step(0.95, engFloorF);
+        float engMullion = step(engBayF, 0.045) + step(0.955, engBayF);
+        float engFrame = clamp(engSpandrel + engMullion, 0.0, 1.0);
+
+        // Parallax interior office/lab room depth
+        vec3 engUp = abs(engN.y) > 0.85 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        vec3 engT = normalize(cross(engUp, engN));
+        vec3 engB = cross(engN, engT);
+        vec2 engParallax = vec2(dot(engV, engT), dot(engV, engB)) / (engNdotV + 0.35);
+        vec2 engRoomUV = vec2(engBayF, engFloorF) - engParallax * 0.24;
+        vec2 engCell = floor(vec2(engHCoord / 3.7, vEngWPos.y / 3.85));
+        float engRoomHash = fract(sin(dot(engCell, vec2(127.1, 311.7))) * 43758.5453);
+        float engOcc = smoothstep(0.22, 0.78, engRoomHash);
+        float engCeilingBand = smoothstep(0.68, 0.90, fract(engRoomUV.y));
+        float engBackWall = 0.42 + 0.58 * engCeilingBand;
+
+        vec3 engSkyRefl = mix(vec3(0.62, 0.78, 0.95), vec3(0.85, 0.54, 0.36), smoothstep(0.15, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)));
+        engSkyRefl = mix(engSkyRefl, vec3(0.14, 0.20, 0.32), smoothstep(0.6, 1.0, uNightGlow));
+        vec3 engWarmInt = mix(vec3(1.0, 0.78, 0.46), vec3(0.62, 0.88, 1.0), ${isAtrium ? '0.18' : 'step(0.76, engRoomHash) * 0.55'});
+
+        float engPane = (1.0 - engFrame) * (1.0 - step(0.85, abs(engN.y)));
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.72 + 0.28 * engBackWall), vec3(0.14, 0.16, 0.20), engFrame * 0.78);
+        totalEmissiveRadiance += engSkyRefl * engFresnel * (0.42 + 0.28 * uRainWet) * (1.0 - engFrame * 0.75);
+        totalEmissiveRadiance += engWarmInt * engPane * engOcc * engBackWall * (0.04 + ${isAtrium ? '0.62' : '0.48'} * uNightGlow);`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
 function enableShadows(mesh, cast = true, receive = true) {
   mesh.castShadow = cast;
   mesh.receiveShadow = receive;
@@ -1227,6 +1490,27 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
     addBox(g, 0.06, 0.82, 0.06, brushedAlumMat, -20.05, by + 0.41, bz, false, false);
     addBox(g, 0.06, 0.82, 0.06, brushedAlumMat, -20.75, by + 0.41, bz, false, false);
   }
+  // Grounded Cornell Engineering bike-repair stand next to NW Duffield bike rack (clear of road lanes)
+  {
+    const rx = -20.4;
+    const rz = -7.0;
+    const ry = gy(rx, rz);
+    addBox(g, 0.48, 0.16, 0.48, shared.bluestone, rx, ry + 0.04, rz, false, true);
+    addBox(g, 0.18, 1.38, 0.14, shared.carnelian, rx, ry + 0.78, rz, true, true);
+    addBox(g, 0.42, 0.08, 0.08, shared.steelDark, rx - 0.16, ry + 1.36, rz, false, false);
+    addBox(g, 0.12, 0.56, 0.12, shared.steelMid, rx + 0.2, ry + 0.36, rz, false, false);
+  }
+  // Flush storm drainage grates at base of Duffield West Entrance steps
+  for (const gz of [wEntZ - 4.1, wEntZ + 4.1]) {
+    const dgy = gy(-23.6, gz);
+    addBox(g, 0.66, 0.14, 1.12, shared.bluestone, -23.6, dgy - 0.03, gz, false, true);
+    addBox(g, 0.52, 0.04, 0.96, shared.steelDark, -23.6, dgy + 0.045, gz, false, true);
+  }
+  // Weathered bluestone coping caps on Duffield West entrance planters
+  for (const pz of [wEntZ - 6.8, wEntZ + 6.8]) {
+    const py = gy(-19.5, pz);
+    addBox(g, 1.94, 0.10, 1.94, shared.bluestone, -19.5, py + 0.78, pz, false, true);
+  }
 
   // Mattin's Cafe Outdoor Patio on NW/West atrium forecourt (local x=-21.2..-27.6, z=-11.5..+0.8)
   const patCx = -24.4;
@@ -1447,16 +1731,26 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   const sundial = new THREE.Group();
   sundial.position.y = 0.40;
 
-  // Stepped octagonal bluestone & jet-black granite pedestal
+  // Stepped octagonal bluestone & jet-black granite pedestal with beveled stone plinth collars
   const step1 = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.7, 0.55, 8), shared.bluestone);
   step1.position.y = 0.27;
   enableShadows(step1);
   sundial.add(step1);
 
+  const step1Bevel = new THREE.Mesh(new THREE.CylinderGeometry(3.32, 3.46, 0.09, 8), shared.limestone);
+  step1Bevel.position.y = 0.56;
+  enableShadows(step1Bevel, false, true);
+  sundial.add(step1Bevel);
+
   const step2 = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.5, 0.65, 8), shared.jetBlack);
   step2.position.y = 0.87;
   enableShadows(step2);
   sundial.add(step2);
+
+  const step2Bevel = new THREE.Mesh(new THREE.CylinderGeometry(2.14, 2.34, 0.08, 8), shared.bluestone);
+  step2Bevel.position.y = 1.21;
+  enableShadows(step2Bevel, false, true);
+  sundial.add(step2Bevel);
 
   // Bronze dedication plaque on the north face of the pedestal (dusk/night responsive)
   const plaqueMat = createSignMaterial(ctx, 'CORSON SUNDIAL', '#2c241b', '#e5c17b', 256, 64, 0.12);
@@ -1503,6 +1797,28 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   dialPlate.position.y = 1.3;
   enableShadows(dialPlate);
   sundial.add(dialPlate);
+
+  // Engraved bronze degree/hour patina ring around dial plate + 12 radial hour-tick inlays
+  const patinaRing = new THREE.Mesh(new THREE.TorusGeometry(2.04, 0.055, 8, 32), bronzeMat);
+  patinaRing.rotation.x = Math.PI / 2;
+  patinaRing.position.y = 1.40;
+  sundial.add(patinaRing);
+  for (let h = 0; h < 12; h++) {
+    const ha = (h / 12) * Math.PI * 2;
+    const tick = addBox(
+      g,
+      0.08,
+      0.03,
+      0.42,
+      bronzeMat,
+      Math.sin(ha) * 5.72,
+      0.426,
+      Math.cos(ha) * 5.72,
+      false,
+      true
+    );
+    tick.rotation.y = ha;
+  }
 
   let dialFaceTex = null;
   if (typeof document !== 'undefined') {
@@ -1826,6 +2142,42 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
     enableShadows(slab, false, true);
     g.add(slab);
     rambleSlabs.push({ cx, cz, topY });
+  }
+
+  // 1b. Weathered bluestone seat-wall copings & flush storm drainage grates along Bowers-Gates Green ramble
+  for (let i = 1; i < rambleSlabs.length - 1; i += 2) {
+    const sl = rambleSlabs[i];
+    const wx = sl.cx + nx * 1.65;
+    const wz = sl.cz + nz * 1.65;
+    const wg = ctx.getHeight(wx, wz);
+    const wallTop = Math.max(sl.topY + 0.46, wg + 0.48);
+    const wallH = Math.max(0.85, wallTop - (wg - 0.55));
+    const sw = addBox(g, 3.6, wallH, 0.56, shared.limestone, wx, wallTop - wallH / 2, wz, true, true);
+    sw.rotation.y = 0.431;
+    const cap = addBox(g, 3.74, 0.09, 0.66, shared.bluestone, wx, wallTop + 0.045, wz, false, true);
+    cap.rotation.y = 0.431;
+  }
+  for (const idx of [0, 4, rambleSlabs.length - 1]) {
+    const sl = rambleSlabs[idx];
+    if (!sl) continue;
+    const gx = sl.cx - nx * 1.12;
+    const gz = sl.cz - nz * 1.12;
+    const grateFrame = addBox(g, 0.92, 0.06, 0.48, shared.bluestone, gx, sl.topY + 0.005, gz, false, true);
+    grateFrame.rotation.y = 0.431;
+    const grate = addBox(g, 0.78, 0.03, 0.36, shared.steelDark, gx, sl.topY + 0.025, gz, false, true);
+    grate.rotation.y = 0.431;
+  }
+  // Grounded Cornell CIS wayfinding & bike-repair accent at Bowers Green NW ramble entry (clear of road lanes)
+  if (rambleSlabs.length > 0) {
+    const first = rambleSlabs[0];
+    const tx = first.cx - ux * 2.1 + nx * 0.9;
+    const tz = first.cz - uz * 2.1 + nz * 0.9;
+    const ty = ctx.getHeight(tx, tz);
+    addBox(g, 0.72, 0.52, 0.46, shared.bluestone, tx, ty + 0.06, tz, false, true);
+    const totem = addBox(g, 0.54, 2.05, 0.16, shared.steelDark, tx, ty + 1.28, tz, true, true);
+    totem.rotation.y = 0.431;
+    const stripe = addBox(g, 0.56, 0.24, 0.18, shared.carnelian, tx, ty + 2.16, tz, false, false);
+    stripe.rotation.y = 0.431;
   }
 
   // 2. Four cafe sets on the ramble paving (round table + 3 stools each)
@@ -2965,6 +3317,12 @@ export function buildRegion(ctx) {
   const group = new THREE.Group();
   group.name = 'Region_EngQuad';
 
+  const metalMaps = makeEngBrushedMetalMaps(128, 128, 2, 2);
+  const stoneMaps = makeEngMasonryMaps('stone', 128, 128, 3, 3);
+  const brickMaps = makeEngMasonryMaps('brick', 128, 128, 4, 4);
+  const concreteMaps = makeEngMasonryMaps('concrete', 128, 128, 3, 3);
+  const woodMaps = makeEngWoodMaps(128, 128, 2, 2);
+
   const shared = {
     carnelian: new THREE.MeshStandardMaterial({
       color: PALETTE.carnelian,
@@ -2978,18 +3336,27 @@ export function buildRegion(ctx) {
     }),
     steelDark: new THREE.MeshStandardMaterial({
       color: PALETTE.steelDark,
-      roughness: 0.4,
-      metalness: 0.55,
+      bumpMap: metalMaps.bumpMap,
+      bumpScale: 0.015,
+      roughnessMap: metalMaps.roughnessMap,
+      roughness: 0.52,
+      metalness: 0.62,
     }),
     steelMid: new THREE.MeshStandardMaterial({
       color: PALETTE.steelMid,
-      roughness: 0.42,
-      metalness: 0.5,
+      bumpMap: metalMaps.bumpMap,
+      bumpScale: 0.015,
+      roughnessMap: metalMaps.roughnessMap,
+      roughness: 0.54,
+      metalness: 0.56,
     }),
     silverPanel: new THREE.MeshStandardMaterial({
       color: PALETTE.silverPanel,
-      roughness: 0.3,
-      metalness: 0.65,
+      bumpMap: metalMaps.bumpMap,
+      bumpScale: 0.012,
+      roughnessMap: metalMaps.roughnessMap,
+      roughness: 0.42,
+      metalness: 0.68,
     }),
     crispWhite: new THREE.MeshStandardMaterial({
       color: PALETTE.crispWhite,
@@ -3003,28 +3370,43 @@ export function buildRegion(ctx) {
     }),
     limestone: new THREE.MeshStandardMaterial({
       color: PALETTE.limestone,
-      roughness: 0.82,
-      metalness: 0.05,
+      bumpMap: stoneMaps.bumpMap,
+      bumpScale: 0.032,
+      roughnessMap: stoneMaps.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.04,
     }),
     bluestone: new THREE.MeshStandardMaterial({
       color: PALETTE.bluestone,
-      roughness: 0.85,
-      metalness: 0.08,
+      bumpMap: stoneMaps.bumpMap,
+      bumpScale: 0.038,
+      roughnessMap: stoneMaps.roughnessMap,
+      roughness: 0.94,
+      metalness: 0.06,
     }),
     concreteDark: new THREE.MeshStandardMaterial({
       color: 0x454a52,
-      roughness: 0.9,
-      metalness: 0.05,
+      bumpMap: concreteMaps.bumpMap,
+      bumpScale: 0.03,
+      roughnessMap: concreteMaps.roughnessMap,
+      roughness: 0.96,
+      metalness: 0.04,
     }),
     brick: new THREE.MeshStandardMaterial({
       color: PALETTE.brick,
-      roughness: 0.86,
-      metalness: 0.04,
+      bumpMap: brickMaps.bumpMap,
+      bumpScale: 0.04,
+      roughnessMap: brickMaps.roughnessMap,
+      roughness: 0.94,
+      metalness: 0.03,
     }),
     warmWood: new THREE.MeshStandardMaterial({
       color: PALETTE.warmWood,
-      roughness: 0.72,
-      metalness: 0.05,
+      bumpMap: woodMaps.bumpMap,
+      bumpScale: 0.025,
+      roughnessMap: woodMaps.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.04,
     }),
     glassCool: new THREE.MeshStandardMaterial({
       color: PALETTE.glassCool,
@@ -3060,6 +3442,9 @@ export function buildRegion(ctx) {
       depthWrite: false,
     }),
   };
+
+  patchEngGlassShader(shared.glassCool, 'cool');
+  patchEngGlassShader(shared.glassAtrium, 'atrium');
 
   const nightEmissives = [];
   const animatedRefs = {};
@@ -3148,7 +3533,10 @@ export function buildRegion(ctx) {
 
       // 5. Smooth day/dusk/night emissive intensity for windows, signs, 3 AM study tables & additive halos
       const glow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
+      const wetTarget = weather === 'rain' || weather === 'storm' ? 1 : 0;
       const blend = Math.min(1, (dt || 0.016) * 3.5);
+      engGlassUniforms.uNightGlow.value += (glow - engGlassUniforms.uNightGlow.value) * blend;
+      engGlassUniforms.uRainWet.value += (wetTarget - engGlassUniforms.uRainWet.value) * blend;
       for (const item of nightEmissives) {
         const target = item.day + (item.night - item.day) * glow;
         item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * blend;

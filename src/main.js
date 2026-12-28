@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import './style.css';
 import { CampusTerrain } from './world/terrain.js';
 import { CampusBuilder } from './world/campusBuilder.js';
@@ -38,9 +42,9 @@ function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128)
 }
 
 const QUALITY_PRESETS = {
-  high: { dprCap: 1.75, cameraFar: 1450, shadowMoveDistSq: 4.0, sectorCullInterval: 6 },
-  med: { dprCap: 1.25, cameraFar: 1400, shadowMoveDistSq: 4.0, sectorCullInterval: 6 },
-  eco: { dprCap: 1.0, cameraFar: 1320, shadowMoveDistSq: 9.0, sectorCullInterval: 10 },
+  high: { dprCap: 1.75, cameraFar: 1450, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 1.0, msaaSamples: 4 },
+  med: { dprCap: 1.25, cameraFar: 1400, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 0.78, msaaSamples: 0 },
+  eco: { dprCap: 1.0, cameraFar: 1320, shadowMoveDistSq: 9.0, sectorCullInterval: 10, postFx: false, bloomScale: 0.0, msaaSamples: 0 },
 };
 
 function normalizeQualityTier(tier) {
@@ -107,10 +111,137 @@ async function init() {
 
   const weather = new WeatherSystem(scene, terrain, campus);
   if (typeof weather.initEnvironment === 'function') weather.initEnvironment(renderer);
+  // Release GPU objects while their own context is current; deleting them after restore is a GL error
+  canvas.addEventListener('webglcontextlost', () => {
+    weather.releaseEnvironment();
+    disposePostFx();
+  });
   canvas.addEventListener('webglcontextrestored', () => {
     weather.rebuildEnvironment();
     renderer.shadowMap.needsUpdate = true;
+    syncPostFx();
   });
+
+  // HDR post-processing: RenderPass (linear) -> UnrealBloomPass -> OutputPass (ACES + sRGB, applied once).
+  // renderer.toneMapping stays on so direct renderer.render() calls (eco tier, Photo Mode) are tonemapped too.
+  let composer = null;
+  let bloomPass = null;
+  let outputPass = null;
+  let postFxTarget = null;
+  let postFxSamples = -1;
+  let postFxEnabled = true;
+  const postFxSize = new THREE.Vector2();
+
+  const isPostFxActive = () => postFxEnabled && activeQuality.postFx && composer !== null;
+
+  const createPostFxTarget = (width, height, samples) => {
+    const gl = renderer.getContext();
+    const attempts = [
+      { type: THREE.HalfFloatType, samples },
+      { type: THREE.HalfFloatType, samples: 0 },
+      { type: THREE.UnsignedByteType, samples: 0 },
+    ];
+    for (const options of attempts) {
+      const target = new THREE.WebGLRenderTarget(width, height, options);
+      target.texture.name = 'PostFx.hdr';
+      renderer.setRenderTarget(target);
+      const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      renderer.setRenderTarget(null);
+      if (complete) return target;
+      target.dispose();
+    }
+    return null;
+  };
+
+  const disposePostFx = () => {
+    composer?.dispose();
+    bloomPass?.materialHighPassFilter.dispose(); // not covered by UnrealBloomPass.dispose()
+    bloomPass?.dispose();
+    outputPass?.dispose();
+    postFxTarget?.dispose();
+    composer = null;
+    bloomPass = null;
+    outputPass = null;
+    postFxTarget = null;
+    postFxSamples = -1;
+  };
+
+  const resizePostFx = () => {
+    if (!composer) return;
+    const dpr = renderer.getPixelRatio();
+    renderer.getSize(postFxSize);
+    const { x: width, y: height } = postFxSize;
+    composer.setPixelRatio(dpr);
+    composer.setSize(width, height);
+    bloomPass.resolution.set(Math.max(1, Math.floor(width * dpr)), Math.max(1, Math.floor(height * dpr)));
+  };
+
+  const createPostFxPipeline = () => {
+    renderer.getSize(postFxSize);
+    const width = Math.max(1, postFxSize.x);
+    const height = Math.max(1, postFxSize.y);
+    postFxTarget = createPostFxTarget(width, height, activeQuality.msaaSamples);
+    if (!postFxTarget) return;
+    postFxSamples = activeQuality.msaaSamples;
+    composer = new EffectComposer(renderer, postFxTarget);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.18, 0.42, 0.94);
+    if (postFxTarget.texture.type !== THREE.HalfFloatType) {
+      for (const rt of [bloomPass.renderTargetBright, ...bloomPass.renderTargetsHorizontal, ...bloomPass.renderTargetsVertical]) {
+        rt.texture.type = postFxTarget.texture.type;
+      }
+    }
+    // Bloom only the energy above the threshold (stock filter passes the whole pixel, which hazes snow and sky);
+    // the clamp also stops NaN/Inf pixels from being blurred across the screen.
+    bloomPass.materialHighPassFilter.fragmentShader = `
+      uniform sampler2D tDiffuse;
+      uniform float luminosityThreshold;
+      varying vec2 vUv;
+      void main() {
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
+        float peak = max(c.r, max(c.g, c.b));
+        if (!(peak > luminosityThreshold)) {
+          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+          return;
+        }
+        c = clamp(c, 0.0, 8.0);
+        float v = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        gl_FragColor = vec4(c * max(v - luminosityThreshold, 0.0) / max(v, 1e-4), 1.0);
+      }
+    `;
+    outputPass = new OutputPass();
+    outputPass.needsSwap = false; // final pass: keeps the composer's second buffer from ever being allocated
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
+    resizePostFx();
+  };
+
+  // Bring the pipeline in line with the active tier, toggle, viewport and DPR
+  const syncPostFx = () => {
+    if (renderer.getContext().isContextLost()) return; // rebuilt on webglcontextrestored
+    if (!postFxEnabled || !activeQuality.postFx) {
+      disposePostFx();
+    } else if (!composer || postFxSamples !== activeQuality.msaaSamples) {
+      disposePostFx();
+      createPostFxPipeline();
+    } else {
+      resizePostFx();
+    }
+  };
+
+  const setPostFxEnabled = (enabled) => {
+    postFxEnabled = Boolean(enabled);
+    syncPostFx();
+    return postFxEnabled;
+  };
+  const isPostFxEnabled = () => postFxEnabled;
+
+  window.addEventListener('pagehide', disposePostFx);
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) syncPostFx();
+  });
+  syncPostFx();
+
   const audio = new AudioEngine();
 
   setBootProgress(78, 'Assembling Cornell landmarks & Easter eggs...');
@@ -185,6 +316,7 @@ async function init() {
     qualityTier = norm;
     activeQuality = QUALITY_PRESETS[norm];
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, activeQuality.dprCap));
+    syncPostFx();
     camera.far = activeQuality.cameraFar;
     camera.updateProjectionMatrix();
     if (typeof weather.setQualityTier === 'function') {
@@ -494,6 +626,8 @@ async function init() {
     ready: true,
     setQuality,
     getQuality,
+    setPostFxEnabled,
+    isPostFxEnabled,
     getSoundscape: () => audio.getSoundscapeState?.() ?? null,
     toggleFlyover,
     startFlyover,
@@ -506,6 +640,7 @@ async function init() {
       geometries: renderer.info.memory.geometries,
       textures: renderer.info.memory.textures,
       quality: qualityTier,
+      postFxActive: isPostFxActive(),
       pixelRatio: renderer.getPixelRatio(),
       shadowMapSize: weather.sun?.shadow?.mapSize?.x || 0,
       optimizer: getOptimizerSummary(),
@@ -528,6 +663,7 @@ async function init() {
     camera.updateProjectionMatrix();
     if (dprChanged) renderer.setPixelRatio(dpr);
     if (sizeChanged) renderer.setSize(width, height);
+    resizePostFx();
   };
 
   window.addEventListener('resize', () => {
@@ -623,7 +759,17 @@ async function init() {
     perfInfo.dt = rawDt;
     hud.update(camera, minigames.getActiveWaypoint(), perfInfo);
     renderer.info.reset();
-    renderer.render(scene, camera);
+    if (isPostFxActive()) {
+      const profile = weather.getPostFxProfile?.();
+      if (profile) {
+        bloomPass.strength = profile.bloomStrength * activeQuality.bloomScale;
+        bloomPass.radius = profile.bloomRadius;
+        bloomPass.threshold = profile.bloomThreshold;
+      }
+      composer.render(dt);
+    } else {
+      renderer.render(scene, camera);
+    }
   }
 
   requestAnimationFrame(animate);

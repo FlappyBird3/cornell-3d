@@ -90,6 +90,22 @@ const MAX_STEER_ANGLE = {
   tcat: 0.30,
 };
 
+const VEHICLE_SUSP_CONFIG = {
+  bike:   { pitchK: 85, pitchD: 14.5, pitchGain: 0.0020, pitchMax: 0.075, rollK: 90, rollD: 15.0, rollGain: 0.0005, rollMax: 0.025, heaveK: 105, heaveD: 15.5, heaveMax: 0.09 },
+  car:    { pitchK: 78, pitchD: 13.5, pitchGain: 0.0017, pitchMax: 0.065, rollK: 72, rollD: 12.8, rollGain: 0.0026, rollMax: 0.085, heaveK: 95,  heaveD: 14.5, heaveMax: 0.11 },
+  tcat:   { pitchK: 34, pitchD: 8.2,  pitchGain: 0.0019, pitchMax: 0.055, rollK: 30, rollD: 7.6,  rollGain: 0.0032, rollMax: 0.075, heaveK: 42,  heaveD: 8.8,  heaveMax: 0.16 },
+  dragon: { pitchK: 92, pitchD: 15.0, pitchGain: 0.0018, pitchMax: 0.085, rollK: 95, rollD: 15.5, rollGain: 0.0006, rollMax: 0.030, heaveK: 110, heaveD: 16.0, heaveMax: 0.10 },
+};
+
+const CAM_LEAD_CONFIG = {
+  walk:    { time: 0.22, maxHoriz: 2.0, latGain: 0.45 },
+  bike:    { time: 0.24, maxHoriz: 2.6, latGain: 0.65 },
+  tcat:    { time: 0.24, maxHoriz: 2.8, latGain: 0.70 },
+  car:     { time: 0.27, maxHoriz: 3.3, latGain: 0.85 },
+  jetpack: { time: 0.30, maxHoriz: 3.8, latGain: 0.80 },
+  dragon:  { time: 0.30, maxHoriz: 3.8, latGain: 0.90 },
+};
+
 const LANDING_RING_POOL = 3;
 
 const CAMERA_MODES = ['follow', 'shoulder', 'firstPerson'];
@@ -143,6 +159,12 @@ export class PlayerController {
     this._camRoll = 0;
     this._camTerrainLift = 0;
     this._camBoomPull = 0;
+    this._camPosVel = new THREE.Vector3();
+    this._lookPosVel = new THREE.Vector3();
+    this._camVelLead = new THREE.Vector3();
+    this._fovVel = 0;
+    this._camAccelLag = 0;
+    this._camLatShift = 0;
     this._headBobY = 0;
     this._headBobSway = 0;
 
@@ -184,9 +206,23 @@ export class PlayerController {
     this._pitch = 0;
     this._roll = 0;
     this._slope = { pitch: 0, roll: 0 };
+    this._prevSlopePitch = 0;
     this._prevSpeed = 0;
+    this._yawVel = 0;
+    this._accelRate = 0;
     this._squashY = 1;
     this._squashVel = 0;
+    this._landFlex = 0;
+    this._landFlexVel = 0;
+    this._torsoYaw = 0;
+    this._suspPitch = 0;
+    this._suspPitchVel = 0;
+    this._suspRoll = 0;
+    this._suspRollVel = 0;
+    this._suspHeave = 0;
+    this._suspHeaveVel = 0;
+    this._driftSlip = 0;
+    this._driftDustCooldown = 0;
     this._headYaw = 0;
     this._headPitch = 0;
     this._earBounce = 0;
@@ -387,11 +423,13 @@ export class PlayerController {
       bear.jetpackGroup,
       this._scarfGroup,
     ]);
-    let torso = null;
-    for (const child of bear.group.children) {
-      if (child.isGroup && !known.has(child) && Math.abs(child.position.y - 1.13) < 0.25) {
-        torso = child;
-        break;
+    let torso = bear.torso || null;
+    if (!torso) {
+      for (const child of bear.group.children) {
+        if (child.isGroup && !known.has(child) && Math.abs(child.position.y - 1.13) < 0.25) {
+          torso = child;
+          break;
+        }
       }
     }
     if (!torso) return;
@@ -417,14 +455,14 @@ export class PlayerController {
     const hoodieOnlyMeshes = [];
     const emblemMeshes = [];
     const rebindGarment = (root) => {
-      for (const child of root.children) {
-        if (!child.isMesh) continue;
+      root.traverse((child) => {
+        if (!child.isMesh) return;
         if (origPrimaryMat && child.material === origPrimaryMat) {
           child.material = garmentPrimaryMat;
         } else if (origTrimMat && child.material === origTrimMat) {
           child.material = garmentTrimMat;
         }
-      }
+      });
     };
     rebindGarment(torso);
     rebindGarment(bear.leftArm);
@@ -481,9 +519,13 @@ export class PlayerController {
     };
 
     // --- 1. HOCKEY OUTFIT: Lynah Big Red Hockey Jersey + Helmet ---
+    const leftForearmParent = bear.leftElbow || bear.leftArm;
+    const rightForearmParent = bear.rightElbow || bear.rightArm;
+    const forearmYOffset = bear.leftElbow ? 0.22 : 0;
+
     const hockeyTorso = makeGroup(torso, 'OutfitHockeyTorso');
-    const hockeyArmL = makeGroup(bear.leftArm, 'OutfitHockeyArmL');
-    const hockeyArmR = makeGroup(bear.rightArm, 'OutfitHockeyArmR');
+    const hockeyArmL = makeGroup(leftForearmParent, 'OutfitHockeyArmL');
+    const hockeyArmR = makeGroup(rightForearmParent, 'OutfitHockeyArmR');
     const hockeyHead = makeGroup(bear.head, 'OutfitHockeyHead');
 
     // Bold Carnelian / White / Black horizontal lower jersey stripes
@@ -507,9 +549,9 @@ export class PlayerController {
 
     // Sleeve white/black/white horizontal bands
     for (const armGrp of [hockeyArmL, hockeyArmR]) {
-      addPart(armGrp, new THREE.CylinderGeometry(0.086, 0.083, 0.042, 12), whiteMat, 0, -0.24, 0);
-      addPart(armGrp, new THREE.CylinderGeometry(0.083, 0.080, 0.036, 12), blackMat, 0, -0.285, 0);
-      addPart(armGrp, new THREE.CylinderGeometry(0.080, 0.077, 0.038, 12), whiteMat, 0, -0.33, 0);
+      addPart(armGrp, new THREE.CylinderGeometry(0.086, 0.083, 0.042, 12), whiteMat, 0, -0.24 + forearmYOffset, 0);
+      addPart(armGrp, new THREE.CylinderGeometry(0.083, 0.080, 0.036, 12), blackMat, 0, -0.285 + forearmYOffset, 0);
+      addPart(armGrp, new THREE.CylinderGeometry(0.080, 0.077, 0.038, 12), whiteMat, 0, -0.33 + forearmYOffset, 0);
     }
 
     // Carnelian Cornell hockey helmet with dark visor on bear.head
@@ -529,6 +571,8 @@ export class PlayerController {
     const winterTorso = makeGroup(torso, 'OutfitWinterTorso');
     const winterArmL = makeGroup(bear.leftArm, 'OutfitWinterArmL');
     const winterArmR = makeGroup(bear.rightArm, 'OutfitWinterArmR');
+    const winterElbowL = makeGroup(leftForearmParent, 'OutfitWinterElbowL');
+    const winterElbowR = makeGroup(rightForearmParent, 'OutfitWinterElbowR');
     const winterHead = makeGroup(bear.head, 'OutfitWinterHead');
 
     // Quilted horizontal puffer baffle rings on torso
@@ -543,10 +587,13 @@ export class PlayerController {
     addPart(winterTorso, new THREE.BoxGeometry(0.012, 0.54, 0.014), silverMat, 0, 0.03, -0.262);
     addPart(winterTorso, new THREE.BoxGeometry(0.024, 0.038, 0.016), silverMat, 0, 0.24, -0.270);
 
-    // Quilted puffer baffle rings on both sleeves
+    // Quilted puffer baffle rings on both sleeves (upper ring on arm, lower rings on articulated forearm)
     for (const armGrp of [winterArmL, winterArmR]) {
-      for (const [sy, srad] of [[-0.11, 0.088], [-0.23, 0.084], [-0.35, 0.078]]) {
-        addPart(armGrp, new THREE.TorusGeometry(srad, 0.028, 8, 14), pufferMat, 0, sy, 0, Math.PI / 2, 0, 0);
+      addPart(armGrp, new THREE.TorusGeometry(0.088, 0.028, 8, 14), pufferMat, 0, -0.11, 0, Math.PI / 2, 0, 0);
+    }
+    for (const elbowGrp of [winterElbowL, winterElbowR]) {
+      for (const [sy, srad] of [[-0.23, 0.084], [-0.35, 0.078]]) {
+        addPart(elbowGrp, new THREE.TorusGeometry(srad, 0.028, 8, 14), pufferMat, 0, sy + forearmYOffset, 0, Math.PI / 2, 0, 0);
       }
     }
 
@@ -558,8 +605,8 @@ export class PlayerController {
 
     // --- 3. GRAD OUTFIT: Commencement Cap & Gown + Animated Tassel ---
     const gradTorso = makeGroup(torso, 'OutfitGradTorso');
-    const gradArmL = makeGroup(bear.leftArm, 'OutfitGradArmL');
-    const gradArmR = makeGroup(bear.rightArm, 'OutfitGradArmR');
+    const gradArmL = makeGroup(leftForearmParent, 'OutfitGradArmL');
+    const gradArmR = makeGroup(rightForearmParent, 'OutfitGradArmR');
     const gradHead = makeGroup(bear.head, 'OutfitGradHead');
 
     // Flared lower robe skirt on torso
@@ -578,9 +625,9 @@ export class PlayerController {
       addPart(gradTorso, new THREE.CylinderGeometry(0.007, 0.007, 0.44, 8), whiteMat, s * 0.045, 0.08, -0.250, 0.04, 0, s * 0.02);
     }
 
-    // Wide bell sleeve cuffs on both arms
+    // Wide bell sleeve cuffs on both forearms
     for (const armGrp of [gradArmL, gradArmR]) {
-      addPart(armGrp, new THREE.CylinderGeometry(0.095, 0.145, 0.24, 14), gownBlackMat, 0, -0.35, 0);
+      addPart(armGrp, new THREE.CylinderGeometry(0.095, 0.145, 0.24, 14), gownBlackMat, 0, -0.35 + forearmYOffset, 0);
     }
 
     // Black square mortarboard cap on bear.head with animated Carnelian-and-gold tassel
@@ -607,7 +654,7 @@ export class PlayerController {
       emblemMeshes,
       groups: {
         hockey: [hockeyTorso, hockeyArmL, hockeyArmR, hockeyHead],
-        winter: [winterTorso, winterArmL, winterArmR, winterHead],
+        winter: [winterTorso, winterArmL, winterArmR, winterElbowL, winterElbowR, winterHead],
         grad: [gradTorso, gradArmL, gradArmR, gradHead],
       },
     };
@@ -823,6 +870,7 @@ export class PlayerController {
     const bike = this.models.bike;
     if (bike && bike.group) {
       this._wrapSteerPivot(bike, 0, 'bike');
+      const bikeBody = bike.bodyGroup || bike.group;
 
       // Front wire campus basket mounted cleanly below headlight lens (hlLens at y=0.94, z=-0.492)
       const basket = new THREE.Group();
@@ -855,17 +903,17 @@ export class PlayerController {
       this._addNoShadowMesh(notebook, new THREE.BoxGeometry(0.14, 0.095, 0.016), whiteMat, 0.006, 0.004, 0);
       this._addNoShadowMesh(notebook, new THREE.BoxGeometry(0.06, 0.02, 0.027), whiteMat, 0, 0.015, 0);
       basket.add(notebook);
-      bike.group.add(basket);
+      bikeBody.add(basket);
 
       // Chrome handlebar bell (stemTop at y=1.02, z=-0.37)
-      this._addNoShadowMesh(bike.group, new THREE.CylinderGeometry(0.026, 0.028, 0.016, 12), chromeMat, 0.14, 1.044, -0.37);
-      this._addNoShadowMesh(bike.group, new THREE.SphereGeometry(0.026, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), chromeMat, 0.14, 1.05, -0.37);
-      this._addNoShadowMesh(bike.group, new THREE.BoxGeometry(0.018, 0.008, 0.01), darkMetalMat, 0.115, 1.044, -0.36);
+      this._addNoShadowMesh(bikeBody, new THREE.CylinderGeometry(0.026, 0.028, 0.016, 12), chromeMat, 0.14, 1.044, -0.37);
+      this._addNoShadowMesh(bikeBody, new THREE.SphereGeometry(0.026, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), chromeMat, 0.14, 1.05, -0.37);
+      this._addNoShadowMesh(bikeBody, new THREE.BoxGeometry(0.018, 0.008, 0.01), darkMetalMat, 0.115, 1.044, -0.36);
 
       // Carnelian-and-white frame accent bands on top tube & down tube
-      this._addNoShadowMesh(bike.group, new THREE.CylinderGeometry(0.0235, 0.0235, 0.07, 10), whiteMat, 0, 0.858, -0.08, Math.PI / 2 - 0.065, 0, 0);
-      this._addNoShadowMesh(bike.group, new THREE.CylinderGeometry(0.0242, 0.0242, 0.025, 10), carnelianMat, 0, 0.858, -0.08, Math.PI / 2 - 0.065, 0, 0);
-      this._addNoShadowMesh(bike.group, new THREE.CylinderGeometry(0.0275, 0.0275, 0.065, 10), whiteMat, 0, 0.49, -0.11, 0.92, 0, 0);
+      this._addNoShadowMesh(bikeBody, new THREE.CylinderGeometry(0.0235, 0.0235, 0.07, 10), whiteMat, 0, 0.858, -0.08, Math.PI / 2 - 0.065, 0, 0);
+      this._addNoShadowMesh(bikeBody, new THREE.CylinderGeometry(0.0242, 0.0242, 0.025, 10), carnelianMat, 0, 0.858, -0.08, Math.PI / 2 - 0.065, 0, 0);
+      this._addNoShadowMesh(bikeBody, new THREE.CylinderGeometry(0.0275, 0.0275, 0.065, 10), whiteMat, 0, 0.49, -0.11, 0.92, 0, 0);
 
       // Spoke reflectors inside both wheels (rotate cleanly with wheel.rotation.x)
       const reflGeo = new THREE.BoxGeometry(0.018, 0.065, 0.026);
@@ -880,21 +928,22 @@ export class PlayerController {
     if (car && car.group) {
       this._wrapSteerPivot(car, 0, 'car');
       this._wrapSteerPivot(car, 1, 'car');
+      const carBody = car.bodyGroup || car.group;
 
       // Twin crisp white racing stripes along hood & rear trunk (Carnelian center divider over base stripe + twin raised white bands)
-      this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.075, 0.022, 1.59), carnelianMat, 0, 1.070, -1.12);
-      this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.075, 0.022, 0.97), carnelianMat, 0, 1.030, 1.48);
+      this._addNoShadowMesh(carBody, new THREE.BoxGeometry(0.075, 0.022, 1.59), carnelianMat, 0, 1.070, -1.12);
+      this._addNoShadowMesh(carBody, new THREE.BoxGeometry(0.075, 0.022, 0.97), carnelianMat, 0, 1.030, 1.48);
       for (const s of [-1, 1]) {
-        this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.115, 0.021, 1.585), whiteMat, s * 0.135, 1.070, -1.12);
-        this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.115, 0.021, 0.965), whiteMat, s * 0.135, 1.030, 1.48);
+        this._addNoShadowMesh(carBody, new THREE.BoxGeometry(0.115, 0.021, 1.585), whiteMat, s * 0.135, 1.070, -1.12);
+        this._addNoShadowMesh(carBody, new THREE.BoxGeometry(0.115, 0.021, 0.965), whiteMat, s * 0.135, 1.030, 1.48);
 
         // Chrome side-view mirrors flanking the windshield
-        this._addNoShadowMesh(car.group, new THREE.CylinderGeometry(0.014, 0.016, 0.11, 8), chromeMat, s * 0.84, 1.03, -0.44, 0, 0, -s * 0.35);
-        this._addNoShadowMesh(car.group, new THREE.BoxGeometry(0.13, 0.085, 0.055), chromeMat, s * 0.90, 1.09, -0.44, 0, -s * 0.12, 0);
+        this._addNoShadowMesh(carBody, new THREE.CylinderGeometry(0.014, 0.016, 0.11, 8), chromeMat, s * 0.84, 1.03, -0.44, 0, 0, -s * 0.35);
+        this._addNoShadowMesh(carBody, new THREE.BoxGeometry(0.13, 0.085, 0.055), chromeMat, s * 0.90, 1.09, -0.44, 0, -s * 0.12, 0);
 
         // Extended twin rear chrome exhaust tips with dark inner bore
-        this._addNoShadowMesh(car.group, new THREE.CylinderGeometry(0.048, 0.044, 0.16, 12), chromeMat, s * 0.52, 0.30, 2.13, Math.PI / 2, 0, 0);
-        this._addNoShadowMesh(car.group, new THREE.CylinderGeometry(0.034, 0.034, 0.03, 10), darkMetalMat, s * 0.52, 0.30, 2.20, Math.PI / 2, 0, 0);
+        this._addNoShadowMesh(carBody, new THREE.CylinderGeometry(0.048, 0.044, 0.16, 12), chromeMat, s * 0.52, 0.30, 2.13, Math.PI / 2, 0, 0);
+        this._addNoShadowMesh(carBody, new THREE.CylinderGeometry(0.034, 0.034, 0.03, 10), darkMetalMat, s * 0.52, 0.30, 2.20, Math.PI / 2, 0, 0);
       }
     }
 
@@ -903,6 +952,7 @@ export class PlayerController {
     if (tcat && tcat.group) {
       this._wrapSteerPivot(tcat, 0, 'tcat');
       this._wrapSteerPivot(tcat, 1, 'tcat');
+      const tcatBody = tcat.bodyGroup || tcat.group;
 
       // Front 2-bike transit rack wheel trays mounted to front bumper (bikeRackBar at y=0.72, z=-4.54)
       const rackGroup = new THREE.Group();
@@ -918,7 +968,7 @@ export class PlayerController {
       for (const sx of [-0.52, 0.52]) {
         this._addNoShadowMesh(rackGroup, new THREE.BoxGeometry(0.045, 0.045, 0.38), darkMetalMat, sx, 0.62, -4.65);
       }
-      tcat.group.add(rackGroup);
+      tcatBody.add(rackGroup);
 
       // Carnelian-and-white upper roofline trim stripe + side amber Route 30 LED strip
       const sideLedMat = new THREE.MeshStandardMaterial({
@@ -928,11 +978,11 @@ export class PlayerController {
         roughness: 0.2,
       });
       for (const s of [-1, 1]) {
-        this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(0.025, 0.11, 8.66), carnelianMat, s * 1.272, 2.93, 0);
-        this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(0.028, 0.035, 8.66), whiteMat, s * 1.274, 2.86, 0);
+        this._addNoShadowMesh(tcatBody, new THREE.BoxGeometry(0.025, 0.11, 8.66), carnelianMat, s * 1.272, 2.93, 0);
+        this._addNoShadowMesh(tcatBody, new THREE.BoxGeometry(0.028, 0.035, 8.66), whiteMat, s * 1.274, 2.86, 0);
         // Side amber Route 30 LED destination strip near front doors
-        this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(0.03, 0.18, 1.05), darkMetalMat, s * 1.275, 2.74, -2.92);
-        this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(0.034, 0.11, 0.94), sideLedMat, s * 1.278, 2.74, -2.92);
+        this._addNoShadowMesh(tcatBody, new THREE.BoxGeometry(0.03, 0.18, 1.05), darkMetalMat, s * 1.275, 2.74, -2.92);
+        this._addNoShadowMesh(tcatBody, new THREE.BoxGeometry(0.034, 0.11, 0.94), sideLedMat, s * 1.278, 2.74, -2.92);
       }
 
       // High-mount rear brake bar wired into tcat.taillights
@@ -942,8 +992,8 @@ export class PlayerController {
         emissiveIntensity: 1.8,
         roughness: 0.16,
       });
-      this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(1.18, 0.11, 0.04), darkMetalMat, 0, 2.86, 4.39);
-      const highBrakeBar = this._addNoShadowMesh(tcat.group, new THREE.BoxGeometry(1.08, 0.068, 0.048), highBrakeMat, 0, 2.86, 4.405);
+      this._addNoShadowMesh(tcatBody, new THREE.BoxGeometry(1.18, 0.11, 0.04), darkMetalMat, 0, 2.86, 4.39);
+      const highBrakeBar = this._addNoShadowMesh(tcatBody, new THREE.BoxGeometry(1.08, 0.068, 0.048), highBrakeMat, 0, 2.86, 4.405);
       if (tcat.taillights) {
         tcat.taillights.push(highBrakeBar);
       }
@@ -953,6 +1003,7 @@ export class PlayerController {
     const dragon = this.models.dragon;
     if (dragon && dragon.group) {
       this._wrapSteerPivot(dragon, 0, 'dragon');
+      const dragonBody = dragon.bodyGroup || dragon.group;
 
       // Sculpted emerald-and-Carnelian dorsal dragon fins along the spine cowling (upperSpine top at y=0.91)
       const finSpecs = [
@@ -963,7 +1014,7 @@ export class PlayerController {
       ];
       for (const f of finSpecs) {
         this._addNoShadowMesh(
-          dragon.group,
+          dragonBody,
           new THREE.ConeGeometry(0.052, f.h, 4),
           f.mat,
           0,
@@ -1044,7 +1095,7 @@ export class PlayerController {
     const bike = this.models.bike;
     if (bike && bike.group) {
       const bBeam = this._createHeadlightBeam(0.70, 4.2, 0, 0.94, -0.50);
-      bike.group.add(bBeam);
+      (bike.bodyGroup || bike.group).add(bBeam);
       lights.beams.bike.push(bBeam);
 
       bike.group.traverse((obj) => {
@@ -1058,9 +1109,10 @@ export class PlayerController {
     // Big Red Roadster: 2 warm beams + headlight/taillight materials
     const car = this.models.car;
     if (car && car.group) {
+      const carBeamParent = car.bodyGroup || car.group;
       for (const s of [-1, 1]) {
         const cBeam = this._createHeadlightBeam(1.05, 6.4, s * 0.72, 0.88, -1.99);
-        car.group.add(cBeam);
+        carBeamParent.add(cBeam);
         lights.beams.car.push(cBeam);
       }
       for (const hl of car.headlights || []) cacheMat(hl.material, lights.headlightMats.car);
@@ -1070,9 +1122,10 @@ export class PlayerController {
     // TCAT Route 30: 2 wide transit beams + warm interior cabin window glow planes
     const tcat = this.models.tcat;
     if (tcat && tcat.group) {
+      const tcatBeamParent = tcat.bodyGroup || tcat.group;
       for (const s of [-1, 1]) {
         const tBeam = this._createHeadlightBeam(1.35, 7.8, s * 0.92, 0.90, -4.40);
-        tcat.group.add(tBeam);
+        tcatBeamParent.add(tBeam);
         lights.beams.tcat.push(tBeam);
       }
       for (const hl of tcat.headlights || []) cacheMat(hl.material, lights.headlightMats.tcat);
@@ -1093,7 +1146,7 @@ export class PlayerController {
         for (let i = 0; i < 5; i++) {
           const zPos = -2.45 + i * 1.40;
           const glow = this._addNoShadowMesh(
-            tcat.group,
+            tcatBeamParent,
             paneGeo,
             cabinMat,
             s * 1.294,
@@ -1109,7 +1162,7 @@ export class PlayerController {
       }
       // Subtle warm glow on rear passenger window too
       const rearGlow = this._addNoShadowMesh(
-        tcat.group,
+        tcatBeamParent,
         new THREE.PlaneGeometry(1.98, 0.74),
         cabinMat,
         0,
@@ -1124,7 +1177,7 @@ export class PlayerController {
     const dragon = this.models.dragon;
     if (dragon && dragon.group) {
       const dBeam = this._createHeadlightBeam(0.88, 6.2, 0, 0.84, -1.46);
-      dragon.group.add(dBeam);
+      (dragon.bodyGroup || dragon.group).add(dBeam);
       lights.beams.dragon.push(dBeam);
 
       dragon.group.traverse((obj) => {
@@ -1704,11 +1757,28 @@ export class PlayerController {
     this.mode = mode;
     for (const m of Object.values(this.models)) m.group.visible = false;
 
-    // Reset brake lights & steering on mode switch
+    // Reset brake lights, steering, angular velocity, suspension & drift slip on mode switch
     this._steerAngle = 0;
+    this._yawVel = 0;
+    this._accelRate = 0;
+    this._suspPitch = 0;
+    this._suspPitchVel = 0;
+    this._suspRoll = 0;
+    this._suspRollVel = 0;
+    this._suspHeave = 0;
+    this._suspHeaveVel = 0;
+    this._driftSlip = 0;
+    this._landFlex = 0;
+    this._landFlexVel = 0;
+    for (const m of Object.values(this.models)) {
+      if (m.bodyGroup) {
+        m.bodyGroup.position.y = 0;
+        m.bodyGroup.rotation.set(0, 0, 0);
+      }
+    }
     this._setTaillightBrake(this.models.car, false);
     this._setTaillightBrake(this.models.tcat, false);
-    this.audio?.setVehicleMotion?.(mode, 0, false);
+    this.audio?.setVehicleMotion?.(mode, 0, false, 0);
 
     // Seamless momentum handoff between grounded modes and jetpack
     if (mode === 'jetpack' && prevMode !== 'jetpack') {
@@ -1821,6 +1891,12 @@ export class PlayerController {
   }
 
   _snapCamera() {
+    this._camPosVel.set(0, 0, 0);
+    this._lookPosVel.set(0, 0, 0);
+    this._camVelLead.set(0, 0, 0);
+    this._fovVel = 0;
+    this._camAccelLag = 0;
+    this._camLatShift = 0;
     const cfg = MODE_CONFIG[this.mode] || MODE_CONFIG.walk;
     if (this.cameraMode === 'firstPerson') {
       const eyeH = FIRST_PERSON_EYE_Y[this.mode] || 1.82;
@@ -1899,7 +1975,26 @@ export class PlayerController {
     this.camYaw = yaw;
     this._pitch = 0;
     this._roll = 0;
+    this._yawVel = 0;
+    this._accelRate = 0;
     this._steerAngle = 0;
+    this._suspPitch = 0;
+    this._suspPitchVel = 0;
+    this._suspRoll = 0;
+    this._suspRollVel = 0;
+    this._suspHeave = 0;
+    this._suspHeaveVel = 0;
+    this._driftSlip = 0;
+    this._landFlex = 0;
+    this._landFlexVel = 0;
+    this._torsoYaw = 0;
+    this._prevSlopePitch = 0;
+    for (const m of Object.values(this.models)) {
+      if (m.bodyGroup) {
+        m.bodyGroup.position.y = 0;
+        m.bodyGroup.rotation.set(0, 0, 0);
+      }
+    }
     this._camDip = 0;
     this._camDipVel = 0;
     this._camRoll = 0;
@@ -1910,42 +2005,57 @@ export class PlayerController {
 
   _updateBearAnimation(dt, t, forward, turn, boost) {
     const b = this.models.bear;
+    const sdt = Math.min(dt, 0.05);
     const damp8 = 1 - Math.exp(-8 * dt);
     const damp10 = 1 - Math.exp(-10 * dt);
+    const damp12 = 1 - Math.exp(-12 * dt);
     const absSpd = Math.abs(this.speed);
     const walkNorm = clamp(absSpd / 12, 0, 1.5);
+    const strideAmt = Math.min(1, walkNorm);
     const isFlying = this.mode === 'jetpack' && !this.grounded;
     const isWalking = this.grounded && absSpd > 0.35;
 
-    // 1. Damped squash-and-stretch spring on bear.group.scale
+    // 1. Damped squash-and-stretch spring on bear.group.scale & weighted landing flex spring
     const springF = (1 - this._squashY) * 120 - this._squashVel * 14;
-    this._squashVel += springF * dt;
-    this._squashY = clamp(this._squashY + this._squashVel * dt, 0.72, 1.24);
+    this._squashVel += springF * sdt;
+    this._squashY = clamp(this._squashY + this._squashVel * sdt, 0.72, 1.24);
     const invXZ = 1 / Math.sqrt(this._squashY);
     b.group.scale.set(invXZ, this._squashY, invXZ);
 
-    // 2. Vertical bob (idle breathing vs stride bounce vs hover) & torso roll
+    const flexF = -this._landFlex * 95 - this._landFlexVel * 13;
+    this._landFlexVel += flexF * sdt;
+    this._landFlex = clamp(this._landFlex + this._landFlexVel * sdt, 0, 1);
+
+    // 2. Vertical bob (idle breathing vs stride bounce vs hover), landing hip dip & corner banking roll
     let targetBobY = 0;
     let targetBearRoll = 0;
     if (isFlying) {
       targetBobY = Math.sin(t * 5.2) * 0.04;
       targetBearRoll = 0;
     } else if (isWalking) {
-      const bounceAmp = (boost ? 0.11 : 0.07) * Math.min(1, walkNorm);
+      const bounceAmp = (boost ? 0.11 : 0.07) * strideAmt;
       targetBobY = Math.abs(Math.sin(this.animTime)) * bounceAmp;
-      targetBearRoll = Math.sin(this.animTime) * 0.045 * Math.min(1, walkNorm) + turn * 0.11 * Math.min(1, walkNorm);
+      const strideSway = Math.sin(this.animTime) * 0.042 * strideAmt;
+      const cornerBank = clamp(this._yawVel * 0.062 * strideAmt, -0.16, 0.16);
+      targetBearRoll = strideSway + cornerBank;
     } else if (this.grounded) {
       // Idle breathing bob
       targetBobY = Math.sin(t * 2.4) * 0.025;
       targetBearRoll = Math.sin(t * 1.2) * 0.015;
     }
+    targetBobY -= this._landFlex * 0.16;
     b.group.position.y += (targetBobY - b.group.position.y) * damp10;
     b.group.rotation.z += (targetBearRoll - b.group.rotation.z) * damp8;
 
-    // Forward sprint torso lean & Libe Slope uphill/downhill posture
-    const targetSprintLean = (this.mode === 'walk' && this.grounded && boost && forward > 0.05)
-      ? -0.14 * clamp(absSpd / 16, 0, 1)
-      : 0;
+    // Speed-coupled forward torso lean, acceleration surge lean, landing crouch & Libe Slope posture
+    let targetSprintLean = 0;
+    if (this.mode === 'walk' && this.grounded) {
+      const speedLean = forward > 0.05
+        ? -(boost ? 0.16 : 0.055) * clamp(absSpd / (boost ? 18 : 12), 0, 1)
+        : 0;
+      const surgeLean = clamp(-this._accelRate * 0.0022, -0.075, 0.055);
+      targetSprintLean = speedLean + surgeLean - this._landFlex * 0.14;
+    }
     const targetSlopePosture = (this.mode === 'walk' && this.grounded)
       ? clamp(-this._slope.pitch * 0.35, -0.14, 0.10)
       : 0;
@@ -1953,7 +2063,23 @@ export class PlayerController {
     this._slopePosture += (targetSlopePosture - this._slopePosture) * damp8;
     b.group.rotation.x = this._sprintLean + this._slopePosture;
 
-    // 3. Limbs: jetpack superhero stabilizing pose vs lively stride vs airborne jump
+    // Subtle counter-rotating torso yaw twist opposite hip stride
+    const targetTorsoYaw = (isWalking && this._emote.blend < 0.2)
+      ? -Math.sin(this.animTime) * (boost ? 0.12 : 0.075) * strideAmt
+      : 0;
+    this._torsoYaw += (targetTorsoYaw - this._torsoYaw) * damp10;
+    if (b.torso) {
+      b.torso.rotation.y = this._torsoYaw;
+    }
+
+    // 3. Limbs with articulated knee & elbow sub-pivots
+    // Facing -Z: +rotX swings limb forward (-Z), -rotX swings limb backward (+Z).
+    // Thus elbow flexion is positive (+rotX) and knee flexion is negative (-rotX).
+    let targetLeftKnee = -this._landFlex * 0.72;
+    let targetRightKnee = -this._landFlex * 0.72;
+    let targetLeftElbow = 0.12 + this._landFlex * 0.32;
+    let targetRightElbow = 0.12 + this._landFlex * 0.32;
+
     if (isFlying) {
       const hoverFlutter = Math.sin(t * 8.5) * 0.06;
       const armSweep = 0.45 + Math.abs(forward) * (boost ? 0.22 : 0.12);
@@ -1971,6 +2097,10 @@ export class PlayerController {
       if (b.rightLeg) {
         b.rightLeg.rotation.x += (0.24 - Math.sin(t * 6.5) * 0.08 - b.rightLeg.rotation.x) * damp8;
       }
+      targetLeftKnee = -0.20;
+      targetRightKnee = -0.26;
+      targetLeftElbow = 0.20;
+      targetRightElbow = 0.20;
     } else if (!this.grounded) {
       // Walk jump pose
       if (b.leftArm) {
@@ -1983,23 +2113,47 @@ export class PlayerController {
       }
       if (b.leftLeg) b.leftLeg.rotation.x += (0.35 - b.leftLeg.rotation.x) * damp8;
       if (b.rightLeg) b.rightLeg.rotation.x += (-0.28 - b.rightLeg.rotation.x) * damp8;
+      targetLeftKnee = -0.45;
+      targetRightKnee = -0.65;
+      targetLeftElbow = 0.52;
+      targetRightElbow = 0.52;
     } else {
       // Grounded walk / sprint / idle
-      const swing = Math.min(1, absSpd / 8) * (boost ? 0.92 : 0.72);
+      const swing = Math.min(1, absSpd / 8) * (boost ? 0.92 : 0.70);
       const s = Math.sin(this.animTime);
+      const c = Math.cos(this.animTime - 0.35);
       const idleArm = isWalking ? 0 : Math.sin(t * 2.4) * 0.03;
-      const flare = isWalking ? 0.08 + (boost ? 0.06 : 0) : 0.04;
+      const flare = (isWalking ? 0.08 + (boost ? 0.06 : 0) : 0.04) + this._landFlex * 0.14;
+      const landHipFwd = this._landFlex * 0.42;
       if (b.leftArm) {
-        b.leftArm.rotation.x = s * swing + idleArm;
+        b.leftArm.rotation.x = s * swing + idleArm - this._landFlex * 0.15;
         b.leftArm.rotation.z += (-flare - b.leftArm.rotation.z) * damp8;
       }
       if (b.rightArm) {
-        b.rightArm.rotation.x = -s * swing + idleArm;
+        b.rightArm.rotation.x = -s * swing + idleArm - this._landFlex * 0.15;
         b.rightArm.rotation.z += (flare - b.rightArm.rotation.z) * damp8;
       }
-      if (b.leftLeg) b.leftLeg.rotation.x = -s * swing;
-      if (b.rightLeg) b.rightLeg.rotation.x = s * swing;
+      if (b.leftLeg) b.leftLeg.rotation.x = -s * swing + landHipFwd;
+      if (b.rightLeg) b.rightLeg.rotation.x = s * swing + landHipFwd;
+
+      if (isWalking) {
+        const kneeSwingAmp = boost ? 0.88 : 0.56;
+        targetLeftKnee = -((Math.max(0, c) * kneeSwingAmp + Math.max(0, -s) * 0.15) * strideAmt) - this._landFlex * 0.72;
+        targetRightKnee = -((Math.max(0, -c) * kneeSwingAmp + Math.max(0, s) * 0.15) * strideAmt) - this._landFlex * 0.72;
+
+        // Relaxed sway at walk (15-30 deg), athletic 45-70 deg pump on sprint
+        const sprintBlend = boost ? clamp((absSpd - 8) / 10, 0, 1) : 0;
+        const baseElbow = 0.18 + strideAmt * 0.18 + sprintBlend * 0.68;
+        const pumpAmp = 0.14 + sprintBlend * 0.24;
+        targetLeftElbow = baseElbow + Math.max(0, s) * pumpAmp * strideAmt + this._landFlex * 0.30;
+        targetRightElbow = baseElbow + Math.max(0, -s) * pumpAmp * strideAmt + this._landFlex * 0.30;
+      }
     }
+
+    if (b.leftKnee) b.leftKnee.rotation.x += (targetLeftKnee - b.leftKnee.rotation.x) * damp12;
+    if (b.rightKnee) b.rightKnee.rotation.x += (targetRightKnee - b.rightKnee.rotation.x) * damp12;
+    if (b.leftElbow) b.leftElbow.rotation.x += (targetLeftElbow - b.leftElbow.rotation.x) * damp12;
+    if (b.rightElbow) b.rightElbow.rotation.x += (targetRightElbow - b.rightElbow.rotation.x) * damp12;
 
     // 4. Expressive head look-into-turn & pitch
     if (b.head) {
@@ -2050,6 +2204,9 @@ export class PlayerController {
         b.rightArm.rotation.x += (waveRx - b.rightArm.rotation.x) * w;
         b.rightArm.rotation.z += (waveRz - b.rightArm.rotation.z) * w;
       }
+      if (b.rightElbow) {
+        b.rightElbow.rotation.x += ((0.22 + Math.sin(t * 14) * 0.12) - b.rightElbow.rotation.x) * w;
+      }
       if (b.head) {
         b.head.rotation.z += (0.16 * w - b.head.rotation.z) * damp10;
         b.head.rotation.y += (-0.18 * w);
@@ -2067,6 +2224,8 @@ export class PlayerController {
         b.rightArm.rotation.x += (cheerRx - b.rightArm.rotation.x) * w;
         b.rightArm.rotation.z += (0.42 + bounce * 0.5 - b.rightArm.rotation.z) * w;
       }
+      if (b.leftElbow) b.leftElbow.rotation.x += (0.24 - b.leftElbow.rotation.x) * w;
+      if (b.rightElbow) b.rightElbow.rotation.x += (0.24 - b.rightElbow.rotation.x) * w;
       if (b.head) {
         b.head.rotation.x += (-0.16 * w);
       }
@@ -2119,11 +2278,13 @@ export class PlayerController {
     if (this.keys.KeyQ) this.camYaw += 1.9 * dt;
     if (this.keys.KeyE) this.camYaw -= 1.9 * dt;
 
+    const sdt = Math.min(dt, 0.05);
     const maxSpd = boost ? cfg.sprintSpeed : cfg.maxSpeed;
     const wasGrounded = this.grounded;
     const prevVy = this.vy;
     this._prevSpeed = this.speed;
     this._dustCooldown = Math.max(0, this._dustCooldown - dt);
+    this._driftDustCooldown = Math.max(0, this._driftDustCooldown - dt);
     this._carExhaustCooldown = Math.max(0, this._carExhaustCooldown - dt);
     this._airBrakeCooldown = Math.max(0, this._airBrakeCooldown - dt);
     this._sprintBurstCooldown = Math.max(0, this._sprintBurstCooldown - dt);
@@ -2135,6 +2296,7 @@ export class PlayerController {
     this._prevJumpUp = jumpUp;
     let braking = false;
     let brakingAir = false;
+    let driftNorm = 0;
 
     if (this._emote.active && (boost || jumpUp || descend || Math.abs(this.speed) > 4.5)) {
       this._emote.active = null;
@@ -2144,10 +2306,15 @@ export class PlayerController {
       this._coyoteTimer = 0;
       this._jumpBufferTimer = 0;
       this._wasSprinting = false;
+      this._driftSlip = 0;
       // Free 3D jetpack flight with hover stabilization, X-key air-brake & ground-effect cushion
-      this.yaw += turn * cfg.turnSpeed * dt;
+      const targetJpYawVel = turn * cfg.turnSpeed;
+      this._yawVel += (targetJpYawVel - this._yawVel) * (1 - Math.exp(-(turn !== 0 ? 10.5 : 12.0) * dt));
+      if (Math.abs(this._yawVel) < 0.0005 && turn === 0) this._yawVel = 0;
+      const dYawJp = this._yawVel * dt;
+      this.yaw += dYawJp;
       if (this.cameraMode === 'firstPerson' && Math.abs(turn) > 0.01 && !this.dragging) {
-        this.camYaw += turn * cfg.turnSpeed * dt;
+        this.camYaw += dYawJp;
       } else if (!this.dragging) {
         // Gently align camera behind flying bear
         const diff = Math.atan2(Math.sin(this.yaw - this.camYaw), Math.cos(this.yaw - this.camYaw));
@@ -2238,6 +2405,8 @@ export class PlayerController {
       }
       this.altitude = Math.max(0, this.pos.y - groundY);
       this.speed = Math.hypot(this.vel.x, this.vel.z);
+      const rawJpAccel = (this.speed - this._prevSpeed) / Math.max(dt, 0.001);
+      this._accelRate += (rawJpAccel - this._accelRate) * (1 - Math.exp(-8.0 * dt));
 
       const activeThrust = this.grounded && !jumpUp ? 0 : thrust;
       const hovering = !this.grounded && !jumpUp && !descend && !boost && !brakingAir && this.speed < 5;
@@ -2296,9 +2465,42 @@ export class PlayerController {
         this._roll += (targetRoll - this._roll) * orientDamp;
       }
     } else {
-      // Grounded walking / cycling / driving physics
-      const turnFactor = this.mode === 'walk' ? 1 : (Math.abs(this.speed) > 0.5 ? Math.sign(this.speed) : 1);
-      const dYaw = turn * cfg.turnSpeed * dt * turnFactor;
+      // Grounded walking / cycling / driving physics with weighted momentum & responsive angular turn-in
+      const absSpdPre = Math.abs(this.speed);
+      const normSpdPre = clamp(absSpdPre / cfg.sprintSpeed, 0, 1);
+      const turnFactor = this.mode === 'walk' ? 1 : (absSpdPre > 0.5 ? Math.sign(this.speed) : 1);
+
+      // Speed-scaled turn authority: nimble low-speed pivot/parking, weighted sweeping arcs at high speed
+      let turnAuthority = 1.0;
+      let yawInRate = 10.5;
+      let yawOutRate = 12.0;
+      if (this.mode === 'walk') {
+        turnAuthority = 1.08 - 0.26 * normSpdPre;
+        yawInRate = 14.5;
+        yawOutRate = 16.5;
+      } else if (this.mode === 'car') {
+        const lowGate = 0.38 + 0.62 * clamp(absSpdPre / 2.6, 0, 1);
+        turnAuthority = lowGate * (1.04 - 0.38 * normSpdPre);
+        yawInRate = 9.0;
+        yawOutRate = 11.5;
+      } else if (this.mode === 'tcat') {
+        const lowGate = 0.32 + 0.68 * clamp(absSpdPre / 3.0, 0, 1);
+        turnAuthority = lowGate * (1.0 - 0.36 * normSpdPre);
+        yawInRate = 6.5;
+        yawOutRate = 8.5;
+      } else {
+        // bike & dragon
+        const lowGate = 0.55 + 0.45 * clamp(absSpdPre / 2.0, 0, 1);
+        turnAuthority = lowGate * (1.05 - 0.28 * normSpdPre);
+        yawInRate = 10.5;
+        yawOutRate = 12.5;
+      }
+
+      const targetYawVel = turn * cfg.turnSpeed * turnAuthority * turnFactor;
+      const yawRate = turn !== 0 ? yawInRate : yawOutRate;
+      this._yawVel += (targetYawVel - this._yawVel) * (1 - Math.exp(-yawRate * dt));
+      if (Math.abs(this._yawVel) < 0.0005 && turn === 0) this._yawVel = 0;
+      const dYaw = this._yawVel * dt;
       this.yaw += dYaw;
 
       if (this.cameraMode === 'firstPerson' && this.mode === 'walk') {
@@ -2315,24 +2517,69 @@ export class PlayerController {
         this.camYaw += diff * Math.min(1, dt * 3.5);
       }
 
+      // Weighted acceleration, natural coasting & snappy counter-steer / active braking curves
       const gradeScale = (this.mode === 'walk' && this.grounded)
         ? clamp(1 - this._slope.pitch * 0.45, 0.84, 1.12)
         : 1.0;
       const targetSpeed = forward * maxSpd * gradeScale;
-      const isCounterSteer = this.mode === 'walk' && forward !== 0 && Math.abs(this.speed) > 0.25
-        && Math.sign(forward) !== Math.sign(this.speed);
-      const rate = isCounterSteer
-        ? cfg.accel * 2.4
-        : (Math.abs(targetSpeed) > Math.abs(this.speed) ? cfg.accel : cfg.accel * 1.45);
+      const isCounterSteer = forward !== 0 && absSpdPre > 0.3 && Math.sign(forward) !== Math.sign(this.speed);
+      let rate;
+      if (isCounterSteer) {
+        const brakeMult = this.mode === 'walk' ? 2.7
+          : (this.mode === 'car' ? 2.3 : (this.mode === 'tcat' ? 1.9 : 2.2));
+        rate = cfg.accel * brakeMult;
+      } else if (forward === 0) {
+        const coastMult = this.mode === 'walk' ? 1.05
+          : (this.mode === 'car' ? 0.36 : (this.mode === 'tcat' ? 0.32 : (this.mode === 'bike' ? 0.42 : 0.40)));
+        rate = cfg.accel * (coastMult + normSpdPre * 0.16);
+      } else if (Math.abs(targetSpeed) < absSpdPre) {
+        // Released sprint/boost while still holding throttle: smooth overrun bleed
+        rate = cfg.accel * (this.mode === 'walk' ? 0.95 : 0.62);
+      } else {
+        // Weighted launch torque ramp from rest + smooth top-end taper
+        const spdRatio = clamp(absSpdPre / Math.max(1, maxSpd), 0, 1);
+        const minLaunch = this.mode === 'walk' ? 0.72 : (this.mode === 'tcat' ? 0.50 : 0.58);
+        const launchRamp = minLaunch + (1 - minLaunch) * clamp(spdRatio / 0.24, 0, 1);
+        const topTaper = 1 - 0.22 * spdRatio * spdRatio;
+        rate = cfg.accel * launchRamp * topTaper;
+      }
       const dv = targetSpeed - this.speed;
       this.speed += Math.sign(dv) * Math.min(Math.abs(dv), rate * dt);
 
-      const fwdX = -Math.sin(this.yaw);
-      const fwdZ = -Math.cos(this.yaw);
-      this.pos.x += fwdX * this.speed * dt;
-      this.pos.z += fwdZ * this.speed * dt;
+      // Subtle controllable drift slip for Roadster (car) and Dragon Rocket in high-speed turns
+      const normSpd = clamp(Math.abs(this.speed) / cfg.sprintSpeed, 0, 1);
+      if ((this.mode === 'car' || this.mode === 'dragon') && this.grounded && normSpd > 0.52 && Math.abs(turn) > 0.4 && this.speed > 4) {
+        const slipIntensity = clamp((normSpd - 0.52) / 0.48, 0, 1) * Math.abs(turn);
+        const maxSlip = this.mode === 'car' ? 0.24 : 0.11;
+        const targetSlip = Math.sign(turn) * slipIntensity * maxSlip;
+        this._driftSlip += (targetSlip - this._driftSlip) * (1 - Math.exp(-5.5 * dt));
+      } else {
+        this._driftSlip += (0 - this._driftSlip) * (1 - Math.exp(-9.0 * dt));
+        if (Math.abs(this._driftSlip) < 0.001) this._driftSlip = 0;
+      }
+      const maxModeSlip = this.mode === 'car' ? 0.24 : 0.11;
+      driftNorm = (this.mode === 'car' || this.mode === 'dragon')
+        ? clamp(Math.abs(this._driftSlip) / maxModeSlip, 0, 1)
+        : 0;
+
+      // Travel direction lags visual heading slightly during drift; sync this.vel for seamless handoff & look-ahead
+      const travelYaw = this.yaw - this._driftSlip * 0.72;
+      const moveVx = -Math.sin(travelYaw) * this.speed;
+      const moveVz = -Math.cos(travelYaw) * this.speed;
+      this.pos.x += moveVx * dt;
+      this.pos.z += moveVz * dt;
+      this.vel.set(moveVx, this.vy, moveVz);
 
       const groundY = this.terrain.getHeight(this.pos.x, this.pos.z);
+
+      // Subtle rear-tire drift dust puffs
+      if (this.grounded && driftNorm > 0.22 && this._driftDustCooldown <= 0) {
+        this._driftDustCooldown = this.mode === 'car' ? 0.095 : 0.13;
+        const rearDist = this.mode === 'car' ? 1.28 : 0.86;
+        const rearX = this.pos.x + Math.sin(this.yaw) * rearDist;
+        const rearZ = this.pos.z + Math.cos(this.yaw) * rearDist;
+        this._spawnDustBurst(rearX, groundY, rearZ, this.mode === 'car' ? 4 : 3, 1.4 + driftNorm * 1.3);
+      }
 
       // Walk-mode sprint ignition feel (subtle squash impulse + 4-particle dust puff)
       const isSprintingNow = this.mode === 'walk' && this.grounded && boost && Math.abs(forward) > 0.05;
@@ -2395,44 +2642,71 @@ export class PlayerController {
       if (bear.flameL) bear.flameL.visible = false;
       if (bear.flameR) bear.flameR.visible = false;
 
-      // Terrain slope alignment + suspension squat/dive + vehicle banking
-      const normSpd = clamp(Math.abs(this.speed) / cfg.sprintSpeed, 0, 1);
+      // Terrain slope alignment + second-order spring-damped vehicle suspension & two-wheeler lean
       const accelRate = (this.speed - this._prevSpeed) / Math.max(dt, 0.001);
+      this._accelRate += (accelRate - this._accelRate) * (1 - Math.exp(-10.0 * dt));
       const orientDamp = 1 - Math.exp(-9.0 * dt);
+      const suspCfg = VEHICLE_SUSP_CONFIG[this.mode];
 
       if (this.grounded) {
+        this._prevSlopePitch = this._slope.pitch;
         this._sampleTerrainSlope(this.pos.x, this.pos.z, this.yaw, SLOPE_HALF_SPAN[this.mode] || 1.0);
         let slopePitchWeight = 1.0;
         let slopeRollWeight = 1.0;
-        let accelPitch = 0;
         let bankRoll = 0;
 
         if (this.mode === 'walk') {
           slopePitchWeight = 0.45;
           slopeRollWeight = 0.35;
         } else if (this.mode === 'bike') {
-          accelPitch = clamp(accelRate * 0.0022, -0.08, 0.08);
-          bankRoll = turn * normSpd * 0.26;
+          bankRoll = clamp(this._yawVel * 0.115 * normSpd, -0.28, 0.28);
         } else if (this.mode === 'dragon') {
-          accelPitch = clamp(accelRate * 0.002, -0.1, 0.1);
-          bankRoll = turn * normSpd * 0.34;
-        } else if (this.mode === 'car') {
-          accelPitch = clamp(accelRate * 0.0016, -0.07, 0.06);
-          bankRoll = -turn * normSpd * 0.085; // outward suspension body roll
-        } else if (this.mode === 'tcat') {
-          accelPitch = clamp(accelRate * 0.0014, -0.05, 0.05);
-          bankRoll = -turn * normSpd * 0.065; // outward transit bus body roll
+          bankRoll = clamp(this._yawVel * 0.145 * normSpd, -0.36, 0.36);
         }
 
-        const targetPitch = clamp(this._slope.pitch * slopePitchWeight + accelPitch, -0.42, 0.42);
+        const targetPitch = clamp(this._slope.pitch * slopePitchWeight, -0.42, 0.42);
         const targetRoll = clamp(this._slope.roll * slopeRollWeight + bankRoll, -0.42, 0.42);
         this._pitch += (targetPitch - this._pitch) * orientDamp;
         this._roll += (targetRoll - this._roll) * orientDamp;
+
+        if (suspCfg) {
+          // Longitudinal acceleration squat / braking nose-dive spring
+          const targetSuspPitch = clamp(this._accelRate * suspCfg.pitchGain, -suspCfg.pitchMax, suspCfg.pitchMax);
+          const spForce = (targetSuspPitch - this._suspPitch) * suspCfg.pitchK - this._suspPitchVel * suspCfg.pitchD;
+          this._suspPitchVel += spForce * sdt;
+          this._suspPitch = clamp(this._suspPitch + this._suspPitchVel * sdt, -suspCfg.pitchMax * 1.4, suspCfg.pitchMax * 1.4);
+
+          // Lateral cornering G-force outward body roll spring (speed * _yawVel)
+          const latG = this.speed * this._yawVel;
+          const targetSuspRoll = clamp(-latG * suspCfg.rollGain, -suspCfg.rollMax, suspCfg.rollMax);
+          const srForce = (targetSuspRoll - this._suspRoll) * suspCfg.rollK - this._suspRollVel * suspCfg.rollD;
+          this._suspRollVel += srForce * sdt;
+          this._suspRoll = clamp(this._suspRoll + this._suspRollVel * sdt, -suspCfg.rollMax * 1.4, suspCfg.rollMax * 1.4);
+
+          // Terrain slope-change bump heave excitation
+          const slopeRate = (this._slope.pitch - this._prevSlopePitch) / Math.max(sdt, 0.008);
+          if (Math.abs(slopeRate) > 0.05 && Math.abs(this.speed) > 2.0) {
+            this._suspHeaveVel += clamp(-slopeRate * 0.065 * normSpd, -0.45, 0.45) * sdt * 25;
+          }
+          const shForce = -this._suspHeave * suspCfg.heaveK - this._suspHeaveVel * suspCfg.heaveD;
+          this._suspHeaveVel += shForce * sdt;
+          this._suspHeave = clamp(this._suspHeave + this._suspHeaveVel * sdt, -suspCfg.heaveMax, suspCfg.heaveMax * 0.75);
+        }
       } else {
         const airPitch = clamp(this.vy * 0.015, -0.26, 0.26);
-        const airRoll = (this.mode === 'bike' || this.mode === 'dragon') ? turn * 0.22 : 0;
+        const airRoll = (this.mode === 'bike' || this.mode === 'dragon') ? clamp(this._yawVel * 0.1, -0.24, 0.24) : 0;
         this._pitch += (airPitch - this._pitch) * (1 - Math.exp(-5.5 * dt));
         this._roll += (airRoll - this._roll) * (1 - Math.exp(-5.5 * dt));
+
+        if (suspCfg) {
+          // Unload suspension springs smoothly in mid-air
+          this._suspPitchVel += (-this._suspPitch * suspCfg.pitchK * 0.5 - this._suspPitchVel * suspCfg.pitchD) * sdt;
+          this._suspPitch += this._suspPitchVel * sdt;
+          this._suspRollVel += (-this._suspRoll * suspCfg.rollK * 0.5 - this._suspRollVel * suspCfg.rollD) * sdt;
+          this._suspRoll += this._suspRollVel * sdt;
+          this._suspHeaveVel += ((suspCfg.heaveMax * 0.35 - this._suspHeave) * suspCfg.heaveK * 0.4 - this._suspHeaveVel * suspCfg.heaveD) * sdt;
+          this._suspHeave = clamp(this._suspHeave + this._suspHeaveVel * sdt, -suspCfg.heaveMax, suspCfg.heaveMax * 0.75);
+        }
       }
 
       // Reactive brake lights across vehicles (car, TCAT, bike rear reflector, dragon tail glow)
@@ -2507,11 +2781,14 @@ export class PlayerController {
       }
     }
 
-    // Detect landing impact (squash, dust burst, expanding landing ring, camera dip, landing audio)
+    // Detect landing impact (squash, landing knee flex, vehicle suspension heave, dust burst, expanding landing ring, camera dip, audio)
     if (!wasGrounded && this.grounded && prevVy < -3.0) {
       const impact = Math.abs(prevVy);
       this._squashY = Math.max(0.76, 1 - Math.min(0.22, impact * 0.012));
       this._squashVel = -1.4;
+      this._landFlexVel += Math.min(7.5, impact * 0.48);
+      this._suspHeaveVel -= Math.min(2.6, impact * 0.16);
+      this._suspPitchVel -= Math.min(0.6, impact * 0.035);
       this._earBounce = Math.min(1, impact * 0.08);
       this._camDipVel += Math.min(4.2, impact * 0.2);
       if (prevVy < -5.0) {
@@ -2546,6 +2823,11 @@ export class PlayerController {
       }
     } else {
       const m = this.models[this.mode];
+      if (m && m.bodyGroup) {
+        m.bodyGroup.position.y = this._suspHeave;
+        m.bodyGroup.rotation.x = this._suspPitch;
+        m.bodyGroup.rotation.z = this._suspRoll;
+      }
       if (m && m.wheels) {
         const radius = WHEEL_RADIUS[this.mode] || 0.4;
         const dTheta = (this.speed * dt) / radius;
@@ -2585,19 +2867,23 @@ export class PlayerController {
     const altNorm = clamp(this.altitude / 90, 0, 1);
     const windLevel = clamp(speedForWind * 0.85 + altNorm * 0.42 + vertSpeedNorm * 0.35, 0, 1);
     this.audio?.setWindLevel?.(windLevel, altNorm, vertSpeedNorm);
-    this.audio?.setVehicleMotion?.(this.mode, speedNorm, boost);
+    this.audio?.setVehicleMotion?.(this.mode, speedNorm, boost, driftNorm);
     this.audio?.updateAmbient?.(this.pos, dt);
 
     // Update single-draw-call instanced particle system & pooled landing rings
     this._updateParticles(dt);
     this._updateLandingRings(dt);
 
-    // Speed-reactive zero-GC multi-mode camera (follow, shoulder, firstPerson)
+    // Speed-reactive zero-GC multi-mode camera (spring-damped follow/shoulder, velocity look-ahead, dynamic FOV)
     const fovAdd = (FOV_BOOST_MAX[this.mode] || 3) * fovSpeedNorm
       + (this.mode === 'jetpack' ? vertSpeedNorm * 2.2 : 0)
-      + ((this.mode === 'jetpack' || this.mode === 'dragon') && boost ? 3 * Math.max(0.35, fovSpeedNorm) : 0);
-    const targetFov = BASE_FOV + fovAdd;
-    const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-5.5 * dt));
+      + ((this.mode === 'jetpack' || this.mode === 'dragon') && boost ? 3 * Math.max(0.35, fovSpeedNorm) : 0)
+      + (this.mode === 'walk' && boost && speedNorm > 0.5 ? 1.8 * speedNorm : 0)
+      + clamp(this._accelRate * 0.03, -1.2, 2.0);
+    const targetFov = clamp(BASE_FOV + fovAdd, BASE_FOV, 72);
+    const fovForce = (targetFov - this.camera.fov) * 36 - this._fovVel * 11.4;
+    this._fovVel += fovForce * sdt;
+    const nextFov = clamp(this.camera.fov + this._fovVel * sdt, BASE_FOV - 1, 72.5);
     if (Math.abs(nextFov - this.camera.fov) > 0.01) {
       this.camera.fov = nextFov;
       this.camera.updateProjectionMatrix();
@@ -2605,8 +2891,8 @@ export class PlayerController {
 
     // Damped vertical landing-impact camera dip spring
     const dipForce = -this._camDip * 90 - this._camDipVel * 12;
-    this._camDipVel += dipForce * dt;
-    this._camDip = clamp(this._camDip + this._camDipVel * dt, -0.1, 0.75);
+    this._camDipVel += dipForce * sdt;
+    this._camDip = clamp(this._camDip + this._camDipVel * sdt, -0.1, 0.75);
 
     // Subtle grounded walk head-bob for first-person mode (damped to 0 when idle/flying/vehicle)
     const isFpWalking = this.cameraMode === 'firstPerson' && this.mode === 'walk' && this.grounded && Math.abs(this.speed) > 0.35;
@@ -2617,19 +2903,37 @@ export class PlayerController {
     this._headBobY += (targetHeadBobY - this._headBobY) * bobDamp;
     this._headBobSway += (targetHeadBobSway - this._headBobSway) * bobDamp;
 
-    const leadFwdX = -Math.sin(this.yaw);
-    const leadFwdZ = -Math.cos(this.yaw);
-    const leadDist = speedNorm * ((this.mode === 'jetpack' || this.mode === 'dragon') ? 3.2 : 1.7);
-    const leadY = this.mode === 'jetpack' ? clamp(this.vy * 0.075, -1.2, 1.4) : 0;
+    // Velocity & cornering look-ahead + elastic acceleration pullback / braking compression
+    const leadCfg = CAM_LEAD_CONFIG[this.mode] || CAM_LEAD_CONFIG.walk;
+    let rawLeadX = this.vel.x * leadCfg.time;
+    let rawLeadZ = this.vel.z * leadCfg.time;
+    const rawHorizLen = Math.hypot(rawLeadX, rawLeadZ);
+    if (rawHorizLen > leadCfg.maxHoriz) {
+      const s = leadCfg.maxHoriz / rawHorizLen;
+      rawLeadX *= s;
+      rawLeadZ *= s;
+    }
+    const rawLeadY = this.mode === 'jetpack' ? clamp(this.vy * 0.08, -1.3, 1.5) : clamp(this.vy * 0.035, -0.45, 0.55);
+    const leadDamp = 1 - Math.exp(-5.8 * sdt);
+    this._camVelLead.x += (rawLeadX - this._camVelLead.x) * leadDamp;
+    this._camVelLead.y += (rawLeadY - this._camVelLead.y) * leadDamp;
+    this._camVelLead.z += (rawLeadZ - this._camVelLead.z) * leadDamp;
+
+    const targetLatShift = clamp(this._yawVel * leadCfg.latGain * (0.35 + speedNorm * 0.65), -1.45, 1.45);
+    this._camLatShift += (targetLatShift - this._camLatShift) * (1 - Math.exp(-5.2 * sdt));
+
+    const targetAccelLag = clamp(this._accelRate * 0.0022 + (boost && speedNorm > 0.35 ? 0.035 : 0), -0.06, 0.11);
+    this._camAccelLag += (targetAccelLag - this._camAccelLag) * (1 - Math.exp(-5.0 * sdt));
+
+    const camRightX = Math.cos(this.camYaw);
+    const camRightZ = -Math.sin(this.camYaw);
 
     if (this.cameraMode === 'firstPerson') {
       const eyeH = FIRST_PERSON_EYE_Y[this.mode] || 1.82;
-      const rightX = Math.cos(this.camYaw);
-      const rightZ = -Math.sin(this.camYaw);
       this._desiredCam.set(
-        this.pos.x + rightX * this._headBobSway,
+        this.pos.x + camRightX * this._headBobSway,
         this.pos.y + eyeH + this._headBobY - this._camDip * 0.35,
-        this.pos.z + rightZ * this._headBobSway
+        this.pos.z + camRightZ * this._headBobSway
       );
       const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.55;
       if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
@@ -2646,48 +2950,64 @@ export class PlayerController {
       );
       this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-20.0 * dt));
     } else if (this.cameraMode === 'shoulder') {
-      const pullback = 1 + speedNorm * (boost ? 0.12 : 0.06);
+      const pullback = 1 + speedNorm * (boost ? 0.10 : 0.05) + this._camAccelLag * 0.75;
       const dist = cfg.camDist * 0.52 * this.camZoom * pullback;
       const horiz = Math.cos(this.camPitch) * dist;
       const vert = Math.sin(this.camPitch) * dist + cfg.camH * 0.34;
-      const rightX = Math.cos(this.camYaw);
-      const rightZ = -Math.sin(this.camYaw);
 
       this._desiredCam.set(
-        this.pos.x + Math.sin(this.camYaw) * horiz + rightX * 0.92,
+        this.pos.x + Math.sin(this.camYaw) * horiz + camRightX * 0.92,
         this.pos.y + vert - this._camDip * 0.45,
-        this.pos.z + Math.cos(this.camYaw) * horiz + rightZ * 0.92
+        this.pos.z + Math.cos(this.camYaw) * horiz + camRightZ * 0.92
       );
       this._resolveTerrainCameraClearance(
-        this.pos.x + rightX * 0.58,
+        this.pos.x + camRightX * 0.58,
         this.pos.y + 1.85,
-        this.pos.z + rightZ * 0.58,
+        this.pos.z + camRightZ * 0.58,
         1.35,
         dt,
         false
       );
 
-      this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-10.5 * dt));
-      const postShoulderFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.0;
-      if (this.camera.position.y < postShoulderFloor) this.camera.position.y = postShoulderFloor;
+      // Second-order spring-damper camera follow (tighter over-the-shoulder stiffness)
+      const pK = 88;
+      const pD = 17.6;
+      this._camPosVel.x += ((this._desiredCam.x - this.camera.position.x) * pK - this._camPosVel.x * pD) * sdt;
+      this._camPosVel.y += ((this._desiredCam.y - this.camera.position.y) * pK - this._camPosVel.y * pD) * sdt;
+      this._camPosVel.z += ((this._desiredCam.z - this.camera.position.z) * pK - this._camPosVel.z * pD) * sdt;
+      this.camera.position.x += this._camPosVel.x * sdt;
+      this.camera.position.y += this._camPosVel.y * sdt;
+      this.camera.position.z += this._camPosVel.z * sdt;
 
-      const shoulderAhead = 3.2 + leadDist;
+      const postShoulderFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.0;
+      if (this.camera.position.y < postShoulderFloor) {
+        this.camera.position.y = postShoulderFloor;
+        if (this._camPosVel.y < 0) this._camPosVel.y = 0;
+      }
+
       this._lookTarget.set(
-        this.pos.x - Math.sin(this.camYaw) * shoulderAhead + rightX * 0.58,
-        this.pos.y + 1.85 + leadY * 0.6 - this._camDip * 0.7,
-        this.pos.z - Math.cos(this.camYaw) * shoulderAhead + rightZ * 0.58
+        this.pos.x - Math.sin(this.camYaw) * 3.0 + this._camVelLead.x * 0.65 + camRightX * (0.58 - this._camLatShift * 0.55),
+        this.pos.y + 1.85 + this._camVelLead.y * 0.6 - this._camDip * 0.7,
+        this.pos.z - Math.cos(this.camYaw) * 3.0 + this._camVelLead.z * 0.65 + camRightZ * (0.58 - this._camLatShift * 0.55)
       );
-      this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-12.0 * dt));
+      const lK = 110;
+      const lD = 20.0;
+      this._lookPosVel.x += ((this._lookTarget.x - this._smoothLookAt.x) * lK - this._lookPosVel.x * lD) * sdt;
+      this._lookPosVel.y += ((this._lookTarget.y - this._smoothLookAt.y) * lK - this._lookPosVel.y * lD) * sdt;
+      this._lookPosVel.z += ((this._lookTarget.z - this._smoothLookAt.z) * lK - this._lookPosVel.z * lD) * sdt;
+      this._smoothLookAt.x += this._lookPosVel.x * sdt;
+      this._smoothLookAt.y += this._lookPosVel.y * sdt;
+      this._smoothLookAt.z += this._lookPosVel.z * sdt;
     } else {
-      const pullback = 1 + speedNorm * (boost ? 0.16 : 0.08);
+      const pullback = 1 + speedNorm * (boost ? 0.14 : 0.07) + this._camAccelLag;
       const dist = cfg.camDist * this.camZoom * pullback;
       const horiz = Math.cos(this.camPitch) * dist;
       const vert = Math.sin(this.camPitch) * dist + cfg.camH * 0.45;
 
       this._desiredCam.set(
-        this.pos.x + Math.sin(this.camYaw) * horiz,
+        this.pos.x + Math.sin(this.camYaw) * horiz - camRightX * this._camLatShift * 0.35,
         this.pos.y + vert - this._camDip * 0.5,
-        this.pos.z + Math.cos(this.camYaw) * horiz
+        this.pos.z + Math.cos(this.camYaw) * horiz - camRightZ * this._camLatShift * 0.35
       );
       this._resolveTerrainCameraClearance(
         this.pos.x,
@@ -2698,16 +3018,35 @@ export class PlayerController {
         false
       );
 
-      this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-8.5 * dt));
+      // Second-order spring-damper chase camera follow
+      const pK = 68;
+      const pD = 15.2;
+      this._camPosVel.x += ((this._desiredCam.x - this.camera.position.x) * pK - this._camPosVel.x * pD) * sdt;
+      this._camPosVel.y += ((this._desiredCam.y - this.camera.position.y) * pK - this._camPosVel.y * pD) * sdt;
+      this._camPosVel.z += ((this._desiredCam.z - this.camera.position.z) * pK - this._camPosVel.z * pD) * sdt;
+      this.camera.position.x += this._camPosVel.x * sdt;
+      this.camera.position.y += this._camPosVel.y * sdt;
+      this.camera.position.z += this._camPosVel.z * sdt;
+
       const postFollowFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.25;
-      if (this.camera.position.y < postFollowFloor) this.camera.position.y = postFollowFloor;
+      if (this.camera.position.y < postFollowFloor) {
+        this.camera.position.y = postFollowFloor;
+        if (this._camPosVel.y < 0) this._camPosVel.y = 0;
+      }
 
       this._lookTarget.set(
-        this.pos.x + leadFwdX * leadDist,
-        this.pos.y + 2.2 + leadY - this._camDip,
-        this.pos.z + leadFwdZ * leadDist
+        this.pos.x + this._camVelLead.x - camRightX * this._camLatShift * 0.75,
+        this.pos.y + 2.2 + this._camVelLead.y - this._camDip,
+        this.pos.z + this._camVelLead.z - camRightZ * this._camLatShift * 0.75
       );
-      this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-10.5 * dt));
+      const lK = 92;
+      const lD = 18.2;
+      this._lookPosVel.x += ((this._lookTarget.x - this._smoothLookAt.x) * lK - this._lookPosVel.x * lD) * sdt;
+      this._lookPosVel.y += ((this._lookTarget.y - this._smoothLookAt.y) * lK - this._lookPosVel.y * lD) * sdt;
+      this._lookPosVel.z += ((this._lookTarget.z - this._smoothLookAt.z) * lK - this._lookPosVel.z * lD) * sdt;
+      this._smoothLookAt.x += this._lookPosVel.x * sdt;
+      this._smoothLookAt.y += this._lookPosVel.y * sdt;
+      this._smoothLookAt.z += this._lookPosVel.z * sdt;
     }
 
     // Subtle banking tilt in jetpack / dragon / bike turns, zeroed in walk/idle

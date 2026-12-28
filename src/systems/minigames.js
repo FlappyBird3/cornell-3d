@@ -152,6 +152,7 @@ export class MinigameManager {
     this._guideDelta = new THREE.Vector3();
     this._guideYaw = 0;
     this._guidePitch = 0;
+    this._guideRoll = 0;
     this._guideInitialized = false;
 
     // Shared procedural VFX textures (zero PointLights)
@@ -1595,15 +1596,23 @@ export class MinigameManager {
     if (!this._guideInitialized) {
       this._guideYaw = targetYaw;
       this._guidePitch = targetPitch;
+      this._guideRoll = 0;
       this._guideInitialized = true;
     } else {
       const alpha = 1 - Math.exp(-10 * dt);
+      const rollAlpha = 1 - Math.exp(-8 * dt);
       const dYaw = Math.atan2(Math.sin(targetYaw - this._guideYaw), Math.cos(targetYaw - this._guideYaw));
       this._guideYaw += dYaw * alpha;
       this._guidePitch += (targetPitch - this._guidePitch) * alpha;
+      const targetRoll = Math.max(-0.38, Math.min(0.38, -dYaw * 0.85));
+      this._guideRoll += (targetRoll - this._guideRoll) * rollAlpha;
     }
 
-    this._guideArrow.group.rotation.set(this._guidePitch, this._guideYaw, 0);
+    const dist = Math.sqrt(distSq);
+    const prox = Math.max(0, Math.min(1, 1 - (dist - 12) / 55));
+    const pulseScale = 1 + prox * (0.14 + Math.sin(t * 7.5) * 0.08);
+    this._guideArrow.group.scale.setScalar(pulseScale);
+    this._guideArrow.group.rotation.set(this._guidePitch, this._guideYaw, this._guideRoll);
     this._guideArrow.group.visible = true;
   }
 
@@ -1945,7 +1954,8 @@ export class MinigameManager {
 
           // Advance to next checkpoint
           this._syncChallengeBeacons();
-          this.audio.playCheckpoint?.(this.challenge.checkpointIdx);
+          const aheadOfPar = cur.parShare > 0 ? (this.challenge.timer <= cfg.parSec * cur.parShare) : null;
+          this.audio.playCheckpoint?.(this.challenge.checkpointIdx, aheadOfPar);
           const nextCp = cps[this.challenge.checkpointIdx];
           if (cfg.autoJetpack && nextCp?.isAerial && this.player.mode !== 'jetpack') {
             this.player.setMode('jetpack');

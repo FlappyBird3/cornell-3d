@@ -210,6 +210,21 @@ function enableShadows(root) {
   });
 }
 
+function wrapChassisBody(group, wheels) {
+  const wheelSet = new Set(wheels);
+  const bodyGroup = new THREE.Group();
+  bodyGroup.name = `${group.name || 'Vehicle'}Body`;
+  const toMove = [];
+  for (const child of group.children) {
+    if (!wheelSet.has(child)) toMove.push(child);
+  }
+  for (const child of toMove) {
+    bodyGroup.add(child);
+  }
+  group.add(bodyGroup);
+  return bodyGroup;
+}
+
 function createTube(p1, p2, radius, material, radialSegments = 10) {
   const dir = new THREE.Vector3().subVectors(p2, p1);
   const len = dir.length();
@@ -474,7 +489,7 @@ export function createTouchdownBear() {
     metalness: 0.78,
   });
 
-  // --- LEGS (hip pivot at y = 0.80, soles rest at y = 0.00) ---
+  // --- LEGS (hip pivot at y = 0.80, knee pivot at local y = -0.34, soles rest at y = 0.00) ---
   function buildLeg(sideSign) {
     const leg = new THREE.Group();
     leg.position.set(sideSign * 0.16, 0.80, 0);
@@ -487,52 +502,63 @@ export function createTouchdownBear() {
     thigh.position.y = -0.18;
     leg.add(thigh);
 
-    // Lower charcoal jogger calf
+    // Articulated knee sub-pivot
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.34, 0);
+    leg.add(knee);
+
+    const kneeJoint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.094, 12, 10),
+      joggerMat
+    );
+    knee.add(kneeJoint);
+
+    // Lower charcoal jogger calf (shifted +0.34 relative to knee)
     const calf = new THREE.Mesh(
       new THREE.CylinderGeometry(0.092, 0.068, 0.30, 14),
       joggerMat
     );
-    calf.position.y = -0.49;
-    leg.add(calf);
+    calf.position.y = -0.15;
+    knee.add(calf);
 
     // Black ribbed ankle cuff
     const cuff = new THREE.Mesh(
       new THREE.CylinderGeometry(0.072, 0.068, 0.06, 12),
       blackMat
     );
-    cuff.position.y = -0.64;
-    leg.add(cuff);
+    cuff.position.y = -0.30;
+    knee.add(cuff);
 
-    // Red & White Sneaker (bottom of sole at local y = -0.80 => world y = 0)
+    // Red & White Sneaker (bottom of sole at local y = -0.46 => world y = 0)
     const sole = new THREE.Mesh(
       new THREE.BoxGeometry(0.165, 0.045, 0.31),
       whiteMat
     );
-    sole.position.set(0, -0.7775, -0.045);
-    leg.add(sole);
+    sole.position.set(0, -0.4375, -0.045);
+    knee.add(sole);
 
     const upper = new THREE.Mesh(
       new THREE.BoxGeometry(0.155, 0.095, 0.27),
       redHoodieMat
     );
-    upper.position.set(0, -0.71, -0.035);
-    leg.add(upper);
+    upper.position.set(0, -0.37, -0.035);
+    knee.add(upper);
 
     const toeCap = new THREE.Mesh(
       new THREE.SphereGeometry(0.078, 12, 10),
       whiteMat
     );
     toeCap.scale.set(0.98, 0.62, 0.95);
-    toeCap.position.set(0, -0.715, -0.155);
-    leg.add(toeCap);
+    toeCap.position.set(0, -0.375, -0.155);
+    knee.add(toeCap);
 
     const tongue = new THREE.Mesh(
       new THREE.BoxGeometry(0.085, 0.03, 0.09),
       whiteMat
     );
-    tongue.position.set(0, -0.655, -0.075);
+    tongue.position.set(0, -0.315, -0.075);
     tongue.rotation.x = 0.25;
-    leg.add(tongue);
+    knee.add(tongue);
 
     // Side sneaker stripes
     for (const s of [-1, 1]) {
@@ -540,15 +566,19 @@ export function createTouchdownBear() {
         new THREE.BoxGeometry(0.008, 0.035, 0.14),
         whiteMat
       );
-      stripe.position.set(s * 0.08, -0.71, -0.03);
-      leg.add(stripe);
+      stripe.position.set(s * 0.08, -0.37, -0.03);
+      knee.add(stripe);
     }
 
-    return leg;
+    return { leg, knee };
   }
 
-  const leftLeg = buildLeg(-1);
-  const rightLeg = buildLeg(1);
+  const leftLegRig = buildLeg(-1);
+  const rightLegRig = buildLeg(1);
+  const leftLeg = leftLegRig.leg;
+  const rightLeg = rightLegRig.leg;
+  const leftKnee = leftLegRig.knee;
+  const rightKnee = rightLegRig.knee;
   group.add(leftLeg, rightLeg);
 
   // --- TORSO: Carnelian Red Cornell Hoodie (y = 0.80 .. 1.48) ---
@@ -665,7 +695,7 @@ export function createTouchdownBear() {
   hoodLining.position.set(0, 0.35, 0.16);
   torso.add(hoodLining);
 
-  // --- ARMS (shoulder pivots at y = 1.38) ---
+  // --- ARMS (shoulder pivots at y = 1.38, elbow pivots at local y = -0.22) ---
   function buildArm(sideSign) {
     const arm = new THREE.Group();
     arm.position.set(sideSign * 0.35, 1.38, 0);
@@ -676,19 +706,37 @@ export function createTouchdownBear() {
     );
     arm.add(shoulderBall);
 
-    const sleeve = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.095, 0.075, 0.44, 12),
+    const upperSleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.095, 0.085, 0.22, 12),
       redHoodieMat
     );
-    sleeve.position.y = -0.22;
-    arm.add(sleeve);
+    upperSleeve.position.y = -0.11;
+    arm.add(upperSleeve);
+
+    // Articulated elbow sub-pivot
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.22, 0);
+    arm.add(elbow);
+
+    const elbowJoint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.084, 10, 8),
+      redHoodieMat
+    );
+    elbow.add(elbowJoint);
+
+    const lowerSleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.075, 0.22, 12),
+      redHoodieMat
+    );
+    lowerSleeve.position.y = -0.11;
+    elbow.add(lowerSleeve);
 
     const wristCuff = new THREE.Mesh(
       new THREE.CylinderGeometry(0.074, 0.068, 0.06, 12),
       redRibMat
     );
-    wristCuff.position.y = -0.45;
-    arm.add(wristCuff);
+    wristCuff.position.y = -0.23;
+    elbow.add(wristCuff);
 
     // Bear paw
     const paw = new THREE.Mesh(
@@ -696,22 +744,26 @@ export function createTouchdownBear() {
       furMat
     );
     paw.scale.set(0.92, 1.05, 0.86);
-    paw.position.y = -0.54;
-    arm.add(paw);
+    paw.position.y = -0.32;
+    elbow.add(paw);
 
     const pawPad = new THREE.Mesh(
       new THREE.SphereGeometry(0.044, 10, 8),
       tanFurMat
     );
     pawPad.scale.set(0.8, 1.0, 0.4);
-    pawPad.position.set(-sideSign * 0.035, -0.54, -0.04);
-    arm.add(pawPad);
+    pawPad.position.set(-sideSign * 0.035, -0.32, -0.04);
+    elbow.add(pawPad);
 
-    return arm;
+    return { arm, elbow };
   }
 
-  const leftArm = buildArm(-1);
-  const rightArm = buildArm(1);
+  const leftArmRig = buildArm(-1);
+  const rightArmRig = buildArm(1);
+  const leftArm = leftArmRig.arm;
+  const rightArm = rightArmRig.arm;
+  const leftElbow = leftArmRig.elbow;
+  const rightElbow = rightArmRig.elbow;
   group.add(leftArm, rightArm);
 
   // --- HEAD (neck pivot at y = 1.48, top of ears at y ~ 2.10m) ---
@@ -1128,11 +1180,16 @@ export function createTouchdownBear() {
 
   return {
     group,
+    torso,
     head,
     leftArm,
     rightArm,
+    leftElbow,
+    rightElbow,
     leftLeg,
     rightLeg,
+    leftKnee,
+    rightKnee,
     jetpackGroup,
     flameL,
     flameR,
@@ -1452,11 +1509,14 @@ export function createBikeModel() {
     )
   );
 
+  const bikeWheels = [wF, wR];
+  const bodyGroup = wrapChassisBody(group, bikeWheels);
   enableShadows(group);
 
   return {
     group,
-    wheels: [wF, wR],
+    bodyGroup,
+    wheels: bikeWheels,
   };
 }
 
@@ -1935,10 +1995,12 @@ export function createCarModel() {
     taillights.push(tl);
   }
 
+  const bodyGroup = wrapChassisBody(group, wheels);
   enableShadows(group);
 
   return {
     group,
+    bodyGroup,
     wheels,
     headlights,
     taillights,
@@ -2333,10 +2395,12 @@ export function createTcatBusModel() {
     group.add(marker);
   }
 
+  const bodyGroup = wrapChassisBody(group, wheels);
   enableShadows(group);
 
   return {
     group,
+    bodyGroup,
     wheels,
     headlights,
     taillights,
@@ -2693,11 +2757,14 @@ export function createDragonRocketModel() {
 
   const [flameL, flameR] = flames;
 
+  const dragonWheels = [wF, wR];
+  const bodyGroup = wrapChassisBody(group, dragonWheels);
   enableShadows(group);
 
   return {
     group,
-    wheels: [wF, wR],
+    bodyGroup,
+    wheels: dragonWheels,
     flameL,
     flameR,
   };

@@ -11,6 +11,7 @@ const bakedLambertCache = new Map();
  */
 function toFastMaterial(mat) {
   if (!mat || !mat.isMeshStandardMaterial) return mat;
+  if (mat.userData?.keepPBR || mat.userData?.noFastMatte || mat.toneMapped === false) return mat;
   if (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile')) return mat;
   const emHex = mat.emissive ? mat.emissive.getHex() : 0;
   const emInt = mat.emissiveIntensity ?? 1;
@@ -53,6 +54,7 @@ function toFastMaterial(mat) {
 
 function canBakeColor(mat, geometry, obj) {
   if (!mat) return false;
+  if (mat.toneMapped === false || mat.userData?.keepPBR || obj?.userData?.keepPBR) return false;
   const isLambert = mat.isMeshLambertMaterial;
   const isStandard = mat.type === 'MeshStandardMaterial';
   if (!isLambert && !isStandard) return false;
@@ -122,7 +124,7 @@ function materialKey(mat, castShadow, receiveShadow) {
   const rawEmInt = mat.emissiveIntensity !== undefined ? mat.emissiveIntensity : 0;
   const hasEmissive = rawEmissive !== '000000' && rawEmInt > 0.01;
   const emissive = hasEmissive ? rawEmissive : '000000';
-  const emInt = hasEmissive ? rawEmInt.toFixed(1) : '0.0';
+  const emInt = hasEmissive ? rawEmInt.toFixed(2) : '0.00';
   const rough = mat.roughness !== undefined ? mat.roughness.toFixed(1) : '1';
   const metal = mat.metalness !== undefined ? mat.metalness.toFixed(1) : '0';
   const op = mat.opacity !== undefined ? mat.opacity.toFixed(2) : '1';
@@ -163,6 +165,7 @@ function materialKey(mat, castShadow, receiveShadow) {
     mat.flatShading ? 1 : 0,
     mat.side ?? 0,
     mat.vertexColors ? 1 : 0,
+    mat.toneMapped === false ? 0 : 1,
     mapId,
     emMapId,
     bumpId,
@@ -446,7 +449,7 @@ export function optimizeStaticGroup(
       worldFootprint = Math.max(tmpSize.x, tmpSize.z);
     }
 
-    let mat = fastMatte ? toFastMaterial(obj.material) : obj.material;
+    let mat = (fastMatte && !obj.userData?.keepPBR) ? toFastMaterial(obj.material) : obj.material;
     const wasConverted = mat !== obj.material;
     if (wasConverted) fastMatteConverted++;
     let bakeColor = null;

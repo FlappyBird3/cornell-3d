@@ -451,6 +451,8 @@ export class WeatherSystem {
     this._thunderTimer = -1;
     this._thunderIntensity = 0;
     this._lightningActive = false;
+    this._postFxProfile = { bloomStrength: 0.22, bloomRadius: 0.45, bloomThreshold: 0.94 };
+    this._baseBloomStrength = 0.22;
     this._baseSkyMid = new THREE.Color();
     this._baseSkyHorizon = new THREE.Color();
     this._baseHemiIntensity = 1.0;
@@ -1106,7 +1108,7 @@ export class WeatherSystem {
     this._applyExposure();
   }
 
-  rebuildEnvironment() {
+  releaseEnvironment() {
     for (const rt of this._envCache.values()) {
       if (rt && typeof rt.dispose === 'function') rt.dispose();
     }
@@ -1117,6 +1119,10 @@ export class WeatherSystem {
     }
     this._appliedEnvKey = null;
     this.scene.environment = null;
+  }
+
+  rebuildEnvironment() {
+    this.releaseEnvironment();
     this.apply();
   }
 
@@ -1125,8 +1131,40 @@ export class WeatherSystem {
     if (!r) return;
     this._renderer = r;
     let exposure = Number.isFinite(this._currentExposure) ? this._currentExposure : 1.06;
-    if (this.weather === 'rain') exposure = Math.min(exposure, 0.98);
+    if (this.weather === 'rain') {
+      exposure = Math.min(exposure, 0.98);
+    } else if (this.weather === 'winter') {
+      exposure = Math.min(exposure, 1.02);
+    } else if (this.season === 'winter') {
+      // Sunlit snow cover under clear skies: ease toward 1.04 by day only so nights keep their lift
+      exposure -= Math.max(0, exposure - 1.04) * this._moodWeights.dayW;
+    }
     r.toneMappingExposure = exposure;
+  }
+
+  /** Live bloom settings for the current time/weather. Returns a shared object: read it, don't keep or mutate it. */
+  getPostFxProfile() {
+    return this._postFxProfile;
+  }
+
+  _updatePostFxProfile(mw, effectiveSeason) {
+    let threshold = 1.08 * mw.dayW + 0.92 * mw.twilightW + 0.86 * mw.nightW;
+    let strength = 0.10 * mw.dayW + 0.24 * mw.twilightW + 0.30 * mw.nightW;
+    if (effectiveSeason === 'winter') {
+      threshold += 0.12;
+      strength *= 0.65;
+    }
+    if (this.weather === 'rain') strength *= 0.80;
+    this._baseBloomStrength = strength;
+    this._postFxProfile.bloomStrength = strength;
+    this._postFxProfile.bloomRadius = 0.35 * mw.dayW + 0.48 * mw.twilightW + 0.52 * mw.nightW;
+    this._postFxProfile.bloomThreshold = threshold;
+  }
+
+  // Fog, terrain horizon skirt and Cayuga Lake all fade to the exact sky-dome horizon color
+  _syncHorizonFog() {
+    this.scene.fog.color.copy(this.skyUniforms.uHorizonColor.value);
+    this.terrain?.setHorizonFogColor?.(this.scene.fog.color);
   }
 
   _ensureEnvScene() {
@@ -1509,13 +1547,14 @@ export class WeatherSystem {
       if (this.skyUniforms) {
         this.skyUniforms.uMidColor.value.copy(this._baseSkyMid);
         this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon);
-        this.terrain?.setHorizonFogColor?.(this.skyUniforms.uHorizonColor.value);
+        this._syncHorizonFog();
       }
       this.hemi.intensity = this._baseHemiIntensity;
       this.sun.intensity = this._baseSunIntensity;
       if (this.cloudMat) {
         this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity;
       }
+      this._postFxProfile.bloomStrength = this._baseBloomStrength;
     }
     this._lightningActive = false;
     this._lightningAge = -1;
@@ -1547,13 +1586,14 @@ export class WeatherSystem {
         if (this.skyUniforms) {
           this.skyUniforms.uMidColor.value.copy(this._baseSkyMid);
           this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon);
-          this.terrain?.setHorizonFogColor?.(this.skyUniforms.uHorizonColor.value);
+          this._syncHorizonFog();
         }
         this.hemi.intensity = this._baseHemiIntensity;
         this.sun.intensity = this._baseSunIntensity;
         if (this.cloudMat) {
           this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity;
         }
+        this._postFxProfile.bloomStrength = this._baseBloomStrength;
         this._lightningAge = -1;
         this._lightningActive = false;
       } else {
@@ -1567,13 +1607,15 @@ export class WeatherSystem {
         if (this.skyUniforms) {
           this.skyUniforms.uMidColor.value.copy(this._baseSkyMid).lerp(this._lightningTint, env * 0.42);
           this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon).lerp(this._lightningTint, env * 0.48);
-          this.terrain?.setHorizonFogColor?.(this.skyUniforms.uHorizonColor.value);
+          this._syncHorizonFog();
         }
         this.hemi.intensity = this._baseHemiIntensity + env * 0.82;
         this.sun.intensity = this._baseSunIntensity + env * 1.08;
         if (this.cloudMat) {
           this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity + env * 0.60;
         }
+        // env already carries _lightningStrength
+        this._postFxProfile.bloomStrength = this._baseBloomStrength + env * 0.18;
       }
       return;
     }
@@ -2232,8 +2274,27 @@ export class WeatherSystem {
       sunGlowStrength *= 0.55;
     }
 
-    // Seamless sun <-> moon celestial shadow handoff envelope around 5.5h and 20.5h (+/- 0.45h)
+    this._updatePostFxProfile(mw, effectiveSeason);
+
     const hrs = this.timeHours;
+    const dawnPeak = smoothstep01((hrs - 5.25) / 1.0) * (1.0 - smoothstep01((hrs - 7.0) / 1.5));
+    const duskPeak = smoothstep01((hrs - 16.0) / 1.8) * (1.0 - smoothstep01((hrs - 19.25) / 1.0));
+    const daySubtle = smoothstep01((hrs - 7.0) / 2.0) * (1.0 - smoothstep01((hrs - 17.5) / 1.5));
+    const goldenPeak = Math.max(dawnPeak * 0.88, duskPeak);
+
+    // Golden-hour haze warmth goes into the shared horizon color so sky and fog stay identical
+    const hazeWarmth = goldenPeak * (this.weather === 'rain' ? 0.02 : (this.weather === 'winter' ? 0.06 : 0.12));
+    horizonColor.lerp(sunGlowColor, hazeWarmth);
+    fogColor.copy(horizonColor);
+
+    if (this.weather === 'clear') {
+      // Crisper key-to-fill ratio under direct sun; overcast moods keep their soft fill
+      const keyContrast = Math.max(daySubtle, goldenPeak);
+      sunIntensity *= 1.0 + 0.05 * keyContrast;
+      hemiIntensity *= 1.0 - 0.08 * keyContrast;
+    }
+
+    // Seamless sun <-> moon celestial shadow handoff envelope around 5.5h and 20.5h (+/- 0.45h)
     const minSwapDist = Math.min(Math.abs(hrs - 5.5), Math.abs(hrs - 20.5));
     const handoffDip = 1.0 - smoothstep01(minSwapDist / 0.45);
     sunIntensity *= (1.0 - 0.82 * handoffDip);
@@ -2256,11 +2317,6 @@ export class WeatherSystem {
       this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
     }
 
-    const dawnPeak = smoothstep01((hrs - 5.25) / 1.0) * (1.0 - smoothstep01((hrs - 7.0) / 1.5));
-    const duskPeak = smoothstep01((hrs - 16.0) / 1.8) * (1.0 - smoothstep01((hrs - 19.25) / 1.0));
-    const daySubtle = smoothstep01((hrs - 7.0) / 2.0) * (1.0 - smoothstep01((hrs - 17.5) / 1.5));
-    const goldenPeak = Math.max(dawnPeak * 0.88, duskPeak);
-
     // Update sky dome gradient uniforms
     if (this.skyUniforms) {
       this.skyUniforms.uZenithColor.value.copy(zenithColor);
@@ -2275,7 +2331,7 @@ export class WeatherSystem {
       this.skyUniforms.uSunShaftStrength.value = Math.max(goldenPeak, daySubtle * 0.08) * weatherShaftScale * tierShaftScale * 0.45;
       this.skyUniforms.uHorizonWarmth.value = Math.max(goldenPeak, daySubtle * 0.06) * weatherShaftScale * tierShaftScale * 0.55;
       this.skyUniforms.uAntiSolarStrength.value = this.weather === 'clear' ? antiSolarStrength : 0.0;
-      this.terrain?.setHorizonFogColor?.(this.skyUniforms.uHorizonColor.value);
+      this._syncHorizonFog();
 
       if (this.weather === 'clear') {
         lerpColorHex(a.ridgeNear, b.ridgeNear, t, this.skyUniforms.uRidgeColorNear.value);

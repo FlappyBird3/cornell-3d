@@ -3819,15 +3819,16 @@ export class CampusBuilder {
         blindDim: '0.30',
         unoccGlow: '0.08',
         defaultOcc: 0.86,
-        warmCut: '0.50',
-        neutralCut: '0.84',
-        coolCut: '0.92',
-        warmTint: 'vec3(1.00, 0.70, 0.34)',
-        neutralTint: 'vec3(1.00, 0.82, 0.54)',
-        coolTint: 'vec3(0.92, 0.91, 0.88)',
-        bedsideTint: 'vec3(1.00, 0.62, 0.26)',
-        twilightShift: 'vec3(1.04, 0.88, 0.66)',
-        twilightStrength: '0.42',
+        lumaGain: '1.14',
+        warmCut: '0.54',
+        neutralCut: '0.86',
+        coolCut: '0.93',
+        warmTint: 'vec3(1.00, 0.72, 0.34)',
+        neutralTint: 'vec3(0.98, 0.93, 0.82)',
+        coolTint: 'vec3(0.88, 0.93, 0.97)',
+        bedsideTint: 'vec3(1.00, 0.64, 0.26)',
+        twilightShift: 'vec3(1.05, 0.89, 0.64)',
+        twilightStrength: '0.46',
         clerestory: '0.44',
         clerestoryCol: 'vec3(1.00, 0.76, 0.40)',
       },
@@ -3849,6 +3850,7 @@ export class CampusBuilder {
         blindDim: '0.24',
         unoccGlow: '0.10',
         defaultOcc: 0.84,
+        lumaGain: '0.94',
         warmCut: '0.54',
         neutralCut: '0.84',
         coolCut: '0.92',
@@ -3879,6 +3881,7 @@ export class CampusBuilder {
         blindDim: '0.34',
         unoccGlow: '0.05',
         defaultOcc: 0.46,
+        lumaGain: '1.05',
         warmCut: '0.48',
         neutralCut: '0.78',
         coolCut: '0.88',
@@ -3909,15 +3912,16 @@ export class CampusBuilder {
         blindDim: '0.22',
         unoccGlow: '0.06',
         defaultOcc: 0.66,
-        warmCut: '0.46',
-        neutralCut: '0.68',
+        lumaGain: '0.98',
+        warmCut: '0.44',
+        neutralCut: '0.64',
         coolCut: '0.80',
-        warmTint: 'vec3(1.00, 0.69, 0.34)',
-        neutralTint: 'vec3(1.00, 0.82, 0.56)',
-        coolTint: 'vec3(0.86, 0.91, 0.98)',
-        bedsideTint: 'vec3(1.00, 0.62, 0.28)',
-        twilightShift: 'vec3(1.05, 0.86, 0.62)',
-        twilightStrength: '0.48',
+        warmTint: 'vec3(1.00, 0.70, 0.34)',
+        neutralTint: 'vec3(1.00, 0.84, 0.60)',
+        coolTint: 'vec3(0.78, 0.89, 1.00)',
+        bedsideTint: 'vec3(1.00, 0.60, 0.25)',
+        twilightShift: 'vec3(1.06, 0.85, 0.58)',
+        twilightStrength: '0.56',
         clerestory: '0.0',
         clerestoryCol: 'vec3(1.00, 0.82, 0.52)',
       },
@@ -3939,6 +3943,7 @@ export class CampusBuilder {
         blindDim: '0.32',
         unoccGlow: '0.06',
         defaultOcc: 0.58,
+        lumaGain: '1.08',
         warmCut: '0.15',
         neutralCut: '0.42',
         coolCut: '0.90',
@@ -3969,6 +3974,7 @@ export class CampusBuilder {
         blindDim: '0.28',
         unoccGlow: '0.07',
         defaultOcc: 0.78,
+        lumaGain: '1.02',
         warmCut: '0.15',
         neutralCut: '0.55',
         coolCut: '0.90',
@@ -3985,7 +3991,7 @@ export class CampusBuilder {
         wall: 'vec3(0.71, 0.68, 0.62)',
         ceil: 'vec3(0.86, 0.84, 0.81)',
         floor: 'vec3(0.34, 0.30, 0.26)',
-        lamp: 'vec3(0.98, 0.86, 0.64)',
+        lamp: 'vec3(0.95, 0.92, 0.84)',
         shelfProb: '0.40',
         shelfStrength: '0.55',
         trofferW: '0.21',
@@ -3999,15 +4005,16 @@ export class CampusBuilder {
         blindDim: '0.34',
         unoccGlow: '0.04',
         defaultOcc: 0.42,
-        warmCut: '0.34',
-        neutralCut: '0.72',
-        coolCut: '0.88',
-        warmTint: 'vec3(1.00, 0.78, 0.48)',
-        neutralTint: 'vec3(1.00, 0.90, 0.74)',
-        coolTint: 'vec3(0.84, 0.92, 0.99)',
-        bedsideTint: 'vec3(1.00, 0.70, 0.40)',
-        twilightShift: 'vec3(1.02, 0.92, 0.76)',
-        twilightStrength: '0.34',
+        lumaGain: '1.10',
+        warmCut: '0.24',
+        neutralCut: '0.62',
+        coolCut: '0.92',
+        warmTint: 'vec3(1.00, 0.78, 0.46)',
+        neutralTint: 'vec3(0.96, 0.95, 0.89)',
+        coolTint: 'vec3(0.84, 0.93, 1.00)',
+        bedsideTint: 'vec3(1.00, 0.70, 0.38)',
+        twilightShift: 'vec3(1.01, 0.95, 0.85)',
+        twilightStrength: '0.24',
         clerestory: '0.0',
         clerestoryCol: 'vec3(1.00, 0.84, 0.56)',
       },
@@ -4209,7 +4216,7 @@ export class CampusBuilder {
                diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.34 * floorFresnelGain * diffReflFade, 0.0, 0.56));`;
 
     const porosityKey = isMetalClad ? 'm' : (isPorousStoneBrick ? 'p' : 's');
-    mat.customProgramCacheKey = () => `cornell-facade-interior-v11-${styleGroup}-${pKey}-${porosityKey}${isKilnBrick ? '-brick' : ''}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${displayTag}${occTag}`;
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v12-${styleGroup}-${pKey}-${porosityKey}${isKilnBrick ? '-brick' : ''}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${displayTag}${occTag}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -4418,7 +4425,7 @@ export class CampusBuilder {
                vec3 clerestoryCol = ${pal.clerestoryCol};
                roomCol = mix(roomCol, clerestoryCol, clerestory * 0.58);
 
-               // Palette-specific 4-tier occupied lamp spectrum with warm twilight Kelvin progression
+               // Palette-specific 4-tier occupied lamp spectrum with warm twilight Kelvin progression & per-cell/floor Kelvin micro-shift
                float twilightWarm = smoothstep(0.05, 0.55, uNightGlow) * (1.0 - smoothstep(0.75, 1.05, uNightGlow));
                vec3 occLampTint = h4 < ${pal.warmCut}
                  ? ${pal.warmTint}
@@ -4427,25 +4434,35 @@ export class CampusBuilder {
                    : (h4 < ${pal.coolCut}
                      ? ${pal.coolTint}
                      : ${pal.bedsideTint}));
+               float kelvinCell = facadeHash21(cellId + vec2(131.7, 79.3));
+               float kelvinShift = (kelvinCell - 0.5) * 0.14 + (floorHash - 0.5) * 0.08;
+               vec3 kelvinMicro = vec3(1.0 + kelvinShift * 0.48, 1.0 + kelvinShift * 0.04, 1.0 - kelvinShift * 0.82);
+               occLampTint = clamp(occLampTint * kelvinMicro, vec3(0.55), vec3(1.12));
                occLampTint = mix(occLampTint, occLampTint * ${pal.twilightShift}, twilightWarm * ${pal.twilightStrength});
+               float tintLuma = max(dot(occLampTint, vec3(0.2126, 0.7152, 0.0722)), 0.35);
+               occLampTint *= mix(1.0, 0.84 / tintLuma, 0.55);
                float tierGain = h4 < ${pal.warmCut}
-                 ? 1.06
+                 ? 1.00
                  : (h4 < ${pal.neutralCut}
-                   ? 1.00
-                   : (h4 < ${pal.coolCut} ? 0.94 : 0.46));
+                   ? 1.02
+                   : (h4 < ${pal.coolCut} ? 1.04 : 0.54));
                float lampCoreBoost = smoothstep(0.55, 0.98, luminaire);
                float unoccFallback = ${pal.unoccGlow} * (0.76 + 0.48 * h3);
-               float occIntensity = (0.64 + 0.46 * h3 + 0.50 * luminaire + 0.36 * lampCoreBoost + 0.42 * deskLamp + 0.55 * clerestory) * tierGain;
+               float occIntensity = (0.62 + 0.42 * h3 + 0.44 * luminaire + 0.30 * lampCoreBoost + 0.38 * deskLamp + 0.44 * clerestory) * tierGain * ${pal.lumaGain};
                float treatmentDim = (1.0 - ${pal.blindDim} * inBlind * mix(1.0, 0.45, warmGroundMask)) * (1.0 - 0.32 * inCurtain * mix(1.0, 0.50, warmGroundMask));
-               vec3 clerestoryGlow = clerestoryCol * (clerestory * (0.28 + 0.24 * isOccupied) * (1.0 + 0.18 * twilightWarm * ${pal.twilightStrength}) * treatmentDim);
+               vec3 clerestoryGlow = clerestoryCol * (clerestory * (0.24 + 0.22 * isOccupied) * (1.0 + 0.16 * twilightWarm * ${pal.twilightStrength}) * treatmentDim);
                float gfDuskRamp = smoothstep(0.04, 0.48, uNightGlow);
-               float gfPoolGrad = mix(1.12, 0.78, smoothstep(0.14, 0.92, cellUv.y));
+               float gfPoolGrad = mix(1.04, 0.76, smoothstep(0.14, 0.92, cellUv.y));
                vec3 gfDisplayTint = vec3(1.00, 0.76, 0.42);
-               vec3 gfDisplayGlow = gfDisplayTint * (warmGroundMask * gfPoolGrad * gfDuskRamp * (0.28 + 0.26 * isOccupied) * treatmentDim);
-               roomCol = mix(roomCol, roomCol * vec3(1.06, 0.96, 0.84) + gfDisplayTint * 0.10, warmGroundMask * gfDuskRamp * 0.42);
-               vec3 unoccCol = roomCol * vec3(0.56, 0.66, 0.82) * unoccFallback + clerestoryGlow * 0.55 + gfDisplayGlow * 0.65;
-               vec3 occCol = roomCol * occLampTint * occIntensity * treatmentDim + occLampTint * vec3(1.0, 0.84, 0.62) * (curtainBleed * 0.42) + clerestoryGlow + gfDisplayGlow;
-               facadeGlassEmissive = min(mix(unoccCol, occCol, isOccupied) * clamp(uNightGlow, 0.0, 1.25) + gfDisplayGlow * 0.18, vec3(1.28));${glassFresnelGlsl}
+               vec3 gfDisplayGlow = gfDisplayTint * (warmGroundMask * gfPoolGrad * gfDuskRamp * (0.22 + 0.20 * isOccupied) * treatmentDim);
+               roomCol = mix(roomCol, roomCol * vec3(1.05, 0.96, 0.85) + gfDisplayTint * 0.08, warmGroundMask * gfDuskRamp * 0.40);
+               vec3 unoccCol = roomCol * vec3(0.56, 0.66, 0.82) * unoccFallback + clerestoryGlow * 0.55 + gfDisplayGlow * 0.60;
+               vec3 occCol = roomCol * occLampTint * occIntensity * treatmentDim + occLampTint * vec3(1.0, 0.84, 0.62) * (curtainBleed * 0.40) + clerestoryGlow + gfDisplayGlow;
+               vec3 rawEmissive = mix(unoccCol, occCol, isOccupied) * clamp(uNightGlow, 0.0, 1.25) + gfDisplayGlow * 0.12;
+               float rawPeak = max(rawEmissive.r, max(rawEmissive.g, rawEmissive.b));
+               float softPeak = rawPeak > 0.86 ? (0.86 + (rawPeak - 0.86) / (1.0 + (rawPeak - 0.86) * 2.4)) : rawPeak;
+               vec3 balancedEmissive = rawEmissive * (softPeak / max(rawPeak, 0.0001));
+               facadeGlassEmissive = min(balancedEmissive, vec3(1.28));${glassFresnelGlsl}
              } else {
                // Non-glass masonry micro-weathering: rustication, cornice/sill contact AO, sunlit bounce tint & rain porosity
                vec3 wN = normalize(vFacadeWorldNormal);
@@ -5405,10 +5422,35 @@ export class CampusBuilder {
       return defaults[b.s] || defaults.academic;
     })();
     const meta = this._deriveDefaultFacadeMeta(chosen.windowStyle, chosen.roofStyle, b.s || '');
+    const resolvedPalette = chosen.interiorPalette || meta.interiorPalette;
+    let nightOccupancy = chosen.nightOccupancy;
+    if (!Number.isFinite(nightOccupancy)) {
+      const occSeed = hashBuildingSeed(x, z, `occ:${b.s || ''}`);
+      let occBuckets;
+      if (z > 460) {
+        occBuckets = chosen.hasDisplayWindows ? [0.65, 0.70, 0.75, 0.80] : [0.60, 0.65, 0.70, 0.75];
+      } else if (z < -420 || x < -210) {
+        occBuckets = [0.55, 0.60, 0.65, 0.70];
+      } else if (x > 460) {
+        if (resolvedPalette === 'lab') occBuckets = [0.45, 0.50, 0.55];
+        else if (resolvedPalette === 'historic') occBuckets = [0.30, 0.35, 0.40];
+        else occBuckets = [0.35, 0.40, 0.45];
+      } else if (resolvedPalette === 'dorm') {
+        occBuckets = [0.60, 0.65, 0.70];
+      } else if (resolvedPalette === 'lab') {
+        occBuckets = [0.50, 0.55, 0.60];
+      } else if (resolvedPalette === 'historic') {
+        occBuckets = [0.35, 0.40, 0.45];
+      } else {
+        occBuckets = [0.35, 0.40, 0.45, 0.50];
+      }
+      nightOccupancy = occBuckets[occSeed % occBuckets.length];
+    }
     return {
       ...chosen,
       weathering: chosen.weathering ?? meta.weathering,
-      interiorPalette: chosen.interiorPalette || meta.interiorPalette,
+      interiorPalette: resolvedPalette,
+      nightOccupancy,
     };
   }
 

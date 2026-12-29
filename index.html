@@ -502,7 +502,7 @@
           <div id="search-results" class="search-results" role="listbox" aria-label="Matching buildings"></div>
           <aside id="search-detail" class="search-detail" aria-live="polite"></aside>
         </div>
-        <div class="search-foot">↑↓ / PgUp·PgDn Navigate · Enter Teleport · Tab Category · Esc Close</div>
+        <div class="search-foot"><kbd>↑↓</kbd> / <kbd>PgUp·PgDn</kbd> Navigate · <kbd>Enter</kbd> Teleport · <kbd>Tab</kbd> Category · <kbd>Esc</kbd> Close</div>
       </div>
     </div>
 
@@ -706,8 +706,18 @@
       <span class="pg-cross"></span>
     </div>
     <div id="photo-frame-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div id="photo-status-pill" aria-hidden="true">
+      <span class="photo-st-tag">PHOTO</span>
+      <span class="photo-st-sep" aria-hidden="true">·</span>
+      <span id="photo-st-filter">NATURAL</span>
+      <span class="photo-st-sep" aria-hidden="true">·</span>
+      <span id="photo-st-fov">FOV 58°</span>
+      <span class="photo-st-sep" aria-hidden="true">·</span>
+      <span id="photo-st-exp">EXP 1.08</span>
+    </div>
     <div id="photo-bar" aria-hidden="true" inert>
       <div class="photo-moods" role="group" aria-label="Scene Time, Weather and Season">
+        <span class="photo-grp-lbl">SCENE</span>
         <div class="photo-mood-cluster" role="group" aria-label="Time of Day">
           <button type="button" class="photo-mood-btn" data-time="day" aria-pressed="false" title="Daytime Campus Light (T)">DAY</button>
           <button type="button" class="photo-mood-btn active" data-time="sunset" aria-pressed="true" title="Golden Hour Sunset (T)">GOLDEN</button>
@@ -725,12 +735,15 @@
         </div>
       </div>
       <div class="photo-filters" role="group" aria-label="Postcard Filter Style">
+        <span class="photo-grp-lbl">FILTER</span>
         <button type="button" class="photo-filter-btn active" data-photo-filter="natural" aria-pressed="true" title="Natural Campus Color ([ / ])">NATURAL</button>
         <button type="button" class="photo-filter-btn" data-photo-filter="golden" aria-pressed="false" title="Warm Golden Film ([ / ])">GOLDEN</button>
         <button type="button" class="photo-filter-btn" data-photo-filter="vintage-bw" aria-pressed="false" title="Vintage Cornell B&amp;W ([ / ])">VINTAGE B&amp;W</button>
         <button type="button" class="photo-filter-btn" data-photo-filter="big-red" aria-pressed="false" title="Big Red Selective Accent ([ / ])">BIG RED</button>
+        <kbd class="photo-kbd photo-grp-kbd" aria-hidden="true">[ / ]</kbd>
       </div>
       <div class="photo-sliders" role="group" aria-label="Camera FOV and Exposure">
+        <span class="photo-grp-lbl">LENS</span>
         <label class="photo-slider" for="photo-fov" title="Camera Field of View (32°–82°)">
           <span class="photo-sl-lbl">FOV</span>
           <input type="range" id="photo-fov" min="32" max="82" step="1" value="58" aria-label="Photo Mode Field of View" />
@@ -741,7 +754,7 @@
           <input type="range" id="photo-exposure" min="0.65" max="1.55" step="0.02" value="1.08" aria-label="Photo Mode Exposure" />
           <span class="photo-sl-val" id="photo-exposure-val">1.08</span>
         </label>
-        <button type="button" class="photo-btn photo-reset-btn" id="btn-photo-reset" aria-disabled="true" title="Reset FOV, Exposure, Filter, Vignette &amp; Grid (0)">RESET</button>
+        <button type="button" class="photo-btn photo-reset-btn" id="btn-photo-reset" aria-disabled="true" title="Reset FOV, Exposure, Filter, Vignette &amp; Grid (0)"><span>RESET</span><kbd class="photo-kbd">0</kbd></button>
       </div>
       <div class="photo-actions">
         <button type="button" class="photo-btn primary" id="btn-snap-photo" title="Capture PNG Postcard (Enter / Space)"><span>SNAP PNG</span><kbd class="photo-kbd">SPACE</kbd></button>

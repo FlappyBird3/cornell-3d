@@ -30,7 +30,7 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 5.25,
-    skyZenith: '#0e1530', skyMid: '#24294f', skyHorizon: '#6e4c62', fog: '#6e4c62', fogDensity: 0.00058,
+    skyZenith: '#0a1134', skyMid: '#252759', skyHorizon: '#7a5058', fog: '#7a5058', fogDensity: 0.00058,
     sunGlow: '#e38d74', sunGlowStrength: 0.44, sunColor: '#eba48b', sunIntensity: 1.28,
     hemiSky: '#6b6d96', hemiGround: '#2b2838', hemiIntensity: 0.84,
     shadowBias: -0.00036, shadowNormalBias: 0.034, shadowRadius: 1.9,
@@ -46,7 +46,7 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 6.5,
-    skyZenith: '#28457d', skyMid: '#78688f', skyHorizon: '#f2a178', fog: '#f2a178', fogDensity: 0.00056,
+    skyZenith: '#1d3576', skyMid: '#685f98', skyHorizon: '#f4a470', fog: '#f4a470', fogDensity: 0.00056,
     sunGlow: '#ffb873', sunGlowStrength: 0.66, sunColor: '#ffb178', sunIntensity: 2.15,
     hemiSky: '#c9b0cf', hemiGround: '#4a4352', hemiIntensity: 1.04,
     shadowBias: -0.00036, shadowNormalBias: 0.036, shadowRadius: 1.85,
@@ -110,7 +110,7 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 18.75,
-    skyZenith: '#212652', skyMid: '#78486e', skyHorizon: '#e88754', fog: '#e88754', fogDensity: 0.00058,
+    skyZenith: '#171e54', skyMid: '#5e3f78', skyHorizon: '#ee8a4c', fog: '#ee8a4c', fogDensity: 0.00058,
     sunGlow: '#ffa44a', sunGlowStrength: 0.72, sunColor: '#ff9648', sunIntensity: 3.15,
     hemiSky: '#9a82b8', hemiGround: '#2e283d', hemiIntensity: 0.88,
     shadowBias: -0.00038, shadowNormalBias: 0.038, shadowRadius: 1.85,
@@ -126,7 +126,7 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 20.0,
-    skyZenith: '#111838', skyMid: '#31294f', skyHorizon: '#6e455c', fog: '#6e455c', fogDensity: 0.00056,
+    skyZenith: '#0b1139', skyMid: '#2b2658', skyHorizon: '#7c4b50', fog: '#7c4b50', fogDensity: 0.00056,
     sunGlow: '#b8767d', sunGlowStrength: 0.38, sunColor: '#c48f9c', sunIntensity: 1.55,
     hemiSky: '#686b99', hemiGround: '#262438', hemiIntensity: 0.90,
     shadowBias: -0.00035, shadowNormalBias: 0.032, shadowRadius: 1.85,
@@ -199,15 +199,76 @@ function lerpNum(a, b, t) {
   return a + (b - a) * t;
 }
 
-function lerpColorHex(hexA, hexB, t, out) {
-  out.set(hexA).lerp(_tmpColorB.set(hexB), t);
-  return out;
+// Parsed palette colors: Color.set('#rrggbb') allocates on every call, and weather crossfades blend every frame.
+// Returned colors are shared: read them, never mutate them.
+const _paletteColors = new Map();
+function paletteColor(hex) {
+  let color = _paletteColors.get(hex);
+  if (color === undefined) {
+    color = new THREE.Color(hex);
+    _paletteColors.set(hex, color);
+  }
+  return color;
 }
 
-const _tmpColorB = new THREE.Color();
+function lerpColorHex(hexA, hexB, t, out) {
+  return out.copy(paletteColor(hexA)).lerp(paletteColor(hexB), t);
+}
+
 function _compareLightDist(a, b) {
   return a.d2 - b.d2;
 }
+
+// Sky GLSL shared by the visible dome and the PMREM environment scene so reflections always match the sky
+const SKY_COMMON_GLSL = `
+        vec3 skyElevationGradient(float h) {
+          float t1 = smoothstep(0.0, 0.24, h);
+          float t2 = smoothstep(0.18, 0.85, h);
+          return mix(mix(uHorizonColor, uMidColor, t1), uZenithColor, t2);
+        }
+
+        // Azimuth-focused dawn/golden-hour Mie horizon warmth band
+        float mieHorizonWarmth(float h, vec2 flatDir, vec2 sunFlat) {
+          float azForward = pow(max(dot(flatDir, sunFlat), 0.0), 2.8);
+          return exp(-abs(h - 0.018) * 13.5) * azForward * uHorizonWarmth * 1.15;
+        }
+
+        vec3 mieWarmTint(float sunY) {
+          float lowSunGate = 1.0 - smoothstep(0.08, 0.48, sunY);
+          return mix(
+            uSunGlowColor,
+            uSunGlowColor * vec3(1.06, 0.86, 0.68),
+            clamp(uHorizonWarmth * lowSunGate * 0.72, 0.0, 0.65)
+          );
+        }
+
+        vec3 lumaShoulder(vec3 c, float kneeStart, float kneeCeiling) {
+          float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          if (luma <= kneeStart) return c;
+          float excess = luma - kneeStart;
+          float headroom = kneeCeiling - kneeStart;
+          float softLuma = kneeStart + headroom * (excess / (excess + headroom));
+          return c * (softLuma / max(luma, 1e-4));
+        }
+
+        // Smooth luminance soft-shoulder knee keeps saturated horizon glow below twilight bloomThreshold (0.92)
+        vec3 skySoftShoulder(vec3 c) {
+          return lumaShoulder(c, 0.66, 0.88);
+        }
+
+        // Layered anti-solar antitwilight arch: cool slate-indigo Earth's shadow below warm Belt of Venus
+        vec3 antiTwilightArch(vec3 col, vec3 dir, vec3 sunNorm) {
+          if (uAntiSolarStrength <= 0.002) return col;
+          float h = dir.y;
+          float antiLowSun = 1.0 - smoothstep(0.06, 0.36, max(sunNorm.y, 0.0));
+          float antiCos = max(dot(dir, -sunNorm), 0.0);
+          float earthShadowBand = smoothstep(-0.02, 0.025, h) * (1.0 - smoothstep(0.045, 0.115, h)) * pow(antiCos, 1.8);
+          float earthShadowMix = min(earthShadowBand * antiLowSun * 0.38 * uAntiSolarStrength, 0.38);
+          col = mix(col, vec3(0.16, 0.22, 0.38), earthShadowMix);
+          float beltBand = smoothstep(0.035, 0.125, h) * (1.0 - smoothstep(0.145, 0.35, h)) * pow(antiCos, 2.4);
+          return col + vec3(0.90, 0.46, 0.58) * uAntiSolarStrength * antiLowSun * beltBand;
+        }
+`;
 
 const TIME_PRESETS = {
   day: {
@@ -234,14 +295,14 @@ const TIME_PRESETS = {
   },
   sunset: {
     clock: '18:45',
-    sky: '#6b4768',
-    skyZenith: '#212652',
-    skyMid: '#78486e',
-    skyHorizon: '#e68c5e',
-    fog: '#e68c5e',
+    sky: '#5e3f78',
+    skyZenith: '#171e54',
+    skyMid: '#5e3f78',
+    skyHorizon: '#ee8a4c',
+    fog: '#ee8a4c',
     fogDensity: 0.00058,
-    sunGlow: '#ffae58',
-    sunGlowStrength: 0.68,
+    sunGlow: '#ffa44a',
+    sunGlowStrength: 0.72,
     sunColor: '#ff9648',
     sunIntensity: 3.15,
     sunPos: [-440, 108, -90],
@@ -615,6 +676,7 @@ export class WeatherSystem {
     this._pmremGenerator = null;
     this._envScene = null;
     this._envCache = new Map();
+    this._envCrossfadeKeys = new Set();
     this._appliedEnvKey = null;
 
     // Lights (zero extra PointLights; 1 HemisphereLight + 1 DirectionalLight)
@@ -966,15 +1028,13 @@ export class WeatherSystem {
           return ridgeOut;
         }
 
+        ${SKY_COMMON_GLSL}
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = dir.y;
           vec3 col;
           if (h >= 0.0) {
-            float t1 = smoothstep(0.0, 0.24, h);
-            float t2 = smoothstep(0.18, 0.85, h);
-            col = mix(uHorizonColor, uMidColor, t1);
-            col = mix(col, uZenithColor, t2);
+            col = skyElevationGradient(h);
           } else {
             float tg = smoothstep(0.0, -0.35, h);
             col = mix(uHorizonColor, uGroundColor, tg);
@@ -990,32 +1050,16 @@ export class WeatherSystem {
           float tightScatter = pow(sunCos, 28.0) * 0.55;
           vec3 baseScatter = uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter);
 
-          // Azimuth-focused dawn/golden-hour Mie horizon warmth band & forward-scattered apricot/amber aureole
+          // Mie horizon warmth band & forward-scattered apricot/amber aureole
           vec2 flatDir = normalize(dir.xz + vec2(1e-5, 0.0));
           vec2 sunFlat = normalize(sunNorm.xz + vec2(1e-5, 0.0));
           float lowSunGate = 1.0 - smoothstep(0.08, 0.48, sunNorm.y);
-          float azForward = pow(max(dot(flatDir, sunFlat), 0.0), 2.8);
-          float mieWarmth = exp(-abs(h - 0.018) * 13.5) * azForward * uHorizonWarmth * 1.15;
+          float mieWarmth = mieHorizonWarmth(h, flatDir, sunFlat);
           float solarAureole = (pow(sunCos, 96.0) * 0.48 + pow(sunCos, 16.0) * 0.24) * lowSunGate * uHorizonWarmth;
-          vec3 warmScatterTint = mix(
-            uSunGlowColor,
-            uSunGlowColor * vec3(1.06, 0.86, 0.68),
-            clamp(uHorizonWarmth * lowSunGate * 0.72, 0.0, 0.65)
-          );
+          vec3 warmScatterTint = mieWarmTint(sunNorm.y);
           vec3 skyScatter = baseScatter + warmScatterTint * (mieWarmth + solarAureole);
 
-          // Smooth luminance soft-shoulder knee keeps saturated horizon glow below twilight bloomThreshold (0.92)
-          vec3 combined = col + skyScatter;
-          float skyLuma = dot(combined, vec3(0.2126, 0.7152, 0.0722));
-          const float kneeStart = 0.66;
-          const float kneeCeiling = 0.88;
-          if (skyLuma > kneeStart) {
-            float excess = skyLuma - kneeStart;
-            float headroom = kneeCeiling - kneeStart;
-            float softLuma = kneeStart + headroom * (excess / (excess + headroom));
-            combined *= softLuma / max(skyLuma, 1e-4);
-          }
-          col = combined;
+          col = skySoftShoulder(col + skyScatter);
 
           // Procedural crepuscular sun-shafts fanning over the Finger Lakes ridges (blended before blendRidges)
           if (uSunShaftStrength > 0.002 && sunCos > 0.15) {
@@ -1038,16 +1082,7 @@ export class WeatherSystem {
             col += uSunGlowColor * rays * shaftGate * uSunShaftStrength;
           }
 
-          // Layered anti-solar antitwilight arch: cool slate-indigo Earth's shadow below warm Belt of Venus
-          if (uAntiSolarStrength > 0.002) {
-            float antiLowSun = 1.0 - smoothstep(0.06, 0.36, max(sunNorm.y, 0.0));
-            float antiCos = max(dot(dir, -sunNorm), 0.0);
-            float earthShadowBand = smoothstep(-0.02, 0.025, h) * (1.0 - smoothstep(0.045, 0.115, h)) * pow(antiCos, 1.8);
-            float earthShadowMix = min(earthShadowBand * antiLowSun * 0.38 * uAntiSolarStrength, 0.38);
-            col = mix(col, vec3(0.16, 0.22, 0.38), earthShadowMix);
-            float beltBand = smoothstep(0.035, 0.125, h) * (1.0 - smoothstep(0.145, 0.35, h)) * pow(antiCos, 2.4);
-            col += vec3(0.90, 0.46, 0.58) * uAntiSolarStrength * antiLowSun * beltBand;
-          }
+          col = antiTwilightArch(col, dir, sunNorm);
 
           // Subtle Cayuga zenith Milky Way galactic dust band on clear nights
           if (uNightBandStrength > 0.002 && h > 0.05) {
@@ -1106,6 +1141,9 @@ export class WeatherSystem {
             deckCol += vec3(0.56, 0.72, 0.96) * pow(sunCos, 4.0) * uMoonSheen * 0.35 * (1.0 - alto.y * 0.5);
             col = mix(col, deckCol, clamp(deckMask * uCloudDeckStrength, 0.0, 0.88));
           }
+          // Sun-lit shafts, cirrus and deck stack on top of the knee: hold them under bloomThreshold at twilight
+          col = mix(col, lumaShoulder(col, 0.80, 0.90), clamp(uHorizonWarmth * 2.5, 0.0, 1.0));
+
           // Localized distant storm-cell sheet-lightning cloud-scatter lobe (0 dynamic lights)
           if (uLightningStrength > 0.002 && h > 0.01) {
             vec3 lDir = normalize(uLightningDir);
@@ -1626,6 +1664,7 @@ export class WeatherSystem {
       if (rt && typeof rt.dispose === 'function') rt.dispose();
     }
     this._envCache.clear();
+    this._envCrossfadeKeys.clear();
     if (this._pmremGenerator) {
       this._pmremGenerator.dispose();
       this._pmremGenerator = null;
@@ -1879,17 +1918,15 @@ export class WeatherSystem {
         uniform vec3 uSunGlowColor;
         uniform float uSunGlowStrength;
         uniform float uAntiSolarStrength;
+        uniform float uHorizonWarmth;
         varying vec3 vWorldDir;
-
+        ${SKY_COMMON_GLSL}
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = dir.y;
           vec3 col;
           if (h >= 0.0) {
-            float t1 = smoothstep(0.0, 0.24, h);
-            float t2 = smoothstep(0.18, 0.85, h);
-            col = mix(uHorizonColor, uMidColor, t1);
-            col = mix(col, uZenithColor, t2);
+            col = skyElevationGradient(h);
           } else {
             float tg = smoothstep(0.0, -0.35, h);
             float groundDark = smoothstep(0.0, -0.45, h);
@@ -1906,17 +1943,15 @@ export class WeatherSystem {
           float wideScatter = pow(sunCos, 4.0) * (0.35 + 0.65 * horizonBoost);
           float tightScatter = pow(sunCos, 28.0) * 0.72;
           float sunHotspot = pow(sunCos, 128.0) * 1.85;
-          col += uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter + sunHotspot);
+          vec2 flatDir = normalize(dir.xz + vec2(1e-5, 0.0));
+          vec2 sunFlat = normalize(sunNorm.xz + vec2(1e-5, 0.0));
+          col += uSunGlowColor * uSunGlowStrength * wideScatter;
+          col += mieWarmTint(sunNorm.y) * mieHorizonWarmth(h, flatDir, sunFlat);
+          // Match the dome's shoulder at twilight only; the sun core stays HDR for crisp IBL highlights
+          col = mix(col, skySoftShoulder(col), clamp(uHorizonWarmth * 2.0, 0.0, 1.0));
+          col += uSunGlowColor * uSunGlowStrength * (tightScatter + sunHotspot);
 
-          if (uAntiSolarStrength > 0.002) {
-            float antiLowSun = 1.0 - smoothstep(0.06, 0.36, max(sunNorm.y, 0.0));
-            float antiCos = max(dot(dir, -sunNorm), 0.0);
-            float earthShadowBand = smoothstep(-0.02, 0.025, h) * (1.0 - smoothstep(0.045, 0.115, h)) * pow(antiCos, 1.8);
-            float earthShadowMix = min(earthShadowBand * antiLowSun * 0.38 * uAntiSolarStrength, 0.38);
-            col = mix(col, vec3(0.16, 0.22, 0.38), earthShadowMix);
-            float beltBand = smoothstep(0.035, 0.125, h) * (1.0 - smoothstep(0.145, 0.35, h)) * pow(antiCos, 2.4);
-            col += vec3(0.90, 0.46, 0.58) * uAntiSolarStrength * antiLowSun * beltBand;
-          }
+          col = antiTwilightArch(col, dir, sunNorm);
 
           gl_FragColor = vec4(col, 1.0);
         }
@@ -1982,8 +2017,13 @@ export class WeatherSystem {
       return;
     }
 
+    // Render targets created on a lost context can never be freed; rebuildEnvironment() re-bakes on restore
+    if (r.getContext?.()?.isContextLost?.()) return;
+
+    const isCrossfading = this.isWeatherTransitioning();
     let rt = this._envCache.get(key);
-    if (rt) {
+    const staleRt = rt && !isCrossfading && this._envCrossfadeKeys.has(key) ? rt : null;
+    if (rt && !staleRt) {
       // Refresh LRU recency
       this._envCache.delete(key);
       this._envCache.set(key, rt);
@@ -2000,16 +2040,22 @@ export class WeatherSystem {
       this._ensureEnvScene();
       rt = this._pmremGenerator.fromScene(this._envScene, 0.04);
       this._lastPmremAt = now;
-      if (this._envCache.size >= MAX_PMREM_CACHE) {
+      if (isCrossfading) this._envCrossfadeKeys.add(key);
+      else this._envCrossfadeKeys.delete(key);
+      if (staleRt) {
+        this._envCache.delete(key);
+      } else if (this._envCache.size >= MAX_PMREM_CACHE) {
         const oldestKey = this._envCache.keys().next().value;
         const oldestRt = this._envCache.get(oldestKey);
         this._envCache.delete(oldestKey);
+        this._envCrossfadeKeys.delete(oldestKey);
         if (oldestRt && oldestRt !== rt) oldestRt.dispose();
       }
       this._envCache.set(key, rt);
     }
 
     this.scene.environment = rt.texture;
+    if (staleRt) staleRt.dispose();
     this._appliedEnvKey = key;
     this._appliedEnvBucket = this._envKeyBucket;
     this._appliedEnvWeather = this._envKeyWeather;
@@ -3250,10 +3296,10 @@ export class WeatherSystem {
   }
 
   _blend3Hex(dayHex, twiHex, nightHex, w, out) {
-    out.set(dayHex).multiplyScalar(w.dayW);
-    this._cTmp3.set(twiHex).multiplyScalar(w.twilightW);
+    out.copy(paletteColor(dayHex)).multiplyScalar(w.dayW);
+    this._cTmp3.copy(paletteColor(twiHex)).multiplyScalar(w.twilightW);
     out.add(this._cTmp3);
-    this._cTmp3.set(nightHex).multiplyScalar(w.nightW);
+    this._cTmp3.copy(paletteColor(nightHex)).multiplyScalar(w.nightW);
     out.add(this._cTmp3);
     return out;
   }
@@ -3280,21 +3326,21 @@ export class WeatherSystem {
 
     // Zenith color: blend clear (seasonal), rain, winter
     lerpColorHex(a.skyZenith, b.skyZenith, t, this._cBlendA);
-    this._cClear.copy(this._cBlendA).lerp(this._cTmp.set(seasonProfile.zenithTint), seasonProfile.zenithWeight * dayScale);
+    this._cClear.copy(this._cBlendA).lerp(paletteColor(seasonProfile.zenithTint), seasonProfile.zenithWeight * dayScale);
     this._cRain.copy(this._cBlendA).lerp(this._blend3Hex('#232f40', '#1f283a', '#0a101b', mw, this._cTmp), 0.80);
     this._cWinter.copy(this._cBlendA).lerp(this._blend3Hex('#7b99ba', '#3a3b64', '#0f1829', mw, this._cTmp), 0.62);
     const zenithColor = this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cZenith);
 
     // Mid sky color: blend clear (seasonal), rain, winter
     lerpColorHex(a.skyMid, b.skyMid, t, this._cBlendA);
-    this._cClear.copy(this._cBlendA).lerp(this._cTmp.set(seasonProfile.midTint), seasonProfile.midWeight * dayScale);
+    this._cClear.copy(this._cBlendA).lerp(paletteColor(seasonProfile.midTint), seasonProfile.midWeight * dayScale);
     this._cRain.copy(this._cBlendA).lerp(this._blend3Hex('#334357', '#2e374b', '#101826', mw, this._cTmp), 0.80);
     this._cWinter.copy(this._cBlendA).lerp(this._blend3Hex('#adc4dc', '#8c6982', '#18243a', mw, this._cTmp), 0.62);
     const midColor = this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cMid);
 
     // Horizon color: blend clear (seasonal), rain, winter
     lerpColorHex(a.skyHorizon, b.skyHorizon, t, this._cBlendA);
-    this._cClear.copy(this._cBlendA).lerp(this._cTmp.set(seasonProfile.horizonTint), seasonProfile.horizonWeight * dayScale);
+    this._cClear.copy(this._cBlendA).lerp(paletteColor(seasonProfile.horizonTint), seasonProfile.horizonWeight * dayScale);
     this._cRain.copy(this._cBlendA).lerp(this._blend3Hex('#4f6174', '#4a5063', '#141d2c', mw, this._cTmp), 0.82);
     this._cWinter.copy(this._cBlendA).lerp(this._blend3Hex('#dce6f0', '#dfb09d', '#213048', mw, this._cTmp), 0.68);
     const horizonColor = this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cHorizon);
@@ -3302,29 +3348,29 @@ export class WeatherSystem {
     // Sun glow color (seasonal tint weighted by wClear)
     const sunGlowColor = lerpColorHex(a.sunGlow, b.sunGlow, t, this._cSunGlow);
     if (wClear > 0.0001) {
-      sunGlowColor.lerp(this._cTmp.set(seasonProfile.sunGlowTint), seasonProfile.sunGlowWeight * dayScale * wClear);
+      sunGlowColor.lerp(paletteColor(seasonProfile.sunGlowTint), seasonProfile.sunGlowWeight * dayScale * wClear);
     }
 
     // Sun color: blend clear (seasonal), rain, winter
     lerpColorHex(a.sunColor, b.sunColor, t, this._cBlendA);
-    this._cClear.copy(this._cBlendA).lerp(this._cTmp.set(seasonProfile.sunTint), seasonProfile.sunWeight * dayScale);
+    this._cClear.copy(this._cBlendA).lerp(paletteColor(seasonProfile.sunTint), seasonProfile.sunWeight * dayScale);
     this._cRain.copy(this._cBlendA).lerp(this._blend3Hex('#d8e6f5', '#c8d2e2', '#829bc0', mw, this._cTmp), 0.52);
     this._cWinter.copy(this._cBlendA);
     if (mw.dayW > 0.001) {
-      this._cWinter.lerp(this._cTmp.set('#f2f7ff'), 0.55 * mw.dayW);
+      this._cWinter.lerp(paletteColor('#f2f7ff'), 0.55 * mw.dayW);
     }
     const sunColor = this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cSun);
 
     // Hemisphere sky color: blend clear (seasonal), rain, winter
     lerpColorHex(a.hemiSky, b.hemiSky, t, this._cBlendA);
-    this._cClear.copy(this._cBlendA).lerp(this._cTmp.set(seasonProfile.hemiSkyTint), seasonProfile.hemiSkyWeight * dayScale);
+    this._cClear.copy(this._cBlendA).lerp(paletteColor(seasonProfile.hemiSkyTint), seasonProfile.hemiSkyWeight * dayScale);
     this._cRain.copy(this._cBlendA).lerp(this._blend3Hex('#7d99b6', '#687d99', '#2c3d59', mw, this._cTmp), 0.68);
     this._cWinter.copy(this._cBlendA).lerp(this._blend3Hex('#d6e6f7', '#d6cde6', '#4c658f', mw, this._cTmp), 0.5);
     const hemiSky = this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cHemiSky);
 
     // Hemisphere ground color: blend clear (seasonal), rain, winter
     lerpColorHex(a.hemiGround, b.hemiGround, t, this._cBlendA);
-    this._cClear.copy(this._cBlendA).lerp(this._cTmp.set(seasonProfile.hemiGroundTint), seasonProfile.hemiGroundWeight * dayScale);
+    this._cClear.copy(this._cBlendA).lerp(paletteColor(seasonProfile.hemiGroundTint), seasonProfile.hemiGroundWeight * dayScale);
     this._cRain.copy(this._cBlendA).lerp(this._blend3Hex('#2a3544', '#242b3a', '#111724', mw, this._cTmp), 0.72);
     this._blend3Hex('#a6b6c7', '#979ab2', '#344054', mw, this._cWinter);
     const hemiGround = this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cHemiGround);
@@ -3386,7 +3432,7 @@ export class WeatherSystem {
     if (this._groundBounceWarmth > 0.001) {
       const bounceHex = effectiveSeason === 'winter' ? '#a87d76' : '#8a5438';
       const bounceBlend = this._groundBounceWarmth * (effectiveSeason === 'winter' ? 0.34 : 0.38);
-      hemiGround.lerp(this._cTmp.set(bounceHex), bounceBlend);
+      hemiGround.lerp(paletteColor(bounceHex), bounceBlend);
     }
 
     const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
@@ -3601,7 +3647,7 @@ export class WeatherSystem {
       const extinctWeather = 0.34 * wClear + 0.10 * wRain + 0.22 * wWinter;
       const lowSunExtinct = goldenPeak * (1.0 - mw.nightW) * (1.0 - handoffDip) * extinctWeather;
       if (lowSunExtinct > 0.001) {
-        this.sunDiscMat.color.lerp(this._cTmp.set('#ff8f4a'), lowSunExtinct);
+        this.sunDiscMat.color.lerp(paletteColor('#ff8f4a'), lowSunExtinct);
       }
       const discOpClear = 1.0 * (1.0 - mw.nightW) + 0.96 * mw.nightW;
       const discOpRain = 0.30 * (1.0 - mw.nightW) + 0.28 * mw.nightW;
@@ -3661,7 +3707,7 @@ export class WeatherSystem {
     if (this._cloudUniforms) {
       lerpColorHex(a.cloudRimColor, b.cloudRimColor, t, this._cClear);
       this._blend3Hex('#96a8ba', '#8898aa', '#586d8c', mw, this._cRain);
-      this._cWinter.copy(this._cClear).lerp(this._cTmp.set('#e8f2ff'), 0.35);
+      this._cWinter.copy(this._cClear).lerp(paletteColor('#e8f2ff'), 0.35);
       this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cloudUniforms.uCloudRimColor.value);
 
       const rimClear = lerpNum(a.cloudRimStrength, b.cloudRimStrength, t);
@@ -3671,12 +3717,12 @@ export class WeatherSystem {
     // Foliage material tint & roughness blend
     if (this.campus?.foliageMat) {
       if (effectiveSeason === 'winter') {
-        this.campus.foliageMat.color.set('#d4e2ef');
+        this.campus.foliageMat.color.copy(paletteColor('#d4e2ef'));
         this.campus.foliageMat.roughness = 0.82;
       } else {
         lerpColorHex(a.foliageTint, b.foliageTint, t, this._cClear);
-        this._cRain.set(effectiveSeason === 'autumn' ? '#b8a898' : '#96b3a0');
-        this._cWinter.set('#d4e2ef');
+        this._cRain.copy(paletteColor(effectiveSeason === 'autumn' ? '#b8a898' : '#96b3a0'));
+        this._cWinter.copy(paletteColor('#d4e2ef'));
         this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this.campus.foliageMat.color);
         const clearRough = 0.85 * (1.0 - mw.nightW) + 0.88 * mw.nightW;
         this.campus.foliageMat.roughness = clearRough * wClear + 0.56 * wRain + 0.82 * wWinter;
@@ -3737,13 +3783,13 @@ export class WeatherSystem {
       const wDawn = wSum > 1e-5 ? dOp / wSum : 0;
       const wDusk = wSum > 1e-5 ? eOp / wSum : 0;
       const wNight = wSum > 1e-5 ? nOp / wSum : 1;
-      this._cTmp.set('#f4c8ae');
+      this._cTmp.copy(paletteColor('#f4c8ae'));
       if (dawnGrazeWarmth > 0.001) {
-        this._cTmp2.set('#ffbe86');
+        this._cTmp2.copy(paletteColor('#ffbe86'));
         this._cTmp.lerp(this._cTmp2, dawnGrazeWarmth * 0.48);
       }
-      this._cTmp2.set('#ebb08a');
-      this._cTmp3.set('#6684b0');
+      this._cTmp2.copy(paletteColor('#ebb08a'));
+      this._cTmp3.copy(paletteColor('#6684b0'));
       this._cClear.setRGB(
         this._cTmp.r * wDawn + this._cTmp2.r * wDusk + this._cTmp3.r * wNight,
         this._cTmp.g * wDawn + this._cTmp2.g * wDusk + this._cTmp3.g * wNight,
@@ -4012,6 +4058,10 @@ export class WeatherSystem {
         w.winter = tw.winter;
       }
       this._applyAtmosphereBlend(null);
+      // A PMREM baked mid-crossfade holds the previous weather's sky: re-bake it once the blend settles
+      if (!this.isWeatherTransitioning() && this._envCrossfadeKeys.has(this._getEnvCacheKey())) {
+        this._appliedEnvKey = null;
+      }
     }
     const agl = Math.max(0, playerPos.y - terrainGroundY);
     const worldAltT = smoothstep01((playerPos.y - 28.0) / 120.0);

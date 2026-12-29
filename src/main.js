@@ -47,6 +47,13 @@ const QUALITY_PRESETS = {
   eco: { dprCap: 1.0, dprMin: 0.75, cameraFar: 1320, shadowMoveDistSq: 9.0, sectorCullInterval: 10, postFx: false, bloomScale: 0.0, bloomResScale: 0.0, detailCullScale: 0.72, msaaSamples: 0 },
 };
 
+// Adaptive DPR sweep guard: transient cull/draw-call bursts during fast camera turns must not count as sustained load
+const SWEEP_ENTER_RAD_PER_SEC = 1.3;
+const SWEEP_EXIT_RAD_PER_SEC = 0.7;
+const SWEEP_SETTLE_MS = 520;
+const SWEEP_HIGH_FRAME_WEIGHT = 0.25; // damped, not paused, so real load is still caught if the camera never rests
+const SWEEP_EMA_MAX_RISE_MS = 10;
+
 function normalizeQualityTier(tier) {
   if (typeof tier !== 'string') return null;
   const t = tier.trim().toLowerCase();
@@ -90,6 +97,14 @@ async function init() {
   let adaptiveDprLowFrames = 0;
   let adaptiveDprLastChangeMs = -Infinity;
   let adaptiveDprAdjustments = 0;
+  const prevCamQuat = new THREE.Quaternion();
+  let prevCamQuatValid = false;
+  let prevCamIntervalMs = 0;
+  let cameraSweeping = false;
+  let cameraSweepRadPerSec = 0;
+  let cameraSweepHoldUntilMs = -Infinity;
+  let cameraSweepHoldActive = false;
+  let cameraSweepHoldCount = 0;
 
   setBootProgress(35, 'Sculpting Libe Slope, Fall Creek & Beebe Lake...');
   const canvas = document.getElementById('c');
@@ -347,12 +362,41 @@ async function init() {
     return false;
   };
 
+  const resetCameraSweep = () => {
+    prevCamQuatValid = false;
+    prevCamIntervalMs = 0;
+    cameraSweeping = false;
+    cameraSweepRadPerSec = 0;
+    cameraSweepHoldUntilMs = -Infinity;
+    cameraSweepHoldActive = false;
+  };
+
+  // Runs before the camera moves this frame, so the measured turn is the one rendered during rawFrameMs.
+  // That turn was simulated with the previous frame's interval, hence prevCamIntervalMs.
+  const updateCameraSweep = (nowMs, rawFrameMs) => {
+    const q = camera.quaternion;
+    const intervalMs = prevCamIntervalMs;
+    prevCamIntervalMs = rawFrameMs;
+    if (prevCamQuatValid && intervalMs > 0) {
+      const angle = 2 * Math.acos(Math.min(1, Math.abs(prevCamQuat.dot(q))));
+      cameraSweepRadPerSec = Number.isFinite(angle) ? angle / (Math.max(intervalMs, 4) / 1000) : 0;
+      cameraSweeping = cameraSweepRadPerSec > (cameraSweeping ? SWEEP_EXIT_RAD_PER_SEC : SWEEP_ENTER_RAD_PER_SEC);
+      if (cameraSweeping) cameraSweepHoldUntilMs = nowMs + SWEEP_SETTLE_MS;
+    }
+    prevCamQuat.copy(q);
+    prevCamQuatValid = true;
+    const holdActive = nowMs < cameraSweepHoldUntilMs;
+    if (holdActive && !cameraSweepHoldActive) cameraSweepHoldCount++;
+    cameraSweepHoldActive = holdActive;
+  };
+
   const resetAdaptiveDpr = () => {
     adaptiveDpr = getDprMax();
     adaptiveDprEmaMs = 0;
     adaptiveDprHighFrames = 0;
     adaptiveDprLowFrames = 0;
     adaptiveDprLastChangeMs = -Infinity;
+    resetCameraSweep();
   };
 
   const setAdaptiveDprEnabled = (enabled) => {
@@ -536,6 +580,7 @@ async function init() {
   const flyoverLookPos = new THREE.Vector3();
   const flyoverTangent = new THREE.Vector3();
   const flyoverNextTangent = new THREE.Vector3();
+  const flyoverTangentSample = new THREE.Vector3();
   const flyoverStartPos = new THREE.Vector3();
   const flyoverStartQuat = new THREE.Quaternion();
   const flyoverTargetQuat = new THREE.Quaternion();
@@ -594,6 +639,14 @@ async function init() {
     return flyoverState;
   };
 
+  // Curve.getTangentAt() allocates two sample points per call; same central difference with scratch vectors
+  const flyoverTangentAt = (u, out) => {
+    const paramT = flyoverCamCurve.getUtoTmapping(u);
+    flyoverCamCurve.getPoint(Math.max(0, paramT - 0.0001), flyoverTangentSample);
+    flyoverCamCurve.getPoint(Math.min(1, paramT + 0.0001), out);
+    return out.sub(flyoverTangentSample).normalize();
+  };
+
   const updateFlyover = (dt) => {
     flyoverElapsed += dt;
     const u = (flyoverElapsed / FLYOVER_LOOP_SECS) % 1;
@@ -619,8 +672,8 @@ async function init() {
     }
     flyoverCamPos.y += flyoverClearanceLift;
 
-    flyoverCamCurve.getTangentAt(u, flyoverTangent);
-    flyoverCamCurve.getTangentAt((u + 0.012) % 1, flyoverNextTangent);
+    flyoverTangentAt(u, flyoverTangent);
+    flyoverTangentAt((u + 0.012) % 1, flyoverNextTangent);
     const turnCross = flyoverTangent.x * flyoverNextTangent.z - flyoverTangent.z * flyoverNextTangent.x;
     const targetBank = THREE.MathUtils.clamp(-turnCross * 0.9, -0.06, 0.06);
     flyoverBank += (targetBank - flyoverBank) * (1 - Math.exp(-4.0 * dt));
@@ -707,6 +760,9 @@ async function init() {
       max: maxDpr,
       emaFrameMs: Number(adaptiveDprEmaMs.toFixed(2)),
       adjustments: adaptiveDprAdjustments,
+      sweepHoldActive: cameraSweepHoldActive,
+      sweepHoldCount: cameraSweepHoldCount,
+      cameraDegPerSec: Number(THREE.MathUtils.radToDeg(cameraSweepRadPerSec).toFixed(1)),
     };
     if (frameMsCount === 0) {
       return { avgFrameMs: 0, p95FrameMs: 0, hitchCount: frameHitchCount, adaptiveDpr: adaptiveDprStats };
@@ -870,6 +926,7 @@ async function init() {
       lastFrameMs = null;
       adaptiveDprHighFrames = 0;
       adaptiveDprLowFrames = 0;
+      resetCameraSweep();
     }
   });
   const perfInfo = { dt: 0, renderer };
@@ -911,13 +968,19 @@ async function init() {
     elapsed += dt;
     frameCount++;
 
+    if (isTabResumeSpike) resetCameraSweep();
+    else updateCameraSweep(nowMs, rawFrameMs);
+
     if (hadPrevFrame && !isTabResumeSpike && rawFrameMs > 0 && frameCount > 30) {
+      const sampleMs = cameraSweepHoldActive && adaptiveDprEmaMs > 0
+        ? Math.min(rawFrameMs, adaptiveDprEmaMs + SWEEP_EMA_MAX_RISE_MS)
+        : rawFrameMs;
       adaptiveDprEmaMs = adaptiveDprEmaMs === 0
-        ? rawFrameMs
-        : adaptiveDprEmaMs + (rawFrameMs - adaptiveDprEmaMs) * 0.12;
+        ? sampleMs
+        : adaptiveDprEmaMs + (sampleMs - adaptiveDprEmaMs) * 0.12;
       if (adaptiveDprEnabled) {
         if (adaptiveDprEmaMs > 21.5) {
-          adaptiveDprHighFrames++;
+          adaptiveDprHighFrames += cameraSweepHoldActive ? SWEEP_HIGH_FRAME_WEIGHT : 1;
           adaptiveDprLowFrames = 0;
           if (adaptiveDprHighFrames >= 45 && (nowMs - adaptiveDprLastChangeMs) >= 2000) {
             if (applyAdaptiveDpr(adaptiveDpr - 0.10, true)) {
@@ -928,7 +991,8 @@ async function init() {
         } else if (adaptiveDprEmaMs < 14.5) {
           adaptiveDprLowFrames++;
           adaptiveDprHighFrames = 0;
-          if (adaptiveDprLowFrames >= 120 && (nowMs - adaptiveDprLastChangeMs) >= 3000) {
+          // Step-ups resize the render targets, so wait for the turn to settle
+          if (!cameraSweepHoldActive && adaptiveDprLowFrames >= 120 && (nowMs - adaptiveDprLastChangeMs) >= 3000) {
             if (applyAdaptiveDpr(adaptiveDpr + 0.05, true)) {
               adaptiveDprLastChangeMs = nowMs;
             }

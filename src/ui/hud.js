@@ -206,6 +206,15 @@ const ZONE_TO_REGION = {
   collegetown: 'collegetown',
 };
 
+const SEARCH_REGION_LABELS = {
+  central: 'CENTRAL',
+  eng: 'ENG',
+  ag: 'AG',
+  north: 'NORTH',
+  west: 'WEST',
+  collegetown: 'COLLEGETOWN',
+};
+
 function regionForZoneId(zoneId, x, z) {
   if (zoneId && ZONE_TO_REGION[zoneId]) return ZONE_TO_REGION[zoneId];
   if (Number.isFinite(x) && Number.isFinite(z)) {
@@ -720,6 +729,10 @@ export class CampusHUD {
       photoVignetteBtn: byId('btn-photo-vignette'),
       photoGridBtn: byId('btn-photo-grid'),
       photoBar: byId('photo-bar'),
+      photoStatusPill: byId('photo-status-pill'),
+      photoStFilter: byId('photo-st-filter'),
+      photoStFov: byId('photo-st-fov'),
+      photoStExp: byId('photo-st-exp'),
       photoToast: byId('photo-toast'),
       photoHideUiBtn: byId('btn-photo-hide-ui'),
       photoHideHint: byId('photo-hide-hint'),
@@ -2457,23 +2470,50 @@ export class CampusHUD {
 
   _appendHighlighted(parent, text, query) {
     const q = query.trim();
-    if (!q) {
-      parent.textContent = text;
+    if (!q || !text) {
+      parent.textContent = text || '';
       return;
     }
     const lower = text.toLowerCase();
-    const qLower = q.toLowerCase();
-    const idx = lower.indexOf(qLower);
-    if (idx === -1) {
+    const tokens = [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))]
+      .sort((a, b) => b.length - a.length);
+    const ranges = [];
+    for (let t = 0; t < tokens.length; t++) {
+      const tok = tokens[t];
+      let from = 0;
+      while (from < lower.length) {
+        const idx = lower.indexOf(tok, from);
+        if (idx === -1) break;
+        ranges.push([idx, idx + tok.length]);
+        from = idx + tok.length;
+      }
+    }
+    if (!ranges.length) {
       parent.textContent = text;
       return;
     }
-    if (idx > 0) parent.appendChild(document.createTextNode(text.slice(0, idx)));
-    const mark = document.createElement('mark');
-    mark.textContent = text.slice(idx, idx + q.length);
-    parent.appendChild(mark);
-    if (idx + q.length < text.length) {
-      parent.appendChild(document.createTextNode(text.slice(idx + q.length)));
+    ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    const merged = [ranges[0]];
+    for (let i = 1; i < ranges.length; i++) {
+      const cur = ranges[i];
+      const prev = merged[merged.length - 1];
+      if (cur[0] <= prev[1]) {
+        if (cur[1] > prev[1]) prev[1] = cur[1];
+      } else {
+        merged.push(cur);
+      }
+    }
+    let pos = 0;
+    for (let i = 0; i < merged.length; i++) {
+      const [start, end] = merged[i];
+      if (start > pos) parent.appendChild(document.createTextNode(text.slice(pos, start)));
+      const mark = document.createElement('mark');
+      mark.textContent = text.slice(start, end);
+      parent.appendChild(mark);
+      pos = end;
+    }
+    if (pos < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(pos)));
     }
   }
 
@@ -2570,23 +2610,38 @@ export class CampusHUD {
       const nameEl = document.createElement('span');
       nameEl.className = 'search-row-name';
       this._appendHighlighted(nameEl, entry.name, query);
+      const rightEl = document.createElement('span');
+      rightEl.className = 'search-row-right';
       const distEl = document.createElement('span');
       distEl.className = 'search-row-dist';
       distEl.textContent = `${Math.round(dist)} m`;
+      const enterEl = document.createElement('kbd');
+      enterEl.className = 'search-row-enter';
+      enterEl.setAttribute('aria-hidden', 'true');
+      enterEl.textContent = 'ENTER';
+      rightEl.appendChild(distEl);
+      rightEl.appendChild(enterEl);
       top.appendChild(nameEl);
-      top.appendChild(distEl);
+      top.appendChild(rightEl);
 
       const meta = document.createElement('div');
       meta.className = 'search-row-meta';
       const catEl = document.createElement('span');
       catEl.className = 'search-row-cat';
       catEl.textContent = entry.category;
+      const regBadge = document.createElement('span');
+      const regKey = entry.regionGroup || 'central';
+      regBadge.className = 'search-row-region-badge';
+      regBadge.dataset.region = regKey;
+      regBadge.textContent = SEARCH_REGION_LABELS[regKey] || 'CENTRAL';
       const regEl = document.createElement('span');
       regEl.className = 'search-row-region';
-      regEl.textContent = entry.aliases.length
+      const regText = entry.aliases.length
         ? `${entry.region} · ${entry.aliases.join(', ')}`
         : entry.region;
+      this._appendHighlighted(regEl, regText, query);
       meta.appendChild(catEl);
+      meta.appendChild(regBadge);
       meta.appendChild(regEl);
 
       row.appendChild(top);
@@ -3677,6 +3732,7 @@ export class CampusHUD {
       btn.setAttribute('aria-pressed', String(active));
     });
     this._syncPhotoResetUI();
+    this._syncPhotoStatusPill();
     if (persist) writeStorage(PHOTO_FILTER_KEY, next);
   }
 
@@ -3731,6 +3787,16 @@ export class CampusHUD {
     if (this._el.photoExposure) this._el.photoExposure.value = exp.toFixed(2);
     if (this._el.photoExposureVal) this._el.photoExposureVal.textContent = exp.toFixed(2);
     this._syncPhotoResetUI();
+    this._syncPhotoStatusPill();
+  }
+
+  _syncPhotoStatusPill() {
+    const filterObj = PHOTO_FILTERS.find((f) => f.id === this.photoFilter) || PHOTO_FILTERS[0];
+    const fov = Math.max(32, Math.min(82, Math.round(Number.isFinite(this.photoFov) ? this.photoFov : 58)));
+    const exp = Math.max(0.65, Math.min(1.55, Number.isFinite(this.photoExposure) ? this.photoExposure : 1.08));
+    if (this._el.photoStFilter) this._el.photoStFilter.textContent = filterObj?.shortLabel || 'NATURAL';
+    if (this._el.photoStFov) this._el.photoStFov.textContent = `FOV ${fov}°`;
+    if (this._el.photoStExp) this._el.photoStExp.textContent = `EXP ${exp.toFixed(2)}`;
   }
 
   _applyPhotoCameraSettings(camera, renderer) {

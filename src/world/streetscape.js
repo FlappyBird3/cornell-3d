@@ -303,6 +303,19 @@ function resolveCampusHour(state) {
   return preset === 'sunset' ? 18.5 : 13;
 }
 
+// Zero-GC diurnal & seasonal quad activity pacing (livelier noon/golden hour & spring, calmer dawn/dusk & winter)
+function computeQuadActivityPace(state) {
+  const hour = resolveCampusHour(state);
+  const season = state?.season ? String(state.season).toLowerCase() : 'autumn';
+  const noonPeak = Math.exp(-Math.pow((hour - 13.0) / 3.2, 2));
+  const goldenPeak = Math.exp(-Math.pow((hour - 17.4) / 1.6, 2));
+  const dawnCalm = 1 - smooth01(5.5, 9.0, hour);
+  const duskCalm = smooth01(18.6, 21.5, hour);
+  const diurnal = 0.72 + 0.34 * Math.max(noonPeak, goldenPeak * 0.92) - 0.16 * Math.max(dawnCalm, duskCalm);
+  const seasonMult = season === 'spring' ? 1.08 : (season === 'winter' ? 0.80 : 1.0);
+  return Math.max(0.55, Math.min(1.22, diurnal * seasonMult));
+}
+
 const _campusWindOut = { base: 0.95, wave: 0, strength: 0.95 };
 
 // Deterministic zero-GC campus wind helper aligned with WeatherSystem's multi-harmonic gust field
@@ -1807,7 +1820,11 @@ export function buildStreetscape(ctx) {
       const isDaytime = hour >= 8 && hour < 17.5;
       const dryNonWinter = !isRain && !isWinter;
       const activeShare = isDaytime ? 1 : (isDawn ? 0.45 : (hour >= 17.5 && hour < 20 ? 1 - 0.7 * smooth01(17.5, 20, hour) : 0.30));
-      const rhythmPace = isDaytime ? 1.08 : 1.0;
+      const hourFrac = hour % 1;
+      const distToBell = Math.min(hourFrac, 1 - hourFrac);
+      const classChangeBell = isDaytime && hour >= 8.5 && hour <= 16.5 ? Math.exp(-Math.pow(distToBell / 0.18, 2)) : 0;
+      const classChangeWave = isDaytime ? (0.5 + 0.5 * Math.sin(tNow * 0.055)) * 0.045 + classChangeBell * 0.065 : 0;
+      const rhythmPace = (isDaytime ? 1.05 : 0.96) + classChangeWave;
       const presenceAlpha = stepDt > 0 ? (1 - Math.exp(-3.5 * stepDt)) : 1;
       const yawAlpha = stepDt > 0 ? (1 - Math.exp(-8.5 * stepDt)) : 1;
       const paceAlpha = stepDt > 0 ? (1 - Math.exp(-4.0 * stepDt)) : 1;
@@ -2943,6 +2960,8 @@ export function buildStreetscape(ctx) {
       }
 
       const t = elapsed || 0;
+      const quadPace = computeQuadActivityPace(wState);
+      const gestEnergy = 0.76 + 0.30 * quadPace;
       const shoulderOff = 0.275;
       for (let i = 0; i < convCount; i++) {
         const m = members[i];
@@ -3019,11 +3038,11 @@ export function buildStreetscape(ctx) {
         }
 
         // Subtle weight-shift sway & conversational torso lean-in
-        const swayRoll = Math.sin(t * 0.85 + m.phase) * (isSpeaker ? 0.045 : 0.022);
+        const swayRoll = Math.sin(t * (0.78 + 0.10 * quadPace) + m.phase) * (isSpeaker ? 0.045 : 0.022) * gestEnergy;
         const engageWave = 0.5 + 0.5 * Math.sin(t * 0.48 + m.phase * 1.1);
         const torsoLean = isSpeaker
-          ? (0.042 + Math.sin(t * 1.4 + m.phase) * 0.018)
-          : (0.018 + engageWave * 0.036 + listenerNod * 0.12);
+          ? (0.042 + Math.sin(t * 1.4 + m.phase) * 0.018 * gestEnergy)
+          : (0.018 + engageWave * 0.036 * gestEnergy + listenerNod * 0.12);
         const torsoYaw = m.baseYaw + (isSpeaker
           ? Math.sin(t * 0.65 + m.phase) * 0.09
           : listenerRel * 0.22 + Math.sin(t * 0.55 + m.phase) * 0.03);
@@ -3058,8 +3077,8 @@ export function buildStreetscape(ctx) {
 
         // Left Arm: speaker gestures expressively; listener rests gently
         const gestL = isSpeaker
-          ? (-0.52 + Math.sin(t * m.gestureFreq + m.phase) * 0.34)
-          : (-0.08 + Math.sin(t * 0.7 + m.phase) * 0.05);
+          ? (-0.52 + Math.sin(t * m.gestureFreq * (0.85 + 0.18 * quadPace) + m.phase) * 0.34 * gestEnergy)
+          : (-0.08 + Math.sin(t * 0.7 + m.phase) * 0.05 * gestEnergy);
         convDummy.position.set(m.x + cosY * shoulderOff, m.y + 1.31, m.z - sinY * shoulderOff);
         convDummy.rotation.set(gestL, torsoYaw, isSpeaker ? 0.16 : 0.06);
         setConvPart(cLeftArmMesh, i, m, cl.presence);
@@ -3069,10 +3088,10 @@ export function buildStreetscape(ctx) {
         if (isRain) {
           convDummy.rotation.set(-1.30, torsoYaw, -0.06);
         } else if (isSpeaker) {
-          const gestR = -0.58 + Math.cos(t * (m.gestureFreq * 0.88) + m.phase) * 0.38;
+          const gestR = -0.58 + Math.cos(t * (m.gestureFreq * 0.88 * (0.85 + 0.18 * quadPace)) + m.phase) * 0.38 * gestEnergy;
           convDummy.rotation.set(gestR, torsoYaw, -0.18);
         } else {
-          convDummy.rotation.set(-0.08 + Math.cos(t * 0.65 + m.phase) * 0.05, torsoYaw, -0.06);
+          convDummy.rotation.set(-0.08 + Math.cos(t * 0.65 + m.phase) * 0.05 * gestEnergy, torsoYaw, -0.06);
         }
         setConvPart(cRightArmMesh, i, m, cl.presence);
 
@@ -3975,10 +3994,10 @@ export function buildStreetscape(ctx) {
 
     const busCwCount = busCrosswalks.length;
     const buses = [
-      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, accel: 0, departEase: 1, curbOffset: 0, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, accel: 0, departEase: 1, curbOffset: 0, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, accel: 0, departEase: 1, curbOffset: 0, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, accel: 0, departEase: 1, curbOffset: 0, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
     ];
 
     // Live telemetry read by AudioEngine; objects are mutated in place every frame
@@ -4174,18 +4193,44 @@ export function buildStreetscape(ctx) {
           }
         }
 
+        // Hold launch until kneel has recovered before pulling out from a stop
+        const kneelRecovering = b.dwell === 0 && b.kneel > KNEEL_ROLL * 0.12;
+        if (b.dwell > 0 || kneelRecovering) {
+          b.departEase = 0;
+          if (kneelRecovering) targetSpeed = 0;
+        } else if (stepDt > 0 && b.departEase < 1) {
+          b.departEase = Math.min(1, b.departEase + stepDt / 2.2);
+        }
+
         const prevSpeed = b.speed;
         if (stepDt > 0) {
-          if (targetSpeed > b.speed) {
-            b.speed = Math.min(targetSpeed, b.speed + 2.4 * stepDt);
-          } else {
-            b.speed = Math.max(targetSpeed, b.speed - 2.4 * stepDt);
+          const launchEnv = b.departEase * b.departEase * (3 - 2 * b.departEase);
+          const maxAccel = 0.35 + 1.85 * launchEnv;
+          const isStopBraking = b.dwell > 0 || stopApproachDist < 26;
+          const featherT = Math.max(0, Math.min(1, b.speed / 2.2));
+          const featherCurve = featherT * featherT * (3 - 2 * featherT);
+          const maxDecel = isStopBraking ? (0.48 + 1.82 * featherCurve) : 2.4;
+
+          const speedErr = targetSpeed - b.speed;
+          const rawDesiredAccel = speedErr / Math.max(stepDt, 0.18);
+          const clampedDesired = speedErr >= 0
+            ? Math.min(maxAccel, rawDesiredAccel)
+            : Math.max(-maxDecel, rawDesiredAccel);
+          const maxJerk = clampedDesired < b.accel ? 4.2 : 3.6;
+          const accelStep = Math.max(-maxJerk * stepDt, Math.min(maxJerk * stepDt, clampedDesired - b.accel));
+          b.accel += accelStep;
+          b.speed = Math.max(0, b.speed + b.accel * stepDt);
+
+          if ((b.dwell > 0 || kneelRecovering || headwayHolding || (b.yieldCw >= 0 && targetSpeed < 0.08)) && b.speed < 0.06) {
+            b.speed = 0;
+            b.accel = 0;
           }
-          if ((b.dwell > 0 || headwayHolding || (b.yieldCw >= 0 && targetSpeed < 0.08)) && b.speed < 0.08) b.speed = 0;
+        } else {
+          b.accel = 0;
         }
 
         const dv = stepDt > 0 ? (b.speed - prevSpeed) / stepDt : 0;
-        const isBraking = b.dwell > 0 || b.yieldCw >= 0 || headwayHolding || dv < -0.35;
+        const isBraking = b.dwell > 0 || kneelRecovering || b.yieldCw >= 0 || headwayHolding || dv < -0.35;
         b.brakeGlow += ((isBraking ? 1 : 0) - b.brakeGlow) * brakeAlpha;
         const dipTarget = Math.max(-0.014, Math.min(0.022, -dv * 0.009));
         b.brakeDip += (dipTarget - b.brakeDip) * dipAlpha;
@@ -4258,9 +4303,26 @@ export function buildStreetscape(ctx) {
         const kneelTarget = dwelling && b.dwell > 1.0 ? KNEEL_ROLL : 0;
         b.kneel += (kneelTarget - b.kneel) * kneelAlpha;
 
-        const cx = (ptA.x + ptB.x) * 0.5 - uz * 2.0;
+        // Smooth lateral curb pull-in (+0.45m toward shelter curb) on stop approach/dwell, merging cleanly back to lane centerline on pull-out
+        let curbTarget = 0;
+        if (b.dwell > 0 || b.kneel > KNEEL_ROLL * 0.12) {
+          curbTarget = 0.45;
+        } else if (stopApproachDist < 22) {
+          curbTarget = 0.45 * (1 - smooth01(1.5, 22.0, stopApproachDist));
+        }
+        if (stepDt > 0) {
+          const moveGate = curbTarget < b.curbOffset
+            ? Math.min(1, b.speed / 1.8)
+            : (b.dwell > 0 ? 1 : Math.min(1, b.speed / 1.2));
+          const curbRate = (curbTarget > b.curbOffset ? 2.1 : 1.55) * moveGate;
+          if (curbRate > 0) {
+            b.curbOffset += (curbTarget - b.curbOffset) * (1 - Math.exp(-curbRate * stepDt));
+          }
+        }
+        const latOff = 2.0 + b.curbOffset;
+        const cx = (ptA.x + ptB.x) * 0.5 - uz * latOff;
         const cy = (ptA.y + ptB.y) * 0.5;
-        const cz = (ptA.z + ptB.z) * 0.5 + ux * 2.0;
+        const cz = (ptA.z + ptB.z) * 0.5 + ux * latOff;
 
         // Unsprung chassis matrix keeps all 4 spinning wheels seated cleanly on the road surface
         busChassisDummy.position.set(cx, cy, cz);
@@ -4867,6 +4929,10 @@ export function buildStreetscape(ctx) {
         hop: 0,
         throwAnim: 0,
         lastThrower: 0,
+        throwCount: 0,
+        settleDur: 0.24,
+        arcScale: 1.0,
+        curveSign: td.curve >= 0 ? 1 : -1,
       });
     }
     sMesh.instanceColor.needsUpdate = true;
@@ -4879,22 +4945,34 @@ export function buildStreetscape(ctx) {
       if (hide) return;
       const sdt = Math.min(dt || 0, 0.1);
       const al = sdt > 0 ? 1 - Math.exp(-8.5 * sdt) : 1;
+      const quadPace = computeQuadActivityPace(w);
 
       for (let ti = 0; ti < tosses.length; ti++) {
         const ts = tosses[ti];
         const fp = ts.players;
         const pCount = fp.length;
         ts.t += sdt;
+        const settleTime = ts.settleDur / quadPace;
+        const effHoldDur = (ts.holdDur + ts.settleDur) / quadPace;
 
-        if (!ts.fly && ts.t >= ts.holdDur) {
+        if (!ts.fly && ts.t >= effHoldDur) {
           ts.fly = 1;
           ts.t = 0;
           ts.lastThrower = ts.h;
           ts.throwAnim = 0.45;
-          ts.fd = Math.max(0.9, Math.hypot(fp[ts.tg].x - fp[ts.h].x, fp[ts.tg].z - fp[ts.h].z) / ts.speed);
+          const effSpeed = ts.speed * (0.86 + 0.18 * quadPace);
+          ts.fd = Math.max(0.85, Math.hypot(fp[ts.tg].x - fp[ts.h].x, fp[ts.tg].z - fp[ts.h].z) / effSpeed);
         } else if (ts.fly && ts.t >= ts.fd) {
           ts.h = ts.tg;
-          ts.tg = (ts.h + 1) % pCount;
+          ts.throwCount = (ts.throwCount + 1) % 997;
+          // Deterministic cross-circle target variation (breaks fixed (h+1)%pCount cycles) + catch-settle breather
+          const step = pCount > 2
+            ? 1 + ((ts.throwCount * 5 + ti * 3 + (ts.throwCount >> 2)) % (pCount - 1))
+            : 1;
+          ts.tg = (ts.h + step) % pCount;
+          ts.settleDur = 0.18 + (((ts.throwCount * 7 + ti * 11) % 7) / 6) * 0.30;
+          ts.arcScale = 0.86 + (((ts.throwCount * 3 + ti * 5) % 5) / 4) * 0.34;
+          ts.curveSign = ((ts.throwCount + ti) % 3 === 0) ? -ts.curveSign : ts.curveSign;
           ts.fly = 0;
           ts.t = 0;
           ts.hop = 0.42;
@@ -4903,13 +4981,18 @@ export function buildStreetscape(ctx) {
         if (ts.throwAnim > 0) ts.throwAnim = Math.max(0, ts.throwAnim - sdt);
 
         const hopP = ts.hop > 0 ? Math.sin((ts.hop / 0.42) * Math.PI) : 0;
-        const hopY = hopP * 0.36;
+        const hopY = hopP * (0.28 + 0.10 * quadPace);
         const throwP = ts.throwAnim > 0 ? Math.sin((ts.throwAnim / 0.45) * Math.PI) : 0;
+        const activeCurve = Math.abs(ts.curve) * ts.curveSign * (0.85 + 0.25 * quadPace);
+        const arcPeak = (2.05 + 0.55 * quadPace) * ts.arcScale;
 
         let dx, dy, dz;
         if (!ts.fly) {
           const h = fp[ts.h];
-          const windup = Math.sin((ts.t / ts.holdDur) * Math.PI) * 0.14;
+          const windupFrac = ts.t > settleTime
+            ? Math.max(0, Math.min(1, (ts.t - settleTime) / Math.max(0.1, effHoldDur - settleTime)))
+            : 0;
+          const windup = Math.sin(windupFrac * Math.PI) * (0.12 + 0.04 * quadPace);
           dx = h.x + Math.sin(h.yaw) * (0.42 + windup);
           dy = h.y + 1.26 + hopY;
           dz = h.z + Math.cos(h.yaw) * (0.42 + windup);
@@ -4925,21 +5008,21 @@ export function buildStreetscape(ctx) {
           const u = Math.min(1, ts.t / ts.fd);
           const a = fp[ts.h], b = fp[ts.tg];
           const sx = b.x - a.x, sz = b.z - a.z, len = Math.hypot(sx, sz) || 1;
-          const cv = Math.sin(u * Math.PI) * ts.curve;
+          const cv = Math.sin(u * Math.PI) * activeCurve;
           dx = a.x + sx * u - (sz / len) * cv;
           dz = a.z + sz * u + (sx / len) * cv;
-          dy = a.y + (b.y - a.y) * u + 1.28 + Math.sin(u * Math.PI) * 2.4;
-          ts.disc.rotation.y += sdt * 22;
+          dy = a.y + (b.y - a.y) * u + 1.28 + Math.sin(u * Math.PI) * arcPeak;
+          ts.disc.rotation.y += sdt * (18 + 5 * quadPace);
           ts.disc.rotation.x = 0.14 + Math.cos(u * Math.PI) * 0.12;
-          ts.disc.rotation.z = Math.cos(u * Math.PI) * 0.24 * (ts.curve >= 0 ? 1 : -1);
+          ts.disc.rotation.z = Math.cos(u * Math.PI) * 0.24 * (activeCurve >= 0 ? 1 : -1);
 
           for (let k = 0; k < TRAIL_PER_TOSS; k++) {
             const tu = u - (k + 1) * 0.055;
             if (tu > 0.01) {
-              const tcv = Math.sin(tu * Math.PI) * ts.curve;
+              const tcv = Math.sin(tu * Math.PI) * activeCurve;
               const tx = a.x + sx * tu - (sz / len) * tcv;
               const tz = a.z + sz * tu + (sx / len) * tcv;
-              const ty = a.y + (b.y - a.y) * tu + 1.28 + Math.sin(tu * Math.PI) * 2.4;
+              const ty = a.y + (b.y - a.y) * tu + 1.28 + Math.sin(tu * Math.PI) * arcPeak;
               const sc = Math.max(0.28, 1.0 - k * 0.078);
               d.position.set(tx, ty, tz);
               d.rotation.set(0.1, 0, Math.cos(tu * Math.PI) * 0.2);
@@ -4967,11 +5050,13 @@ export function buildStreetscape(ctx) {
           let pyOff = 0;
           if (!ts.fly && i === ts.h) {
             pyOff = hopY;
-            const holdFrac = Math.min(1, ts.t / ts.holdDur);
-            pitch = hopP > 0 ? -0.18 * hopP : -0.16 * Math.sin(holdFrac * Math.PI);
-            roll = 0.08 * Math.sin(holdFrac * Math.PI);
+            const windupFrac = ts.t > settleTime
+              ? Math.max(0, Math.min(1, (ts.t - settleTime) / Math.max(0.1, effHoldDur - settleTime)))
+              : 0;
+            pitch = hopP > 0 ? -0.18 * hopP : -0.16 * Math.sin(windupFrac * Math.PI);
+            roll = 0.08 * Math.sin(windupFrac * Math.PI);
           } else if (ts.fly && i === ts.lastThrower && throwP > 0) {
-            pitch = 0.34 * throwP;
+            pitch = (0.28 + 0.08 * quadPace) * throwP;
             roll = -0.14 * throwP;
           } else if (ts.fly && i === ts.tg) {
             const u = Math.min(1, ts.t / ts.fd);
@@ -5989,17 +6074,20 @@ export function buildStreetscape(ctx) {
     const STUDY_TICK = 1 / 20;
     let studyClock = STUDY_TICK;
     const updateStudyCircles = (elapsed, dt, wState) => {
-      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
+      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow' || wState?.season === 'winter';
       const visChanged = studyWinterMesh.visible !== isWinter;
       studyWinterMesh.visible = isWinter;
       studyClock += dt || 0;
       if (!visChanged && studyClock < STUDY_TICK) return;
       studyClock = 0;
       const t = elapsed || 0;
+      const quadPace = computeQuadActivityPace(wState);
+      const studyAmp = 0.76 + 0.30 * quadPace;
+      const studyFreqMult = 0.82 + 0.22 * quadPace;
       for (let i = 0; i < STUDY_COUNT; i++) {
         const s = sitters[i];
-        const nod = 0.2 + Math.sin(t * s.freq + s.phase) * 0.12;
-        const glance = Math.sin(t * s.freq * 0.37 + s.phase * 2.3) * 0.34;
+        const nod = 0.2 + Math.sin(t * s.freq * studyFreqMult + s.phase) * 0.12 * studyAmp;
+        const glance = Math.sin(t * s.freq * 0.37 * studyFreqMult + s.phase * 2.3) * 0.34 * studyAmp;
         studyDummy.position.set(s.x, s.y + HEAD_Y, s.z);
         studyDummy.rotation.set(nod, s.yaw + glance, 0);
         studyDummy.updateMatrix();
@@ -6953,12 +7041,15 @@ export function buildStreetscape(ctx) {
       if (loungeClock < LOUNGE_TICK) return;
       loungeClock = 0;
       const t = elapsed || 0;
+      const quadPace = computeQuadActivityPace(wState);
+      const loungeAmp = 0.74 + 0.32 * quadPace;
+      const loungeFreqMult = 0.80 + 0.24 * quadPace;
 
       for (let i = 0; i < LOUNGER_COUNT; i++) {
         const lg = loungers[i];
-        const sway = Math.sin(t * lg.freq + lg.phase) * 0.045;
-        const headTurn = Math.sin(t * lg.freq * 0.52 + lg.phase * 1.9) * 0.36;
-        const headNod = -0.06 + Math.sin(t * lg.freq * 0.8 + lg.phase) * 0.08;
+        const sway = Math.sin(t * lg.freq * loungeFreqMult + lg.phase) * 0.045 * loungeAmp;
+        const headTurn = Math.sin(t * lg.freq * 0.52 * loungeFreqMult + lg.phase * 1.9) * 0.36 * loungeAmp;
+        const headNod = -0.06 + Math.sin(t * lg.freq * 0.8 * loungeFreqMult + lg.phase) * 0.08 * loungeAmp;
 
         lAnimEuler.set(sway * 0.6, 0, sway);
         lQAnim.setFromEuler(lAnimEuler);

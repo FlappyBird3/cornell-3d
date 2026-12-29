@@ -294,6 +294,15 @@ function flipNonIndexedWinding(geom) {
 
 function normalizeGeometry(geom, matrixWorld, needsUV = true) {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();
+  try {
+    return normalizeClonedGeometry(g, matrixWorld, needsUV);
+  } catch (err) {
+    g.dispose();
+    throw err;
+  }
+}
+
+function normalizeClonedGeometry(g, matrixWorld, needsUV) {
   const isMirrored = matrixWorld.determinant() < 0;
   g.applyMatrix4(matrixWorld);
 
@@ -776,8 +785,9 @@ export function optimizeStaticGroup(
       c.obj.userData?.customShader
     );
 
+    let norm = null;
     try {
-      const norm = normalizeGeometry(c.obj.geometry, c.obj.matrixWorld, needsUV);
+      norm = normalizeGeometry(c.obj.geometry, c.obj.matrixWorld, needsUV);
       if (c.bakeColor) {
         const count = norm.attributes.position.count;
         const colors = new Uint8Array(count * 3);
@@ -797,6 +807,7 @@ export function optimizeStaticGroup(
       toRemove.push(c.obj);
     } catch {
       // keep original mesh if geometry can't be normalized
+      norm?.dispose();
     }
   }
 

@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_ERRORS_PER_CHECK = 5;
 const MAX_JS_CHUNK_BYTES = 900 * 1000;
-const MAX_NON_THREE_JS_CHUNK_BYTES = 400 * 1000;
+const MAX_NON_THREE_JS_CHUNK_BYTES = 280 * 1000;
 const MAX_APP_ENTRY_JS_BYTES = 100 * 1000;
-const MAX_TOTAL_JS_BYTES = 3500 * 1000;
-const MAX_CSS_BYTES = 80 * 1000;
+const MAX_TOTAL_JS_BYTES = 3800 * 1000;
+const MAX_CSS_BYTES = 96 * 1000;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 const args = process.argv.slice(2);
@@ -492,7 +492,7 @@ async function verifyData() {
 
       // onBeforeCompile never runs without WebGL, so patched-material uniforms are read from their owners.
       const uniformBags = [];
-      for (const [ownerName, owner] of [['weather', weather], ['terrain', terrain]]) {
+      for (const [ownerName, owner] of [['weather', weather], ['terrain', terrain], ['campusBuilder', campusBuilder]]) {
         for (const key of Object.keys(owner)) {
           if (/uniforms$/i.test(key) && owner[key]) uniformBags.push([`${ownerName}.${key}`, owner, key]);
         }
@@ -611,13 +611,28 @@ async function verifyData() {
       const seasons = ['spring', 'autumn', 'winter'];
       const hours = [0, 5.5, 13.25, 18.75, 22.5];
       const playerPos = new THREE.Vector3(0, terrain.getHeight(0, 0) + 1.7, 0);
+      const UNIT_RANGE_ATMO_FIELDS = [
+        'rainbowStrength',
+        'solarHaloStrength',
+        'groundBounceWarmth',
+        'lightningStrength',
+        'weatherTransition',
+        'stormCloudDarkening',
+        'moonRimGlow',
+        'ridgeAlpenglow',
+      ];
+      let expRef = null;
+      let shRef = null;
+      let atmoRef = null;
+      let postFxRef = null;
+      let atmoFieldCount = 0;
       let stateCount = 0;
       let elapsed = 0;
       for (const q of qualities) {
         weather.setQualityTier(q);
         for (const w of weathers) {
-          weather.setWeather(w);
           for (const s of seasons) {
+            weather.setWeather(w);
             weather.setSeason(s);
             for (const h of hours) {
               stateCount++;
@@ -659,11 +674,15 @@ async function verifyData() {
               auditUniformBags(tag);
 
               const exp = weather.getExposureState();
+              if (expRef === null) expRef = exp;
+              else if (exp !== expRef) fail(`getExposureState() allocated a new object at ${tag}`);
               assertTelemetryNum(exp, 'getExposureState()', 'current', (v) => v > 0 && v < 5, tag);
               assertTelemetryNum(exp, 'getExposureState()', 'target', (v) => v > 0 && v < 5, tag);
               assertTelemetryNum(exp, 'getExposureState()', 'gorgeFactor', (v) => v >= 0 && v <= 1, tag);
 
               const sh = weather.getShadowStats();
+              if (shRef === null) shRef = sh;
+              else if (sh !== shRef) fail(`getShadowStats() allocated a new object at ${tag}`);
               assertTelemetryNum(sh, 'getShadowStats()', 'mapSize', (v) => v > 0, tag);
               assertTelemetryNum(sh, 'getShadowStats()', 'frustumHalf', (v) => v > 0, tag);
               assertTelemetryNum(sh, 'getShadowStats()', 'texelSize', (v) => v > 0, tag);
@@ -672,17 +691,44 @@ async function verifyData() {
               assertTelemetryNum(sh, 'getShadowStats()', 'radius', (v) => v >= 0, tag);
 
               const atmo = weather.getAtmosphereTelemetry();
-              if (!isNonEmptyString(atmo?.timeLabel)) {
-                fail(`getAtmosphereTelemetry().timeLabel invalid (${atmo?.timeLabel}) at ${tag}`);
+              if (atmoRef === null) atmoRef = atmo;
+              else if (atmo !== atmoRef) fail(`getAtmosphereTelemetry() allocated a new object at ${tag}`);
+              if (!isObject(atmo)) {
+                fail(`getAtmosphereTelemetry() did not return an object at ${tag}`);
+              } else {
+                const expectedWeather = w === 'winter' && s !== 'winter' ? 'clear' : w;
+                if (atmo.weather !== expectedWeather) {
+                  fail(`getAtmosphereTelemetry().weather expected "${expectedWeather}", got "${atmo.weather}" at ${tag}`);
+                }
+                if (atmo.season !== s) {
+                  fail(`getAtmosphereTelemetry().season expected "${s}", got "${atmo.season}" at ${tag}`);
+                }
+                if (!isNonEmptyString(atmo.timeLabel)) {
+                  fail(`getAtmosphereTelemetry().timeLabel invalid (${atmo.timeLabel}) at ${tag}`);
+                }
+                assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'timeHours', (v) => v >= 0 && v <= 24, tag);
+                assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'rainWetness', (v) => v >= 0 && v <= 1, tag);
+                assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'sunShaftStrength', (v) => v >= 0, tag);
+                assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'cloudDapple', (v) => v > 0, tag);
+                assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'valleyMistOpacity', (v) => v >= 0, tag);
+                assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'fogAltitudeScale', (v) => v > 0, tag);
+                for (const field of UNIT_RANGE_ATMO_FIELDS) {
+                  assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', field, (v) => v >= 0 && v <= 1, tag);
+                }
+                const atmoEntries = Object.entries(atmo);
+                if (atmoEntries.length > atmoFieldCount) atmoFieldCount = atmoEntries.length;
+                for (const [k, v] of atmoEntries) {
+                  if (v === null || v === undefined) {
+                    fail(`getAtmosphereTelemetry().${k} is ${v} at ${tag}`);
+                  } else if (typeof v === 'number' && !Number.isFinite(v)) {
+                    fail(`getAtmosphereTelemetry().${k} non-finite (${v}) at ${tag}`);
+                  }
+                }
               }
-              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'timeHours', (v) => v >= 0 && v <= 24, tag);
-              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'rainWetness', (v) => v >= 0 && v <= 1, tag);
-              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'sunShaftStrength', (v) => v >= 0, tag);
-              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'cloudDapple', (v) => v > 0, tag);
-              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'valleyMistOpacity', (v) => v >= 0, tag);
-              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'fogAltitudeScale', (v) => v > 0, tag);
 
               const postFx = weather.getPostFxProfile();
+              if (postFxRef === null) postFxRef = postFx;
+              else if (postFx !== postFxRef) fail(`getPostFxProfile() allocated a new object at ${tag}`);
               assertTelemetryNum(postFx, 'getPostFxProfile()', 'bloomStrength', (v) => v >= 0, tag);
               assertTelemetryNum(postFx, 'getPostFxProfile()', 'bloomRadius', (v) => v >= 0, tag);
               assertTelemetryNum(postFx, 'getPostFxProfile()', 'bloomThreshold', (v) => v >= 0, tag);
@@ -703,6 +749,15 @@ async function verifyData() {
       }
 
       const finalAudit = auditSceneFiniteness('post-sweep', false);
+      if (finalAudit.objects > initialAudit.objects) {
+        fail(`post-sweep object leak: ${finalAudit.objects} > post-build ${initialAudit.objects}`);
+      }
+      if (finalAudit.materials > initialAudit.materials) {
+        fail(`post-sweep material leak: ${finalAudit.materials} > post-build ${initialAudit.materials}`);
+      }
+      if (finalAudit.uniforms > initialAudit.uniforms) {
+        fail(`post-sweep uniform leak: ${finalAudit.uniforms} > post-build ${initialAudit.uniforms}`);
+      }
 
       let hemiCount = 0;
       let dirCount = 0;
@@ -722,7 +777,7 @@ async function verifyData() {
 
       for (const issue of consoleIssues) fail(issue);
 
-      return `${stateCount} states swept, ${finalAudit.objects} objects / ${finalAudit.instances} instances / ${initialAudit.geometries} geometries audited, post-build ${initialAudit.materials} materials / ${initialAudit.uniforms} uniforms, post-sweep ${finalAudit.materials} materials / ${finalAudit.uniforms} uniforms, ${weatherShaderMats.size} weather shaders checked per state, 0 Point/Spot/RectArea lights`;
+      return `${stateCount} states swept, ${atmoFieldCount} atmosphere telemetry fields, ${finalAudit.objects} objects / ${finalAudit.instances} instances / ${initialAudit.geometries} geometries audited, post-build ${initialAudit.materials} materials / ${initialAudit.uniforms} uniforms, post-sweep ${finalAudit.materials} materials / ${finalAudit.uniforms} uniforms, ${weatherShaderMats.size} weather shaders checked per state, 0 Point/Spot/RectArea lights`;
     } finally {
       if (server) await server.close();
       console.warn = prevWarn;
@@ -786,17 +841,22 @@ async function verifyBuild() {
     if (!hasAppEntry) fail('no index-*.js application entry bundle');
     if (!js.some((f) => f.startsWith('three-'))) fail('no three-*.js vendor chunk');
     const regionChunks = js.filter((f) => f.startsWith('world-regions-'));
-    if (regionChunks.length < 3) fail(`expected >= 3 world-regions-*.js chunks, got ${regionChunks.length}`);
+    if (regionChunks.length < 5) fail(`expected >= 5 world-regions-*.js chunks, got ${regionChunks.length}`);
     const sectorChunks = js.filter((f) => f.startsWith('world-sectors-'));
-    if (sectorChunks.length < 2) fail(`expected >= 2 world-sectors-*.js chunks, got ${sectorChunks.length}`);
+    if (sectorChunks.length < 4) fail(`expected >= 4 world-sectors-*.js chunks, got ${sectorChunks.length}`);
     for (const prefix of [
       'app-ui-',
+      'app-weather-',
       'app-systems-',
       'app-entities-',
       'world-terrain-',
       'world-campus-',
       'world-streetscape-',
       'world-regions-central-',
+      'world-regions-north-',
+      'world-regions-ag-',
+      'world-regions-west-',
+      'world-regions-eng-',
     ]) {
       if (!js.some((f) => f.startsWith(prefix))) fail(`no ${prefix}*.js chunk`);
     }

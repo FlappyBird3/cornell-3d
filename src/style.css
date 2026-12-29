@@ -1711,6 +1711,13 @@ body.tour-active #flight-telemetry-pill {
   pointer-events: auto;
   transform: translate(-50%, 0);
 }
+#quick-hint-strip.visible.idle-dim {
+  opacity: 0.30;
+}
+#quick-hint-strip.visible.idle-dim:hover,
+#quick-hint-strip.visible.idle-dim:focus-within {
+  opacity: 1;
+}
 body.photo-mode #quick-hint-strip,
 body.flyover-active #quick-hint-strip,
 body.tour-active #quick-hint-strip,
@@ -2974,6 +2981,7 @@ body.photo-mode #credit {
   box-shadow: 0 12px 34px rgba(0,0,0,0.68);
 }
 .photo-filters,
+.photo-sliders,
 .photo-actions {
   display: inline-flex;
   align-items: center;
@@ -2981,9 +2989,64 @@ body.photo-mode #credit {
   justify-content: center;
   gap: 6px;
 }
-.photo-filters {
+.photo-filters,
+.photo-sliders {
   padding-right: 8px;
   border-right: 1px solid rgba(255,255,255,0.16);
+}
+.photo-slider {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 29px;
+  padding: 0 7px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.18);
+  font-family: var(--font);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.82);
+  white-space: nowrap;
+}
+.photo-sl-lbl { color: var(--muted); }
+.photo-sl-val {
+  min-width: 28px;
+  text-align: right;
+  color: var(--white);
+  font-variant-numeric: tabular-nums;
+}
+.photo-slider input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 68px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.22);
+  outline: none;
+  cursor: pointer;
+}
+.photo-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--red-bright);
+  border: 1.5px solid var(--white);
+  cursor: pointer;
+}
+.photo-slider input[type="range"]::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--red-bright);
+  border: 1.5px solid var(--white);
+  cursor: pointer;
+}
+.photo-reset-btn {
+  padding: 5px 8px;
+  font-size: 9.5px;
 }
 .photo-filter-btn {
   display: inline-flex;
@@ -3148,11 +3211,15 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #compass-strip { width: 204px; }
   #quick-hint-strip { gap: 4px; padding: 4px 5px; }
   .hint-chip { padding: 3px 6px; font-size: 9.5px; }
-  #photo-bar { gap: 6px; padding: 6px 8px; }
-  .photo-filters { padding-right: 6px; gap: 4px; }
+  #photo-bar { gap: 5px; padding: 6px 8px; }
+  .photo-filters,
+  .photo-sliders { padding-right: 6px; gap: 4px; }
   .photo-actions { gap: 4px; }
+  .photo-slider { padding: 0 5px; gap: 4px; font-size: 9px; }
+  .photo-slider input[type="range"] { width: 54px; }
   .photo-filter-btn { padding: 5px 7px; font-size: 9.5px; }
   .photo-btn { padding: 6px 8px; font-size: 10px; letter-spacing: 0.06em; gap: 5px; }
+  #photo-toast { bottom: 114px; }
   #btn-camera-mode .qc-lbl,
   #btn-outfit-quick .qc-lbl { display: none; }
 }
@@ -3182,7 +3249,8 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #discovery-toast { bottom: 138px; }
   body.flight-hud-active #discovery-toast { bottom: 192px; }
   .map-controls { top: auto; bottom: 44px; right: 10px; }
-  .photo-filters { padding-right: 0; border-right: none; }
+  .photo-filters,
+  .photo-sliders { padding-right: 0; border-right: none; }
 }
 @media (max-width: 900px) {
   #btn-search,
@@ -3297,6 +3365,8 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .set-action { padding: 4px 8px; font-size: 10px; }
   .chat-messages { max-height: 124px; }
   #tour-card { bottom: 80px; padding: 9px 12px 10px; }
+  #photo-bar { bottom: calc(12px + var(--safe-bottom)); padding: 5px 8px; }
+  #photo-toast { bottom: 104px; }
 }
 
 /* Cornell Campus Passport Toast & Modal */

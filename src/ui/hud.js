@@ -415,8 +415,16 @@ export class CampusHUD {
     this.showWaypoints = true;
     this.photoMode = false;
     this.postcardFrame = true;
+    this.photoFov = 58;
+    this.photoExposure = 1.08;
+    this._photoSavedFov = null;
+    this._photoSavedExposure = null;
     this._lastCamera = null;
+    this._lastRenderer = null;
     this._photoToastTimer = null;
+    this._hintIdleTimer = null;
+    this._hintStripHovered = false;
+    this._hintStripFocused = false;
     this._lastZoneChatAt = 0;
 
     // Graphics Quality, Post-FX & McGraw Tower Chimes state
@@ -682,6 +690,11 @@ export class CampusHUD {
       postFxPill: byId('postfx-pill'),
       photoPostFxBtn: byId('btn-photo-postfx'),
       photoVignetteBtn: byId('btn-photo-vignette'),
+      photoFov: byId('photo-fov'),
+      photoFovVal: byId('photo-fov-val'),
+      photoExposure: byId('photo-exposure'),
+      photoExposureVal: byId('photo-exposure-val'),
+      photoResetBtn: byId('btn-photo-reset'),
       flyoverBtn: byId('btn-flyover'),
       flyoverMenuBtn: byId('btn-flyover-menu'),
       flyoverPill: byId('flyover-pill'),
@@ -1260,6 +1273,32 @@ export class CampusHUD {
       this.setQuickHintsVisible(this._hintsDismissed);
       this._el.helpHintsBtn.blur();
     });
+    const hintStrip = this._el.quickHintStrip;
+    if (hintStrip) {
+      hintStrip.addEventListener('pointerenter', () => {
+        this._hintStripHovered = true;
+        this._wakeQuickHints({ restartTimer: false });
+      });
+      hintStrip.addEventListener('pointerleave', () => {
+        this._hintStripHovered = false;
+        this._wakeQuickHints({ restartTimer: true });
+      });
+      hintStrip.addEventListener('focusin', () => {
+        this._hintStripFocused = true;
+        this._wakeQuickHints({ restartTimer: false });
+      });
+      hintStrip.addEventListener('focusout', (e) => {
+        if (!hintStrip.contains(e.relatedTarget)) {
+          this._hintStripFocused = false;
+          this._wakeQuickHints({ restartTimer: true });
+        }
+      });
+    }
+    document.getElementById('ui')?.addEventListener('click', (e) => {
+      if (e.target?.closest?.('button')) {
+        this._wakeQuickHints({ restartTimer: true });
+      }
+    });
     document.querySelectorAll('[data-emote]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.player.triggerEmote?.(btn.dataset.emote);
@@ -1513,6 +1552,28 @@ export class CampusHUD {
         this.setPhotoFilter(btn.dataset.photoFilter);
       });
     });
+    this._el.photoFov?.addEventListener('input', () => {
+      const val = parseFloat(this._el.photoFov.value);
+      if (!Number.isFinite(val)) return;
+      this.photoFov = Math.max(32, Math.min(82, Math.round(val)));
+      this._syncPhotoSlidersUI();
+      if (this.photoMode) {
+        this._applyPhotoCameraSettings(this._lastCamera, this._lastRenderer || window.__CORNELL__?.renderer);
+      }
+    });
+    this._el.photoExposure?.addEventListener('input', () => {
+      const val = parseFloat(this._el.photoExposure.value);
+      if (!Number.isFinite(val)) return;
+      this.photoExposure = Math.max(0.65, Math.min(1.55, Number(val.toFixed(2))));
+      this._syncPhotoSlidersUI();
+      if (this.photoMode) {
+        this._applyPhotoCameraSettings(this._lastCamera, this._lastRenderer || window.__CORNELL__?.renderer);
+      }
+    });
+    this._el.photoResetBtn?.addEventListener('click', () => {
+      this._resetPhotoSliders();
+      this._el.photoResetBtn.blur();
+    });
 
     // Ring McGraw Chimes & Louie's Run buttons inside Settings
     document.getElementById('btn-ring-chimes')?.addEventListener('click', () => {
@@ -1676,9 +1737,20 @@ export class CampusHUD {
         else this.openSearchPalette();
         return;
       }
+      if (e.code === 'Escape' && this.photoMode) {
+        e.preventDefault();
+        this.togglePhotoMode(false);
+        return;
+      }
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
       // Leave browser shortcuts (Cmd/Ctrl+R, F, P, T, L, M...) alone
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!this.photoMode && (
+        e.key === '/' || e.key === '?' ||
+        /^(Digit[1-6]|Key[FGHJKLMOPRTUVY]|Backquote)$/.test(e.code)
+      )) {
+        this._wakeQuickHints({ restartTimer: true });
+      }
       if (e.key === '/' && !this.photoMode) {
         e.preventDefault();
         this.openSearchPalette();
@@ -2475,6 +2547,43 @@ export class CampusHUD {
       this._el.helpHintsBtn.textContent = enabled ? 'Hide Quick Hints' : 'Show Quick Hints';
       this._el.helpHintsBtn.setAttribute('aria-pressed', String(enabled));
     }
+    if (show && !this.photoMode) {
+      this._wakeQuickHints({ restartTimer: true });
+    } else {
+      this._el.quickHintStrip?.classList.remove('idle-dim');
+      this._clearHintIdleTimer();
+    }
+  }
+
+  _clearHintIdleTimer() {
+    if (this._hintIdleTimer !== null) {
+      clearTimeout(this._hintIdleTimer);
+      this._hintIdleTimer = null;
+    }
+  }
+
+  _canRunHintIdleTimer() {
+    return Boolean(
+      this._bootReady &&
+      !this._hintsDismissed &&
+      !this.photoMode &&
+      this._el.quickHintStrip &&
+      !this._hintStripHovered &&
+      !this._hintStripFocused
+    );
+  }
+
+  _wakeQuickHints({ restartTimer = true } = {}) {
+    this._el.quickHintStrip?.classList.remove('idle-dim');
+    this._clearHintIdleTimer();
+    if (restartTimer && this._canRunHintIdleTimer()) {
+      this._hintIdleTimer = setTimeout(() => {
+        this._hintIdleTimer = null;
+        if (this._canRunHintIdleTimer()) {
+          this._el.quickHintStrip?.classList.add('idle-dim');
+        }
+      }, 7000);
+    }
   }
 
   _toggleHelpModal(force) {
@@ -3163,7 +3272,43 @@ export class CampusHUD {
     btn.setAttribute('aria-pressed', String(this.photoVignette));
   }
 
+  _syncPhotoSlidersUI() {
+    const fov = Math.max(32, Math.min(82, Math.round(Number.isFinite(this.photoFov) ? this.photoFov : 58)));
+    const exp = Math.max(0.65, Math.min(1.55, Number.isFinite(this.photoExposure) ? this.photoExposure : 1.08));
+    if (this._el.photoFov) this._el.photoFov.value = String(fov);
+    if (this._el.photoFovVal) this._el.photoFovVal.textContent = `${fov}°`;
+    if (this._el.photoExposure) this._el.photoExposure.value = exp.toFixed(2);
+    if (this._el.photoExposureVal) this._el.photoExposureVal.textContent = exp.toFixed(2);
+  }
+
+  _applyPhotoCameraSettings(camera, renderer) {
+    if (camera && Number.isFinite(this.photoFov)) {
+      if (Math.abs((camera.fov ?? 0) - this.photoFov) > 0.01) {
+        camera.fov = this.photoFov;
+        camera.updateProjectionMatrix?.();
+      }
+    }
+    if (renderer && Number.isFinite(this.photoExposure)) {
+      renderer.toneMappingExposure = this.photoExposure;
+    }
+  }
+
+  _resetPhotoSliders() {
+    const weatherExp = this.weather?.getExposureState?.()?.current;
+    const baseFov = Number.isFinite(this._photoSavedFov) ? this._photoSavedFov : 58;
+    const baseExp = Number.isFinite(this._photoSavedExposure)
+      ? this._photoSavedExposure
+      : (Number.isFinite(weatherExp) ? weatherExp : 1.08);
+    this.photoFov = Math.max(32, Math.min(82, Math.round(baseFov)));
+    this.photoExposure = Math.max(0.65, Math.min(1.55, Number(baseExp.toFixed(2))));
+    this._syncPhotoSlidersUI();
+    if (this.photoMode) {
+      this._applyPhotoCameraSettings(this._lastCamera, this._lastRenderer || window.__CORNELL__?.renderer);
+    }
+  }
+
   togglePhotoMode(force) {
+    const wasPhoto = this.photoMode;
     const next = typeof force === 'boolean' ? force : !this.photoMode;
     this.photoMode = next;
     document.body.classList.toggle('photo-mode', next);
@@ -3173,7 +3318,22 @@ export class CampusHUD {
     }
     const bar = document.getElementById('photo-bar');
     if (bar) bar.style.display = next ? 'flex' : 'none';
+    const camera = this._lastCamera;
+    const renderer = this._lastRenderer || window.__CORNELL__?.renderer;
     if (next) {
+      if (!wasPhoto) {
+        this._photoSavedFov = Number.isFinite(camera?.fov) ? camera.fov : 58;
+        const weatherExp = this.weather?.getExposureState?.()?.current;
+        const currentExp = Number.isFinite(renderer?.toneMappingExposure)
+          ? renderer.toneMappingExposure
+          : (Number.isFinite(weatherExp) ? weatherExp : 1.08);
+        this._photoSavedExposure = currentExp;
+        this.photoFov = Math.max(32, Math.min(82, Math.round(this._photoSavedFov)));
+        this.photoExposure = Math.max(0.65, Math.min(1.55, Number(currentExp.toFixed(2))));
+      }
+      this._syncPhotoSlidersUI();
+      this._el.quickHintStrip?.classList.remove('idle-dim');
+      this._clearHintIdleTimer();
       document.body.dataset.photoFilter = this.photoFilter || 'natural';
       document.body.dataset.photoVignette = this.photoVignette ? 'on' : 'off';
       this._syncPhotoVignetteUI();
@@ -3186,6 +3346,23 @@ export class CampusHUD {
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
+    } else if (wasPhoto) {
+      if (camera && Number.isFinite(this._photoSavedFov)) {
+        if (Math.abs((camera.fov ?? 0) - this._photoSavedFov) > 0.001) {
+          camera.fov = this._photoSavedFov;
+          camera.updateProjectionMatrix?.();
+        }
+      }
+      if (renderer) {
+        const fallbackExp = this.weather?.getExposureState?.()?.current;
+        const restoreExp = Number.isFinite(this._photoSavedExposure)
+          ? this._photoSavedExposure
+          : (Number.isFinite(fallbackExp) ? fallbackExp : 1.08);
+        renderer.toneMappingExposure = restoreExp;
+      }
+      this._photoSavedFov = null;
+      this._photoSavedExposure = null;
+      this._wakeQuickHints({ restartTimer: true });
     }
   }
 
@@ -3195,6 +3372,10 @@ export class CampusHUD {
     const scene = cornell?.scene;
     const camera = this._lastCamera;
     if (!renderer || !scene || !camera) return;
+
+    if (this.photoMode) {
+      this._applyPhotoCameraSettings(camera, renderer);
+    }
 
     // Synchronously render a fresh frame immediately before reading the WebGL buffer
     renderer.render(scene, camera);
@@ -3484,6 +3665,10 @@ export class CampusHUD {
 
   update(camera, activeMissionWp, perf) {
     this._lastCamera = camera;
+    if (perf?.renderer) this._lastRenderer = perf.renderer;
+    if (this.photoMode) {
+      this._applyPhotoCameraSettings(camera, perf?.renderer || window.__CORNELL__?.renderer);
+    }
     if (!this._qualitySynced && window.__CORNELL__?.setQuality) {
       this._qualitySynced = true;
       if (this._storedQuality) {

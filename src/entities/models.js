@@ -2438,12 +2438,31 @@ export function createCarModel() {
   steeringCol.position.set(-0.36, 0.96, -0.14);
   group.add(steeringCol);
 
-  const steeringWheel = new THREE.Mesh(
+  const steeringWheel = new THREE.Group();
+  steeringWheel.name = 'CarSteeringWheel';
+  steeringWheel.rotation.x = -0.38;
+  steeringWheel.position.set(-0.36, 1.03, 0.02);
+  const steeringRim = new THREE.Mesh(
     new THREE.TorusGeometry(0.17, 0.022, 10, 20),
     leatherMat
   );
-  steeringWheel.rotation.x = -0.38;
-  steeringWheel.position.set(-0.36, 1.03, 0.02);
+  steeringWheel.add(steeringRim);
+  const steeringHub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.042, 0.046, 0.036, 10),
+    chromeMat
+  );
+  steeringHub.rotation.x = Math.PI / 2;
+  steeringHub.userData.noShadow = true;
+  steeringWheel.add(steeringHub);
+  const spokeGeo = new THREE.BoxGeometry(0.022, 0.14, 0.014);
+  for (let si = 0; si < 3; si++) {
+    const ang = (si * Math.PI * 2) / 3 + Math.PI / 6;
+    const spoke = new THREE.Mesh(spokeGeo, chromeMat);
+    spoke.position.set(Math.cos(ang) * 0.08, Math.sin(ang) * 0.08, 0);
+    spoke.rotation.z = ang - Math.PI / 2;
+    spoke.userData.noShadow = true;
+    steeringWheel.add(spoke);
+  }
   group.add(steeringWheel);
 
   // Center console gear shifter (boot, chrome stalk & Carnelian shift knob)
@@ -2773,6 +2792,7 @@ export function createCarModel() {
   return {
     group,
     bodyGroup,
+    steeringWheel,
     wheels,
     headlights,
     drlLights,
@@ -2961,14 +2981,33 @@ export function createTcatBusModel() {
   busSteerCol.userData.noShadow = true;
   group.add(busSteerCol);
 
+  const steeringWheel = new THREE.Group();
+  steeringWheel.name = 'TcatSteeringWheel';
+  steeringWheel.position.set(-0.58, 1.82, -3.98);
+  steeringWheel.rotation.x = Math.PI / 2 - 0.45;
   const busSteerWheel = new THREE.Mesh(
     new THREE.TorusGeometry(0.22, 0.024, 8, 18),
     blackMat
   );
-  busSteerWheel.position.set(-0.58, 1.82, -3.98);
-  busSteerWheel.rotation.x = Math.PI / 2 - 0.45;
   busSteerWheel.userData.noShadow = true;
-  group.add(busSteerWheel);
+  steeringWheel.add(busSteerWheel);
+  const busSteerHub = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.052, 0.056, 0.04, 8),
+    blackMat
+  );
+  busSteerHub.rotation.x = Math.PI / 2;
+  busSteerHub.userData.noShadow = true;
+  steeringWheel.add(busSteerHub);
+  const busSpokeGeo = new THREE.BoxGeometry(0.028, 0.18, 0.016);
+  for (let si = 0; si < 3; si++) {
+    const ang = (si * Math.PI * 2) / 3 + Math.PI / 6;
+    const spoke = new THREE.Mesh(busSpokeGeo, blackMat);
+    spoke.position.set(Math.cos(ang) * 0.10, Math.sin(ang) * 0.10, 0);
+    spoke.rotation.z = ang - Math.PI / 2;
+    spoke.userData.noShadow = true;
+    steeringWheel.add(spoke);
+  }
+  group.add(steeringWheel);
 
   // Curbside transit fare box
   const fareBoxBody = new THREE.Mesh(
@@ -3536,6 +3575,7 @@ export function createTcatBusModel() {
   return {
     group,
     bodyGroup,
+    steeringWheel,
     wheels,
     headlights,
     taillights,

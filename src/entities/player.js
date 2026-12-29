@@ -341,6 +341,14 @@ export class PlayerController {
     this._idleCurious = 0;
     this._blinkTimer = 3.2;
     this._blinkPhase = 0;
+    this._earTwitchTimer = 2.4;
+    this._earTwitchSide = 1;
+    this._earTwitchEnv = 0;
+    this._earTwitchElapsed = -1;
+    this._earTwitchDoubleGap = 0;
+    this._sighTimer = 9.5;
+    this._sighPhase = 0;
+    this._sighEnv = 0;
     this._prevSlopePitch = 0;
     this._prevSpeed = 0;
     this._yawVel = 0;
@@ -377,6 +385,7 @@ export class PlayerController {
     this._tasselVelX = 0;
     this._beaniePom = null;
     this._beaniePomBaseY = 0.715;
+    this._jumpCarrySpeed = 0;
     this._flameThrust = 0;
     this._exhaustToggle = 0;
     this._exhaustAccum = 0;
@@ -2515,6 +2524,13 @@ export class PlayerController {
       this._idleTimer = 0;
       this._idleLookHold = 0;
       this._blinkTimer = Math.max(this._blinkTimer, 1.2);
+      this._earTwitchEnv = 0;
+      this._earTwitchElapsed = -1;
+      this._earTwitchDoubleGap = 0;
+      this._earTwitchTimer = Math.max(this._earTwitchTimer, 1.0);
+      this._sighPhase = 0;
+      this._sighEnv = 0;
+      this._sighTimer = Math.max(this._sighTimer, 4.0);
     }
     const engaged = this._idleTimer > IDLE_LOOK_DELAY;
 
@@ -2533,11 +2549,58 @@ export class PlayerController {
         this._blinkTimer = 3.2 + this._idleRand() * 3.3;
         this._blinkPhase = BLINK_DURATION;
       }
+
+      // Seeded asymmetric ear-twitch scheduler (0.22s envelope: 0.05s fast attack, 0.17s eased decay; 20% double-flick)
+      if (this._earTwitchElapsed >= 0) {
+        this._earTwitchElapsed += dt;
+        if (this._earTwitchElapsed >= 0.22) {
+          this._earTwitchElapsed = -1;
+          this._earTwitchEnv = 0;
+        } else if (this._earTwitchElapsed < 0.05) {
+          const u = this._earTwitchElapsed / 0.05;
+          this._earTwitchEnv = u * (2 - u);
+        } else {
+          const r = (this._earTwitchElapsed - 0.05) / 0.17;
+          this._earTwitchEnv = (1 - r) * (1 - r) * (1 + 2 * r);
+        }
+      } else if (this._earTwitchDoubleGap > 0) {
+        this._earTwitchDoubleGap -= dt;
+        if (this._earTwitchDoubleGap <= 0) {
+          this._earTwitchDoubleGap = 0;
+          this._earTwitchElapsed = 0;
+        }
+      } else {
+        this._earTwitchEnv = 0;
+        this._earTwitchTimer -= dt;
+        if (this._earTwitchTimer <= 0) {
+          this._earTwitchTimer = 2.2 + this._idleRand() * 3.3;
+          const glanceDir = Math.abs(this._idleLookYaw) > 0.03
+            ? (this._idleLookYaw < 0 ? 1 : -1)
+            : (g.yaw < 0 ? 1 : -1);
+          this._earTwitchSide = (this._idleRand() < 0.7 && glanceDir !== 0)
+            ? glanceDir
+            : (this._idleRand() < 0.5 ? -1 : 1);
+          this._earTwitchElapsed = 0;
+          this._earTwitchDoubleGap = this._idleRand() < 0.2 ? 0.12 : 0;
+        }
+      }
+
+      // Occasional 0.8s contented sigh every ~9-14s idle
+      if (this._sighPhase > 0) {
+        this._sighPhase = Math.max(0, this._sighPhase - dt);
+      } else {
+        this._sighTimer -= dt;
+        if (this._sighTimer <= 0) {
+          this._sighTimer = 9.0 + this._idleRand() * 5.0;
+          this._sighPhase = 0.8;
+        }
+      }
     }
 
     // Smoothstep ramp fades every idle offset in and out without a velocity kick
     this._idleRamp = clamp(this._idleRamp + (engaged ? dt / 0.6 : -dt / 0.35), 0, 1);
     this._idleBlend = this._idleRamp * this._idleRamp * (3 - 2 * this._idleRamp);
+    this._sighEnv = this._sighPhase > 0 ? Math.sin((this._sighPhase / 0.8) * Math.PI) * this._idleBlend : 0;
 
     // Two-stage easing so each glance accelerates and settles like a real head turn
     const look = 1 - Math.exp(-8 * dt);
@@ -2553,12 +2616,13 @@ export class PlayerController {
     // A blink already in progress always finishes, so the eyes never stick or pop open
     this._blinkPhase = Math.max(0, this._blinkPhase - dt);
     const lid = Math.sin((this._blinkPhase / BLINK_DURATION) * Math.PI);
+    const eyeClose = Math.max(lid * 0.88, this._sighEnv * 0.4);
     const { eyes, brows } = this.models.bear;
     if (eyes) {
-      for (let i = 0; i < eyes.length; i++) eyes[i].scale.y = 1 - lid * 0.88;
+      for (let i = 0; i < eyes.length; i++) eyes[i].scale.y = 1 - eyeClose;
     }
     if (brows) {
-      const browY = this._browBaseY + this._idleCurious * this._idleBlend * 0.008 - lid * 0.003;
+      const browY = this._browBaseY + this._idleCurious * this._idleBlend * 0.008 - Math.max(lid, this._sighEnv * 0.5) * 0.003;
       for (let i = 0; i < brows.length; i++) brows[i].position.y = browY;
     }
   }
@@ -3453,15 +3517,18 @@ export class PlayerController {
       b.torso.rotation.y = this._torsoYaw;
     }
 
-    // Idle chest breathing with a matching shoulder rise
+    // Idle chest breathing with slow 0.11 Hz depth modulation, occasional contented sigh & shoulder rise
     this._breath += ((isIdle ? 1 : 0) - this._breath) * damp6;
-    const breathWave = Math.sin(t * 2.3) * this._breath;
+    const sighEnv = this._sighEnv * (1 - this._emote.blend);
+    const breathDepth = 0.95 + 0.20 * Math.sin(t * Math.PI * 2 * 0.11);
+    const breathWave = Math.sin(t * 2.3) * this._breath * (1 + (breathDepth - 1) * idleBlend) * (1 + 0.8 * sighEnv);
+    const shoulderLift = breathWave * 0.007 + sighEnv * 0.012;
     if (b.torso) {
-      const chest = 1 + breathWave * 0.014;
-      b.torso.scale.set(chest, 1 + breathWave * 0.004, chest);
+      const chest = 1 + (breathWave + sighEnv * 0.45) * 0.014;
+      b.torso.scale.set(chest, 1 + (breathWave + sighEnv * 0.45) * 0.004, chest);
     }
-    if (b.leftArm) b.leftArm.position.y = this._shoulderBaseY + breathWave * 0.007;
-    if (b.rightArm) b.rightArm.position.y = this._shoulderBaseY + breathWave * 0.007;
+    if (b.leftArm) b.leftArm.position.y = this._shoulderBaseY + shoulderLift;
+    if (b.rightArm) b.rightArm.position.y = this._shoulderBaseY + shoulderLift;
 
     // 3. Limbs with articulated knee & elbow sub-pivots
     // Facing -Z: +rotX swings limb forward (-Z), -rotX swings limb backward (+Z).
@@ -3661,7 +3728,7 @@ export class PlayerController {
       this._headYaw += (targetHeadYaw - this._headYaw) * damp10;
       this._headPitch += (targetHeadPitch - this._headPitch) * damp8;
       b.head.rotation.y = this._headYaw + this._idleLookYaw * idleBlend;
-      b.head.rotation.x = this._headPitch + this._idleLookPitch * idleBlend;
+      b.head.rotation.x = this._headPitch + this._idleLookPitch * idleBlend + breathWave * 0.012 * idleBlend;
       b.head.rotation.z += (this._idleLookTilt * idleBlend - b.head.rotation.z) * damp8;
     }
 
@@ -3749,21 +3816,26 @@ export class PlayerController {
       0.34
     );
     const sprintPerk = (isWalking && boost) ? 0.06 : 0;
-    const idleWiggle = (!isWalking && !isFlying) ? Math.max(0, Math.sin(t * 3.1) - 0.82) * 0.14 : 0;
+    const twitchEnv = this._earTwitchEnv * idleBlend;
+    const earBreathDroop = -breathWave * 0.02 * idleBlend;
     for (let i = 0; i < this._bearEars.length; i++) {
       const e = this._bearEars[i];
       // The ear on the side being looked at perks up while the other relaxes
       const glanceSide = clamp(-this._idleLookYaw * 3, -1, 1) * e.side;
       const curiousEar = this._idleCurious * idleBlend * (0.45 + glanceSide * 0.55);
       const sideWave = Math.sin(t * 11 + e.side * 1.2) * (isWalking ? 0.012 : 0.004);
-      const perk = this._earBounce * 0.03 + sprintPerk * 0.25 + (e.side > 0 ? idleWiggle * 0.15 : 0);
+      const earTwitch = (e.side === this._earTwitchSide) ? twitchEnv : 0;
+      const perk = this._earBounce * 0.03 + sprintPerk * 0.25 + earTwitch * 0.018;
       e.mesh.position.y = e.baseY + perk + sideWave;
       e.mesh.scale.y = e.baseScaleY * (1 + this._earBounce * 0.14 + sprintPerk);
       if (e.isPivot) {
-        const earWiggleRot = e.side > 0 ? idleWiggle * 0.45 : 0;
         const jumpSplay = clamp(-this.vy * 0.014, -0.16, 0.18) + this._landFlex * 0.22;
-        e.mesh.rotation.z = this._earSwayZ + e.side * (jumpSplay - this._earBounce * 0.12 - earWiggleRot - curiousEar * 0.10);
-        e.mesh.rotation.x = earPitchLag + Math.sin(t * 8.5 + e.side * 1.1) * (0.02 + ambientWind * 0.05) - curiousEar * 0.07;
+        e.mesh.rotation.z = this._earSwayZ
+          + e.side * (jumpSplay - this._earBounce * 0.12 - curiousEar * 0.10 + earTwitch * 0.32 + earBreathDroop);
+        e.mesh.rotation.x = earPitchLag
+          + Math.sin(t * 8.5 + e.side * 1.1) * (0.02 + ambientWind * 0.05)
+          - curiousEar * 0.07
+          + earTwitch * 0.12;
       }
     }
 
@@ -3985,6 +4057,9 @@ export class PlayerController {
         this._hoverLocked = true;
         this._hoverHoldY = clamp(this.pos.y + this.vy / 4.1 - hoverBob, minHoverY, preGroundY + HOVER_CEILING_AGL);
       }
+      const jpFlare = (!brakingAir && preAlt < 3.6 && this.vy < -1.2)
+        ? smoothstep(3.6, 0.4, preAlt)
+        : 0;
       if (wasGrounded && !jumpUp && !descend && Math.abs(forward) < 0.05) {
         // Rest on the ground after landing until thrust is applied again
         this.vy = -0.5;
@@ -3997,12 +4072,16 @@ export class PlayerController {
         this.vy += (clamp(holdErr, -3, 3) * 3.2 + (hoverBobVel - this.vy) * 4.1) * sdt;
       } else {
         this._hoverHoldErr = 0;
-        this.vy += (targetVy - this.vy) * Math.min(1, dt * (brakingAir ? 10.5 : 5.5));
+        const effTargetVy = (descend && jpFlare > 0) ? targetVy * (1 - 0.85 * jpFlare) : targetVy;
+        this.vy += (effTargetVy - this.vy) * Math.min(1, dt * (brakingAir ? 10.5 : 5.5));
       }
 
-      // Ground-effect soft-landing cushion & forward slope-skim anticipation
-      if (!brakingAir && !descend && this.vy < -3 && preAlt < 3.2) {
-        this.vy += (-2.5 - this.vy) * Math.min(1, dt * 7.5);
+      // Smooth altitude-scaled ground-effect landing flare & forward slope-skim anticipation
+      if (jpFlare > 0) {
+        const flareTargetVy = -1.6 - 1.2 * (1 - jpFlare);
+        const flareRate = (6 + 6 * jpFlare) * (descend ? 0.45 : 1.0);
+        this.vy += (flareTargetVy - this.vy) * Math.min(1, dt * flareRate);
+        thrust += 0.35 * jpFlare;
       }
       if (!this.grounded && !brakingAir && !descend && preAlt < 4.5 && forward > 0.1) {
         const dirX = curHorizSpd > 0.5 ? this.vel.x / curHorizSpd : fwdX;
@@ -4178,7 +4257,7 @@ export class PlayerController {
       if (this.altitude > 0.15 && this.altitude < 3.5 && this._dustCooldown <= 0) {
         this._dustCooldown = 0.18;
         const proximity = 1 - this.altitude / 3.5;
-        this._spawnDustBurst(this.pos.x, groundY, this.pos.z, 4, 1.8 + proximity * 2.2);
+        this._spawnDustBurst(this.pos.x, groundY, this.pos.z, 4, 1.8 + proximity * 2.2 + jpFlare * 1.2);
       }
 
       // Dynamic flight pitch (airspeed-coupled critically damped blend), dive leveling, speed-scaled banking roll & wingtip contrail wisps
@@ -4380,14 +4459,29 @@ export class PlayerController {
         : 1.0;
       const isVehicle = this.mode !== 'walk';
       const dirMaxSpd = forward < 0 && isVehicle ? cfg.maxSpeed * REVERSE_SPEED_SCALE[this.mode] : maxSpd;
-      const targetSpeed = handbrake ? 0 : forward * dirMaxSpd * gradeScale;
+      let targetSpeed = handbrake ? 0 : forward * dirMaxSpd * gradeScale;
       const isCounterSteer = forward !== 0 && absSpdPre > 0.3 && Math.sign(forward) !== Math.sign(this.speed);
+      const inWalkJumpWindow = this.mode === 'walk' && this._jumpBufferTimer > 0 && this._coyoteTimer > 0;
+      if (
+        this.mode === 'walk' && !this.grounded && !isCounterSteer
+        && this._jumpCarrySpeed !== 0
+        && Math.sign(this._jumpCarrySpeed) === Math.sign(this.speed || this._jumpCarrySpeed)
+        && Math.abs(targetSpeed) < Math.abs(this._jumpCarrySpeed)
+      ) {
+        targetSpeed = this._jumpCarrySpeed;
+      }
       let rate;
       if (isCounterSteer) {
         const brakeMult = this.mode === 'walk' ? 2.7
           : (this.mode === 'car' ? 2.3 : (this.mode === 'tcat' ? 1.9 : 2.2));
         rate = cfg.accel * brakeMult;
         if (handbrake) rate = Math.max(rate, hbCfg.decel);
+      } else if (inWalkJumpWindow && Math.abs(targetSpeed) < absSpdPre) {
+        // Preserve sprint momentum through the 0.15s coyote/jump buffer window
+        rate = 0;
+      } else if (this.mode === 'walk' && !this.grounded && Math.abs(targetSpeed) < absSpdPre) {
+        // Gently ease down to carried air momentum instead of grounded decel bleed
+        rate = cfg.accel * 0.25;
       } else if (handbrake) {
         // Steering trades some braking for rear slip so the slide carries through the corner
         rate = hbCfg.decel + (hbCfg.steerDecel - hbCfg.decel) * Math.abs(turn);
@@ -4496,7 +4590,15 @@ export class PlayerController {
 
       let didJump = false;
       if (canJumpMode && this._jumpBufferTimer > 0 && this._coyoteTimer > 0) {
-        this.vy = this.mode === 'dragon' ? 18 : 10.5;
+        if (this.mode === 'dragon') {
+          this.vy = 18;
+        } else if (this.mode === 'walk') {
+          const absSpd = Math.abs(this.speed);
+          this.vy = 10.5 + (boost ? clamp((absSpd - 12) / 8, 0, 1) * 1.6 : 0);
+          this._jumpCarrySpeed = this.speed * 0.92;
+        } else {
+          this.vy = 10.5;
+        }
         this.grounded = false;
         this._coyoteTimer = 0;
         this._jumpBufferTimer = 0;
@@ -4531,12 +4633,14 @@ export class PlayerController {
           this.vy = 0;
           this.grounded = true;
           this._sinceJump = 0;
+          this._jumpCarrySpeed = 0;
         }
       } else {
         this.pos.y = groundY;
         this.vy = 0;
         this.grounded = true;
         this._sinceJump = 0;
+        this._jumpCarrySpeed = 0;
       }
       this.altitude = Math.max(0, this.pos.y - groundY);
 
@@ -4830,9 +4934,10 @@ export class PlayerController {
     // Detect landing impact (squash, landing knee flex, vehicle suspension heave, dust burst, expanding landing ring, camera dip, audio)
     if (!wasGrounded && this.grounded && prevVy < -3.0) {
       const impact = Math.abs(prevVy);
-      this._squashY = Math.max(0.76, 1 - Math.min(0.22, impact * 0.012));
-      this._squashVel = -1.4;
-      this._landFlexVel += Math.min(7.5, impact * 0.48);
+      const jpSoft = this.mode === 'jetpack' ? 0.7 : 1.0;
+      this._squashY = Math.max(0.76, 1 - Math.min(0.22, impact * 0.012) * jpSoft);
+      this._squashVel = -1.4 * jpSoft;
+      this._landFlexVel += Math.min(7.5, impact * 0.48) * jpSoft;
       this._landImpact = clamp((impact - 3.0) / 14.0, 0.15, 1.0);
       this._landFollowVel += 2.8 * this._landImpact;
       this._landLeadSide = Math.sin(this.animTime) >= 0 ? 1 : -1;
@@ -4929,23 +5034,50 @@ export class PlayerController {
       }
       if (m && m.wheels) {
         const radius = WHEEL_RADIUS[this.mode] || 0.4;
-        const dTheta = (this.speed * dt) / radius;
+        const baseDTheta = (this.speed * dt) / radius;
+        const halfTrack = m.wheelbase?.halfTrack || 0;
+        const invSpd = 1 / Math.max(1, Math.abs(this.speed));
+        const rearStart = m.wheels.length >= 4 ? 2 : 1;
+        const rearSlipMult = 1 + driftNorm * 0.6;
         for (let i = 0; i < m.wheels.length; i++) {
-          m.wheels[i].rotation.x -= dTheta;
+          const w = m.wheels[i];
+          const wx = w.position.x !== 0 ? w.position.x : (w.parent ? w.parent.position.x : 0);
+          const side = wx < -0.05 ? -1 : (wx > 0.05 ? 1 : 0);
+          const cornerMult = side !== 0 && halfTrack > 0
+            ? clamp(1 + side * this._yawVel * halfTrack * invSpd, 0.5, 1.5)
+            : 1;
+          const slipMult = i >= rearStart ? rearSlipMult : 1;
+          w.rotation.x -= baseDTheta * cornerMult * slipMult;
         }
       }
       const pivots = this._vehicleRig.steerPivots[this.mode];
       if ((pivots && pivots.length) || (m && m.steerGroup)) {
-        const maxSteer = MAX_STEER_ANGLE[this.mode] || 0.38;
+        const absSpdVeh = Math.abs(this.speed);
+        const baseMaxSteer = MAX_STEER_ANGLE[this.mode] || 0.38;
+        const speedSteerScale = (this.mode === 'car' || this.mode === 'tcat' || this.mode === 'dragon')
+          ? (1 - 0.45 * clamp(absSpdVeh / cfg.sprintSpeed, 0, 1))
+          : 1;
+        const maxSteer = baseMaxSteer * speedSteerScale;
         const targetSteer = turn * maxSteer;
-        this._steerAngle += (targetSteer - this._steerAngle) * (1 - Math.exp(-10 * dt));
+        const steerDampRate = turn !== 0 ? 14 : 8;
+        this._steerAngle += (targetSteer - this._steerAngle) * (1 - Math.exp(-steerDampRate * dt));
         if (pivots) {
+          const useAckermann = pivots.length >= 2;
           for (let i = 0; i < pivots.length; i++) {
-            pivots[i].rotation.y = this._steerAngle;
+            if (useAckermann && this._steerAngle !== 0) {
+              const isInner = (this._steerAngle * pivots[i].position.x) < 0;
+              pivots[i].rotation.y = this._steerAngle * (isInner ? 1.12 : 0.90);
+            } else {
+              pivots[i].rotation.y = this._steerAngle;
+            }
           }
         }
         if (m && m.steerGroup) {
           m.steerGroup.rotation.y = this._steerAngle;
+        }
+        if (m && m.steeringWheel) {
+          const wheelRatio = this.mode === 'tcat' ? 9.0 : 6.5;
+          m.steeringWheel.rotation.z = -this._steerAngle * wheelRatio;
         }
       }
     }

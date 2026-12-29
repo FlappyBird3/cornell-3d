@@ -424,6 +424,7 @@ export class CampusHUD {
     this.photoExposure = 1.08;
     this._photoSavedFov = null;
     this._photoSavedExposure = null;
+    this._photoExposureManual = false;
     this._lastCamera = null;
     this._lastRenderer = null;
     this._photoToastTimer = null;
@@ -1167,7 +1168,7 @@ export class CampusHUD {
         this.weather.setWeather(w);
         this.audio.setRainLevel(w === 'rain' ? 1 : 0);
         document.querySelectorAll('[data-weather]').forEach((b) => {
-          const active = b === btn;
+          const active = b.dataset.weather === w;
           b.classList.toggle('active', active);
           b.setAttribute('aria-pressed', String(active));
         });
@@ -1186,11 +1187,20 @@ export class CampusHUD {
           : w === 'winter' ? 'Bradfield Weather Machine set to ITHACA WINTER SNOW'
           : 'Clear skies over Cayuga Lake';
         this.addChat('WEATHER', msg, true);
+        btn.blur();
+        if (this.photoMode) {
+          this._syncPhotoMoodExposure();
+          const toastLbl = w === 'rain' ? 'Ithaca Rain' : w === 'winter' ? 'Winter Snow' : 'Clear Skies';
+          this._showPhotoToast(`Mood: ${toastLbl}`);
+        }
       });
     });
 
     // Ithaca Season quick-preset buttons
     document.querySelectorAll('[data-season]').forEach((btn) => {
+      const initialActive = btn.dataset.season === this._activeSeason;
+      btn.classList.toggle('active', initialActive);
+      btn.setAttribute('aria-pressed', String(initialActive));
       btn.addEventListener('click', () => {
         this.applySeasonPreset(btn.dataset.season);
         btn.blur();
@@ -1329,6 +1339,12 @@ export class CampusHUD {
         const tm = btn.dataset.time;
         this.weather.setTimePreset(tm);
         this._syncTimeOfDayUI(false);
+        btn.blur();
+        if (this.photoMode) {
+          this._syncPhotoMoodExposure();
+          const toastLbl = tm === 'day' ? 'Daytime' : tm === 'night' ? 'Night Sky' : 'Golden Hour';
+          this._showPhotoToast(`Mood: ${toastLbl}`);
+        }
       });
     });
     if (this._el.todSlider) {
@@ -1555,6 +1571,7 @@ export class CampusHUD {
     document.querySelectorAll('[data-photo-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.setPhotoFilter(btn.dataset.photoFilter);
+        btn.blur();
       });
     });
     this._el.photoFov?.addEventListener('input', () => {
@@ -1569,6 +1586,7 @@ export class CampusHUD {
     this._el.photoExposure?.addEventListener('input', () => {
       const val = parseFloat(this._el.photoExposure.value);
       if (!Number.isFinite(val)) return;
+      this._photoExposureManual = true;
       this.photoExposure = Math.max(0.65, Math.min(1.55, Number(val.toFixed(2))));
       this._syncPhotoSlidersUI();
       if (this.photoMode) {
@@ -2852,6 +2870,11 @@ export class CampusHUD {
     this._syncTimeOfDayUI(false);
     this._updateEnvPill();
     this.addChat('SEASON', preset.desc, true);
+    if (this.photoMode) {
+      this._syncPhotoMoodExposure();
+      const toastLbl = season.charAt(0).toUpperCase() + season.slice(1);
+      this._showPhotoToast(`Mood: ${toastLbl}`);
+    }
   }
 
   updateEggCount(found, total) {
@@ -3435,7 +3458,34 @@ export class CampusHUD {
     btn.setAttribute('aria-disabled', String(!dirty));
   }
 
+  _showPhotoToast(text, durationMs = 1600) {
+    const toast = document.getElementById('photo-toast');
+    if (!toast) return;
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(this._photoToastTimer);
+    this._photoToastTimer = setTimeout(() => toast.classList.remove('show'), durationMs);
+  }
+
+  _syncPhotoMoodExposure() {
+    if (!this.photoMode) return;
+    const renderer = this._lastRenderer || window.__CORNELL__?.renderer;
+    const weatherExp = this.weather?.getExposureState?.()?.current;
+    const nextExp = Number.isFinite(weatherExp)
+      ? weatherExp
+      : (Number.isFinite(renderer?.toneMappingExposure) ? renderer.toneMappingExposure : null);
+    if (Number.isFinite(nextExp)) {
+      this._photoSavedExposure = nextExp;
+      if (!this._photoExposureManual) {
+        this.photoExposure = Math.max(0.65, Math.min(1.55, Number(nextExp.toFixed(2))));
+        this._applyPhotoCameraSettings(this._lastCamera, renderer);
+      }
+    }
+    this._syncPhotoSlidersUI();
+  }
+
   _resetPhotoControls() {
+    this._photoExposureManual = false;
     this.photoFov = this._photoDefaultFov();
     this.photoExposure = this._photoDefaultExposure();
     this.setPhotoFilter('natural');
@@ -3443,13 +3493,7 @@ export class CampusHUD {
     this._syncPhotoSlidersUI();
     if (!this.photoMode) return;
     this._applyPhotoCameraSettings(this._lastCamera, this._lastRenderer || window.__CORNELL__?.renderer);
-    const toast = document.getElementById('photo-toast');
-    if (toast) {
-      toast.textContent = 'Photo controls reset';
-      toast.classList.add('show');
-      clearTimeout(this._photoToastTimer);
-      this._photoToastTimer = setTimeout(() => toast.classList.remove('show'), 1600);
-    }
+    this._showPhotoToast('Photo controls reset', 1600);
   }
 
   _resetPhotoSliders() {
@@ -3471,6 +3515,7 @@ export class CampusHUD {
     const renderer = this._lastRenderer || window.__CORNELL__?.renderer;
     if (next) {
       if (!wasPhoto) {
+        this._photoExposureManual = false;
         this._photoSavedFov = Number.isFinite(camera?.fov) ? camera.fov : 58;
         const weatherExp = this.weather?.getExposureState?.()?.current;
         const currentExp = Number.isFinite(renderer?.toneMappingExposure)
@@ -3511,6 +3556,7 @@ export class CampusHUD {
       }
       this._photoSavedFov = null;
       this._photoSavedExposure = null;
+      this._photoExposureManual = false;
       this._wakeQuickHints({ restartTimer: true });
     }
   }

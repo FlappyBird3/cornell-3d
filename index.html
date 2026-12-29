@@ -658,6 +658,23 @@
 
     <!-- Photo Mode Controls Bar, Shutter Flash & Toast -->
     <div id="photo-bar" style="display:none">
+      <div class="photo-moods" role="group" aria-label="Scene Time, Weather and Season">
+        <div class="photo-mood-cluster" role="group" aria-label="Time of Day">
+          <button type="button" class="photo-mood-btn" data-time="day" aria-pressed="false" title="Daytime Campus Light (T)">DAY</button>
+          <button type="button" class="photo-mood-btn active" data-time="sunset" aria-pressed="true" title="Golden Hour Sunset (T)">GOLDEN</button>
+          <button type="button" class="photo-mood-btn" data-time="night" aria-pressed="false" title="Ithaca Night Sky (T)">NIGHT</button>
+        </div>
+        <div class="photo-mood-cluster" role="group" aria-label="Weather">
+          <button type="button" class="photo-mood-btn active" data-weather="clear" aria-pressed="true" title="Clear Skies (R)">CLEAR</button>
+          <button type="button" class="photo-mood-btn" data-weather="rain" aria-pressed="false" title="Ithaca Rain (R)">RAIN</button>
+          <button type="button" class="photo-mood-btn" data-weather="winter" aria-pressed="false" title="Winter Snowfall (R)">SNOW</button>
+        </div>
+        <div class="photo-mood-cluster" role="group" aria-label="Season">
+          <button type="button" class="photo-mood-btn" data-season="spring" aria-pressed="false" title="Ithaca Spring Foliage &amp; Morning Light">SPRING</button>
+          <button type="button" class="photo-mood-btn active" data-season="autumn" aria-pressed="true" title="Ithaca Autumn Foliage &amp; Golden Hour">AUTUMN</button>
+          <button type="button" class="photo-mood-btn" data-season="winter" aria-pressed="false" title="Ithaca Winter Snow &amp; Crisp Light">WINTER</button>
+        </div>
+      </div>
       <div class="photo-filters" role="group" aria-label="Postcard Filter Style">
         <button type="button" class="photo-filter-btn active" data-photo-filter="natural" aria-pressed="true" title="Natural Campus Color ([ / ])">NATURAL</button>
         <button type="button" class="photo-filter-btn" data-photo-filter="golden" aria-pressed="false" title="Warm Golden Film ([ / ])">GOLDEN</button>

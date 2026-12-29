@@ -101,7 +101,77 @@ function createPerforatedMetalTexture() {
 const engGlassUniforms = {
   uNightGlow: { value: 0 },
   uRainWet: { value: 0 },
+  uDuskWarmth: { value: 0 },
 };
+
+function softenHalo(mat) {
+  mat.customProgramCacheKey = () => 'cornell-soft-halo-v1';
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHaloN = normalize(normalMatrix * normal);\nvHaloV = normalize(-mvPosition.xyz);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <opaque_fragment>', 'float haloF = clamp(dot(normalize(vHaloN), normalize(vHaloV)), 0.0, 1.0);\ndiffuseColor.a *= haloF * haloF * haloF;\n#include <opaque_fragment>');
+  };
+}
+
+function smoothstepRange(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function computeContinuousGlow(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const isNight = Boolean(state && state.isNight);
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return isNight ? 1.0 : (tp === 'sunset' ? 0.62 : 0.0);
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  if (h >= 7.25 && h <= 16.75) return 0.0;
+  if (h > 16.75 && h <= 18.5) return 0.62 * smoothstepRange(16.75, 18.5, h);
+  if (h > 18.5 && h <= 20.5) return 0.62 + 0.38 * smoothstepRange(18.5, 20.5, h);
+  if (h > 20.5 || h < 5.0) return 1.0;
+  return 1.0 - smoothstepRange(5.0, 7.25, h);
+}
+
+function computeDuskWarmth(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return tp === 'sunset' ? 1.0 : 0.0;
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  const d = (h - 18.75) / 1.35;
+  return Math.exp(-d * d);
+}
+
+function makeGlowSpriteTexture(
+  innerRgba = 'rgba(255,232,178,1)',
+  midRgba = 'rgba(255,180,90,0.42)',
+  outerRgba = 'rgba(255,140,40,0)'
+) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, innerRgba);
+  grad.addColorStop(0.45, midRgba);
+  grad.addColorStop(1, outerRgba);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function makeEngBrushedMetalMaps(w = 128, h = 128, repX = 2, repY = 2) {
   if (typeof document === 'undefined') return { bumpMap: null, roughnessMap: null };
@@ -282,10 +352,11 @@ function makeEngWoodMaps(w = 128, h = 128, repX = 2, repY = 2) {
 
 function patchEngGlassShader(mat, variant = 'cool') {
   const isAtrium = variant === 'atrium';
-  mat.customProgramCacheKey = () => 'cornell-eng-glass-v2-' + variant;
+  mat.customProgramCacheKey = () => 'cornell-eng-glass-v3-' + variant;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightGlow = engGlassUniforms.uNightGlow;
     shader.uniforms.uRainWet = engGlassUniforms.uRainWet;
+    shader.uniforms.uDuskWarmth = engGlassUniforms.uDuskWarmth;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -312,6 +383,7 @@ function patchEngGlassShader(mat, variant = 'cool') {
         `#include <common>
         uniform float uNightGlow;
         uniform float uRainWet;
+        uniform float uDuskWarmth;
         varying vec3 vEngWPos;
         varying vec3 vEngWNorm;`
       )
@@ -365,7 +437,9 @@ function patchEngGlassShader(mat, variant = 'cool') {
 
         vec3 engSkyRefl = mix(vec3(0.58, 0.76, 0.95), vec3(0.88, 0.54, 0.34), smoothstep(0.12, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)));
         engSkyRefl = mix(engSkyRefl, vec3(0.12, 0.18, 0.30), smoothstep(0.62, 1.0, uNightGlow));
+        engSkyRefl = mix(engSkyRefl, vec3(0.96, 0.56, 0.28), uDuskWarmth * 0.48);
         vec3 engWarmInt = mix(vec3(1.0, 0.78, 0.46), vec3(0.66, 0.88, 1.0), ${isAtrium ? '0.16' : 'step(0.72, engRoomHash) * 0.52'});
+        engWarmInt = mix(engWarmInt, vec3(1.0, 0.64, 0.28), uDuskWarmth * 0.58);
 
         float engPane = (1.0 - engFrame) * (1.0 - step(0.85, abs(engN.y)));
         vec3 engGlassCol = mix(diffuseColor.rgb * (0.56 + 0.52 * engRoomDepth), engSkyRefl, clamp(engFresnel * (0.58 + 0.24 * uRainWet) * (1.0 - 0.32 * uNightGlow), 0.0, 0.80));
@@ -429,7 +503,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     roughness: 0.38,
     metalness: 0.35,
   });
-  nightEmissives.push({ mat: morphosisOrangeMat, day: 0.16, night: 0.85 });
+  nightEmissives.push({ mat: morphosisOrangeMat, day: 0.1, night: 0.78 });
 
   const coolGlassGlowMat = new THREE.MeshStandardMaterial({
     color: 0xcbe8ff,
@@ -438,7 +512,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     roughness: 0.15,
     metalness: 0.2,
   });
-  nightEmissives.push({ mat: coolGlassGlowMat, day: 0.15, night: 1.05 });
+  nightEmissives.push({ mat: coolGlassGlowMat, day: 0.1, night: 0.92 });
 
   const precastColMat = new THREE.MeshStandardMaterial({
     color: 0xc9c6be,
@@ -761,7 +835,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     roughness: 0.2,
     metalness: 0.1,
   });
-  nightEmissives.push({ mat: warmSoffitCoveMat, day: 0.16, night: 1.25 });
+  nightEmissives.push({ mat: warmSoffitCoveMat, day: 0.1, night: 1.0 });
   // Two recessed linear LED soffit light coves flanking the central beacon strip
   addBox(cantileverGroup, 22.8, 0.14, 0.42, warmSoffitCoveMat, -0.4, -0.26, -7.8, false, false);
   addBox(cantileverGroup, 22.8, 0.14, 0.42, coolGlassGlowMat, -0.4, -0.26, 7.8, false, false);
@@ -855,7 +929,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     emissiveIntensity: 0.18,
     roughness: 0.22,
   });
-  nightEmissives.push({ mat: bollardGlow, day: 0.18, night: 1.55 });
+  nightEmissives.push({ mat: bollardGlow, day: 0.12, night: 1.25 });
 
   // Granite entrance plaza draped exactly on the sloping terrain (no floating deck edges, no buried corners)
   const plazaGeo = new THREE.PlaneGeometry(26, 38, 13, 19);
@@ -989,12 +1063,18 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     roughness: 0.22,
     metalness: 0.05,
   });
-  nightEmissives.push({ mat: gatesSoffitMat, day: 0.22, night: 1.65 });
+  nightEmissives.push({ mat: gatesSoffitMat, day: 0.12, night: 1.15 });
   addBox(g, 1.4, 0.12, 8.4, gatesSoffitMat, -24, 7.65, 0, false, false);
   const gatesHalo = new THREE.Mesh(new THREE.SphereGeometry(4.2, 12, 8), shared.warmHalo);
   gatesHalo.position.set(-24, 7.0, 0);
   enableShadows(gatesHalo, false, false);
   g.add(gatesHalo);
+  for (const sz of [-3.2, 0, 3.2]) {
+    const entrySprite = new THREE.Sprite(shared.warmEntrySpriteMat);
+    entrySprite.position.set(-24, 7.35, sz);
+    entrySprite.scale.set(3.4, 3.4, 1);
+    g.add(entrySprite);
+  }
 
   return { group: g };
 }
@@ -1083,7 +1163,7 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
     emissiveIntensity: 1.1,
     roughness: 0.2,
   });
-  nightEmissives.push({ mat: blueLightGlowMat, day: 0.7, night: 2.2 });
+  nightEmissives.push({ mat: blueLightGlowMat, day: 0.35, night: 1.48 });
 
   // --------------------------------------------------------------------------
   // A. NORTH CLEANROOM & NANOFABRICATION LAB WING (x=-18..+20, z=-53..-12)
@@ -2391,7 +2471,7 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
     roughness: 0.2,
     metalness: 0.05,
   });
-  nightEmissives.push({ mat: coolHeadMat, day: 0.2, night: 1.8 });
+  nightEmissives.push({ mat: coolHeadMat, day: 0.14, night: 1.32 });
   addBox(promenadeMast, 1.15, 0.08, 0.26, coolHeadMat, 0.52, 6.62, 0, false, false);
   const greenHalo = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), shared.coolHalo);
   greenHalo.position.set(0.52, 6.5, 0);
@@ -2429,7 +2509,7 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
     emissiveIntensity: 1.1,
     roughness: 0.2,
   });
-  nightEmissives.push({ mat: blueLightGlowMat, day: 0.7, night: 2.2 });
+  nightEmissives.push({ mat: blueLightGlowMat, day: 0.35, night: 1.48 });
 
   const shrubGeo = new THREE.DodecahedronGeometry(0.68, 0);
 
@@ -3480,8 +3560,40 @@ export function buildRegion(ctx) {
     }),
   };
 
+  softenHalo(shared.warmHalo);
+  softenHalo(shared.ivoryHalo);
+  softenHalo(shared.coolHalo);
   patchEngGlassShader(shared.glassCool, 'cool');
   patchEngGlassShader(shared.glassAtrium, 'atrium');
+
+  const warmEntrySpriteTex = makeGlowSpriteTexture(
+    'rgba(255,232,178,1)',
+    'rgba(255,180,90,0.42)',
+    'rgba(255,140,40,0)'
+  );
+  shared.warmEntrySpriteMat = new THREE.SpriteMaterial({
+    map: warmEntrySpriteTex || undefined,
+    color: 0xffd28a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: true,
+  });
+  const coolAccentSpriteTex = makeGlowSpriteTexture(
+    'rgba(220,238,255,1)',
+    'rgba(160,205,255,0.42)',
+    'rgba(120,175,255,0)'
+  );
+  shared.coolAccentSpriteMat = new THREE.SpriteMaterial({
+    map: coolAccentSpriteTex || undefined,
+    color: 0xd6e9ff,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: true,
+  });
 
   const nightEmissives = [];
   const animatedRefs = {};
@@ -3517,11 +3629,19 @@ export function buildRegion(ctx) {
   // Add region group to scene
   ctx.scene.add(group);
 
-  // Register smooth procedural animations & day/night emissive transitions
+  // Register smooth procedural animations & continuous golden-hour/night emissive transitions
+  const engWarmHaloBase = new THREE.Color(0xffb563);
+  const engWarmHaloDusk = new THREE.Color(0xff8e2c);
+  const engWarmSpriteBase = new THREE.Color(0xffd28a);
+  const engWarmSpriteDusk = new THREE.Color(0xff9a34);
+
   ctx.animatables.push({
     update(t, dt, state) {
-      const isNight = Boolean(state && state.isNight);
       const weather = (state && state.weather) || 'clear';
+      const glow = computeContinuousGlow(state);
+      const duskWarmth = computeDuskWarmth(state);
+      const duskSeg = Math.min(1, glow / 0.62);
+      const nightSeg = glow > 0.62 ? Math.min(1, (glow - 0.62) / 0.38) : 0;
       const windAmp =
         weather === 'storm' || weather === 'snow' || weather === 'rain' ? 0.26 : 0.1;
 
@@ -3540,13 +3660,12 @@ export function buildRegion(ctx) {
         }
       }
 
-      // 3. Rhodes Hall pulsing Carnelian-red rooftop beacon (sunset-aware)
+      // 3. Rhodes Hall pulsing Carnelian-red rooftop beacon (bloom-calibrated)
       if (animatedRefs.rhodesBeaconMat) {
         const pulse = 0.5 + 0.5 * Math.sin(t * 3.6);
-        const beaconGlow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
-        const dayVal = 0.2 + pulse * 0.4;
-        const nightVal = 0.4 + pulse * 1.8;
-        animatedRefs.rhodesBeaconMat.emissiveIntensity = dayVal + (nightVal - dayVal) * beaconGlow;
+        const dayVal = 0.15 + pulse * 0.25;
+        const nightVal = 0.35 + pulse * 1.15;
+        animatedRefs.rhodesBeaconMat.emissiveIntensity = dayVal + (nightVal - dayVal) * glow;
       }
 
       // 4. Sundial solar-arc orb & warm-gold gnomon time-of-day indicator track timeOfDay
@@ -3568,19 +3687,27 @@ export function buildRegion(ctx) {
         animatedRefs.craneJib.rotation.y = -0.55 + Math.sin(t * 0.14) * 0.45;
       }
 
-      // 5. Smooth day/dusk/night emissive intensity for windows, signs, 3 AM study tables & additive halos
-      const glow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
+      // 5. Continuous golden-hour/night emissive intensity for windows, signs, study tables & Fresnel halos
       const wetTarget = weather === 'rain' || weather === 'storm' ? 1 : 0;
       const blend = Math.min(1, (dt || 0.016) * 3.5);
       engGlassUniforms.uNightGlow.value += (glow - engGlassUniforms.uNightGlow.value) * blend;
       engGlassUniforms.uRainWet.value += (wetTarget - engGlassUniforms.uRainWet.value) * blend;
+      engGlassUniforms.uDuskWarmth.value += (duskWarmth - engGlassUniforms.uDuskWarmth.value) * blend;
+      shared.warmHalo.color.copy(engWarmHaloBase).lerp(engWarmHaloDusk, duskWarmth * 0.65);
+      shared.warmEntrySpriteMat.color.copy(engWarmSpriteBase).lerp(engWarmSpriteDusk, duskWarmth * 0.65);
       for (const item of nightEmissives) {
-        const target = item.day + (item.night - item.day) * glow;
+        const sunsetVal = item.sunset ?? (item.day + (item.night - item.day) * 0.62);
+        const target = glow <= 0.62
+          ? item.day + (sunsetVal - item.day) * duskSeg
+          : sunsetVal + (item.night - sunsetVal) * nightSeg;
         item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * blend;
       }
       shared.warmHalo.opacity += (0.19 * glow - shared.warmHalo.opacity) * blend;
       shared.ivoryHalo.opacity += (0.18 * glow - shared.ivoryHalo.opacity) * blend;
       shared.coolHalo.opacity += (0.16 * glow - shared.coolHalo.opacity) * blend;
+      const spriteTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.30 - 0.18) * nightSeg;
+      shared.warmEntrySpriteMat.opacity += (spriteTarget - shared.warmEntrySpriteMat.opacity) * blend;
+      shared.coolAccentSpriteMat.opacity += (spriteTarget - shared.coolAccentSpriteMat.opacity) * blend;
     },
   });
 
@@ -3628,7 +3755,7 @@ function buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animate
     emissiveIntensity: 1.4,
     roughness: 0.25,
   });
-  nightEmissives.push({ mat: beaconRedMat, day: 0.8, night: 2.2 });
+  nightEmissives.push({ mat: beaconRedMat, day: 0.35, night: 1.48 });
 
   // 1. Excavated gravel & dirt construction staging pad spanning closed Hoy Rd across from Gates Hall
   addBox(g, 24, 5.6, 58, dirtMat, 0, -2.65, 0, false, true);
@@ -3857,7 +3984,16 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
     roughness: 0.25,
     metalness: 0.08,
   });
-  nightEmissives.push({ mat: warmLobbyGlowMat, day: 0.18, night: 1.25 });
+  nightEmissives.push({ mat: warmLobbyGlowMat, day: 0.12, night: 0.98 });
+  const bowersCoveMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4be,
+    emissive: 0xffc67a,
+    emissiveIntensity: 0.05,
+    roughness: 0.36,
+    metalness: 0.06,
+    userData: { keepPBR: true, noBake: true },
+  });
+  nightEmissives.push({ mat: bowersCoveMat, day: 0.04, sunset: 0.56, night: 0.92 });
 
   const shrubMat = new THREE.MeshStandardMaterial({ color: 0x2f6835, roughness: 0.85 });
   const shrubGeo = new THREE.DodecahedronGeometry(0.68, 0);
@@ -3959,8 +4095,9 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
       edgeGlulam.instanceMatrix.needsUpdate = true;
       eg.add(edgeGlulam);
 
-      // Recessed warm linear dusk LED cove strip along ground-floor student ramble
-      addBox(eg, len - 1.4, 0.07, 0.16, warmLobbyGlowMat, 0, maxH + 3.55, 0.36, false, false);
+      // Recessed warm linear dusk LED cove strips along ground-floor student ramble (OSM polygon edges)
+      addBox(eg, len - 1.4, 0.07, 0.16, bowersCoveMat, 0, maxH + 3.55, 0.36, false, false);
+      addBox(eg, len - 1.6, 0.05, 0.10, bowersCoveMat, 0, maxH + 3.56, 0.88, false, false);
     }
 
     // Cantilevered upper-story warm cedar-slat soffit overhang & exposed glulam beams wrapping L-courtyard
@@ -4133,9 +4270,15 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   }
   entryGlulam.instanceMatrix.needsUpdate = true;
   entry.add(entryGlulam);
-  // Two recessed warm linear dusk LED cove strips along SW entry canopy underside
+  // Two recessed warm linear dusk LED cove strips along entry canopy underside + cool accent sprites
   for (const cz of [1.2, 3.35]) {
-    addBox(entry, 13.2, 0.07, 0.18, warmLobbyGlowMat, 0, canopyY - 0.03, cz, false, false);
+    addBox(entry, 13.2, 0.07, 0.18, bowersCoveMat, 0, canopyY - 0.03, cz, false, false);
+  }
+  for (const sx of [-4.5, 0, 4.5]) {
+    const bowersEntrySprite = new THREE.Sprite(shared.coolAccentSpriteMat);
+    bowersEntrySprite.position.set(sx, canopyY - 0.18, 2.3);
+    bowersEntrySprite.scale.set(2.8, 2.8, 1);
+    entry.add(bowersEntrySprite);
   }
   // Two slender brushed-steel support columns grounded cleanly into the terrace
   for (const cx of [-6.2, 6.2]) {

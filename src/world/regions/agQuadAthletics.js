@@ -165,6 +165,28 @@ function computeDuskWarmth(state) {
   return Math.exp(-d * d);
 }
 
+function makeGlowSpriteTexture(
+  innerRgba = 'rgba(255,232,178,1)',
+  midRgba = 'rgba(255,180,90,0.42)',
+  outerRgba = 'rgba(255,140,40,0)'
+) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, innerRgba);
+  grad.addColorStop(0.45, midRgba);
+  grad.addColorStop(1, outerRgba);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function patchStoneWeather(mat, key) {
   mat.customProgramCacheKey = () => 'cornell-ag-stone-v1-' + key;
   mat.onBeforeCompile = (sh) => {
@@ -1102,6 +1124,43 @@ export function buildRegion(ctx) {
   softenHalo(sconceHaloMat);
   activeSconceHaloMat = sconceHaloMat;
 
+  const floodFlareSpriteTex = makeGlowSpriteTexture(
+    'rgba(255,252,240,1)',
+    'rgba(255,240,205,0.44)',
+    'rgba(255,220,160,0)'
+  );
+  const floodFlareSpriteMat = new THREE.SpriteMaterial({
+    map: floodFlareSpriteTex || undefined,
+    color: 0xfff6e5,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: true,
+  });
+  const arcadeLanternSpriteTex = makeGlowSpriteTexture(
+    'rgba(255,232,178,1)',
+    'rgba(255,180,90,0.42)',
+    'rgba(255,140,40,0)'
+  );
+  const arcadeLanternSpriteMat = new THREE.SpriteMaterial({
+    map: arcadeLanternSpriteTex || undefined,
+    color: 0xffd28a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: true,
+  });
+  const pressFasciaGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4bc,
+    emissive: 0xffbe66,
+    emissiveIntensity: 0.05,
+    roughness: 0.38,
+    metalness: 0.05,
+    userData: { keepPBR: true, noBake: true },
+  });
+
   const nightSignMaterials = [];
   const registerSign = (text, bg, fg, w, h, baseIntensity = 0.25) => {
     const mat = createSignMaterial(ctx, text, bg, fg, w, h, baseIntensity);
@@ -1785,6 +1844,10 @@ export function buildRegion(ctx) {
     );
     lanternDummy.updateMatrix();
     arcadeLanterns.setMatrixAt(s, lanternDummy.matrix);
+    const arcadeSprite = new THREE.Sprite(arcadeLanternSpriteMat);
+    arcadeSprite.position.copy(lanternDummy.position);
+    arcadeSprite.scale.set(1.65, 1.65, 1);
+    stadium.add(arcadeSprite);
 
     crescent.add(segGroup);
   }
@@ -1966,6 +2029,8 @@ export function buildRegion(ctx) {
   }
   const pressSignMat = registerSign('SCHOELLKOPF FIELD', '#111111', '#FFFFFF', 512, 96, 0.35);
   placeMesh(westStand, new THREE.BoxGeometry(0.2, 1.5, 18), pressSignMat, pressX + 5.65, 11.8, 0, false);
+  // Slim recessed press-box fascia uplight strip along the West Stand cornice
+  placeMesh(westStand, new THREE.BoxGeometry(0.14, 0.08, 36), pressFasciaGlowMat, pressX + 5.6, 17.85, 0, false);
 
   // 4 Tall Stadium Floodlight Towers (emissive LED banks, soft halos & volumetric beams; 0 PointLights)
   const towerPositions = [
@@ -1989,6 +2054,10 @@ export function buildRegion(ctx) {
     placeMesh(head, new THREE.BoxGeometry(6.6, 3.2, 0.25), mats.ledBank, 0, 0, 0.45, false);
     const headHalo = placeMesh(head, new THREE.SphereGeometry(4.4, 12, 8), floodHaloMat, 0, 0, 0.75, false);
     headHalo.scale.set(1.15, 0.7, 0.45);
+    const flareSprite = new THREE.Sprite(floodFlareSpriteMat);
+    flareSprite.position.set(0, 0, 0.85);
+    flareSprite.scale.set(11.5, 7.5, 1);
+    head.add(flareSprite);
     const beam = placeMesh(head, new THREE.CylinderGeometry(2.6, 10.5, 26, 12, 1, true), floodBeamMat, 0, 0, 13.5, false);
     beam.rotation.x = -Math.PI / 2;
     tower.add(head);
@@ -5591,6 +5660,12 @@ export function buildRegion(ctx) {
   const warmLampDuskCol = new THREE.Color(0xff9c2e);
   const sconceHaloBaseCol = new THREE.Color(0xffd27a);
   const sconceHaloDuskCol = new THREE.Color(0xffa030);
+  const floodHaloBaseCol = new THREE.Color(0xfff4dd);
+  const floodHaloDuskCol = new THREE.Color(0xffc978);
+  const floodBeamBaseCol = new THREE.Color(0xfff0cc);
+  const floodBeamDuskCol = new THREE.Color(0xffc46e);
+  const arcadeSpriteBaseCol = new THREE.Color(0xffd28a);
+  const arcadeSpriteDuskCol = new THREE.Color(0xff9a34);
 
   if (ctx && Array.isArray(ctx.animatables)) {
     ctx.animatables.push({
@@ -5603,12 +5678,14 @@ export function buildRegion(ctx) {
         const lerpRate = Math.min(1, (dt || 0.016) * 3.5);
         const glow = computeContinuousGlow(state);
         const duskWarmth = computeDuskWarmth(state);
+        const duskSeg = Math.min(1, glow / 0.62);
+        const nightSeg = glow > 0.62 ? Math.min(1, (glow - 0.62) / 0.38) : 0;
         currentWeatherColor.lerp(targetColor, lerpRate);
         weatherGlowMat.emissive.copy(currentWeatherColor);
         weatherGlowMat.color.copy(currentWeatherColor).lerp(whiteColor, 0.35);
 
         const pulse = 0.85 + 0.3 * Math.sin(t * 3.4);
-        weatherGlowMat.emissiveIntensity = (1.35 + 1.25 * glow) * pulse;
+        weatherGlowMat.emissiveIntensity = (0.55 + 0.75 * glow) * pulse;
 
         // Rotate Weather Machine parabolic dish & Tesla energy rings
         dishYaw.rotation.y = t * 0.55;
@@ -5626,7 +5703,7 @@ export function buildRegion(ctx) {
         fishPivot.position.y = 3.5 + Math.sin(t * 2.1) * 0.22;
         fishPivot.rotation.y = t * 0.65;
         fishPivot.rotation.z = Math.sin(t * 3.2) * 0.08;
-        fishGlowMat.emissiveIntensity = (0.65 + 0.8 * glow) + 0.15 * Math.sin(t * 2.6);
+        fishGlowMat.emissiveIntensity = (0.38 + 0.68 * glow) + 0.10 * Math.sin(t * 2.6);
 
         // Slow playful spin for the Dairy Bar giant swirl ice cream cone
         iceCreamPivot.rotation.y = t * 0.4;
@@ -5648,21 +5725,32 @@ export function buildRegion(ctx) {
         agGlassUniforms.uDuskWarmth.value += (duskWarmth - agGlassUniforms.uDuskWarmth.value) * lerpRate;
         mats.warmLamp.emissive.copy(warmLampBaseCol).lerp(warmLampDuskCol, duskWarmth * 0.65);
         sconceHaloMat.color.copy(sconceHaloBaseCol).lerp(sconceHaloDuskCol, duskWarmth * 0.65);
+        arcadeLanternSpriteMat.color.copy(arcadeSpriteBaseCol).lerp(arcadeSpriteDuskCol, duskWarmth * 0.65);
+        floodHaloMat.color.copy(floodHaloBaseCol).lerp(floodHaloDuskCol, duskWarmth * 0.45);
+        floodBeamMat.color.copy(floodBeamBaseCol).lerp(floodBeamDuskCol, duskWarmth * 0.45);
         const lerpEmissive = (mat, target) => {
           mat.emissiveIntensity += (target - mat.emissiveIntensity) * lerpRate;
         };
-        lerpEmissive(mats.nightWindow, 0.14 + (1.15 - 0.14) * glow);
+        lerpEmissive(mats.nightWindow, 0.08 + (0.96 - 0.08) * glow);
         lerpEmissive(mats.mullionGlass, 0.1 + (0.82 - 0.1) * glow);
         lerpEmissive(mats.archedGlass, 0.1 + (0.78 - 0.1) * glow);
         lerpEmissive(mats.biotechGreenGlass, 0.08 + (0.55 - 0.08) * glow);
-        lerpEmissive(mats.warmLamp, 0.35 + (2.4 - 0.35) * glow);
-        lerpEmissive(mats.ledBank, 0.25 + (2.8 - 0.25) * glow);
+        lerpEmissive(mats.warmLamp, 0.18 + (1.42 - 0.18) * glow);
+        lerpEmissive(mats.ledBank, 0.18 + (1.58 - 0.18) * glow);
+        const pressFasciaTarget = glow <= 0.62 ? 0.04 + (0.50 - 0.04) * duskSeg : 0.50 + (0.86 - 0.50) * nightSeg;
+        lerpEmissive(pressFasciaGlowMat, pressFasciaTarget);
         lerpEmissive(pennantMat, 0.05 + (0.55 - 0.05) * glow);
         for (const entry of nightSignMaterials) {
           lerpEmissive(entry.mat, entry.day + (entry.night - entry.day) * glow);
         }
-        floodHaloMat.opacity += (0.22 * glow - floodHaloMat.opacity) * lerpRate;
-        floodBeamMat.opacity += (0.065 * glow - floodBeamMat.opacity) * lerpRate;
+        const floodHaloTarget = glow <= 0.62 ? 0.12 * duskSeg : 0.12 + (0.20 - 0.12) * nightSeg;
+        const floodBeamTarget = glow <= 0.62 ? 0.032 * duskSeg : 0.032 + (0.055 - 0.032) * nightSeg;
+        const floodFlareTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.34 - 0.18) * nightSeg;
+        const arcadeSpriteTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.30 - 0.18) * nightSeg;
+        floodHaloMat.opacity += (floodHaloTarget - floodHaloMat.opacity) * lerpRate;
+        floodBeamMat.opacity += (floodBeamTarget - floodBeamMat.opacity) * lerpRate;
+        floodFlareSpriteMat.opacity += (floodFlareTarget - floodFlareSpriteMat.opacity) * lerpRate;
+        arcadeLanternSpriteMat.opacity += (arcadeSpriteTarget - arcadeLanternSpriteMat.opacity) * lerpRate;
         sconceHaloMat.opacity += (0.18 * glow - sconceHaloMat.opacity) * lerpRate;
       },
     });

@@ -995,23 +995,33 @@ export function createTouchdownBear() {
   cranium.position.y = 0.29;
   head.add(cranium);
 
-  // Round bear ears with tan inner ears (top at 1.48 + 0.525 + 0.095 = 2.10m)
+  // Round bear ears with tan inner ears wrapped in base pivot groups (top at 1.48 + 0.525 + 0.095 = 2.10m)
+  let leftEar = null;
+  let rightEar = null;
   for (const s of [-1, 1]) {
+    const earPivot = new THREE.Group();
+    earPivot.name = s < 0 ? 'LeftEarPivot' : 'RightEarPivot';
+    earPivot.position.set(s * 0.20, 0.49, 0.01);
+
     const ear = new THREE.Mesh(
       new THREE.SphereGeometry(0.095, 14, 12),
       furMat
     );
     ear.scale.set(1.0, 1.0, 0.58);
-    ear.position.set(s * 0.22, 0.525, 0.01);
-    head.add(ear);
+    ear.position.set(s * 0.02, 0.035, 0);
+    earPivot.add(ear);
 
     const innerEar = new THREE.Mesh(
       new THREE.SphereGeometry(0.056, 12, 10),
       tanFurMat
     );
     innerEar.scale.set(1.0, 1.0, 0.45);
-    innerEar.position.set(s * 0.22, 0.525, -0.036);
-    head.add(innerEar);
+    innerEar.position.set(s * 0.02, 0.035, -0.046);
+    earPivot.add(innerEar);
+
+    head.add(earPivot);
+    if (s < 0) leftEar = earPivot;
+    else rightEar = earPivot;
   }
 
   // Lighter tan muzzle facing -Z
@@ -1393,6 +1403,8 @@ export function createTouchdownBear() {
     group,
     torso,
     head,
+    leftEar,
+    rightEar,
     leftArm,
     rightArm,
     leftElbow,
@@ -2274,6 +2286,31 @@ export function createCarModel() {
     reverseLights.push(rev);
   }
 
+  // Sleek center high-mount stop lamp (CHMSL) strip along rear deck edge (0 dynamic lights)
+  const chmslMat = new THREE.MeshStandardMaterial({
+    color: 0xcc1818,
+    emissive: 0xff1111,
+    emissiveIntensity: 0.35,
+    roughness: 0.14,
+    metalness: 0.1,
+  });
+  const chmslBezel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.044, 0.045),
+    blackMat
+  );
+  chmslBezel.position.set(0, 1.032, 1.955);
+  chmslBezel.userData.noShadow = true;
+  group.add(chmslBezel);
+
+  const chmslStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.36, 0.026, 0.024),
+    chmslMat
+  );
+  chmslStrip.position.set(0, 1.032, 1.974);
+  chmslStrip.userData.noShadow = true;
+  group.add(chmslStrip);
+  taillights.push(chmslStrip);
+
   const bodyGroup = wrapChassisBody(group, wheels);
   enableShadows(group);
 
@@ -2801,6 +2838,49 @@ export function createTcatBusModel() {
     rev.userData.noShadow = true;
     group.add(rev);
     reverseLights.push(rev);
+  }
+
+  // Upper rear high-mount brake-bar accents above rear window (0 dynamic lights)
+  const upperBrakeMat = new THREE.MeshStandardMaterial({
+    color: 0xcc1818,
+    emissive: 0xff1111,
+    emissiveIntensity: 0.42,
+    roughness: 0.14,
+  });
+  const chmslHousing = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.072, 0.04),
+    blackMat
+  );
+  chmslHousing.position.set(0, 2.86, 4.385);
+  chmslHousing.userData.noShadow = true;
+  group.add(chmslHousing);
+
+  const chmslBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.60, 0.044, 0.03),
+    upperBrakeMat
+  );
+  chmslBar.position.set(0, 2.86, 4.402);
+  chmslBar.userData.noShadow = true;
+  group.add(chmslBar);
+  taillights.push(chmslBar);
+
+  for (const s of [-1, 1]) {
+    const cornerHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.14, 0.04),
+      blackMat
+    );
+    cornerHousing.position.set(s * 1.02, 2.84, 4.385);
+    cornerHousing.userData.noShadow = true;
+    group.add(cornerHousing);
+
+    const cornerBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.095, 0.03),
+      upperBrakeMat
+    );
+    cornerBar.position.set(s * 1.02, 2.84, 4.402);
+    cornerBar.userData.noShadow = true;
+    group.add(cornerBar);
+    taillights.push(cornerBar);
   }
 
   // Amber roof clearance markers

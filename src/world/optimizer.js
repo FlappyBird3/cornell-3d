@@ -34,6 +34,7 @@ function toFastMaterial(mat) {
   if (
     (mat.metalness ?? 0) > 0.15 ||
     (mat.roughness ?? 1) < 0.55 ||
+    (mat.envMapIntensity ?? 1) > 1.05 ||
     mat.normalMap ||
     mat.roughnessMap ||
     mat.metalnessMap ||
@@ -72,6 +73,7 @@ function canBakeColor(mat, geometry, obj) {
   if (
     mat.toneMapped === false ||
     mat.userData?.keepPBR ||
+    mat.userData?.keepWetness ||
     obj?.userData?.keepPBR ||
     obj?.userData?.keepWetness ||
     obj?.userData?.keepShaderHook ||
@@ -125,7 +127,7 @@ function getSharedBakedLambert(mat) {
     keyParts.push(
       (mat.roughness ?? 1).toFixed(1),
       (mat.metalness ?? 0).toFixed(1),
-      mat.envMapIntensity ?? 1
+      (mat.envMapIntensity ?? 1).toFixed(2)
     );
   }
   const key = keyParts.join('|');
@@ -149,6 +151,9 @@ function materialKey(mat, castShadow, receiveShadow) {
   const emInt = hasEmissive ? rawEmInt.toFixed(2) : '0.00';
   const rough = mat.roughness !== undefined ? mat.roughness.toFixed(1) : '1';
   const metal = mat.metalness !== undefined ? mat.metalness.toFixed(1) : '0';
+  const envInt = mat.envMapIntensity !== undefined ? mat.envMapIntensity.toFixed(2) : '1.00';
+  const keepPbr = mat.userData?.keepPBR ? 1 : 0;
+  const keepWet = mat.userData?.keepWetness ? 1 : 0;
   const op = mat.opacity !== undefined ? mat.opacity.toFixed(2) : '1';
   const alphaTest = mat.alphaTest !== undefined ? mat.alphaTest.toFixed(2) : '0.00';
   const depthWrite = mat.depthWrite === false ? 0 : 1;
@@ -175,6 +180,9 @@ function materialKey(mat, castShadow, receiveShadow) {
     emInt,
     rough,
     metal,
+    envInt,
+    keepPbr,
+    keepWet,
     op,
     alphaTest,
     depthWrite,
@@ -434,7 +442,8 @@ export function optimizeStaticGroup(
           obj.material &&
           !Array.isArray(obj.material) &&
           obj.material.isMeshStandardMaterial &&
-          !obj.userData?.keepPBR
+          !obj.userData?.keepPBR &&
+          !obj.userData?.keepWetness
         ) {
           const emHex = obj.material.emissive ? obj.material.emissive.getHex() : 0;
           const emInt = obj.material.emissiveIntensity ?? 1;
@@ -477,7 +486,7 @@ export function optimizeStaticGroup(
     if (hasCustomShaderHook(obj.material)) {
       customShaderPreserved++;
     }
-    let mat = (fastMatte && !obj.userData?.keepPBR) ? toFastMaterial(obj.material) : obj.material;
+    let mat = (fastMatte && !obj.userData?.keepPBR && !obj.userData?.keepWetness) ? toFastMaterial(obj.material) : obj.material;
     const wasConverted = mat !== obj.material;
     if (wasConverted) fastMatteConverted++;
     let bakeColor = null;

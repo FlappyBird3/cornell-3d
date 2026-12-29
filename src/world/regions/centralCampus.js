@@ -167,6 +167,28 @@ function computeDuskWarmth(state) {
   return Math.exp(-d * d);
 }
 
+function makeGlowSpriteTexture(
+  innerRgba = 'rgba(255,232,178,1)',
+  midRgba = 'rgba(255,180,90,0.42)',
+  outerRgba = 'rgba(255,140,40,0)'
+) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, innerRgba);
+  grad.addColorStop(0.45, midRgba);
+  grad.addColorStop(1, outerRgba);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makeArchShape(w, h, style = 'round') {
   const shape = new THREE.Shape();
   const hw = w * 0.5;
@@ -2140,6 +2162,8 @@ export function buildRegion(ctx) {
   activeNightEmissiveMats = nightEmissiveMats;
   const lampBannerPivots = [];
   let mcgrawClockMat = null;
+  let mcgrawBelfryGlowMat = null;
+  let olinGlassMat = null;
   let hoCobbleMat = null;
   let quadBluestoneMat = null;
 
@@ -2592,12 +2616,27 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
   });
 
   nightEmissiveMats.push(
-    { mat: mats.warmWindow, day: 0.35, sunset: 0.9, night: 1.35 },
-    { mat: mats.amberBay, day: 0.75, sunset: 1.35, night: 1.85 },
-    { mat: mats.stainedGlass, day: 0.35, sunset: 1.05, night: 1.55 },
+    { mat: mats.warmWindow, day: 0.12, sunset: 0.62, night: 0.96 },
+    { mat: mats.amberBay, day: 0.18, sunset: 0.68, night: 0.98 },
+    { mat: mats.stainedGlass, day: 0.18, sunset: 0.78, night: 1.18 },
     { mat: mats.footprintWhite, day: 0.08, sunset: 0.22, night: 0.42 },
-    { mat: mats.lampGlow, day: 0.35, sunset: 1.3, night: 1.75 }
+    { mat: mats.lampGlow, day: 0.18, sunset: 0.95, night: 1.38 }
   );
+
+  const belfryGlowSpriteTex = makeGlowSpriteTexture(
+    'rgba(255,232,178,1)',
+    'rgba(255,180,90,0.42)',
+    'rgba(255,140,40,0)'
+  );
+  const belfryGlowSpriteMat = new THREE.SpriteMaterial({
+    map: belfryGlowSpriteTex || undefined,
+    color: 0xffd28a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: true,
+  });
 
   const warmHaloMat = new THREE.MeshBasicMaterial({
     color: 0xffcf7a,
@@ -2731,11 +2770,11 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       color: 0xffffff,
       emissive: 0xfaf2de,
       emissiveMap: clockTex || undefined,
-      emissiveIntensity: 0.48,
+      emissiveIntensity: 0.14,
       roughness: 0.32,
     });
     mcgrawClockMat = clockMat;
-    nightEmissiveMats.push({ mat: clockMat, day: 0.42, sunset: 1.15, night: 1.55 });
+    nightEmissiveMats.push({ mat: clockMat, day: 0.14, sunset: 0.78, night: 1.18 });
 
     // Sculpted tapering spade-tip clock hands with rear counterweights (shared geometries)
     const makeSpadeHandGeo = (tailLen, shaftLen, spadeMidY, tipY, baseW, shaftW, spadeW) => {
@@ -2805,8 +2844,12 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       const hoodRing = new THREE.Mesh(clockHoodRingGeo, mats.darkBronze);
       hoodRing.position.z = 0.05;
       faceGroup.add(hoodRing);
-      // Flattened additive backlit milk-glass glow halo for sunset/night illumination (0 PointLights)
+      // Flattened additive backlit milk-glass glow halo + compact radial glow sprite (0 PointLights)
       addHaloSphere(faceGroup, 2.75, warmHaloMat, 0, 0, 0.06, 1, 1, 0.28, 12, 8);
+      const clockSprite = new THREE.Sprite(belfryGlowSpriteMat);
+      clockSprite.position.set(0, 0, 0.18);
+      clockSprite.scale.set(4.6, 4.6, 1);
+      faceGroup.add(clockSprite);
 
       // Animated sculpted 3D spade hour & minute hands (explicitly dynamic so static batching never freezes them)
       const hourPivot = new THREE.Group();
@@ -3019,12 +3062,29 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     const belfryGlowMat = new THREE.MeshStandardMaterial({
       color: 0xf2dcb2,
       emissive: 0xffb45a,
-      emissiveIntensity: 0.12,
+      emissiveIntensity: 0.08,
       roughness: 0.6,
       metalness: 0.02,
+      userData: { keepPBR: true, noBake: true },
     });
-    nightEmissiveMats.push({ mat: belfryGlowMat, day: 0.12, sunset: 0.85, night: 1.35 });
+    mcgrawBelfryGlowMat = belfryGlowMat;
+    nightEmissiveMats.push({ mat: belfryGlowMat, day: 0.08, sunset: 0.72, night: 1.12 });
     addBox(tower, 5.3, 0.06, 5.3, belfryGlowMat, 0, 44.62, 0, false, false);
+
+    // 4 slim recessed sill uplight strips tucked cleanly on the inner belfry parapet
+    const belfryUplightMat = new THREE.MeshStandardMaterial({
+      color: 0xffe0b2,
+      emissive: 0xffae4a,
+      emissiveIntensity: 0.06,
+      roughness: 0.42,
+      metalness: 0.05,
+      userData: { keepPBR: true, noBake: true },
+    });
+    nightEmissiveMats.push({ mat: belfryUplightMat, day: 0.04, sunset: 0.58, night: 0.94 });
+    addBox(tower, 4.6, 0.05, 0.12, belfryUplightMat, 0, belfryBaseY + 0.92, 3.12, false, false);
+    addBox(tower, 4.6, 0.05, 0.12, belfryUplightMat, 0, belfryBaseY + 0.92, -3.12, false, false);
+    addBox(tower, 0.12, 0.05, 4.6, belfryUplightMat, 3.12, belfryBaseY + 0.92, 0, false, false);
+    addBox(tower, 0.12, 0.05, 4.6, belfryUplightMat, -3.12, belfryBaseY + 0.92, 0, false, false);
 
     // Steep historic chevron-ribbed lead-coated copper pyramid spire (2025 restored roof) rising to y + 54.4m
     const spireTex = makeChevronCopperSpireTextures();
@@ -3106,8 +3166,11 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     addBox(tower, 1.35, 0.06, 0.06, mats.darkBronze, 0, 55.65, 0, false, false);
     addBox(tower, 0.06, 0.06, 1.35, mats.darkBronze, 0, 55.65, 0, false, false);
 
-    // Belfry additive dusk/night aura around the backlit bell chamber (0 PointLights)
-    addHaloSphere(tower, 5.2, warmHaloMat, 0, 42.8, 0, 1, 1, 1, 24, 16);
+    // Belfry additive dusk/night radial glow sprite around the backlit bell chamber (0 PointLights)
+    const belfrySprite = new THREE.Sprite(belfryGlowSpriteMat);
+    belfrySprite.position.set(0, 42.8, 0);
+    belfrySprite.scale.set(9.5, 9.5, 1);
+    tower.add(belfrySprite);
 
     group.add(tower);
     anchors.mcgrawSpire = new THREE.Vector3(x, y + 53.0, z);
@@ -3383,11 +3446,11 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     const cockGlassMat = new THREE.MeshStandardMaterial({
       map: cockGlassTex,
       emissive: 0xffa845,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.12,
       roughness: 0.22,
       metalness: 0.38,
     });
-    nightEmissiveMats.push({ mat: cockGlassMat, day: 0.2, sunset: 0.85, night: 1.25 });
+    nightEmissiveMats.push({ mat: cockGlassMat, day: 0.12, sunset: 0.66, night: 0.98 });
     const cockGlass = new THREE.Mesh(
       new THREE.CylinderGeometry(8.15, 8.15, 2.75, 24, 1, false, Math.PI * 0.74, Math.PI * 1.14),
       cockGlassMat
@@ -3636,7 +3699,9 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       emissiveIntensity: 0.08,
       roughness: 0.24,
       metalness: 0.38,
+      userData: { keepPBR: true, noBake: true },
     });
+    olinGlassMat = olinGlass;
     nightEmissiveMats.push({ mat: olinGlass, day: 0.06, sunset: 0.58, night: 1.05 });
     addBox(olin, 46.5, 4.8, 30.5, olinGlass, 0, 4.2, 0, false, true);
     addBox(olin, 47.0, 0.42, 31.0, mats.darkBronze, 0, 4.2, 0);
@@ -3732,9 +3797,21 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     olinSign.position.set(-30.26, olinSignY + 0.72, -16.0);
     olin.add(olinSign);
 
-    // Soft additive warm glow wash for Olin west entry canopy & colonnade (0 PointLights)
+    // Soft additive warm glow wash & radial sprites for Olin west entry canopy & colonnade (0 PointLights)
     addHaloSphere(olin, 2.6, warmHaloMat, -24.8, 5.2, 0, 1.1, 0.72, 2.1, 12, 8);
     addHaloSphere(olin, 3.2, warmHaloMat, -16.5, 4.6, -6.0, 1, 1, 1, 12, 8);
+    const olinCanopySprite = new THREE.Sprite(belfryGlowSpriteMat);
+    olinCanopySprite.position.set(-25.0, 5.15, 0);
+    olinCanopySprite.scale.set(5.4, 5.4, 1);
+    olin.add(olinCanopySprite);
+    for (const sx of [-12, 12]) {
+      for (const sz of [-16.0, 16.0]) {
+        const colSprite = new THREE.Sprite(belfryGlowSpriteMat);
+        colSprite.position.set(sx, 6.0, sz);
+        colSprite.scale.set(3.6, 3.6, 1);
+        olin.add(colSprite);
+      }
+    }
 
     group.add(olin);
     anchors.olinLibrary = new THREE.Vector3(x, y + 21.5, z);
@@ -5264,10 +5341,10 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       color: 0xb4b4b4,
       emissive: 0xffc278,
       emissiveMap: roseTex || undefined,
-      emissiveIntensity: 0.65,
+      emissiveIntensity: 0.2,
       roughness: 0.3,
     });
-    nightEmissiveMats.push({ mat: roseMat, day: 0.45, sunset: 0.75, night: 1.4 });
+    nightEmissiveMats.push({ mat: roseMat, day: 0.2, sunset: 0.76, night: 1.16 });
     const transeptOculusGeo = new THREE.CircleGeometry(0.8, 20);
     const transeptOculusRingGeo = new THREE.TorusGeometry(0.88, 0.12, 6, 20);
     for (const side of [1, -1]) {
@@ -8634,6 +8711,12 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
   const lampDusk = new THREE.Color(0xff9224);
   const warmHaloBase = new THREE.Color(0xffcf7a);
   const warmHaloDusk = new THREE.Color(0xffa838);
+  const belfryGlowBase = new THREE.Color(0xffb45a);
+  const belfryGlowDusk = new THREE.Color(0xff922e);
+  const belfrySpriteBase = new THREE.Color(0xffd28a);
+  const belfrySpriteDusk = new THREE.Color(0xff9e38);
+  const olinGlassBase = new THREE.Color(0xffb255);
+  const olinGlassDusk = new THREE.Color(0xff902e);
 
   if (ctx.animatables) {
     ctx.animatables.push({
@@ -8737,6 +8820,13 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
         mats.amberBay.emissive.copy(amberBayBase).lerp(amberBayDusk, duskWarmth * 0.7);
         mats.lampGlow.emissive.copy(lampBase).lerp(lampDusk, duskWarmth * 0.6);
         warmHaloMat.color.copy(warmHaloBase).lerp(warmHaloDusk, duskWarmth * 0.65);
+        if (mcgrawBelfryGlowMat) {
+          mcgrawBelfryGlowMat.emissive.copy(belfryGlowBase).lerp(belfryGlowDusk, duskWarmth * 0.75);
+        }
+        if (olinGlassMat) {
+          olinGlassMat.emissive.copy(olinGlassBase).lerp(olinGlassDusk, duskWarmth * 0.75);
+        }
+        belfryGlowSpriteMat.color.copy(belfrySpriteBase).lerp(belfrySpriteDusk, duskWarmth * 0.65);
         for (const item of nightEmissiveMats) {
           const sunsetVal = item.sunset ?? (item.day + (item.night - item.day) * 0.62);
           const target = glow <= 0.62
@@ -8744,13 +8834,15 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
             : sunsetVal + (item.night - sunsetVal) * nightSeg;
           item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * lerpAlpha;
         }
-        const warmHaloTarget = glow <= 0.62 ? 0.24 * duskSeg : 0.24 + (0.42 - 0.24) * nightSeg;
-        const amberHaloTarget = glow <= 0.62 ? 0.26 * duskSeg : 0.26 + (0.46 - 0.26) * nightSeg;
+        const belfrySpriteTarget = glow <= 0.62 ? 0.22 * duskSeg : 0.22 + (0.36 - 0.22) * nightSeg;
+        belfryGlowSpriteMat.opacity += (belfrySpriteTarget - belfryGlowSpriteMat.opacity) * lerpAlpha;
+        const warmHaloTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.30 - 0.18) * nightSeg;
+        const amberHaloTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.30 - 0.18) * nightSeg;
         warmHaloMat.opacity += (warmHaloTarget - warmHaloMat.opacity) * lerpAlpha;
         amberHaloMat.opacity += (amberHaloTarget - amberHaloMat.opacity) * lerpAlpha;
-        const stainedHaloTarget = glow <= 0.62 ? 0.28 * duskSeg : 0.28 + (0.48 - 0.28) * nightSeg;
+        const stainedHaloTarget = glow <= 0.62 ? 0.20 * duskSeg : 0.20 + (0.34 - 0.20) * nightSeg;
         stainedGlassHaloMat.opacity += (stainedHaloTarget - stainedGlassHaloMat.opacity) * lerpAlpha;
-        const stainedSpillTarget = glow <= 0.62 ? 0.34 * duskSeg : 0.34 + (0.70 - 0.34) * nightSeg;
+        const stainedSpillTarget = glow <= 0.62 ? 0.22 * duskSeg : 0.22 + (0.42 - 0.22) * nightSeg;
         stainedSpillMat.opacity += (stainedSpillTarget - stainedSpillMat.opacity) * lerpAlpha;
 
         // 8. Ho Plaza sidewalk chalk fades in rain and restores in clear weather

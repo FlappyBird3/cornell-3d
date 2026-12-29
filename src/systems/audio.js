@@ -229,6 +229,16 @@ export class AudioEngine {
     this.windWhistleOsc = null;
     this.windWhistleGain = null;
     this.gorgeGain = null;
+    this.gorgeFilter = null;
+    this.passingBusSrc = null;
+    this.passingBusFilter = null;
+    this.passingBusGain = null;
+    this._lastPassingBusTarget = 0;
+    this._passingBusIdx = -1;
+    this._passingBusDist = 0;
+    this._busWasDwelling = new Uint8Array(4);
+    this._lastBusAirBrakeTime = -Infinity;
+    this._altAboveGround = 0;
     this.lakeGain = null;
     this.lakeFilter = null;
     this.townGain = null;
@@ -276,6 +286,7 @@ export class AudioEngine {
         lake: 0,
         collegetown: 0,
         quad: 0,
+        passingBus: 0,
       },
       enabled: this.enabled,
       season: this.season,
@@ -405,6 +416,7 @@ export class AudioEngine {
     const gorgeLp = this.ctx.createBiquadFilter();
     gorgeLp.type = 'lowpass';
     gorgeLp.frequency.value = 950;
+    this.gorgeFilter = gorgeLp;
     const gorgeBp = this.ctx.createBiquadFilter();
     gorgeBp.type = 'bandpass';
     gorgeBp.frequency.value = 420;
@@ -468,6 +480,26 @@ export class AudioEngine {
     this.leafRustleGain.gain.value = 0;
     leafSrc.connect(this.leafRustleFilter).connect(this.leafRustleGain).connect(this.masterGain);
     leafSrc.start();
+
+    // 4f. Passing TCAT bus diesel hum: shared noise -> lowpass (90-210 Hz) -> makeup -> passingBusGain (<= 0.028)
+    // The narrow lowpass removes most of the white-noise energy, so a fixed makeup gain keeps the hum audible.
+    this.passingBusSrc = this.ctx.createBufferSource();
+    this.passingBusSrc.buffer = buf;
+    this.passingBusSrc.loop = true;
+    this.passingBusFilter = this.ctx.createBiquadFilter();
+    this.passingBusFilter.type = 'lowpass';
+    this.passingBusFilter.frequency.value = 90;
+    this.passingBusFilter.Q.value = 4;
+    const passingBusMakeup = this.ctx.createGain();
+    passingBusMakeup.gain.value = 5;
+    this.passingBusGain = this.ctx.createGain();
+    this.passingBusGain.gain.value = 0;
+    this.passingBusSrc
+      .connect(this.passingBusFilter)
+      .connect(passingBusMakeup)
+      .connect(this.passingBusGain)
+      .connect(this.masterGain);
+    this.passingBusSrc.start();
 
     // 5. Reusable McGraw Tower acoustic echo bus (0.26s delay + 1800Hz lowpass + 0.28 feedback)
     this.chimeEchoIn = this.ctx.createGain();
@@ -628,6 +660,9 @@ export class AudioEngine {
         if (this.windGain) this._smoothParam(this.windGain.gain, 0, now, 0.04);
         if (this.windWhistleGain) this._smoothParam(this.windWhistleGain.gain, 0, now, 0.04);
         if (this.gorgeGain) this._smoothParam(this.gorgeGain.gain, 0, now, 0.04);
+        if (this.passingBusGain) this._smoothParam(this.passingBusGain.gain, 0, now, 0.04);
+        this._lastPassingBusTarget = 0;
+        this._soundscapeState.weights.passingBus = 0;
         if (this.lakeGain) this._smoothParam(this.lakeGain.gain, 0, now, 0.04);
         if (this.townGain) this._smoothParam(this.townGain.gain, 0, now, 0.04);
         if (this.murmurGain) this._smoothParam(this.murmurGain.gain, 0, now, 0.04);
@@ -1195,6 +1230,52 @@ export class AudioEngine {
     }
   }
 
+  // Nearest live TCAT bus: diesel hum gain/tone, Doppler and stop-arrival air brake (zero allocations unless braking)
+  _updatePassingBus(playerPos, dt, now, drivingBus) {
+    const buses = globalThis.__CORNELL_BUSES__;
+    if (!this.passingBusGain || !buses) return;
+    const muted = drivingBus || this._altAboveGround > 35;
+    let nearest = -1;
+    let minDist = 58;
+    for (let i = 0; i < buses.length; i++) {
+      const b = buses[i];
+      const d = Math.hypot(playerPos.x - b.x, playerPos.y - b.y, playerPos.z - b.z);
+      if (d < minDist) {
+        minDist = d;
+        nearest = i;
+      }
+      if (b.dwelling && !this._busWasDwelling[i] && !muted && d < 36) {
+        this._playBusAirBrake(1 - d / 36);
+      }
+      this._busWasDwelling[i] = b.dwelling ? 1 : 0;
+    }
+
+    let weight = 0;
+    if (nearest >= 0 && !muted) {
+      const speedNorm = Math.min(1, buses[nearest].speed / 8.5);
+      const prox = 1 - minDist / 58;
+      weight = prox * prox * (0.55 + 0.45 * speedNorm);
+      this._smoothParam(this.passingBusFilter.frequency, 90 + 120 * (0.35 * prox + 0.65 * speedNorm), now, 0.18);
+      // Doppler from closing speed, exaggerated 3x so it reads on filtered noise
+      let rate = 1;
+      if (nearest === this._passingBusIdx && dt > 0.001) {
+        const recede = Math.max(-14, Math.min(14, (minDist - this._passingBusDist) / dt));
+        rate = 343 / (343 + recede * 3);
+      }
+      this._smoothParam(this.passingBusSrc.playbackRate, rate, now, 0.2);
+      this._passingBusIdx = nearest;
+      this._passingBusDist = minDist;
+    } else {
+      this._passingBusIdx = -1;
+    }
+    const target = Math.min(0.028, 0.028 * weight);
+    if (target > 0 || this._lastPassingBusTarget > 0) {
+      this._smoothParam(this.passingBusGain.gain, target, now, 0.2);
+    }
+    this._lastPassingBusTarget = target;
+    this._soundscapeState.weights.passingBus = weight;
+  }
+
   updateAmbient(playerPos, dt) {
     const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
     if (cornell && !cornell.audio) cornell.audio = this;
@@ -1224,6 +1305,7 @@ export class AudioEngine {
         ? cornell.terrain.getHeight(playerPos.x, playerPos.z)
         : playerPos.y;
       const altAboveGround = Math.max(0, playerPos.y - (groundY + 4));
+      this._altAboveGround = altAboveGround;
       const zoneAltAtten = 1 / (1 + altAboveGround / 45);
 
       let gorgeWeight = 0;
@@ -1250,6 +1332,11 @@ export class AudioEngine {
           targetGorge = Math.min(0.086, 0.075 * horizAtten * altAtten * seasonMult);
         }
         this._smoothParam(this.gorgeGain.gain, targetGorge, nowCtx, 0.35);
+        if (this.gorgeFilter) {
+          // Air absorption: crisp 1150 Hz spray within 35 m, muffled 420 Hz rumble by 180 m
+          const far = Math.max(0, Math.min(1, (minDist - 35) / 145));
+          this._smoothParam(this.gorgeFilter.frequency, 1150 * Math.pow(420 / 1150, far), nowCtx, 0.35);
+        }
       }
 
       // Beebe Lake shoreline lapping water (radius 230m, 0.25x in winter, ~0.24 Hz wave modulation)
@@ -1375,6 +1462,8 @@ export class AudioEngine {
       if (quadWeight > maxW) { maxW = quadWeight; activeZone = 'quad'; }
       st.activeZone = activeZone;
     }
+
+    this._updatePassingBus(playerPos, dt, nowCtx, cornell?.player?.mode === 'tcat');
 
     // 2. Soft throttled campus ambient life (spring songbirds, Arts/Ag Quad chorus, sparser autumn birds, silent in winter)
     this._lifeTimer -= dt;
@@ -1803,6 +1892,28 @@ export class AudioEngine {
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.20);
+  }
+
+  // Soft pneumatic hiss as a nearby TCAT bus settles at its stop
+  _playBusAirBrake(weight = 1) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !this.masterGain || !this._noiseBuf) return;
+    const now = this.ctx.currentTime;
+    if (now - this._lastBusAirBrakeTime < 2.5) return;
+    this._lastBusAirBrakeTime = now;
+    const peak = Math.max(0.0002, 0.018 * Math.max(0, Math.min(1, weight)));
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(2600, now);
+    bp.frequency.exponentialRampToValueAtTime(1100, now + 0.6);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(peak, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+    src.connect(bp).connect(g).connect(this.masterGain);
+    src.start(now, Math.random() * 1.3, 0.68);
   }
 
   playJump(isJetpack = false) {

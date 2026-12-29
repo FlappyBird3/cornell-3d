@@ -14,15 +14,6 @@ export const BUILDING_OVERRIDES = {
     hasDormers: true,
     hasPortico: true,
   },
-  'Undergraduate Admissions Office, Cornell University': {
-    wallColor: '#ebe7de',
-    trimColor: '#f6f4ef',
-    roofColor: '#3c4046',
-    roofStyle: 'gable',
-    windowStyle: 'brick_punched',
-    hasDormers: true,
-    hasPortico: true,
-  },
   'Alpha Gamma Rho Fraternity': {
     wallColor: '#96463a',
     trimColor: '#edeae2',
@@ -88,8 +79,108 @@ function heightsCtZ(x) {
   return -787.6 + (x - 61.2) * -0.04476;
 }
 
+const SV088_RIBBONS = [
+  { w: 7, yOff: 0.28, pts: [[61.2, -787.6], [-30.39, -783.49]] },
+  { w: 7, yOff: 0.28, pts: [[65.29, -737.21], [61.2, -787.6]] },
+  { w: 7, yOff: 0.28, pts: [[61.2, -787.6], [60.13, -793.04], [58.4, -798.49], [56.18, -803.49], [53.47, -808.49]] },
+  { w: 2.4, yOff: 0.2, pts: [[-56.77, -778.83], [54.98, -783.24], [56.59, -781.96]] },
+  { w: 2.4, yOff: 0.2, pts: [[58.87, -749.02], [56.59, -781.96]] },
+];
+
+function makeSurfaceSampler(getHeight, ribbons) {
+  return function sampleSurface(x, z) {
+    let best = getHeight(x, z);
+    // Residential asphalt driveway patch (x=34.65..37.75, z=-805..-790) sits at getHeight + 0.06
+    if (x >= 34.6 && x <= 37.8 && z >= -806 && z <= -790) {
+      best = Math.max(best, getHeight(x, z) + 0.06);
+    }
+    for (let r = 0; r < ribbons.length; r++) {
+      const rib = ribbons[r];
+      const pts = rib.pts;
+      const halfW = rib.w * 0.5;
+      const yOff = rib.yOff;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i][0], az = pts[i][1];
+        const bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const dx = bx - ax, dz = bz - az;
+        const totalLen = Math.hypot(dx, dz);
+        if (totalLen < 0.4) continue;
+        const t = ((x - ax) * dx + (z - az) * dz) / (totalLen * totalLen);
+        if (t < -0.001 || t > 1.001) continue;
+        const tc = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const px = ax + dx * tc;
+        const pz = az + dz * tc;
+        if (Math.hypot(x - px, z - pz) > halfW + 0.02) continue;
+        const segs = Math.max(1, Math.ceil(totalLen / 6.0));
+        const ux = -dz / totalLen;
+        const uz = dx / totalLen;
+        const nx = ux * halfW;
+        const nz = uz * halfW;
+        const f = tc * segs;
+        const s = Math.min(segs - 1, Math.floor(f));
+        const localT = f - s;
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const x0 = ax + dx * t0, z0 = az + dz * t0;
+        const x1 = ax + dx * t1, z1 = az + dz * t1;
+        const y0 = Math.max(getHeight(x0, z0), getHeight(x0 - nx, z0 - nz), getHeight(x0 + nx, z0 + nz)) + yOff;
+        const y1 = Math.max(getHeight(x1, z1), getHeight(x1 - nx, z1 - nz), getHeight(x1 + nx, z1 + nz)) + yOff;
+        const y = y0 + (y1 - y0) * localT;
+        if (y > best) best = y;
+      }
+    }
+    return best;
+  };
+}
+
+function seatFourWheelGroup(car, x, z, yaw, halfTrack, halfWB, sampleSurface, tyreBottomY = 0) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const wPt = (lx, lz) => {
+    const wx = x + lx * c + lz * s;
+    const wz = z - lx * s + lz * c;
+    return [wx, sampleSurface(wx, wz), wz];
+  };
+  const fl = wPt(-halfTrack, halfWB);
+  const fr = wPt(halfTrack, halfWB);
+  const rl = wPt(-halfTrack, -halfWB);
+  const rr = wPt(halfTrack, -halfWB);
+
+  const zAxis = new THREE.Vector3(
+    (fl[0] + fr[0] - rl[0] - rr[0]) * 0.5,
+    (fl[1] + fr[1] - rl[1] - rr[1]) * 0.5,
+    (fl[2] + fr[2] - rl[2] - rr[2]) * 0.5
+  ).normalize();
+  const xRaw = new THREE.Vector3(
+    (fr[0] + rr[0] - fl[0] - rl[0]) * 0.5,
+    (fr[1] + rr[1] - fl[1] - rl[1]) * 0.5,
+    (fr[2] + rr[2] - fl[2] - rl[2]) * 0.5
+  ).normalize();
+  const yAxis = new THREE.Vector3().crossVectors(zAxis, xRaw).normalize();
+  if (yAxis.y < 0) yAxis.negate();
+  const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+
+  const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+  car.quaternion.setFromRotationMatrix(basis);
+
+  const locals = [
+    new THREE.Vector3(-halfTrack, tyreBottomY, halfWB),
+    new THREE.Vector3(halfTrack, tyreBottomY, halfWB),
+    new THREE.Vector3(-halfTrack, tyreBottomY, -halfWB),
+    new THREE.Vector3(halfTrack, tyreBottomY, -halfWB),
+  ];
+  const surfs = [fl[1], fr[1], rl[1], rr[1]];
+  let ySum = 0;
+  for (let i = 0; i < 4; i++) {
+    locals[i].applyQuaternion(car.quaternion);
+    ySum += surfs[i] - locals[i].y;
+  }
+  car.position.set(x, ySum * 0.25, z);
+}
+
 export function buildSector(ctx) {
   const { getHeight, nightLights } = ctx;
+  const sampleSurface = makeSurfaceSampler(getHeight, SV088_RIBBONS);
   const group = new THREE.Group();
   group.name = 'sector_sv_088_heights_court';
 
@@ -124,15 +215,15 @@ export function buildSector(ctx) {
     mapleRed: new THREE.MeshStandardMaterial({ color: '#7a2c24', roughness: 0.82 }),
     hedge: new THREE.MeshStandardMaterial({ color: '#3a662b', roughness: 0.88 }),
     rhodoBloom: new THREE.MeshStandardMaterial({ color: '#9c5aa8', roughness: 0.78 }),
-    windowGlass: new THREE.MeshStandardMaterial({ color: '#2b3947', roughness: 0.18, metalness: 0.45 }),
+    windowGlass: new THREE.MeshStandardMaterial({ color: '#1c2d3a', roughness: 0.16, metalness: 0.28 }),
     lampGlow: new THREE.MeshStandardMaterial({
       color: '#fff4d8',
       emissive: new THREE.Color('#ffcf7a'),
       emissiveIntensity: 1.5,
       roughness: 0.2,
     }),
-    tire: new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9 }),
-    carGlass: new THREE.MeshStandardMaterial({ color: '#2c3c4c', roughness: 0.15, metalness: 0.55 }),
+    tire: new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9, metalness: 0.05 }),
+    carGlass: new THREE.MeshStandardMaterial({ color: '#1a2c38', roughness: 0.15, metalness: 0.28 }),
     chrome: new THREE.MeshStandardMaterial({ color: '#cfd4da', roughness: 0.25, metalness: 0.8 }),
     headlight: new THREE.MeshStandardMaterial({ color: '#f7f5e8', emissive: '#fff4d2', emissiveIntensity: 0.35 }),
     taillight: new THREE.MeshStandardMaterial({ color: '#a81c1c', emissive: '#8a1414', emissiveIntensity: 0.3 }),
@@ -158,32 +249,28 @@ export function buildSector(ctx) {
       const zc = heightsCtZ(xc);
       const yaw = Math.atan(0.04476); // aligns with road tangent
 
-      // North curb + sidewalk
+      // North curb + sidewalk (top at surface + 0.12 for curb, +0.04 for walk)
       const nCurbZ = zc - 3.65;
-      const nCurbY = getHeight(xc, nCurbZ);
-      addBox(segLen + 0.08, 0.72, 0.26, mats.curb, xc, nCurbY - 0.18, nCurbZ, yaw);
+      const nCurbY = sampleSurface(xc, nCurbZ);
+      addBox(segLen + 0.08, 0.72, 0.26, mats.curb, xc, nCurbY + 0.12 - 0.36, nCurbZ, yaw);
 
       const nWalkZ = zc - 5.35;
-      const nWalkY = getHeight(xc, nWalkZ);
-      addBox(segLen + 0.08, 0.6, 1.45, mats.concrete, xc, nWalkY - 0.22, nWalkZ, yaw);
+      const nWalkY = sampleSurface(xc, nWalkZ);
+      addBox(segLen + 0.08, 0.6, 1.45, mats.concrete, xc, nWalkY + 0.04 - 0.3, nWalkZ, yaw);
 
-      // South curb + sidewalk
+      // South curb raised onto real road/path surface (south sidewalk already drawn by OSM path)
       const sCurbZ = zc + 3.65;
-      const sCurbY = getHeight(xc, sCurbZ);
-      addBox(segLen + 0.08, 0.72, 0.26, mats.curb, xc, sCurbY - 0.18, sCurbZ, yaw);
-
-      const sWalkZ = zc + 5.35;
-      const sWalkY = getHeight(xc, sWalkZ);
-      addBox(segLen + 0.08, 0.6, 1.45, mats.concrete, xc, sWalkY - 0.22, sWalkZ, yaw);
+      const sCurbY = sampleSurface(xc, sCurbZ);
+      addBox(segLen + 0.08, 0.72, 0.26, mats.curb, xc, sCurbY + 0.12 - 0.36, sCurbZ, yaw);
     }
 
-    // Wyckoff Ave west-side sidewalk returns at the intersection corners
-    for (let dz = -14; dz <= 14; dz += 3.5) {
-      if (Math.abs(dz) < 4.5) continue;
-      const sx = 55.6 + (dz > 0 ? dz * 0.08 : -dz * 0.14);
+    // Wyckoff Ave west-side north sidewalk return (south return already drawn by OSM path)
+    const wyckoffNorthX = (z) => 61.2 + (z - (-787.6)) * 0.34;
+    for (let dz = -14; dz <= -4.5; dz += 3.5) {
       const sz = -787.4 + dz;
-      const sy = getHeight(sx, sz);
-      addBox(1.5, 0.65, 3.6, mats.concrete, sx, sy - 0.22, sz, 0.08);
+      const sx = wyckoffNorthX(sz) - 4.45;
+      const sy = sampleSurface(sx, sz);
+      addBox(1.45, 0.65, 3.6, mats.concrete, sx, sy + 0.04 - 0.325, sz, -0.32);
     }
   }
 
@@ -766,12 +853,9 @@ export function buildSector(ctx) {
   // 6. PARKED RESIDENTIAL CARS (from sv_240, sv_300 & sv_120)
   // ---------------------------------------------------------------------------
   function buildParkedCar(x, z, yaw, bodyHex, isSUV = false) {
-    const y = getHeight(x, z);
     const cGroup = new THREE.Group();
-    cGroup.position.set(x, y, z);
-    cGroup.rotation.y = yaw;
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.35, metalness: 0.45 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.34, metalness: 0.35 });
     const len = isSUV ? 4.45 : 4.25;
     const wid = 1.78;
     const lowerH = isSUV ? 0.82 : 0.66;
@@ -819,14 +903,15 @@ export function buildSector(ctx) {
       cGroup.add(tl);
     }
 
+    seatFourWheelGroup(cGroup, x, z, yaw, wid * 0.48, len * 0.3, sampleSurface, 0);
     group.add(cGroup);
   }
 
-  // Cars parked along south curb of Heights Court (matching sv_240 & sv_300)
+  // Cars parked along south curb of Heights Court (offset 2.4m so all 4 wheels stay inside 3.5m half-width)
   const roadYawWest = -Math.PI * 0.5 + Math.atan(0.04476);
-  buildParkedCar(22.6, heightsCtZ(22.6) + 2.72, roadYawWest, '#7c292b', true); // burgundy SUV
-  buildParkedCar(14.5, heightsCtZ(14.5) + 2.72, roadYawWest, '#3e444c', false); // charcoal sedan
-  buildParkedCar(6.2, heightsCtZ(6.2) + 2.72, roadYawWest, '#aeb5bc', false); // silver sedan
+  buildParkedCar(22.6, heightsCtZ(22.6) + 2.4, roadYawWest, '#7c292b', true); // burgundy SUV
+  buildParkedCar(14.5, heightsCtZ(14.5) + 2.4, roadYawWest, '#3e444c', false); // charcoal sedan
+  buildParkedCar(6.2, heightsCtZ(6.2) + 2.4, roadYawWest, '#aeb5bc', false); // silver sedan
   // Car parked in House N1 driveway
   buildParkedCar(36.2, -798.2, Math.PI, '#2c3d52', false);
 

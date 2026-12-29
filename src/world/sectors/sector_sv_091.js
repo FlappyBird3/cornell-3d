@@ -156,19 +156,109 @@ function addShrubCluster(group, getHeight, x, z, radius = 1.4, height = 1.3, lea
   group.add(g);
 }
 
-function addParkedVehicle(group, getHeight, { x, z, yaw, color, type = 'sedan', roofRack = false }) {
-  const y = getHeight(x, z);
-  const car = new THREE.Group();
-  car.position.set(x, y + 0.04, z);
-  car.rotation.y = yaw;
+const SV091_RIBBONS = [
+  { w: 5, yOff: 0.28, pts: [[50.13, 180.8], [49.84, 220.6], [49.89, 232.87], [50.11, 251.49], [51.17, 256.94], [52.65, 261.94], [56.02, 268.94]] },
+  { w: 2.4, yOff: 0.2, pts: [[74.67, 260.16], [73.64, 258.45], [72.78, 256.31], [72.57, 253.26], [71.67, 232.33], [58.62, 232.76], [49.89, 232.87]] },
+  { w: 2.4, yOff: 0.2, pts: [[27.84, 212.33], [41.05, 217.82], [44.5, 219.21], [47.37, 219.98], [49.84, 220.6]] },
+];
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.35 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#1d2733', roughness: 0.15, metalness: 0.6 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: '#222428', roughness: 0.78, metalness: 0.1 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: '#18191c', roughness: 0.9 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: '#b7bcc4', roughness: 0.35, metalness: 0.7 });
-  const headMat = new THREE.MeshStandardMaterial({ color: '#f3f1e4', roughness: 0.2 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: '#a81e1e', roughness: 0.3 });
+function makeSurfaceSampler(getHeight, ribbons) {
+  return function sampleSurface(x, z) {
+    let best = getHeight(x, z);
+    // Sector 091 conforming asphalt parking aprons & sidewalks
+    if (x >= 52.35 && x <= 57.65 && z >= 198 && z <= 256) best = Math.max(best, getHeight(x, z) + 0.045);
+    if (x >= 41.55 && x <= 47.45 && z >= 204 && z <= 252) best = Math.max(best, getHeight(x, z) + 0.045);
+    if (x >= 57.7 && x <= 59.5 && z >= 198 && z <= 260) best = Math.max(best, getHeight(x, z) + 0.14);
+    if (x >= 59.4 && x <= 62.6 && z >= 231.2 && z <= 238.5) best = Math.max(best, getHeight(x, z) + 0.12);
+    for (let r = 0; r < ribbons.length; r++) {
+      const rib = ribbons[r];
+      const pts = rib.pts;
+      const halfW = rib.w * 0.5;
+      const yOff = rib.yOff;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i][0], az = pts[i][1];
+        const bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const dx = bx - ax, dz = bz - az;
+        const totalLen = Math.hypot(dx, dz);
+        if (totalLen < 0.4) continue;
+        const t = ((x - ax) * dx + (z - az) * dz) / (totalLen * totalLen);
+        if (t < -0.001 || t > 1.001) continue;
+        const tc = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const px = ax + dx * tc;
+        const pz = az + dz * tc;
+        if (Math.hypot(x - px, z - pz) > halfW + 0.02) continue;
+        const segs = Math.max(1, Math.ceil(totalLen / 6.0));
+        const ux = -dz / totalLen;
+        const uz = dx / totalLen;
+        const nx = ux * halfW;
+        const nz = uz * halfW;
+        const f = tc * segs;
+        const s = Math.min(segs - 1, Math.floor(f));
+        const localT = f - s;
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const x0 = ax + dx * t0, z0 = az + dz * t0;
+        const x1 = ax + dx * t1, z1 = az + dz * t1;
+        const y0 = Math.max(getHeight(x0, z0), getHeight(x0 - nx, z0 - nz), getHeight(x0 + nx, z0 + nz)) + yOff;
+        const y1 = Math.max(getHeight(x1, z1), getHeight(x1 - nx, z1 - nz), getHeight(x1 + nx, z1 + nz)) + yOff;
+        const y = y0 + (y1 - y0) * localT;
+        if (y > best) best = y;
+      }
+    }
+    return best;
+  };
+}
+
+function seatFourWheelGroup(car, x, z, yaw, halfTrack, halfWB, sampleSurface, tyreBottomY = 0) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const wPt = (lx, lz) => {
+    const wx = x + lx * c + lz * s;
+    const wz = z - lx * s + lz * c;
+    return [wx, sampleSurface(wx, wz), wz];
+  };
+  const fl = wPt(-halfTrack, halfWB);
+  const fr = wPt(halfTrack, halfWB);
+  const rl = wPt(-halfTrack, -halfWB);
+  const rr = wPt(halfTrack, -halfWB);
+
+  const zAxis = new THREE.Vector3(
+    (fl[0] + fr[0] - rl[0] - rr[0]) * 0.5,
+    (fl[1] + fr[1] - rl[1] - rr[1]) * 0.5,
+    (fl[2] + fr[2] - rl[2] - rr[2]) * 0.5
+  ).normalize();
+  const xRaw = new THREE.Vector3(
+    (fr[0] + rr[0] - fl[0] - rl[0]) * 0.5,
+    (fr[1] + rr[1] - fl[1] - rl[1]) * 0.5,
+    (fr[2] + rr[2] - fl[2] - rl[2]) * 0.5
+  ).normalize();
+  const yAxis = new THREE.Vector3().crossVectors(zAxis, xRaw).normalize();
+  if (yAxis.y < 0) yAxis.negate();
+  const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+
+  const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+  car.quaternion.setFromRotationMatrix(basis);
+
+  const locals = [
+    new THREE.Vector3(-halfTrack, tyreBottomY, halfWB),
+    new THREE.Vector3(halfTrack, tyreBottomY, halfWB),
+    new THREE.Vector3(-halfTrack, tyreBottomY, -halfWB),
+    new THREE.Vector3(halfTrack, tyreBottomY, -halfWB),
+  ];
+  const surfs = [fl[1], fr[1], rl[1], rr[1]];
+  let ySum = 0;
+  for (let i = 0; i < 4; i++) {
+    locals[i].applyQuaternion(car.quaternion);
+    ySum += surfs[i] - locals[i].y;
+  }
+  car.position.set(x, ySum * 0.25, z);
+}
+
+function addParkedVehicle(group, sampleSurface, sharedCarMats, { x, z, yaw, color, type = 'sedan', roofRack = false }) {
+  const car = new THREE.Group();
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.35 });
+  const { glassMat, trimMat, wheelMat, rimMat, headMat, tailMat } = sharedCarMats;
 
   const dims = {
     sedan:       { w: 1.78, l: 4.5, bodyH: 0.62, cabL: 2.25, cabH: 0.56, cabZ: -0.15 },
@@ -254,6 +344,7 @@ function addParkedVehicle(group, getHeight, { x, z, yaw, color, type = 'sedan', 
     }
   }
 
+  seatFourWheelGroup(car, x, z, yaw, wx, wz, sampleSurface, 0);
   group.add(car);
 }
 
@@ -293,13 +384,12 @@ function addCampusLamp(group, getHeight, lampMats, x, z) {
   group.add(lamp);
 }
 
-function addParkingSign(group, getHeight, x, z, yaw = 0, label = 'PERMIT\nONLY', bg = '#f2f2ee', fg = '#8c1d1d', makeSignTexture) {
+function addParkingSign(group, getHeight, postMat, x, z, yaw = 0, label = 'PERMIT\nONLY', bg = '#f2f2ee', fg = '#8c1d1d', makeSignTexture) {
   const y = getHeight(x, z);
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = yaw;
 
-  const postMat = new THREE.MeshStandardMaterial({ color: '#3b3f44', roughness: 0.65, metalness: 0.5 });
   const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, 2.7, 0.055), postMat);
   post.position.y = 0.75;
   post.castShadow = true;
@@ -325,7 +415,7 @@ function buildSageHallWestDetails(group, getHeight) {
   const stepMat = new THREE.MeshStandardMaterial({ color: '#a86954', roughness: 0.86 });
   const slateMat = new THREE.MeshStandardMaterial({ color: '#39404b', roughness: 0.75, metalness: 0.12 });
   const ironMat = new THREE.MeshStandardMaterial({ color: '#232629', roughness: 0.5, metalness: 0.75 });
-  const darkGlassMat = new THREE.MeshStandardMaterial({ color: '#1c242e', roughness: 0.25, metalness: 0.45 });
+  const darkGlassMat = new THREE.MeshStandardMaterial({ color: '#192834', roughness: 0.18, metalness: 0.28 });
   const warmDoorMat = new THREE.MeshStandardMaterial({ color: '#3c2a1e', roughness: 0.6 });
 
   // 1. Grand West Entry Stairway rising from sidewalk (x=61.6) to Sage Hall west portal (x=78.4) at z=234.85
@@ -548,7 +638,7 @@ function buildOlinHallEastDetails(group, getHeight) {
   const brickMat = new THREE.MeshStandardMaterial({ color: '#9a644e', roughness: 0.84 });
   const darkStoneMat = new THREE.MeshStandardMaterial({ color: '#5b5147', roughness: 0.88 });
   const limestoneMat = new THREE.MeshStandardMaterial({ color: '#d4ccbc', roughness: 0.78 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#24303a', roughness: 0.22, metalness: 0.55 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#1c2d3a', roughness: 0.16, metalness: 0.28 });
   const mullionMat = new THREE.MeshStandardMaterial({ color: '#c4c9ce', roughness: 0.4, metalness: 0.65 });
 
   // 1. Olin Hall Inner-Corner Brick Stair/Elevator Tower at (14.2, 272.5)
@@ -616,6 +706,7 @@ export function buildSector(ctx) {
   const group = new THREE.Group();
   group.name = 'sector_sv_091_sage_ave';
   const { getHeight, makeSignTexture } = ctx;
+  const sampleSurface = makeSurfaceSampler(getHeight, SV091_RIBBONS);
 
   // Shared materials
   const lampIronMat = new THREE.MeshStandardMaterial({ color: '#242724', roughness: 0.55, metalness: 0.65 });
@@ -636,7 +727,22 @@ export function buildSector(ctx) {
   const asphaltMat = new THREE.MeshStandardMaterial({ color: '#585c62', roughness: 0.92 });
   const concreteMat = new THREE.MeshStandardMaterial({ color: '#b4b2aa', roughness: 0.88 });
   const curbMat = new THREE.MeshStandardMaterial({ color: '#c4c0b6', roughness: 0.85 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: '#d8d5c5', roughness: 0.85 });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: '#d8d5c5',
+    roughness: 0.8,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const sharedCarMats = {
+    glassMat: new THREE.MeshStandardMaterial({ color: '#192a36', roughness: 0.15, metalness: 0.28 }),
+    trimMat: new THREE.MeshStandardMaterial({ color: '#222428', roughness: 0.8, metalness: 0.1 }),
+    wheelMat: new THREE.MeshStandardMaterial({ color: '#18191c', roughness: 0.9, metalness: 0.05 }),
+    rimMat: new THREE.MeshStandardMaterial({ color: '#b7bcc4', roughness: 0.35, metalness: 0.7 }),
+    headMat: new THREE.MeshStandardMaterial({ color: '#f3f1e4', roughness: 0.2 }),
+    tailMat: new THREE.MeshStandardMaterial({ color: '#a81e1e', roughness: 0.3 }),
+  };
+  const signPostMat = new THREE.MeshStandardMaterial({ color: '#3b3f44', roughness: 0.65, metalness: 0.5 });
   const grassEastMat = new THREE.MeshStandardMaterial({ color: '#4d7a36', roughness: 0.95 });
   const grassWestMat = new THREE.MeshStandardMaterial({ color: '#4f7c38', roughness: 0.95 });
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3a2c', roughness: 0.92 });
@@ -713,16 +819,16 @@ export function buildSector(ctx) {
     // East side, south of Sage Hall stairs
     { x: 55.3, z: 239.2, yaw: -1.12, color: '#b6bcc2', type: 'sedan', roofRack: true },
     { x: 55.4, z: 243.0, yaw: -1.12, color: '#ece7d5', type: 'convertible' },
-    { x: 56.3, z: 250.4, yaw: -0.92, color: '#6b6257', type: 'pickup' },
-    // West side
-    { x: 44.3, z: 219.8, yaw: 1.18, color: '#3f4c45', type: 'sedan' },
+    { x: 55.2, z: 250.0, yaw: -1.05, color: '#6b6257', type: 'pickup' },
+    // West side (sedan moved south to z=226.5 to clear the OSM path at z≈219.2)
+    { x: 44.2, z: 226.5, yaw: 1.18, color: '#3f4c45', type: 'sedan' },
     { x: 44.3, z: 215.2, yaw: 1.18, color: '#9c282b', type: 'minivan' },
     { x: 46.1, z: 201.5, yaw: 0.08, color: '#eef0f2', type: 'van' },
     { x: 44.2, z: 234.0, yaw: 1.18, color: '#b8ad94', type: 'sedan' },
     { x: 44.2, z: 238.2, yaw: 1.18, color: '#1f6a70', type: 'pickup' },
     { x: 44.2, z: 242.4, yaw: 1.18, color: '#8f242c', type: 'sedan' },
   ];
-  for (const c of parkedCars) addParkedVehicle(group, getHeight, c);
+  for (const c of parkedCars) addParkedVehicle(group, sampleSurface, sharedCarMats, c);
 
   // 5. Sage Hall West Gothic Tower, Spire, Portal, Turrets, Dormers & Grand Stairway
   buildSageHallWestDetails(group, getHeight);
@@ -771,12 +877,12 @@ export function buildSector(ctx) {
   addCampusLamp(group, getHeight, lampMats, 63.4, 260.2);
 
   // 9. Campus Parking & No-Parking Signage
-  addParkingSign(group, getHeight, 58.2, 227.5, -Math.PI * 0.5, 'PERMIT ONLY', '#f4f3ee', '#8c1d1d', makeSignTexture);
-  addParkingSign(group, getHeight, 58.2, 230.2, -Math.PI * 0.5, 'NO PARKING', '#f4f3ee', '#b31b1b', makeSignTexture);
-  addParkingSign(group, getHeight, 58.2, 238.8, -Math.PI * 0.5, 'PERMIT ONLY', '#f4f3ee', '#8c1d1d', makeSignTexture);
-  addParkingSign(group, getHeight, 58.5, 246.5, -Math.PI * 0.5, 'RESERVED', '#f4f3ee', '#1d3b6b', makeSignTexture);
-  addParkingSign(group, getHeight, 42.0, 210.5, Math.PI * 0.5, 'NO PARKING', '#f4f3ee', '#b31b1b', makeSignTexture);
-  addParkingSign(group, getHeight, 41.8, 244.0, Math.PI * 0.5, 'PERMIT ONLY', '#f4f3ee', '#8c1d1d', makeSignTexture);
+  addParkingSign(group, getHeight, signPostMat, 58.2, 227.5, -Math.PI * 0.5, 'PERMIT ONLY', '#f4f3ee', '#8c1d1d', makeSignTexture);
+  addParkingSign(group, getHeight, signPostMat, 58.2, 230.2, -Math.PI * 0.5, 'NO PARKING', '#f4f3ee', '#b31b1b', makeSignTexture);
+  addParkingSign(group, getHeight, signPostMat, 58.2, 238.8, -Math.PI * 0.5, 'PERMIT ONLY', '#f4f3ee', '#8c1d1d', makeSignTexture);
+  addParkingSign(group, getHeight, signPostMat, 58.5, 246.5, -Math.PI * 0.5, 'RESERVED', '#f4f3ee', '#1d3b6b', makeSignTexture);
+  addParkingSign(group, getHeight, signPostMat, 42.0, 210.5, Math.PI * 0.5, 'NO PARKING', '#f4f3ee', '#b31b1b', makeSignTexture);
+  addParkingSign(group, getHeight, signPostMat, 41.8, 244.0, Math.PI * 0.5, 'PERMIT ONLY', '#f4f3ee', '#8c1d1d', makeSignTexture);
 
   if (Array.isArray(ctx?.animatables)) {
     ctx.animatables.push({

@@ -614,6 +614,32 @@ async function init() {
     if (flyoverActive) stopFlyover();
   }, { passive: true });
 
+  const FRAME_PACING_WINDOW = 120;
+  const frameMsRing = new Float32Array(FRAME_PACING_WINDOW);
+  const frameMsScratch = new Float32Array(FRAME_PACING_WINDOW);
+  let frameMsWriteIdx = 0;
+  let frameMsCount = 0;
+  let frameHitchCount = 0;
+  const getFramePacingStats = () => {
+    if (frameMsCount === 0) {
+      return { avgFrameMs: 0, p95FrameMs: 0, hitchCount: frameHitchCount };
+    }
+    let sum = 0;
+    for (let i = 0; i < frameMsCount; i++) {
+      const v = frameMsRing[i];
+      frameMsScratch[i] = v;
+      sum += v;
+    }
+    const view = frameMsScratch.subarray(0, frameMsCount);
+    view.sort();
+    const p95Idx = Math.min(frameMsCount - 1, Math.floor((frameMsCount - 1) * 0.95));
+    return {
+      avgFrameMs: Number((sum / frameMsCount).toFixed(2)),
+      p95FrameMs: Number(view[p95Idx].toFixed(2)),
+      hitchCount: frameHitchCount,
+    };
+  };
+
   // Expose debug & perf hook for inspection
   window.__CORNELL__ = {
     player,
@@ -696,7 +722,9 @@ async function init() {
           timeLabel: atmo.timeLabel,
           rainWetness: atmo.rainWetness,
           sunShaftStrength: atmo.sunShaftStrength,
+          cloudDapple: atmo.cloudDapple ?? 1.0,
         },
+        framePacing: getFramePacingStats(),
         optimizer: getOptimizerSummary(),
         runtimeErrors,
       };
@@ -746,6 +774,8 @@ async function init() {
   let lastTimeHours = weather.timeHours;
   let lastWeather = weather.weather;
   let lastQualityTier = qualityTier;
+  let sectorCullPending = false;
+  const weatherUpdateOpts = { deferEnvFinalize: false };
   const brokenAnimatables = new Set();
   updateSectorVisibility(player.pos);
 
@@ -756,9 +786,18 @@ async function init() {
       applyViewportSize();
     }
     const nowMs = performance.now();
-    const rawDt = lastFrameMs === null ? 0 : Math.max(0, (nowMs - lastFrameMs) / 1000);
+    const hadPrevFrame = lastFrameMs !== null;
+    const rawFrameMs = hadPrevFrame ? Math.max(0, nowMs - lastFrameMs) : 0;
     lastFrameMs = nowMs;
+    const isTabResumeSpike = hadPrevFrame && rawFrameMs > 1000;
+    const rawDt = isTabResumeSpike ? (1 / 60) : (rawFrameMs / 1000);
     const dt = Math.min(0.05, rawDt);
+    if (hadPrevFrame && !isTabResumeSpike && rawFrameMs > 0) {
+      frameMsRing[frameMsWriteIdx] = rawFrameMs;
+      frameMsWriteIdx = (frameMsWriteIdx + 1) % FRAME_PACING_WINDOW;
+      if (frameMsCount < FRAME_PACING_WINDOW) frameMsCount++;
+      if (rawFrameMs > 50) frameHitchCount++;
+    }
     elapsed += dt;
     frameCount++;
 
@@ -771,12 +810,31 @@ async function init() {
     } else {
       player.update(dt, elapsed);
     }
-    weather.update(dt, activeAnchor, elapsed);
+
+    // Stagger non-urgent heavy work (PMREM finalize, sector culling, shadow-map re-raster) across frames
+    const shadowUrgent =
+      weather.timePreset !== lastTimePreset ||
+      weather.weather !== lastWeather ||
+      qualityTier !== lastQualityTier ||
+      frameCount <= 3;
+    const pmremDue = Boolean(weather.hasPendingEnvUpdate?.());
+    const deferPmrem = pmremDue && shadowUrgent && Boolean(scene.environment);
+    weatherUpdateOpts.deferEnvFinalize = deferPmrem;
+    weather.update(dt, activeAnchor, elapsed, weatherUpdateOpts);
+    let heavyWorkDone = pmremDue && !deferPmrem;
+
     minigames.update(dt, elapsed);
 
     // Spatial distance culling on all 55 batched sector groups (cadence scaled by quality tier)
-    if (frameCount % activeQuality.sectorCullInterval === 0) {
-      updateSectorVisibility(activeAnchor);
+    const sectorScheduled = frameCount % activeQuality.sectorCullInterval === 0;
+    if (sectorScheduled || sectorCullPending) {
+      if (heavyWorkDone && !shadowUrgent) {
+        sectorCullPending = true;
+      } else {
+        updateSectorVisibility(activeAnchor);
+        sectorCullPending = false;
+        heavyWorkDone = true;
+      }
     }
 
     // Smart shadow-map updates: only re-rasterize shadows when active anchor/sun moves or time/weather changes
@@ -784,14 +842,12 @@ async function init() {
     const dxS = activeAnchor.x - lastShadowX;
     const dyS = shadowY - lastShadowY;
     const dzS = activeAnchor.z - lastShadowZ;
-    if (
-      dxS * dxS + dyS * dyS + dzS * dzS > activeQuality.shadowMoveDistSq ||
-      weather.timePreset !== lastTimePreset ||
-      Math.abs(weather.timeHours - lastTimeHours) > 0.02 ||
-      weather.weather !== lastWeather ||
-      qualityTier !== lastQualityTier ||
-      frameCount <= 3
-    ) {
+    const distSqS = dxS * dxS + dyS * dyS + dzS * dzS;
+    const shadowMoveDue =
+      distSqS > activeQuality.shadowMoveDistSq ||
+      Math.abs(weather.timeHours - lastTimeHours) > 0.02;
+    const shadowForceNow = shadowUrgent || distSqS > activeQuality.shadowMoveDistSq * 4.0;
+    if (shadowForceNow || (shadowMoveDue && !heavyWorkDone)) {
       renderer.shadowMap.needsUpdate = true;
       lastShadowX = activeAnchor.x;
       lastShadowY = shadowY;

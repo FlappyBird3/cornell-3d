@@ -65,8 +65,107 @@ function makeCoursedStoneTexture() {
   return tex;
 }
 
+const SV087_RIBBONS = [
+  { w: 5, yOff: 0.28, pts: [[48.32, 493.2], [35.32, 498.38], [22.57, 504.37], [9.26, 510.23], [4.07, 511.82], [-0.39, 512.47]] },
+  { w: 5, yOff: 0.28, pts: [[66.76, 476.95], [65.15, 477.59], [64.17, 478.74], [63.33, 480.42], [61.91, 484.01], [60.19, 487.05], [58.11, 489.22], [55.81, 490.54], [48.32, 493.2]] },
+  { w: 5, yOff: 0.28, pts: [[22.57, 504.37], [21.74, 493.22], [21.07, 476.29], [20.87, 473.29], [20.31, 470.3], [19.11, 467.85], [17.98, 466.24], [8.22, 460.29]] },
+  { w: 2.4, yOff: 0.2, pts: [[35.82, 514.43], [38.37, 508.29]] },
+  { w: 2.4, yOff: 0.2, pts: [[27.43, 492.94], [21.74, 493.22], [18.17, 493.25]] },
+  { w: 2.4, yOff: 0.2, pts: [[35.85, 501.52], [35.32, 498.38], [34.47, 494.6]] },
+  { w: 2.4, yOff: 0.2, pts: [[38.37, 508.29], [37.02, 507.8], [36.13, 507.08], [35.79, 506.37], [35.85, 501.52]] },
+  { w: 2.4, yOff: 0.2, pts: [[58.5, 511.64], [38.37, 508.29]] },
+];
+
+function makeSurfaceSampler(getHeight, ribbons) {
+  return function sampleSurface(x, z) {
+    let best = getHeight(x, z);
+    for (let r = 0; r < ribbons.length; r++) {
+      const rib = ribbons[r];
+      const pts = rib.pts;
+      const halfW = rib.w * 0.5;
+      const yOff = rib.yOff;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i][0], az = pts[i][1];
+        const bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const dx = bx - ax, dz = bz - az;
+        const totalLen = Math.hypot(dx, dz);
+        if (totalLen < 0.4) continue;
+        const t = ((x - ax) * dx + (z - az) * dz) / (totalLen * totalLen);
+        if (t < -0.001 || t > 1.001) continue;
+        const tc = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const px = ax + dx * tc;
+        const pz = az + dz * tc;
+        if (Math.hypot(x - px, z - pz) > halfW + 0.02) continue;
+        const segs = Math.max(1, Math.ceil(totalLen / 6.0));
+        const ux = -dz / totalLen;
+        const uz = dx / totalLen;
+        const nx = ux * halfW;
+        const nz = uz * halfW;
+        const f = tc * segs;
+        const s = Math.min(segs - 1, Math.floor(f));
+        const localT = f - s;
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const x0 = ax + dx * t0, z0 = az + dz * t0;
+        const x1 = ax + dx * t1, z1 = az + dz * t1;
+        const y0 = Math.max(getHeight(x0, z0), getHeight(x0 - nx, z0 - nz), getHeight(x0 + nx, z0 + nz)) + yOff;
+        const y1 = Math.max(getHeight(x1, z1), getHeight(x1 - nx, z1 - nz), getHeight(x1 + nx, z1 + nz)) + yOff;
+        const y = y0 + (y1 - y0) * localT;
+        if (y > best) best = y;
+      }
+    }
+    return best;
+  };
+}
+
+function seatFourWheelGroup(car, x, z, yaw, halfTrack, halfWB, sampleSurface, tyreBottomY = 0) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const wPt = (lx, lz) => {
+    const wx = x + lx * c + lz * s;
+    const wz = z - lx * s + lz * c;
+    return [wx, sampleSurface(wx, wz), wz];
+  };
+  const fl = wPt(-halfTrack, halfWB);
+  const fr = wPt(halfTrack, halfWB);
+  const rl = wPt(-halfTrack, -halfWB);
+  const rr = wPt(halfTrack, -halfWB);
+
+  const zAxis = new THREE.Vector3(
+    (fl[0] + fr[0] - rl[0] - rr[0]) * 0.5,
+    (fl[1] + fr[1] - rl[1] - rr[1]) * 0.5,
+    (fl[2] + fr[2] - rl[2] - rr[2]) * 0.5
+  ).normalize();
+  const xRaw = new THREE.Vector3(
+    (fr[0] + rr[0] - fl[0] - rl[0]) * 0.5,
+    (fr[1] + rr[1] - fl[1] - rl[1]) * 0.5,
+    (fr[2] + rr[2] - fl[2] - rl[2]) * 0.5
+  ).normalize();
+  const yAxis = new THREE.Vector3().crossVectors(zAxis, xRaw).normalize();
+  if (yAxis.y < 0) yAxis.negate();
+  const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+
+  const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+  car.quaternion.setFromRotationMatrix(basis);
+
+  const locals = [
+    new THREE.Vector3(-halfTrack, tyreBottomY, halfWB),
+    new THREE.Vector3(halfTrack, tyreBottomY, halfWB),
+    new THREE.Vector3(-halfTrack, tyreBottomY, -halfWB),
+    new THREE.Vector3(halfTrack, tyreBottomY, -halfWB),
+  ];
+  const surfs = [fl[1], fr[1], rl[1], rr[1]];
+  let ySum = 0;
+  for (let i = 0; i < 4; i++) {
+    locals[i].applyQuaternion(car.quaternion);
+    ySum += surfs[i] - locals[i].y;
+  }
+  car.position.set(x, ySum * 0.25, z);
+}
+
 export function buildSector(ctx) {
   const { getHeight, makeSignTexture } = ctx;
+  const sampleSurface = makeSurfaceSampler(getHeight, SV087_RIBBONS);
   const group = new THREE.Group();
   group.name = 'sector_sv_087';
 
@@ -83,7 +182,8 @@ export function buildSector(ctx) {
   const tanBrickMat = new THREE.MeshStandardMaterial({ color: '#b59c77', roughness: 0.86 });
   const darkMetalMat = new THREE.MeshStandardMaterial({ color: '#272a2e', roughness: 0.48, metalness: 0.65 });
   const galvSteelMat = new THREE.MeshStandardMaterial({ color: '#b8bec4', roughness: 0.38, metalness: 0.72 });
-  const darkGlassMat = new THREE.MeshStandardMaterial({ color: '#1c2b38', roughness: 0.18, metalness: 0.65 });
+  const darkGlassMat = new THREE.MeshStandardMaterial({ color: '#192b36', roughness: 0.15, metalness: 0.28 });
+  const tyreMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9, metalness: 0.05 });
   const mulchMat = new THREE.MeshStandardMaterial({ color: '#5c4330', roughness: 0.96 });
   const ivyMat = new THREE.MeshStandardMaterial({ color: '#2f5228', roughness: 0.92 });
   const shrubMatA = new THREE.MeshStandardMaterial({ color: '#3b642c', roughness: 0.88 });
@@ -93,7 +193,13 @@ export function buildSector(ctx) {
   const leafMidMat = new THREE.MeshStandardMaterial({ color: '#4a7532', roughness: 0.84, flatShading: true });
   const leafGoldMat = new THREE.MeshStandardMaterial({ color: '#6b7d31', roughness: 0.84, flatShading: true });
   const pineMat = new THREE.MeshStandardMaterial({ color: '#254426', roughness: 0.9, flatShading: true });
-  const whitePaintMat = new THREE.MeshStandardMaterial({ color: '#ecebe6', roughness: 0.75 });
+  const whitePaintMat = new THREE.MeshStandardMaterial({
+    color: '#ecebe6',
+    roughness: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   const whiteTankMat = new THREE.MeshStandardMaterial({ color: '#eef0f2', roughness: 0.36, metalness: 0.2 });
   const blueGlowMat = new THREE.MeshStandardMaterial({
     color: '#2d7cff',
@@ -282,7 +388,7 @@ export function buildSector(ctx) {
     }
 
     // Bard Hall SE corner white Liquid Nitrogen Cryo Tank + chain-link fence enclosure (sv_0, sv_60)
-    const tx = 56.8, tz = 485.0;
+    const tx = 55.4, tz = 484.1;
     const ty = getHeight(tx, tz);
     const pad = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.2, 3.6), lightConcreteMat);
     pad.position.set(tx, ty - 0.95, tz);
@@ -432,9 +538,12 @@ export function buildSector(ctx) {
   for (let i = -3; i <= 3; i++) {
     const cx = 21.7 + i * 0.62;
     const cz = 493.2;
-    const cy = getHeight(cx, cz);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 2.3), whitePaintMat);
-    stripe.position.set(cx, cy + 0.09, cz);
+    const yMid = sampleSurface(cx, cz);
+    const yFront = sampleSurface(cx, cz + 1.15);
+    const yBack = sampleSurface(cx, cz - 1.15);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 2.3), whitePaintMat);
+    stripe.position.set(cx, yMid + 0.015, cz);
+    stripe.rotation.x = -Math.atan2(yFront - yBack, 2.3);
     stripe.receiveShadow = true;
     group.add(stripe);
   }
@@ -478,7 +587,26 @@ export function buildSector(ctx) {
   //    Located at x=33..39, z=504..513 (~38-42m SE of point)
   // =========================================================================
   {
-    addPolylineStrip([[35.3, 498.5], [35.8, 506.4], [36.8, 511.8]], 3.8, 0.16, 1.8, lightConcreteMat);
+    const deckPts = [[35.3, 498.5], [35.8, 506.4], [36.8, 511.8]];
+    for (let i = 0; i < deckPts.length - 1; i++) {
+      const [x1, z1] = deckPts[i];
+      const [x2, z2] = deckPts[i + 1];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const y1 = sampleSurface(x1, z1);
+      const y2 = sampleSurface(x2, z2);
+      const mx = (x1 + x2) / 2;
+      const mz = (z1 + z2) / 2;
+      const my = (y1 + y2) / 2;
+      const heightAbove = 0.03;
+      const sink = 1.8;
+      const totalH = heightAbove + sink;
+      const yOff = (heightAbove - sink) / 2;
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(3.8, totalH, len + 0.12), lightConcreteMat);
+      seg.position.set(mx, my + yOff, mz);
+      seg.lookAt(x2, y2 + yOff, z2);
+      seg.receiveShadow = true;
+      group.add(seg);
+    }
 
     // Silver galvanized steel tubular railings flanking the bridge plaza
     const railRuns = [
@@ -694,12 +822,9 @@ export function buildSector(ctx) {
   //    Tucked off the main road centerline at z ≈ 458..461, x = 4..16
   // =========================================================================
   function addParkedVehicle(x, z, rotY, bodyColor, isVan = false) {
-    const y = getHeight(x, z);
     const car = new THREE.Group();
-    car.position.set(x, y, z);
-    car.rotation.y = rotY;
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.32, metalness: 0.45 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.32, metalness: 0.35 });
     const bodyL = isVan ? 4.8 : 4.2;
     const bodyW = isVan ? 1.95 : 1.78;
     const bodyH = isVan ? 1.55 : 0.76;
@@ -725,16 +850,17 @@ export function buildSector(ctx) {
 
     for (const wx of [-bodyW * 0.46, bodyW * 0.46]) {
       for (const wz of [-bodyL * 0.3, bodyL * 0.3]) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 10), darkMetalMat);
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 10), tyreMat);
         wheel.rotation.z = Math.PI / 2;
         wheel.position.set(wx, 0.34, wz);
         car.add(wheel);
       }
     }
+    seatFourWheelGroup(car, x, z, rotY, bodyW * 0.46, bodyL * 0.3, sampleSurface, 0);
     group.add(car);
   }
 
-  addParkedVehicle(8.8, 457.8, 0.06, '#9e2323', false);  // Red sedan (sv_0, sv_300)
+  addParkedVehicle(7.2, 457.8, 0.06, '#9e2323', false);  // Red sedan (sv_0, sv_300), shifted clear of 5m road
   addParkedVehicle(13.6, 458.0, 0.04, '#262b33', false); // Dark SUV (sv_0, sv_300)
   addParkedVehicle(3.2, 458.4, 0.08, '#eceee8', true);   // White Cornell service van (sv_0)
 

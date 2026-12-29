@@ -282,7 +282,7 @@ function makeEngWoodMaps(w = 128, h = 128, repX = 2, repY = 2) {
 
 function patchEngGlassShader(mat, variant = 'cool') {
   const isAtrium = variant === 'atrium';
-  mat.customProgramCacheKey = () => 'cornell-eng-glass-v1-' + variant;
+  mat.customProgramCacheKey = () => 'cornell-eng-glass-v2-' + variant;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightGlow = engGlassUniforms.uNightGlow;
     shader.uniforms.uRainWet = engGlassUniforms.uRainWet;
@@ -318,44 +318,60 @@ function patchEngGlassShader(mat, variant = 'cool') {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.04, uRainWet * 0.65);`
+        vec3 engN = normalize(vEngWNorm);
+        vec3 engUp = abs(engN.y) > 0.85 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        vec3 engT = normalize(cross(engUp, engN));
+        vec3 engB = cross(engN, engT);
+        vec2 engTanPos = vec2(dot(vEngWPos, engT), dot(vEngWPos, engB));
+
+        // 1.85m mullion bay & 3.85m floor spandrel rhythm in tangent-basis coordinates (works on rotated walls)
+        float engFloorF = fract(engTanPos.y / 3.85);
+        float engBayF = fract(engTanPos.x / 1.85);
+        float engSpandrel = step(engFloorF, 0.13) + step(0.95, engFloorF);
+        float engMullion = step(engBayF, 0.042) + step(0.958, engBayF);
+        float engFrame = clamp(engSpandrel + engMullion, 0.0, 1.0);
+        roughnessFactor = mix(mix(roughnessFactor, 0.04, uRainWet * 0.65), 0.62, engFrame);`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        vec3 engN = normalize(vEngWNorm);
         vec3 engV = normalize(cameraPosition - vEngWPos);
         float engNdotV = clamp(abs(dot(engN, engV)), 0.0, 1.0);
-        float engFresnel = 0.06 + 0.94 * pow(1.0 - engNdotV, 5.0);
+        float engFresnel = 0.06 + 0.94 * pow(1.0 - engNdotV, 4.5);
 
-        // World-space curtain-wall spandrel & mullion rhythm (horizontal floor slabs + vertical mullions)
-        float engHCoord = (abs(engN.x) > abs(engN.z)) ? vEngWPos.z : vEngWPos.x;
-        float engFloorF = fract(vEngWPos.y / 3.85);
-        float engBayF = fract(engHCoord / 1.85);
-        float engSpandrel = step(engFloorF, 0.14) + step(0.95, engFloorF);
-        float engMullion = step(engBayF, 0.045) + step(0.955, engBayF);
-        float engFrame = clamp(engSpandrel + engMullion, 0.0, 1.0);
-
-        // Parallax interior office/lab room depth
-        vec3 engUp = abs(engN.y) > 0.85 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-        vec3 engT = normalize(cross(engUp, engN));
-        vec3 engB = cross(engN, engT);
-        vec2 engParallax = vec2(dot(engV, engT), dot(engV, engB)) / (engNdotV + 0.35);
-        vec2 engRoomUV = vec2(engBayF, engFloorF) - engParallax * 0.24;
-        vec2 engCell = floor(vec2(engHCoord / 3.7, vEngWPos.y / 3.85));
+        // Unified 3.7m x 3.85m room cell for bounded interior-box parallax (unshifted cell ID)
+        vec2 engRoomCell = vec2(engTanPos.x / 3.7, engTanPos.y / 3.85);
+        vec2 engCell = floor(engRoomCell);
+        vec2 engRawUV = fract(engRoomCell);
         float engRoomHash = fract(sin(dot(engCell, vec2(127.1, 311.7))) * 43758.5453);
-        float engOcc = smoothstep(0.22, 0.78, engRoomHash);
-        float engCeilingBand = smoothstep(0.68, 0.90, fract(engRoomUV.y));
-        float engBackWall = 0.42 + 0.58 * engCeilingBand;
+        float engRoomHash2 = fract(sin(dot(engCell, vec2(269.5, 183.3))) * 43758.5453);
 
-        vec3 engSkyRefl = mix(vec3(0.62, 0.78, 0.95), vec3(0.85, 0.54, 0.36), smoothstep(0.15, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)));
-        engSkyRefl = mix(engSkyRefl, vec3(0.14, 0.20, 0.32), smoothstep(0.6, 1.0, uNightGlow));
-        vec3 engWarmInt = mix(vec3(1.0, 0.78, 0.46), vec3(0.62, 0.88, 1.0), ${isAtrium ? '0.18' : 'step(0.76, engRoomHash) * 0.55'});
+        float engNdv = max(engNdotV, 0.14);
+        vec2 engParallax = vec2(dot(engV, engT), dot(engV, engB)) / engNdv;
+        vec2 engBoxUV = clamp(engRawUV - engParallax * 0.34, 0.0, 1.0);
+
+        // Interior box shading: ceiling + LED troffer strip, back wall, floor, dark desk/monitor line
+        float engCeiling = smoothstep(0.76, 0.94, engBoxUV.y);
+        float engTroffer = smoothstep(0.83, 0.89, engBoxUV.y) * (1.0 - smoothstep(0.92, 0.96, engBoxUV.y))
+          * smoothstep(0.14, 0.22, engBoxUV.x) * (1.0 - smoothstep(0.78, 0.86, engBoxUV.x));
+        float engFloor = 1.0 - smoothstep(0.05, 0.18, engBoxUV.y);
+        float engDeskLine = smoothstep(0.20, 0.25, engBoxUV.y) * (1.0 - smoothstep(0.35, 0.40, engBoxUV.y))
+          * smoothstep(0.10, 0.18, engBoxUV.x) * (1.0 - smoothstep(0.82, 0.90, engBoxUV.x));
+        float engBackWall = (0.44 + 0.18 * step(0.45, fract(engBoxUV.x * 2.0 + engRoomHash2)))
+          * (1.0 - engDeskLine * 0.62) * (1.0 - engCeiling * 0.45) * (1.0 - engFloor * 0.5);
+        float engRoomDepth = 0.28 * engBackWall + 0.30 * engCeiling + 0.72 * engTroffer + 0.10 * engFloor;
+
+        float engOcc = smoothstep(0.26, 0.48, engRoomHash) * (0.70 + 0.30 * engRoomHash2);
+
+        vec3 engSkyRefl = mix(vec3(0.58, 0.76, 0.95), vec3(0.88, 0.54, 0.34), smoothstep(0.12, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)));
+        engSkyRefl = mix(engSkyRefl, vec3(0.12, 0.18, 0.30), smoothstep(0.62, 1.0, uNightGlow));
+        vec3 engWarmInt = mix(vec3(1.0, 0.78, 0.46), vec3(0.66, 0.88, 1.0), ${isAtrium ? '0.16' : 'step(0.72, engRoomHash) * 0.52'});
 
         float engPane = (1.0 - engFrame) * (1.0 - step(0.85, abs(engN.y)));
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.72 + 0.28 * engBackWall), vec3(0.14, 0.16, 0.20), engFrame * 0.78);
-        totalEmissiveRadiance += engSkyRefl * engFresnel * (0.42 + 0.28 * uRainWet) * (1.0 - engFrame * 0.75);
-        totalEmissiveRadiance += engWarmInt * engPane * engOcc * engBackWall * (0.04 + ${isAtrium ? '0.62' : '0.48'} * uNightGlow);`
+        vec3 engGlassCol = mix(diffuseColor.rgb * (0.56 + 0.52 * engRoomDepth), engSkyRefl, clamp(engFresnel * (0.58 + 0.24 * uRainWet) * (1.0 - 0.32 * uNightGlow), 0.0, 0.80));
+        diffuseColor.rgb = mix(engGlassCol, vec3(0.12, 0.14, 0.18), engFrame * 0.82);
+        totalEmissiveRadiance += engSkyRefl * engFresnel * (0.36 + 0.28 * uRainWet) * (1.0 - 0.50 * uNightGlow) * (1.0 - engFrame * 0.82);
+        totalEmissiveRadiance += engWarmInt * engPane * engOcc * engRoomDepth * (0.02 + ${isAtrium ? '0.68' : '0.56'} * uNightGlow);`
       );
   };
   mat.needsUpdate = true;
@@ -394,11 +410,15 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   const gy = (lx, lz) => ctx.getHeight(x + lx * cosR + lz * sinR, z - lx * sinR + lz * cosR) - y;
 
   const perfTex = createPerforatedMetalTexture();
+  const gatesMetalMaps = makeEngBrushedMetalMaps(128, 128, 4, 4);
   const exoskeletonMat = new THREE.MeshStandardMaterial({
-    color: 0xd8dee6,
+    color: 0xd4dbe4,
     map: perfTex,
-    roughness: 0.30,
-    metalness: 0.70,
+    bumpMap: gatesMetalMaps.bumpMap,
+    bumpScale: 0.016,
+    roughnessMap: gatesMetalMaps.roughnessMap,
+    roughness: 0.36,
+    metalness: 0.78,
   });
 
   // Morphosis signature sunset-orange metallic underside soffit & atrium frit
@@ -1024,16 +1044,23 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
   });
   nightEmissives.push({ mat: cleanroomAmberMat, day: 0.3, night: 1.25 });
 
+  const duffieldMetalMaps = makeEngBrushedMetalMaps(128, 128, 3, 2);
   const brushedAlumMat = new THREE.MeshStandardMaterial({
-    color: 0xcfd6de,
-    roughness: 0.28,
-    metalness: 0.78,
+    color: 0xd2d9e2,
+    bumpMap: duffieldMetalMaps.bumpMap,
+    bumpScale: 0.018,
+    roughnessMap: duffieldMetalMaps.roughnessMap,
+    roughness: 0.32,
+    metalness: 0.82,
   });
 
   const stainlessPanelMat = new THREE.MeshStandardMaterial({
-    color: 0xbec7d1,
-    roughness: 0.34,
-    metalness: 0.68,
+    color: 0xb6c0cc,
+    bumpMap: duffieldMetalMaps.bumpMap,
+    bumpScale: 0.022,
+    roughnessMap: duffieldMetalMaps.roughnessMap,
+    roughness: 0.38,
+    metalness: 0.74,
   });
 
   const atriumGlassMat = new THREE.MeshStandardMaterial({
@@ -1500,11 +1527,11 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
     addBox(g, 0.42, 0.08, 0.08, shared.steelDark, rx - 0.16, ry + 1.36, rz, false, false);
     addBox(g, 0.12, 0.56, 0.12, shared.steelMid, rx + 0.2, ry + 0.36, rz, false, false);
   }
-  // Flush storm drainage grates at base of Duffield West Entrance steps
+  // Flush storm drainage grates seated 0.015-0.02m above Duffield West Entrance walkway surface
   for (const gz of [wEntZ - 4.1, wEntZ + 4.1]) {
     const dgy = gy(-23.6, gz);
-    addBox(g, 0.66, 0.14, 1.12, shared.bluestone, -23.6, dgy - 0.03, gz, false, true);
-    addBox(g, 0.52, 0.04, 0.96, shared.steelDark, -23.6, dgy + 0.045, gz, false, true);
+    addBox(g, 0.66, 0.24, 1.12, shared.bluestone, -23.6, dgy + 0.10, gz, false, true);
+    addBox(g, 0.52, 0.04, 0.96, shared.steelDark, -23.6, dgy + 0.24, gz, false, true);
   }
   // Weathered bluestone coping caps on Duffield West entrance planters
   for (const pz of [wEntZ - 6.8, wEntZ + 6.8]) {
@@ -2846,20 +2873,30 @@ function buildEngQuadHallFacadesAndRooftops(ctx, shared, nightEmissives, animate
   g.name = 'EngQuadHallFacadesAndRooftops';
   animatedRefs.hvacRotors = animatedRefs.hvacRotors || [];
 
+  const upsonMetalMaps = makeEngBrushedMetalMaps(128, 128, 3, 2);
   const champagneAlumMat = new THREE.MeshStandardMaterial({
-    color: 0xd5cec2,
-    roughness: 0.3,
-    metalness: 0.74,
+    color: 0xc2b59e,
+    bumpMap: upsonMetalMaps.bumpMap,
+    bumpScale: 0.016,
+    roughnessMap: upsonMetalMaps.roughnessMap,
+    roughness: 0.34,
+    metalness: 0.78,
   });
   const brushedAlumMat = new THREE.MeshStandardMaterial({
-    color: 0xcbd2da,
+    color: 0xc8d0d8,
+    bumpMap: upsonMetalMaps.bumpMap,
+    bumpScale: 0.018,
+    roughnessMap: upsonMetalMaps.roughnessMap,
     roughness: 0.32,
-    metalness: 0.72,
+    metalness: 0.76,
   });
   const anodizedDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x262b33,
-    roughness: 0.42,
-    metalness: 0.6,
+    color: 0x1d222a,
+    bumpMap: upsonMetalMaps.bumpMap,
+    bumpScale: 0.014,
+    roughnessMap: upsonMetalMaps.roughnessMap,
+    roughness: 0.44,
+    metalness: 0.66,
   });
   const warmSoffitMat = new THREE.MeshStandardMaterial({
     color: 0xfff3d8,
@@ -3691,32 +3728,58 @@ function buildDuffieldExpansionConstruction(ctx, shared, nightEmissives, animate
 
   // 6. Cornell Facilities Project Banner & "HOY RD CLOSED" Barricades
   const projSignMat = createSignMaterial(ctx, 'DUFFIELD EXPANSION', '#B31B1B', '#FFFFFF', 640, 128, 0.2);
-  const projSign = addBox(g, 0.25, 2.2, 9.6, shared.jetBlack, 11.5, 2.4, -14.0, false, false);
+  const projBaseY = gy(11.5, -14.0);
+  const projTopY = projBaseY + 2.4;
+  const projSign = addBox(g, 0.25, 2.2, 9.6, shared.jetBlack, 11.5, projTopY, -14.0, false, false);
   const projFace = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 1.85), projSignMat);
   projFace.position.set(0.15, 0, 0);
   projFace.rotation.y = Math.PI / 2;
   projSign.add(projFace);
+  // Three grounded steel posts sunk 0.5m into local terrain supporting the project banner
+  for (const pz of [-17.8, -14.0, -10.2]) {
+    const pBot = gy(11.5, pz) - 0.5;
+    const pTop = projTopY + 0.9;
+    const pH = Math.max(1.2, pTop - pBot);
+    addBox(g, 0.14, pH, 0.14, shared.steelDark, 11.5, pBot + pH * 0.5, pz, true, true);
+  }
 
   const closedSignMat = createSignMaterial(ctx, 'HOY RD CLOSED', '#f25c19', '#111111', 512, 112, 0.2);
-  const closedBoard = addBox(g, 5.2, 1.4, 0.25, shared.jetBlack, 4.5, 1.6, -29.8, false, false);
+  const closedBaseY = gy(4.5, -29.8);
+  const closedBoard = addBox(g, 5.2, 1.4, 0.25, shared.jetBlack, 4.5, closedBaseY + 1.55, -29.8, false, false);
   const closedFace = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 1.15), closedSignMat);
   closedFace.position.set(0, 0, -0.15);
   closedFace.rotation.y = Math.PI;
   closedBoard.add(closedFace);
+  for (const px of [2.3, 6.7]) {
+    const pBot = gy(px, -29.8) - 0.5;
+    const pTop = closedBaseY + 2.1;
+    const pH = Math.max(1.0, pTop - pBot);
+    addBox(g, 0.12, pH, 0.12, shared.steelDark, px, pBot + pH * 0.5, -29.8, true, true);
+  }
 
-  // Concrete Jersey barriers & orange safety cones along Campus Rd / Hoy Rd edge
+  // Concrete Jersey barriers & orange safety cones along Campus Rd / Hoy Rd edge (slope-seated, no 0.2 clamp)
   for (let bx = -8; bx <= 10; bx += 4.2) {
-    addBox(g, 3.6, 1.15, 0.65, shared.concreteDark, bx, Math.max(0.2, gy(bx, -29.4)) + 0.42, -29.4, false, true);
+    const yL = gy(bx - 1.8, -29.4);
+    const yR = gy(bx + 1.8, -29.4);
+    const yMid = (yL + yR) * 0.5;
+    const bar = addBox(g, 3.6, 1.15, 0.65, shared.concreteDark, bx, yMid + 0.56, -29.4, false, true);
+    bar.rotation.z = Math.atan2(yR - yL, 3.6);
   }
   // Jersey barriers physically closing the Hoy Rd travel lanes at the north end of the site
   for (const bx of [-16.5, -12.9]) {
-    addBox(g, 3.4, 1.15, 0.65, shared.concreteDark, bx, gy(bx, -31.0) + 0.45, -31.0, false, true);
-    addBox(g, 3.4, 0.2, 0.67, safetyOrangeMat, bx, gy(bx, -31.0) + 0.95, -31.0, false, false);
+    const yL = gy(bx - 1.7, -31.0);
+    const yR = gy(bx + 1.7, -31.0);
+    const yMid = (yL + yR) * 0.5;
+    const tilt = Math.atan2(yR - yL, 3.4);
+    const bar = addBox(g, 3.4, 1.15, 0.65, shared.concreteDark, bx, yMid + 0.56, -31.0, false, true);
+    bar.rotation.z = tilt;
+    const stripe = addBox(g, 3.4, 0.2, 0.67, safetyOrangeMat, bx, yMid + 1.04, -31.0, false, false);
+    stripe.rotation.z = tilt;
   }
   const coneGeo = new THREE.ConeGeometry(0.24, 0.78, 8);
   for (let cz = -26; cz <= 26; cz += 6.5) {
     const cone = new THREE.Mesh(coneGeo, safetyOrangeMat);
-    cone.position.set(12.4, 0.45, cz);
+    cone.position.set(12.4, gy(12.4, cz) + 0.39, cz);
     g.add(cone);
   }
 
@@ -3769,14 +3832,22 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
   const wallH = 4 * 3.65; // Matches campusBuilder stories=4 (14.6m)
   const eaveY = maxH + wallH;
 
+  const bowersMetalMaps = makeEngBrushedMetalMaps(128, 128, 2, 3);
+  const bowersWoodMaps = makeEngWoodMaps(128, 128, 2, 2);
   const champagneFinMat = new THREE.MeshStandardMaterial({
-    color: 0xdce2e8,
-    roughness: 0.30,
-    metalness: 0.68,
+    color: 0xdfd5c3,
+    bumpMap: bowersMetalMaps.bumpMap,
+    bumpScale: 0.016,
+    roughnessMap: bowersMetalMaps.roughnessMap,
+    roughness: 0.32,
+    metalness: 0.76,
   });
   const cedarTimberMat = new THREE.MeshStandardMaterial({
-    color: 0xb07846,
-    roughness: 0.68,
+    color: 0xb57640,
+    bumpMap: bowersWoodMaps.bumpMap,
+    bumpScale: 0.028,
+    roughnessMap: bowersWoodMaps.roughnessMap,
+    roughness: 0.74,
     metalness: 0.04,
   });
   const warmLobbyGlowMat = new THREE.MeshStandardMaterial({
@@ -4269,16 +4340,23 @@ function buildCampusRdStreetscape(ctx, shared, nightEmissives) {
       const mz = (z0 + z1) * 0.5;
       const len = Math.hypot(x1 - x0, z1 - z0);
       const yaw = Math.atan2(x1 - x0, z1 - z0);
-      const my = ctx.getHeight(mx, mz);
+      const y0 = ctx.getHeight(x0, z0);
+      const y1 = ctx.getHeight(x1, z1);
+      const my = Math.max(ctx.getHeight(mx, mz), (y0 + y1) * 0.5);
+      const tilt = -Math.atan2(y1 - y0, len);
 
-      const walk = addBox(g, width, 0.52, len + 0.08, sidewalkMat, mx, my - 0.17, mz, false, true);
-      walk.rotation.y = yaw;
+      const walk = addBox(g, width, 0.62, len + 0.08, sidewalkMat, mx, my - 0.08, mz, false, true);
+      walk.rotation.set(tilt, yaw, 0, 'YXZ');
 
       // Raised granite curb along road-facing edge
-      const curbZ = campusRdZ(mx) + (zOffset > 0 ? 4.12 : -4.12);
-      const curbY = ctx.getHeight(mx, curbZ);
-      const curb = addBox(g, 0.28, 0.56, len + 0.08, shared.bluestone, mx, curbY - 0.12, curbZ, false, true);
-      curb.rotation.y = yaw;
+      const curbZ0 = campusRdZ(x0) + (zOffset > 0 ? 4.12 : -4.12);
+      const curbZ1 = campusRdZ(x1) + (zOffset > 0 ? 4.12 : -4.12);
+      const curbZ = (curbZ0 + curbZ1) * 0.5;
+      const cy0 = ctx.getHeight(x0, curbZ0);
+      const cy1 = ctx.getHeight(x1, curbZ1);
+      const curbY = Math.max(ctx.getHeight(mx, curbZ), (cy0 + cy1) * 0.5);
+      const curb = addBox(g, 0.28, 0.66, len + 0.08, shared.bluestone, mx, curbY - 0.04, curbZ, false, true);
+      curb.rotation.set(-Math.atan2(cy1 - cy0, len), yaw, 0, 'YXZ');
     }
   };
   addSidewalkRun(110, 241.5, 5.25, 2.15); // Carpenter -> Duffield -> Phillips south sidewalk

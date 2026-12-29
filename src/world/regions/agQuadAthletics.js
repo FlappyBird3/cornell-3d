@@ -66,10 +66,182 @@ function placeMesh(parent, geometry, material, x = 0, y = 0, z = 0, shadow = tru
   return mesh;
 }
 
+function scaleBoxUV(geo, w, h, d, metresPerTile = 2.4, mat = null) {
+  const uv = geo.attributes.uv;
+  if (!uv || uv.count < 24) return geo;
+  const refTex = mat && (mat.map || mat.bumpMap || mat.roughnessMap);
+  const repX = refTex && refTex.repeat ? Math.max(0.01, refTex.repeat.x) : 1;
+  const repY = refTex && refTex.repeat ? Math.max(0.01, refTex.repeat.y) : 1;
+  const faceDims = [
+    [d, h], [d, h],
+    [w, d], [w, d],
+    [w, h], [w, h],
+  ];
+  for (let f = 0; f < 6; f++) {
+    const sx = faceDims[f][0] / (metresPerTile * repX);
+    const sy = faceDims[f][1] / (metresPerTile * repY);
+    const base = f * 4;
+    for (let k = 0; k < 4; k++) {
+      uv.setXY(base + k, uv.getX(base + k) * sx, uv.getY(base + k) * sy);
+    }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function placeScaledBox(parent, w, h, d, mat, x = 0, y = 0, z = 0, metresPerTile = 2.4, shadow = true) {
+  return placeMesh(parent, scaleBoxUV(new THREE.BoxGeometry(w, h, d), w, h, d, metresPerTile, mat), mat, x, y, z, shadow);
+}
+
 const agGlassUniforms = {
   uNightGlow: { value: 0 },
   uRainWet: { value: 0 },
+  uDuskWarmth: { value: 0 },
 };
+
+const agStoneWeatherUniforms = {
+  uStoneWet: { value: 0 },
+  uStoneSnow: { value: 0 },
+};
+
+function softenHalo(mat) {
+  mat.customProgramCacheKey = () => 'cornell-ag-soft-halo-v1';
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHaloN = normalize(normalMatrix * normal);\nvHaloV = normalize(-mvPosition.xyz);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <opaque_fragment>', 'float haloF = clamp(dot(normalize(vHaloN), normalize(vHaloV)), 0.0, 1.0);\ndiffuseColor.a *= haloF * haloF * haloF;\n#include <opaque_fragment>');
+  };
+  mat.needsUpdate = true;
+}
+
+function softenBeam(mat) {
+  mat.customProgramCacheKey = () => 'cornell-ag-soft-beam-v1';
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vBeamUv;\nvarying vec3 vBeamN;\nvarying vec3 vBeamV;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvBeamUv = uv;\nvBeamN = normalize(normalMatrix * normal);\nvBeamV = normalize(-mvPosition.xyz);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vBeamUv;\nvarying vec3 vBeamN;\nvarying vec3 vBeamV;')
+      .replace('#include <opaque_fragment>', 'float beamLen = smoothstep(0.0, 0.72, vBeamUv.y) * smoothstep(1.0, 0.90, vBeamUv.y);\nfloat beamEdge = abs(dot(normalize(vBeamN), normalize(vBeamV)));\ndiffuseColor.a *= beamLen * beamEdge * beamEdge;\n#include <opaque_fragment>');
+  };
+  mat.needsUpdate = true;
+}
+
+function smoothstepRange(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function computeContinuousGlow(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const isNight = Boolean(state && state.isNight);
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return isNight ? 1.0 : (tp === 'sunset' ? 0.62 : 0.0);
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  if (h >= 7.25 && h <= 16.75) return 0.0;
+  if (h > 16.75 && h <= 18.5) return 0.62 * smoothstepRange(16.75, 18.5, h);
+  if (h > 18.5 && h <= 20.5) return 0.62 + 0.38 * smoothstepRange(18.5, 20.5, h);
+  if (h > 20.5 || h < 5.0) return 1.0;
+  return 1.0 - smoothstepRange(5.0, 7.25, h);
+}
+
+function computeDuskWarmth(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return tp === 'sunset' ? 1.0 : 0.0;
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  const d = (h - 18.75) / 1.35;
+  return Math.exp(-d * d);
+}
+
+function patchStoneWeather(mat, key) {
+  mat.customProgramCacheKey = () => 'cornell-ag-stone-v1-' + key;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uStoneWet = agStoneWeatherUniforms.uStoneWet;
+    sh.uniforms.uStoneSnow = agStoneWeatherUniforms.uStoneSnow;
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vStWPos;\nvarying vec3 vStWNorm;'
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 stWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          stWp = instanceMatrix * stWp;
+        #endif
+        stWp = modelMatrix * stWp;
+        vStWPos = stWp.xyz;
+        mat3 stNm = mat3(modelMatrix);
+        #ifdef USE_INSTANCING
+          stNm = stNm * mat3(instanceMatrix);
+        #endif
+        vStWNorm = normalize(stNm * objectNormal);`
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uStoneWet;
+        uniform float uStoneSnow;
+        varying vec3 vStWPos;
+        varying vec3 vStWNorm;
+        float stHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float stNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = stHash(i);
+          float b = stHash(i + vec2(1.0, 0.0));
+          float c = stHash(i + vec2(0.0, 1.0));
+          float d = stHash(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 stN = normalize(vStWNorm);
+        float stMacro = stNoise(vStWPos.xz * 0.125 + vec2(vStWPos.y * 0.11, -vStWPos.y * 0.09));
+        diffuseColor.rgb *= (0.94 + 0.12 * stMacro);
+        float stDampNoise = stNoise(vStWPos.xz * 0.35 + vec2(0.0, vStWPos.y * 0.25));
+        float stDampBand = (1.0 - smoothstep(0.0, 1.15, mod(vStWPos.y + stDampNoise * 1.6, 5.2))) * (1.0 - abs(stN.y));
+        diffuseColor.rgb *= (1.0 - 0.09 * stDampBand * (0.55 + 0.45 * uStoneWet));
+        float stVert = smoothstep(0.35, 0.85, 1.0 - abs(stN.y));
+        float stStreakCoord = (abs(stN.x) > abs(stN.z)) ? vStWPos.z : vStWPos.x;
+        float stStreak = stNoise(vec2(stStreakCoord * 1.85, vStWPos.y * 0.22));
+        float stStreakMask = smoothstep(0.54, 0.88, stStreak) * stVert;
+        diffuseColor.rgb *= (1.0 - stStreakMask * (0.04 + 0.10 * uStoneWet));
+        float stWetMask = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, stN.y) + 0.20 * stStreakMask), 0.0, 1.0);
+        diffuseColor.rgb *= mix(1.0, 0.78, stWetMask);
+        float stSnowNoise = stNoise(vStWPos.xz * 0.45) * 0.65 + stNoise(vStWPos.xz * 1.6) * 0.35;
+        float stSnowEdge = smoothstep(0.58, 0.78, stN.y + (stSnowNoise - 0.5) * 0.18);
+        float stSnowCov = clamp(uStoneSnow * stSnowEdge, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.91, 0.94, 0.98), stSnowCov * 0.88);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.35, stWetMask * 0.92);
+        roughnessFactor = mix(roughnessFactor, 0.88, stSnowCov * 0.85);`
+      );
+  };
+  mat.needsUpdate = true;
+}
 
 function makeMasonryTexture(baseHex, seamHex, courseH = 16, jointW = 32, jitter = 10, w = 128, h = 128) {
   if (typeof document === 'undefined') return { map: null, bumpMap: null, roughnessMap: null };
@@ -293,10 +465,11 @@ function patchAgGlassShader(mat, variant = 'mullion') {
   const isGreenhouse = variant === 'greenhouse';
   const isBiotech = variant === 'biotech';
   const hasTexMask = variant === 'mullion' || variant === 'arched';
-  mat.customProgramCacheKey = () => 'cornell-ag-glass-v1-' + variant;
+  mat.customProgramCacheKey = () => 'cornell-ag-glass-v2-' + variant;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightGlow = agGlassUniforms.uNightGlow;
     shader.uniforms.uRainWet = agGlassUniforms.uRainWet;
+    shader.uniforms.uDuskWarmth = agGlassUniforms.uDuskWarmth;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -323,6 +496,7 @@ function patchAgGlassShader(mat, variant = 'mullion') {
         `#include <common>
         uniform float uNightGlow;
         uniform float uRainWet;
+        uniform float uDuskWarmth;
         varying vec3 vAgWPos;
         varying vec3 vAgWNorm;`
       )
@@ -345,8 +519,8 @@ function patchAgGlassShader(mat, variant = 'mullion') {
         vec3 agB = cross(agN, agT);
         vec2 agPar = vec2(dot(agV, agT), dot(agV, agB)) / (agNdotV + 0.36);
 
-        vec3 agSky = mix(vec3(0.62, 0.78, 0.95), vec3(0.86, 0.54, 0.36), smoothstep(0.15, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)));
-        agSky = mix(agSky, vec3(0.12, 0.19, 0.30), smoothstep(0.6, 1.0, uNightGlow));
+        vec3 agSky = mix(vec3(0.62, 0.78, 0.95), vec3(0.92, 0.54, 0.28), clamp(uDuskWarmth * 0.92 + smoothstep(0.15, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)) * 0.4, 0.0, 1.0));
+        agSky = mix(agSky, vec3(0.12, 0.19, 0.30), smoothstep(0.68, 1.0, uNightGlow));
 
         ${isGreenhouse ? `
         // Greenhouse glass: crisp glazing bar rhythm + misty botanical interior depth
@@ -367,7 +541,7 @@ function patchAgGlassShader(mat, variant = 'mullion') {
         ${hasTexMask ? `
         float agGlassMask = smoothstep(0.05, 0.22, dot(totalEmissiveRadiance, vec3(0.333)) + 0.28 * (1.0 - diffuseColor.r));
         totalEmissiveRadiance += agSky * agFresnel * (0.36 + 0.26 * uRainWet) * agGlassMask;
-        totalEmissiveRadiance += vec3(1.0, 0.80, 0.48) * agGlassMask * agOcc * agDepth * 0.26 * uNightGlow;
+        totalEmissiveRadiance += mix(vec3(1.0, 0.80, 0.48), vec3(1.0, 0.62, 0.22), uDuskWarmth * 0.5) * agGlassMask * agOcc * agDepth * 0.26 * uNightGlow;
         ` : `
         float agMull = clamp(step(fract(agHCoord / 1.9), 0.05) + step(0.95, fract(agHCoord / 1.9)) + step(fract(vAgWPos.y / 3.6), 0.11), 0.0, 1.0);
         float agPane = (1.0 - agMull) * (1.0 - step(0.85, abs(agN.y)));
@@ -883,6 +1057,18 @@ export function buildRegion(ctx) {
     }),
   };
 
+  patchStoneWeather(mats.creamStone, 'creamStone');
+  patchStoneWeather(mats.limestone, 'limestone');
+  patchStoneWeather(mats.warmStone, 'warmStone');
+  patchStoneWeather(mats.pinkGranite, 'pinkGranite');
+  patchStoneWeather(mats.graniteStep, 'graniteStep');
+  patchStoneWeather(mats.concrete, 'concrete');
+  patchStoneWeather(mats.darkConcrete, 'darkConcrete');
+  patchStoneWeather(mats.bradfieldBrick, 'bradfieldBrick');
+  patchStoneWeather(mats.redBrick, 'redBrick');
+  patchStoneWeather(mats.buffBrick, 'buffBrick');
+  patchStoneWeather(mats.slateRoof, 'slateRoof');
+  patchStoneWeather(mats.spanishTile, 'spanishTile');
   patchAgGlassShader(mats.mullionGlass, 'mullion');
   patchAgGlassShader(mats.archedGlass, 'arched');
   patchAgGlassShader(mats.nightWindow, 'night');
@@ -896,6 +1082,7 @@ export function buildRegion(ctx) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
+  softenHalo(floodHaloMat);
   const floodBeamMat = new THREE.MeshBasicMaterial({
     color: 0xfff0cc,
     transparent: true,
@@ -904,6 +1091,7 @@ export function buildRegion(ctx) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+  softenBeam(floodBeamMat);
   const sconceHaloMat = new THREE.MeshBasicMaterial({
     color: 0xffd27a,
     transparent: true,
@@ -911,6 +1099,7 @@ export function buildRegion(ctx) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
+  softenHalo(sconceHaloMat);
   activeSconceHaloMat = sconceHaloMat;
 
   const nightSignMaterials = [];
@@ -1157,15 +1346,65 @@ export function buildRegion(ctx) {
   const fieldX = 505;
   const fieldZ = 431;
   const fieldY = getH(fieldX, fieldZ);
+  // Lift playing field +0.45m so turf cleanly clears East Hill DEM (+0.65m at x=+28) while keeping field level
+  const fieldLift = 0.45;
+  const stadiumY = fieldY + fieldLift;
   const stadium = new THREE.Group();
   stadium.name = 'schoellkopfStadium';
-  stadium.position.set(fieldX, fieldY, fieldZ);
+  stadium.position.set(fieldX, stadiumY, fieldZ);
   group.add(stadium);
 
-  // Broad sunken terrace foundation (6m deep so nothing floats on East Hill slope)
-  placeMesh(stadium, new THREE.BoxGeometry(156, 6.2, 138), mats.darkConcrete, 0, -2.95, 0);
+  // Broad sunken terrace foundation (bottom stays at fieldY - 6.05m to match East Hill slope without deepening)
+  placeMesh(stadium, new THREE.BoxGeometry(156, 6.2 + fieldLift, 138), mats.darkConcrete, 0, -2.95 - fieldLift * 0.5, 0);
   // Track / sideline apron
   placeMesh(stadium, new THREE.BoxGeometry(72, 0.22, 114), mats.asphalt, 0, 0.16, 0);
+
+  // East sideline limestone/concrete retaining wall + draped embankment hiding rising NE/E/SE hillside (+2.88m at 541, 374)
+  {
+    const wallSegs = 12;
+    const zMin = -57.2;
+    const zMax = 57.2;
+    const segLen = (zMax - zMin) / wallSegs;
+    for (let i = 0; i < wallSegs; i++) {
+      const cz = zMin + (i + 0.5) * segLen;
+      const hOuter = Math.max(
+        getH(fieldX + 36.0, fieldZ + cz - segLen * 0.5),
+        getH(fieldX + 36.0, fieldZ + cz),
+        getH(fieldX + 36.0, fieldZ + cz + segLen * 0.5)
+      ) - stadiumY;
+      const wallTop = Math.max(1.35, hOuter + 0.42);
+      const wallBot = -0.35;
+      const wallH = wallTop - wallBot;
+      placeScaledBox(stadium, 0.85, wallH, segLen + 0.12, mats.limestone, 29.45, (wallTop + wallBot) * 0.5, cz, 2.4);
+      placeMesh(stadium, new THREE.BoxGeometry(1.06, 0.2, segLen + 0.14), mats.creamStone, 29.45, wallTop + 0.1, cz, false);
+      // Weathered concrete pilaster buttress joint between retaining wall bays
+      if (i > 0) {
+        placeMesh(stadium, new THREE.BoxGeometry(1.02, wallH + 0.08, 0.42), mats.concrete, 29.42, (wallTop + wallBot) * 0.5, zMin + i * segLen, false);
+      }
+    }
+    // North-East & South-East corner return retaining walls closing the embankment ends cleanly
+    for (const endZ of [-57.2, 57.2]) {
+      const hEnd = Math.max(getH(fieldX + 30.0, fieldZ + endZ), getH(fieldX + 36.5, fieldZ + endZ)) - stadiumY;
+      const endTop = Math.max(1.35, hEnd + 0.42);
+      const endH = endTop + 0.35;
+      placeScaledBox(stadium, 8.6, endH, 0.85, mats.limestone, 33.7, endTop - endH * 0.5, endZ, 2.4);
+      placeMesh(stadium, new THREE.BoxGeometry(8.8, 0.2, 1.06), mats.creamStone, 33.7, endTop + 0.1, endZ, false);
+    }
+    // Draped concrete/limestone terrace embankment covering x = 29.6..38.0 so no bare terrain pokes through apron
+    const bankGeo = new THREE.PlaneGeometry(8.6, 114.6, 6, 28);
+    bankGeo.rotateX(-Math.PI / 2);
+    const bPos = bankGeo.attributes.position;
+    for (let i = 0; i < bPos.count; i++) {
+      const lx = bPos.getX(i) + 33.8;
+      const lz = bPos.getZ(i);
+      const demRel = getH(fieldX + lx, fieldZ + lz) - stadiumY;
+      bPos.setXYZ(i, lx, Math.max(0.32, demRel + 0.24), lz);
+    }
+    bankGeo.computeVertexNormals();
+    const bankMesh = new THREE.Mesh(bankGeo, mats.concrete);
+    bankMesh.receiveShadow = true;
+    stadium.add(bankMesh);
+  }
 
   // Full Schoellkopf Field turf surface: single base slab + single crisp 1024x2048 painted canvas
   placeMesh(stadium, new THREE.BoxGeometry(56, 0.14, 106), mats.turfDark, 0, 0.3, 0);
@@ -1424,9 +1663,13 @@ export function buildRegion(ctx) {
         tierH / 2 - 0.1,
         0
       );
-      // Carnelian Red bench accent on alternating tiers
+      // Carnelian Red bench accent + crisp concrete seat-tread nosings & expansion joints
+      placeMesh(segGroup, new THREE.BoxGeometry(0.18, 0.12, chordW + 0.04), mats.creamStone, t * 2.55 - 1.24, tierH - 0.14, 0, false);
       if (t % 2 === 1) {
         placeMesh(segGroup, new THREE.BoxGeometry(0.55, 0.22, chordW * 0.92), mats.carnelian, t * 2.55 - 0.8, tierH + 0.02, 0, false);
+      }
+      if (t % 3 === 0) {
+        placeMesh(segGroup, new THREE.BoxGeometry(2.68, tierH + 0.04, 0.08), mats.darkConcrete, t * 2.55, tierH / 2 - 0.1, chordW * 0.5 - 0.04, false);
       }
     }
 
@@ -1443,7 +1686,7 @@ export function buildRegion(ctx) {
     const outerSamples = [-outerW / 2, 0, outerW / 2].map((lz) => {
       const wx = fieldX + arcCenterX + cosT * sampleR - sinT * lz;
       const wz = fieldZ + sinT * sampleR + cosT * lz;
-      return getH(wx, wz) - fieldY;
+      return getH(wx, wz) - stadiumY;
     });
     const outerGrade = Math.max(...outerSamples);
     const outerGradeMin = Math.min(...outerSamples);
@@ -1483,9 +1726,10 @@ export function buildRegion(ctx) {
     // Upper Carnelian Red frieze band facing the field
     placeMesh(segGroup, new THREE.BoxGeometry(0.4, 1.35, outerW), mats.carnelian, wallX - 1.15, wallH - 1.2, 0, false);
 
-    // Upper classical Roman colonnade loggia: recessed dark gallery backing + continuous entablature frieze
+    // Upper classical Roman colonnade loggia: recessed dark gallery backing + soffit shadow + continuous entablature frieze
     const loggiaBaseY = wallH + 0.68;
     placeMesh(segGroup, new THREE.BoxGeometry(0.9, loggiaH, outerW * 0.96), mats.arcadeVoid, wallX - 0.35, loggiaBaseY + loggiaH * 0.5, 0, false);
+    placeMesh(segGroup, new THREE.BoxGeometry(2.25, 0.14, outerW * 0.96), mats.arcadeVoid, wallX + 0.18, loggiaBaseY + loggiaH - 0.04, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.65, 0.92, outerW + 0.16), mats.creamStone, wallX + 0.05, loggiaBaseY + loggiaH + 0.46, 0);
     placeMesh(segGroup, new THREE.BoxGeometry(2.95, 0.36, outerW + 0.24), mats.limestone, wallX + 0.05, loggiaBaseY + loggiaH + 1.06, 0);
 
@@ -2520,26 +2764,33 @@ export function buildRegion(ctx) {
   addBench(bailey, 15.5, 0.3, 26.5, 0, mats.wood, mats.jetBlack);
   const baileyRackY = getH(baileyX + 18.5, baileyZ + 29.5) - baileyY;
   addBikeRack(bailey, 18.5, baileyRackY, 29.5, 0, 6, mats.steel, mats.concrete);
-  // Main classical auditorium body + curved rear semi-circular apse
-  placeMesh(bailey, new THREE.BoxGeometry(32, 13.5, 28), mats.creamStone, 0, 7.0, 0);
+  // Main classical auditorium body + curved rear semi-circular apse (size-consistent stone UVs)
+  placeScaledBox(bailey, 32, 13.5, 28, mats.creamStone, 0, 7.0, 0, 2.4);
   placeMesh(bailey, new THREE.CylinderGeometry(15.5, 15.5, 13.0, 18, 1, false, Math.PI / 2, Math.PI), mats.creamStone, 0, 6.8, -14);
   // Roof parapet & slate crown
-  placeMesh(bailey, new THREE.BoxGeometry(33.4, 1.1, 29.4), mats.limestone, 0, 14.1, 0);
+  placeScaledBox(bailey, 33.4, 1.1, 29.4, mats.limestone, 0, 14.1, 0, 2.4);
   placeMesh(bailey, new THREE.BoxGeometry(28, 2.2, 24), mats.slateRoof, 0, 15.5, -2);
 
-  // Grand front portico with 6 classical white Ionic columns (facing South, z = +17.8)
+  // Grand front portico with 6 classical white Ionic columns (facing South, z = +17.8) + Attic torus bases & volute bosses
+  const baileyTorusGeo = new THREE.TorusGeometry(0.64, 0.1, 6, 16);
+  baileyTorusGeo.rotateX(Math.PI / 2);
+  const baileyVolEyeGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.18, 8);
+  baileyVolEyeGeo.rotateX(Math.PI / 2);
   for (let i = 0; i < 6; i++) {
     const cx = -11.5 + i * 4.6;
-    // Column base
+    // Column base + Attic torus ring
     placeMesh(bailey, new THREE.BoxGeometry(1.5, 0.7, 1.5), mats.crispWhite, cx, 2.0, 17.8);
+    placeMesh(bailey, baileyTorusGeo, mats.crispWhite, cx, 2.42, 17.8, false);
     // Fluted-look crisp white column shaft
     placeMesh(bailey, new THREE.CylinderGeometry(0.52, 0.6, 10.0, 12), mats.crispWhite, cx, 7.3, 17.8);
-    // Ionic capital with twin volute scrolls
+    // Ionic capital with twin volute scrolls & carved volute eyes
     placeMesh(bailey, new THREE.BoxGeometry(1.45, 0.45, 1.3), mats.crispWhite, cx, 12.5, 17.8);
     const volL = placeMesh(bailey, new THREE.CylinderGeometry(0.24, 0.24, 1.1, 8), mats.crispWhite, cx - 0.65, 12.35, 17.8, false);
     volL.rotation.x = Math.PI / 2;
     const volR = placeMesh(bailey, new THREE.CylinderGeometry(0.24, 0.24, 1.1, 8), mats.crispWhite, cx + 0.65, 12.35, 17.8, false);
     volR.rotation.x = Math.PI / 2;
+    placeMesh(bailey, baileyVolEyeGeo, mats.limestone, cx - 0.65, 12.35, 17.8, false);
+    placeMesh(bailey, baileyVolEyeGeo, mats.limestone, cx + 0.65, 12.35, 17.8, false);
   }
 
   // Coffered portico ceiling soffit beneath entablature (y = 12.85)
@@ -2585,6 +2836,13 @@ export function buildRegion(ctx) {
   for (const dx of [-4.75, 0, 4.75]) {
     placeMesh(bailey, new THREE.BoxGeometry(2.7, 3.2, 0.42), mats.bronze, dx, 3.3, 14.15);
     placeMesh(bailey, new THREE.BoxGeometry(2.2, 2.7, 0.16), mats.mullionGlass, dx, 3.3, 14.34, false);
+    // Bronze door relief: center stile, transom rail, kickplate & paired vertical pull bars
+    placeMesh(bailey, new THREE.BoxGeometry(0.1, 2.7, 0.12), mats.bronze, dx, 3.3, 14.42, false);
+    placeMesh(bailey, new THREE.BoxGeometry(2.26, 0.12, 0.12), mats.bronze, dx, 4.18, 14.42, false);
+    placeMesh(bailey, new THREE.BoxGeometry(2.22, 0.34, 0.08), mats.bronze, dx, 2.12, 14.42, false);
+    for (const hx of [-0.14, 0.14]) {
+      placeMesh(bailey, new THREE.CylinderGeometry(0.025, 0.025, 0.68, 6), mats.copper, dx + hx, 3.15, 14.48, false);
+    }
     for (const sSide of [-1.62, 1.62]) {
       const sx = dx + sSide;
       placeMesh(bailey, new THREE.BoxGeometry(0.22, 0.56, 0.22), mats.bronze, sx, 3.85, 14.22, false);
@@ -2616,7 +2874,7 @@ export function buildRegion(ctx) {
     placeMesh(mann, new THREE.BoxGeometry(0.07, 1.02, 0.07), mats.steel, rx, 1.06, -25.8, false);
   }
   // Main 4-story limestone & brick library volume (oriented N-S overlooking Ag Quad to the West)
-  placeMesh(mann, new THREE.BoxGeometry(24, 15.2, 46), mats.limestone, 0, 7.9, 0);
+  placeScaledBox(mann, 24, 15.2, 46, mats.limestone, 0, 7.9, 0, 2.4);
   // Recessed glass top reading-room penthouse with limestone parapet coping & raised rooftop clerestory monitor
   placeMesh(mann, new THREE.BoxGeometry(19, 3.8, 38), mats.mullionGlass, 0, 17.3, 0);
   placeMesh(mann, new THREE.BoxGeometry(20.6, 0.8, 39.6), mats.slateRoof, 0, 19.5, 0);
@@ -2639,7 +2897,7 @@ export function buildRegion(ctx) {
 
   // 2000s East Reading Wing & Glazed Skylight Atrium Connector (x=+12..+34, width 22m, depth 36m)
   placeMesh(mann, new THREE.BoxGeometry(23.5, 4.4, 38.0), mats.darkConcrete, 23.0, -1.8, 0);
-  placeMesh(mann, new THREE.BoxGeometry(22.0, 12.6, 36.0), mats.limestone, 23.0, 6.5, 0);
+  placeScaledBox(mann, 22.0, 12.6, 36.0, mats.limestone, 23.0, 6.5, 0, 2.4);
   placeMesh(mann, new THREE.BoxGeometry(22.35, 10.6, 31.6), mats.mullionGlass, 23.0, 6.6, 0, false);
   for (const hy of [4.2, 8.4, 12.6]) {
     placeMesh(mann, new THREE.BoxGeometry(22.6, 0.55, 36.6), mats.creamStone, 23.0, hy, 0);
@@ -2678,9 +2936,11 @@ export function buildRegion(ctx) {
   placeMesh(mann, new THREE.BoxGeometry(4.4, 2.0, 6.2), mats.darkConcrete, 31.4, 13.8, -12.6);
   placeMesh(mann, new THREE.BoxGeometry(5.0, 2.35, 6.8), mats.steel, 31.4, 13.95, -12.6);
 
-  // Horizontal mid-century Stripped Classicism spandrel bands & continuous vertical limestone piers
+  // Horizontal mid-century Stripped Classicism spandrel bands with recessed shadow reveals & projecting drip edges
   for (const hy of [4.6, 9.2, 13.8]) {
-    placeMesh(mann, new THREE.BoxGeometry(24.7, 0.65, 46.7), mats.creamStone, 0, hy, 0);
+    placeScaledBox(mann, 24.7, 0.65, 46.7, mats.creamStone, 0, hy, 0, 2.4);
+    placeMesh(mann, new THREE.BoxGeometry(24.92, 0.12, 46.92), mats.creamStone, 0, hy + 0.36, 0, false);
+    placeMesh(mann, new THREE.BoxGeometry(24.48, 0.14, 46.48), mats.arcadeVoid, 0, hy - 0.38, 0, false);
     placeMesh(mann, new THREE.BoxGeometry(24.3, 0.95, 42.5), mats.darkBronzeSpandrel, 0, hy + 0.72, 0, false);
   }
   const mannPierGeo = new THREE.BoxGeometry(0.65, 15.2, 1.05);
@@ -3155,10 +3415,17 @@ export function buildRegion(ctx) {
     group.add(plantSci);
 
     // Stripped-Classical limestone entrance surround facing North (-Z) onto Ag Quad (flush on north OSM facade z=-46.3)
-    placeMesh(plantSci, new THREE.BoxGeometry(13.8, 10.2, 2.6), mats.limestone, 0, 4.9, -1.2);
-    placeMesh(plantSci, new THREE.BoxGeometry(14.6, 0.85, 3.1), mats.creamStone, 0, 10.25, -1.2);
+    placeScaledBox(plantSci, 13.8, 10.2, 2.6, mats.limestone, 0, 4.9, -1.2, 2.4);
+    placeScaledBox(plantSci, 14.6, 0.85, 3.1, mats.creamStone, 0, 10.25, -1.2, 2.4);
     for (const px of [-5.8, -3.4, 3.4, 5.8]) {
       placeMesh(plantSci, new THREE.BoxGeometry(0.85, 9.6, 0.65), mats.creamStone, px, 4.9, -2.55);
+    }
+    // Brick soldier-course window lintels & projecting limestone sills flanking the Plant Science portico
+    for (const wx of [-9.4, 9.4]) {
+      for (const wy of [3.4, 7.2]) {
+        placeMesh(plantSci, new THREE.BoxGeometry(2.55, 0.34, 0.32), mats.redBrick, wx, wy + 1.15, -1.45, false);
+        placeMesh(plantSci, new THREE.BoxGeometry(2.65, 0.16, 0.36), mats.creamStone, wx, wy - 1.12, -1.45, false);
+      }
     }
     const psSignMat = registerSign('PLANT SCIENCE', '#E6DFD3', '#231F20', 512, 96, 0.22);
     placeMesh(plantSci, new THREE.BoxGeometry(8.8, 1.05, 0.16), psSignMat, 0, 8.65, -2.6, false);
@@ -3241,12 +3508,16 @@ export function buildRegion(ctx) {
           rafter.rotation.z = -side * ghSlopeAngle;
         }
       }
-      // Raised angled ridge-vent louver sashes along the roof crest
+      // Raised angled ridge-vent louver sashes, vent operator arms & continuous eave gutter lines with downspouts
       for (const side of [-1, 1]) {
         const vf = placeMesh(bay, ghVentFrameGeo, mats.crispWhite, side * 0.65, 7.62, 0, false);
         vf.rotation.z = -side * 0.38;
         const vg = placeMesh(bay, ghVentGlassGeo, mats.greenhouseGlass, side * 0.65, 7.67, 0, false);
         vg.rotation.z = -side * 0.38;
+        // Continuous zinc eave gutter & corner downspouts
+        placeMesh(bay, new THREE.BoxGeometry(0.22, 0.18, bayD + 0.45), mats.zinc, side * (bayW / 2 + 0.16), 4.12, 0, false);
+        placeMesh(bay, new THREE.CylinderGeometry(0.06, 0.06, 3.9, 6), mats.zinc, side * (bayW / 2 + 0.2), 2.15, bayD / 2 - 0.3, false);
+        placeMesh(bay, new THREE.CylinderGeometry(0.06, 0.06, 3.9, 6), mats.zinc, side * (bayW / 2 + 0.2), 2.15, -bayD / 2 + 0.3, false);
       }
       // Mullioned glass end-gable facing Tower Rd (+Z) with central double glasshouse doors
       const endZ = bayD / 2 + 0.06;
@@ -4320,10 +4591,10 @@ export function buildRegion(ctx) {
     // Deeply grounded plinth (sunk 9.5m to handle the 8.6m East Hill slope cleanly)
     placeMesh(vet, new THREE.BoxGeometry(46.0, 10.5, 38.0), mats.darkConcrete, 0, -4.75, 0);
 
-    // Schurman Hall flanking 3-story limestone & buff-brick academic wings (East & West)
+    // Schurman Hall flanking 3-story limestone & buff-brick academic wings (East & West) with size-consistent UVs
     for (const wx of [-15.2, 15.2]) {
-      placeMesh(vet, new THREE.BoxGeometry(13.6, 12.6, 30.0), mats.buffBrick, wx, 6.5, 2.0);
-      placeMesh(vet, new THREE.BoxGeometry(14.2, 0.85, 30.6), mats.creamStone, wx, 13.0, 2.0);
+      placeScaledBox(vet, 13.6, 12.6, 30.0, mats.buffBrick, wx, 6.5, 2.0, 1.6);
+      placeScaledBox(vet, 14.2, 0.85, 30.6, mats.creamStone, wx, 13.0, 2.0, 2.4);
       // Horizontal limestone belt courses & crisp mullioned ribbon windows
       for (const wy of [4.2, 8.8]) {
         placeMesh(vet, new THREE.BoxGeometry(13.9, 0.45, 30.3), mats.limestone, wx, wy - 1.35, 2.0);
@@ -4336,18 +4607,25 @@ export function buildRegion(ctx) {
     }
 
     // Rear connecting Vet Education wing (south side behind atrium)
-    placeMesh(vet, new THREE.BoxGeometry(18.0, 11.4, 14.0), mats.limestone, 0, 5.9, 9.5);
+    placeScaledBox(vet, 18.0, 11.4, 14.0, mats.limestone, 0, 5.9, 9.5, 2.4);
     placeMesh(vet, new THREE.BoxGeometry(18.6, 0.7, 14.6), mats.zinc, 0, 11.8, 9.5);
 
     // Central double-height Takoda's Run Glass Atrium pavilion facing Tower Rd (-Z)
     placeMesh(vet, new THREE.BoxGeometry(16.8, 10.6, 17.5), mats.mullionGlass, 0, 5.6, -5.8);
     // Warm custom wood-slat atrium ceiling/soffit visible above glazing
     placeMesh(vet, new THREE.BoxGeometry(17.8, 0.45, 20.6), mats.wood, 0, 10.85, -6.4);
-    // Cantilevered zinc-and-steel roof canopy extending over Lefty's Plaza
+    // Cantilevered zinc-and-steel roof canopy extending over Lefty's Plaza + standing-seam zinc panel reveals
     placeMesh(vet, new THREE.BoxGeometry(19.6, 0.65, 22.0), mats.zinc, 0, 11.35, -6.8);
-    // Architectural vertical steel curtain-wall fins along North atrium face + limestone entry plinth trim
+    for (let zx = -9.0; zx <= 9.01; zx += 1.5) {
+      placeMesh(vet, new THREE.BoxGeometry(0.06, 0.68, 0.08), mats.darkConcrete, zx, 11.35, -17.82, false);
+      placeMesh(vet, new THREE.BoxGeometry(0.06, 0.07, 22.0), mats.darkConcrete, zx, 11.7, -6.8, false);
+    }
+    // Architectural vertical steel curtain-wall fins & deep horizontal mullion transoms along North atrium face
     for (let fx = -7.2; fx <= 7.2; fx += 2.4) {
-      placeMesh(vet, new THREE.BoxGeometry(0.24, 10.8, 0.52), mats.steel, fx, 5.6, -14.6, false);
+      placeMesh(vet, new THREE.BoxGeometry(0.24, 10.8, 0.68), mats.steel, fx, 5.6, -14.66, false);
+    }
+    for (const ty of [2.9, 8.1]) {
+      placeMesh(vet, new THREE.BoxGeometry(16.9, 0.16, 0.46), mats.steel, 0, ty, -14.62, false);
     }
     for (const sx of [-8.75, 8.75]) {
       placeMesh(vet, new THREE.BoxGeometry(0.92, 1.45, 0.92), mats.limestone, sx, 0.75, -14.85);
@@ -4398,9 +4676,21 @@ export function buildRegion(ctx) {
       }
     }
 
-    // Grounded Lefty's Plaza stone terrace & Tower Rd entrance stoop
+    // Grounded Lefty's Plaza stone terrace, draped granite entrance paving & Tower Rd entrance stoop
     const vetEntryY = getH(vx, vz - 16.5) - vy;
-    placeMesh(vet, new THREE.BoxGeometry(24.0, 4.2, 8.0), mats.limestone, 0, vetEntryY - 2.0, -17.5);
+    placeScaledBox(vet, 24.0, 4.2, 8.0, mats.limestone, 0, vetEntryY - 2.0, -17.5, 2.4);
+    const vetPaveGeo = new THREE.PlaneGeometry(18.0, 7.6, 8, 5);
+    vetPaveGeo.rotateX(-Math.PI / 2);
+    const vpPos = vetPaveGeo.attributes.position;
+    for (let i = 0; i < vpPos.count; i++) {
+      const lx = vpPos.getX(i);
+      const lz = vpPos.getZ(i) - 18.8;
+      vpPos.setXYZ(i, lx, Math.max(vetEntryY + 0.12, getH(vx + lx, vz + lz) - vy + 0.16), lz);
+    }
+    vetPaveGeo.computeVertexNormals();
+    const vetPaveMesh = new THREE.Mesh(vetPaveGeo, mats.graniteStep);
+    vetPaveMesh.receiveShadow = true;
+    vet.add(vetPaveMesh);
     // Crisp fascia signage over Takoda's Run entrance
     const vetSignMat = registerSign('CORNELL VETERINARY MEDICINE · SCHURMAN HALL', '#1A1E22', '#FFFFFF', 768, 96, 0.28);
     placeMesh(vet, new THREE.BoxGeometry(15.6, 0.92, 0.16), vetSignMat, 0, 11.35, -17.88, false);
@@ -4874,7 +5164,7 @@ export function buildRegion(ctx) {
     const plinthTop = 0.40;
     const plinthBot = (nevinMinH - 1.2) - bgy;
     const plinthH = plinthTop - plinthBot;
-    placeMesh(botanic, new THREE.BoxGeometry(24.0, plinthH, 16.0), mats.warmStone, 0, (plinthTop + plinthBot) * 0.5, 2.0);
+    placeScaledBox(botanic, 24.0, plinthH, 16.0, mats.warmStone, 0, (plinthTop + plinthBot) * 0.5, 2.0, 2.4);
     // Stepped uphill retaining cheek wall along the south/SW hillside edge (DEM up to 17.46m)
     const addSteppedRetainingCheek = (x1, z1, x2, z2, thickness, hAboveDem) => {
       const dist = Math.hypot(x2 - x1, z2 - z1);
@@ -4905,8 +5195,8 @@ export function buildRegion(ctx) {
     addSteppedRetainingCheek(-12.2, 2.0, -12.2, 10.2, 0.85, 0.55);
     // Nevin Welcome Center 2-story glass-and-ipe-wood pavilion (Baird Sampson Neuert, 2011)
     placeMesh(botanic, new THREE.BoxGeometry(19.6, 6.8, 12.2), mats.mullionGlass, 0, 3.8, 2.0);
-    // Interior/rear Finger Lakes stone feature wall anchoring the pavilion into the garden slope
-    placeMesh(botanic, new THREE.BoxGeometry(20.6, 7.4, 2.4), mats.warmStone, 0, 4.1, 7.2);
+    // Interior/rear Finger Lakes stone feature wall anchoring the pavilion into the garden slope (size-consistent UVs)
+    placeScaledBox(botanic, 20.6, 7.4, 2.4, mats.warmStone, 0, 4.1, 7.2, 2.4);
     // Vertical warm ipe-wood sun louvers wrapping the South & West/East glass facades
     for (let lx = -9.0; lx <= 9.0; lx += 1.5) {
       if (Math.abs(lx) < 3.2) continue; // Keep center entrance doors open
@@ -5004,8 +5294,15 @@ export function buildRegion(ctx) {
         const mz = (az + bz) * 0.5;
         const sx = isAlongX ? stepLen + 0.06 : thickness;
         const sz = isAlongX ? thickness : stepLen + 0.06;
-        placeMesh(botanic, new THREE.BoxGeometry(sx, wallH, sz), mats.warmStone, mx, (wallTop + wallBot) * 0.5, mz);
-        placeMesh(botanic, new THREE.BoxGeometry(sx + 0.16, 0.18, sz + 0.16), mats.creamStone, mx, wallTop + 0.09, mz);
+        placeScaledBox(botanic, sx, wallH, sz, mats.warmStone, mx, (wallTop + wallBot) * 0.5, mz, 2.4);
+        placeMesh(botanic, new THREE.BoxGeometry(sx + 0.22, 0.16, sz + 0.22), mats.creamStone, mx, wallTop + 0.08, mz);
+        placeMesh(botanic, new THREE.BoxGeometry(sx + 0.1, 0.08, sz + 0.1), mats.limestone, mx, wallTop + 0.19, mz, false);
+        // Vertical dry-stone joint relief pier at segment boundary
+        if (i > 0) {
+          const jx = isAlongX ? ax : mx;
+          const jz = isAlongX ? mz : az;
+          placeMesh(botanic, new THREE.BoxGeometry(isAlongX ? 0.12 : thickness + 0.12, wallH + 0.06, isAlongX ? thickness + 0.12 : 0.12), mats.darkConcrete, jx, (wallTop + wallBot) * 0.5, jz, false);
+        }
       }
     };
     // North perimeter stone garden walls with central gateway opening
@@ -5032,11 +5329,13 @@ export function buildRegion(ctx) {
       placeMesh(botanic, new THREE.BoxGeometry(6.35, 0.12, 0.66), mats.creamStone, side * 7.8, terraceY + 0.72, -7.65, false);
       placeMesh(botanic, new THREE.BoxGeometry(0.56, 0.62, 3.1), mats.warmStone, side * 10.75, terraceY + 0.38, -6.15);
       placeMesh(botanic, new THREE.BoxGeometry(0.66, 0.12, 3.25), mats.creamStone, side * 10.75, terraceY + 0.72, -6.15, false);
-      // Bioswale rain-garden sedge & river-stone strip fronting the terrace + timber/stone garden edging
+      // Bioswale rain-garden sedge & river-stone strip fronting the terrace + raised stone planting-bed curbing
       const swaleY = getH(bgx + side * 7.6, bgz - 8.55) - bgy;
       placeMesh(botanic, new THREE.BoxGeometry(5.6, 0.6, 1.05), mats.soil, side * 7.6, swaleY - 0.24, -8.55, false);
       placeMesh(botanic, new THREE.BoxGeometry(5.85, 0.24, 0.16), mats.wood, side * 7.6, swaleY + 0.06, -9.12, false);
-      placeMesh(botanic, new THREE.BoxGeometry(5.9, 0.12, 0.24), mats.limestone, side * 7.6, swaleY - 0.08, -9.12, false);
+      placeMesh(botanic, new THREE.BoxGeometry(5.96, 0.16, 0.26), mats.limestone, side * 7.6, swaleY - 0.06, -9.12, false);
+      placeMesh(botanic, new THREE.BoxGeometry(0.22, 0.26, 1.24), mats.limestone, side * 7.6 - 2.9, swaleY + 0.02, -8.55, false);
+      placeMesh(botanic, new THREE.BoxGeometry(0.22, 0.26, 1.24), mats.limestone, side * 7.6 + 2.9, swaleY + 0.02, -8.55, false);
       for (let si = -2; si <= 2; si++) {
         const tuft = placeMesh(
           botanic,
@@ -5288,22 +5587,28 @@ export function buildRegion(ctx) {
   };
   const currentWeatherColor = WEATHER_COLORS.clear.clone();
   const whiteColor = new THREE.Color(0xffffff);
+  const warmLampBaseCol = new THREE.Color(0xffd27a);
+  const warmLampDuskCol = new THREE.Color(0xff9c2e);
+  const sconceHaloBaseCol = new THREE.Color(0xffd27a);
+  const sconceHaloDuskCol = new THREE.Color(0xffa030);
 
   if (ctx && Array.isArray(ctx.animatables)) {
     ctx.animatables.push({
       update(t, dt, state) {
-        const weather = state && state.weather ? state.weather : 'clear';
-        const isNight = Boolean(state && state.isNight);
+        const weather = state && state.weather ? String(state.weather).toLowerCase() : 'clear';
+        const season = state && state.season ? String(state.season).toLowerCase() : 'summer';
         const targetColor = WEATHER_COLORS[weather] || WEATHER_COLORS.clear;
 
         // Smoothly transition Weather Machine emissive color
         const lerpRate = Math.min(1, (dt || 0.016) * 3.5);
+        const glow = computeContinuousGlow(state);
+        const duskWarmth = computeDuskWarmth(state);
         currentWeatherColor.lerp(targetColor, lerpRate);
         weatherGlowMat.emissive.copy(currentWeatherColor);
         weatherGlowMat.color.copy(currentWeatherColor).lerp(whiteColor, 0.35);
 
         const pulse = 0.85 + 0.3 * Math.sin(t * 3.4);
-        weatherGlowMat.emissiveIntensity = (isNight ? 2.6 : 1.35) * pulse;
+        weatherGlowMat.emissiveIntensity = (1.35 + 1.25 * glow) * pulse;
 
         // Rotate Weather Machine parabolic dish & Tesla energy rings
         dishYaw.rotation.y = t * 0.55;
@@ -5321,7 +5626,7 @@ export function buildRegion(ctx) {
         fishPivot.position.y = 3.5 + Math.sin(t * 2.1) * 0.22;
         fishPivot.rotation.y = t * 0.65;
         fishPivot.rotation.z = Math.sin(t * 3.2) * 0.08;
-        fishGlowMat.emissiveIntensity = (isNight ? 1.45 : 0.65) + 0.15 * Math.sin(t * 2.6);
+        fishGlowMat.emissiveIntensity = (0.65 + 0.8 * glow) + 0.15 * Math.sin(t * 2.6);
 
         // Slow playful spin for the Dairy Bar giant swirl ice cream cone
         iceCreamPivot.rotation.y = t * 0.4;
@@ -5331,11 +5636,18 @@ export function buildRegion(ctx) {
           f.mesh.rotation.y = Math.sin(t * 3.6 + f.phase) * 0.25;
         }
 
-        // Dusk & nighttime glow for windows, sconces, LED floodlight banks, pennants, and backlit signs
-        const glow = isNight ? 1 : state?.timePreset === 'sunset' ? 0.6 : 0;
-        const wetTarget = weather === 'rain' || weather === 'storm' ? 1 : 0;
+        // Rain & winter snow weathering across Ag Quad & Athletics stone/brick/roof materials
+        const wetTarget = weather === 'rain' || weather.includes('rain') || weather.includes('storm') ? 1.0 : 0.0;
+        const snowTarget = weather === 'winter' ? 0.92 : (season === 'winter' ? 0.62 : 0.0);
+        agStoneWeatherUniforms.uStoneWet.value += (wetTarget - agStoneWeatherUniforms.uStoneWet.value) * lerpRate;
+        agStoneWeatherUniforms.uStoneSnow.value += (snowTarget - agStoneWeatherUniforms.uStoneSnow.value) * lerpRate;
+
+        // Continuous dusk & nighttime glow for windows, sconces, LED floodlight banks, pennants, and backlit signs
         agGlassUniforms.uNightGlow.value += (glow - agGlassUniforms.uNightGlow.value) * lerpRate;
         agGlassUniforms.uRainWet.value += (wetTarget - agGlassUniforms.uRainWet.value) * lerpRate;
+        agGlassUniforms.uDuskWarmth.value += (duskWarmth - agGlassUniforms.uDuskWarmth.value) * lerpRate;
+        mats.warmLamp.emissive.copy(warmLampBaseCol).lerp(warmLampDuskCol, duskWarmth * 0.65);
+        sconceHaloMat.color.copy(sconceHaloBaseCol).lerp(sconceHaloDuskCol, duskWarmth * 0.65);
         const lerpEmissive = (mat, target) => {
           mat.emissiveIntensity += (target - mat.emissiveIntensity) * lerpRate;
         };

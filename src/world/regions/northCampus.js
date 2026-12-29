@@ -30,28 +30,81 @@ function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
   if (kind === 'brick' || kind === 'stone' || kind === 'slate') {
     const courseH = kind === 'brick' ? 16 : kind === 'slate' ? 20 : 28;
     const blockW = kind === 'brick' ? 32 : kind === 'slate' ? 28 : 56;
-    dg.fillStyle = kind === 'slate' ? '#b8b8b8' : '#a8a8a8';
+    // Darker weathered mortar joints
+    dg.fillStyle = kind === 'brick' ? '#6c655e' : kind === 'slate' ? '#7b8088' : '#7a756c';
     dg.fillRect(0, 0, w, h);
-    bg.fillStyle = '#2c2c2c';
+    bg.fillStyle = '#202020';
     bg.fillRect(0, 0, w, h);
-    rg.fillStyle = '#f2f2f2';
+    rg.fillStyle = '#f6f6f6';
     rg.fillRect(0, 0, w, h);
     for (let row = 0; row * courseH < h; row++) {
       const y = row * courseH;
       const off = (row % 2) * Math.floor(blockW * 0.5);
       for (let x = -blockW; x < w + blockW; x += blockW) {
-        const dv = 216 + Math.floor(rand() * 38);
-        dg.fillStyle = `rgb(${dv},${dv},${dv})`;
+        if (kind === 'brick') {
+          // Wider kiln-fired brick tone variation (clinker darks to warm terracotta highlights)
+          const t = rand();
+          const r = Math.round(172 + t * 80 + (rand() - 0.5) * 16);
+          const g = Math.round(156 + t * 78 + (rand() - 0.5) * 14);
+          const b = Math.round(146 + t * 74 + (rand() - 0.5) * 14);
+          dg.fillStyle = `rgb(${Math.min(255, Math.max(130, r))},${Math.min(255, Math.max(115, g))},${Math.min(255, Math.max(110, b))})`;
+        } else if (kind === 'stone') {
+          // Weathered ashlar / llenroc variation (warm buff to cool grey-brown)
+          const t = rand();
+          const warm = rand() > 0.55 ? 10 : -8;
+          const r = Math.round(178 + t * 70 + warm);
+          const g = Math.round(174 + t * 68 + warm * 0.4);
+          const b = Math.round(166 + t * 66 - warm * 0.6);
+          dg.fillStyle = `rgb(${Math.min(255, Math.max(135, r))},${Math.min(255, Math.max(130, g))},${Math.min(255, Math.max(125, b))})`;
+        } else {
+          // Slate shingle variation (blue-grey to charcoal)
+          const t = rand();
+          const r = Math.round(176 + t * 64);
+          const g = Math.round(180 + t * 64);
+          const b = Math.round(190 + t * 62);
+          dg.fillStyle = `rgb(${Math.min(255, r)},${Math.min(255, g)},${Math.min(255, b)})`;
+        }
         dg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
-        const bv = 138 + Math.floor(rand() * 58);
+        const bv = 128 + Math.floor(rand() * 76);
         bg.fillStyle = `rgb(${bv},${bv},${bv})`;
         bg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
+        // Keep stone roughness 0.8-0.95 (204..244) and slate 0.6-0.8 (154..206)
         const rv = kind === 'slate'
-          ? 135 + Math.floor(rand() * 48)
-          : 175 + Math.floor(rand() * 45);
+          ? 154 + Math.floor(rand() * 52)
+          : 204 + Math.floor(rand() * 40);
         rg.fillStyle = `rgb(${rv},${rv},${rv})`;
         rg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
       }
+    }
+    // Vertical rain run-off streaks below sills/courses
+    const streakCount = kind === 'slate' ? 10 : 16;
+    for (let s = 0; s < streakCount; s++) {
+      const sx = Math.floor(rand() * w);
+      const sy = Math.floor(rand() * (h * 0.55));
+      const sw = 2 + Math.floor(rand() * 4);
+      const sh = Math.floor(h * (0.28 + rand() * 0.45));
+      const grad = dg.createLinearGradient(0, sy, 0, sy + sh);
+      grad.addColorStop(0, 'rgba(32,28,24,0.22)');
+      grad.addColorStop(0.55, 'rgba(32,28,24,0.11)');
+      grad.addColorStop(1, 'rgba(32,28,24,0.0)');
+      dg.fillStyle = grad;
+      dg.fillRect(sx, sy, sw, sh);
+      rg.fillStyle = 'rgba(235,235,235,0.18)';
+      rg.fillRect(sx, sy, sw, sh);
+    }
+    // Damp grade staining near bottom of masonry tiles
+    if (kind === 'brick' || kind === 'stone') {
+      const dampH = Math.floor(h * 0.22);
+      const dGrad = dg.createLinearGradient(0, h - dampH, 0, h);
+      dGrad.addColorStop(0, 'rgba(26,24,20,0.0)');
+      dGrad.addColorStop(1, 'rgba(26,24,20,0.28)');
+      dg.fillStyle = dGrad;
+      dg.fillRect(0, h - dampH, w, dampH);
+      const rGrad = rg.createLinearGradient(0, h - dampH, 0, h);
+      rGrad.addColorStop(0, 'rgba(175,175,175,0.0)');
+      rGrad.addColorStop(1, 'rgba(175,175,175,0.22)');
+      rg.fillStyle = rGrad;
+      rg.fillRect(0, h - dampH, w, dampH);
     }
   } else if (kind === 'timber') {
     dg.fillStyle = '#e6e6e6';
@@ -144,7 +197,7 @@ function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
 function patchNorthGlassShader(mat, variant = 'day') {
   const isGothic = variant === 'gothic';
   const isAtrium = variant === 'atrium';
-  mat.customProgramCacheKey = () => 'cornell-north-glass-v1-' + variant;
+  mat.customProgramCacheKey = () => 'cornell-north-glass-v2-' + variant;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightGlow = northGlassUniforms.uNightGlow;
     shader.uniforms.uRainWet = northGlassUniforms.uRainWet;
@@ -180,47 +233,70 @@ function patchNorthGlassShader(mat, variant = 'day') {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.05, uRainWet * 0.65);`
+        vec3 nN = normalize(vNorthWNorm);
+        vec3 nUp = abs(nN.y) > 0.85 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        vec3 nT = normalize(cross(nUp, nN));
+        vec3 nB = cross(nN, nT);
+        vec2 nTanPos = vec2(dot(vNorthWPos, nT), dot(vNorthWPos, nB));
+
+        float nCellW = ${isGothic ? '0.56' : isAtrium ? '1.85' : '1.35'};
+        float nCellH = ${isGothic ? '0.72' : isAtrium ? '3.50' : '2.10'};
+        float nFX = fract(nTanPos.x / nCellW);
+        float nFY = fract(nTanPos.y / nCellH);
+        float nFrame = clamp(
+          step(nFY, ${isGothic ? '0.075' : isAtrium ? '0.045' : '0.07'}) + step(${isGothic ? '0.925' : isAtrium ? '0.955' : '0.93'}, nFY) +
+          step(nFX, ${isGothic ? '0.07' : isAtrium ? '0.04' : '0.06'}) + step(${isGothic ? '0.93' : isAtrium ? '0.96' : '0.94'}, nFX)
+          ${isGothic ? '+ step(abs(fract(nFX * 2.0) - 0.5), 0.045) * 0.65' : isAtrium ? '' : '+ step(abs(nFY - 0.5), 0.032)'},
+          0.0, 1.0
+        );
+        // Keep leaded/mullion frames noticeably rougher than glass; rain wets glass
+        roughnessFactor = mix(mix(roughnessFactor, 0.05, uRainWet * 0.65), ${isGothic ? '0.84' : '0.74'}, nFrame);`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        vec3 nN = normalize(vNorthWNorm);
         vec3 nV = normalize(cameraPosition - vNorthWPos);
         float nNdotV = clamp(abs(dot(nN, nV)), 0.0, 1.0);
-        float nFresnel = 0.05 + 0.95 * pow(1.0 - nNdotV, 5.0);
+        float nFresnel = 0.05 + 0.95 * pow(1.0 - nNdotV, 4.5);
 
-        float nHCoord = (abs(nN.x) > abs(nN.z)) ? vNorthWPos.z : vNorthWPos.x;
-        float nCellH = ${isGothic ? '0.68' : isAtrium ? '3.6' : '2.2'};
-        float nCellW = ${isGothic ? '0.52' : isAtrium ? '1.8' : '1.4'};
-        float nFY = fract(vNorthWPos.y / nCellH);
-        float nFX = fract(nHCoord / nCellW);
-        float nFrame = clamp(
-          step(nFY, ${isGothic ? '0.07' : '0.08'}) + step(${isGothic ? '0.93' : '0.94'}, nFY) +
-          step(nFX, 0.055) + step(0.945, nFX),
-          0.0, 1.0
-        );
-
-        // Parallax interior dorm/dining depth
-        vec3 nUp = abs(nN.y) > 0.85 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-        vec3 nT = normalize(cross(nUp, nN));
-        vec3 nB = cross(nN, nT);
-        vec2 nPar = vec2(dot(nV, nT), dot(nV, nB)) / (nNdotV + 0.38);
-        vec2 nRoomUV = vec2(fract(nHCoord / 3.2), fract(vNorthWPos.y / 3.2)) - nPar * 0.22;
-        vec2 nRoomId = floor(vec2(nHCoord / 3.2, vNorthWPos.y / 3.2));
+        // Bounded interior-box parallax per room cell (unshifted room id so rooms never swim)
+        vec2 nRoomCell = nTanPos * vec2(${isAtrium ? '0.27' : '0.31'}, ${isAtrium ? '0.28' : '0.31'});
+        vec2 nRoomId = floor(nRoomCell);
+        vec2 nRawUV = fract(nRoomCell);
         float nHash = fract(sin(dot(nRoomId, vec2(91.7, 263.3))) * 43758.5453);
-        float nOcc = smoothstep(0.18, 0.72, nHash);
-        float nDepthGrad = 0.48 + 0.52 * smoothstep(0.55, 0.92, fract(nRoomUV.y));
+        float nHash2 = fract(sin(dot(nRoomId, vec2(173.3, 419.1))) * 29713.1731);
 
-        vec3 nSky = mix(vec3(0.60, 0.76, 0.94), vec3(0.86, 0.54, 0.36), smoothstep(0.15, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)));
-        nSky = mix(nSky, vec3(0.12, 0.18, 0.30), smoothstep(0.6, 1.0, uNightGlow));
-        vec3 nWarm = mix(vec3(1.0, 0.76, 0.42), vec3(1.0, 0.88, 0.64), nHash);
+        float nNdv = max(nNdotV, 0.14);
+        vec2 nPar = vec2(dot(nV, nT), dot(nV, nB)) / nNdv;
+        vec2 nBoxUV = clamp(nRawUV - nPar * ${isAtrium ? '0.38' : '0.34'}, 0.0, 1.0);
+
+        float nCeil = smoothstep(0.76, 0.94, nBoxUV.y);
+        float nFloor = 1.0 - smoothstep(0.06, 0.22, nBoxUV.y);
+        // Back wall with varied bookcase/desk/curtain silhouette
+        float nDesk = smoothstep(0.18, 0.24, nBoxUV.y) * (1.0 - smoothstep(0.36, 0.42, nBoxUV.y))
+          * smoothstep(0.15, 0.25, nBoxUV.x) * (1.0 - smoothstep(0.72, 0.84, nBoxUV.x));
+        float nShelf = smoothstep(0.46, 0.50, nBoxUV.y) * (1.0 - smoothstep(0.68, 0.72, nBoxUV.y))
+          * step(0.42, fract(nBoxUV.x * (2.0 + floor(nHash2 * 2.0)) + nHash));
+        float nBackWall = (0.48 + 0.26 * (1.0 - nDesk * 0.55) - 0.14 * nShelf) * (1.0 - nCeil * 0.5) * (1.0 - nFloor * 0.45);
+        // Single warm interior lamp blob shifted by room hash
+        vec2 nLampD = nBoxUV - vec2(0.28 + nHash * 0.44, 0.34 + nHash2 * 0.26);
+        float nLamp = exp(-dot(nLampD, nLampD) * 8.5);
+
+        // ~62% of rooms warmly lit at sunset/night, varied by hash
+        float nOcc = smoothstep(0.28, 0.46, nHash) * (0.68 + 0.32 * nHash2);
+        float nRoomDepth = (0.28 * nBackWall + 0.32 * nCeil + 0.12 * nFloor + 0.68 * nLamp);
+
+        vec3 nSky = mix(vec3(0.56, 0.74, 0.94), vec3(0.90, 0.54, 0.32), smoothstep(0.12, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)));
+        nSky = mix(nSky, vec3(0.10, 0.16, 0.28), smoothstep(0.62, 1.0, uNightGlow));
+        vec3 nWarm = mix(vec3(1.0, 0.74, 0.38), vec3(1.0, 0.88, 0.64), nHash2);
+        vec3 nFrameCol = ${isGothic ? 'vec3(0.11, 0.11, 0.12)' : isAtrium ? 'vec3(0.18, 0.20, 0.23)' : 'vec3(0.76, 0.75, 0.72)'};
 
         float nPane = (1.0 - nFrame) * (1.0 - step(0.85, abs(nN.y)));
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.78 + 0.22 * nDepthGrad), vec3(0.16, 0.17, 0.19), nFrame * 0.72);
-        totalEmissiveRadiance *= mix(1.0, 0.25, nFrame);
-        totalEmissiveRadiance += nSky * nFresnel * (0.38 + 0.28 * uRainWet) * (1.0 - nFrame * 0.7);
-        totalEmissiveRadiance += nWarm * nPane * nOcc * nDepthGrad * (${isGothic ? '0.28' : isAtrium ? '0.42' : '0.32'} * uNightGlow);`
+        vec3 nGlassBase = mix(diffuseColor.rgb * (0.52 + 0.54 * nRoomDepth), nSky, clamp(nFresnel * (0.62 + 0.22 * uRainWet) * (1.0 - 0.35 * uNightGlow), 0.0, 0.82));
+        diffuseColor.rgb = mix(nGlassBase, nFrameCol, nFrame * ${isGothic ? '0.88' : '0.80'});
+        totalEmissiveRadiance *= mix(0.12 + 0.88 * uNightGlow, 0.05, nFrame);
+        totalEmissiveRadiance += nSky * nFresnel * (0.34 + 0.26 * uRainWet) * (1.0 - 0.55 * uNightGlow) * (1.0 - nFrame * 0.88);
+        totalEmissiveRadiance += nWarm * nPane * nOcc * nRoomDepth * (0.02 + ${isGothic ? '0.52' : isAtrium ? '0.62' : '0.56'} * uNightGlow);`
       );
   };
   mat.needsUpdate = true;
@@ -287,18 +363,18 @@ export function buildRegion(ctx) {
       color: 0x5c6168,
       map: pbrStone.map,
       bumpMap: pbrStone.bumpMap,
-      bumpScale: 0.045,
+      bumpScale: 0.048,
       roughnessMap: pbrStone.roughnessMap,
-      roughness: 0.96,
+      roughness: 0.94,
       metalness: 0.04,
     }),
     slateRoof: new THREE.MeshStandardMaterial({
       color: 0x343a44,
       map: pbrSlate.map,
       bumpMap: pbrSlate.bumpMap,
-      bumpScale: 0.032,
+      bumpScale: 0.036,
       roughnessMap: pbrSlate.roughnessMap,
-      roughness: 0.78,
+      roughness: 0.72,
       metalness: 0.14,
     }),
     concrete: new THREE.MeshStandardMaterial({
@@ -678,9 +754,9 @@ export function buildRegion(ctx) {
       color: 0x8b8173,
       map: pbrStone.map,
       bumpMap: pbrStone.bumpMap,
-      bumpScale: 0.042,
+      bumpScale: 0.046,
       roughnessMap: pbrStone.roughnessMap,
-      roughness: 0.96,
+      roughness: 0.93,
       metalness: 0.02,
     }),
     terracotta: new THREE.MeshStandardMaterial({ color: 0xb5583b, roughness: 0.8, metalness: 0.04 }),
@@ -732,8 +808,22 @@ export function buildRegion(ctx) {
       roughness: 0.36,
       metalness: 0.82,
     }),
-    weatherSteel: new THREE.MeshStandardMaterial({ color: 0x323942, roughness: 0.48, metalness: 0.65 }),
-    copperPatina: new THREE.MeshStandardMaterial({ color: 0x4c8d79, roughness: 0.52, metalness: 0.35 }),
+    weatherSteel: new THREE.MeshStandardMaterial({
+      color: 0x323942,
+      bumpMap: pbrSteel.bumpMap,
+      bumpScale: 0.014,
+      roughnessMap: pbrSteel.roughnessMap,
+      roughness: 0.44,
+      metalness: 0.72,
+    }),
+    copperPatina: new THREE.MeshStandardMaterial({
+      color: 0x4c8d79,
+      bumpMap: pbrStone.bumpMap,
+      bumpScale: 0.018,
+      roughnessMap: pbrStone.roughnessMap,
+      roughness: 0.58,
+      metalness: 0.36,
+    }),
   });
 
   function cleanPoly(pts) {
@@ -1765,10 +1855,8 @@ export function buildRegion(ctx) {
       }
     }
 
-    // Sign plaque
-    const sign = makeSignPanel(4.2, 0.78, 'RISLEY HALL', '#B31B1B', '#FFFFFF', 320, 64, mat.limestone);
-    sign.position.set(0, 8.1, 6.95);
-    risley.add(sign);
+    // Grounded limestone monument sign beside the Risley front walk
+    addMonumentSign(risley, -4.6, 26.2, 0.14, 'RISLEY HALL', '#B31B1B', '#FFFFFF', 4.2);
 
     // Soft additive Great Hall / Entrance amber aura (0 PointLights)
     const risleyHalo = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 8), mat.amberHalo);
@@ -2367,7 +2455,7 @@ export function buildRegion(ctx) {
     addFootprintMass(morrison, hall.pts, hTop - 0.15, 0.8, mat.charcoal, { offset: 0.18 });
     addFootprintFacade(morrison, hall.pts, ground, hTop, {
       floorH: 3.3, firstY: 4.6, winW: 1.5, winH: 2.0, spacing: 2.9, endInset: 2.0, minEdge: 6,
-      mullionMat: mat.charcoal, bandMat: mat.terracottaDark, bandH: 0.5,
+      winMat: mat.atriumGlass, mullionMat: mat.charcoal, bandMat: mat.terracottaDark, bandH: 0.5,
     });
     // Charcoal vertical rainscreen fins between bays
     forEachEdge(hall.pts, 20, (e) => {
@@ -3127,7 +3215,7 @@ export function buildRegion(ctx) {
     addBox(portico, 3.2, 3.3, 0.24, mat.limestone, 0, 2.2, 0.12, false);
     addBox(portico, 2.5, 2.7, 0.28, mat.timber, 0, 1.9, 0.16, false);
     addBox(portico, 0.08, 2.7, 0.32, mat.crispWhite, 0, 1.9, 0.18, false);
-    addSemiCircularFanlight(portico, 1.15, 0, 3.26, 0.18, 0, mat.crispWhite, mat.warmWindow, 5);
+    addSemiCircularFanlight(portico, 1.15, 0, 3.26, 0.18, 0, mat.crispWhite, mat.glassDay, 5);
     for (const lx of [-1.85, 1.85]) {
       addBox(portico, 0.26, 0.42, 0.26, mat.lampGlobe, lx, 3.05, 0.35, false);
       addBox(portico, 0.34, 0.1, 0.34, mat.jetBlack, lx, 3.3, 0.35, false);
@@ -3135,16 +3223,27 @@ export function buildRegion(ctx) {
       lanternHalo.position.set(lx, 3.05, 0.42);
       portico.add(lanternHalo);
     }
-    // Flanking white-trimmed Palladian stair-landing windows beside the main portico
-    for (const wx of [-5.8, 5.8]) {
-      addBox(portico, 2.55, 0.18, 0.28, mat.limestone, wx, 2.48, 0.14, false);
-      addBox(portico, 2.42, 2.15, 0.16, mat.crispWhite, wx, 3.55, 0.08, false);
-      addBox(portico, 1.05, 1.85, 0.1, mat.warmWindow, wx, 3.48, 0.16, false);
-      addSemiCircularFanlight(portico, 0.54, wx, 4.42, 0.16, 0, mat.crispWhite, mat.warmWindow, 5);
+    // Flanking white-trimmed Palladian stair-landing windows flush on real OSM courtyard walls
+    const dicksonPalladianWalls = [
+      // Edge 63: [473.71, -761.24] -> [464.25, -751.23], outward normal (0.727, 0.687)
+      { wx: 468.98, wz: -756.24, nx: 0.727, nz: 0.687, ry: Math.atan2(0.727, 0.687) },
+      // Edge 64: [464.25, -751.23] -> [455.22, -759.78], outward normal (-0.688, 0.726)
+      { wx: 462.00, wz: -753.37, nx: -0.688, nz: 0.726, ry: Math.atan2(-0.688, 0.726) },
+    ];
+    for (const pw of dicksonPalladianWalls) {
+      const winGrp = new THREE.Group();
+      const wyBase = getH(pw.wx, pw.wz) - py;
+      winGrp.position.set(pw.wx - px + pw.nx * 0.06, wyBase, pw.wz - pz + pw.nz * 0.06);
+      winGrp.rotation.y = pw.ry;
+      addBox(winGrp, 2.55, 0.18, 0.24, mat.limestone, 0, 2.48, 0.04, false);
+      addBox(winGrp, 2.42, 2.15, 0.14, mat.crispWhite, 0, 3.55, 0.0, false);
+      addBox(winGrp, 1.05, 1.85, 0.1, mat.glassDay, 0, 3.48, 0.06, false);
+      addSemiCircularFanlight(winGrp, 0.54, 0, 4.42, 0.06, 0, mat.crispWhite, mat.glassDay, 5);
       for (const side of [-0.88, 0.88]) {
-        addBox(portico, 0.44, 1.62, 0.1, mat.warmWindow, wx + side, 3.38, 0.16, false);
-        addBox(portico, 0.12, 1.95, 0.2, mat.crispWhite, wx + side * 0.65, 3.52, 0.16, false);
+        addBox(winGrp, 0.44, 1.62, 0.1, mat.glassDay, side, 3.38, 0.06, false);
+        addBox(winGrp, 0.12, 1.95, 0.18, mat.crispWhite, side * 0.65, 3.52, 0.06, false);
       }
+      dickson.add(winGrp);
     }
     // 3-step limestone stoop + wrought-iron handrails & grounded stone bollards + bronze plaque pedestal
     addStoop(portico, 0, 0, 3.4, 0, 4.4, mat.limestone, mat.jetBlack);
@@ -3183,7 +3282,7 @@ export function buildRegion(ctx) {
     addBox(cupola, 3.8, 3.4, 3.8, mat.crispWhite, 0, 1.7, 0, true);
     addBox(cupola, 4.15, 0.28, 4.15, mat.crispWhite, 0, 3.5, 0, true);
     addCyl(cupola, 1.56, 1.62, 2.8, 8, mat.crispWhite, 0, 5.0, 0, true);
-    addCyl(cupola, 1.48, 1.48, 1.65, 8, mat.warmWindow, 0, 5.0, 0, false);
+    addCyl(cupola, 1.48, 1.48, 1.65, 8, mat.glassDay, 0, 5.0, 0, false);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const pil = addBox(cupola, 0.24, 2.75, 0.26, mat.crispWhite, Math.cos(a) * 1.58, 5.0, Math.sin(a) * 1.58, false);
@@ -3233,7 +3332,7 @@ export function buildRegion(ctx) {
     const dormRoofGeo = new THREE.ExtrudeGeometry(dormRoofShape, { depth: 1.65, bevelEnabled: false });
     dormRoofGeo.translate(0, 0, -0.825);
     const dormBodies = new THREE.InstancedMesh(dormBodyGeo, mat.crispWhite, dormerSpecs.length);
-    const dormWins = new THREE.InstancedMesh(dormWinGeo, mat.warmWindow, dormerSpecs.length);
+    const dormWins = new THREE.InstancedMesh(dormWinGeo, mat.glassDay, dormerSpecs.length);
     const dormRoofs = new THREE.InstancedMesh(dormRoofGeo, mat.slateRoof, dormerSpecs.length);
     const dDummy = new THREE.Object3D();
     const dormerY = (cdRoofBase + 0.35) - py;
@@ -4206,9 +4305,10 @@ export function buildRegion(ctx) {
       for (const rx of [-1.68, 1.68]) {
         const rail = addBox(bridge, 0.12, 0.14, len, mat.timberWarm, rx, (y0 + y1) / 2 + 1.06, (z0 + z1) / 2, false);
         rail.rotation.x = tilt;
-        const midRail = addBox(bridge, 0.08, 0.08, len, mat.jetBlack, rx, (y0 + y1) / 2 + 0.58, (z0 + z1) / 2, false);
+        const midRail = addBox(bridge, 0.08, 0.08, len, mat.weatherSteel, rx, (y0 + y1) / 2 + 0.58, (z0 + z1) / 2, false);
         midRail.rotation.x = tilt;
-        addBox(bridge, 0.1, 1.08, 0.1, mat.jetBlack, rx, y0 + 0.54, z0, false);
+        addBox(bridge, 0.1, 1.08, 0.1, mat.weatherSteel, rx, y0 + 0.54, z0, false);
+        addBox(bridge, 0.14, 0.06, 0.14, mat.steel, rx, y0 + 0.18, z0, false);
         // Intermediate vertical iron balusters batched via InstancedMesh
         for (const frac of [0.33, 0.67]) {
           const tb = t0 + (t1 - t0) * frac;
@@ -4220,7 +4320,7 @@ export function buildRegion(ctx) {
     }
     const balusterInst = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.055, 1.04, 0.055),
-      mat.jetBlack,
+      mat.weatherSteel,
       balusterPositions.length
     );
     const bMat4 = new THREE.Matrix4();
@@ -4254,10 +4354,10 @@ export function buildRegion(ctx) {
       const deckEndY = dir < 0 ? yStart : yEnd;
       const rampLen = 3.6;
       const outerGroundY = getH(sx, sz + dir * (span / 2 + rampLen));
-      // Keep ramp pitch strictly under 10 deg while meeting bank DEM cleanly
-      const maxDrop = Math.tan(8.5 * Math.PI / 180) * rampLen;
-      const rawEndY = Math.min(bankY - 0.05, outerGroundY - 0.02);
-      const rampEndY = Math.max(deckEndY - maxDrop, Math.min(deckEndY - 0.35, rawEndY));
+      // Keep ramp pitch under 10 deg while meeting rising or falling bank DEM cleanly above grade
+      const maxSlope = Math.tan(8.5 * Math.PI / 180) * rampLen;
+      const targetEndY = Math.max(bankY, outerGroundY) + 0.04;
+      const rampEndY = Math.max(deckEndY - maxSlope, Math.min(deckEndY + maxSlope, targetEndY));
       const zInner = dir * (span / 2);
       const zOuter = dir * (span / 2 + rampLen);
       const yLo = zInner < zOuter ? deckEndY : rampEndY;
@@ -4313,11 +4413,17 @@ export function buildRegion(ctx) {
       { ox: 590, oz: -328, rotY: Math.PI },  // South shore overlook facing north across Beebe Lake
     ];
     for (const ov of overlooks) {
-      const oy = getH(ov.ox, ov.oz);
+      const oy = Math.max(
+        getH(ov.ox, ov.oz),
+        getH(ov.ox - 3.6, ov.oz - 2.1),
+        getH(ov.ox + 3.6, ov.oz - 2.1),
+        getH(ov.ox - 3.6, ov.oz + 2.1),
+        getH(ov.ox + 3.6, ov.oz + 2.1)
+      ) + 0.06;
       const deck = new THREE.Group();
       deck.position.set(ov.ox, oy, ov.oz);
       deck.rotation.y = ov.rotY;
-      addBox(deck, 7.2, 3.8, 4.2, mat.llenroc, 0, -1.8, 0, true);
+      addBox(deck, 7.2, 4.4, 4.2, mat.llenroc, 0, -2.1, 0, true);
       addBox(deck, 7.5, 0.24, 4.5, mat.timber, 0, 0.16, 0, true);
       // Cedar deck plank relief battens, bronze overlook plaque & grounded stone corner bollards
       for (let pz = -1.8; pz <= 1.8; pz += 0.72) {
@@ -4327,17 +4433,17 @@ export function buildRegion(ctx) {
       ovPlaque.rotation.x = -0.52;
       for (const sx of [-3.35, 3.35]) {
         addCyl(deck, 0.2, 0.24, 0.92, 8, mat.llenroc, sx, 0.64, -1.95, true);
-        addCyl(deck, 0.22, 0.22, 0.09, 8, mat.darkBronze, sx, 1.13, -1.95, false);
+        addCyl(deck, 0.22, 0.22, 0.09, 8, mat.steel, sx, 1.13, -1.95, false);
       }
       addBox(deck, 7.2, 0.1, 0.1, mat.timberWarm, 0, 1.24, 2.08, false);
-      addBox(deck, 7.2, 0.07, 0.07, mat.aluminum, 0, 0.74, 2.08, false);
+      addBox(deck, 7.2, 0.07, 0.07, mat.steel, 0, 0.74, 2.08, false);
       for (const rx of [-3.3, -1.65, 0, 1.65, 3.3]) {
-        addBox(deck, 0.08, 1.06, 0.08, mat.darkBronze, rx, 0.7, 2.08, false);
+        addBox(deck, 0.08, 1.06, 0.08, mat.weatherSteel, rx, 0.7, 2.08, false);
       }
       for (const bx of [-1.85, 1.85]) {
         addBox(deck, 1.9, 0.08, 0.5, mat.timberWarm, bx, 0.72, -0.8, true);
         addBox(deck, 1.9, 0.38, 0.06, mat.timberWarm, bx, 1.0, -1.04, true);
-        for (const sxB of [-0.78, 0.78]) addBox(deck, 0.08, 0.5, 0.52, mat.darkBronze, bx + sxB, 0.48, -0.82, false);
+        for (const sxB of [-0.78, 0.78]) addBox(deck, 0.08, 0.5, 0.52, mat.weatherSteel, bx + sxB, 0.48, -0.82, false);
       }
       addLampPost(deck, 3.25, 0.28, -1.65, 3.8);
       beebe.add(deck);
@@ -4356,11 +4462,11 @@ export function buildRegion(ctx) {
       addBox(japes, 8.6, 4.2, 5.2, mat.llenroc, 0, -2.0, 0, true);
       addBox(japes, 9.0, 0.24, 5.6, mat.timber, 0, 0.16, 0, true);
 
-      // Dark-bronze & warm-timber safety railing along lake-facing south edge (+Z)
+      // Weather-steel & warm-timber safety railing along lake-facing south edge (+Z)
       addBox(japes, 8.6, 0.1, 0.1, mat.timberWarm, 0, 1.24, 2.62, false);
-      addBox(japes, 8.6, 0.07, 0.07, mat.darkBronze, 0, 0.74, 2.62, false);
+      addBox(japes, 8.6, 0.07, 0.07, mat.steel, 0, 0.74, 2.62, false);
       for (const rx of [-4.0, -2.0, 0, 2.0, 4.0]) {
-        addBox(japes, 0.08, 1.06, 0.08, mat.darkBronze, rx, 0.7, 2.62, false);
+        addBox(japes, 0.08, 1.06, 0.08, mat.weatherSteel, rx, 0.7, 2.62, false);
       }
 
       // Timber sawhorse canoe rack holding two stylized 4.2m canoes (Carnelian red & crisp white)
@@ -4624,6 +4730,12 @@ export function buildRegion(ctx) {
       }
       addBox(kiosk, 3.5, 0.18, 2.4, mat.timberWarm, 0, 2.86, 0, true);
       addGableRoof(kiosk, 2.6, 1.05, 3.7, mat.slateRoof, 0, 2.95, 0, false);
+      // Horizontal timber support rails tying the four outer posts (z=+/-0.75) to the center map board (z=0)
+      for (const sx of [-1.35, 1.35]) {
+        addBox(kiosk, 0.14, 0.14, 1.56, mat.timberWarm, sx, 1.12, 0, true);
+        addBox(kiosk, 0.14, 0.14, 1.56, mat.timberWarm, sx, 2.18, 0, true);
+        addBox(kiosk, 0.14, 1.22, 0.16, mat.timber, sx, 1.65, 0, true);
+      }
       addBox(kiosk, 2.55, 1.35, 0.18, mat.timber, 0, 1.65, 0, true);
       const mapFront = makeSignPanel(2.3, 1.12, 'CORNELL BOTANIC GARDENS · BEEBE LAKE TRAIL MAP', '#1f3a2b', '#F5EFE0', 512, 224, mat.timberWarm);
       mapFront.position.set(0, 1.65, 0.12);
@@ -5825,8 +5937,8 @@ export function buildRegion(ctx) {
       const lerpTo = (cur, target) => cur + (target - cur) * alpha;
       northGlassUniforms.uNightGlow.value = lerpTo(northGlassUniforms.uNightGlow.value, glow);
       northGlassUniforms.uRainWet.value = lerpTo(northGlassUniforms.uRainWet.value, wetTarget);
-      mat.warmWindow.emissiveIntensity = lerpTo(mat.warmWindow.emissiveIntensity, 0.18 + (1.55 - 0.18) * glow);
-      mat.atriumGlass.emissiveIntensity = lerpTo(mat.atriumGlass.emissiveIntensity, 0.16 + (1.15 - 0.16) * glow);
+      mat.warmWindow.emissiveIntensity = lerpTo(mat.warmWindow.emissiveIntensity, 0.03 + (1.38 - 0.03) * glow);
+      mat.atriumGlass.emissiveIntensity = lerpTo(mat.atriumGlass.emissiveIntensity, 0.03 + (1.08 - 0.03) * glow);
       mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.30 + (1.95 - 0.30) * glow);
       mat.interiorGlow.emissiveIntensity = lerpTo(mat.interiorGlow.emissiveIntensity, 0.45 + (1.75 - 0.45) * glow);
       mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.15 + (2.35 - 0.15) * glow);

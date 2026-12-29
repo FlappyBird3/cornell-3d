@@ -35,28 +35,35 @@ function makeLlenrocGothicTexture(cols = 3, rows = 4) {
   rg.fillStyle = 'rgb(244,244,244)';
   rg.fillRect(0, 0, W, H);
 
-  // Coursed Ithaca Llenroc bluestone / warm sandstone masonry
-  g.fillStyle = '#7e786c';
+  // Coursed Ithaca Llenroc bluestone / warm sandstone masonry (rich blue-grey + rust-ochre variation)
+  g.fillStyle = '#79756c';
   g.fillRect(0, 0, W, H);
-  const tones = ['#777268', '#868075', '#6e6a61', '#8e8679', '#7b7467', '#67645c'];
+  const tones = ['#5f6973', '#6b727a', '#867867', '#967860', '#7a756b', '#5a636d', '#8e6f57', '#717478', '#99826a', '#646b72'];
   for (let y = 0; y < H; y += 14) {
     const rowIdx = (y / 14) | 0;
     const off = (rowIdx % 2) * 20;
     for (let x = -24; x < W + 24; x += 42) {
       const bw = 38 + (((x * 7 + y * 13) & 7) - 3);
-      const tIdx = Math.abs((x * 3 + y * 5) | 0) % tones.length;
+      const tIdx = Math.abs((x * 3 + y * 5 + rowIdx * 7) | 0) % tones.length;
       g.fillStyle = tones[tIdx];
       g.fillRect(x + off + 1, y + 1, bw, 12);
-      const bv = 192 + ((tIdx * 7) % 34);
+      const bv = 186 + ((tIdx * 9) % 44);
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
       bg.fillRect(x + off + 1.5, y + 1.5, bw - 1, 11);
-      const rv = 188 + ((tIdx * 5) % 28);
+      const rv = 194 + ((tIdx * 5) % 34);
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
       rg.fillRect(x + off + 1.5, y + 1.5, bw - 1, 11);
     }
-    g.fillStyle = 'rgba(215, 208, 195, 0.22)';
-    g.fillRect(0, y, W, 1);
+    g.fillStyle = 'rgba(42, 39, 35, 0.34)';
+    g.fillRect(0, y, W, 1.5);
   }
+  // Darker damp course in the lowest ~0.6 m (bottom ~16% of facade tile)
+  const dampGrad = g.createLinearGradient(0, H * 0.82, 0, H);
+  dampGrad.addColorStop(0, 'rgba(26, 28, 24, 0)');
+  dampGrad.addColorStop(0.55, 'rgba(24, 26, 22, 0.20)');
+  dampGrad.addColorStop(1, 'rgba(18, 20, 17, 0.38)');
+  g.fillStyle = dampGrad;
+  g.fillRect(0, H * 0.82, W, H * 0.18);
 
   // Indiana limestone horizontal stringcourses + strictly clipped Collegiate Gothic lancet windows
   const cellW = W / cols;
@@ -73,6 +80,21 @@ function makeLlenrocGothicTexture(cols = 3, rows = 4) {
     bg.fillRect(0, y0 + 7, W, 3);
     rg.fillStyle = 'rgb(206,206,206)';
     rg.fillRect(0, y0, W, 7);
+
+    // Indiana limestone sills with vertical rain run-off streaks below
+    for (let col = 0; col < cols; col++) {
+      const cx = (col + 0.5) * cellW;
+      const winW = cellW * 0.46;
+      const winH = cellH * 0.62;
+      const wx = cx - winW * 0.5;
+      const wy = y0 + cellH * 0.22;
+      const streak = g.createLinearGradient(0, wy + winH + 6, 0, wy + winH + 34);
+      streak.addColorStop(0, 'rgba(30, 28, 24, 0.28)');
+      streak.addColorStop(1, 'rgba(30, 28, 24, 0)');
+      g.fillStyle = streak;
+      g.fillRect(wx - 4, wy + winH + 6, 8, 28);
+      g.fillRect(wx + winW - 4, wy + winH + 6, 8, 28);
+    }
 
     for (let col = 0; col < cols; col++) {
       const cx = (col + 0.5) * cellW;
@@ -243,29 +265,34 @@ function makeBrickStorefrontTexture() {
   rc.width = W;
   rc.height = H;
   const rg = rc.getContext('2d');
-  rg.fillStyle = 'rgb(244,244,244)';
+  rg.fillStyle = 'rgb(248,248,248)';
   rg.fillRect(0, 0, W, H);
 
-  // Warm Ithaca Collegetown red-brown brick
-  g.fillStyle = '#7e372c';
+  // Warm Ithaca Collegetown red-brown brick with matte recessed mortar
+  g.fillStyle = '#5c4b42';
   g.fillRect(0, 0, W, H);
-  const bTones = ['#7c3429', '#8b3e30', '#6f2e24', '#944536'];
+  const bTones = ['#7c3429', '#8b3e30', '#6a2c22', '#944536', '#723228', '#83392c'];
   for (let y = 0; y < H; y += 10) {
     const off = ((y / 10) & 1) * 14;
     for (let x = -16; x < W + 16; x += 28) {
       const idx = Math.abs((x * 3 + y * 7) | 0) % bTones.length;
       g.fillStyle = bTones[idx];
       g.fillRect(x + off + 1, y + 1, 25, 8);
-      const bv = 194 + idx * 8;
+      const bv = 194 + (idx % 4) * 8;
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
       bg.fillRect(x + off + 1.2, y + 1.2, 24.6, 7.6);
-      const rv = 188 + idx * 7;
+      const rv = 192 + (idx % 4) * 7;
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
       rg.fillRect(x + off + 1.2, y + 1.2, 24.6, 7.6);
     }
-    g.fillStyle = 'rgba(225, 214, 198, 0.16)';
+    g.fillStyle = 'rgba(46, 38, 34, 0.28)';
     g.fillRect(0, y, W, 1);
   }
+  const brickDamp = g.createLinearGradient(0, H * 0.84, 0, H);
+  brickDamp.addColorStop(0, 'rgba(22, 18, 16, 0)');
+  brickDamp.addColorStop(1, 'rgba(22, 18, 16, 0.28)');
+  g.fillStyle = brickDamp;
+  g.fillRect(0, H * 0.84, W, H * 0.16);
 
   // Limestone upper cornice & mid-floor stringcourse
   g.fillStyle = '#d8d0c2';
@@ -462,14 +489,31 @@ function makeStonePBRTexture(style = 'ashlar') {
       }
     }
   }
-  // Weathering grain
-  for (let i = 0; i < 110; i++) {
+  // Weathering grain, sill/course runoff streaks & lower damp band
+  for (let i = 0; i < 120; i++) {
     const sx = Math.floor(rand() * W);
     const sy = Math.floor(rand() * H);
     const sw = 2 + Math.floor(rand() * 9);
     const sh = 2 + Math.floor(rand() * 8);
-    g.fillStyle = i % 3 === 0 ? 'rgba(40,36,32,0.08)' : 'rgba(255,253,248,0.06)';
+    g.fillStyle = i % 3 === 0 ? 'rgba(36,32,28,0.10)' : 'rgba(255,253,248,0.06)';
     g.fillRect(sx, sy, sw, sh);
+  }
+  if (style !== 'marble') {
+    for (let i = 0; i < 12; i++) {
+      const rx = Math.floor(rand() * W);
+      const ry = Math.floor(rand() * (H * 0.65));
+      const rh = 24 + Math.floor(rand() * 44);
+      const rGrad = g.createLinearGradient(0, ry, 0, ry + rh);
+      rGrad.addColorStop(0, 'rgba(32,30,26,0.14)');
+      rGrad.addColorStop(1, 'rgba(32,30,26,0)');
+      g.fillStyle = rGrad;
+      g.fillRect(rx, ry, 4 + (i % 5), rh);
+    }
+    const baseDamp = g.createLinearGradient(0, H * 0.80, 0, H);
+    baseDamp.addColorStop(0, 'rgba(24,24,20,0)');
+    baseDamp.addColorStop(1, 'rgba(24,24,20,0.22)');
+    g.fillStyle = baseDamp;
+    g.fillRect(0, H * 0.80, W, H * 0.20);
   }
 
   const map = new THREE.CanvasTexture(c);
@@ -582,18 +626,27 @@ function makeSlatePBRTexture() {
     const off = (r % 2) * 16;
     for (let x = -16; x < W + 16; x += 32) {
       const h = ((r * 11 + x * 3) & 15) - 7;
-      const v = Math.max(198, Math.min(250, 228 + h * 2));
-      g.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      const warmTint = ((r * 5 + x * 7) & 7) === 0 ? 8 : 0;
+      const v = Math.max(188, Math.min(248, 224 + h * 3));
+      g.fillStyle = `rgb(${Math.min(255, v + warmTint)},${v + 2},${Math.min(255, v + 6 - warmTint)})`;
       g.fillRect(x + off + 1, y0 + 1, 30, rh - 2.5);
-      const bv = Math.max(166, Math.min(232, 202 + h * 3));
+      const bv = Math.max(162, Math.min(234, 202 + h * 3));
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
       bg.fillRect(x + off + 1, y0 + 1, 30, rh - 2.5);
-      const rv = Math.max(150, Math.min(208, 176 - h * 2));
+      const rv = Math.max(158, Math.min(218, 184 - h * 2));
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
       rg.fillRect(x + off + 1, y0 + 1, 30, rh - 2.5);
     }
     bg.fillStyle = 'rgb(48,48,48)';
     bg.fillRect(0, y0, W, 2);
+  }
+  for (let i = 0; i < 10; i++) {
+    const sx = (i * 29 + 11) % W;
+    const sGrad = g.createLinearGradient(0, 0, 0, H);
+    sGrad.addColorStop(0, 'rgba(34,38,44,0.10)');
+    sGrad.addColorStop(1, 'rgba(34,38,44,0)');
+    g.fillStyle = sGrad;
+    g.fillRect(sx, 0, 5 + (i % 4), H);
   }
   const map = new THREE.CanvasTexture(c);
   map.wrapS = THREE.RepeatWrapping;
@@ -837,17 +890,22 @@ function makeLlenrocAshlarTexture() {
     let col = 0;
     while (x < W) {
       const bw = 54 + (((r * 17 + col * 31) & 31) * 2);
-      const delta = (((r * 23 + col * 41) % 29) - 14);
-      const cr = Math.max(0, Math.min(255, 134 + delta));
-      const cg = Math.max(0, Math.min(255, 128 + delta));
-      const cb = Math.max(0, Math.min(255, 116 + delta - ((col % 3) - 1) * 2));
+      const delta = (((r * 23 + col * 41) % 35) - 17);
+      const hueKind = (r * 7 + col * 13) % 5;
+      // Distinct Ithaca Llenroc blue-grey shale vs iron-rich rust/ochre blocks
+      const rShift = hueKind === 0 ? 18 : hueKind === 1 ? -14 : hueKind === 2 ? 10 : -8;
+      const gShift = hueKind === 0 ? 2 : hueKind === 1 ? -4 : hueKind === 2 ? 4 : -2;
+      const bShift = hueKind === 0 ? -18 : hueKind === 1 ? 14 : hueKind === 2 ? -10 : 8;
+      const cr = Math.max(0, Math.min(255, 130 + delta + rShift));
+      const cg = Math.max(0, Math.min(255, 126 + delta + gShift));
+      const cb = Math.max(0, Math.min(255, 120 + delta + bShift));
       g.fillStyle = `rgb(${cr},${cg},${cb})`;
       g.fillRect(x, y, bw, ch);
       if (x + bw > W) {
         g.fillRect(x - W, y, bw, ch);
       }
       // Vertical mortar joint
-      g.fillStyle = 'rgba(40,38,34,0.4)';
+      g.fillStyle = 'rgba(34,32,28,0.48)';
       g.fillRect(x, y, 2, ch);
       if (x < 0) {
         g.fillRect(x + W, y, 2, ch);
@@ -856,10 +914,27 @@ function makeLlenrocAshlarTexture() {
       col += 1;
     }
     // Horizontal mortar joint
-    g.fillStyle = 'rgba(40,38,34,0.4)';
+    g.fillStyle = 'rgba(34,32,28,0.48)';
     g.fillRect(0, y, W, 2);
     y += ch;
   }
+  // Vertical sill/course run-off streaks + darker damp courses in lowest 0.6 m
+  for (let i = 0; i < 14; i++) {
+    const rx = (i * 37 + 19) % W;
+    const ry = (i * 53) % (H * 0.6);
+    const rh = 42 + (i % 4) * 18;
+    const st = g.createLinearGradient(0, ry, 0, ry + rh);
+    st.addColorStop(0, 'rgba(26,24,20,0.20)');
+    st.addColorStop(1, 'rgba(26,24,20,0)');
+    g.fillStyle = st;
+    g.fillRect(rx, ry, 5 + (i % 5), rh);
+  }
+  const ashlarDamp = g.createLinearGradient(0, H * 0.80, 0, H);
+  ashlarDamp.addColorStop(0, 'rgba(22,24,20,0)');
+  ashlarDamp.addColorStop(0.55, 'rgba(22,24,20,0.20)');
+  ashlarDamp.addColorStop(1, 'rgba(16,18,15,0.36)');
+  g.fillStyle = ashlarDamp;
+  g.fillRect(0, H * 0.80, W, H * 0.20);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -883,17 +958,57 @@ function makeCafeInteriorTexture(kind = 'cafe') {
   eg.fillStyle = '#000000';
   eg.fillRect(0, 0, W, H);
 
-  // Dark warm back wall + soft interior wall wash on emissive
-  const wallBg = kind === 'noodle' ? '#36231c' : kind === 'books' ? '#2e241d' : '#3a2a20';
+  // Distinct warm back-wall separation by storefront kind (brighter back wall, mid tables/shelves, dark foreground)
+  const wallBg = kind === 'noodle' ? '#52291c' : kind === 'books' ? '#463322' : '#4f3a29';
   g.fillStyle = wallBg;
   g.fillRect(0, 0, W, H);
 
   const wallWash = eg.createLinearGradient(0, 0, 0, H);
-  wallWash.addColorStop(0, '#5a3e20');
-  wallWash.addColorStop(0.55, '#46301a');
-  wallWash.addColorStop(1, '#1a120a');
+  wallWash.addColorStop(0, kind === 'noodle' ? '#7d4a22' : kind === 'books' ? '#6c4d28' : '#78562b');
+  wallWash.addColorStop(0.58, kind === 'noodle' ? '#5c3318' : kind === 'books' ? '#4e371d' : '#583d20');
+  wallWash.addColorStop(1, '#181009');
   eg.fillStyle = wallWash;
   eg.fillRect(0, 0, W, H);
+
+  // Back-wall architectural feature per kind for instant storefront distinction from the sidewalk
+  if (kind === 'cafe') {
+    // Cream metro-tile espresso backsplash + warm upper cornice
+    g.fillStyle = '#d4c3a6';
+    g.fillRect(36, 56, 620, 178);
+    g.fillStyle = 'rgba(92, 68, 48, 0.25)';
+    for (let ty = 64; ty < 234; ty += 18) g.fillRect(36, ty, 620, 2);
+    for (let tx = 56; tx < 656; tx += 36) g.fillRect(tx, 56, 2, 178);
+    eg.fillStyle = '#8b683b';
+    eg.fillRect(42, 64, 608, 162);
+  } else if (kind === 'noodle') {
+    // Warm shoji-style backlit timber grid panels behind noodle bar
+    for (let p = 0; p < 4; p++) {
+      const px = 48 + p * 238;
+      g.fillStyle = '#e8c488';
+      g.fillRect(px, 52, 206, 186);
+      g.strokeStyle = '#381e14';
+      g.lineWidth = 5;
+      g.strokeRect(px, 52, 206, 186);
+      g.fillStyle = '#381e14';
+      g.fillRect(px + 101, 52, 4, 186);
+      g.fillRect(px, 114, 206, 4);
+      g.fillRect(px, 176, 206, 4);
+      eg.fillStyle = '#a87638';
+      eg.fillRect(px + 6, 58, 194, 174);
+    }
+  } else {
+    // Books: rich floor-to-ceiling library wood bays with warm brass-lit alcoves
+    for (let b = 0; b < 5; b++) {
+      const bx = 28 + b * 196;
+      g.fillStyle = '#382518';
+      g.fillRect(bx, 38, 180, 236);
+      g.strokeStyle = '#6c492e';
+      g.lineWidth = 6;
+      g.strokeRect(bx, 38, 180, 236);
+      eg.fillStyle = '#73532a';
+      eg.fillRect(bx + 10, 48, 160, 216);
+    }
+  }
 
   // Warm floor strip
   g.fillStyle = '#251a13';
@@ -1162,7 +1277,7 @@ export function buildRegion(ctx) {
     uRainWet: { value: 0 },
   };
   const patchWestFacadeShader = (targetMat) => {
-    targetMat.customProgramCacheKey = () => 'cornell-west-facade-v1';
+    targetMat.customProgramCacheKey = () => 'cornell-west-facade-v2';
     targetMat.onBeforeCompile = (sh) => {
       sh.uniforms.uNightGlow = westWindowUniforms.uNightGlow;
       sh.uniforms.uRainWet = westWindowUniforms.uRainWet;
@@ -1194,20 +1309,29 @@ if (isGlass > 0.01) {
   vec2 rUV = fract(wCell);
   vec2 rId = floor(wCell);
   float rHash = fract(sin(dot(rId, vec2(127.1, 311.7))) * 43758.5453);
+  float rHash2 = fract(sin(dot(rId + vec2(19.3, 41.7), vec2(269.5, 183.3))) * 43758.5453);
   float ndv = max(dot(wN, wV), 0.14);
   vec2 vTan = vec2(dot(wV, wT), dot(wV, wB));
   vec2 bUV = clamp(rUV - (vTan / ndv) * 0.34, 0.0, 1.0);
-  float backWall = 0.52 + 0.48 * sin(bUV.y * 22.0) * (0.68 + 0.32 * sin(bUV.x * 16.0 + rHash * 6.28));
-  float ceiling = smoothstep(0.75, 0.95, bUV.y);
-  vec2 lampD = bUV - vec2(0.32 + rHash * 0.36, 0.36);
-  float lamp = exp(-dot(lampD, lampD) * 7.5);
-  float roomDepth = (0.36 + 0.36 * backWall + 0.30 * ceiling + 0.62 * lamp) * (0.74 + 0.36 * rHash);
+  float ceiling = smoothstep(0.78, 0.95, bUV.y);
+  float floorBand = 1.0 - smoothstep(0.06, 0.18, bUV.y);
+  float shelfX = smoothstep(0.10, 0.16, bUV.x) * (1.0 - smoothstep(0.56 + rHash2 * 0.28, 0.62 + rHash2 * 0.28, bUV.x));
+  float shelf1 = shelfX * (smoothstep(0.46, 0.49, bUV.y) - smoothstep(0.51, 0.54, bUV.y));
+  float shelf2 = shelfX * (smoothstep(0.60, 0.63, bUV.y) - smoothstep(0.65, 0.68, bUV.y));
+  float deskX = smoothstep(0.16 + rHash * 0.18, 0.22 + rHash * 0.18, bUV.x) * (1.0 - smoothstep(0.74, 0.80, bUV.x));
+  float tableShape = deskX * (1.0 - smoothstep(0.24, 0.29, bUV.y)) * smoothstep(0.08, 0.12, bUV.y);
+  float backWall = (0.38 + 0.24 * (1.0 - abs(bUV.x - 0.5) * 1.4)) * (1.0 - 0.55 * (shelf1 + shelf2) - 0.65 * tableShape);
+  float roomLit = smoothstep(0.38, 0.52, rHash);
+  vec2 lampD = bUV - vec2(0.28 + rHash2 * 0.44, 0.36 + rHash * 0.16);
+  float lamp = exp(-dot(lampD, lampD) * 8.5) * roomLit;
+  float roomDepth = (0.28 + 0.38 * backWall + 0.28 * ceiling - 0.14 * floorBand + 0.68 * lamp) * (0.26 + 0.84 * roomLit);
   float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(wN, wV), 0.0, 1.0), 4.0);
   vec3 duskSky = mix(vec3(0.34, 0.50, 0.70), vec3(0.92, 0.52, 0.26), clamp(uNightGlow * 2.1 - uNightGlow * uNightGlow * 1.9, 0.0, 1.0));
   vec3 skyRefl = mix(duskSky, vec3(0.10, 0.16, 0.26), smoothstep(0.65, 1.0, uNightGlow));
   float wetBoost = 1.0 + uRainWet * 0.42;
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * (0.8 + 0.28 * roomDepth), skyRefl, clamp(fresnel * 0.52 * wetBoost, 0.0, 0.70)), isGlass);
-  totalEmissiveRadiance += vec3(0.98, 0.76, 0.42) * roomDepth * (0.06 + uNightGlow * 0.54) * isGlass;
+  vec3 warmTint = mix(vec3(1.0, 0.80, 0.48), vec3(0.94, 0.70, 0.38), rHash2);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * (0.76 + 0.28 * roomDepth), skyRefl, clamp(fresnel * 0.54 * wetBoost, 0.0, 0.72)), isGlass);
+  totalEmissiveRadiance += warmTint * roomDepth * roomLit * (0.02 + uNightGlow * 0.56) * isGlass;
 }`
         );
     };
@@ -1382,8 +1506,8 @@ if (isGlass > 0.01) {
       emissiveMap: texSet.emissiveMap,
       emissive: '#ffffff',
       emissiveIntensity: 0.25,
-      roughness: 0.22,
-      metalness: 0.2,
+      roughness: 0.26,
+      metalness: 0.0,
     });
     patchWestFacadeShader(cafeInteriorMats[kind]);
   }
@@ -1630,6 +1754,8 @@ if (isGlass > 0.01) {
     return { minDEM, maxDEM };
   }
 
+  const benchStanchionGeo = new THREE.BoxGeometry(0.05, 0.62, 0.06);
+  const benchArmUprightGeo = new THREE.BoxGeometry(0.05, 0.22, 0.06);
   function addCampusBench(parent, x, z, rotY = 0, withPad = true, yOverride = null) {
     const y = yOverride !== null ? yOverride : getH(x, z);
     const bench = new THREE.Group();
@@ -1666,7 +1792,17 @@ if (isGlass > 0.01) {
         const arm = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.07, 0.08), mat.darkMetal);
         arm.position.set(0.04, 0.68, lz);
         bench.add(arm);
+        // Front cast-iron arm upright tying armrest down to the seat frame
+        const upright = new THREE.Mesh(benchArmUprightGeo, mat.darkMetal);
+        upright.position.set(-0.2, 0.58, lz);
+        bench.add(upright);
       }
+      // Tilted cast-iron back stanchion carrying both back slats down into the seat
+      const stanchion = new THREE.Mesh(benchStanchionGeo, mat.darkMetal);
+      stanchion.position.set(0.26, 0.70, lz);
+      stanchion.rotation.z = -0.14;
+      stanchion.castShadow = true;
+      bench.add(stanchion);
     }
     parent.add(bench);
   }
@@ -2867,7 +3003,7 @@ if (isGlass > 0.01) {
     const tabletGeo = new THREE.BoxGeometry(0.08, 1.5, 2.4);
     const lanternGlobeGeo = new THREE.CylinderGeometry(0.2, 0.15, 0.45, 6);
     const lanternCapGeo = new THREE.ConeGeometry(0.24, 0.18, 6);
-    const lanternChainGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.1, 4);
+    const lanternChainGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.65, 4);
     const lanternHaloGeo = new THREE.SphereGeometry(0.8, 10, 8);
 
     for (let k = -3; k <= 3; k++) {
@@ -2906,9 +3042,9 @@ if (isGlass > 0.01) {
         warMem.add(centerPad);
       }
 
-      // Hanging bronze cloister lantern (0 lights)
+      // Hanging bronze cloister lantern (0 lights; chain extended to meet vault roof deck)
       const chain = new THREE.Mesh(lanternChainGeo, mat.darkMetal);
-      chain.position.set(-268.95, cBase + 4.4, bz);
+      chain.position.set(-268.95, cBase + 4.72, bz);
       warMem.add(chain);
       const cap = new THREE.Mesh(lanternCapGeo, mat.darkMetal);
       cap.position.set(-268.95, cBase + 3.9, bz);
@@ -3083,8 +3219,8 @@ if (isGlass > 0.01) {
     const houseCourtyards = [
       { name: 'Cook', bannerLabel: 'ALICE COOK', bannerBg: '#B31B1B', x: -363, z: -86, rotY: 0.15, lift: 0.9, accent: mat.carnelian },
       { name: 'Becker', bannerLabel: 'CARL BECKER', bannerBg: '#214D38', x: -344, z: -34, rotY: -0.1, accent: mat.forestAwning },
-      { name: 'Rose', bannerLabel: 'FLORA ROSE', bannerBg: '#B31B1B', x: -306, z: -10, rotY: 0.2, lift: 0.25, accent: mat.carnelian },
-      { name: 'Bethe', bannerLabel: 'HANS BETHE', bannerBg: '#1F3654', x: -318, z: 162, rotY: 0.0, accent: mat.navyAwning },
+      { name: 'Rose', bannerLabel: 'FLORA ROSE', bannerBg: '#B31B1B', x: -315.5, z: -3.0, rotY: 0.2, accent: mat.carnelian, lampOff: [3.8, -3.6] },
+      { name: 'Bethe', bannerLabel: 'HANS BETHE', bannerBg: '#1F3654', x: -307, z: 155, rotY: 0.0, scale: 0.65, accent: mat.navyAwning },
       { name: 'Keeton', bannerLabel: 'WM. KEETON', bannerBg: '#214D38', x: -360, z: 142, rotY: 0.12, accent: mat.forestAwning },
     ];
     const chairSeatGeo = new THREE.BoxGeometry(0.44, 0.05, 0.44);
@@ -3097,14 +3233,15 @@ if (isGlass > 0.01) {
     const flameGeo = new THREE.ConeGeometry(0.09, 0.32, 5);
     const fireHaloGeo = new THREE.SphereGeometry(0.8, 10, 8);
     for (const c of houseCourtyards) {
+      const s = c.scale ?? 1.0;
       // Raise the terrace so the sloping lawn never cuts through the paving
       let maxGround = -Infinity;
       const cosR = Math.cos(c.rotY);
       const sinR = Math.sin(c.rotY);
       for (let i = 0; i <= 8; i++) {
         for (let j = 0; j <= 8; j++) {
-          const lx = -4.4 + i * 1.1;
-          const lz = -4.4 + j * 1.1;
+          const lx = (-4.4 + i * 1.1) * s;
+          const lz = (-4.4 + j * 1.1) * s;
           maxGround = Math.max(maxGround, getH(c.x + lx * cosR + lz * sinR, c.z - lx * sinR + lz * cosR));
         }
       }
@@ -3114,37 +3251,39 @@ if (isGlass > 0.01) {
       court.rotation.y = c.rotY;
 
       // Deeply grounded bluestone courtyard patio (sunk 2.2m for West Campus hillside)
-      const patio = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.6, 8.8), mat.bluestone);
+      const patio = new THREE.Mesh(new THREE.BoxGeometry(8.8 * s, 2.6, 8.8 * s), mat.bluestone);
       patio.position.y = -1.22;
       patio.receiveShadow = true;
       court.add(patio);
 
       // Low Indiana limestone courtyard seat walls along north & west edges
-      const seatN = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.56, 0.62), mat.limestone);
-      seatN.position.set(0, 0.34, -3.9);
+      const seatN = new THREE.Mesh(new THREE.BoxGeometry(7.2 * s, 0.56, 0.62), mat.limestone);
+      seatN.position.set(0, 0.34, -3.9 * s);
       seatN.castShadow = true;
       seatN.receiveShadow = true;
       court.add(seatN);
-      const seatW = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 6.4), mat.limestone);
-      seatW.position.set(-3.9, 0.34, 0.2);
+      const seatW = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.56, 6.4 * s), mat.limestone);
+      seatW.position.set(-3.9 * s, 0.34, 0.2 * s);
       seatW.castShadow = true;
       seatW.receiveShadow = true;
       court.add(seatW);
 
       // Central circular limestone planter bed with boxwood & specimen ornamental accent
-      const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.48, 0.62, 12), mat.limestone);
+      const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.35 * s, 1.48 * s, 0.62, 12), mat.limestone);
       bed.position.set(0, 0.34, 0);
       bed.castShadow = true;
       bed.receiveShadow = true;
       court.add(bed);
-      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), mat.boxwood);
+      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 * s, 1), mat.boxwood);
       shrub.scale.set(1.25, 0.72, 1.25);
       shrub.position.set(0, 0.88, 0);
       shrub.castShadow = true;
       court.add(shrub);
 
       // Two outdoor study/dining bistro tables with colored umbrellas
-      for (const [tx, tz] of [[2.35, -1.85], [2.35, 2.05]]) {
+      for (const [tx0, tz0] of [[2.35, -1.85], [2.35, 2.05]]) {
+        const tx = tx0 * s;
+        const tz = tz0 * s;
         const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.08, 8), mat.darkMetal);
         tBase.position.set(tx, 0.12, tz);
         court.add(tBase);
@@ -3176,8 +3315,8 @@ if (isGlass > 0.01) {
       }
 
       // Fire-bowl circle in the south-west quadrant
-      const bowlX = -2.0;
-      const bowlZ = 2.5;
+      const bowlX = -2.0 * s;
+      const bowlZ = 2.5 * s;
       addShared(court, fireBowlGeo, mat.charcoal, bowlX, 0.26, bowlZ);
       addShared(court, fireRingGeo, mat.limestone, bowlX, 0.44, bowlZ);
       addShared(court, emberGeo, mat.warmGlow, bowlX, 0.43, bowlZ, false, false);
@@ -3187,12 +3326,15 @@ if (isGlass > 0.01) {
         addShared(court, flameGeo, mat.warmGlow, bowlX + Math.cos(a) * r, 0.58, bowlZ + Math.sin(a) * r, false, false);
       }
       addShared(court, fireHaloGeo, mat.lampHalo, bowlX, 0.7, bowlZ, false, false);
-      for (const [ax, az, chairMat] of [[-0.75, 2.9, c.accent], [-1.9, 3.8, mat.wood], [-2.95, 1.65, mat.wood]]) {
+      for (const [ax0, az0, chairMat] of [[-0.75, 2.9, c.accent], [-1.9, 3.8, mat.wood], [-2.95, 1.65, mat.wood]]) {
+        const ax = ax0 * s;
+        const az = az0 * s;
         addAdirondackChair(court, chairMat, ax, 0.08, az, Math.atan2(bowlX - ax, bowlZ - az));
       }
 
       // 4 slender dark-metal corner poles + overhead festoon string lights across the House courtyard (0 PointLights)
-      const hCorners = [[-3.85, -3.85], [3.85, -3.85], [-3.85, 3.85], [3.85, 3.85]];
+      const pOff = 3.85 * s;
+      const hCorners = [[-pOff, -pOff], [pOff, -pOff], [-pOff, pOff], [pOff, pOff]];
       const hTops = [];
       for (const [px, pz] of hCorners) {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 4.4, 7), mat.darkMetal);
@@ -3211,10 +3353,11 @@ if (isGlass > 0.01) {
       group.add(court);
 
       // Grounded courtyard bench, specimen pine, warm globe lamppost & double-sided vertical House banner
-      addCampusBench(group, c.x - 1.8, c.z + 5.2, Math.PI / 2, true);
-      addCampusLamppost(group, c.x + 4.8, c.z - 4.4, 3.8, true);
-      addVerticalPoleBanner(group, c.x + 4.8, c.z - 4.4, c.rotY, c.bannerLabel, c.bannerBg, '#FFFFFF', false, 3.8);
-      addEvergreenPine(group, c.x - 5.6, c.z - 5.4, 10.5, 2.4);
+      const [lampDx, lampDz] = c.lampOff ?? [4.8 * s, -4.4 * s];
+      addCampusBench(group, c.x - 1.8 * s, c.z + 5.2 * s, Math.PI / 2, true);
+      addCampusLamppost(group, c.x + lampDx, c.z + lampDz, 3.8, true);
+      addVerticalPoleBanner(group, c.x + lampDx, c.z + lampDz, c.rotY, c.bannerLabel, c.bannerBg, '#FFFFFF', false, 3.8);
+      addEvergreenPine(group, c.x - 5.6 * s, c.z - 5.4 * s, 10.5, 2.4);
     }
   }
 
@@ -4160,12 +4303,14 @@ if (isGlass > 0.01) {
     }
 
     // 3 overhead pedestrian catenary festoon spans across College Ave Cafe Row (z=644, 666, 678)
+    // West anchor poles placed at x = -60.6 clear of the 8m College Ave roadway (west curb at -59.7)
     // Batched into the single existing festoonInst InstancedMesh (0 PointLights)
     {
       const cafeFestoonSpans = [];
+      const westSideX = -60.6;
       for (const fz of [644, 666, 678]) {
         const yEast = getH(-48.6, fz);
-        const yWest = getH(-58.0, fz);
+        const yWest = getH(westSideX, fz);
         // Slim iron anchor poles where no lamppost stands
         const eastPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 4.4, 7), mat.darkMetal);
         eastPole.position.set(-48.6, yEast + 1.85, fz);
@@ -4173,34 +4318,34 @@ if (isGlass > 0.01) {
         group.add(eastPole);
         if (fz !== 678) {
           const westPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 4.4, 7), mat.darkMetal);
-          westPole.position.set(-58.0, yWest + 1.85, fz);
+          westPole.position.set(westSideX, yWest + 1.85, fz);
           westPole.castShadow = true;
           group.add(westPole);
         }
         cafeFestoonSpans.push({
           a: [-48.6, yEast + 3.65, fz],
-          b: [-58.0, yWest + 3.65, fz],
-          sag: 0.65,
-          bulbs: 8,
+          b: [westSideX, yWest + 3.65, fz],
+          sag: 0.72,
+          bulbs: 9,
         });
       }
       addFestoonSpans(group, cafeFestoonSpans, festoonBulbMatrices);
     }
 
-    // College Ave & Dryden Rd Collegetown sidewalk streetscape (verified clear of all footprints)
+    // College Ave & Dryden Rd Collegetown sidewalk streetscape (verified clear of all footprints & roadway)
     addCornellSign(group, -106.0, 673.6, 0, 'COLLEGETOWN · DRYDEN & COLLEGE');
     addCampusBench(group, -95.2, 673.5, Math.PI / 2, true);
     addBikeRack(group, -100.8, 673.6, 0, 3);
     addCampusLamppost(group, -91.5, 673.8, 3.9, true);
-    addCampusBench(group, -58.2, 648.0, 0, true);
-    addCampusLamppost(group, -58.0, 654.5, 3.9, true);
-    addCornellStreetBanner(group, -58.0, 654.5, 0, 'BIG RED · ITHACA');
-    addCampusLamppost(group, -58.0, 632.0, 3.9, true);
-    addCornellStreetBanner(group, -58.0, 632.0, 0, 'CORNELL · COLLEGETOWN');
-    addCampusLamppost(group, -58.0, 678.0, 3.9, true);
-    addCornellStreetBanner(group, -58.0, 678.0, 0, 'CORNELL · COLLEGETOWN');
-    addBikeRack(group, -58.4, 681.5, Math.PI / 2, 3);
-    addStonePlanter(group, -58.4, 675.2, 0);
+    addCampusBench(group, -60.6, 648.0, 0, true);
+    addCampusLamppost(group, -60.6, 654.5, 3.9, true);
+    addCornellStreetBanner(group, -60.6, 654.5, 0, 'BIG RED · ITHACA');
+    addCampusLamppost(group, -60.6, 632.0, 3.9, true);
+    addCornellStreetBanner(group, -60.6, 632.0, 0, 'CORNELL · COLLEGETOWN');
+    addCampusLamppost(group, -60.6, 678.0, 3.9, true);
+    addCornellStreetBanner(group, -60.6, 678.0, 0, 'CORNELL · COLLEGETOWN');
+    addBikeRack(group, -60.6, 681.5, Math.PI / 2, 3);
+    addStonePlanter(group, -60.6, 675.2, 0);
 
     // 7b. College Avenue Storefronts & Sidewalk Cafes (z = 626..696, clear of 8m roadway x = -56..-53)
     const collegeAveCafes = [
@@ -4350,23 +4495,26 @@ if (isGlass > 0.01) {
       fascia.position.set(0, 3.62, -0.72);
       stall.add(fascia);
 
-      // Three gooseneck fascia lamps (shared geometries, 0 lights)
+      // Three gooseneck fascia lamps mounted flush onto the fascia (y = 3.62 ± 0.34, shared geometries, 0 lights)
       for (const lx of [-1.8, 0, 1.8]) {
+        const wallPlate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.05), mat.darkMetal);
+        wallPlate.position.set(lx, 3.89, -0.70);
+        stall.add(wallPlate);
         const hArm = new THREE.Mesh(gooseArmHorizGeo, mat.darkMetal);
         hArm.rotation.x = Math.PI / 2;
-        hArm.position.set(lx, 4.24, -0.62);
+        hArm.position.set(lx, 3.89, -0.58);
         stall.add(hArm);
         const vArm = new THREE.Mesh(gooseArmVertGeo, mat.darkMetal);
-        vArm.position.set(lx, 4.18, -0.42);
+        vArm.position.set(lx, 3.83, -0.38);
         stall.add(vArm);
         const shade = new THREE.Mesh(gooseShadeGeo, mat.darkMetal);
-        shade.position.set(lx, 4.12, -0.42);
+        shade.position.set(lx, 3.77, -0.38);
         stall.add(shade);
         const bulb = new THREE.Mesh(gooseBulbGeo, mat.lampGlobe);
-        bulb.position.set(lx, 4.02, -0.42);
+        bulb.position.set(lx, 3.67, -0.38);
         stall.add(bulb);
         const halo = new THREE.Mesh(gooseHaloGeo, mat.lampHalo);
-        halo.position.set(lx, 4.02, -0.42);
+        halo.position.set(lx, 3.67, -0.38);
         halo.castShadow = false;
         halo.receiveShadow = false;
         stall.add(halo);
@@ -5551,17 +5699,20 @@ if (isGlass > 0.01) {
       outerCap.position.set(px + side * 3.45, 3.92, 0.65);
       gate.add(outerCap);
 
-      // Grounded bluestone pedestrian sidewalk threshold apron & curved limestone curbs flanking outer portals
+      // Grounded bluestone pedestrian sidewalk threshold apron & limestone curbs raised to local ground on each side
       const apronX = side * 7.4;
+      const aWx = ex + apronX * Math.cos(0.05) + 0.25 * Math.sin(0.05);
+      const aWz = ez - apronX * Math.sin(0.05) + 0.25 * Math.cos(0.05);
+      const apronLift = Math.max(0, getH(aWx, aWz) - ey) + 0.04;
       const apron = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.8, 3.5), mat.bluestone);
-      apron.position.set(apronX, -1.86, 0.25);
+      apron.position.set(apronX, apronLift - 1.86, 0.25);
       apron.receiveShadow = true;
       gate.add(apron);
       const innerCurb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 3.55), mat.limestone);
-      innerCurb.position.set(apronX - side * 1.12, 0.12, 0.25);
+      innerCurb.position.set(apronX - side * 1.12, apronLift + 0.12, 0.25);
       gate.add(innerCurb);
       const outerCurb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 3.55), mat.limestone);
-      outerCurb.position.set(apronX + side * 1.12, 0.12, 0.25);
+      outerCurb.position.set(apronX + side * 1.12, apronLift + 0.12, 0.25);
       gate.add(outerCurb);
     }
 

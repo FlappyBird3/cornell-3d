@@ -18,7 +18,7 @@ const PALETTE = {
   amber: 0xffb000,
 };
 
-function makeCanvasTexture(width, height, drawFn) {
+function makeCanvasTexture(width, height, drawFn, { linear = false, repeatX = 1, repeatY = 1 } = {}) {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -28,12 +28,176 @@ function makeCanvasTexture(width, height, drawFn) {
     drawFn(ctx, width, height);
   }
   const tex = new THREE.CanvasTexture(canvas);
-  if ('SRGBColorSpace' in THREE) {
+  if (linear) {
+    if ('NoColorSpace' in THREE) {
+      tex.colorSpace = THREE.NoColorSpace;
+    }
+  } else if ('SRGBColorSpace' in THREE) {
     tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  if (repeatX !== 1 || repeatY !== 1) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
   }
   tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
+}
+
+let _cachedTreadTex;
+function getTireTreadTexture() {
+  if (_cachedTreadTex !== undefined) return _cachedTreadTex;
+  _cachedTreadTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    // Circumferential grooves (along X = u = phi) & diagonal chevron lugs
+    ctx.fillStyle = '#2a2a2a';
+    ctx.fillRect(0, Math.round(h * 0.34), w, 6);
+    ctx.fillRect(0, Math.round(h * 0.62), w, 6);
+    ctx.strokeStyle = '#d4d4d4';
+    ctx.lineWidth = 7;
+    for (let x = -w; x < w * 2; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, h * 0.14);
+      ctx.lineTo(x + 14, h * 0.34);
+      ctx.moveTo(x + 14, h * 0.66);
+      ctx.lineTo(x, h * 0.86);
+      ctx.stroke();
+    }
+  }, { linear: true, repeatX: 12, repeatY: 1 });
+  return _cachedTreadTex;
+}
+
+let _cachedLeatherTex;
+function getLeatherBumpTexture() {
+  if (_cachedLeatherTex !== undefined) return _cachedLeatherTex;
+  _cachedLeatherTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#787878';
+    ctx.fillRect(0, 0, w, h);
+    // Fine leather grain pebbles
+    for (let y = 0; y < h; y += 4) {
+      for (let x = 0; x < w; x += 4) {
+        const v = 104 + ((x * 37 + y * 73) % 44);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 3, 3);
+      }
+    }
+    // Subtle diamond stitch seams
+    ctx.strokeStyle = '#383838';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    for (let i = -h; i < w + h; i += 32) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + h, h);
+      ctx.moveTo(i + h, 0);
+      ctx.lineTo(i, h);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }, { linear: true, repeatX: 2, repeatY: 2 });
+  return _cachedLeatherTex;
+}
+
+let _cachedGaugeTex;
+function getGaugeDialTexture() {
+  if (_cachedGaugeTex !== undefined) return _cachedGaugeTex;
+  _cachedGaugeTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.fillStyle = '#0c1016';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#e8dec6';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, w * 0.44, Math.PI * 0.78, Math.PI * 2.22);
+    ctx.stroke();
+    // Redline arc
+    ctx.strokeStyle = '#ff3824';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, w * 0.42, Math.PI * 1.92, Math.PI * 2.22);
+    ctx.stroke();
+    // Radial gauge ticks
+    for (let i = 0; i <= 10; i++) {
+      const a = Math.PI * 0.78 + (i / 10) * Math.PI * 1.44;
+      const major = (i % 2) === 0;
+      const r0 = w * (major ? 0.30 : 0.35);
+      const r1 = w * 0.43;
+      ctx.strokeStyle = i >= 8 ? '#ff5533' : '#fff2d2';
+      ctx.lineWidth = major ? 3 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#c8c0b0';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  return _cachedGaugeTex;
+}
+
+let _cachedFurTex;
+function getFurBumpTexture() {
+  if (_cachedFurTex !== undefined) return _cachedFurTex;
+  _cachedFurTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#909090';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 640; i++) {
+      const x = (i * 53) % w;
+      const y = (i * 97) % h;
+      const v = 96 + ((i * 29) % 88);
+      ctx.strokeStyle = `rgb(${v},${v},${v})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + ((i % 3) - 1) * 2, y + 6);
+      ctx.stroke();
+    }
+  }, { linear: true, repeatX: 3, repeatY: 3 });
+  return _cachedFurTex;
+}
+
+let _cachedKnitTex;
+function getKnitRibTexture() {
+  if (_cachedKnitTex !== undefined) return _cachedKnitTex;
+  _cachedKnitTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 8) {
+      ctx.fillStyle = '#a8a8a8';
+      ctx.fillRect(x, 0, 3, h);
+      ctx.fillStyle = '#585858';
+      ctx.fillRect(x + 4, 0, 2, h);
+    }
+    ctx.strokeStyle = '#969696';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < h; y += 6) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+  }, { linear: true, repeatX: 4, repeatY: 4 });
+  return _cachedKnitTex;
+}
+
+let _cachedBrushedTex;
+function getBrushedMetalTexture() {
+  if (_cachedBrushedTex !== undefined) return _cachedBrushedTex;
+  _cachedBrushedTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 2) {
+      const v = 104 + ((y * 47) % 52);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(0, y, w, 1.5);
+    }
+  }, { linear: true, repeatX: 2, repeatY: 2 });
+  return _cachedBrushedTex;
 }
 
 function createCornellCTexture({
@@ -252,10 +416,12 @@ function createWheel({
 } = {}) {
   const wheel = new THREE.Group();
 
+  const treadTex = bicycle ? null : getTireTreadTexture();
   const tireMat = new THREE.MeshStandardMaterial({
     color: tireColor,
     roughness: 0.88,
     metalness: 0.08,
+    ...(treadTex ? { bumpMap: treadTex, bumpScale: 0.018 } : {}),
   });
 
   const rimMat = neonRim
@@ -318,27 +484,60 @@ function createWheel({
     return wheel;
   }
 
-  // Automotive / Bus / Rocket Cycle wheel
-  const tireCyl = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, width, 24),
+  // Automotive / Bus / Rocket Cycle wheel with bevelled tire shoulder & brake disc
+  const rimRadius = radius * 0.64;
+  const halfW = width * 0.5;
+  const bevelW = halfW * 0.78;
+  const shoulderR = radius * 0.935;
+  const tireProfile = [
+    new THREE.Vector2(rimRadius * 0.98, -halfW),
+    new THREE.Vector2(shoulderR, -halfW),
+    new THREE.Vector2(radius, -bevelW),
+    new THREE.Vector2(radius, bevelW),
+    new THREE.Vector2(shoulderR, halfW),
+    new THREE.Vector2(rimRadius * 0.98, halfW),
+  ];
+  const tireMesh = new THREE.Mesh(
+    new THREE.LatheGeometry(tireProfile, 28),
     tireMat
   );
-  tireCyl.rotation.z = Math.PI / 2;
-  wheel.add(tireCyl);
+  tireMesh.rotation.z = Math.PI / 2;
+  wheel.add(tireMesh);
 
-  const rimRadius = radius * 0.64;
-  const rimCore = new THREE.Mesh(
-    new THREE.CylinderGeometry(rimRadius, rimRadius, width + 0.014, 20),
-    neonRim
-      ? new THREE.MeshStandardMaterial({
-          color: PALETTE.jetBlack,
-          roughness: 0.4,
-          metalness: 0.7,
-        })
-      : rimMat
+  // Open rim barrel + recessed inner drum so the brake disc & stationary caliper show between spokes
+  const barrelMat = neonRim
+    ? new THREE.MeshStandardMaterial({
+        color: PALETTE.jetBlack,
+        roughness: 0.4,
+        metalness: 0.7,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshStandardMaterial({
+        color: rimColor,
+        roughness: 0.25,
+        metalness: 0.85,
+        side: THREE.DoubleSide,
+      });
+  const rimBarrel = new THREE.Mesh(
+    new THREE.CylinderGeometry(rimRadius, rimRadius, width * 0.96, 20, 1, true),
+    barrelMat
   );
-  rimCore.rotation.z = Math.PI / 2;
-  wheel.add(rimCore);
+  rimBarrel.rotation.z = Math.PI / 2;
+  wheel.add(rimBarrel);
+
+  // Ventilated steel brake disc (spins with wheel; caliper is mounted stationary in player.js)
+  const discMat = new THREE.MeshStandardMaterial({
+    color: 0xbcc3cc,
+    roughness: 0.30,
+    metalness: 0.88,
+  });
+  const brakeDisc = new THREE.Mesh(
+    new THREE.CylinderGeometry(rimRadius * 0.78, rimRadius * 0.78, 0.024, 20),
+    discMat
+  );
+  brakeDisc.rotation.z = Math.PI / 2;
+  brakeDisc.userData.noShadow = true;
+  wheel.add(brakeDisc);
 
   if (whitewall) {
     const wwMat = new THREE.MeshStandardMaterial({
@@ -443,15 +642,21 @@ export function createTouchdownBear() {
   const group = new THREE.Group();
   group.name = 'TouchdownBear';
 
+  const furTex = getFurBumpTexture();
+  const knitTex = getKnitRibTexture();
+  const brushedTex = getBrushedMetalTexture();
+
   const redHoodieMat = new THREE.MeshStandardMaterial({
     color: PALETTE.carnelian,
     roughness: 0.78,
     metalness: 0.05,
+    ...(knitTex ? { bumpMap: knitTex, bumpScale: 0.012 } : {}),
   });
   const redRibMat = new THREE.MeshStandardMaterial({
     color: PALETTE.carnelianDark,
     roughness: 0.85,
     metalness: 0.05,
+    ...(knitTex ? { bumpMap: knitTex, bumpScale: 0.016 } : {}),
   });
   const whiteMat = new THREE.MeshStandardMaterial({
     color: PALETTE.white,
@@ -470,23 +675,27 @@ export function createTouchdownBear() {
   });
   const furMat = new THREE.MeshStandardMaterial({
     color: PALETTE.bearBrown,
-    roughness: 0.85,
+    roughness: 0.86,
     metalness: 0.02,
+    ...(furTex ? { bumpMap: furTex, bumpScale: 0.014, roughnessMap: furTex } : {}),
   });
   const tanFurMat = new THREE.MeshStandardMaterial({
     color: PALETTE.bearTan,
-    roughness: 0.82,
+    roughness: 0.83,
     metalness: 0.02,
+    ...(furTex ? { bumpMap: furTex, bumpScale: 0.012, roughnessMap: furTex } : {}),
   });
   const silverMat = new THREE.MeshStandardMaterial({
     color: PALETTE.chrome,
-    roughness: 0.25,
+    roughness: 0.28,
     metalness: 0.85,
+    ...(brushedTex ? { roughnessMap: brushedTex, bumpMap: brushedTex, bumpScale: 0.005 } : {}),
   });
   const gunmetalMat = new THREE.MeshStandardMaterial({
     color: PALETTE.gunmetal,
-    roughness: 0.35,
+    roughness: 0.36,
     metalness: 0.78,
+    ...(brushedTex ? { roughnessMap: brushedTex, bumpMap: brushedTex, bumpScale: 0.006 } : {}),
   });
 
   // --- LEGS (hip pivot at y = 0.80, knee pivot at local y = -0.34, soles rest at y = 0.00) ---
@@ -814,11 +1023,13 @@ export function createTouchdownBear() {
   muzzle.position.set(0, 0.22, -0.225);
   head.add(muzzle);
 
-  // Glossy black button nose
-  const noseMat = new THREE.MeshStandardMaterial({
+  // Glossy clearcoat black button nose & eyes
+  const noseMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.jetBlack,
-    roughness: 0.18,
-    metalness: 0.25,
+    roughness: 0.14,
+    metalness: 0.12,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
   });
   const nose = new THREE.Mesh(
     new THREE.SphereGeometry(0.048, 14, 12),
@@ -1204,10 +1415,12 @@ export function createBikeModel() {
   const group = new THREE.Group();
   group.name = 'CornellBike';
 
-  const frameRedMat = new THREE.MeshStandardMaterial({
+  const frameRedMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
-    roughness: 0.28,
-    metalness: 0.55,
+    roughness: 0.26,
+    metalness: 0.22,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
   });
   const matteBlackMat = new THREE.MeshStandardMaterial({
     color: PALETTE.jetBlack,
@@ -1528,10 +1741,13 @@ export function createCarModel() {
   const group = new THREE.Group();
   group.name = 'BigRedRoadster';
 
-  const bodyRedMat = new THREE.MeshStandardMaterial({
+  const leatherTex = getLeatherBumpTexture();
+  const bodyRedMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
     roughness: 0.22,
-    metalness: 0.52,
+    metalness: 0.22,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.07,
   });
   const whiteMat = new THREE.MeshStandardMaterial({
     color: PALETTE.white,
@@ -1540,8 +1756,9 @@ export function createCarModel() {
   });
   const leatherMat = new THREE.MeshStandardMaterial({
     color: 0x161619,
-    roughness: 0.78,
+    roughness: 0.76,
     metalness: 0.08,
+    ...(leatherTex ? { bumpMap: leatherTex, bumpScale: 0.012 } : {}),
   });
   const blackMat = new THREE.MeshStandardMaterial({
     color: PALETTE.jetBlack,
@@ -1788,11 +2005,18 @@ export function createCarModel() {
   dash.position.set(0, 0.90, -0.32);
   group.add(dash);
 
-  // Twin dashboard speedometer dials with subtle emissive needles
+  // Twin dashboard speedometer dials with emissive tick texture & glowing needles
+  const gaugeTex = getGaugeDialTexture();
   const dialFaceMat = new THREE.MeshStandardMaterial({
-    color: 0x0e1218,
-    roughness: 0.4,
-    metalness: 0.2,
+    color: gaugeTex ? 0xffffff : 0x0e1218,
+    roughness: 0.38,
+    metalness: 0.18,
+    ...(gaugeTex ? {
+      map: gaugeTex,
+      emissive: 0xffdfaa,
+      emissiveMap: gaugeTex,
+      emissiveIntensity: 0.65,
+    } : {}),
   });
   const dialNeedleMat = new THREE.MeshStandardMaterial({
     color: 0xff5a2a,
@@ -1868,6 +2092,42 @@ export function createCarModel() {
   steeringWheel.rotation.x = -0.38;
   steeringWheel.position.set(-0.36, 1.03, 0.02);
   group.add(steeringWheel);
+
+  // Center console gear shifter (boot, chrome stalk & Carnelian shift knob)
+  const shifterBoot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.056, 0.08, 10),
+    leatherMat
+  );
+  shifterBoot.position.set(0.0, 0.57, -0.02);
+  shifterBoot.userData.noShadow = true;
+  group.add(shifterBoot);
+
+  const shifterStalk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.010, 0.012, 0.19, 8),
+    chromeMat
+  );
+  shifterStalk.position.set(0.0, 0.68, -0.01);
+  shifterStalk.rotation.x = 0.14;
+  shifterStalk.userData.noShadow = true;
+  group.add(shifterStalk);
+
+  const shifterKnob = new THREE.Mesh(
+    new THREE.SphereGeometry(0.026, 10, 8),
+    bodyRedMat
+  );
+  shifterKnob.position.set(0.0, 0.78, 0.005);
+  shifterKnob.userData.noShadow = true;
+  group.add(shifterKnob);
+
+  // Driver footwell pedals (clutch, brake, accelerator)
+  const pedalGeo = new THREE.BoxGeometry(0.055, 0.095, 0.016);
+  for (const px of [-0.47, -0.36, -0.25]) {
+    const pedal = new THREE.Mesh(pedalGeo, chromeMat);
+    pedal.position.set(px, 0.58, -0.23);
+    pedal.rotation.x = -0.35;
+    pedal.userData.noShadow = true;
+    group.add(pedal);
+  }
 
   // Folded crisp-white convertible soft-top boot
   const softTopBoot = new THREE.Mesh(
@@ -2037,25 +2297,38 @@ export function createTcatBusModel() {
   const group = new THREE.Group();
   group.name = 'TCATBus';
 
-  const whiteBodyMat = new THREE.MeshStandardMaterial({
+  const whiteBodyMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.white,
-    roughness: 0.35,
-    metalness: 0.12,
+    roughness: 0.34,
+    metalness: 0.10,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.16,
   });
   const blackMat = new THREE.MeshStandardMaterial({
     color: PALETTE.jetBlack,
     roughness: 0.65,
     metalness: 0.18,
   });
-  const redStripeMat = new THREE.MeshStandardMaterial({
+  const redStripeMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
-    roughness: 0.32,
-    metalness: 0.22,
+    roughness: 0.30,
+    metalness: 0.18,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.14,
   });
   const windowMat = new THREE.MeshStandardMaterial({
     color: PALETTE.glass,
     roughness: 0.1,
     metalness: 0.62,
+  });
+  const windshieldMat = new THREE.MeshPhysicalMaterial({
+    color: 0x162432,
+    transparent: true,
+    opacity: 0.42,
+    roughness: 0.08,
+    metalness: 0.25,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.08,
   });
   const chromeMat = new THREE.MeshStandardMaterial({
     color: PALETTE.chrome,
@@ -2098,13 +2371,123 @@ export function createTcatBusModel() {
   lowerSkirt.position.set(0, 0.72, 0);
   group.add(lowerSkirt);
 
-  // Crisp white upper hull
+  // Crisp white upper hull split at z = -3.38 to open a recessed driver cab behind the windshield
   const upperBody = new THREE.Mesh(
-    new THREE.BoxGeometry(2.52, 2.02, 8.76),
+    new THREE.BoxGeometry(2.52, 2.02, 7.76),
     whiteBodyMat
   );
-  upperBody.position.set(0, 2.00, 0);
+  upperBody.position.set(0, 2.00, 0.50);
   group.add(upperBody);
+
+  const frontNoseLower = new THREE.Mesh(
+    new THREE.BoxGeometry(2.52, 0.36, 1.00),
+    whiteBodyMat
+  );
+  frontNoseLower.position.set(0, 1.17, -3.88);
+  group.add(frontNoseLower);
+
+  const frontHeader = new THREE.Mesh(
+    new THREE.BoxGeometry(2.52, 0.51, 1.00),
+    whiteBodyMat
+  );
+  frontHeader.position.set(0, 2.755, -3.88);
+  group.add(frontHeader);
+
+  for (const s of [-1, 1]) {
+    const pillar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 1.18, 1.00),
+      whiteBodyMat
+    );
+    pillar.position.set(s * 1.19, 1.92, -3.88);
+    group.add(pillar);
+  }
+
+  // Visible driver cab interior: dark backdrop, dashboard, driver seat, steering wheel & fare box
+  const cabBack = new THREE.Mesh(
+    new THREE.BoxGeometry(2.26, 1.16, 0.06),
+    blackMat
+  );
+  cabBack.position.set(0, 1.92, -3.41);
+  cabBack.userData.noShadow = true;
+  group.add(cabBack);
+
+  const cabDash = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 0.24, 0.34),
+    blackMat
+  );
+  cabDash.position.set(-0.50, 1.46, -4.18);
+  cabDash.userData.noShadow = true;
+  group.add(cabDash);
+
+  const seatMat = new THREE.MeshStandardMaterial({
+    color: 0x262930,
+    roughness: 0.85,
+    metalness: 0.05,
+  });
+  const driverSeatBase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.52, 0.14, 0.48),
+    seatMat
+  );
+  driverSeatBase.position.set(-0.58, 1.56, -3.68);
+  driverSeatBase.userData.noShadow = true;
+  group.add(driverSeatBase);
+
+  const driverSeatBack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.50, 0.68, 0.14),
+    seatMat
+  );
+  driverSeatBack.position.set(-0.58, 1.96, -3.50);
+  driverSeatBack.rotation.x = -0.10;
+  driverSeatBack.userData.noShadow = true;
+  group.add(driverSeatBack);
+
+  const busSteerCol = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.036, 0.44, 8),
+    blackMat
+  );
+  busSteerCol.position.set(-0.58, 1.62, -4.08);
+  busSteerCol.rotation.x = -0.45;
+  busSteerCol.userData.noShadow = true;
+  group.add(busSteerCol);
+
+  const busSteerWheel = new THREE.Mesh(
+    new THREE.TorusGeometry(0.22, 0.024, 8, 18),
+    blackMat
+  );
+  busSteerWheel.position.set(-0.58, 1.82, -3.98);
+  busSteerWheel.rotation.x = Math.PI / 2 - 0.45;
+  busSteerWheel.userData.noShadow = true;
+  group.add(busSteerWheel);
+
+  // Curbside transit fare box
+  const fareBoxBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.26, 0.62, 0.28),
+    blackMat
+  );
+  fareBoxBody.position.set(0.38, 1.66, -4.00);
+  fareBoxBody.userData.noShadow = true;
+  group.add(fareBoxBody);
+
+  const fareBoxTop = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.08, 0.30),
+    chromeMat
+  );
+  fareBoxTop.position.set(0.38, 1.99, -4.00);
+  fareBoxTop.userData.noShadow = true;
+  group.add(fareBoxTop);
+
+  const fareBoxLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.09, 0.04, 0.02),
+    new THREE.MeshStandardMaterial({
+      color: 0x38e078,
+      emissive: 0x20d864,
+      emissiveIntensity: 1.2,
+      roughness: 0.2,
+    })
+  );
+  fareBoxLed.position.set(0.38, 1.94, -4.15);
+  fareBoxLed.userData.noShadow = true;
+  group.add(fareBoxLed);
 
   // Rounded roof cap
   const roofCap = new THREE.Mesh(
@@ -2260,12 +2643,13 @@ export function createTcatBusModel() {
   curbsideRouteScreen.userData.noShadow = true;
   group.add(curbsideRouteScreen);
 
-  // Wide wrap-around front windshield
+  // Wide wrap-around front windshield (tinted transparent glass showing driver cab)
   const windshield = new THREE.Mesh(
-    new THREE.BoxGeometry(2.26, 1.18, 0.06),
-    windowMat
+    new THREE.BoxGeometry(2.26, 1.18, 0.04),
+    windshieldMat
   );
   windshield.position.set(0, 1.92, -4.38);
+  windshield.userData.noShadow = true;
   group.add(windshield);
 
   // Front windshield visor brow
@@ -2453,15 +2837,19 @@ export function createDragonRocketModel() {
   const group = new THREE.Group();
   group.name = 'DragonRocket';
 
-  const jetBlackMat = new THREE.MeshStandardMaterial({
+  const jetBlackMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.jetBlack,
-    roughness: 0.24,
-    metalness: 0.72,
+    roughness: 0.22,
+    metalness: 0.55,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.09,
   });
-  const carnelianMat = new THREE.MeshStandardMaterial({
+  const carnelianMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
     roughness: 0.22,
-    metalness: 0.58,
+    metalness: 0.24,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
   });
   const emeraldMat = new THREE.MeshStandardMaterial({
     color: PALETTE.emerald,

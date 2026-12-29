@@ -75,6 +75,21 @@ const FOV_BOOST_MAX = {
 
 const BASE_FOV = 58;
 const PARTICLE_MAX = 160;
+const CONTRAIL_MAX = 64;
+
+const COYOTE_TIME = {
+  walk: 0.15,
+  bike: 0.12,
+  dragon: 0.12,
+};
+
+const JUMP_BUFFER_TIME = {
+  walk: 0.15,
+  bike: 0.12,
+  dragon: 0.12,
+};
+
+const JUMP_CUT_GRACE = 0.06;
 
 // Reverse top speed as a fraction of maxSpeed (walk keeps its full backpedal)
 const REVERSE_SPEED_SCALE = {
@@ -100,6 +115,9 @@ const DUST_TINTS = {
   snow:   { rgb: [0.97, 0.99, 1.00, 0.88, 0.93, 0.99], ring: 0xf2f7ff },
   rain:   { rgb: [0.52, 0.61, 0.70, 0.40, 0.48, 0.57], ring: 0xb4c4d2 },
   smoke:  { rgb: [0.90, 0.90, 0.92, 0.70, 0.71, 0.74], ring: 0xe6e6ea },
+  path:   { rgb: [0.84, 0.80, 0.72, 0.90, 0.87, 0.80], ring: 0xe6dfd1 },
+  road:   { rgb: [0.64, 0.65, 0.67, 0.74, 0.75, 0.77], ring: 0xc2c4c8 },
+  grass:  { rgb: [0.64, 0.62, 0.44, 0.72, 0.70, 0.54], ring: 0xc9c49e },
 };
 
 const WHEEL_RADIUS = {
@@ -222,6 +240,7 @@ export class PlayerController {
     // Coyote time, jump buffering, sprint ignition & slope posture state
     this._coyoteTimer = 0;
     this._jumpBufferTimer = 0;
+    this._sinceJump = 0;
     this._prevJumpUp = false;
     this._wasSprinting = false;
     this._sprintBurstCooldown = 0;
@@ -261,6 +280,9 @@ export class PlayerController {
     this._flameThrust = 0;
     this._exhaustToggle = 0;
     this._exhaustAccum = 0;
+    this._contrailAccum = 0;
+    this._jetpackDive = 0;
+    this._jetpackAirspeedNorm = 0;
     this._dustCooldown = 0;
     this._carExhaustCooldown = 0;
     this._steerAngle = 0;
@@ -268,10 +290,12 @@ export class PlayerController {
     this._todCabinOpacity = 0.16;
     this._todGlowScale = 1.0;
 
-    // Zero-GC scratch objects for tilted exhaust orientation
+    // Zero-GC scratch objects for tilted exhaust & contrail orientation
     this._exEuler = new THREE.Euler(0, 0, 0, 'YXZ');
     this._exLocal = new THREE.Vector3();
     this._exDir = new THREE.Vector3();
+    this._cQuat = new THREE.Quaternion();
+    this._cAxisZ = new THREE.Vector3(0, 0, 1);
 
     // Input state
     this.keys = {};
@@ -334,6 +358,7 @@ export class PlayerController {
     this._pColor = new THREE.Color();
     this._pSpawnPos = new THREE.Vector3();
     this._initParticles();
+    this._initContrails();
     this._initLandingRings();
 
     this.animTime = 0;
@@ -860,11 +885,31 @@ export class PlayerController {
   }
 
   _enhanceVehicles() {
-    const carnelianMat = new THREE.MeshStandardMaterial({
+    const carnelianMat = new THREE.MeshPhysicalMaterial({
       color: 0xb31b1b,
-      roughness: 0.3,
-      metalness: 0.42,
+      roughness: 0.24,
+      metalness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
     });
+    const caliperMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd92626,
+      roughness: 0.28,
+      metalness: 0.22,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12,
+    });
+    const addCaliper = (parent, x, y, z, radius, side) => {
+      const geo = new THREE.BoxGeometry(0.056, radius * 0.36, radius * 0.22);
+      this._addNoShadowMesh(
+        parent,
+        geo,
+        caliperMat,
+        x + side * 0.036,
+        y + radius * 0.10,
+        z - radius * 0.42
+      );
+    };
     const whiteMat = new THREE.MeshStandardMaterial({
       color: 0xfafaf8,
       roughness: 0.32,
@@ -962,6 +1007,14 @@ export class PlayerController {
       this._wrapSteerPivot(car, 0, 'car');
       this._wrapSteerPivot(car, 1, 'car');
       const carBody = car.bodyGroup || car.group;
+      // Non-spinning red brake calipers (fronts on steer pivots, rears on bodyGroup)
+      const carR = WHEEL_RADIUS.car;
+      if (this._vehicleRig.steerPivots.car[0]) addCaliper(this._vehicleRig.steerPivots.car[0], 0, 0, 0, carR, -1);
+      if (this._vehicleRig.steerPivots.car[1]) addCaliper(this._vehicleRig.steerPivots.car[1], 0, 0, 0, carR, 1);
+      for (let wi = 2; wi < (car.wheels?.length || 0); wi++) {
+        const wp = car.wheels[wi].position;
+        addCaliper(carBody, wp.x, wp.y, wp.z, carR, Math.sign(wp.x) || 1);
+      }
 
       // Twin crisp white racing stripes along hood & rear trunk (Carnelian center divider over base stripe + twin raised white bands)
       this._addNoShadowMesh(carBody, new THREE.BoxGeometry(0.075, 0.022, 1.59), carnelianMat, 0, 1.070, -1.12);
@@ -986,6 +1039,14 @@ export class PlayerController {
       this._wrapSteerPivot(tcat, 0, 'tcat');
       this._wrapSteerPivot(tcat, 1, 'tcat');
       const tcatBody = tcat.bodyGroup || tcat.group;
+      // Non-spinning red brake calipers (fronts on steer pivots, rears on bodyGroup)
+      const tcatR = WHEEL_RADIUS.tcat;
+      if (this._vehicleRig.steerPivots.tcat[0]) addCaliper(this._vehicleRig.steerPivots.tcat[0], 0, 0, 0, tcatR, -1);
+      if (this._vehicleRig.steerPivots.tcat[1]) addCaliper(this._vehicleRig.steerPivots.tcat[1], 0, 0, 0, tcatR, 1);
+      for (let wi = 2; wi < (tcat.wheels?.length || 0); wi++) {
+        const wp = tcat.wheels[wi].position;
+        addCaliper(tcatBody, wp.x, wp.y, wp.z, tcatR, Math.sign(wp.x) || 1);
+      }
 
       // Front 2-bike transit rack wheel trays mounted to front bumper (bikeRackBar at y=0.72, z=-4.54)
       const rackGroup = new THREE.Group();
@@ -1037,6 +1098,13 @@ export class PlayerController {
     if (dragon && dragon.group) {
       this._wrapSteerPivot(dragon, 0, 'dragon');
       const dragonBody = dragon.bodyGroup || dragon.group;
+      // Non-spinning red brake calipers (front on steer pivot, rear on bodyGroup)
+      const dragonR = WHEEL_RADIUS.dragon;
+      if (this._vehicleRig.steerPivots.dragon[0]) addCaliper(this._vehicleRig.steerPivots.dragon[0], 0, 0, 0, dragonR, 1);
+      if (dragon.wheels && dragon.wheels[1]) {
+        const wp = dragon.wheels[1].position;
+        addCaliper(dragonBody, wp.x, wp.y, wp.z, dragonR, 1);
+      }
 
       // Sculpted emerald-and-Carnelian dorsal dragon fins along the spine cowling (upperSpine top at y=0.91)
       const finSpecs = [
@@ -1447,6 +1515,7 @@ export class PlayerController {
       vx: new Float32Array(PARTICLE_MAX),
       vy: new Float32Array(PARTICLE_MAX),
       vz: new Float32Array(PARTICLE_MAX),
+      grav: new Float32Array(PARTICLE_MAX),
       age: new Float32Array(PARTICLE_MAX),
       life: new Float32Array(PARTICLE_MAX),
       baseScale: new Float32Array(PARTICLE_MAX),
@@ -1460,7 +1529,7 @@ export class PlayerController {
     };
   }
 
-  _spawnParticle(x, y, z, vx, vy, vz, life, baseScale, growRate, r0, g0, b0, r1, g1, b1) {
+  _spawnParticle(x, y, z, vx, vy, vz, life, baseScale, growRate, r0, g0, b0, r1, g1, b1, grav = 0) {
     const p = this._particles;
     let idx = p.activeCount;
     if (idx >= PARTICLE_MAX) {
@@ -1475,6 +1544,7 @@ export class PlayerController {
     p.vx[idx] = vx;
     p.vy[idx] = vy;
     p.vz[idx] = vz;
+    p.grav[idx] = grav;
     p.age[idx] = 0;
     p.life[idx] = life;
     p.baseScale[idx] = baseScale;
@@ -1580,20 +1650,31 @@ export class PlayerController {
     return w.season === 'spring' ? 'spring' : 'autumn';
   }
 
-  _spawnTintedParticle(tintKey, x, y, z, vx, vy, vz, life, baseScale, growRate) {
-    const c = DUST_TINTS[tintKey].rgb;
+  _footSurface(x, z) {
+    const cond = this._surfaceCondition();
+    if (cond === 'rain') return 'rain';
+    if (cond === 'snow') return 'snow';
+    const ground = this.audio?.classifySurface?.(x, z) || 'grass';
+    if (ground === 'snow') return 'snow';
+    if (ground === 'bluestone' || ground === 'bridge') return 'path';
+    if (ground === 'road') return 'road';
+    return 'grass';
+  }
+
+  _spawnTintedParticle(tintKey, x, y, z, vx, vy, vz, life, baseScale, growRate, grav = 0) {
+    const c = (DUST_TINTS[tintKey] || DUST_TINTS.autumn).rgb;
     // Particles are unlit, so dim them at night to keep dust from glowing
     const night = typeof window !== 'undefined' && window.__CORNELL__?.weather?.timePreset === 'night';
     const k = night ? 0.5 : 1;
     this._spawnParticle(
       x, y, z, vx, vy, vz, life, baseScale, growRate,
-      c[0] * k, c[1] * k, c[2] * k, c[3] * k, c[4] * k, c[5] * k
+      c[0] * k, c[1] * k, c[2] * k, c[3] * k, c[4] * k, c[5] * k,
+      grav
     );
   }
 
   // side: -1 left sneaker, +1 right sneaker
-  _spawnFootDust(side, intensity, isBrake) {
-    const tint = this._surfaceCondition();
+  _spawnFootDust(side, intensity, isBrake, isSprint = false) {
     const dir = this.speed < 0 ? -1 : 1;
     const absSpd = Math.abs(this.speed);
     this._exEuler.set(this._pitch, this.yaw, this._roll, 'YXZ');
@@ -1608,11 +1689,70 @@ export class PlayerController {
     const x = this.pos.x + this._exLocal.x;
     const z = this.pos.z + this._exLocal.z;
     const y = this.terrain.getHeight(x, z) + 0.05;
-    const lift = tint === 'rain' ? 1.5 : (tint === 'snow' ? 1.15 : 0.7);
-    const life = tint === 'rain' ? 0.24 : (tint === 'snow' ? 0.42 : 0.38);
-    const size = tint === 'rain' ? 0.12 : 0.17;
-    const grow = tint === 'rain' ? 0.25 : 0.95;
-    const count = isBrake ? 5 : 2 + (intensity > 0.75 ? 1 : 0);
+    const tint = this._footSurface(x, z);
+
+    if (tint === 'rain') {
+      const dropCount = (isSprint || isBrake) ? (4 + Math.floor(Math.random() * 3)) : 2;
+      for (let i = 0; i < dropCount; i++) {
+        this._spawnTintedParticle(
+          'rain',
+          x + (Math.random() - 0.5) * 0.12,
+          y + Math.random() * 0.04,
+          z + (Math.random() - 0.5) * 0.12,
+          this._exDir.x * (0.55 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.9,
+          1.6 + Math.random() * 1.0,
+          this._exDir.z * (0.55 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.9,
+          0.26 + Math.random() * 0.12,
+          0.035 + Math.random() * 0.025,
+          0.01,
+          11.5
+        );
+      }
+      return;
+    }
+
+    if (tint === 'snow') {
+      const puffCount = isBrake ? 4 : (isSprint ? 3 : (1 + (Math.random() < 0.5 ? 1 : 0)));
+      for (let i = 0; i < puffCount; i++) {
+        this._spawnTintedParticle(
+          'snow',
+          x + (Math.random() - 0.5) * 0.14,
+          y + Math.random() * 0.05,
+          z + (Math.random() - 0.5) * 0.14,
+          this._exDir.x * (0.35 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.4,
+          (0.85 + Math.random() * 0.55) * (0.65 + intensity * 0.45),
+          this._exDir.z * (0.35 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.4,
+          0.46 + Math.random() * 0.16,
+          0.21 * (0.75 + intensity * 0.45),
+          1.1 * (0.7 + intensity * 0.4)
+        );
+      }
+      if (isSprint || isBrake) {
+        for (let i = 0; i < 2; i++) {
+          this._spawnTintedParticle(
+            'snow',
+            x + (Math.random() - 0.5) * 0.12,
+            y + 0.03,
+            z + (Math.random() - 0.5) * 0.12,
+            this._exDir.x * (0.5 + Math.random() * 0.6) + (Math.random() - 0.5) * 0.8,
+            1.5 + Math.random() * 0.8,
+            this._exDir.z * (0.5 + Math.random() * 0.6) + (Math.random() - 0.5) * 0.8,
+            0.34 + Math.random() * 0.1,
+            0.055 + Math.random() * 0.025,
+            0.02,
+            10.5
+          );
+        }
+      }
+      return;
+    }
+
+    const rawCount = isBrake ? 5 : (isSprint ? (2 + (intensity > 0.75 ? 1 : 0)) : (1 + (Math.random() < 0.5 ? 1 : 0)));
+    const count = tint === 'grass' ? Math.max(1, Math.round(rawCount * 0.5)) : rawCount;
+    const lift = tint === 'path' ? 0.62 : 0.7;
+    const life = 0.36;
+    const size = isSprint || isBrake ? 0.17 : 0.13;
+    const grow = isSprint || isBrake ? 0.95 : 0.65;
     for (let i = 0; i < count; i++) {
       this._spawnTintedParticle(
         tint,
@@ -1631,30 +1771,56 @@ export class PlayerController {
 
   // Radial landing puffs from both contact sides, scaled by impact and carried along the travel direction
   _spawnLandingDust(impact) {
-    const tint = this._surfaceCondition();
+    const tint = this._footSurface(this.pos.x, this.pos.z);
     const power = clamp((impact - 3) / 15, 0, 1);
-    const count = 6 + Math.round(power * 8);
+    const rawCount = 6 + Math.round(power * 8);
+    const count = tint === 'grass' ? Math.max(3, Math.round(rawCount * 0.5)) : rawCount;
     const spd = 1.5 + power * 3.0;
     const half = this.mode === 'car' || this.mode === 'tcat' ? 0.9 : 0.16;
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
+    if (tint === 'rain') {
+      const dropCount = 5 + Math.round(power * 5);
+      for (let i = 0; i < dropCount; i++) {
+        const side = (i & 1) === 0 ? -1 : 1;
+        const ang = (i / dropCount) * Math.PI * 2 + Math.random() * 0.45;
+        const cx = Math.cos(ang);
+        const cz = Math.sin(ang);
+        const k = (1.2 + power * 2.2) * (0.7 + Math.random() * 0.5);
+        this._spawnTintedParticle(
+          'rain',
+          this.pos.x + rightX * side * half + cx * 0.14,
+          this.pos.y + 0.06 + Math.random() * 0.05,
+          this.pos.z + rightZ * side * half + cz * 0.14,
+          cx * k + this.vel.x * 0.2,
+          1.7 + power * 1.1 + Math.random() * 0.7,
+          cz * k + this.vel.z * 0.2,
+          0.28 + power * 0.12 + Math.random() * 0.08,
+          0.038 + Math.random() * 0.022,
+          0.01,
+          11.5
+        );
+      }
+      return;
+    }
+    const isSnow = tint === 'snow';
     for (let i = 0; i < count; i++) {
       const side = (i & 1) === 0 ? -1 : 1;
       const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
       const cx = Math.cos(ang);
       const cz = Math.sin(ang);
-      const k = spd * (0.7 + Math.random() * 0.5);
+      const k = spd * (isSnow ? 0.5 : 0.7 + Math.random() * 0.5);
       this._spawnTintedParticle(
         tint,
         this.pos.x + rightX * side * half + cx * 0.14,
         this.pos.y + 0.07 + Math.random() * 0.06,
         this.pos.z + rightZ * side * half + cz * 0.14,
         cx * k + this.vel.x * 0.22,
-        0.45 + power * 0.9 + Math.random() * 0.5,
+        (isSnow ? 0.55 : 0.45) + power * 0.9 + Math.random() * 0.5,
         cz * k + this.vel.z * 0.22,
-        0.34 + power * 0.16 + Math.random() * 0.14,
-        0.18 + power * 0.14,
-        1.0 + power * 0.6
+        (isSnow ? 0.44 : 0.34) + power * 0.16 + Math.random() * 0.14,
+        (isSnow ? 0.23 : 0.18) + power * 0.14,
+        (isSnow ? 1.15 : 1.0) + power * 0.6
       );
     }
   }
@@ -1707,21 +1873,44 @@ export class PlayerController {
   }
 
   _spawnDustBurst(x, y, z, count = 7, radialSpeed = 2.4) {
-    const tint = this._surfaceCondition();
-    for (let i = 0; i < count; i++) {
-      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.5;
-      const spd = radialSpeed * (0.65 + Math.random() * 0.55);
+    const tint = this._footSurface(x, z);
+    if (tint === 'rain') {
+      const dropCount = Math.max(4, Math.min(6, count));
+      for (let i = 0; i < dropCount; i++) {
+        const ang = (i / dropCount) * Math.PI * 2 + Math.random() * 0.5;
+        const spd = radialSpeed * (0.55 + Math.random() * 0.5);
+        this._spawnTintedParticle(
+          'rain',
+          x + Math.cos(ang) * 0.2,
+          y + 0.08 + Math.random() * 0.06,
+          z + Math.sin(ang) * 0.2,
+          Math.cos(ang) * spd,
+          1.6 + Math.random() * 1.0,
+          Math.sin(ang) * spd,
+          0.26 + Math.random() * 0.12,
+          0.036 + Math.random() * 0.024,
+          0.01,
+          11.2
+        );
+      }
+      return;
+    }
+    const n = tint === 'grass' ? Math.max(2, Math.round(count * 0.5)) : count;
+    const isSnow = tint === 'snow';
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = radialSpeed * (isSnow ? 0.55 : 0.65 + Math.random() * 0.55);
       this._spawnTintedParticle(
         tint,
         x + Math.cos(ang) * 0.22,
         y + 0.12 + Math.random() * 0.1,
         z + Math.sin(ang) * 0.22,
         Math.cos(ang) * spd,
-        0.9 + Math.random() * 1.1,
+        (isSnow ? 0.75 : 0.9) + Math.random() * 1.1,
         Math.sin(ang) * spd,
-        0.38 + Math.random() * 0.18,
-        0.34,
-        1.35
+        (isSnow ? 0.46 : 0.38) + Math.random() * 0.18,
+        isSnow ? 0.38 : 0.34,
+        isSnow ? 1.45 : 1.35
       );
     }
   }
@@ -1745,6 +1934,7 @@ export class PlayerController {
           p.vx[i] = p.vx[last];
           p.vy[i] = p.vy[last];
           p.vz[i] = p.vz[last];
+          p.grav[i] = p.grav[last];
           p.age[i] = p.age[last];
           p.life[i] = p.life[last];
           p.baseScale[i] = p.baseScale[last];
@@ -1764,6 +1954,9 @@ export class PlayerController {
       const drag = Math.max(0, 1 - dt * 1.4);
       p.vx[i] *= drag;
       p.vz[i] *= drag;
+      if (p.grav[i] !== 0) {
+        p.vy[i] -= p.grav[i] * dt;
+      }
       p.px[i] += p.vx[i] * dt;
       p.py[i] += p.vy[i] * dt;
       p.pz[i] += p.vz[i] * dt;
@@ -1789,6 +1982,178 @@ export class PlayerController {
 
     mesh.count = p.activeCount;
     if (p.activeCount > 0) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  _initContrails() {
+    const geo = new THREE.CylinderGeometry(0.016, 0.036, 1.0, 6, 1, false);
+    geo.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vContrailEnd;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vContrailEnd = 1.0 - smoothstep(0.22, 0.5, abs(position.z));`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vContrailEnd;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          diffuseColor.a *= vContrailEnd;`);
+    };
+    mat.customProgramCacheKey = () => 'cornell-jetpack-contrail';
+
+    const mesh = new THREE.InstancedMesh(geo, mat, CONTRAIL_MAX);
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.count = 0;
+
+    this._pColor.setRGB(0.86, 0.93, 1.0);
+    for (let i = 0; i < CONTRAIL_MAX; i++) {
+      mesh.setColorAt(i, this._pColor);
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.scene.add(mesh);
+
+    this._contrails = {
+      mesh,
+      activeCount: 0,
+      recycleCursor: 0,
+      px: new Float32Array(CONTRAIL_MAX),
+      py: new Float32Array(CONTRAIL_MAX),
+      pz: new Float32Array(CONTRAIL_MAX),
+      vx: new Float32Array(CONTRAIL_MAX),
+      vy: new Float32Array(CONTRAIL_MAX),
+      vz: new Float32Array(CONTRAIL_MAX),
+      dx: new Float32Array(CONTRAIL_MAX),
+      dy: new Float32Array(CONTRAIL_MAX),
+      dz: new Float32Array(CONTRAIL_MAX),
+      age: new Float32Array(CONTRAIL_MAX),
+      life: new Float32Array(CONTRAIL_MAX),
+      baseLen: new Float32Array(CONTRAIL_MAX),
+      r: new Float32Array(CONTRAIL_MAX),
+      g: new Float32Array(CONTRAIL_MAX),
+      b: new Float32Array(CONTRAIL_MAX),
+    };
+  }
+
+  _spawnContrailPair(airspeed3D) {
+    const c = this._contrails;
+    if (!c) return;
+    const invSpd = airspeed3D > 0.01 ? 1 / airspeed3D : 0;
+    const dirX = this.vel.x * invSpd;
+    const dirY = this.vy * invSpd;
+    const dirZ = this.vel.z * invSpd;
+    const night = typeof window !== 'undefined' && window.__CORNELL__?.weather?.timePreset === 'night';
+    const k = night ? 0.5 : 1;
+    const r = 0.86 * k;
+    const g = 0.93 * k;
+    const b = 1.0 * k;
+    const wispLen = clamp(0.9 + airspeed3D * 0.025, 1.0, 2.5);
+
+    this._exEuler.set(this._pitch, this.yaw, this._roll, 'YXZ');
+    for (let s = -1; s <= 1; s += 2) {
+      this._exLocal.set(s * 0.44, 1.22, 0.14).applyEuler(this._exEuler);
+      let idx = c.activeCount;
+      if (idx >= CONTRAIL_MAX) {
+        idx = c.recycleCursor;
+        c.recycleCursor = (idx + 1) % CONTRAIL_MAX;
+      } else {
+        c.activeCount = idx + 1;
+      }
+      c.px[idx] = this.pos.x + this._exLocal.x;
+      c.py[idx] = this.pos.y + this._exLocal.y;
+      c.pz[idx] = this.pos.z + this._exLocal.z;
+      c.vx[idx] = -dirX * 1.4 + (Math.random() - 0.5) * 0.25;
+      c.vy[idx] = -dirY * 1.4 + (Math.random() - 0.5) * 0.2;
+      c.vz[idx] = -dirZ * 1.4 + (Math.random() - 0.5) * 0.25;
+      c.dx[idx] = dirX;
+      c.dy[idx] = dirY;
+      c.dz[idx] = dirZ;
+      c.age[idx] = 0;
+      c.life[idx] = 0.82 + Math.random() * 0.16;
+      c.baseLen[idx] = wispLen;
+      c.r[idx] = r;
+      c.g[idx] = g;
+      c.b[idx] = b;
+    }
+  }
+
+  _updateContrails(dt) {
+    const c = this._contrails;
+    if (!c) return;
+    const mesh = c.mesh;
+    const dummy = this._pDummy;
+    const color = this._pColor;
+
+    let i = 0;
+    while (i < c.activeCount) {
+      const nextAge = c.age[i] + dt;
+      const life = c.life[i];
+      if (nextAge >= life) {
+        const last = c.activeCount - 1;
+        if (i !== last) {
+          c.px[i] = c.px[last];
+          c.py[i] = c.py[last];
+          c.pz[i] = c.pz[last];
+          c.vx[i] = c.vx[last];
+          c.vy[i] = c.vy[last];
+          c.vz[i] = c.vz[last];
+          c.dx[i] = c.dx[last];
+          c.dy[i] = c.dy[last];
+          c.dz[i] = c.dz[last];
+          c.age[i] = c.age[last];
+          c.life[i] = c.life[last];
+          c.baseLen[i] = c.baseLen[last];
+          c.r[i] = c.r[last];
+          c.g[i] = c.g[last];
+          c.b[i] = c.b[last];
+        }
+        c.activeCount = last;
+        continue;
+      }
+
+      c.age[i] = nextAge;
+      const drag = Math.max(0, 1 - dt * 2.2);
+      c.vx[i] *= drag;
+      c.vy[i] *= drag;
+      c.vz[i] *= drag;
+      c.px[i] += c.vx[i] * dt;
+      c.py[i] += c.vy[i] * dt;
+      c.pz[i] += c.vz[i] * dt;
+
+      const u = nextAge / life;
+      const fade = 1 - u;
+      const widthScale = (0.8 + u * 1.4) * Math.max(0.05, fade);
+      const lenScale = c.baseLen[i] * (0.85 + u * 0.45) * Math.max(0.05, fade);
+
+      this._exDir.set(c.dx[i], c.dy[i], c.dz[i]);
+      if (this._exDir.lengthSq() > 0.0001) {
+        this._exDir.normalize();
+        this._cQuat.setFromUnitVectors(this._cAxisZ, this._exDir);
+      } else {
+        this._cQuat.identity();
+      }
+      dummy.position.set(c.px[i], c.py[i], c.pz[i]);
+      dummy.quaternion.copy(this._cQuat);
+      dummy.scale.set(widthScale, widthScale, lenScale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+
+      color.setRGB(c.r[i], c.g[i], c.b[i]);
+      mesh.setColorAt(i, color);
+      i++;
+    }
+
+    dummy.quaternion.identity();
+    mesh.count = c.activeCount;
+    if (c.activeCount > 0) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
@@ -1911,6 +2276,9 @@ export class PlayerController {
       if (this.mode === 'walk' && this.grounded) {
         this.vy = 8.2;
         this.grounded = false;
+        this._coyoteTimer = 0;
+        this._jumpBufferTimer = 0;
+        this._sinceJump = 0;
         this._squashY = 1.18;
         this._squashVel = 1.2;
         this._earBounce = 1.0;
@@ -1951,6 +2319,12 @@ export class PlayerController {
     for (const m of Object.values(this.models)) m.group.visible = false;
 
     // Reset brake lights, steering, angular velocity, suspension & drift slip on mode switch
+    this._coyoteTimer = 0;
+    this._jumpBufferTimer = 0;
+    this._sinceJump = 0;
+    this._jetpackDive = 0;
+    this._jetpackAirspeedNorm = 0;
+    this._contrailAccum = 0;
     this._steerAngle = 0;
     this._yawVel = 0;
     this._accelRate = 0;
@@ -2167,6 +2541,12 @@ export class PlayerController {
     this.speed = 0;
     this._prevSpeed = 0;
     this.vy = 0;
+    this._coyoteTimer = 0;
+    this._jumpBufferTimer = 0;
+    this._sinceJump = 0;
+    this._jetpackDive = 0;
+    this._jetpackAirspeedNorm = 0;
+    this._contrailAccum = 0;
     this.yaw = yaw;
     this.camYaw = yaw;
     this._pitch = 0;
@@ -2241,7 +2621,8 @@ export class PlayerController {
     let targetBobY = 0;
     let targetBearRoll = 0;
     if (isFlying) {
-      targetBobY = Math.sin(t * 5.2) * 0.04;
+      const flutterScale = clamp(1 - this._jetpackAirspeedNorm * 1.4, 0, 1);
+      targetBobY = Math.sin(t * 5.2) * 0.04 * flutterScale;
       targetBearRoll = 0;
     } else if (isWalking) {
       const bounceAmp = (boost ? 0.11 : 0.07) * strideAmt * (1 + climb * 0.25);
@@ -2306,42 +2687,55 @@ export class PlayerController {
     let targetRightElbow = 0.12 + this._landFlex * 0.32;
 
     if (isFlying) {
-      const hoverFlutter = Math.sin(t * 8.5) * 0.06;
-      const armSweep = 0.45 + Math.abs(forward) * (boost ? 0.22 : 0.12);
+      const dive = this._jetpackDive;
+      const flutterScale = clamp(1 - this._jetpackAirspeedNorm * 1.4, 0, 1);
+      const hoverFlutter = Math.sin(t * 8.5) * 0.06 * flutterScale;
+      const legFlutter = Math.sin(t * 6.5) * 0.08 * flutterScale;
+      const baseArmSweep = 0.45 + Math.abs(forward) * (boost ? 0.22 : 0.12);
+      const armSweep = baseArmSweep + (-0.95 - baseArmSweep) * dive;
+      const baseArmFlare = 0.32 + Math.abs(forward) * 0.08;
+      const armFlare = baseArmFlare + (0.20 - baseArmFlare) * dive;
       if (b.leftArm) {
         b.leftArm.rotation.x += (armSweep + hoverFlutter - b.leftArm.rotation.x) * damp8;
-        b.leftArm.rotation.z += (-0.32 - Math.abs(forward) * 0.08 - b.leftArm.rotation.z) * damp8;
+        b.leftArm.rotation.z += (-armFlare - b.leftArm.rotation.z) * damp8;
       }
       if (b.rightArm) {
         b.rightArm.rotation.x += (armSweep - hoverFlutter - b.rightArm.rotation.x) * damp8;
-        b.rightArm.rotation.z += (0.32 + Math.abs(forward) * 0.08 - b.rightArm.rotation.z) * damp8;
+        b.rightArm.rotation.z += (armFlare - b.rightArm.rotation.z) * damp8;
       }
+      const leftLegTarget = (0.28 + legFlutter) * (1 - dive) - 0.36 * dive;
+      const rightLegTarget = (0.24 - legFlutter) * (1 - dive) - 0.42 * dive;
       if (b.leftLeg) {
-        b.leftLeg.rotation.x += (0.28 + Math.sin(t * 6.5) * 0.08 - b.leftLeg.rotation.x) * damp8;
+        b.leftLeg.rotation.x += (leftLegTarget - b.leftLeg.rotation.x) * damp8;
       }
       if (b.rightLeg) {
-        b.rightLeg.rotation.x += (0.24 - Math.sin(t * 6.5) * 0.08 - b.rightLeg.rotation.x) * damp8;
+        b.rightLeg.rotation.x += (rightLegTarget - b.rightLeg.rotation.x) * damp8;
       }
-      targetLeftKnee = -0.20;
-      targetRightKnee = -0.26;
-      targetLeftElbow = 0.20;
-      targetRightElbow = 0.20;
+      targetLeftKnee = -0.20 + (-0.04 - (-0.20)) * dive;
+      targetRightKnee = -0.26 + (-0.04 - (-0.26)) * dive;
+      targetLeftElbow = 0.20 + (0.08 - 0.20) * dive;
+      targetRightElbow = 0.20 + (0.08 - 0.20) * dive;
     } else if (!this.grounded) {
-      // Walk jump pose
+      // Airborne walk jump: blend from takeoff pose to landing leg-reach as vy drops from +4 to -6
+      const reach = clamp((4 - this.vy) / 10, 0, 1);
+      const armRx = -0.45 + (0.24 - (-0.45)) * reach;
+      const armRz = 0.22 + (0.36 - 0.22) * reach;
       if (b.leftArm) {
-        b.leftArm.rotation.x += (-0.45 - b.leftArm.rotation.x) * damp8;
-        b.leftArm.rotation.z += (-0.22 - b.leftArm.rotation.z) * damp8;
+        b.leftArm.rotation.x += (armRx - b.leftArm.rotation.x) * damp8;
+        b.leftArm.rotation.z += (-armRz - b.leftArm.rotation.z) * damp8;
       }
       if (b.rightArm) {
-        b.rightArm.rotation.x += (-0.45 - b.rightArm.rotation.x) * damp8;
-        b.rightArm.rotation.z += (0.22 - b.rightArm.rotation.z) * damp8;
+        b.rightArm.rotation.x += (armRx - b.rightArm.rotation.x) * damp8;
+        b.rightArm.rotation.z += (armRz - b.rightArm.rotation.z) * damp8;
       }
-      if (b.leftLeg) b.leftLeg.rotation.x += (0.35 - b.leftLeg.rotation.x) * damp8;
-      if (b.rightLeg) b.rightLeg.rotation.x += (-0.28 - b.rightLeg.rotation.x) * damp8;
-      targetLeftKnee = -0.45;
-      targetRightKnee = -0.65;
-      targetLeftElbow = 0.52;
-      targetRightElbow = 0.52;
+      const leftLegRx = 0.35 + (0.20 - 0.35) * reach;
+      const rightLegRx = -0.28 + (0.14 - (-0.28)) * reach;
+      if (b.leftLeg) b.leftLeg.rotation.x += (leftLegRx - b.leftLeg.rotation.x) * damp8;
+      if (b.rightLeg) b.rightLeg.rotation.x += (rightLegRx - b.rightLeg.rotation.x) * damp8;
+      targetLeftKnee = -0.45 + (-0.10 - (-0.45)) * reach;
+      targetRightKnee = -0.65 + (-0.14 - (-0.65)) * reach;
+      targetLeftElbow = 0.52 + (0.26 - 0.52) * reach;
+      targetRightElbow = 0.52 + (0.26 - 0.52) * reach;
     } else {
       // Grounded walk / sprint / idle
       const swing = Math.min(1, absSpd / 8) * (boost ? 0.92 : 0.70);
@@ -2523,7 +2917,7 @@ export class PlayerController {
     this._tireSmokeCooldown = Math.max(0, this._tireSmokeCooldown - dt);
     this._tireSprayCooldown = Math.max(0, this._tireSprayCooldown - dt);
     if (jumpUp && !this._prevJumpUp) {
-      this._jumpBufferTimer = 0.12;
+      this._jumpBufferTimer = JUMP_BUFFER_TIME[this.mode] || 0.12;
     } else {
       this._jumpBufferTimer = Math.max(0, this._jumpBufferTimer - dt);
     }
@@ -2574,8 +2968,9 @@ export class PlayerController {
         targetVy = boost ? 28 : 18;
         thrust = 1.0;
       } else if (descend) {
-        targetVy = -20;
-        thrust = 0.1;
+        const powerDive = boost && forward > 0;
+        targetVy = powerDive ? -30 : -20;
+        thrust = powerDive ? 0.35 : 0.1;
       } else if (Math.abs(forward) > 0.1) {
         targetVy = 0;
         thrust = boost ? 0.95 : 0.65;
@@ -2684,19 +3079,47 @@ export class PlayerController {
         this._spawnDustBurst(this.pos.x, groundY, this.pos.z, 4, 1.8 + proximity * 2.2);
       }
 
-      // Dynamic flight pitch & banking roll (or grounded slope alignment)
+      // Dynamic flight pitch, dive leveling, speed-scaled banking roll & wingtip contrail wisps
+      const jpAirspeed3D = Math.hypot(this.vel.x, this.vy, this.vel.z);
+      const airspeedNorm = clamp(jpAirspeed3D / cfg.sprintSpeed, 0, 1);
+      this._jetpackAirspeedNorm = airspeedNorm;
       const orientDamp = 1 - Math.exp(-7.5 * dt);
       if (this.grounded) {
+        this._jetpackDive += (0 - this._jetpackDive) * orientDamp;
+        this._contrailAccum = 0;
         this._sampleTerrainSlope(this.pos.x, this.pos.z, this.yaw, SLOPE_HALF_SPAN.jetpack);
         this._pitch += (this._slope.pitch * 0.45 - this._pitch) * orientDamp;
         this._roll += (this._slope.roll * 0.35 - this._roll) * orientDamp;
       } else {
-        const targetPitch = brakingAir
+        const rawDive = (!brakingAir && descend && forward > 0)
+          ? clamp(-this.vy / 20, 0, 1) * airspeedNorm
+          : 0;
+        this._jetpackDive += (rawDive - this._jetpackDive) * (1 - Math.exp(-8.0 * dt));
+
+        const basePitch = -forward * (boost ? 0.34 : 0.22) + clamp(this.vy * 0.011, -0.16, 0.22);
+        let targetPitch = brakingAir
           ? 0.24
-          : (-forward * (boost ? 0.34 : 0.22) + clamp(this.vy * 0.011, -0.16, 0.22));
-        const targetRoll = clamp(turn * 0.38, -0.38, 0.38);
+          : (basePitch + (-0.85 - basePitch) * rawDive);
+        if (!brakingAir && this.altitude < 6) {
+          const altT = clamp(this.altitude / 6, 0, 1);
+          const minAllowedPitch = -0.25 + (-0.85 - (-0.25)) * altT;
+          if (targetPitch < minAllowedPitch) targetPitch = minAllowedPitch;
+        }
+        const maxRoll = 0.20 + 0.42 * airspeedNorm;
+        const targetRoll = clamp(this._yawVel * (0.35 + 0.65 * airspeedNorm) * 0.24, -maxRoll, maxRoll);
         this._pitch += (targetPitch - this._pitch) * orientDamp;
         this._roll += (targetRoll - this._roll) * orientDamp;
+
+        const emitContrail = jpAirspeed3D > 38 || (Math.abs(this._roll) > 0.4 && jpAirspeed3D > 20);
+        if (emitContrail) {
+          this._contrailAccum += dt * 20;
+          while (this._contrailAccum >= 1) {
+            this._contrailAccum -= 1;
+            this._spawnContrailPair(jpAirspeed3D);
+          }
+        } else {
+          this._contrailAccum = 0;
+        }
       }
     } else {
       // Grounded walking / cycling / driving physics with weighted momentum & responsive angular turn-in
@@ -2859,7 +3282,7 @@ export class PlayerController {
       // Coyote time & jump input buffering for walk, bike & dragon modes
       const canJumpMode = this.mode === 'walk' || this.mode === 'bike' || this.mode === 'dragon';
       if (this.grounded && canJumpMode) {
-        this._coyoteTimer = 0.12;
+        this._coyoteTimer = COYOTE_TIME[this.mode] || 0.12;
       } else {
         this._coyoteTimer = Math.max(0, this._coyoteTimer - dt);
       }
@@ -2870,6 +3293,7 @@ export class PlayerController {
         this.grounded = false;
         this._coyoteTimer = 0;
         this._jumpBufferTimer = 0;
+        this._sinceJump = 0;
         didJump = true;
         this._squashY = 1.16;
         this._squashVel = 1.25;
@@ -2879,13 +3303,16 @@ export class PlayerController {
       }
 
       // Downhill slope snap prevents micro-hopping on Libe Slope; variable jump height & apex hang in walk mode
-      const slopeSnapTol = 0.28 + Math.abs(this.speed) * 0.008;
+      const absSpdSnap = Math.abs(this.speed);
+      const slopeSnapTol = Math.min(0.9, Math.max(0.28 + absSpdSnap * 0.008, absSpdSnap * dt * 0.6 + 0.05));
       if (wasGrounded && !didJump && this.pos.y > groundY && (this.pos.y - groundY) <= slopeSnapTol) {
         this.pos.y = groundY;
         this.vy = 0;
         this.grounded = true;
+        this._sinceJump = 0;
       } else if (!this.grounded || this.pos.y > groundY + 0.05) {
-        if (this.mode === 'walk' && !jumpUp && this.vy > 4.2) {
+        if (!didJump) this._sinceJump += dt;
+        if (this.mode === 'walk' && !jumpUp && this.vy > 4.2 && this._sinceJump >= JUMP_CUT_GRACE) {
           this.vy *= Math.exp(-9.5 * dt);
         }
         const grav = (this.mode === 'walk' && Math.abs(this.vy) < 2.2) ? 22 : 28;
@@ -2895,11 +3322,13 @@ export class PlayerController {
           this.pos.y = groundY;
           this.vy = 0;
           this.grounded = true;
+          this._sinceJump = 0;
         }
       } else {
         this.pos.y = groundY;
         this.vy = 0;
         this.grounded = true;
+        this._sinceJump = 0;
       }
       this.altitude = Math.max(0, this.pos.y - groundY);
 
@@ -3056,9 +3485,10 @@ export class PlayerController {
       this._earBounce = Math.min(1, impact * 0.08);
       this._camDipVel += Math.min(4.2, impact * 0.2);
       this._spawnLandingDust(impact);
-      if (prevVy < -4.0 || this.mode === 'dragon') {
+      const landSurf = this._footSurface(this.pos.x, this.pos.z);
+      if (prevVy < -4.0 || this.mode === 'dragon' || landSurf === 'rain') {
         const ringScale = clamp(1.9 + impact * 0.14, 2.0, 4.2);
-        const ringTint = this.mode === 'dragon' ? 0xffa670 : DUST_TINTS[this._surfaceCondition()].ring;
+        const ringTint = this.mode === 'dragon' ? 0xffa670 : (DUST_TINTS[landSurf] || DUST_TINTS.autumn).ring;
         this._spawnLandingRing(this.pos.x, this.pos.y, this.pos.z, ringScale, ringTint);
       }
       this.audio?.playLand?.(impact);
@@ -3084,10 +3514,15 @@ export class PlayerController {
           const absSpd = Math.abs(this.speed);
           const steep = Math.max(this._climb, this._descend);
           const sprinting = boost && absSpd > 8;
-          if (sprinting || (steep > 0.45 && absSpd > 3)) {
+          const surf = this._footSurface(this.pos.x, this.pos.z);
+          const walkingEmit = absSpd > 3 && (surf === 'snow' || surf === 'rain' || surf === 'path');
+          if (sprinting || (steep > 0.45 && absSpd > 3) || walkingEmit) {
             // The planted foot at each crossing: left on even strides, right on odd, swapped when backpedaling
             const side = ((strideIdx & 1) === 0 ? -1 : 1) * (this.speed < 0 ? -1 : 1);
-            this._spawnFootDust(side, sprinting ? clamp(absSpd / 20, 0.5, 1) : 0.35 + steep * 0.3, false);
+            const footIntensity = sprinting
+              ? clamp(absSpd / 20, 0.5, 1)
+              : (steep > 0.45 ? 0.35 + steep * 0.3 : 0.32);
+            this._spawnFootDust(side, footIntensity, false, sprinting);
           }
           this.audio?.playFootstep?.(boost, this.cameraMode === 'firstPerson');
         }
@@ -3141,8 +3576,9 @@ export class PlayerController {
     this.audio?.setVehicleMotion?.(this.mode, speedNorm, boost, driftNorm);
     this.audio?.updateAmbient?.(this.pos, dt);
 
-    // Update single-draw-call instanced particle system & pooled landing rings
+    // Update single-draw-call instanced particle system, contrails & pooled landing rings
     this._updateParticles(dt);
+    this._updateContrails(dt);
     this._updateLandingRings(dt);
 
     // Speed-reactive zero-GC multi-mode camera (spring-damped follow/shoulder, velocity look-ahead, dynamic FOV)
@@ -3322,9 +3758,13 @@ export class PlayerController {
 
     // Subtle banking tilt in jetpack / dragon / bike turns, zeroed in walk/idle
     const canBankCam = this.mode === 'jetpack' || this.mode === 'dragon' || this.mode === 'bike';
-    const targetCamRoll = canBankCam
-      ? clamp(-turn * (0.3 + speedNorm * 0.7) * 0.045, -0.045, 0.045)
-      : 0;
+    let targetCamRoll = 0;
+    if (this.mode === 'jetpack') {
+      const jpMaxCamRoll = 0.045 + 0.045 * this._jetpackAirspeedNorm;
+      targetCamRoll = clamp(-turn * (0.3 + speedNorm * 0.7) * jpMaxCamRoll, -jpMaxCamRoll, jpMaxCamRoll);
+    } else if (canBankCam) {
+      targetCamRoll = clamp(-turn * (0.3 + speedNorm * 0.7) * 0.045, -0.045, 0.045);
+    }
     this._camRoll += (targetCamRoll - this._camRoll) * (1 - Math.exp(-6.0 * dt));
 
     this.camera.lookAt(this._smoothLookAt);

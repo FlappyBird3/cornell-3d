@@ -3184,6 +3184,34 @@ export function buildStreetscape(ctx) {
       color: 0xffffff,
     });
 
+    // High-mount rear center brake-light bar (CHMSL)
+    const chmslGeo = new THREE.BoxGeometry(0.92, 0.11, 0.05);
+    chmslGeo.translate(0, 3.08, -6.115);
+    const chmslMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+    });
+
+    // Paired front+rear amber turn signals: -X is right (curb-side), +X is left (street-side)
+    const trF = new THREE.BoxGeometry(0.24, 0.14, 0.06);
+    trF.translate(-1.14, 0.96, 6.115);
+    const trR = new THREE.BoxGeometry(0.24, 0.16, 0.06);
+    trR.translate(-1.14, 1.24, -6.115);
+    const turnRightGeo = mergeGeometries([trF, trR]);
+    trF.dispose();
+    trR.dispose();
+
+    const tlF = new THREE.BoxGeometry(0.24, 0.14, 0.06);
+    tlF.translate(1.14, 0.96, 6.115);
+    const tlRear = new THREE.BoxGeometry(0.24, 0.16, 0.06);
+    tlRear.translate(1.14, 1.24, -6.115);
+    const turnLeftGeo = mergeGeometries([tlF, tlRear]);
+    tlF.dispose();
+    tlRear.dispose();
+
+    const turnSignalMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+    });
+
     const headsignGeo = new THREE.PlaneGeometry(1.9, 0.3);
     headsignGeo.translate(0, 2.92, 6.125);
     const headsign30Tex = makeHeadsignTexture('30 SHOPS @ ITHACA MALL');
@@ -3212,6 +3240,9 @@ export function buildStreetscape(ctx) {
       new THREE.InstancedMesh(wheelGeo, wheelMat, BUS_COUNT),
       new THREE.InstancedMesh(headlightGeo, headlightMat, BUS_COUNT),
       new THREE.InstancedMesh(taillightGeo, taillightMat, BUS_COUNT),
+      new THREE.InstancedMesh(chmslGeo, chmslMat, BUS_COUNT),
+      new THREE.InstancedMesh(turnRightGeo, turnSignalMat, BUS_COUNT),
+      new THREE.InstancedMesh(turnLeftGeo, turnSignalMat, BUS_COUNT),
     ];
     const headsign30Mesh = new THREE.InstancedMesh(headsignGeo, headsign30Mat, 2);
     const headsign81Mesh = new THREE.InstancedMesh(headsignGeo, headsign81Mat, 2);
@@ -3248,6 +3279,9 @@ export function buildStreetscape(ctx) {
     const busConeMat = new THREE.Matrix4();
     const tailColor = new THREE.Color();
     const taillightMesh = busPartMeshes[7];
+    const chmslMesh = busPartMeshes[8];
+    const turnRightMesh = busPartMeshes[9];
+    const turnLeftMesh = busPartMeshes[10];
 
     const updateBuses = (_elapsed, dt, state) => {
       const stepDt = Math.min(dt || 0, 0.1);
@@ -3274,15 +3308,16 @@ export function buildStreetscape(ctx) {
       headConeMesh.visible = headConeMat.opacity >= 0.01;
       const updateCones = headConeMesh.visible || stepDt === 0;
       const tlDayBase = preset === 'night' ? 0.42 : (preset === 'day' ? 0.26 : 0.34);
+      const busElapsed = Number.isFinite(_elapsed) ? _elapsed : 0;
 
       for (let i = 0; i < BUS_COUNT; i++) {
         const b = buses[i];
 
-        // Clear served stop once bus has traveled at least 3 m past it
+        // Clear served stop once bus has traveled at least 3.5 m past it
         if (b.servedStop >= 0) {
           let past = (b.d - stopArcs[b.servedStop]) * b.dir;
           past = ((past % totalLen) + totalLen) % totalLen;
-          if (past >= 3.0 && past < totalLen * 0.5) {
+          if (past >= 3.5 && past < totalLen * 0.5) {
             b.servedStop = -1;
           }
         }
@@ -3306,6 +3341,7 @@ export function buildStreetscape(ctx) {
         const cornerCap = cruiseSpeed - (cruiseSpeed - cornerFloor) * turnFrac;
 
         let targetSpeed = cornerCap;
+        let stopApproachDist = totalLen;
         if (b.dwell > 0) {
           if (b.speed === 0) b.dwell = Math.max(0, b.dwell - stepDt);
           targetSpeed = 0;
@@ -3321,6 +3357,7 @@ export function buildStreetscape(ctx) {
               nearestStop = s;
             }
           }
+          stopApproachDist = minAhead;
           if (minAhead < 0.35 && nearestStop >= 0) {
             b.dwell = busStops[nearestStop].dwell;
             b.servedStop = nearestStop;
@@ -3458,6 +3495,24 @@ export function buildStreetscape(ctx) {
         const bBright = 0.03 + b.brakeGlow * 0.07;
         taillightMesh.setColorAt(i, tailColor.setRGB(rBright, gBright, bBright));
 
+        // High-mount center brake bar (CHMSL): bright red when braking, dark dim-red while cruising
+        const chmslAmt = b.brakeGlow > 0.15 ? Math.min(1, (b.brakeGlow - 0.15) / 0.35) : 0;
+        chmslMesh.setColorAt(
+          i,
+          tailColor.setRGB(0.14 + chmslAmt * 0.86, 0.015 + chmslAmt * 0.125, 0.015 + chmslAmt * 0.055)
+        );
+
+        // Deterministic ~1.8 Hz smooth-square amber blinkers: curb-side approach/dwell, street-side pull-out, 4-way crosswalk hazard
+        const blinkWave = Math.sin(busElapsed * 1.8 * Math.PI * 2 + i * 0.7);
+        const blinkAmt = 0.5 + 0.5 * Math.tanh(4.5 * blinkWave);
+        const hazardOn = b.yieldCw >= 0;
+        const rightSignalOn = hazardOn || b.dwell > 1.2 || (b.dwell === 0 && stopApproachDist < 22);
+        const leftSignalOn = hazardOn || (b.dwell > 0 && b.dwell <= 1.2) || (b.dwell === 0 && b.servedStop >= 0);
+        const rSig = rightSignalOn ? blinkAmt : 0;
+        const lSig = leftSignalOn ? blinkAmt : 0;
+        turnRightMesh.setColorAt(i, tailColor.setRGB(0.22 + rSig * 0.78, 0.12 + rSig * 0.54, 0.02 + rSig * 0.04));
+        turnLeftMesh.setColorAt(i, tailColor.setRGB(0.22 + lSig * 0.78, 0.12 + lSig * 0.54, 0.02 + lSig * 0.04));
+
         // Dual front emissive headlight cones (indices i*2 and i*2+1)
         if (updateCones) {
           busConeObj.rotation.set(0.08, 0, 0);
@@ -3484,6 +3539,9 @@ export function buildStreetscape(ctx) {
         busPartMeshes[p].instanceMatrix.needsUpdate = true;
       }
       if (taillightMesh.instanceColor) taillightMesh.instanceColor.needsUpdate = true;
+      if (chmslMesh.instanceColor) chmslMesh.instanceColor.needsUpdate = true;
+      if (turnRightMesh.instanceColor) turnRightMesh.instanceColor.needsUpdate = true;
+      if (turnLeftMesh.instanceColor) turnLeftMesh.instanceColor.needsUpdate = true;
       if (updateCones) headConeMesh.instanceMatrix.needsUpdate = true;
       headsign30Mesh.instanceMatrix.needsUpdate = true;
       headsign81Mesh.instanceMatrix.needsUpdate = true;
@@ -6366,6 +6424,8 @@ export function buildStreetscape(ctx) {
     }
   }
 
+  let patioPoolMat = null;
+  let patioPoolMesh = null;
   // =========================================================================
   // Collegetown Bagels & Willard Straight Café Patios: Bistro Lights, Table Lanterns & Seated Diners
   // =========================================================================
@@ -6446,6 +6506,82 @@ export function buildStreetscape(ctx) {
     }
     addMerged(frameGeos, ironMat, 'CafePatioFrames');
     addMerged(glowGeos, cafeGlowMat, 'CafePatioLights');
+
+    // Warm evening ground-light pools beneath Ho Plaza & Collegetown Bagels streetlamps and café tables (0 dynamic lights)
+    {
+      const poolCanvas = document.createElement('canvas');
+      poolCanvas.width = poolCanvas.height = 128;
+      const pctx = poolCanvas.getContext('2d');
+      if (pctx) {
+        const grad = pctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+        grad.addColorStop(0.0, 'rgba(255, 206, 128, 0.92)');
+        grad.addColorStop(0.32, 'rgba(255, 174, 82, 0.56)');
+        grad.addColorStop(0.68, 'rgba(240, 134, 44, 0.18)');
+        grad.addColorStop(1.0, 'rgba(220, 110, 30, 0.0)');
+        pctx.fillStyle = grad;
+        pctx.fillRect(0, 0, 128, 128);
+      }
+      const poolTex = new THREE.CanvasTexture(poolCanvas);
+      poolTex.colorSpace = THREE.SRGBColorSpace;
+
+      const poolSpecs = [];
+      for (const [tx, tz] of hoTables) poolSpecs.push({ x: tx, z: tz, r: 3.3, isTable: true });
+      for (let z = 65; z <= 220; z += 22) {
+        poolSpecs.push({ x: -45, z, r: 4.8, isTable: false });
+        poolSpecs.push({ x: z >= 210 ? -14 : -12, z, r: 4.8, isTable: false });
+      }
+      for (const [tx, tz] of ctbTables) poolSpecs.push({ x: tx, z: tz, r: 3.1, isTable: true });
+      for (const [lx, lz] of ctbLamps) poolSpecs.push({ x: lx, z: lz, r: 4.6, isTable: false });
+
+      const poolGeo = new THREE.PlaneGeometry(2, 2);
+      poolGeo.rotateX(-Math.PI / 2);
+      patioPoolMat = new THREE.MeshBasicMaterial({
+        map: poolTex,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+      patioPoolMat.name = 'PatioLightPoolMat';
+
+      patioPoolMesh = new THREE.InstancedMesh(poolGeo, patioPoolMat, poolSpecs.length);
+      patioPoolMesh.name = 'PatioLightPools';
+      patioPoolMesh.castShadow = false;
+      patioPoolMesh.receiveShadow = false;
+      patioPoolMesh.renderOrder = 2;
+
+      const poolDummy = new THREE.Object3D();
+      const poolUp = new THREE.Vector3(0, 1, 0);
+      const poolNormal = new THREE.Vector3();
+      const poolQuat = new THREE.Quaternion();
+      const tablePoolCol = new THREE.Color('#ffbd6e');
+      const lampPoolCol = new THREE.Color('#ffd08a');
+
+      for (let i = 0; i < poolSpecs.length; i++) {
+        const ps = poolSpecs[i];
+        const inHoPaver = ps.x >= -45 && ps.x <= -11 && ps.z >= 92 && ps.z <= 184;
+        const py = getHeight(ps.x, ps.z) + (inHoPaver ? 0.16 : 0.04);
+        const hx = (getHeight(ps.x + 1, ps.z) - getHeight(ps.x - 1, ps.z)) * 0.5;
+        const hz = (getHeight(ps.x, ps.z + 1) - getHeight(ps.x, ps.z - 1)) * 0.5;
+        poolNormal.set(-hx, 1, -hz).normalize();
+        poolQuat.setFromUnitVectors(poolUp, poolNormal);
+
+        poolDummy.position.set(ps.x, py, ps.z);
+        poolDummy.quaternion.copy(poolQuat);
+        poolDummy.scale.set(ps.r, 1, ps.r);
+        poolDummy.updateMatrix();
+        patioPoolMesh.setMatrixAt(i, poolDummy.matrix);
+        patioPoolMesh.setColorAt(i, ps.isTable ? tablePoolCol : lampPoolCol);
+      }
+      patioPoolMesh.instanceMatrix.needsUpdate = true;
+      if (patioPoolMesh.instanceColor) patioPoolMesh.instanceColor.needsUpdate = true;
+      patioPoolMesh.visible = false;
+      group.add(patioPoolMesh);
+    }
 
     // Seated diners: 2-3 per free table on the two benches, facing across the tabletop
     const SEAT_Y = 0.485;
@@ -7061,13 +7197,17 @@ export function buildStreetscape(ctx) {
   {
     const lampDayCol = new THREE.Color('#ffe2a8');
     const lampWarmCol = new THREE.Color('#ffb45a');
+    const cafeDayCol = new THREE.Color('#ffcf86');
+    const cafeTungstenCol = new THREE.Color('#ffb35c');
     const updateStreetscapeGlow = (_elapsed, dt, state) => {
       const preset = state && state.timePreset
         ? String(state.timePreset).toLowerCase()
         : (state && state.isNight ? 'night' : 'day');
       const weather = state && state.weather ? String(state.weather).toLowerCase() : '';
-      const rainMult = (weather.includes('rain') || weather.includes('storm')) ? 1.15 : 1.0;
+      const isRain = weather.includes('rain') || weather.includes('storm');
+      const rainMult = isRain ? 1.15 : 1.0;
       const alpha = Math.min(1, (dt || 0.016) * 3.0);
+      const elapsed = Number.isFinite(_elapsed) ? _elapsed : 0;
 
       const lampTarget = (preset === 'night' ? 2.1 : (preset === 'sunset' ? 1.45 : 0.35)) * rainMult;
       const shelterTarget = (preset === 'night' ? 1.55 : (preset === 'sunset' ? 1.0 : 0.3)) * rainMult;
@@ -7077,13 +7217,23 @@ export function buildStreetscape(ctx) {
       lampGlowMat.emissiveIntensity += (lampTarget - lampGlowMat.emissiveIntensity) * alpha;
       shelterGlowMat.emissiveIntensity += (shelterTarget - shelterGlowMat.emissiveIntensity) * alpha;
       blueLightMat.emissiveIntensity += (blueTarget - blueLightMat.emissiveIntensity) * alpha;
-      // Café lanterns: dark by day, full by 17:30, dimmed after the 23:30 close
+      // Café lanterns: dark by day, full by 17:30, dimmed after the 23:30 close, with slow ±3.5% tungsten breath
       const hour = resolveCampusHour(state);
       const afterMidnight = hour < 12 ? hour + 24 : hour;
-      const cafeTarget = 0.12
+      const cafeBase = 0.12
         + 1.73 * smooth01(16.5, 17.5, afterMidnight) * (1 - smooth01(23.5, 24.5, afterMidnight))
         + 0.4 * smooth01(18, 20, afterMidnight) * (1 - smooth01(23.5, 24.5, afterMidnight));
-      cafeGlowMat.emissiveIntensity += (cafeTarget - cafeGlowMat.emissiveIntensity) * alpha;
+      const filamentBreath = cafeBase > 0.2
+        ? (1 + 0.035 * Math.sin(elapsed * 0.85) * Math.cos(elapsed * 0.37))
+        : 1;
+      cafeGlowMat.emissiveIntensity += (cafeBase * filamentBreath - cafeGlowMat.emissiveIntensity) * alpha;
+      cafeGlowMat.emissive.lerp(preset === 'day' ? cafeDayCol : cafeTungstenCol, alpha);
+      if (patioPoolMat) {
+        const poolBase = preset === 'night' ? 0.36 : (preset === 'sunset' ? 0.22 : 0);
+        const poolTarget = poolBase * (isRain ? 1.18 : 1.0);
+        patioPoolMat.opacity += (poolTarget - patioPoolMat.opacity) * alpha;
+        if (patioPoolMesh) patioPoolMesh.visible = patioPoolMat.opacity > 0.005;
+      }
       laptopScreenMat.emissiveIntensity += (laptopTarget - laptopScreenMat.emissiveIntensity) * alpha;
       const gatewayTarget = preset === 'night' ? 0.55 : (preset === 'sunset' ? 0.3 : 0);
       for (const m of gatewayFaceMats) m.emissiveIntensity += (gatewayTarget - m.emissiveIntensity) * alpha;

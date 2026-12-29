@@ -769,11 +769,15 @@ export class MinigameManager {
     this._triggerBurst(pos.x, pos.y, pos.z, color, 1.7, 0.75);
   }
 
-  _triggerFinishBurst(pos, medal) {
+  _triggerFinishBurst(pos, medal, isImprovement = false) {
     const color = MEDAL_COLORS[medal];
     this._triggerBurst(pos.x, pos.y + 0.5, pos.z, '#ffffff', 0.7, 0.3);
     this._triggerBurst(pos.x, pos.y + 0.25, pos.z, color, 1.3, 0.7);
     this._triggerBurst(pos.x, pos.y, pos.z, color, 2.2, 1.1);
+    if (isImprovement) {
+      // Extra celebratory gold halo ring when beating a prior personal best
+      this._triggerBurst(pos.x, pos.y + 0.65, pos.z, '#ffd700', 2.85, 1.35);
+    }
   }
 
   _updateBursts(dt) {
@@ -818,15 +822,16 @@ export class MinigameManager {
     this._cfPh = new Float32Array(CONFETTI_CAP);
   }
 
-  _triggerConfetti(x, y, z, tier = 'silver') {
+  _triggerConfetti(x, y, z, tier = 'silver', extraGold = false) {
     const mesh = this._confettiMesh;
     if (!mesh) return;
     const red = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    const n = red ? 30 : (tier === 'gold' ? 160 : (tier === 'bronze' ? 70 : 110));
+    const baseN = red ? 30 : (tier === 'gold' ? 160 : (tier === 'bronze' ? 70 : 110));
+    const n = extraGold ? Math.min(CONFETTI_CAP, red ? 45 : baseN + 40) : baseN;
     const col = this._cfC, d = this._cfD;
     const season = typeof window !== 'undefined' ? window.__CORNELL__?.weather?.season : null;
     const accents = CONFETTI_SEASON_ACCENTS[season] || CONFETTI_SEASON_ACCENTS.autumn;
-    const whiteEnd = tier === 'gold' ? 0.68 : 0.76;
+    const whiteEnd = extraGold ? 0.56 : (tier === 'gold' ? 0.68 : 0.76);
     for (let i = 0; i < n; i++) {
       const i3 = i * 3, i2 = i * 2;
       const px = x + ((i & 1) ? 1.6 : -1.6) + (Math.random() - 0.5) * 0.4;
@@ -840,7 +845,8 @@ export class MinigameManager {
       this._cfL[i] = 3.0 + Math.random() * 1.2;
       this._cfPh[i] = Math.random() * 6.28;
       const r = i / n;
-      mesh.setColorAt(i, col.set(r < 0.45 ? '#B31B1B' : (r < whiteEnd ? '#ffffff' : accents[(i >> 1) & 1])));
+      const accentCol = (extraGold && (i & 3) === 0) ? '#ffd700' : accents[(i >> 1) & 1];
+      mesh.setColorAt(i, col.set(r < 0.42 ? '#B31B1B' : (r < whiteEnd ? '#ffffff' : accentCol)));
       d.position.set(px, py, pz);
       d.rotation.set(this._cfR[i3], this._cfR[i3 + 1], this._cfR[i3 + 2]);
       d.scale.setScalar(1);
@@ -1491,12 +1497,25 @@ export class MinigameManager {
     };
   }
 
+  _formatBestDelta(prevBest, elapsed) {
+    if (prevBest === null || prevBest === undefined) {
+      return { label: 'FIRST RECORD!', isNewBest: true, isImprovement: false, delta: 0 };
+    }
+    if (elapsed < prevBest) {
+      const diff = prevBest - elapsed;
+      return { label: `NEW BEST! (-${diff.toFixed(1)}s)`, isNewBest: true, isImprovement: true, delta: -diff };
+    }
+    const diff = elapsed - prevBest;
+    return { label: `BEST ${prevBest.toFixed(1)}s (+${diff.toFixed(1)}s)`, isNewBest: false, isImprovement: false, delta: diff };
+  }
+
   _recordBest(run, elapsed) {
-    const prev = run.bestSec;
-    if (prev !== null && elapsed >= prev) return `BEST ${prev.toFixed(1)}s`;
-    // A zero-length run would be rejected on reload, so floor at the display precision
-    run.bestSec = Math.max(0.1, elapsed);
-    return 'NEW BEST!';
+    const res = this._formatBestDelta(run.bestSec, elapsed);
+    if (res.isNewBest) {
+      // A zero-length run would be rejected on reload, so floor at the display precision
+      run.bestSec = Math.max(0.1, elapsed);
+    }
+    return res;
   }
 
   _announceSplit(cp, idx, total) {
@@ -1881,20 +1900,20 @@ export class MinigameManager {
           this.heist.searchlights.forEach((s) => { s.pivot.visible = false; });
           this._objectiveBeacon.group.visible = false;
           this._triggerBurst(this.heist.targetPos.x, this.heist.targetPos.y, this.heist.targetPos.z, '#ff6d00');
-          this._triggerFinishBurst(pPos, 'gold');
-          this._triggerConfetti(pPos.x, pPos.y, pPos.z, 'gold');
-
           const secs = this.heist.timer.toFixed(1);
-          const pbNote = this._recordBest(this.heist, Number(secs));
+          const pb = this._recordBest(this.heist, Number(secs));
+          this._triggerFinishBurst(pPos, 'gold', pb.isImprovement);
+          this._triggerConfetti(pPos.x, pPos.y, pPos.z, 'gold', pb.isImprovement);
           writeStorage(HEIST_BEST_STORAGE_KEY, { completed: true, bestSec: this.heist.bestSec });
-          this.hud.addChat('SYSTEM', `PUMPKIN PLANTED ON MCGRAW TOWER in ${secs}s (${pbNote})! Cornell Daily Sun is writing a front-page story!`, true);
+          this.hud.addChat('SYSTEM', `PUMPKIN PLANTED ON MCGRAW TOWER in ${secs}s (${pb.label})! Cornell Daily Sun is writing a front-page story!`, true);
           const badgeNote = this._announceNewBadges();
           this.hud.showBanner(
             'LEGENDARY PRANK COMPLETE',
             `PLANTED IN ${secs}s`,
-            `The 1997 Pumpkin now crowns McGraw Tower! Go Big Red! [${pbNote}]${badgeNote}`
+            `The 1997 Pumpkin now crowns McGraw Tower! Go Big Red! [${pb.label}]${badgeNote}`
           );
-          const lead = this.audio.playFanfare?.('gold', pbNote === 'NEW BEST!') || 0;
+          const lead = this.audio.playFanfare?.('gold', pb.isNewBest) || 0;
+          if (pb.isImprovement) this.audio.playRecordChime?.(true);
           this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99], 0.8, lead * 0.85);
           this._syncHeistStatus();
         }
@@ -1927,19 +1946,20 @@ export class MinigameManager {
         this._objectiveBeacon.group.visible = false;
         this._triggerBurst(this.louiesRun.targetPos.x, this.louiesRun.targetPos.y - 1.2, this.louiesRun.targetPos.z, '#ef3340');
         const secs = this.louiesRun.timer.toFixed(1);
-        const pbNote = this._recordBest(this.louiesRun, Number(secs));
-        const tier = pbNote === 'NEW BEST!' ? 'gold' : 'silver';
-        this._triggerFinishBurst(pPos, tier);
-        this._triggerConfetti(pPos.x, pPos.y, pPos.z, tier);
+        const pb = this._recordBest(this.louiesRun, Number(secs));
+        const tier = pb.isNewBest ? 'gold' : 'silver';
+        this._triggerFinishBurst(pPos, tier, pb.isImprovement);
+        this._triggerConfetti(pPos.x, pPos.y, pPos.z, tier, pb.isImprovement);
         writeStorage(LOUIES_BEST_STORAGE_KEY, this.louiesRun.bestSec);
-        this.hud.addChat('LOUIES', `Fresh Cajun fries & chicken parm sub served in ${secs}s (${pbNote})!`, true);
+        this.hud.addChat('LOUIES', `Fresh Cajun fries & chicken parm sub served in ${secs}s (${pb.label})!`, true);
         const badgeNote = this._announceNewBadges();
         this.hud.showBanner(
           "LOUIE'S LUNCH",
           `ORDER UP IN ${secs}s`,
-          `Cajun fries & milkshake secured before 3 AM! [${pbNote}]${badgeNote}`
+          `Cajun fries & milkshake secured before 3 AM! [${pb.label}]${badgeNote}`
         );
-        this.audio.playFanfare?.(tier, pbNote === 'NEW BEST!');
+        this.audio.playFanfare?.(tier, pb.isNewBest);
+        if (pb.isImprovement) this.audio.playRecordChime?.(true);
         this.hud.updateMissionCard({ active: false });
       } else {
         this.hud.updateMissionCard({
@@ -2018,9 +2038,9 @@ export class MinigameManager {
             // Challenge completed!
             const elapsed = Number(this.challenge.timer.toFixed(1));
             const prevBest = this.challengeBestTimes[cfg.id];
-            const isNewBest = prevBest === undefined || elapsed < prevBest;
-            if (isNewBest) {
-              this.challengeBestTimes[cfg.id] = elapsed;
+            const pb = this._formatBestDelta(prevBest, elapsed);
+            if (pb.isNewBest) {
+              this.challengeBestTimes[cfg.id] = Math.max(0.1, elapsed);
               this._saveChallengeBests();
             }
             this._syncPadVisuals();
@@ -2028,10 +2048,10 @@ export class MinigameManager {
             const medalNote = MEDAL_LABELS[medal];
             const beatPar = elapsed <= cfg.parSec;
             const parNote = beatPar ? `PAR ${cfg.parSec}s BEATEN` : `PAR ${cfg.parSec}s`;
-            const pbNote = isNewBest ? ' · NEW BEST!' : ` · BEST ${prevBest.toFixed(1)}s`;
+            const pbNote = ` · ${pb.label}`;
 
-            this._triggerFinishBurst(pPos, medal);
-            this._triggerConfetti(pPos.x, pPos.y, pPos.z, medal);
+            this._triggerFinishBurst(pPos, medal, pb.isImprovement);
+            this._triggerConfetti(pPos.x, pPos.y, pPos.z, medal, pb.isImprovement);
             this._deactivateAllMissions({ setCooldown: true });
             this.hud.updateMissionCard({ active: false });
             this.hud.addChat(
@@ -2046,7 +2066,8 @@ export class MinigameManager {
               `${cfg.victoryLore} [${medalNote} · ${parNote}${pbNote}]${badgeNote}`,
               5200
             );
-            const lead = this.audio.playFanfare?.(medal, isNewBest) || 0;
+            const lead = this.audio.playFanfare?.(medal, pb.isNewBest) || 0;
+            if (pb.isImprovement) this.audio.playRecordChime?.(true);
             this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25], 0.8, lead * 0.85);
             return;
           }

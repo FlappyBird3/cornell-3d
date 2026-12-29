@@ -2291,29 +2291,81 @@ export function buildStreetscape(ctx) {
       parent.add(tg);
     };
 
-    const addSeatedStudent = (parent, sx, sy, sz, yaw, hoodieMat, leanForward = 0.2) => {
+    const addSeatedStudent = (parent, sx, sy, sz, yaw, hoodieMat, leanForward = 0.2, pose = 'study', partnerDir = 0) => {
       const st = new THREE.Group();
       st.position.set(sx, sy, sz);
       st.rotation.y = yaw;
+      const dir = partnerDir !== 0 ? Math.sign(partnerDir) : (yaw >= 0 ? 1 : -1);
+      const isRelaxed = pose === 'relaxed';
+      const isChat = pose === 'chat';
+
       const thighs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.15, 0.40), jeansMat);
-      thighs.position.set(0, 0.08, 0.08);
+      thighs.position.set(0, 0.08, isRelaxed ? 0.09 : 0.08);
       st.add(thighs);
+
       const shins = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.15), jeansMat);
-      shins.position.set(0, -0.18, 0.24);
+      if (isRelaxed) {
+        shins.position.set(0, -0.19, 0.29);
+        shins.rotation.set(-0.34, dir * 0.06, dir * 0.06);
+      } else if (isChat) {
+        shins.position.set(0, -0.18, 0.25);
+        shins.rotation.set(-0.10, dir * 0.08, 0);
+      } else {
+        shins.position.set(0, -0.18, 0.24);
+      }
       st.add(shins);
+
       const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.54, 0.24), hoodieMat);
-      torso.position.set(0, 0.41, 0.02);
-      torso.rotation.x = leanForward;
+      if (isRelaxed) {
+        torso.position.set(0, 0.41, -0.04);
+        torso.rotation.set(-0.14, dir * 0.08, 0);
+      } else if (isChat) {
+        torso.position.set(0, 0.41, 0.01);
+        torso.rotation.set(Math.min(leanForward, 0.12), dir * 0.28, -dir * 0.05);
+      } else {
+        torso.position.set(0, 0.41, 0.02);
+        torso.rotation.x = leanForward;
+      }
       torso.castShadow = true;
       st.add(torso);
+
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 7, 6), skinMat);
-      head.position.set(0, 0.80, 0.09);
-      head.rotation.x = 0.28;
+      if (isRelaxed) {
+        head.position.set(0, 0.79, -0.03);
+        head.rotation.set(-0.06, dir * 0.24, -dir * 0.06);
+      } else if (isChat) {
+        head.position.set(dir * 0.03, 0.80, 0.06);
+        head.rotation.set(0.04, dir * 0.42, -dir * 0.08);
+      } else {
+        head.position.set(0, 0.80, 0.09);
+        head.rotation.x = 0.28;
+      }
       st.add(head);
+
       for (const ax of [-0.21, 0.21]) {
         const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.34, 0.11), hoodieMat);
-        arm.position.set(ax, 0.42, 0.18);
-        arm.rotation.x = -1.12;
+        if (isRelaxed) {
+          if (ax * dir > 0) {
+            // One arm draped casually along the bench backrest
+            arm.position.set(ax * 1.18, 0.56, -0.08);
+            arm.rotation.set(0.18, 0, -Math.sign(ax) * 1.18);
+          } else {
+            // Other arm resting in lap
+            arm.position.set(ax * 0.88, 0.34, 0.15);
+            arm.rotation.set(-0.82, 0, Math.sign(ax) * 0.24);
+          }
+        } else if (isChat) {
+          if (ax * dir > 0) {
+            arm.position.set(ax, 0.44, 0.16);
+            arm.rotation.set(-0.88, dir * 0.22, -Math.sign(ax) * 0.12);
+          } else {
+            arm.position.set(ax * 0.92, 0.36, 0.16);
+            arm.rotation.set(-0.96, 0, Math.sign(ax) * 0.18);
+          }
+        } else {
+          arm.position.set(ax, 0.42, 0.18);
+          arm.rotation.x = -1.12;
+        }
         st.add(arm);
       }
       parent.add(st);
@@ -2422,7 +2474,7 @@ export function buildStreetscape(ctx) {
       group.add(vg);
     };
 
-    const addStudyBenchVignette = (x, z, rotY, variant) => {
+    const addStudyBenchVignette = (x, z, rotY, variant, pose = null) => {
       const y = getHeight(x, z);
       const vg = new THREE.Group();
       vg.position.set(x, y, z);
@@ -2431,38 +2483,57 @@ export function buildStreetscape(ctx) {
       const v = ((variant % 5) + 5) % 5;
 
       if (v === 2) {
-        // Solo reader holding an open hardcover book with insulated thermos beside them
-        addSeatedStudent(vg, -0.26, seatY, -0.02, 0.08, hoodieMats[variant % 4], 0.22);
-        addOpenHardcoverBook(vg, -0.23, seatY + 0.26, 0.29, 0.08, -0.42, bookMats[(variant + 1) % 4]);
-        addThermos(vg, 0.34, seatY, 0.06, redMat);
-        addStudyBooks(vg, 0.58, seatY, 0.02, -0.22, bookMats[variant % 4]);
+        // Solo reader with open hardcover book and insulated thermos beside them
+        const p = pose || 'study';
+        addSeatedStudent(vg, -0.26, seatY, -0.02, 0.08, hoodieMats[variant % 4], p === 'relaxed' ? 0.04 : 0.22, p, 1);
+        if (p === 'relaxed') {
+          addOpenHardcoverBook(vg, 0.16, seatY + 0.01, 0.06, -0.14, 0, bookMats[(variant + 1) % 4]);
+        } else {
+          addOpenHardcoverBook(vg, -0.23, seatY + 0.26, 0.29, 0.08, -0.42, bookMats[(variant + 1) % 4]);
+        }
+        addThermos(vg, 0.42, seatY, 0.06, redMat);
+        addStudyBooks(vg, 0.62, seatY, 0.02, -0.22, bookMats[variant % 4]);
         addBackpack(vg, -1.04, 0, 0.08, 0.32, hoodieMats[(variant + 1) % 4]);
       } else if (v === 3) {
-        // Conversing / sketching pair leaning slightly toward each other with canvas tote beside bench leg
-        addSeatedStudent(vg, -0.42, seatY, -0.02, 0.26, hoodieMats[variant % 4], 0.16);
-        addSeatedStudent(vg, 0.44, seatY, -0.02, -0.28, hoodieMats[(variant + 2) % 4], 0.18);
+        // Conversing / sketching pair angled toward each other with canvas tote beside bench leg
+        const pLeft = pose || 'chat';
+        const pRight = pose === 'relaxed' ? 'relaxed' : 'chat';
+        addSeatedStudent(vg, -0.42, seatY, -0.02, 0.24, hoodieMats[variant % 4], 0.12, pLeft, 1);
+        addSeatedStudent(vg, 0.44, seatY, -0.02, -0.26, hoodieMats[(variant + 2) % 4], 0.12, pRight, -1);
         addSketchbook(vg, -0.34, seatY + 0.18, 0.22, 0.24);
         addCoffeeCup(vg, 0.02, seatY, 0.08, redMat);
         addCoffeeCup(vg, 0.16, seatY, 0.04, woodMat);
         addCanvasTote(vg, -1.04, 0, 0.10, 0.28, hoodieMats[(variant + 3) % 4]);
       } else if (v === 4) {
-        // Relaxed solo reader leaning back slightly with hardcover book, thermos & canvas tote
-        addSeatedStudent(vg, 0.18, seatY, -0.02, -0.08, hoodieMats[(variant + 1) % 4], 0.06);
-        addOpenHardcoverBook(vg, 0.16, seatY + 0.23, 0.28, -0.08, -0.36, bookMats[(variant + 2) % 4]);
-        addThermos(vg, -0.38, seatY, 0.06, recycleBlueMat);
+        // Relaxed solo student reclined against backrest with hardcover book, thermos & canvas tote
+        const p = pose || 'relaxed';
+        addSeatedStudent(vg, 0.18, seatY, -0.02, -0.08, hoodieMats[(variant + 1) % 4], 0.06, p, -1);
+        if (p === 'relaxed') {
+          addOpenHardcoverBook(vg, -0.18, seatY + 0.01, 0.08, 0.18, 0, bookMats[(variant + 2) % 4]);
+        } else {
+          addOpenHardcoverBook(vg, 0.16, seatY + 0.23, 0.28, -0.08, -0.36, bookMats[(variant + 2) % 4]);
+        }
+        addThermos(vg, -0.46, seatY, 0.06, recycleBlueMat);
         addCanvasTote(vg, 1.02, 0, 0.08, -0.35, redMat);
       } else if (v === 1) {
-        // Study duo with laptop, textbooks & coffee cup
-        addSeatedStudent(vg, -0.38, seatY, -0.02, 0.06, hoodieMats[variant % 4], 0.14);
-        addSeatedStudent(vg, 0.44, seatY, -0.02, -0.12, hoodieMats[(variant + 2) % 4], 0.16);
-        addOpenLaptop(vg, -0.36, seatY + 0.18, 0.20, Math.PI + 0.06);
+        // Study / chat duo with laptop, textbooks & coffee cup
+        const pLeft = pose === 'relaxed' ? 'relaxed' : (pose === 'chat' ? 'chat' : 'study');
+        const pRight = pose || 'chat';
+        addSeatedStudent(vg, -0.38, seatY, -0.02, 0.08, hoodieMats[variant % 4], 0.14, pLeft, 1);
+        addSeatedStudent(vg, 0.44, seatY, -0.02, -0.14, hoodieMats[(variant + 2) % 4], 0.14, pRight, -1);
+        if (pLeft !== 'relaxed') {
+          addOpenLaptop(vg, -0.36, seatY + 0.18, 0.20, Math.PI + 0.06);
+        }
         addCoffeeCup(vg, 0.04, seatY, 0.08, redMat);
         addStudyBooks(vg, 0.42, seatY + 0.17, 0.18, -0.15, bookMats[(variant + 1) % 4]);
         addBackpack(vg, -1.04, 0, 0.08, 0.32, hoodieMats[(variant + 1) % 4]);
       } else {
-        // Solo laptop worker with textbooks & coffee cup
-        addSeatedStudent(vg, -0.38, seatY, -0.02, 0.06, hoodieMats[variant % 4], 0.14);
-        addOpenLaptop(vg, -0.36, seatY + 0.18, 0.20, Math.PI + 0.06);
+        // Solo laptop worker (or relaxed coffee break) with textbooks & coffee cup
+        const p = pose || 'study';
+        addSeatedStudent(vg, -0.38, seatY, -0.02, 0.06, hoodieMats[variant % 4], 0.14, p, 1);
+        if (p !== 'relaxed') {
+          addOpenLaptop(vg, -0.36, seatY + 0.18, 0.20, Math.PI + 0.06);
+        }
         addStudyBooks(vg, 0.34, seatY, 0.02, 0.18, bookMats[variant % 4]);
         addCoffeeCup(vg, 0.62, seatY, 0.08, redMat);
         addBackpack(vg, -1.04, 0, 0.08, 0.32, hoodieMats[(variant + 1) % 4]);
@@ -2470,13 +2541,17 @@ export function buildStreetscape(ctx) {
       group.add(vg);
     };
 
-    // Ho Plaza outdoor dining study groups (clear of ClubFest beacon [-30,118] & conversation clusters)
+    // Ho Plaza outdoor dining study groups & north listening benches (clear of ClubFest beacon [-30,118] & conversation clusters)
     [
       [-22, 146, 0, 0],
       [-38, 134, 0, 1],
       [-38, 154, 0.4, 2],
       [-28, 166, 0.2, 3],
     ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
+    [
+      [-19.5, 44.2, -Math.PI / 2 - 0.28, 4, 'relaxed'],
+      [-19.5, 51.8, -Math.PI / 2 + 0.28, 3, 'chat'],
+    ].forEach(([x, z, rot, v, pose]) => addStudyBenchVignette(x, z, rot, v, pose));
 
     // Arts Quad study tables & Stone Row / McGraw / Goldwin Smith benches
     [
@@ -2485,13 +2560,13 @@ export function buildStreetscape(ctx) {
       [-18, -120, 0.15, 3],
     ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
     [
-      [-24, -152, Math.PI / 2, 0],
-      [-24, -126, Math.PI / 2, 2],
-      [-24, -74, Math.PI / 2, 1],
-      [52, -178, -Math.PI / 2, 4],
-      [52, -126, -Math.PI / 2, 3],
-      [52, -74, -Math.PI / 2, 2],
-    ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
+      [-24, -152, Math.PI / 2, 0, 'study'],
+      [-24, -126, Math.PI / 2, 2, 'relaxed'],
+      [-24, -74, Math.PI / 2, 1, 'chat'],
+      [52, -178, -Math.PI / 2, 4, 'relaxed'],
+      [52, -126, -Math.PI / 2, 3, 'chat'],
+      [52, -74, -Math.PI / 2, 2, 'study'],
+    ].forEach(([x, z, rot, v, pose]) => addStudyBenchVignette(x, z, rot, v, pose));
 
     // Engineering Quad study tables & benches (clear of Gates Hall beacon [256,340] & Duffield [162,375])
     [
@@ -2500,11 +2575,11 @@ export function buildStreetscape(ctx) {
       [245, 355, 0, 3],
     ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
     [
-      [97, 340, 0, 3],
-      [131, 340, 0, 0],
-      [201, 339, 0, 1],
-      [233, 340, 0, 2],
-    ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
+      [97, 340, 0, 3, 'chat'],
+      [131, 340, 0, 0, 'study'],
+      [201, 339, 0, 1, 'chat'],
+      [233, 340, 0, 2, 'relaxed'],
+    ].forEach(([x, z, rot, v, pose]) => addStudyBenchVignette(x, z, rot, v, pose));
 
     // Ag Quad study tables & Mann terrace benches (clear of Mann Library beacon [535,-75] & Dairy Bar checkpoint [550,-75])
     [
@@ -2513,17 +2588,17 @@ export function buildStreetscape(ctx) {
       [500, -78, 0.1, 3],
     ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
     [
-      [510, -90, 0, 1],
-      [544, -90, 0, 4],
-      [578, -90, 0, 2],
-      [612, -90, 0, 3],
-    ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
+      [510, -90, 0, 1, 'study'],
+      [544, -90, 0, 4, 'relaxed'],
+      [578, -90, 0, 2, 'relaxed'],
+      [612, -90, 0, 3, 'chat'],
+    ].forEach(([x, z, rot, v, pose]) => addStudyBenchVignette(x, z, rot, v, pose));
 
     // West Campus Libe Slope overlook benches (facing west over Cayuga Lake)
     [
-      [-120, 26, -Math.PI / 2, 2],
-      [-120, 82, -Math.PI / 2, 3],
-    ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
+      [-120, 26, -Math.PI / 2, 2, 'relaxed'],
+      [-120, 82, -Math.PI / 2, 3, 'chat'],
+    ].forEach(([x, z, rot, v, pose]) => addStudyBenchVignette(x, z, rot, v, pose));
   }
 
   // 1b) 6 Animated Living-Quad Conversation Clusters (Ho Plaza, Arts Quad, Ag Quad, Engineering Quad; 20 Hz)
@@ -2699,22 +2774,87 @@ export function buildStreetscape(ctx) {
           setConvPart(cLegMesh, i, m, cl.presence);
         }
 
-        // Subtle weight-shift sway on torso
+        // Pre-compute speaker/listener conversational gaze, double-nod cadence, head-tilt roll, and torso lean-in
+        let headYawOff = 0;
+        let headPitch = 0;
+        let headRoll = 0;
+        let listenerRel = 0;
+        let listenerNod = 0;
+        if (isSpeaker) {
+          const listenerCount = cl.count - 1;
+          if (listenerCount > 0) {
+            const gazePhase = (t + m.phase * 0.7) / 1.55;
+            const gazeFloor = Math.floor(gazePhase);
+            const slotA = ((gazeFloor % listenerCount) + listenerCount) % listenerCount;
+            const slotB = (slotA + 1) % listenerCount;
+            const frac = gazePhase - gazeFloor;
+            const blendRaw = Math.max(0, Math.min(1, (frac - 0.68) / 0.32));
+            const blend = blendRaw * blendRaw * (3 - 2 * blendRaw);
+            const idxA = slotA >= m.localIdx ? slotA + 1 : slotA;
+            const idxB = slotB >= m.localIdx ? slotB + 1 : slotB;
+            const targetA = cl.members[idxA];
+            const targetB = cl.members[idxB];
+            let relA = Math.atan2(targetA.x - m.x, targetA.z - m.z) - m.baseYaw;
+            while (relA > Math.PI) relA -= Math.PI * 2;
+            while (relA < -Math.PI) relA += Math.PI * 2;
+            let relB = Math.atan2(targetB.x - m.x, targetB.z - m.z) - m.baseYaw;
+            while (relB > Math.PI) relB -= Math.PI * 2;
+            while (relB < -Math.PI) relB += Math.PI * 2;
+            const yawA = Math.max(-0.55, Math.min(0.55, relA * 0.72));
+            const yawB = Math.max(-0.55, Math.min(0.55, relB * 0.72));
+            const gazeYaw = yawA + (yawB - yawA) * blend;
+            headYawOff = gazeYaw + Math.sin(t * 1.15 + m.phase) * 0.04;
+            headRoll = -gazeYaw * 0.14 + Math.sin(t * 1.35 + m.phase) * 0.035;
+          } else {
+            headYawOff = Math.sin(t * 0.9 + m.phase) * 0.28;
+            headRoll = Math.sin(t * 1.2 + m.phase) * 0.04;
+          }
+          headPitch = Math.sin(t * 2.2 + m.phase) * 0.065 + Math.sin(t * 4.1 + m.phase * 1.7) * 0.025;
+        } else {
+          const toSpeakerYaw = Math.atan2(speaker.x - m.x, speaker.z - m.z);
+          let rel = toSpeakerYaw - m.baseYaw;
+          while (rel > Math.PI) rel -= Math.PI * 2;
+          while (rel < -Math.PI) rel += Math.PI * 2;
+          listenerRel = Math.max(-0.55, Math.min(0.55, rel * 0.68));
+          headYawOff = listenerRel + Math.sin(t * 0.5 + m.phase) * 0.05;
+          // Organic double-nod cadence (primary nod + softer follow-up beat, then attentive pause)
+          const cycleDur = 3.4 + (m.nodFreq - 1.7) * 1.4;
+          const u = (((t + m.phase * 1.7) % cycleDur) + cycleDur) % cycleDur;
+          if (u < 0.42) {
+            const s1 = Math.sin((u / 0.42) * Math.PI);
+            listenerNod = s1 * s1 * 0.155;
+          } else if (u >= 0.46 && u < 0.86) {
+            const s2 = Math.sin(((u - 0.46) / 0.40) * Math.PI);
+            listenerNod = s2 * s2 * 0.105;
+          }
+          headPitch = listenerNod + Math.sin(t * 0.9 + m.phase) * 0.022;
+          // Gentle head-tilt roll angled toward the active speaker
+          const tiltBias = Math.max(-0.12, Math.min(0.12, -listenerRel * 0.18));
+          headRoll = tiltBias + Math.sin(t * 0.55 + m.phase * 1.4) * 0.045;
+        }
+
+        // Subtle weight-shift sway & conversational torso lean-in
         const swayRoll = Math.sin(t * 0.85 + m.phase) * (isSpeaker ? 0.045 : 0.022);
-        const torsoYaw = m.baseYaw + Math.sin(t * 0.65 + m.phase) * (isSpeaker ? 0.09 : 0.035);
+        const engageWave = 0.5 + 0.5 * Math.sin(t * 0.48 + m.phase * 1.1);
+        const torsoLean = isSpeaker
+          ? (0.042 + Math.sin(t * 1.4 + m.phase) * 0.018)
+          : (0.018 + engageWave * 0.036 + listenerNod * 0.12);
+        const torsoYaw = m.baseYaw + (isSpeaker
+          ? Math.sin(t * 0.65 + m.phase) * 0.09
+          : listenerRel * 0.22 + Math.sin(t * 0.55 + m.phase) * 0.03);
         const sinY = Math.sin(torsoYaw);
         const cosY = Math.cos(torsoYaw);
 
         // Torso
         convDummy.scale.set(1, 1, 1);
         convDummy.position.set(m.x, m.y + 1.08, m.z);
-        convDummy.rotation.set(isSpeaker ? 0.035 : 0.01, torsoYaw, swayRoll);
+        convDummy.rotation.set(torsoLean, torsoYaw, swayRoll);
         setConvPart(cTorsoMesh, i, m, cl.presence);
 
         // Backpack (if member wears one)
         if (m.hasPack) {
           convDummy.position.set(m.x - sinY * 0.20, m.y + 1.08, m.z - cosY * 0.20);
-          convDummy.rotation.set(isSpeaker ? 0.035 : 0.01, torsoYaw, swayRoll);
+          convDummy.rotation.set(torsoLean, torsoYaw, swayRoll);
           convDummy.scale.set(1, 1, 1);
         } else {
           convDummy.scale.set(0, 0, 0);
@@ -2722,24 +2862,10 @@ export function buildStreetscape(ctx) {
         setConvPart(cPackMesh, i, m, cl.presence);
         convDummy.scale.set(1, 1, 1);
 
-        // Head: listeners glance toward active speaker and nod; speaker scans circle
-        let headYawOff = 0;
-        let headPitch = 0;
-        if (isSpeaker) {
-          headYawOff = Math.sin(t * 0.9 + m.phase) * 0.28;
-          headPitch = Math.sin(t * 2.1 + m.phase) * 0.07;
-        } else {
-          const toSpeakerYaw = Math.atan2(speaker.x - m.x, speaker.z - m.z);
-          let rel = toSpeakerYaw - m.baseYaw;
-          while (rel > Math.PI) rel -= Math.PI * 2;
-          while (rel < -Math.PI) rel += Math.PI * 2;
-          headYawOff = Math.max(-0.52, Math.min(0.52, rel * 0.65)) + Math.sin(t * 0.5 + m.phase) * 0.06;
-          // Periodic listener nod
-          const nodGate = Math.max(0, Math.sin(t * 0.65 + m.phase * 1.3));
-          headPitch = nodGate * Math.sin(t * m.nodFreq + m.phase) * 0.14;
-        }
-        convDummy.position.set(m.x, m.y + 1.54, m.z);
-        convDummy.rotation.set(headPitch, m.baseYaw + headYawOff, 0);
+        // Head perched on leaning torso
+        const headLeanShift = torsoLean * 0.32;
+        convDummy.position.set(m.x + sinY * headLeanShift, m.y + 1.54, m.z + cosY * headLeanShift);
+        convDummy.rotation.set(headPitch, m.baseYaw + headYawOff, headRoll);
         setConvPart(cHeadMesh, i, m, cl.presence);
         if (isWinter) {
           cWinterMesh.setMatrixAt(i, convDummy.matrix);

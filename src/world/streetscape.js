@@ -34,6 +34,28 @@ function createUmbrellaGeometry() {
   return merged;
 }
 
+// Canvas tote hanging from a left-shoulder pivot at the origin (straps + rectangular body offset outward)
+function createToteGeometry() {
+  const parts = [];
+  const body = new THREE.BoxGeometry(0.085, 0.36, 0.33);
+  body.translate(0.055, -0.48, 0);
+  parts.push(body);
+  const hem = new THREE.BoxGeometry(0.095, 0.03, 0.34);
+  hem.translate(0.055, -0.305, 0);
+  parts.push(hem);
+  for (const sx of [0.02, 0.09]) {
+    for (const side of [-1, 1]) {
+      const strap = new THREE.BoxGeometry(0.012, 0.32, 0.028);
+      strap.rotateX(side * -0.29);
+      strap.translate(sx, -0.15, side * 0.047);
+      parts.push(strap);
+    }
+  }
+  const merged = mergeGeometries(parts, false);
+  for (const g of parts) g.dispose();
+  return merged;
+}
+
 function createBirdGeometry() {
   const col = new THREE.Color();
   const prep = (raw, hex, underHex) => {
@@ -1436,6 +1458,8 @@ export function buildStreetscape(ctx) {
           headBias: (nextRand() * 2 - 1) * 0.11,
           hasUmbrella: (agentIdx % 5) !== 0, // 80% carry umbrellas in rain; 20% hurry hunched
           hasProp: (agentIdx % 2) === 0,     // 50% carry Cornell coffee cup on dry days
+          hasTote: (agentIdx % 2) === 1 && (agentIdx % 10) !== 9, // ~40% shoulder a canvas tote (never with a cup)
+          umbrellaOpen: 0,
           paceMult: 1,
           slopeLean: 0,
           prevY: 0,
@@ -1485,6 +1509,8 @@ export function buildStreetscape(ctx) {
     const umbrellaMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     const winterGearMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const propMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const toteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const toteCount = agents.reduce((n, a) => n + (a.hasTote ? 1 : 0), 0);
 
     const torsoMesh = new THREE.InstancedMesh(torsoGeo, torsoMat, count);
     const headMesh = new THREE.InstancedMesh(headGeo, headMat, count);
@@ -1496,6 +1522,9 @@ export function buildStreetscape(ctx) {
     const umbrellaMesh = new THREE.InstancedMesh(umbrellaGeo, umbrellaMat, count);
     const winterGearMesh = new THREE.InstancedMesh(winterGearGeo, winterGearMat, count);
     const propMesh = new THREE.InstancedMesh(propGeo, propMat, count);
+    const toteMesh = new THREE.InstancedMesh(createToteGeometry(), toteMat, toteCount);
+    toteMesh.name = 'StudentTotes';
+    umbrellaMesh.name = 'StudentUmbrellas';
 
     umbrellaMesh.visible = false;
     winterGearMesh.visible = false;
@@ -1512,6 +1541,7 @@ export function buildStreetscape(ctx) {
       umbrellaMesh,
       winterGearMesh,
       propMesh,
+      toteMesh,
     ].forEach((m) => {
       m.frustumCulled = false;
       m.castShadow = false;
@@ -1542,6 +1572,11 @@ export function buildStreetscape(ctx) {
       winterGearMesh.setColorAt(i, tmpColor.set(winterPalette[i % winterPalette.length]));
       propMesh.setColorAt(i, tmpColor.set(propPalette[i % propPalette.length]));
     }
+    const totePalette = ['#B31B1B', '#f2ede2', '#1e3a5f'];
+    for (let i = 0; i < toteCount; i++) {
+      toteMesh.setColorAt(i, tmpColor.set(totePalette[i % totePalette.length]));
+    }
+    toteMesh.instanceColor.needsUpdate = true;
     torsoMesh.instanceColor.needsUpdate = true;
     leftArmMesh.instanceColor.needsUpdate = true;
     rightArmMesh.instanceColor.needsUpdate = true;
@@ -1563,9 +1598,10 @@ export function buildStreetscape(ctx) {
       const yawAlpha = stepDt > 0 ? (1 - Math.exp(-8.5 * stepDt)) : 1;
       const paceAlpha = stepDt > 0 ? (1 - Math.exp(-4.0 * stepDt)) : 1;
       const leanAlpha = stepDt > 0 ? (1 - Math.exp(-5.0 * stepDt)) : 1;
-      umbrellaMesh.visible = isRain;
       winterGearMesh.visible = isWinter;
-      propMesh.visible = !isRain;
+      let maxOpen = 0;
+      let minOpen = 1;
+      let toteIdx = 0;
       studentPosCount = Math.min(count, studentPosX.length);
       for (let i = 0; i < count; i++) {
         const a = agents[i];
@@ -1574,6 +1610,13 @@ export function buildStreetscape(ctx) {
         const organicWave = 1.0 + Math.sin(tNow * a.paceFreq + a.pacePhase) * 0.08;
         const glanceWave = Math.sin(tNow * 0.21 + a.glancePhase);
         const isGlancing = !isRain && glanceWave > 0.93;
+        // Rain readiness 0..1 (~3.5/s, slightly staggered per student) drives umbrella, arm & cup poses
+        const openRate = 2.9 + a.headPhase * 0.19;
+        const openAlpha = stepDt > 0 ? (1 - Math.exp(-openRate * stepDt)) : 1;
+        a.umbrellaOpen += ((isRain ? 1 : 0) - a.umbrellaOpen) * openAlpha;
+        const open = a.umbrellaOpen;
+        if (open > maxOpen) maxOpen = open;
+        if (open < minOpen) minOpen = open;
         const hurryNoUmb = isRain && !a.hasUmbrella ? 1.16 : 1.0;
         const targetPace = (isGlancing ? 0.32 : organicWave) * hurryNoUmb;
         a.paceMult += (targetPace - a.paceMult) * paceAlpha;
@@ -1660,7 +1703,7 @@ export function buildStreetscape(ctx) {
 
         // Upper-body counter-rotating stride twist (±0.08 rad) and forward rain/uphill lean
         const torsoTwist = -Math.sin(a.phase) * 0.08 * paceScale;
-        const rainLean = isRain ? (a.hasUmbrella ? 0.05 : 0.14) : 0.03;
+        const rainLean = 0.03 + (a.hasUmbrella ? 0.02 : 0.11) * open;
         const torsoLean = rainLean + a.slopeLean;
 
         // Natural head turns (±0.32 rad) + corner anticipation + subtle nod
@@ -1671,7 +1714,7 @@ export function buildStreetscape(ctx) {
           + (isGlancing ? (a.headBias >= 0 ? 0.14 : -0.14) : 0);
         const headYaw = Math.max(-0.32, Math.min(0.32, rawHeadTurn));
         const headPitch = Math.sin(tNow * a.headFreq * 1.35 + a.headPhase) * 0.045
-          + (isRain && !a.hasUmbrella ? 0.16 : 0.02);
+          + 0.02 + (a.hasUmbrella ? 0 : 0.14 * open);
 
         // Torso
         dummy.scale.set(1, 1, 1);
@@ -1710,66 +1753,72 @@ export function buildStreetscape(ctx) {
 
         // Left Arm (shoulder pivot at y + 1.30; steadier carry angle when holding coffee cup)
         const shoulderOff = 0.275;
-        const holdingProp = !isRain && a.hasProp;
+        const cupHold = a.hasProp ? 1 - open : 0;
         dummy.position.set(x + cosY * shoulderOff, y + 1.30 + bob, z - sinY * shoulderOff);
-        if (holdingProp) {
-          dummy.rotation.set(-0.62 - swing * 0.22, yaw + torsoTwist * 0.5, 0.08);
-        } else {
-          dummy.rotation.set(-swing * 0.85, yaw + torsoTwist * 0.5, 0.06);
-        }
+        const freeSwing = -swing * (a.hasTote ? 0.5 : 0.85);
+        dummy.rotation.set(
+          freeSwing + (-0.62 - swing * 0.22 - freeSwing) * cupHold,
+          yaw + torsoTwist * 0.5,
+          0.06 + 0.02 * cupHold
+        );
         dummy.updateMatrix();
         leftArmMesh.setMatrixAt(i, dummy.matrix);
 
-        // Handheld coffee cup prop in left hand on dry days
-        if (!isRain) {
-          if (holdingProp) {
-            dummy.position.set(
-              x + cosY * (shoulderOff - 0.02) + sinY * 0.28,
-              y + 0.94 + bob * 0.8,
-              z - sinY * (shoulderOff - 0.02) + cosY * 0.28
-            );
-            dummy.rotation.set(0.05, yaw, 0);
-            dummy.scale.set(1, 1, 1);
-          } else {
-            dummy.scale.set(0, 0, 0);
-          }
+        // Handheld coffee cup prop in left hand on dry days (tucked away as rain gear comes out)
+        dummy.position.set(
+          x + cosY * (shoulderOff - 0.02) + sinY * 0.28,
+          y + 0.94 + bob * 0.8,
+          z - sinY * (shoulderOff - 0.02) + cosY * 0.28
+        );
+        dummy.rotation.set(0.05, yaw, 0);
+        dummy.scale.setScalar(cupHold);
+        dummy.updateMatrix();
+        propMesh.setMatrixAt(i, dummy.matrix);
+        dummy.scale.set(1, 1, 1);
+
+        // Canvas tote on the left shoulder: pendulum lagging the stride, swinging outward clear of the hip
+        if (a.hasTote) {
+          const totePitch = Math.sin(a.phase - 0.6) * 0.19 * paceScale;
+          const toteRoll = 0.05 + (0.5 + 0.5 * Math.sin(a.phase * 2 - 0.9)) * 0.06 * paceScale;
+          dummy.position.set(x + cosY * 0.345, y + 1.35 + bob, z - sinY * 0.345);
+          dummy.rotation.set(totePitch, yaw + torsoTwist * 0.4, toteRoll);
           dummy.updateMatrix();
-          propMesh.setMatrixAt(i, dummy.matrix);
-          dummy.scale.set(1, 1, 1);
+          toteMesh.setMatrixAt(toteIdx++, dummy.matrix);
         }
 
-        // Right Arm (umbrella hold in rain, hunched collar shield if no umbrella, normal swing otherwise)
+        // Right Arm: eases from stride swing to umbrella hold, or to a hunched collar shield without one
         dummy.position.set(x - cosY * shoulderOff, y + 1.30 + bob, z + sinY * shoulderOff);
-        if (isRain && a.hasUmbrella) {
-          dummy.rotation.set(-1.32 + bob * 1.1, yaw, -0.06);
-        } else if (isRain && !a.hasUmbrella) {
-          dummy.rotation.set(-1.05 + swing * 0.25, yaw + 0.18, -0.24);
-        } else {
-          dummy.rotation.set(swing * 0.85, yaw + torsoTwist * 0.5, -0.06);
-        }
+        const dryPitch = swing * 0.85;
+        const dryTwist = torsoTwist * 0.5;
+        const wetPitch = a.hasUmbrella ? -1.32 + bob * 1.1 : -1.05 + swing * 0.25;
+        const wetTwist = a.hasUmbrella ? 0 : 0.18;
+        const wetRoll = a.hasUmbrella ? -0.06 : -0.24;
+        dummy.rotation.set(
+          dryPitch + (wetPitch - dryPitch) * open,
+          yaw + dryTwist + (wetTwist - dryTwist) * open,
+          -0.06 + (wetRoll + 0.06) * open
+        );
         dummy.updateMatrix();
         rightArmMesh.setMatrixAt(i, dummy.matrix);
 
-        // Umbrella held in raised right hand for ~80% of walkers when raining (wind-tilted + stride bob)
-        if (isRain) {
-          if (a.hasUmbrella) {
-            const windPitch = 0.22 + bob * 0.8 + Math.sin(tNow * 1.8 + a.phase * 0.35) * 0.07;
-            const windRoll = -0.06 + Math.cos(tNow * 1.45 + a.headPhase) * 0.08;
-            dummy.position.set(
-              x - cosY * shoulderOff + sinY * 0.36,
-              y + 1.24 + bob,
-              z + sinY * shoulderOff + cosY * 0.36
-            );
-            dummy.rotation.set(windPitch, yaw, windRoll);
-            dummy.scale.set(1, 1, 1);
-          } else {
-            dummy.scale.set(0, 0, 0);
-          }
-          dummy.updateMatrix();
-          umbrellaMesh.setMatrixAt(i, dummy.matrix);
-          dummy.scale.set(1, 1, 1);
-        }
+        // Umbrella for ~80% of walkers: canopy unfurls with umbrellaOpen, gust-tilted + stride bob
+        const umbScale = a.hasUmbrella && open > 0.01 ? open : 0;
+        const gust = Math.sin(tNow * 0.55 + x * 0.04) * 0.5 + 0.5;
+        const windPitch = 0.22 + bob * 0.8 + Math.sin(tNow * 1.8 + a.headPhase) * (0.04 + 0.07 * gust);
+        const windRoll = -0.06 + Math.cos(tNow * 1.45 + a.headPhase) * (0.05 + 0.07 * gust);
+        dummy.position.set(
+          x - cosY * shoulderOff + sinY * 0.36,
+          y + 1.24 + bob - (1 - open) * 0.3,
+          z + sinY * shoulderOff + cosY * 0.36
+        );
+        dummy.rotation.set(windPitch, yaw, windRoll);
+        dummy.scale.set(umbScale, Math.min(1, umbScale * 1.8), umbScale);
+        dummy.updateMatrix();
+        umbrellaMesh.setMatrixAt(i, dummy.matrix);
+        dummy.scale.set(1, 1, 1);
       }
+      umbrellaMesh.visible = maxOpen > 0.01;
+      propMesh.visible = minOpen < 0.99;
       torsoMesh.instanceMatrix.needsUpdate = true;
       headMesh.instanceMatrix.needsUpdate = true;
       packMesh.instanceMatrix.needsUpdate = true;
@@ -1777,8 +1826,9 @@ export function buildStreetscape(ctx) {
       rightLegMesh.instanceMatrix.needsUpdate = true;
       leftArmMesh.instanceMatrix.needsUpdate = true;
       rightArmMesh.instanceMatrix.needsUpdate = true;
-      if (isRain) umbrellaMesh.instanceMatrix.needsUpdate = true;
-      if (!isRain) propMesh.instanceMatrix.needsUpdate = true;
+      toteMesh.instanceMatrix.needsUpdate = true;
+      if (umbrellaMesh.visible) umbrellaMesh.instanceMatrix.needsUpdate = true;
+      if (propMesh.visible) propMesh.instanceMatrix.needsUpdate = true;
       if (isWinter) winterGearMesh.instanceMatrix.needsUpdate = true;
     };
 
@@ -1914,6 +1964,57 @@ export function buildStreetscape(ctx) {
       }
       parent.add(st);
     };
+
+    // Riders waiting in a TCAT shelter: two seated on the bench, two standing toward the curb.
+    // Offsets are in addTcatShelter's local frame (bench at -Z, open side +Z, pad top at 0.08).
+    const addShelterRiders = (x, z, rotY, variant) => {
+      const rg = new THREE.Group();
+      rg.position.set(x, getHeight(x, z), z);
+      rg.rotation.y = rotY;
+      addSeatedStudent(rg, -1.05, 0.52, -0.46, 0.1, hoodieMats[variant % 4], 0.12);
+      addSeatedStudent(rg, 0.62, 0.52, -0.46, -0.16, hoodieMats[(variant + 1) % 4], 0.2);
+      addBackpack(rg, -0.42, 0.57, -0.46, 0.15, hoodieMats[(variant + 2) % 4]);
+      const standing = [
+        [1.45, 0.3, 0.5, hoodieMats[(variant + 2) % 4], true],
+        [-1.5, 0.62, -0.35, hoodieMats[(variant + 3) % 4], false],
+      ];
+      for (const [px, pz, yaw, hoodieMat, onPhone] of standing) {
+        const st = new THREE.Group();
+        st.position.set(px, 0.08, pz);
+        st.rotation.y = yaw;
+        for (const lx of [-0.1, 0.1]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.78, 0.19), jeansMat);
+          leg.position.set(lx, 0.39, lx * 0.4);
+          st.add(leg);
+        }
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.6, 0.27), hoodieMat);
+        torso.position.y = 1.07;
+        torso.castShadow = true;
+        st.add(torso);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 7, 6), skinMat);
+        head.position.set(0, 1.53, onPhone ? 0.04 : 0);
+        st.add(head);
+        for (const ax of [-0.275, 0.275]) {
+          const raised = onPhone && ax < 0;
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.13), hoodieMat);
+          arm.position.set(ax, raised ? 1.2 : 1.06, raised ? 0.2 : 0);
+          arm.rotation.x = raised ? -1.15 : 0;
+          st.add(arm);
+        }
+        if (onPhone) {
+          const phone = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.15, 0.012), laptopScreenMat);
+          phone.position.set(-0.275, 1.36, 0.45);
+          phone.rotation.x = -0.5;
+          st.add(phone);
+        }
+        addBackpack(st, 0, 0.87, -0.22, Math.PI, hoodieMats[(variant + 1) % 4]);
+        rg.add(st);
+      }
+      group.add(rg);
+    };
+    addShelterRiders(145, 195, Math.PI / 2, 0);   // Statler Hall / East Ave
+    addShelterRiders(-88, 650, Math.PI / 2, 1);   // Collegetown / College Ave
+    addShelterRiders(242, -525, 0, 2);            // Risley / Thurston Ave
 
     const addStudyTableVignette = (x, z, rotY, variant) => {
       const y = getHeight(x, z);
@@ -2665,8 +2766,35 @@ export function buildStreetscape(ctx) {
       return (bestK / sampleCount) * totalLen;
     };
 
-    // Shelter-side stops: Statler/Feeney (157.7, 195) and Gates/Eng Quad Campus Rd (192, 312.6)
-    const stopArcs = [projectStop(157.7, 195), projectStop(192, 312.6)];
+    const busStops = [
+      { name: 'Sage Hall / Feeney Way', x: 153.5, z: 92, dwell: 5.2 },
+      { name: 'Statler Hall / East Ave', x: 157.7, z: 195, dwell: 6.4 },
+      { name: 'Gates / Collegetown Approach', x: 192, z: 312.6, dwell: 6.0 },
+      { name: 'Tower Rd / Ag Quad Transfer', x: 285, z: 46, dwell: 4.8 },
+    ];
+    const stopArcs = busStops.map((st) => projectStop(st.x, st.z));
+
+    // Smoothstep-in-time braking curve re-indexed by distance: approachCurve[remaining / APPROACH_DIST] = speed fraction
+    const APPROACH_DIST = 26;
+    const APPROACH_STEPS = 128;
+    const approachCurve = new Float32Array(APPROACH_STEPS + 1);
+    for (let k = 0; k <= APPROACH_STEPS; k++) {
+      let lo = 0;
+      let hi = 1;
+      for (let it = 0; it < 24; it++) {
+        const m = (lo + hi) * 0.5;
+        const remaining = 1 - 2 * (m - m * m * m + 0.5 * m * m * m * m);
+        if (remaining > k / APPROACH_STEPS) lo = m;
+        else hi = m;
+      }
+      approachCurve[k] = 1 - lo * lo * (3 - 2 * lo);
+    }
+    const approachFraction = (dist) => {
+      const f = Math.max(0, Math.min(1, dist / APPROACH_DIST)) * APPROACH_STEPS;
+      const k = Math.min(APPROACH_STEPS - 1, Math.floor(f));
+      return approachCurve[k] + (approachCurve[k + 1] - approachCurve[k]) * (f - k);
+    };
+    const KNEEL_ROLL = 0.028; // positive roll lowers the bus's right (curb) side
 
     // Precompute campus crosswalk proximity arcs along the TCAT bus loop (zero per-frame allocs)
     const busCrosswalks = [];
@@ -2906,11 +3034,17 @@ export function buildStreetscape(ctx) {
 
     const busCwCount = busCrosswalks.length;
     const buses = [
-      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
     ];
+
+    // Live telemetry read by AudioEngine; objects are mutated in place every frame
+    const busTelemetry = buses.map(() => ({
+      x: 0, y: 0, z: 0, speed: 0, braking: false, dwelling: false, justStopped: false,
+    }));
+    globalThis.__CORNELL_BUSES__ = busTelemetry;
 
     const ptA = { x: 0, y: 0, z: 0 };
     const ptB = { x: 0, y: 0, z: 0 };
@@ -2937,6 +3071,7 @@ export function buildStreetscape(ctx) {
       const rollAlpha = stepDt > 0 ? (1 - Math.exp(-5.0 * stepDt)) : 1;
       const dipAlpha = stepDt > 0 ? (1 - Math.exp(-5.5 * stepDt)) : 1;
       const brakeAlpha = stepDt > 0 ? (1 - Math.exp(-10.0 * stepDt)) : 1;
+      const kneelAlpha = 1 - Math.exp(-3.2 * stepDt);
 
       // Smoothly ramp shared emissive headlight cone opacity (0 in clear day, soft at sunset/rain, crisp at night)
       const coneTarget = preset === 'night'
@@ -2980,7 +3115,7 @@ export function buildStreetscape(ctx) {
 
         let targetSpeed = cornerCap;
         if (b.dwell > 0) {
-          b.dwell = Math.max(0, b.dwell - stepDt);
+          if (b.speed === 0) b.dwell = Math.max(0, b.dwell - stepDt);
           targetSpeed = 0;
         } else {
           let minAhead = totalLen;
@@ -2995,12 +3130,11 @@ export function buildStreetscape(ctx) {
             }
           }
           if (minAhead < 0.35 && nearestStop >= 0) {
-            b.dwell = 6.0;
+            b.dwell = busStops[nearestStop].dwell;
             b.servedStop = nearestStop;
             targetSpeed = 0;
           } else {
-            const stopSpeed = Math.sqrt(2 * 1.8 * Math.max(0, minAhead - 0.15));
-            targetSpeed = Math.min(cornerCap, stopSpeed);
+            targetSpeed = Math.min(cornerCap, cruiseSpeed * approachFraction(minAhead));
           }
         }
 
@@ -3100,13 +3234,27 @@ export function buildStreetscape(ctx) {
           b.roll += (targetRoll - b.roll) * rollAlpha;
         }
 
+        // Kneel once fully stopped, rising again just before pulling out
+        const dwelling = b.dwell > 0 && b.speed === 0;
+        const kneelTarget = dwelling && b.dwell > 1.0 ? KNEEL_ROLL : 0;
+        b.kneel += (kneelTarget - b.kneel) * kneelAlpha;
+
         const cx = (ptA.x + ptB.x) * 0.5 - uz * 2.0;
         const cy = (ptA.y + ptB.y) * 0.5;
         const cz = (ptA.z + ptB.z) * 0.5 + ux * 2.0;
 
         busDummy.position.set(cx, cy, cz);
-        busDummy.rotation.set(-b.pitch + b.brakeDip, b.yaw, b.roll);
+        busDummy.rotation.set(-b.pitch + b.brakeDip, b.yaw, b.roll + b.kneel);
         busDummy.updateMatrix();
+
+        const tel = busTelemetry[i];
+        tel.x = cx;
+        tel.y = cy;
+        tel.z = cz;
+        tel.speed = b.speed;
+        tel.braking = isBraking;
+        tel.justStopped = dwelling && !tel.dwelling;
+        tel.dwelling = dwelling;
 
         for (let p = 0; p < busPartMeshes.length; p++) {
           busPartMeshes[p].setMatrixAt(i, busDummy.matrix);
@@ -3258,6 +3406,9 @@ export function buildStreetscape(ctx) {
         yaw: sqRand() * Math.PI * 2,
         phase: sqRand() * Math.PI * 2,
         speed: 4.0,
+        v: 0,
+        pitch: 0,
+        lift: 0,
       };
       return s;
     });
@@ -3268,16 +3419,49 @@ export function buildStreetscape(ctx) {
     const updateSquirrels = (elapsed, dt) => {
       const stepDt = Math.min(dt || 0, 0.1);
       const t = elapsed || 0;
+      const yawAlpha = 1 - Math.exp(-10 * stepDt);
+      const poseAlpha = 1 - Math.exp(-8 * stepDt);
       for (let i = 0; i < SQ_COUNT; i++) {
         const s = squirrels[i];
-        let pitch = 0;
-        let yOff = 0;
+        let pitchTarget = 0;
+        let liftTarget = 0;
 
-        if (s.mode === 'pause') {
+        if (s.mode === 'dash') {
+          const dx = s.tx - s.x;
+          const dz = s.tz - s.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 1e-4) {
+            let dYaw = Math.atan2(dx, dz) - s.yaw;
+            dYaw -= Math.PI * 2 * Math.round(dYaw / (Math.PI * 2));
+            s.yaw += dYaw * yawAlpha;
+            // Hold back until roughly facing the target, then accelerate and brake over the last metre or so
+            const facing = Math.max(0.12, Math.cos(dYaw));
+            const vCap = Math.min(s.speed * facing, Math.sqrt(2 * 9 * dist) + 0.15);
+            s.v = Math.min(vCap, s.v + 12 * stepDt);
+          }
+          const step = s.v * stepDt;
+          if (dist <= step || dist < 0.02) {
+            s.x = s.tx;
+            s.z = s.tz;
+            s.v = 0;
+            s.mode = 'pause';
+            s.timer = 1.2 + sqRand() * 2.3;
+          } else {
+            s.x += (dx / dist) * step;
+            s.z += (dz / dist) * step;
+            s.phase += stepDt * (5 + 9 * (s.v / s.speed));
+            pitchTarget = 0.08;
+          }
+        } else {
           s.timer -= stepDt;
-          pitch = 0.25 * Math.max(0, Math.sin(t * 9.0 + s.phase));
+          if (s.mode === 'alert') {
+            pitchTarget = -0.7;
+            liftTarget = 0.06;
+          } else {
+            pitchTarget = 0.25 * Math.max(0, Math.sin(t * 9.0 + s.phase));
+          }
           if (s.timer <= 0) {
-            if (sqRand() < 0.2) {
+            if (s.mode === 'pause' && sqRand() < 0.2) {
               s.mode = 'alert';
               s.timer = 1.0;
             } else {
@@ -3285,37 +3469,18 @@ export function buildStreetscape(ctx) {
               s.mode = 'dash';
             }
           }
-        } else if (s.mode === 'alert') {
-          s.timer -= stepDt;
-          pitch = -0.7;
-          yOff = 0.06;
-          if (s.timer <= 0) {
-            pickTarget(s);
-            s.mode = 'dash';
-          }
-        } else {
-          const dx = s.tx - s.x;
-          const dz = s.tz - s.z;
-          const dist = Math.hypot(dx, dz);
-          const step = s.speed * stepDt;
-          if (dist <= step || dist < 0.15) {
-            s.x = s.tx;
-            s.z = s.tz;
-            s.mode = 'pause';
-            s.timer = 1.2 + sqRand() * 2.3;
-          } else {
-            s.x += (dx / dist) * step;
-            s.z += (dz / dist) * step;
-            s.yaw = Math.atan2(dx, dz);
-            s.phase += stepDt * 14.0;
-            yOff = Math.abs(Math.sin(s.phase)) * 0.12;
-            pitch = 0.08;
-          }
         }
 
-        const y = getHeight(s.x, s.z) + 0.02 + yOff;
+        s.pitch += (pitchTarget - s.pitch) * poseAlpha;
+        s.lift += (liftTarget - s.lift) * poseAlpha;
+        // Bounding gait: height and nose-up/nose-down arc both fade with speed
+        const gait = s.v / s.speed;
+        const hop = (0.5 - 0.5 * Math.cos(s.phase * 2)) * 0.12 * gait;
+        const hopPitch = -Math.sin(s.phase * 2) * 0.2 * gait;
+
+        const y = getHeight(s.x, s.z) + 0.02 + s.lift + hop;
         sqDummy.position.set(s.x, y, s.z);
-        sqDummy.rotation.set(pitch, s.yaw, 0);
+        sqDummy.rotation.set(s.pitch + hopPitch, s.yaw, 0);
         sqDummy.updateMatrix();
         squirrelMesh.setMatrixAt(i, sqDummy.matrix);
       }
@@ -3378,13 +3543,19 @@ export function buildStreetscape(ctx) {
         const b = birds[i];
         const th = b[6] + b[7] * t;
         const ct = Math.cos(th), st = Math.sin(th);
-        let x, y, z, yaw, roll, fl;
+        let x, y, z, yaw, roll, fl, pitch = 0;
         if (b[0]) {
           x = b[1] + Math.sin(t * 0.032 + b[6]) * 8 + ct * b[3];
           z = b[2] + Math.cos(t * 0.027 + b[6]) * 8 + st * b[4];
           y = b[5] + Math.sin(t * 0.11 + b[6]) * 5;
-          yaw = Math.atan2(-st * b[7], ct * b[7]);
-          roll = Math.sign(b[7]) * 0.35;
+          // Analytic velocity of the drifting thermal circle
+          const vx = Math.cos(t * 0.032 + b[6]) * 0.256 - st * b[3] * b[7];
+          const vz = -Math.sin(t * 0.027 + b[6]) * 0.216 + ct * b[4] * b[7];
+          const climb = Math.cos(t * 0.11 + b[6]);
+          const dy = climb * 0.55;
+          yaw = Math.atan2(vx, vz);
+          pitch = -Math.atan2(dy, Math.hypot(vx, vz)) * 1.4;
+          roll = Math.sign(b[7]) * (0.33 + 0.07 * climb + 0.025 * Math.sin(t * 0.6 + b[9]));
           const u = (t + b[9]) % b[8];
           fl = 0.16 + (u < 1.5 ? Math.sin(u * Math.PI * 4) * 0.45 * Math.sin(u * Math.PI / 1.5) : 0);
           d.scale.setScalar(2.2);
@@ -3398,7 +3569,7 @@ export function buildStreetscape(ctx) {
           d.scale.setScalar(1.1);
         }
         d.position.set(x, y, z);
-        d.rotation.set(0, yaw, roll);
+        d.rotation.set(pitch, yaw, roll);
         d.updateMatrix();
         raptorMesh.setMatrixAt(i, d.matrix);
         rWing[i * 2] = fl;
@@ -3856,6 +4027,19 @@ export function buildStreetscape(ctx) {
       polygonOffsetFactor: -2,
     });
 
+    // Per-duck wake opacity (instanceColor carries no alpha)
+    const wakeAlpha = new THREE.InstancedBufferAttribute(new Float32Array(DUCK_COUNT).fill(1), 1);
+    wakeAlpha.setUsage(THREE.DynamicDrawUsage);
+    wakeGeo.setAttribute('aWakeAlpha', wakeAlpha);
+    wakeMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aWakeAlpha;\nvarying float vWakeAlpha;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWakeAlpha = aWakeAlpha;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vWakeAlpha;')
+        .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= vWakeAlpha;');
+    };
+
     const duckBodyMesh = new THREE.InstancedMesh(duckBodyGeo, duckBodyMat, DUCK_COUNT);
     const duckHeadMesh = new THREE.InstancedMesh(duckHeadGeo, duckHeadMat, DUCK_COUNT);
     const duckBillMesh = new THREE.InstancedMesh(duckBillGeo, duckBillMat, DUCK_COUNT);
@@ -3886,7 +4070,10 @@ export function buildStreetscape(ctx) {
       for (let i = 0; i < DUCK_COUNT; i++) {
         const d = duckList[i];
         const fl = d.fl;
-        const theta = fl.theta0 + fl.omega * t - d.sign * d.k * 0.09;
+        // Paddle-and-glide surge; its analytic derivative gives the true local speed
+        const surgePh = t * 0.5 + d.k * 0.5 + fl.theta0;
+        const theta = fl.theta0 + fl.omega * (t + 0.7 * Math.sin(surgePh)) - d.sign * d.k * 0.09;
+        const omegaNow = Math.abs(fl.omega) * (1 + 0.35 * Math.cos(surgePh));
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
 
@@ -3910,18 +4097,30 @@ export function buildStreetscape(ctx) {
         duckDummy.rotation.set(0, yaw, roll);
         duckDummy.updateMatrix();
         duckBodyMesh.setMatrixAt(i, duckDummy.matrix);
+
+        // Gentle paddling nod with an occasional slow dabble toward the water
+        const dab = Math.max(0, (Math.sin(t * 0.23 + d.k * 1.9 + fl.theta0) - 0.84) / 0.16);
+        const dabble = dab * dab * (3 - 2 * dab);
+        const nod = 0.06 * Math.sin(t * 2.4 + d.k * 1.3);
+        duckDummy.rotation.set(nod * (1 - dabble) + (0.46 + 0.05 * Math.sin(t * 5 + d.k)) * dabble, yaw, roll);
+        duckDummy.updateMatrix();
         duckHeadMesh.setMatrixAt(i, duckDummy.matrix);
         duckBillMesh.setMatrixAt(i, duckDummy.matrix);
 
         duckDummy.position.set(wx, lakeY + 0.012, wz);
         duckDummy.rotation.set(0, yaw, 0);
+        const wakeN = Math.min(1, (omegaNow * tLen) / 1.5);
+        duckDummy.scale.set(0.62 + 0.5 * wakeN, 1, 0.45 + 0.8 * wakeN);
         duckDummy.updateMatrix();
         duckWakeMesh.setMatrixAt(i, duckDummy.matrix);
+        duckDummy.scale.set(1, 1, 1);
+        wakeAlpha.array[i] = 0.25 + 0.95 * wakeN;
       }
       duckBodyMesh.instanceMatrix.needsUpdate = true;
       duckHeadMesh.instanceMatrix.needsUpdate = true;
       duckBillMesh.instanceMatrix.needsUpdate = true;
       duckWakeMesh.instanceMatrix.needsUpdate = true;
+      wakeAlpha.needsUpdate = true;
     };
 
     updateDucks(0);

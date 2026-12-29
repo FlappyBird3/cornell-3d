@@ -12,6 +12,7 @@ function hasCustomShaderHook(mat) {
     mat.isShaderMaterial ||
     mat.isRawShaderMaterial ||
     mat.uniforms ||
+    mat.userData?.nightEmitter ||
     mat.userData?.keepWetness ||
     mat.userData?.keepShaderHook ||
     mat.userData?.customShader ||
@@ -79,10 +80,12 @@ function canBakeColor(mat, geometry, obj) {
     mat.toneMapped === false ||
     mat.userData?.keepPBR ||
     mat.userData?.keepWetness ||
+    mat.userData?.nightEmitter ||
     obj?.userData?.keepPBR ||
     obj?.userData?.keepWetness ||
     obj?.userData?.keepShaderHook ||
-    obj?.userData?.customShader
+    obj?.userData?.customShader ||
+    obj?.userData?.nightEmitter
   ) return false;
   if (hasCustomShaderHook(mat)) return false;
   const isLambert = mat.isMeshLambertMaterial;
@@ -159,6 +162,8 @@ function materialKey(mat, castShadow, receiveShadow) {
   const envInt = mat.envMapIntensity !== undefined ? mat.envMapIntensity.toFixed(2) : '1.00';
   const keepPbr = mat.userData?.keepPBR ? 1 : 0;
   const keepWet = mat.userData?.keepWetness ? 1 : 0;
+  const keepHook = mat.userData?.keepShaderHook ? 1 : 0;
+  const nightEm = mat.userData?.nightEmitter ? 1 : 0;
   const op = mat.opacity !== undefined ? mat.opacity.toFixed(2) : '1';
   const alphaTest = mat.alphaTest !== undefined ? mat.alphaTest.toFixed(2) : '0.00';
   const depthWrite = mat.depthWrite === false ? 0 : 1;
@@ -188,6 +193,8 @@ function materialKey(mat, castShadow, receiveShadow) {
     envInt,
     keepPbr,
     keepWet,
+    keepHook,
+    nightEm,
     op,
     alphaTest,
     depthWrite,
@@ -281,13 +288,29 @@ function normalizeGeometry(geom, matrixWorld, needsUV = true) {
   return g;
 }
 
+function isDynamicObject(obj) {
+  if (!obj) return false;
+  if (obj.userData?.dynamic || obj.userData?.nightEmitter) return true;
+  const mat = obj.material;
+  if (mat) {
+    if (Array.isArray(mat)) {
+      for (let i = 0; i < mat.length; i++) {
+        if (mat[i]?.userData?.nightEmitter) return true;
+      }
+    } else if (mat.userData?.nightEmitter) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function hasDynamicAncestor(obj, stopAt) {
   let cur = obj;
   while (cur && cur !== stopAt) {
-    if (cur.userData?.dynamic) return true;
+    if (isDynamicObject(cur)) return true;
     cur = cur.parent;
   }
-  return Boolean(stopAt?.userData?.dynamic);
+  return isDynamicObject(stopAt);
 }
 
 function isEffectivelyVisible(obj, stopAt) {

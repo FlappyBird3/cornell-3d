@@ -483,7 +483,15 @@ export class WeatherSystem {
       timeHours: this.timeHours,
       timeOfDay: this.timeHours / 24,
       timeLabel: deriveTimeLabel(this.timeHours),
+      duskEmissiveCurve: 0,
     };
+    this._keyframePair = { a: null, b: null, t: 0 };
+    this._duskEmissiveCurve = 0;
+    this._realNightLights = [];
+    this._nightEmitters = [];
+    this._nightEmitterSet = new Set();
+    this._syncedNightLightCount = 0;
+    this._tmpEmitterPos = new THREE.Vector3();
     this._envKeyBucket = -1;
     this._envKeyWeather = '';
     this._envKeySeason = '';
@@ -1536,7 +1544,9 @@ export class WeatherSystem {
       threshold += 0.12;
       strength *= 0.65;
     }
-    if (this.weather === 'rain') strength *= 0.80;
+    if (this.weather === 'rain') {
+      strength *= (0.80 * mw.dayW + 0.92 * (mw.twilightW + mw.nightW));
+    }
     this._baseBloomStrength = strength;
     this._postFxProfile.bloomStrength = strength;
     this._postFxProfile.bloomRadius = 0.35 * mw.dayW + 0.48 * mw.twilightW + 0.52 * mw.nightW;
@@ -2318,8 +2328,10 @@ export class WeatherSystem {
   }
 
   _patchWetPavementMaterials() {
-    const mats = [this.campus?.roadMaterial, this.campus?.pathMaterial].filter(Boolean);
-    if (!mats.length || !this.skyUniforms) return;
+    const entries = [];
+    if (this.campus?.roadMaterial) entries.push({ mat: this.campus.roadMaterial, isRoad: true });
+    if (this.campus?.pathMaterial) entries.push({ mat: this.campus.pathMaterial, isRoad: false });
+    if (!entries.length || !this.skyUniforms) return;
 
     this._pavementUniforms = {
       uTime: this.skyUniforms.uTime,
@@ -2332,9 +2344,11 @@ export class WeatherSystem {
     };
 
     const uniforms = this._pavementUniforms;
-    for (const mat of mats) {
+    for (const { mat, isRoad } of entries) {
       mat.userData.keepWetness = true;
-      mat.customProgramCacheKey = () => 'cornell-wet-pavement-v2';
+      mat.userData.keepShaderHook = true;
+      const cacheKey = isRoad ? 'cornell-wet-pavement-v3-road' : 'cornell-wet-pavement-v3-path';
+      mat.customProgramCacheKey = () => cacheKey;
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = uniforms.uTime;
         shader.uniforms.uRainWet = uniforms.uRainWet;
@@ -2345,16 +2359,22 @@ export class WeatherSystem {
         shader.uniforms.uWetSheenStrength = uniforms.uWetSheenStrength;
 
         shader.vertexShader =
-          'varying vec3 vWetWorldPos;\nvarying vec3 vWetWorldNormal;\n' +
+          'varying vec3 vWetWorldPos;\nvarying vec3 vWetWorldNormal;\nvarying vec2 vWetUv;\n' +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
              vWetWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-             vWetWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+             vWetWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+             #if defined( USE_UV )
+               vWetUv = uv;
+             #else
+               vWetUv = vec2(0.5, 0.0);
+             #endif`
           );
 
         shader.fragmentShader =
-          `uniform float uTime;
+          `#define CORNELL_WET_ROAD ${isRoad ? 1 : 0}
+           uniform float uTime;
            uniform float uRainWet;
            uniform float uRainActive;
            uniform vec3 uSkySheen;
@@ -2363,6 +2383,7 @@ export class WeatherSystem {
            uniform float uWetSheenStrength;
            varying vec3 vWetWorldPos;
            varying vec3 vWetWorldNormal;
+           varying vec2 vWetUv;
 
            float wetHash(vec2 c) {
              vec3 q = fract(vec3(c.xyx) * 0.1031);
@@ -2409,6 +2430,7 @@ export class WeatherSystem {
           `#include <color_fragment>
            float pPuddle = 0.0;
            float pWetRim = 0.0;
+           float pWheelTrack = 0.0;
            if (uRainWet > 0.005) {
              float pBasin = wetNoise(vWetWorldPos.xz * 0.042);
              float pMid = wetNoise(vWetWorldPos.xz * 0.115 + vec2(13.7, 7.1));
@@ -2416,7 +2438,17 @@ export class WeatherSystem {
              float pMask = pBasin * 0.50 + pMid * 0.33 + pFine * 0.17;
              pPuddle = smoothstep(0.50, 0.72, pMask);
              pWetRim = smoothstep(0.36, 0.56, pMask) * (1.0 - pPuddle * 0.55);
-             diffuseColor.rgb *= 1.0 - uRainWet * (0.12 + 0.22 * pWetRim + 0.24 * pPuddle);
+             #if CORNELL_WET_ROAD
+               float pUFilt = max(fwidth(vWetUv.x), 0.004);
+               float pUFade = 1.0 - smoothstep(0.06, 0.22, pUFilt);
+               float pLaneL = 1.0 - smoothstep(0.045, 0.095 + pUFilt * 1.5, abs(vWetUv.x - 0.28));
+               float pLaneR = 1.0 - smoothstep(0.045, 0.095 + pUFilt * 1.5, abs(vWetUv.x - 0.72));
+               float pRutA = wetNoise(vec2(vWetUv.x * 4.5, vWetUv.y * 0.65) + vWetWorldPos.xz * 0.025);
+               float pRutB = wetNoise(vec2(vWetUv.x * 9.0, vWetUv.y * 1.45) + vec2(5.3, 11.7));
+               float pRutMask = smoothstep(0.24, 0.72, pRutA * 0.65 + pRutB * 0.35);
+               pWheelTrack = max(pLaneL, pLaneR) * pRutMask * pUFade;
+             #endif
+             diffuseColor.rgb *= 1.0 - uRainWet * (0.12 + 0.22 * pWetRim + 0.24 * pPuddle + 0.14 * pWheelTrack);
            }`
         );
 
@@ -2425,6 +2457,9 @@ export class WeatherSystem {
           `#include <roughnessmap_fragment>
            if (uRainWet > 0.005) {
              float pTargetRough = max(0.04, mix(0.34, 0.05, pPuddle) - 0.06 * pWetRim);
+             #if CORNELL_WET_ROAD
+               pTargetRough = mix(pTargetRough, 0.06, pWheelTrack * 0.85);
+             #endif
              roughnessFactor = mix(roughnessFactor, pTargetRough, uRainWet);
            }`
         );
@@ -2448,11 +2483,11 @@ export class WeatherSystem {
              float pNdotV = max(dot(pN, pV), 0.0);
              float pFresnel = 0.02 + 0.98 * pow(1.0 - pNdotV, 4.4);
              vec3 pReflCol = mix(uSkySheen, uHorizonColor, smoothstep(0.15, 0.85, 1.0 - pNdotV));
-             outgoingLight += pReflCol * pFresnel * (0.12 + 0.58 * pPuddle) * uRainWet;
+             outgoingLight += pReflCol * pFresnel * (0.12 + 0.58 * pPuddle + 0.34 * pWheelTrack) * uRainWet;
              vec3 pH = normalize(normalize(uSunDir) + pV);
              float pNdotH = max(dot(pN, pH), 0.0);
-             float pSpecBroad = pow(pNdotH, 24.0) * (0.28 + 0.22 * pWetRim);
-             float pSpecTight = pow(pNdotH, 112.0) * (1.25 * pPuddle);
+             float pSpecBroad = pow(pNdotH, 24.0) * (0.28 + 0.22 * pWetRim + 0.16 * pWheelTrack);
+             float pSpecTight = pow(pNdotH, 112.0) * (1.25 * pPuddle + 0.85 * pWheelTrack);
              vec3 pGlintCol = mix(uHorizonColor, vec3(1.0), 0.45);
              outgoingLight += pGlintCol * (pSpecBroad + pSpecTight) * uWetSheenStrength * uRainWet;
            }
@@ -2556,6 +2591,7 @@ export class WeatherSystem {
     const h = normalizeHours(hours);
     const frames = TIME_KEYFRAMES;
     const n = frames.length;
+    const pair = this._keyframePair;
     for (let i = 0; i < n; i++) {
       const a = frames[i];
       const nextIdx = (i + 1) % n;
@@ -2564,10 +2600,16 @@ export class WeatherSystem {
       const bHour = nextIdx === 0 ? 24.0 : b.hour;
       if (h >= aHour && h <= bHour) {
         const span = Math.max(0.0001, bHour - aHour);
-        return { a, b, t: smoothstep01((h - aHour) / span) };
+        pair.a = a;
+        pair.b = b;
+        pair.t = smoothstep01((h - aHour) / span);
+        return pair;
       }
     }
-    return { a: frames[0], b: frames[0], t: 0 };
+    pair.a = frames[0];
+    pair.b = frames[0];
+    pair.t = 0;
+    return pair;
   }
 
   _computeCelestialPos(hours) {
@@ -2679,7 +2721,87 @@ export class WeatherSystem {
     s.timeHours = this.timeHours;
     s.timeOfDay = this.timeHours / 24;
     s.timeLabel = deriveTimeLabel(this.timeHours);
+    s.duskEmissiveCurve = Number.isFinite(this._duskEmissiveCurve) ? this._duskEmissiveCurve : 0;
     return s;
+  }
+
+  _computeDuskEmissiveCurve(hours, offsetHours = 0) {
+    const h = normalizeHours(hours);
+    const rainShift = this.weather === 'rain' ? 0.45 : 0.0;
+    const duskStart = 17.6 - rainShift + offsetHours;
+    const dawnStart = 5.3 + rainShift + offsetHours;
+    const duskOn = smoothstep01((h - duskStart) / 1.8);
+    const dawnOff = 1.0 - smoothstep01((h - dawnStart) / 1.5);
+    const curve = duskOn > dawnOff ? duskOn : dawnOff;
+    return Number.isFinite(curve) ? Math.max(0, Math.min(1, curve)) : 0;
+  }
+
+  _indexNightMaterial(mat, seedX, seedZ) {
+    if (!mat || !mat.isMaterial || !mat.emissive || this._nightEmitterSet.has(mat)) return;
+    this._nightEmitterSet.add(mat);
+    if (!mat.userData) mat.userData = {};
+    if (!Number.isFinite(mat.userData._baseNightEmissiveIntensity)) {
+      const rawBase = Number.isFinite(mat.emissiveIntensity) && mat.emissiveIntensity > 0.01
+        ? mat.emissiveIntensity
+        : 1.0;
+      mat.userData._baseNightEmissiveIntensity = rawBase;
+    }
+    mat.userData.nightEmitter = true;
+    const idx = this._nightEmitters.length + 1;
+    const hVal = Math.sin(seedX * 12.9898 + seedZ * 78.233 + idx * 43.17) * 43758.5453;
+    const frac = hVal - Math.floor(hVal);
+    const duskOffset = (frac * 2.0 - 1.0) * 0.35;
+    this._nightEmitters.push({
+      mat,
+      baseIntensity: mat.userData._baseNightEmissiveIntensity,
+      duskOffset,
+    });
+  }
+
+  _syncNightEmitters() {
+    const list = this.nightLights;
+    if (!Array.isArray(list)) return;
+    const len = list.length;
+    if (len === this._syncedNightLightCount) return;
+    if (len < this._syncedNightLightCount) {
+      this._syncedNightLightCount = 0;
+      this._realNightLights.length = 0;
+      this._nightEmitters.length = 0;
+      this._nightEmitterSet.clear();
+    }
+    for (let i = this._syncedNightLightCount; i < len; i++) {
+      const entry = list[i];
+      if (!entry) continue;
+      if (entry.isLight && entry.position) {
+        this._realNightLights.push(entry);
+      } else if (entry.isMaterial) {
+        this._indexNightMaterial(entry, i * 1.37, i * 2.91);
+      } else if (entry.isMesh && entry.material) {
+        let sx = i * 1.37;
+        let sz = i * 2.91;
+        if (entry.matrixWorld && entry.matrixWorld.elements) {
+          const e = entry.matrixWorld.elements;
+          if (e[12] !== 0 || e[14] !== 0) {
+            sx = e[12];
+            sz = e[14];
+          } else if (entry.position) {
+            sx = entry.position.x;
+            sz = entry.position.z;
+          }
+        } else if (entry.position) {
+          sx = entry.position.x;
+          sz = entry.position.z;
+        }
+        if (Array.isArray(entry.material)) {
+          for (let j = 0; j < entry.material.length; j++) {
+            this._indexNightMaterial(entry.material[j], sx + j * 0.31, sz - j * 0.47);
+          }
+        } else {
+          this._indexNightMaterial(entry.material, sx, sz);
+        }
+      }
+    }
+    this._syncedNightLightCount = len;
   }
 
   _fogAltitudeScale() {
@@ -2722,8 +2844,12 @@ export class WeatherSystem {
     return out;
   }
 
-  apply({ finalizeEnv = true } = {}) {
-    const { a, b, t } = this._sampleKeyframePair(this.timeHours);
+  apply(opts) {
+    const finalizeEnv = opts ? opts.finalizeEnv !== false : true;
+    const pair = this._sampleKeyframePair(this.timeHours);
+    const a = pair.a;
+    const b = pair.b;
+    const t = pair.t;
     const isNight = this.timePreset === 'night';
     const mw = this._computeMoodWeights(this.timeHours);
     const sunPos = this._computeCelestialPos(this.timeHours);
@@ -2772,11 +2898,12 @@ export class WeatherSystem {
       fogDensity = 0.00118;
 
       sunColor.lerp(this._blend3Hex('#d8e6f5', '#c8d2e2', '#829bc0', mw, this._cTmp), 0.52);
-      sunIntensity *= 0.56;
-      hemiSky.lerp(this._blend3Hex('#88a3bd', '#778ca6', '#334461', mw, this._cTmp), 0.65);
-      hemiGround.lerp(this._blend3Hex('#44505e', '#3d4554', '#19202d', mw, this._cTmp), 0.65);
-      hemiIntensity *= 0.90;
+      sunIntensity *= (0.64 * mw.dayW + 0.60 * mw.twilightW + 0.58 * mw.nightW);
+      hemiSky.lerp(this._blend3Hex('#7d99b6', '#687d99', '#2c3d59', mw, this._cTmp), 0.68);
+      hemiGround.lerp(this._blend3Hex('#2a3544', '#242b3a', '#111724', mw, this._cTmp), 0.72);
+      hemiIntensity *= (0.78 * mw.dayW + 0.82 * mw.twilightW + 0.86 * mw.nightW);
       sunGlowStrength *= 0.24;
+      this._currentEnvIntensity *= 1.08;
     } else if (this.weather === 'winter') {
       zenithColor.lerp(this._blend3Hex('#7b99ba', '#3a3b64', '#0f1829', mw, this._cTmp), 0.62);
       midColor.lerp(this._blend3Hex('#adc4dc', '#8c6982', '#18243a', mw, this._cTmp), 0.62);
@@ -2925,7 +3052,9 @@ export class WeatherSystem {
     const grazingFactor = 1.0 - smoothstep01((sunElev - 0.12) / 0.36);
     const mapSize = this.sun.shadow.mapSize.x || 1024;
     const texelSize = (2 * frustumHalf) / mapSize;
-    const baseShadowRadius = (this.weather === 'rain' || this.weather === 'winter') ? 2.6 : shadowRadius;
+    const baseShadowRadius = this.weather === 'rain'
+      ? 2.9
+      : (this.weather === 'winter' ? 2.6 : shadowRadius);
     const biasScale = qCfg.shadowBiasScale ?? 1.0;
     const normalBiasScale = qCfg.shadowNormalBiasScale ?? 1.0;
     const maxNormalBias = this._qualityTier === 'high' ? 0.028 : (this._qualityTier === 'eco' ? 0.055 : 0.042);
@@ -3163,11 +3292,18 @@ export class WeatherSystem {
     }
 
     const maxLights = qCfg.maxNightLights;
-    const lightScale = Math.max(0, Math.min(1, windowGlow * 0.88));
-    // Keep only real THREE.Light entries (some sector modules push materials into nightLights)
-    this.nightLights = this.nightLights.filter((l) => l && l.isLight && l.position);
+    this._syncNightEmitters();
+    const duskCurve = this._computeDuskEmissiveCurve(this.timeHours, 0);
+    this._duskEmissiveCurve = duskCurve;
+    for (let i = 0; i < this._nightEmitters.length; i++) {
+      const em = this._nightEmitters[i];
+      const curve = this._computeDuskEmissiveCurve(this.timeHours, em.duskOffset);
+      em.mat.emissiveIntensity = em.baseIntensity * curve;
+    }
+    const lightScale = Math.max(0, Math.min(1, duskCurve * 0.92));
     let enabledCount = 0;
-    for (const light of this.nightLights) {
+    for (let i = 0; i < this._realNightLights.length; i++) {
+      const light = this._realNightLights[i];
       light.intensity = (light.userData?.nightIntensity || 18) * lightScale;
       // Setting visible=false removes lights from Three.js fragment shader loop completely!
       light.visible = lightScale > 0.08 && enabledCount < maxLights;
@@ -3200,11 +3336,11 @@ export class WeatherSystem {
     // At sunset/night, only keep the closest real lights active so fragment shaders stay fast
     this._lightFrame = (this._lightFrame || 0) + 1;
     const maxLights = qCfg.maxNightLights;
-    if ((isNight || this.timePreset === 'sunset') && this.nightLights.length > maxLights && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
+    if ((isNight || this.timePreset === 'sunset') && this._realNightLights.length > maxLights && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
       const scratch = this._nightLightScratch;
       let count = 0;
-      for (let i = 0; i < this.nightLights.length; i++) {
-        const l = this.nightLights[i];
+      for (let i = 0; i < this._realNightLights.length; i++) {
+        const l = this._realNightLights[i];
         if (!l || !l.isLight || !l.position) continue;
         const dx = l.position.x - playerPos.x;
         const dz = l.position.z - playerPos.z;

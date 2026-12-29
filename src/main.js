@@ -870,6 +870,7 @@ async function init() {
   let lastTimePreset = weather.timePreset;
   let lastTimeHours = weather.timeHours;
   let lastWeather = weather.weather;
+  let lastSeason = weather.season;
   let lastQualityTier = qualityTier;
   let sectorCullPending = false;
   const weatherUpdateOpts = { deferEnvFinalize: false };
@@ -944,6 +945,7 @@ async function init() {
     const shadowUrgent =
       (!isTimeScrubbing && weather.timePreset !== lastTimePreset) ||
       weather.weather !== lastWeather ||
+      weather.season !== lastSeason ||
       qualityTier !== lastQualityTier ||
       frameCount <= 3;
     const pmremDue = Boolean(weather.hasPendingEnvUpdate?.());
@@ -989,6 +991,7 @@ async function init() {
       lastTimePreset = weather.timePreset;
       lastTimeHours = weather.timeHours;
       lastWeather = weather.weather;
+      lastSeason = weather.season;
       lastQualityTier = qualityTier;
     }
 
@@ -1015,9 +1018,12 @@ async function init() {
       if (profile) {
         const expState = weather.getExposureState?.();
         const gorgeFactor = expState ? expState.gorgeFactor : 0;
-        bloomPass.strength = profile.bloomStrength * activeQuality.bloomScale;
-        bloomPass.radius = profile.bloomRadius;
-        bloomPass.threshold = profile.bloomThreshold + gorgeFactor * 0.05;
+        const nextStrength = Math.min(0.5, profile.bloomStrength * activeQuality.bloomScale);
+        const nextRadius = profile.bloomRadius;
+        const nextThreshold = Math.min(1.40, profile.bloomThreshold + gorgeFactor * 0.05);
+        if (Math.abs(bloomPass.strength - nextStrength) >= 1e-4) bloomPass.strength = nextStrength;
+        if (Math.abs(bloomPass.radius - nextRadius) >= 1e-4) bloomPass.radius = nextRadius;
+        if (Math.abs(bloomPass.threshold - nextThreshold) >= 1e-4) bloomPass.threshold = nextThreshold;
       }
       composer.render(dt);
     } else {

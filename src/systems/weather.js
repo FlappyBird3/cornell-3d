@@ -456,6 +456,8 @@ export class WeatherSystem {
       bias: -0.00022,
       normalBias: 0.028,
       radius: 1.85,
+      near: 40,
+      far: 650,
     };
     this._atmosphereTelemetry = {
       weather: this.weather,
@@ -500,7 +502,14 @@ export class WeatherSystem {
     this._envKeyBucket = -1;
     this._envKeyWeather = '';
     this._envKeySeason = '';
+    this._envKeyPreset = '';
+    this._envKeyTier = '';
     this._envKeyStr = '';
+    this._appliedEnvBucket = -1;
+    this._appliedEnvWeather = '';
+    this._appliedEnvSeason = '';
+    this._appliedEnvPreset = '';
+    this._appliedEnvTier = '';
     this._nightLightScratch = [];
     this._valleyMistOpacity = 0;
     this._currentEnvIntensity = 0.85;
@@ -538,6 +547,9 @@ export class WeatherSystem {
     this._thunderIntensity = 0;
     this._lightningActive = false;
     this._postFxProfile = { bloomStrength: 0.22, bloomRadius: 0.45, bloomThreshold: 0.94 };
+    this._bloomTarget = { strength: 0.22, radius: 0.45, threshold: 0.94 };
+    this._smoothedBloomStrength = 0.22;
+    this._bloomSnapped = false;
     this._baseBloomStrength = 0.22;
     this._baseSkyMid = new THREE.Color();
     this._baseSkyHorizon = new THREE.Color();
@@ -1106,6 +1118,7 @@ export class WeatherSystem {
       uTime: this.skyUniforms.uTime,
       uOpacity: { value: 0.25 },
       uPixelRatio: { value: 1.0 },
+      uScintStrength: { value: 1.0 },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this._starUniforms,
@@ -1119,17 +1132,27 @@ export class WeatherSystem {
         attribute float aSize;
         uniform float uTime;
         uniform float uPixelRatio;
+        uniform float uScintStrength;
         varying vec3 vStarColor;
         varying vec3 vStarDir;
         varying float vTwinkle;
         varying float vStarSize;
+        varying vec3 vScintTint;
         void main() {
           vStarColor = color;
           vStarDir = position;
           vStarSize = aSize;
-          vTwinkle = 0.78 + 0.22 * sin(uTime * (0.9 + fract(aPhase * 3.7) * 1.9) + aPhase);
+          float elev = normalize(position).y;
+          float airmass = 1.0 / max(elev + 0.08, 0.12);
+          float scint = clamp(0.10 + 0.045 * airmass, 0.10, 0.42) * uScintStrength;
+          float f = sin(uTime * (2.3 + fract(aPhase * 3.7) * 2.1) + aPhase) * 0.55
+                  + sin(uTime * (5.1 + fract(aPhase * 7.3) * 3.4) + aPhase * 2.3) * 0.30
+                  + sin(uTime * (11.7 + fract(aPhase * 1.9) * 4.0) + aPhase * 5.1) * 0.15;
+          vTwinkle = clamp(1.0 - scint * (0.5 + 0.5 * f), 0.45, 1.0);
+          float f2 = sin(uTime * (7.3 + fract(aPhase * 5.9) * 3.1) + aPhase * 3.7);
+          vScintTint = mix(vec3(1.0), vec3(1.0 + 0.10 * f2, 1.0, 1.0 - 0.10 * f2), smoothstep(0.30, 0.06, elev) * clamp(uScintStrength, 0.0, 1.0));
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = aSize * uPixelRatio;
+          gl_PointSize = aSize * uPixelRatio * (0.92 + 0.08 * vTwinkle);
         }
       `,
       fragmentShader: `
@@ -1138,6 +1161,7 @@ export class WeatherSystem {
         varying vec3 vStarDir;
         varying float vTwinkle;
         varying float vStarSize;
+        varying vec3 vScintTint;
         void main() {
           vec2 p = (gl_PointCoord - 0.5) * 2.0;
           float d = length(p);
@@ -1152,7 +1176,7 @@ export class WeatherSystem {
           float shape = min(1.0, core + halo + spikes);
           float elev = normalize(vStarDir).y;
           float extinction = smoothstep(0.03, 0.28, elev);
-          vec3 starCol = mix(vStarColor * vec3(1.0, 0.90, 0.78), vStarColor, smoothstep(0.04, 0.22, elev));
+          vec3 starCol = mix(vStarColor * vec3(1.0, 0.90, 0.78), vStarColor, smoothstep(0.04, 0.22, elev)) * vScintTint;
           gl_FragColor = vec4(starCol, shape * extinction * vTwinkle * uOpacity);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -1481,6 +1505,11 @@ export class WeatherSystem {
       this._pmremGenerator = null;
     }
     this._appliedEnvKey = null;
+    this._appliedEnvBucket = -1;
+    this._appliedEnvWeather = '';
+    this._appliedEnvSeason = '';
+    this._appliedEnvPreset = '';
+    this._appliedEnvTier = '';
     this.scene.environment = null;
   }
 
@@ -1617,6 +1646,7 @@ export class WeatherSystem {
   _updatePostFxProfile(mw, effectiveSeason) {
     let threshold = 1.08 * mw.dayW + 0.92 * mw.twilightW + 0.86 * mw.nightW;
     let strength = 0.10 * mw.dayW + 0.24 * mw.twilightW + 0.30 * mw.nightW;
+    const radius = 0.35 * mw.dayW + 0.48 * mw.twilightW + 0.52 * mw.nightW;
     if (effectiveSeason === 'winter') {
       threshold += 0.12;
       strength *= 0.65;
@@ -1624,10 +1654,13 @@ export class WeatherSystem {
     if (this.weather === 'rain') {
       strength *= (0.80 * mw.dayW + 0.92 * (mw.twilightW + mw.nightW));
     }
-    this._baseBloomStrength = strength;
-    this._postFxProfile.bloomStrength = strength;
-    this._postFxProfile.bloomRadius = 0.35 * mw.dayW + 0.48 * mw.twilightW + 0.52 * mw.nightW;
-    this._postFxProfile.bloomThreshold = threshold;
+    const clampedThreshold = Number.isFinite(threshold) ? Math.max(0.80, Math.min(1.30, threshold)) : 0.94;
+    const clampedStrength = Number.isFinite(strength) ? Math.max(0.0, Math.min(0.40, strength)) : 0.22;
+    const clampedRadius = Number.isFinite(radius) ? Math.max(0.25, Math.min(0.60, radius)) : 0.45;
+    this._bloomTarget.threshold = clampedThreshold;
+    this._bloomTarget.strength = clampedStrength;
+    this._bloomTarget.radius = clampedRadius;
+    this._baseBloomStrength = clampedStrength;
   }
 
   // Fog, terrain horizon skirt and Cayuga Lake all fade to the exact sky-dome horizon color
@@ -1709,23 +1742,40 @@ export class WeatherSystem {
     return envScene;
   }
 
+  _isEnvKeyApplied() {
+    const bucket = (Math.round(this.timeHours * 2) / 2) % 24;
+    return (
+      this._appliedEnvKey !== null &&
+      bucket === this._appliedEnvBucket &&
+      this.weather === this._appliedEnvWeather &&
+      this.season === this._appliedEnvSeason &&
+      this.timePreset === this._appliedEnvPreset &&
+      this._qualityTier === this._appliedEnvTier
+    );
+  }
+
   _getEnvCacheKey() {
     const bucket = (Math.round(this.timeHours * 2) / 2) % 24;
     if (
       bucket !== this._envKeyBucket ||
       this.weather !== this._envKeyWeather ||
-      this.season !== this._envKeySeason
+      this.season !== this._envKeySeason ||
+      this.timePreset !== this._envKeyPreset ||
+      this._qualityTier !== this._envKeyTier
     ) {
       this._envKeyBucket = bucket;
       this._envKeyWeather = this.weather;
       this._envKeySeason = this.season;
-      this._envKeyStr = `${bucket.toFixed(1)}|${this.weather}|${this.season}`;
+      this._envKeyPreset = this.timePreset;
+      this._envKeyTier = this._qualityTier;
+      this._envKeyStr = `${bucket.toFixed(1)}|${this.weather}|${this.season}|${this.timePreset}|${this._qualityTier}`;
     }
     return this._envKeyStr;
   }
 
   hasPendingEnvUpdate() {
     if (!this.scene.environment) return true;
+    if (this._isEnvKeyApplied()) return false;
     const envKey = this._getEnvCacheKey();
     return this._appliedEnvKey !== envKey && (!this._pendingEnvFinalize || performance.now() - this._lastPmremAt >= PMREM_THROTTLE_MS);
   }
@@ -1776,6 +1826,11 @@ export class WeatherSystem {
 
     this.scene.environment = rt.texture;
     this._appliedEnvKey = key;
+    this._appliedEnvBucket = this._envKeyBucket;
+    this._appliedEnvWeather = this._envKeyWeather;
+    this._appliedEnvSeason = this._envKeySeason;
+    this._appliedEnvPreset = this._envKeyPreset;
+    this._appliedEnvTier = this._envKeyTier;
     this._pendingEnvFinalize = false;
   }
 
@@ -2129,7 +2184,8 @@ export class WeatherSystem {
       if (this.cloudMat) {
         this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity;
       }
-      this._postFxProfile.bloomStrength = this._baseBloomStrength;
+      const baseBloom = Number.isFinite(this._smoothedBloomStrength) ? this._smoothedBloomStrength : this._baseBloomStrength;
+      this._postFxProfile.bloomStrength = Math.max(0.0, Math.min(0.50, baseBloom));
     }
     if (this.skyUniforms?.uLightningStrength) {
       this.skyUniforms.uLightningStrength.value = 0;
@@ -2178,7 +2234,8 @@ export class WeatherSystem {
         if (this.cloudMat) {
           this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity;
         }
-        this._postFxProfile.bloomStrength = this._baseBloomStrength;
+        const baseBloom = Number.isFinite(this._smoothedBloomStrength) ? this._smoothedBloomStrength : this._baseBloomStrength;
+        this._postFxProfile.bloomStrength = Math.max(0.0, Math.min(0.50, baseBloom));
         this._lightningAge = -1;
         this._lightningActive = false;
       } else {
@@ -2203,7 +2260,8 @@ export class WeatherSystem {
           this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity + env * 0.36;
         }
         // env already carries _lightningStrength
-        this._postFxProfile.bloomStrength = this._baseBloomStrength + env * 0.10;
+        const baseBloom = Number.isFinite(this._smoothedBloomStrength) ? this._smoothedBloomStrength : this._baseBloomStrength;
+        this._postFxProfile.bloomStrength = Math.max(0.0, Math.min(0.50, baseBloom + env * 0.10));
       }
       return;
     }
@@ -2746,6 +2804,39 @@ export class WeatherSystem {
     return this._qualityTier;
   }
 
+  _updateShadowDepthBounds(sunPos, frustumHalf, depthPad) {
+    const cam = this.sun?.shadow?.camera;
+    if (!cam) return;
+    const d = Number.isFinite(frustumHalf) && frustumHalf > 0
+      ? frustumHalf
+      : WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
+    const pad = Number.isFinite(depthPad) && depthPad > 0 ? depthPad : 1.85;
+    const sx = sunPos ? sunPos[0] : -440;
+    const sy = sunPos ? sunPos[1] : 108;
+    const sz = sunPos ? sunPos[2] : -90;
+    const sunDist = Math.hypot(sx, sy, sz) || 450;
+    const nextNear = Math.max(30, sunDist - d * pad);
+    const nextFar = Math.max(nextNear + 20, sunDist + d * pad);
+    const changed =
+      Math.abs(cam.left - (-d)) > 1e-3 ||
+      Math.abs(cam.right - d) > 1e-3 ||
+      Math.abs(cam.top - d) > 1e-3 ||
+      Math.abs(cam.bottom - (-d)) > 1e-3 ||
+      Math.abs(cam.near - nextNear) > 1e-3 ||
+      Math.abs(cam.far - nextFar) > 1e-3;
+    if (changed) {
+      cam.left = -d;
+      cam.right = d;
+      cam.top = d;
+      cam.bottom = -d;
+      cam.near = nextNear;
+      cam.far = nextFar;
+      cam.updateProjectionMatrix();
+    }
+    this._shadowStats.near = cam.near;
+    this._shadowStats.far = cam.far;
+  }
+
   setQualityTier(tier) {
     if (typeof tier !== 'string') return this._qualityTier;
     const t = tier.trim().toLowerCase();
@@ -2755,6 +2846,7 @@ export class WeatherSystem {
 
     this._qualityTier = norm;
     this._shadowFrustumHalf = cfg.shadowFrustumHalf;
+    this._bloomSnapped = false;
 
     if (
       this.sun.shadow.mapSize.x !== cfg.shadowMapSize ||
@@ -2770,14 +2862,7 @@ export class WeatherSystem {
     const d = cfg.shadowFrustumHalf;
     const depthPad = cfg.shadowDepthPad || 1.85;
     const sunPos = this._currentSunPos || [-440, 108, -90];
-    const sunDist = Math.hypot(sunPos[0], sunPos[1], sunPos[2]);
-    this.sun.shadow.camera.left = -d;
-    this.sun.shadow.camera.right = d;
-    this.sun.shadow.camera.top = d;
-    this.sun.shadow.camera.bottom = -d;
-    this.sun.shadow.camera.near = Math.max(30, sunDist - d * depthPad);
-    this.sun.shadow.camera.far = Math.max(this.sun.shadow.camera.near + 20, sunDist + d * depthPad);
-    this.sun.shadow.camera.updateProjectionMatrix();
+    this._updateShadowDepthBounds(sunPos, d, depthPad);
 
     this._activeRainCount = Math.max(1, Math.floor(this.rainCount * cfg.particleScale));
     if (this.rainMesh?.geometry) {
@@ -3169,10 +3254,7 @@ export class WeatherSystem {
     // Dynamically tighten directional shadow depth bounds around sun distance per quality tier
     const frustumHalf = this._shadowFrustumHalf || WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
     const depthPad = qCfg.shadowDepthPad || 1.85;
-    const sunDist = Math.hypot(sunPos[0], sunPos[1], sunPos[2]);
-    this.sun.shadow.camera.near = Math.max(30, sunDist - frustumHalf * depthPad);
-    this.sun.shadow.camera.far = Math.max(this.sun.shadow.camera.near + 20, sunDist + frustumHalf * depthPad);
-    this.sun.shadow.camera.updateProjectionMatrix();
+    this._updateShadowDepthBounds(sunPos, frustumHalf, depthPad);
 
     // Per-tier, texel-proportional & grazing-angle shadow tuning for crisp contact shadows without acne or peter-panning
     const sunElev = Math.max(0, Math.min(1, this._sunDir.y));
@@ -3188,8 +3270,10 @@ export class WeatherSystem {
 
     this.sun.color.copy(sunColor);
     this.sun.intensity = sunIntensity;
-    this.sun.shadow.bias = -(0.00018 + grazingFactor * 0.00006) * biasScale;
-    this.sun.shadow.normalBias = Math.min(maxNormalBias, texelSize * (0.13 + grazingFactor * 0.08) * normalBiasScale);
+    const rawBias = -(0.00018 + grazingFactor * 0.00006) * biasScale;
+    const rawNormalBias = texelSize * (0.13 + grazingFactor * 0.08) * normalBiasScale;
+    this.sun.shadow.bias = Math.max(-0.0006, Math.min(-0.00012, rawBias));
+    this.sun.shadow.normalBias = Math.max(texelSize * 0.08, Math.min(maxNormalBias, rawNormalBias));
     this.sun.shadow.radius = baseShadowRadius + grazingFactor * 0.35;
     this._shadowStats.mapSize = mapSize;
     this._shadowStats.frustumHalf = frustumHalf;
@@ -3202,6 +3286,8 @@ export class WeatherSystem {
     this.hemi.intensity = hemiIntensity;
 
     this._starUniforms.uOpacity.value = this.weather === 'clear' ? starsOpacity : 0.0;
+    const scintStrength = this.weather === 'clear' ? 1.0 : 0.6;
+    this._starUniforms.uScintStrength.value = Number.isFinite(scintStrength) ? scintStrength : 1.0;
     this.rainMesh.visible = this.weather === 'rain';
     this.snowMesh.visible = this.weather === 'winter';
     if (this.moteMesh) {
@@ -3457,9 +3543,12 @@ export class WeatherSystem {
     const isNight = this.timePreset === 'night';
     const sunPos = this._currentSunPos;
     const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
-    const envKey = this._getEnvCacheKey();
     const needsInitialEnv = !this.scene.environment;
-    const needsEnvRefresh = this._appliedEnvKey !== envKey && (!this._pendingEnvFinalize || performance.now() - this._lastPmremAt >= PMREM_THROTTLE_MS);
+    let needsEnvRefresh = false;
+    if (!needsInitialEnv && !this._isEnvKeyApplied()) {
+      const envKey = this._getEnvCacheKey();
+      needsEnvRefresh = this._appliedEnvKey !== envKey && (!this._pendingEnvFinalize || performance.now() - this._lastPmremAt >= PMREM_THROTTLE_MS);
+    }
     if (needsInitialEnv || (needsEnvRefresh && !options?.deferEnvFinalize)) {
       this._updateEnvironment(null, true);
     }
@@ -3589,6 +3678,31 @@ export class WeatherSystem {
       const dpr = this._renderer.getPixelRatio();
       this._starUniforms.uPixelRatio.value = dpr;
       if (this._snowUniforms) this._snowUniforms.uPixelRatio.value = dpr;
+    }
+    // Temporally smooth postFx bloom targets to eliminate popping on time scrubs & preset/weather switches
+    const targetStrength = Number.isFinite(this._bloomTarget.strength) ? this._bloomTarget.strength : 0.22;
+    const targetRadius = Number.isFinite(this._bloomTarget.radius) ? this._bloomTarget.radius : 0.45;
+    const targetThreshold = Number.isFinite(this._bloomTarget.threshold) ? this._bloomTarget.threshold : 0.94;
+    if (
+      !this._bloomSnapped ||
+      !Number.isFinite(this._smoothedBloomStrength) ||
+      !Number.isFinite(this._postFxProfile.bloomRadius) ||
+      !Number.isFinite(this._postFxProfile.bloomThreshold)
+    ) {
+      this._smoothedBloomStrength = targetStrength;
+      this._postFxProfile.bloomStrength = targetStrength;
+      this._postFxProfile.bloomRadius = targetRadius;
+      this._postFxProfile.bloomThreshold = targetThreshold;
+      this._bloomSnapped = true;
+    } else {
+      const bloomK = 1 - Math.exp(-3.0 * clampedDt);
+      const nextStrength = this._smoothedBloomStrength + (targetStrength - this._smoothedBloomStrength) * bloomK;
+      const nextRadius = this._postFxProfile.bloomRadius + (targetRadius - this._postFxProfile.bloomRadius) * bloomK;
+      const nextThreshold = this._postFxProfile.bloomThreshold + (targetThreshold - this._postFxProfile.bloomThreshold) * bloomK;
+      this._smoothedBloomStrength = Number.isFinite(nextStrength) ? Math.max(0.0, Math.min(0.40, nextStrength)) : 0.22;
+      this._postFxProfile.bloomStrength = this._smoothedBloomStrength;
+      this._postFxProfile.bloomRadius = Number.isFinite(nextRadius) ? Math.max(0.25, Math.min(0.60, nextRadius)) : 0.45;
+      this._postFxProfile.bloomThreshold = Number.isFinite(nextThreshold) ? Math.max(0.80, Math.min(1.30, nextThreshold)) : 0.94;
     }
     this._updateLightning(dt);
 

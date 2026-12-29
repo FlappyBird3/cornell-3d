@@ -743,11 +743,11 @@ export class MinigameManager {
       const mesh = new THREE.Mesh(burstGeo, mat);
       mesh.visible = false;
       this.scene.add(mesh);
-      this._burstPool.push({ mesh, mat, age: 0, duration: 0.6, scale: 1, active: false });
+      this._burstPool.push({ mesh, mat, age: 0, delay: 0, duration: 0.6, scale: 1, active: false });
     }
   }
 
-  _triggerBurst(x, y, z, colorHex = '#ff4d5a', scale = 1, duration = 0.6) {
+  _triggerBurst(x, y, z, colorHex = '#ff4d5a', scale = 1, duration = 0.6, delay = 0) {
     // Reuse a free ring, else the one closest to finishing
     let slot = this._burstPool[0];
     for (const b of this._burstPool) {
@@ -756,13 +756,14 @@ export class MinigameManager {
     }
     slot.active = true;
     slot.age = 0;
+    slot.delay = delay > 0 ? delay : 0;
     slot.duration = duration;
     slot.scale = scale;
     slot.mat.color.set(colorHex);
     slot.mat.opacity = 0.92;
     slot.mesh.position.set(x, y + 0.25, z);
     slot.mesh.scale.setScalar(scale);
-    slot.mesh.visible = true;
+    slot.mesh.visible = slot.delay === 0;
   }
 
   _triggerCheckpointBurst(pos, aheadOfPar) {
@@ -785,7 +786,15 @@ export class MinigameManager {
   _updateBursts(dt) {
     for (const slot of this._burstPool) {
       if (!slot.active) continue;
-      slot.age += dt;
+      if (slot.delay > 0) {
+        slot.delay -= dt;
+        if (slot.delay > 0) continue;
+        slot.age = -slot.delay;
+        slot.delay = 0;
+        slot.mesh.visible = true;
+      } else {
+        slot.age += dt;
+      }
       const p = slot.age / slot.duration;
       if (p >= 1) {
         slot.active = false;
@@ -1265,6 +1274,7 @@ export class MinigameManager {
     group.add(outer, inner);
     this.scene.add(group);
     this._guideArrow = { group, outer, inner, outerMat, tintHex: '#ffd166' };
+    this._guidePopTimer = 0;
   }
 
   _buildNextSightline() {
@@ -1382,6 +1392,7 @@ export class MinigameManager {
     if (this._guideArrow) this._guideArrow.group.visible = false;
     if (this._nextSightline) this._nextSightline.group.visible = false;
     this._guideInitialized = false;
+    this._guidePopTimer = 0;
   }
 
   cancelActiveMission() {
@@ -1389,6 +1400,7 @@ export class MinigameManager {
     this._deactivateAllMissions({ setCooldown: true });
     this.hud.updateMissionCard({ active: false });
     if (hadActive) {
+      this.audio.playMissionCancel?.();
       this.hud.addChat('SYSTEM', 'Active campus mission cancelled.', true);
     }
     return hadActive;
@@ -1404,18 +1416,29 @@ export class MinigameManager {
     this.heist.carriedPumpkin.visible = false;
     this.heist.searchlights.forEach((s) => { s.pivot.visible = true; });
 
+    const pPos = this.player.pos;
+    this._triggerBurst(pPos.x, pPos.y, pPos.z, '#ff6d00', 0.95, 0.48, 0);
+    this._triggerBurst(pPos.x, pPos.y + 0.15, pPos.z, '#ffffff', 1.3, 0.62, 0.07);
+    this._triggerBurst(pPos.x, pPos.y + 0.3, pPos.z, '#ff9e00', 1.65, 0.78, 0.14);
+
     this.hud.showBanner('1997 PRANK', 'PLANT THE PUMPKIN', 'Grab the pumpkin on Ho Plaza, then Jetpack it to McGraw Tower spire!');
     this.hud.addChat('SYSTEM', '1997 McGraw Tower Pumpkin Heist started! Dodge the CUPD searchlights!', true);
-    this.audio.playChimes([392, 440, 523.25], 0.72);
+    if (this.audio.playMissionStart) this.audio.playMissionStart('heist');
+    else this.audio.playChimes([392, 440, 523.25], 0.72);
   }
 
   startLouiesRun() {
     this._deactivateAllMissions();
     this.louiesRun.active = true;
     this.louiesRun.timer = 0;
+    const pPos = this.player.pos;
+    this._triggerBurst(pPos.x, pPos.y, pPos.z, '#ef3340', 0.95, 0.48, 0);
+    this._triggerBurst(pPos.x, pPos.y + 0.15, pPos.z, '#ffffff', 1.3, 0.62, 0.07);
+    this._triggerBurst(pPos.x, pPos.y + 0.3, pPos.z, '#B31B1B', 1.65, 0.78, 0.14);
     this.hud.showBanner('MIDNIGHT RUN', "LOUIE'S LUNCH", 'Race to Wait & Thurston across from Risley Hall before 3 AM!');
     this.hud.addChat('SYSTEM', "Louie's Lunch Midnight Run active — Cajun fries await on North Campus!", true);
-    this.audio.playPickup();
+    if (this.audio.playMissionStart) this.audio.playMissionStart('louies');
+    else this.audio.playPickup();
   }
 
   startChallenge(id, { fromPad = false } = {}) {
@@ -1465,13 +1488,16 @@ export class MinigameManager {
     }
 
     if (cp0) {
-      this._triggerBurst(cp0.pos.x, cp0.pos.y, cp0.pos.z, '#ffd166');
+      this._triggerBurst(cp0.pos.x, cp0.pos.y, cp0.pos.z, '#ffd166', 1.0, 0.5, 0);
+      this._triggerBurst(cp0.pos.x, cp0.pos.y + 0.15, cp0.pos.z, '#ffffff', 1.35, 0.65, 0.08);
+      this._triggerBurst(cp0.pos.x, cp0.pos.y + 0.3, cp0.pos.z, '#B31B1B', 1.7, 0.8, 0.16);
     }
 
     this._syncChallengeBeacons();
     this.hud.showBanner('CORNELL CHALLENGE', cfg.title.toUpperCase(), cfg.shortDesc);
     this.hud.addChat(cfg.chatTag || 'CHALLENGE', `${cfg.title} started! Par time: ${cfg.parSec}s.`, true);
-    this.audio.playPickup();
+    if (this.audio.playMissionStart) this.audio.playMissionStart('challenge');
+    else this.audio.playPickup();
     return true;
   }
 
@@ -1722,7 +1748,13 @@ export class MinigameManager {
 
     const dist = Math.sqrt(distSq);
     const prox = Math.max(0, Math.min(1, 1 - (dist - 12) / 55));
-    const pulseScale = 1 + prox * (0.14 + Math.sin(t * 7.5) * 0.08);
+    let popBoost = 0;
+    if (this._guidePopTimer > 0) {
+      this._guidePopTimer = Math.max(0, this._guidePopTimer - dt);
+      const u = this._guidePopTimer / 0.3;
+      popBoost = 0.35 * u * u;
+    }
+    const pulseScale = (1 + prox * (0.14 + Math.sin(t * 7.5) * 0.08)) * (1 + popBoost);
     this._guideArrow.group.scale.setScalar(pulseScale);
     this._guideArrow.group.rotation.set(this._guidePitch, this._guideYaw, this._guideRoll);
     this._guideArrow.group.visible = true;
@@ -2037,6 +2069,7 @@ export class MinigameManager {
         if (hitDist < cur.radius && (!cur.isAerial || Math.abs(pPos.y - cur.pos.y) < cur.radius + 4)) {
           const aheadOfPar = cur.parShare > 0 ? (this.challenge.timer <= cfg.parSec * cur.parShare) : null;
           this._triggerCheckpointBurst(cur.pos, aheadOfPar);
+          this._guidePopTimer = 0.3;
           this.challenge.checkpointIdx++;
 
           if (this.challenge.checkpointIdx >= cps.length) {
@@ -2055,6 +2088,7 @@ export class MinigameManager {
             const parNote = beatPar ? `PAR ${cfg.parSec}s BEATEN` : `PAR ${cfg.parSec}s`;
             const pbNote = ` · ${pb.label}`;
 
+            this._triggerBurst(pPos.x, pPos.y + 0.6, pPos.z, '#ffffff', 2.2, 0.12);
             this._triggerFinishBurst(pPos, medal, pb.isImprovement);
             this._triggerConfetti(pPos.x, pPos.y, pPos.z, medal, pb.isImprovement);
             this._deactivateAllMissions({ setCooldown: true });

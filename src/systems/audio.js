@@ -321,6 +321,7 @@ export class AudioEngine {
     this._activeChimeBus = null;
     this._activeChimeIsAuto = false;
     this._activeFanfareBus = null;
+    this._lastFanfareTime = -Infinity;
     this._chimeCycleIdx = 0;
     this._lastChimePreset = null;
     this._rainLevel = 0;
@@ -340,6 +341,8 @@ export class AudioEngine {
     this._zonePresenceDuck = 1;
     this._lifeTimer = 2.8 + Math.random() * 2.5;
     this._hawkTimer = 12 + Math.random() * 15;
+    this._bellTollTimer = 45 + Math.random() * 45;
+    this._windChimeTimer = 6 + Math.random() * 10;
     this._soundscapeState = {
       activeZone: 'campus',
       lastSurface: 'grass',
@@ -1286,6 +1289,7 @@ export class AudioEngine {
       bus.connect(send).connect(this.chimeEchoIn);
     }
     this._activeFanfareBus = bus;
+    this._lastFanfareTime = now;
 
     let t = now;
     const isGold = tier === 'gold';
@@ -1334,6 +1338,133 @@ export class AudioEngine {
       }
     }
     return (t - now) + hold;
+  }
+
+  playMissionStart(kind = 'challenge') {
+    if (!this._ensure()) return 0;
+    const c = this.ctx;
+    const now = c.currentTime;
+    this._fadeBus(this._activeFanfareBus, now, 0.06);
+    const bus = c.createGain();
+    bus.gain.setValueAtTime(0.55, now);
+    bus.connect(this.masterGain);
+    if (this.chimeEchoIn) {
+      const send = c.createGain();
+      send.gain.value = 0.2;
+      bus.connect(send).connect(this.chimeEchoIn);
+    }
+    this._activeFanfareBus = bus;
+    this._lastFanfareTime = now;
+
+    if (kind === 'heist') {
+      // Darker stealthy descending pickup with muted triangle tick
+      const seq = [[N.B4, 0.08], [N.G4, 0.08], [N.D4, 0.14]];
+      let t = now;
+      for (const [f, d] of seq) {
+        this._playBrassNote(f, t, d, 0.09, bus);
+        const tick = c.createOscillator();
+        tick.type = 'triangle';
+        tick.frequency.setValueAtTime(f * 1.5, t);
+        const tg = c.createGain();
+        tg.gain.setValueAtTime(0.0001, t);
+        tg.gain.exponentialRampToValueAtTime(0.032, t + 0.004);
+        tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.038);
+        tick.connect(tg).connect(bus);
+        tick.start(t);
+        tick.stop(t + 0.045);
+        t += d;
+      }
+      return (t - now) + 0.1;
+    }
+
+    if (kind === 'louies') {
+      // Bright diner-bell service ding pair
+      const dings = [1567.98, 2093.0];
+      for (let i = 0; i < dings.length; i++) {
+        const f = dings[i];
+        const t0 = now + i * 0.11;
+        const decay = i === 0 ? 0.28 : 0.42;
+        const osc = c.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, t0);
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.075, t0 + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+        osc.connect(g).connect(bus);
+        osc.start(t0);
+        osc.stop(t0 + decay + 0.03);
+
+        const over = c.createOscillator();
+        over.type = 'sine';
+        over.frequency.setValueAtTime(f * 2.756, t0);
+        const og = c.createGain();
+        og.gain.setValueAtTime(0.0001, t0);
+        og.gain.exponentialRampToValueAtTime(0.025, t0 + 0.003);
+        og.gain.exponentialRampToValueAtTime(0.0001, t0 + decay * 0.45);
+        over.connect(og).connect(bus);
+        over.start(t0);
+        over.stop(t0 + decay * 0.48 + 0.02);
+      }
+      this._playBellStrike(N.G5);
+      return 0.55;
+    }
+
+    // Default 'challenge': crisp rising 3-note brass pickup + soft bell strike + high-passed noise whoosh
+    const seq = [N.D4, N.G4, N.D5];
+    let t = now;
+    for (let i = 0; i < seq.length; i++) {
+      this._playBrassNote(seq[i], t, 0.07, 0.105, bus);
+      t += 0.07;
+    }
+    this._playBellStrike(N.G5);
+    if (this._noiseBuf) {
+      const src = c.createBufferSource();
+      src.buffer = this._noiseBuf;
+      const hp = c.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(1800, now);
+      hp.frequency.exponentialRampToValueAtTime(4200, now + 0.18);
+      const wg = c.createGain();
+      wg.gain.setValueAtTime(0.0001, now);
+      wg.gain.exponentialRampToValueAtTime(0.034, now + 0.045);
+      wg.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      src.connect(hp).connect(wg).connect(bus);
+      src.start(now, Math.random() * 1.4, 0.21);
+    }
+    return (t - now) + 0.14;
+  }
+
+  playMissionCancel() {
+    if (!this._ensure()) return 0;
+    const c = this.ctx;
+    const now = c.currentTime;
+    this._fadeBus(this._activeFanfareBus, now, 0.06);
+    const bus = c.createGain();
+    bus.gain.setValueAtTime(0.5, now);
+    bus.connect(this.masterGain);
+    this._activeFanfareBus = bus;
+    this._lastFanfareTime = now;
+
+    const notes = [N.D5, N.A4];
+    for (let i = 0; i < notes.length; i++) {
+      const t0 = now + i * 0.11;
+      const decay = i === 0 ? 0.16 : 0.26;
+      const osc = c.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(notes[i], t0);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1600;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.048, t0 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+      osc.connect(lp).connect(g).connect(bus);
+      osc.start(t0);
+      osc.stop(t0 + decay + 0.03);
+    }
+    return 0.37;
   }
 
   playRecordChime(isImprovement = true) {
@@ -1481,6 +1612,91 @@ export class AudioEngine {
     const panner = this.ctx.createStereoPanner();
     panner.pan.value = pan;
     node.connect(panner).connect(this.masterGain);
+  }
+
+  _playDistantBellToll(distM = 0) {
+    if (!this._ensure()) return;
+    const c = this.ctx;
+    const now = c.currentTime;
+    const d = Number.isFinite(distM) ? Math.max(0, distM) : 0;
+    const distNorm = Math.min(1, d / 600);
+    const cutoff = 2400 * Math.pow(700 / 2400, distNorm);
+    const dryGainVal = 0.05 + (0.012 - 0.05) * distNorm;
+    const baseFreq = Math.random() < 0.5 ? N.G4 : N.D4;
+
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(cutoff, now);
+    lp.Q.value = 0.7;
+
+    const bellBus = c.createGain();
+    bellBus.gain.setValueAtTime(dryGainVal, now);
+    lp.connect(bellBus);
+    bellBus.connect(this.masterGain);
+    if (this.chimeEchoIn) {
+      const send = c.createGain();
+      send.gain.value = 0.6;
+      bellBus.connect(send).connect(this.chimeEchoIn);
+    }
+
+    for (let i = 0; i < CARILLON_PARTIALS.length; i++) {
+      const p = CARILLON_PARTIALS[i];
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq * p.ratio, now);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, p.amp), now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + p.decay);
+      osc.connect(g).connect(lp);
+      osc.start(now);
+      osc.stop(now + p.decay + 0.05);
+    }
+
+    // Sympathetic hum partial for long bronze resonance tail
+    const hum = c.createOscillator();
+    hum.type = 'sine';
+    hum.frequency.setValueAtTime(baseFreq * 0.5, now);
+    const hg = c.createGain();
+    hg.gain.setValueAtTime(0.0001, now);
+    hg.gain.exponentialRampToValueAtTime(0.06, now + 0.04);
+    hg.gain.exponentialRampToValueAtTime(0.0001, now + 4.5);
+    hum.connect(hg).connect(lp);
+    hum.start(now);
+    hum.stop(now + 4.55);
+  }
+
+  _playWindChime(level = 1) {
+    if (!this._ensure()) return;
+    const c = this.ctx;
+    const now = c.currentTime;
+    const lvl = Math.max(0, Math.min(1.2, Number.isFinite(level) ? level : 1));
+    if (lvl <= 0.01) return;
+
+    const pentatonic = [1046.5, 1174.7, 1318.5, 1568.0, 1760.0];
+    const pingCount = 3 + Math.floor(Math.random() * 3); // 3-5 pings
+    const voice = c.createGain();
+    voice.gain.setValueAtTime(1.0, now);
+    this._connectPanned(voice, Math.random() * 1.2 - 0.6);
+
+    let offset = 0;
+    for (let i = 0; i < pingCount; i++) {
+      const t0 = now + offset;
+      const freq = pentatonic[Math.floor(Math.random() * pentatonic.length)];
+      const decay = 0.6 + Math.random() * 0.8;
+      const peak = Math.max(0.0002, (0.010 + Math.random() * 0.012) * lvl);
+      const osc = c.createOscillator();
+      osc.type = Math.random() < 0.6 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, t0);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+      osc.connect(g).connect(voice);
+      osc.start(t0);
+      osc.stop(t0 + decay + 0.04);
+      offset += 0.08 + Math.random() * 0.22;
+    }
   }
 
   _playBirdChirp(season = 'autumn', quadWeight = 0, level = 1, dawn = 0) {
@@ -2170,6 +2386,40 @@ export class AudioEngine {
         if (minDist <= 320) {
           this._playHawkCry(1 / (1 + minDist / 90));
         }
+      }
+    }
+
+    // 2c. Distant McGraw Tower resonant bell toll (ducked during active chimes/fanfare, heavy rain, or high flight)
+    this._bellTollTimer -= dt;
+    if (this._bellTollTimer <= 0) {
+      this._bellTollTimer = 70 + Math.random() * 60;
+      const weatherType = cornell?.weather?.weather || 'clear';
+      const heavyRain = this._rainLevel >= 0.35 || weatherType === 'rain';
+      const groundedOrLow = (cornell?.player ? cornell.player.grounded : true) || this._altAboveGround < 40;
+      const noChimes = !this.getActiveChimesInfo();
+      const noRecentFanfare = (nowCtx - this._lastFanfareTime) >= 6;
+      if (noChimes && noRecentFanfare && !heavyRain && groundedOrLow) {
+        const bdx = (Number.isFinite(playerPos.x) ? playerPos.x : 0) - MCGRAW_TOWER_X;
+        const bdz = (Number.isFinite(playerPos.z) ? playerPos.z : 0) - MCGRAW_TOWER_Z;
+        this._playDistantBellToll(Math.hypot(bdx, bdz));
+      }
+    }
+
+    // 2d. Breezy Arts/Ag Quad & Botanic Gardens wind-chime clusters
+    this._windChimeTimer -= dt;
+    if (this._windChimeTimer <= 0) {
+      const gustWave = 0.5 + 0.5 * Math.sin(this._breezePhase * 0.72 + 1.1);
+      const windFactor = Math.min(1, Math.max(this._windInputLevel, gustWave * 0.8));
+      this._windChimeTimer = (8 + Math.random() * 12) / (1 + 0.65 * windFactor);
+      const { quad, garden } = this._soundscapeState.weights;
+      const openWeight = Math.max(quad, garden);
+      const notDeepNight = this._nightness() < 0.75;
+      const noChimes = !this.getActiveChimesInfo();
+      const noRecentFanfare = (nowCtx - this._lastFanfareTime) >= 6;
+      if (openWeight > 0.25 && notDeepNight && noChimes && noRecentFanfare) {
+        const seasonMult = season === 'winter' ? 0.5 : 1.0;
+        const chimeLevel = Math.min(1, (0.45 + 0.55 * openWeight) * (0.7 + 0.45 * windFactor)) * seasonMult;
+        this._playWindChime(chimeLevel);
       }
     }
 

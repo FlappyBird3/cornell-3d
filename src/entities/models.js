@@ -419,9 +419,25 @@ function createWheel({
   const treadTex = bicycle ? null : getTireTreadTexture();
   const tireMat = new THREE.MeshStandardMaterial({
     color: tireColor,
-    roughness: 0.88,
-    metalness: 0.08,
-    ...(treadTex ? { bumpMap: treadTex, bumpScale: 0.018 } : {}),
+    roughness: 0.92,
+    metalness: 0.04,
+    ...(treadTex ? { bumpMap: treadTex, bumpScale: 0.020 } : {}),
+  });
+
+  const sidewallMat = bicycle
+    ? null
+    : new THREE.MeshStandardMaterial({
+        color: tireColor,
+        roughness: 0.54,
+        metalness: 0.10,
+        envMapIntensity: 0.95,
+      });
+
+  const machinedLipMat = new THREE.MeshStandardMaterial({
+    color: neonRim ? 0xcfd6df : 0xe4e9f0,
+    roughness: 0.18,
+    metalness: 0.94,
+    envMapIntensity: 1.35,
   });
 
   const rimMat = neonRim
@@ -434,14 +450,16 @@ function createWheel({
       })
     : new THREE.MeshStandardMaterial({
         color: rimColor,
-        roughness: 0.25,
-        metalness: 0.85,
+        roughness: 0.22,
+        metalness: 0.88,
+        envMapIntensity: 1.25,
       });
 
   const hubMat = new THREE.MeshStandardMaterial({
     color: hubColor,
-    roughness: 0.35,
-    metalness: 0.65,
+    roughness: 0.32,
+    metalness: 0.68,
+    envMapIntensity: 1.15,
   });
 
   if (bicycle) {
@@ -459,6 +477,15 @@ function createWheel({
     );
     rim.rotation.y = Math.PI / 2;
     wheel.add(rim);
+
+    // Machined alloy brake-track rim lip separating tire bead from painted rim
+    const bikeLip = new THREE.Mesh(
+      new THREE.TorusGeometry(radius - tubeR * 1.52, tubeR * 0.18, 8, 28),
+      machinedLipMat
+    );
+    bikeLip.rotation.y = Math.PI / 2;
+    bikeLip.userData.noShadow = true;
+    wheel.add(bikeLip);
 
     const hub = new THREE.Mesh(
       new THREE.CylinderGeometry(0.032, 0.032, width * 1.5, 12),
@@ -503,6 +530,25 @@ function createWheel({
   );
   tireMesh.rotation.z = Math.PI / 2;
   wheel.add(tireMesh);
+
+  // Satin-rubber sidewall contrast rings + machined alloy rim-lip torus separating tire bead from barrel
+  const sidewallGeo = new THREE.RingGeometry(rimRadius * 1.01, shoulderR * 0.985, 28);
+  const lipRadius = neonRim ? rimRadius * 0.955 : rimRadius * 0.995;
+  const lipTube = Math.max(0.011, radius * 0.030);
+  const lipGeo = new THREE.TorusGeometry(lipRadius, lipTube, 10, 28);
+  for (const side of [-1, 1]) {
+    const sidewall = new THREE.Mesh(sidewallGeo, sidewallMat);
+    sidewall.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    sidewall.position.x = side * (halfW + 0.0016);
+    sidewall.userData.noShadow = true;
+    wheel.add(sidewall);
+
+    const rimLip = new THREE.Mesh(lipGeo, machinedLipMat);
+    rimLip.rotation.y = Math.PI / 2;
+    rimLip.position.x = side * (halfW * 0.94);
+    rimLip.userData.noShadow = true;
+    wheel.add(rimLip);
+  }
 
   // Open rim barrel + recessed inner drum so the brake disc & stationary caliper show between spokes
   const barrelMat = neonRim
@@ -589,6 +635,37 @@ function createWheel({
   );
   hubCap.rotation.z = Math.PI / 2;
   wheel.add(hubCap);
+
+  // Recessed lug-nut ring on both hub faces
+  const lugRecessMat = new THREE.MeshStandardMaterial({
+    color: 0x1e2228,
+    roughness: 0.44,
+    metalness: 0.72,
+  });
+  const lugRecessGeo = new THREE.RingGeometry(radius * 0.225, radius * 0.34, 18);
+  const lugGeo = new THREE.CylinderGeometry(radius * 0.026, radius * 0.026, 0.022, 6);
+  const lugCount = Math.min(Math.max(spokeCount, 5), 6);
+  const lugOrbit = radius * 0.285;
+  for (const side of [-1, 1]) {
+    const recess = new THREE.Mesh(lugRecessGeo, lugRecessMat);
+    recess.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    recess.position.x = side * (halfW + 0.013);
+    recess.userData.noShadow = true;
+    wheel.add(recess);
+
+    for (let li = 0; li < lugCount; li++) {
+      const ang = (li / lugCount) * Math.PI * 2;
+      const lug = new THREE.Mesh(lugGeo, machinedLipMat);
+      lug.rotation.z = Math.PI / 2;
+      lug.position.set(
+        side * (halfW + 0.017),
+        Math.sin(ang) * lugOrbit,
+        Math.cos(ang) * lugOrbit
+      );
+      lug.userData.noShadow = true;
+      wheel.add(lug);
+    }
+  }
 
   return wheel;
 }
@@ -1541,10 +1618,23 @@ export function createBikeModel() {
 
   const frameRedMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
-    roughness: 0.26,
-    metalness: 0.22,
+    roughness: 0.22,
+    metalness: 0.24,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.32,
+  });
+  const brushedAlloyMat = new THREE.MeshStandardMaterial({
+    color: 0xd0d7e0,
+    roughness: 0.24,
+    metalness: 0.90,
+    envMapIntensity: 1.26,
+  });
+  const darkAnodizedMat = new THREE.MeshStandardMaterial({
+    color: 0x1e232b,
+    roughness: 0.34,
+    metalness: 0.78,
+    envMapIntensity: 1.15,
   });
   const matteBlackMat = new THREE.MeshStandardMaterial({
     color: PALETTE.jetBlack,
@@ -1879,6 +1969,35 @@ export function createBikeModel() {
     )
   );
 
+  // Machined dark-anodized BB shell collar, brushed headset cups & rear wheel-arch lip trim
+  const bbShell = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.030, 0.030, 0.082, 14),
+    darkAnodizedMat
+  );
+  bbShell.rotation.z = Math.PI / 2;
+  bbShell.position.copy(bb);
+  bbShell.userData.noShadow = true;
+  group.add(bbShell);
+
+  const headsetCupGeo = new THREE.TorusGeometry(0.028, 0.006, 8, 16);
+  for (const pt of [headTop, headBot]) {
+    const cup = new THREE.Mesh(headsetCupGeo, brushedAlloyMat);
+    cup.rotation.x = Math.PI / 2;
+    cup.position.copy(pt);
+    cup.userData.noShadow = true;
+    group.add(cup);
+  }
+
+  const rearArchLip = new THREE.Mesh(
+    new THREE.TorusGeometry(wheelRadius + 0.028, 0.007, 8, 18, Math.PI * 0.56),
+    brushedAlloyMat
+  );
+  rearArchLip.rotation.y = Math.PI / 2;
+  rearArchLip.rotation.z = Math.PI * 0.22;
+  rearArchLip.position.set(0, wheelRadius, rearZ);
+  rearArchLip.userData.noShadow = true;
+  group.add(rearArchLip);
+
   const bikeWheels = [wF, wR];
   const bodyGroup = wrapChassisBody(group, bikeWheels);
   enableShadows(group);
@@ -1906,10 +2025,23 @@ export function createCarModel() {
   const leatherTex = getLeatherBumpTexture();
   const bodyRedMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
-    roughness: 0.22,
-    metalness: 0.22,
+    roughness: 0.19,
+    metalness: 0.26,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.07,
+    clearcoatRoughness: 0.055,
+    envMapIntensity: 1.38,
+  });
+  const brushedTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xd2d8e0,
+    roughness: 0.24,
+    metalness: 0.90,
+    envMapIntensity: 1.28,
+  });
+  const anodizedTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x1d2128,
+    roughness: 0.34,
+    metalness: 0.76,
+    envMapIntensity: 1.15,
   });
   const whiteMat = new THREE.MeshStandardMaterial({
     color: PALETTE.white,
@@ -2591,6 +2723,50 @@ export function createCarModel() {
   group.add(chmslCore);
   taillights.push(chmslCore);
 
+  // Dark-anodized & brushed-metal front splitter, rocker sills, and wheel-arch lip flares
+  const frontSplitter = new THREE.Mesh(
+    new THREE.BoxGeometry(1.62, 0.032, 0.24),
+    anodizedTrimMat
+  );
+  frontSplitter.position.set(0, 0.245, -2.01);
+  frontSplitter.userData.noShadow = true;
+  group.add(frontSplitter);
+
+  const frontSplitterLip = new THREE.Mesh(
+    new THREE.BoxGeometry(1.56, 0.016, 0.032),
+    brushedTrimMat
+  );
+  frontSplitterLip.position.set(0, 0.248, -2.125);
+  frontSplitterLip.userData.noShadow = true;
+  group.add(frontSplitterLip);
+
+  const carArchGeo = new THREE.TorusGeometry(wheelRadius + 0.055, 0.018, 8, 20, Math.PI);
+  for (const s of [-1, 1]) {
+    const rockerSill = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.068, 1.62),
+      anodizedTrimMat
+    );
+    rockerSill.position.set(s * 0.845, 0.255, -0.02);
+    rockerSill.userData.noShadow = true;
+    group.add(rockerSill);
+
+    const rockerAccent = new THREE.Mesh(
+      new THREE.BoxGeometry(0.022, 0.024, 1.56),
+      brushedTrimMat
+    );
+    rockerAccent.position.set(s * 0.872, 0.272, -0.02);
+    rockerAccent.userData.noShadow = true;
+    group.add(rockerAccent);
+
+    for (const wz of [-1.32, 1.28]) {
+      const archLip = new THREE.Mesh(carArchGeo, brushedTrimMat);
+      archLip.rotation.y = Math.PI / 2;
+      archLip.position.set(s * 0.855, wheelRadius + 0.015, wz);
+      archLip.userData.noShadow = true;
+      group.add(archLip);
+    }
+  }
+
   const bodyGroup = wrapChassisBody(group, wheels);
   enableShadows(group);
 
@@ -2619,10 +2795,11 @@ export function createTcatBusModel() {
 
   const whiteBodyMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.white,
-    roughness: 0.34,
-    metalness: 0.10,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.16,
+    roughness: 0.28,
+    metalness: 0.12,
+    clearcoat: 0.62,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 1.22,
   });
   const blackMat = new THREE.MeshStandardMaterial({
     color: PALETTE.jetBlack,
@@ -2631,10 +2808,11 @@ export function createTcatBusModel() {
   });
   const redStripeMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
-    roughness: 0.30,
-    metalness: 0.18,
-    clearcoat: 0.42,
-    clearcoatRoughness: 0.14,
+    roughness: 0.24,
+    metalness: 0.20,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.10,
+    envMapIntensity: 1.28,
   });
   const windowMat = new THREE.MeshStandardMaterial({
     color: PALETTE.glass,
@@ -2649,6 +2827,19 @@ export function createTcatBusModel() {
     metalness: 0.25,
     clearcoat: 0.85,
     clearcoatRoughness: 0.08,
+    envMapIntensity: 1.35,
+  });
+  const brushedBusTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xd4dae2,
+    roughness: 0.26,
+    metalness: 0.88,
+    envMapIntensity: 1.22,
+  });
+  const anodizedBusTrimMat = new THREE.MeshStandardMaterial({
+    color: 0x1c2026,
+    roughness: 0.36,
+    metalness: 0.72,
+    envMapIntensity: 1.12,
   });
   const chromeMat = new THREE.MeshStandardMaterial({
     color: PALETTE.chrome,
@@ -3303,6 +3494,42 @@ export function createTcatBusModel() {
     }
   }
 
+  // Brushed-metal rocker sill rub-rails, front lower valance splitter & dark-anodized wheel-arch eyebrows
+  const busValance = new THREE.Mesh(
+    new THREE.BoxGeometry(2.44, 0.06, 0.16),
+    anodizedBusTrimMat
+  );
+  busValance.position.set(0, 0.46, -4.36);
+  busValance.userData.noShadow = true;
+  group.add(busValance);
+
+  const busValanceLip = new THREE.Mesh(
+    new THREE.BoxGeometry(2.36, 0.022, 0.03),
+    brushedBusTrimMat
+  );
+  busValanceLip.position.set(0, 0.465, -4.445);
+  busValanceLip.userData.noShadow = true;
+  group.add(busValanceLip);
+
+  const busArchGeo = new THREE.TorusGeometry(wheelRadius + 0.065, 0.024, 8, 20, Math.PI);
+  for (const s of [-1, 1]) {
+    const sillRail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.034, 0.052, 3.85),
+      brushedBusTrimMat
+    );
+    sillRail.position.set(s * 1.262, 0.50, -0.10);
+    sillRail.userData.noShadow = true;
+    group.add(sillRail);
+
+    for (const wz of [-2.75, 2.55]) {
+      const busArch = new THREE.Mesh(busArchGeo, anodizedBusTrimMat);
+      busArch.rotation.y = Math.PI / 2;
+      busArch.position.set(s * 1.255, wheelRadius + 0.025, wz);
+      busArch.userData.noShadow = true;
+      group.add(busArch);
+    }
+  }
+
   const bodyGroup = wrapChassisBody(group, wheels);
   enableShadows(group);
 
@@ -3331,17 +3558,31 @@ export function createDragonRocketModel() {
 
   const jetBlackMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.jetBlack,
-    roughness: 0.22,
-    metalness: 0.55,
+    roughness: 0.19,
+    metalness: 0.58,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.09,
+    clearcoatRoughness: 0.065,
+    envMapIntensity: 1.38,
   });
   const carnelianMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
-    roughness: 0.22,
-    metalness: 0.24,
+    roughness: 0.19,
+    metalness: 0.28,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.38,
+  });
+  const brushedTitaniumMat = new THREE.MeshStandardMaterial({
+    color: 0xc8d1dc,
+    roughness: 0.22,
+    metalness: 0.92,
+    envMapIntensity: 1.32,
+  });
+  const darkAnodizedMat = new THREE.MeshStandardMaterial({
+    color: 0x1b2028,
+    roughness: 0.30,
+    metalness: 0.82,
+    envMapIntensity: 1.20,
   });
   const emeraldMat = new THREE.MeshStandardMaterial({
     color: PALETTE.emerald,
@@ -3712,6 +3953,43 @@ export function createDragonRocketModel() {
   }
 
   const [flameL, flameR] = flames;
+
+  // Brushed-titanium & dark-anodized chin splitter, lower belly rocker rails & wheel-arch hugger lips
+  const chinSplitter = new THREE.Mesh(
+    new THREE.BoxGeometry(0.44, 0.026, 0.26),
+    darkAnodizedMat
+  );
+  chinSplitter.position.set(0, 0.38, -0.96);
+  chinSplitter.userData.noShadow = true;
+  group.add(chinSplitter);
+
+  const chinLip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.014, 0.028),
+    brushedTitaniumMat
+  );
+  chinLip.position.set(0, 0.385, -1.085);
+  chinLip.userData.noShadow = true;
+  group.add(chinLip);
+
+  for (const s of [-1, 1]) {
+    const bellyRail = new THREE.Mesh(
+      new THREE.BoxGeometry(0.028, 0.036, 1.28),
+      brushedTitaniumMat
+    );
+    bellyRail.position.set(s * 0.242, 0.41, -0.02);
+    bellyRail.userData.noShadow = true;
+    group.add(bellyRail);
+  }
+
+  const dragonArchGeo = new THREE.TorusGeometry(wheelRadius + 0.048, 0.016, 8, 20, Math.PI * 0.62);
+  for (const wz of [-0.92, 0.86]) {
+    const hugger = new THREE.Mesh(dragonArchGeo, darkAnodizedMat);
+    hugger.rotation.y = Math.PI / 2;
+    hugger.rotation.z = Math.PI * 0.19;
+    hugger.position.set(0, wheelRadius + 0.01, wz);
+    hugger.userData.noShadow = true;
+    group.add(hugger);
+  }
 
   const dragonWheels = [wF, wR];
   const bodyGroup = wrapChassisBody(group, dragonWheels);

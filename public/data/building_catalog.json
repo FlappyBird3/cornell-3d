@@ -1688,7 +1688,8 @@
     "wallColor": "#dcd8ce",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.43
+    "weathering": 0.43,
+    "roofMaterial": "copper"
   },
   "Just About Music (JAM)": {
     "hasDormers": false,
@@ -1809,7 +1810,8 @@
     "wallColor": "#c7b89e",
     "windowStyle": "modern_panel",
     "interiorPalette": "academic",
-    "weathering": 0.38
+    "weathering": 0.38,
+    "roofMaterial": "copper"
   },
   "Kiln Shed": {
     "hasDormers": false,
@@ -2396,7 +2398,8 @@
     "wallColor": "#cfc7b8",
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "library",
-    "weathering": 0.56
+    "weathering": 0.56,
+    "roofMaterial": "copper"
   },
   "Olive Tjaden Hall": {
     "hasDormers": true,
@@ -2664,7 +2667,8 @@
     "wallColor": "#c9baa0",
     "windowStyle": "modern_panel",
     "interiorPalette": "academic",
-    "weathering": 0.38
+    "weathering": 0.38,
+    "roofMaterial": "copper"
   },
   "Rockefeller Hall": {
     "hasDormers": false,
@@ -2837,7 +2841,8 @@
     "wallColor": "#e4dfd4",
     "windowStyle": "classical_tall",
     "interiorPalette": "studio",
-    "weathering": 0.38
+    "weathering": 0.38,
+    "roofMaterial": "copper"
   },
   "Seal & Serpent Society": {
     "hasChimneys": true,

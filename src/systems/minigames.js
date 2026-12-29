@@ -26,13 +26,15 @@ const STUDY_PROP_EXCLUSIONS = [
   [-22, 146, 2.8], [-38, 134, 2.8], [-38, 154, 2.8], [-28, 166, 2.8],
   // Arts Quad study tables & benches
   [44, -108, 2.8], [44, -130, 2.8], [-18, -120, 2.8],
-  [-24, -152, 2.2], [-24, -74, 2.2], [52, -178, 2.2], [52, -74, 2.2],
+  [-24, -152, 2.2], [-24, -126, 2.2], [-24, -74, 2.2], [52, -178, 2.2], [52, -126, 2.2], [52, -74, 2.2],
   // Engineering Quad study tables & benches (plus table near Gates Hall beacon)
   [125, 360, 2.8], [135, 378, 2.8], [245, 355, 2.8], [258, 342, 2.8],
-  [131, 340, 2.2], [201, 339, 2.2], [233, 340, 2.2],
+  [97, 340, 2.2], [131, 340, 2.2], [201, 339, 2.2], [233, 340, 2.2],
   // Ag Quad study tables & benches
   [540, -52, 2.8], [585, -80, 2.8], [500, -78, 2.8],
-  [510, -90, 2.2], [578, -90, 2.2], [612, -90, 2.2],
+  [510, -90, 2.2], [544, -90, 2.2], [578, -90, 2.2], [612, -90, 2.2],
+  // West Campus Libe Slope overlook bench vignettes
+  [-120, 26, 2.2], [-120, 82, 2.2],
   // Seasonal vignettes (coordinates match streetscape.js): spring hammocks on Arts Quad & Ag Quad
   [-10, -76, 2.8], [34, -134, 2.8], [514, -80, 2.8], [618, -78, 2.8],
   // Autumn Homecoming banner frame & pennant light posts on Ho Plaza and Arts Quad

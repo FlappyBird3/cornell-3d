@@ -1481,6 +1481,7 @@ export function buildStreetscape(ctx) {
     const joggersPerLoop = [0, 3, 0, 0, 0, 2, 4];
 
     const agents = [];
+    const loopStarts = [];
     let seed = 1865;
     const nextRand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -1488,6 +1489,7 @@ export function buildStreetscape(ctx) {
     };
     let agentIdx = 0;
     loops.forEach((loop, loopIdx) => {
+      loopStarts.push(agentIdx);
       for (let i = 0; i < loop.count; i++) {
         const tier = nextRand();
         const baseSpeed = tier < 0.26
@@ -1527,10 +1529,60 @@ export function buildStreetscape(ctx) {
           yieldOffset: 0,
           yieldPace: 1,
           yieldLook: 0,
+          buddyIdx: -1,
+          buddySide: 0,
+          isBuddyFollower: false,
+          scenicPause: 0,
+          scenicCooldown: 8 + nextRand() * 18,
+          scenicDir: nextRand() < 0.5 ? 1 : -1,
+          scenicBlend: 0,
+          lastX: 0,
+          lastZ: 0,
         });
         agentIdx++;
       }
     });
+
+    // Designate 4 walking buddy pairs on Arts Quad Diagonals, Ho Plaza Promenade, and Beebe Lake Trail
+    const buddySpecs = [
+      [0, 0, 1], // Arts Quad Diagonals
+      [2, 0, 1], // Ho Plaza Promenade pair A
+      [2, 4, 5], // Ho Plaza Promenade pair B
+      [6, 4, 5], // Beebe Lake South-Shore Trail (non-jogger strollers)
+    ];
+    for (let p = 0; p < buddySpecs.length; p++) {
+      const [lIdx, iA, iB] = buddySpecs[p];
+      const idxA = loopStarts[lIdx] + iA;
+      const idxB = loopStarts[lIdx] + iB;
+      if (idxA < agents.length && idxB < agents.length) {
+        const a = agents[idxA];
+        const b = agents[idxB];
+        const baseLat = Math.max(-0.55, Math.min(0.55, a.lateral * 0.5));
+        a.lateral = baseLat - 0.42;
+        b.lateral = baseLat + 0.42;
+        b.speed = a.speed;
+        b.dir = a.dir;
+        b.dist = ((a.dist - 0.16 * a.dir) % a.loop.totalLen + a.loop.totalLen) % a.loop.totalLen;
+        b.pacePhase = a.pacePhase;
+        b.paceFreq = a.paceFreq;
+        b.activityRank = a.activityRank;
+        a.buddyIdx = idxB;
+        b.buddyIdx = idxA;
+        a.buddySide = 1;
+        b.buddySide = -1;
+        a.isBuddyFollower = false;
+        b.isBuddyFollower = true;
+      }
+    }
+
+    // Scenic quad centers & overlooks where strollers occasionally pause and glance around
+    const SCENIC_SPOTS = [
+      [14, -110, 18 * 18],   // Arts Quad center
+      [-26, 128, 16 * 16],   // Ho Plaza sundial
+      [555, -72, 18 * 18],   // Ag Quad lawn
+      [100, 360, 18 * 18],   // Engineering Quad sundial
+      [575, -328, 22 * 22],  // Beebe Lake south-shore overlook
+    ];
 
     const count = agents.length; // 38
     const torsoGeo = new THREE.BoxGeometry(0.44, 0.60, 0.28);
@@ -1760,8 +1812,36 @@ export function buildStreetscape(ctx) {
         const jog = a.jog;
         const carry = 1 - jog; // backpacks, totes & cups stay home on a dawn run
 
+        // Brief scenic pause-and-glance beats near quad centers & overlooks (zero-GC, paired buddies pause together)
+        if (!a.isBuddyFollower) {
+          if (!isRain && !(jogTime && a.isJogger) && a.yieldPace > 0.9 && stepDt > 0) {
+            if (a.scenicPause > 0) {
+              a.scenicPause = Math.max(0, a.scenicPause - stepDt);
+            } else {
+              a.scenicCooldown = Math.max(0, a.scenicCooldown - stepDt);
+              if (a.scenicCooldown <= 0 && a.yInit) {
+                for (let sp = 0; sp < SCENIC_SPOTS.length; sp++) {
+                  const sdx = a.lastX - SCENIC_SPOTS[sp][0];
+                  const sdz = a.lastZ - SCENIC_SPOTS[sp][1];
+                  if (sdx * sdx + sdz * sdz < SCENIC_SPOTS[sp][2]) {
+                    a.scenicPause = 2.4 + (a.pacePhase % 1.6);
+                    a.scenicCooldown = 22 + a.headPhase * 3.5;
+                    break;
+                  }
+                }
+              }
+            }
+          } else if (isRain || (jogTime && a.isJogger)) {
+            a.scenicPause = 0;
+          }
+        } else if (a.buddyIdx >= 0) {
+          a.scenicPause = agents[a.buddyIdx].scenicPause;
+        }
+        a.scenicBlend += ((a.scenicPause > 0 ? 1 : 0) - a.scenicBlend) * paceAlpha;
+
         const hurryNoUmb = isRain && !a.hasUmbrella ? 1.16 : 1.0;
-        const targetPace = (isGlancing ? 0.32 : 1 + (organicWave - 1) * (1 - 0.8 * jog)) * hurryNoUmb * rhythmPace * a.yieldPace;
+        const scenicPace = 1 - 0.78 * a.scenicBlend;
+        const targetPace = (isGlancing ? 0.32 : 1 + (organicWave - 1) * (1 - 0.8 * jog)) * scenicPace * hurryNoUmb * rhythmPace * a.yieldPace;
         a.paceMult += (targetPace - a.paceMult) * paceAlpha;
 
         const step = (a.speed + (a.jogSpeed - a.speed) * jog) * weatherMult * a.paceMult * stepDt;
@@ -1835,6 +1915,8 @@ export function buildStreetscape(ctx) {
         a.yieldPace += (paceTarget - a.yieldPace) * yieldAlpha;
         const x = baseX + nx * a.yieldOffset;
         const z = baseZ + nz * a.yieldOffset;
+        a.lastX = x;
+        a.lastZ = z;
         if (presenceTarget > 0 && studentPosCount < studentPosX.length) {
           studentPosX[studentPosCount] = x;
           studentPosZ[studentPosCount] = z;
@@ -1879,12 +1961,15 @@ export function buildStreetscape(ctx) {
         const rainLean = 0.03 + (a.hasUmbrella ? 0.02 : 0.11) * open;
         const torsoLean = rainLean + a.slopeLean + 0.15 * jog;
 
-        // Natural head turns (±0.32 rad) + corner anticipation + subtle nod
+        // Natural head turns (±0.32 rad) + corner anticipation + scenic & buddy glances
+        const buddyGlance = a.buddyIdx >= 0 && glanceWave > 0.55 ? a.buddySide * 0.14 : 0;
         const rawHeadTurn = Math.sin(tNow * a.headFreq + a.headPhase) * 0.21
           + a.headBias
           + cornerLookBias
           + Math.max(-0.18, Math.min(0.18, turnDelta * 0.35))
-          + (isGlancing ? (a.headBias >= 0 ? 0.14 : -0.14) : 0);
+          + (isGlancing ? (a.headBias >= 0 ? 0.14 : -0.14) : 0)
+          + a.scenicBlend * 0.26 * a.scenicDir
+          + buddyGlance;
         let lookTarget = 0;
         if (yieldNear > 0) {
           let rel = Math.atan2(pPos.x - x, pPos.z - z) - yaw;
@@ -2137,6 +2222,75 @@ export function buildStreetscape(ctx) {
       parent.add(pg);
     };
 
+    const addOpenHardcoverBook = (parent, bx, by, bz, yaw, tiltX, coverMat) => {
+      const bg = new THREE.Group();
+      bg.position.set(bx, by, bz);
+      bg.rotation.set(tiltX, yaw, 0);
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.02, 0.23), coverMat);
+      bg.add(spine);
+      for (const side of [-1, 1]) {
+        const cover = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.23), coverMat);
+        cover.position.set(side * 0.085, 0.016, 0);
+        cover.rotation.z = side * 0.24;
+        bg.add(cover);
+        const pages = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.016, 0.21), whiteMat);
+        pages.position.set(side * 0.08, 0.028, 0);
+        pages.rotation.z = side * 0.22;
+        bg.add(pages);
+      }
+      parent.add(bg);
+    };
+
+    const addThermos = (parent, tx, ty, tz, bodyMat) => {
+      const tg = new THREE.Group();
+      tg.position.set(tx, ty, tz);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.22, 8), bodyMat);
+      body.position.y = 0.11;
+      tg.add(body);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.043, 0.052, 8), brushedSteelMat);
+      cap.position.y = 0.244;
+      tg.add(cap);
+      parent.add(tg);
+    };
+
+    const addSketchbook = (parent, sx, sy, sz, yaw) => {
+      const sg = new THREE.Group();
+      sg.position.set(sx, sy, sz);
+      sg.rotation.y = yaw;
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.014, 0.22), slateMat);
+      board.position.y = 0.007;
+      sg.add(board);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.012, 0.20), whiteMat);
+      pad.position.y = 0.018;
+      sg.add(pad);
+      const pencil = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.16, 5), woodMat);
+      pencil.position.set(0.05, 0.03, 0.02);
+      pencil.rotation.set(Math.PI / 2, 0, 0.52);
+      sg.add(pencil);
+      parent.add(sg);
+    };
+
+    const addCanvasTote = (parent, tx, ty, tz, yaw, accentMat) => {
+      const tg = new THREE.Group();
+      tg.position.set(tx, ty, tz);
+      tg.rotation.y = yaw;
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.36, 0.13), whiteMat);
+      bag.position.y = 0.18;
+      bag.rotation.x = -0.08;
+      bag.castShadow = true;
+      tg.add(bag);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.344, 0.075, 0.134), accentMat);
+      stripe.position.set(0, 0.14, 0);
+      stripe.rotation.x = -0.08;
+      tg.add(stripe);
+      for (const sx of [-0.09, 0.09]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.14, 0.018), accentMat);
+        strap.position.set(sx, 0.40, 0.045);
+        tg.add(strap);
+      }
+      parent.add(tg);
+    };
+
     const addSeatedStudent = (parent, sx, sy, sz, yaw, hoodieMat, leanForward = 0.2) => {
       const st = new THREE.Group();
       st.position.set(sx, sy, sz);
@@ -2223,27 +2377,48 @@ export function buildStreetscape(ctx) {
       vg.rotation.y = rotY;
       const topY = 0.825;
       const seatY = 0.485;
+      const v = ((variant % 4) + 4) % 4;
 
       // Seated students on opposite sides of the picnic table leaning toward laptops/books
-      addSeatedStudent(vg, -0.48, seatY, -0.82, 0.08, hoodieMats[variant % 4], 0.22);
-      addSeatedStudent(vg, 0.44, seatY, 0.82, Math.PI - 0.1, hoodieMats[(variant + 1) % 4], 0.20);
-      if (variant % 2 === 0) {
+      addSeatedStudent(vg, -0.48, seatY, -0.82, v === 2 ? 0.18 : 0.08, hoodieMats[variant % 4], 0.22);
+      addSeatedStudent(vg, 0.44, seatY, 0.82, Math.PI - (v === 2 ? 0.22 : 0.1), hoodieMats[(variant + 1) % 4], 0.20);
+      if (v === 0 || v === 2) {
         addSeatedStudent(vg, 0.52, seatY, -0.82, -0.14, hoodieMats[(variant + 2) % 4], 0.18);
       }
 
-      // Open laptops facing seated students
-      addOpenLaptop(vg, -0.46, topY, -0.24, Math.PI + 0.08);
-      addOpenLaptop(vg, 0.42, topY, 0.24, -0.12);
+      if (v === 2) {
+        // Reading & sketching circle: open hardcover book, artist sketchbook, thermos & canvas tote
+        addOpenHardcoverBook(vg, -0.46, topY + 0.01, -0.22, 0.12, 0, bookMats[variant % 4]);
+        addSketchbook(vg, 0.40, topY, 0.22, -0.18);
+        addThermos(vg, -0.06, topY, -0.20, redMat);
+        addCoffeeCup(vg, 0.10, topY, 0.26, woodMat);
+        addStudyBooks(vg, 0.48, topY, -0.24, 0.25, bookMats[(variant + 1) % 4]);
+        addCanvasTote(vg, -1.16, 0, -0.82, 0.45, redMat);
+        addBackpack(vg, 1.14, 0, 0.78, -2.4, recycleBlueMat);
+      } else if (v === 3) {
+        // Coffee & hardcover seminar pair: laptop + open hardcover + thermos + tote
+        addOpenLaptop(vg, -0.46, topY, -0.24, Math.PI + 0.08);
+        addOpenHardcoverBook(vg, 0.40, topY + 0.01, 0.22, Math.PI - 0.12, 0, bookMats[(variant + 2) % 4]);
+        addThermos(vg, 0.04, topY, 0.24, recycleBlueMat);
+        addCoffeeCup(vg, -0.12, topY, -0.22, redMat);
+        addStudyBooks(vg, -0.34, topY, 0.24, -0.35, bookMats[variant % 4]);
+        addBackpack(vg, -1.16, 0, -0.82, 0.45, redMat);
+        addCanvasTote(vg, 1.14, 0, 0.78, -2.4, slateMat);
+      } else {
+        // Open laptops facing seated students
+        addOpenLaptop(vg, -0.46, topY, -0.24, Math.PI + 0.08);
+        addOpenLaptop(vg, 0.42, topY, 0.24, -0.12);
 
-      // Cornell paper coffee cups with sleeves + stacked textbooks/notebooks
-      addCoffeeCup(vg, -0.12, topY, -0.22, redMat);
-      addCoffeeCup(vg, 0.08, topY, 0.26, woodMat);
-      addStudyBooks(vg, 0.48, topY, -0.24, 0.25, bookMats[variant % 4]);
-      addStudyBooks(vg, -0.34, topY, 0.24, -0.35, bookMats[(variant + 2) % 4]);
+        // Cornell paper coffee cups with sleeves + stacked textbooks/notebooks
+        addCoffeeCup(vg, -0.12, topY, -0.22, redMat);
+        addCoffeeCup(vg, 0.08, topY, 0.26, woodMat);
+        addStudyBooks(vg, 0.48, topY, -0.24, 0.25, bookMats[variant % 4]);
+        addStudyBooks(vg, -0.34, topY, 0.24, -0.35, bookMats[(variant + 2) % 4]);
 
-      // Resting backpacks leaning beside bench ends
-      addBackpack(vg, -1.16, 0, -0.82, 0.45, redMat);
-      addBackpack(vg, 1.14, 0, 0.78, -2.4, recycleBlueMat);
+        // Resting backpacks leaning beside bench ends
+        addBackpack(vg, -1.16, 0, -0.82, 0.45, redMat);
+        addBackpack(vg, 1.14, 0, 0.78, -2.4, recycleBlueMat);
+      }
       group.add(vg);
     };
 
@@ -2253,22 +2428,45 @@ export function buildStreetscape(ctx) {
       vg.position.set(x, y, z);
       vg.rotation.y = rotY;
       const seatY = 0.475;
+      const v = ((variant % 5) + 5) % 5;
 
-      // 1-2 students seated on the wooden-slat bench
-      addSeatedStudent(vg, -0.38, seatY, -0.02, 0.06, hoodieMats[variant % 4], 0.14);
-      if (variant % 2 === 1) {
+      if (v === 2) {
+        // Solo reader holding an open hardcover book with insulated thermos beside them
+        addSeatedStudent(vg, -0.26, seatY, -0.02, 0.08, hoodieMats[variant % 4], 0.22);
+        addOpenHardcoverBook(vg, -0.23, seatY + 0.26, 0.29, 0.08, -0.42, bookMats[(variant + 1) % 4]);
+        addThermos(vg, 0.34, seatY, 0.06, redMat);
+        addStudyBooks(vg, 0.58, seatY, 0.02, -0.22, bookMats[variant % 4]);
+        addBackpack(vg, -1.04, 0, 0.08, 0.32, hoodieMats[(variant + 1) % 4]);
+      } else if (v === 3) {
+        // Conversing / sketching pair leaning slightly toward each other with canvas tote beside bench leg
+        addSeatedStudent(vg, -0.42, seatY, -0.02, 0.26, hoodieMats[variant % 4], 0.16);
+        addSeatedStudent(vg, 0.44, seatY, -0.02, -0.28, hoodieMats[(variant + 2) % 4], 0.18);
+        addSketchbook(vg, -0.34, seatY + 0.18, 0.22, 0.24);
+        addCoffeeCup(vg, 0.02, seatY, 0.08, redMat);
+        addCoffeeCup(vg, 0.16, seatY, 0.04, woodMat);
+        addCanvasTote(vg, -1.04, 0, 0.10, 0.28, hoodieMats[(variant + 3) % 4]);
+      } else if (v === 4) {
+        // Relaxed solo reader leaning back slightly with hardcover book, thermos & canvas tote
+        addSeatedStudent(vg, 0.18, seatY, -0.02, -0.08, hoodieMats[(variant + 1) % 4], 0.06);
+        addOpenHardcoverBook(vg, 0.16, seatY + 0.23, 0.28, -0.08, -0.36, bookMats[(variant + 2) % 4]);
+        addThermos(vg, -0.38, seatY, 0.06, recycleBlueMat);
+        addCanvasTote(vg, 1.02, 0, 0.08, -0.35, redMat);
+      } else if (v === 1) {
+        // Study duo with laptop, textbooks & coffee cup
+        addSeatedStudent(vg, -0.38, seatY, -0.02, 0.06, hoodieMats[variant % 4], 0.14);
         addSeatedStudent(vg, 0.44, seatY, -0.02, -0.12, hoodieMats[(variant + 2) % 4], 0.16);
         addOpenLaptop(vg, -0.36, seatY + 0.18, 0.20, Math.PI + 0.06);
         addCoffeeCup(vg, 0.04, seatY, 0.08, redMat);
         addStudyBooks(vg, 0.42, seatY + 0.17, 0.18, -0.15, bookMats[(variant + 1) % 4]);
+        addBackpack(vg, -1.04, 0, 0.08, 0.32, hoodieMats[(variant + 1) % 4]);
       } else {
+        // Solo laptop worker with textbooks & coffee cup
+        addSeatedStudent(vg, -0.38, seatY, -0.02, 0.06, hoodieMats[variant % 4], 0.14);
         addOpenLaptop(vg, -0.36, seatY + 0.18, 0.20, Math.PI + 0.06);
         addStudyBooks(vg, 0.34, seatY, 0.02, 0.18, bookMats[variant % 4]);
         addCoffeeCup(vg, 0.62, seatY, 0.08, redMat);
+        addBackpack(vg, -1.04, 0, 0.08, 0.32, hoodieMats[(variant + 1) % 4]);
       }
-
-      // Backpack resting on the ground beside the bench iron leg
-      addBackpack(vg, -1.04, 0, 0.08, 0.32, hoodieMats[(variant + 1) % 4]);
       group.add(vg);
     };
 
@@ -2280,41 +2478,51 @@ export function buildStreetscape(ctx) {
       [-28, 166, 0.2, 3],
     ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
 
-    // Arts Quad study tables & Stone Row / Goldwin Smith benches
+    // Arts Quad study tables & Stone Row / McGraw / Goldwin Smith benches
     [
       [44, -108, 0.1, 0],
-      [44, -130, -0.1, 1],
-      [-18, -120, 0.15, 2],
+      [44, -130, -0.1, 2],
+      [-18, -120, 0.15, 3],
     ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
     [
       [-24, -152, Math.PI / 2, 0],
+      [-24, -126, Math.PI / 2, 2],
       [-24, -74, Math.PI / 2, 1],
-      [52, -178, -Math.PI / 2, 2],
-      [52, -74, -Math.PI / 2, 3],
+      [52, -178, -Math.PI / 2, 4],
+      [52, -126, -Math.PI / 2, 3],
+      [52, -74, -Math.PI / 2, 2],
     ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
 
     // Engineering Quad study tables & benches (clear of Gates Hall beacon [256,340] & Duffield [162,375])
     [
       [125, 360, 0, 1],
       [135, 378, 0, 2],
-      [245, 355, 0, 0],
+      [245, 355, 0, 3],
     ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
     [
+      [97, 340, 0, 3],
       [131, 340, 0, 0],
       [201, 339, 0, 1],
       [233, 340, 0, 2],
     ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
 
-    // Ag Quad study tables & benches (clear of Mann Library beacon [535,-75] & Dairy Bar checkpoint [550,-75])
+    // Ag Quad study tables & Mann terrace benches (clear of Mann Library beacon [535,-75] & Dairy Bar checkpoint [550,-75])
     [
       [540, -52, 0.1, 0],
-      [585, -80, 0.1, 1],
-      [500, -78, 0.1, 2],
+      [585, -80, 0.1, 2],
+      [500, -78, 0.1, 3],
     ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
     [
       [510, -90, 0, 1],
+      [544, -90, 0, 4],
       [578, -90, 0, 2],
-      [612, -90, 0, 0],
+      [612, -90, 0, 3],
+    ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
+
+    // West Campus Libe Slope overlook benches (facing west over Cayuga Lake)
+    [
+      [-120, 26, -Math.PI / 2, 2],
+      [-120, 82, -Math.PI / 2, 3],
     ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
   }
 
@@ -3162,6 +3370,84 @@ export function buildStreetscape(ctx) {
       return tex;
     };
 
+    const makeBusInteriorWindowTexture = () => {
+      if (typeof document === 'undefined') return null;
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 128;
+      const g = c.getContext('2d');
+      if (!g) return null;
+
+      // Dark outer window seal frame
+      g.fillStyle = '#040507';
+      g.fillRect(0, 0, 512, 128);
+
+      // 5 framed Gillig passenger window bays
+      const bayCount = 5;
+      const padX = 8;
+      const mullionW = 9;
+      const bayW = (512 - padX * 2 - mullionW * (bayCount - 1)) / bayCount;
+      const winTop = 10;
+      const winH = 108;
+
+      for (let b = 0; b < bayCount; b++) {
+        const bx = padX + b * (bayW + mullionW);
+
+        // Soft golden-amber interior gradient from ceiling light down to seat backs
+        const grad = g.createLinearGradient(0, winTop, 0, winTop + winH);
+        grad.addColorStop(0.0, '#fff4d4');
+        grad.addColorStop(0.14, '#ffd98a');
+        grad.addColorStop(0.52, '#e69b3c');
+        grad.addColorStop(0.84, '#8d4c18');
+        grad.addColorStop(1.0, '#2a1508');
+        g.fillStyle = grad;
+        g.fillRect(bx, winTop, bayW, winH);
+
+        // Warm-white overhead fluorescent ceiling light strip
+        g.fillStyle = '#fff9e6';
+        g.fillRect(bx + 3, winTop + 3, bayW - 6, 9);
+        g.fillStyle = 'rgba(255, 240, 195, 0.55)';
+        g.fillRect(bx + 2, winTop + 12, bayW - 4, 6);
+
+        // Vertical stainless stanchion pole
+        g.fillStyle = 'rgba(35, 22, 12, 0.55)';
+        g.fillRect(bx + bayW * 0.48, winTop + 10, 3, winH - 10);
+
+        // Subtle seat backs along lower sill
+        g.fillStyle = 'rgba(28, 16, 8, 0.72)';
+        g.fillRect(bx + 6, winTop + winH - 28, 22, 28);
+        g.fillRect(bx + bayW - 28, winTop + winH - 28, 22, 28);
+
+        // Subtle seated-passenger silhouettes (heads + shoulders) in select bays
+        if (b === 0 || b === 2 || b === 3 || b === 4) {
+          const px = b % 2 === 0 ? bx + bayW * 0.30 : bx + bayW * 0.68;
+          const headY = winTop + winH - 42;
+          g.fillStyle = 'rgba(24, 14, 7, 0.78)';
+          g.beginPath();
+          g.arc(px, headY, 9, 0, Math.PI * 2);
+          g.fill();
+          g.fillRect(px - 14, headY + 9, 28, 33);
+        }
+        if (b === 1 || b === 3) {
+          const px2 = bx + bayW * 0.28;
+          const headY2 = winTop + winH - 38;
+          g.fillStyle = 'rgba(26, 15, 8, 0.68)';
+          g.beginPath();
+          g.arc(px2, headY2, 8.5, 0, Math.PI * 2);
+          g.fill();
+          g.fillRect(px2 - 13, headY2 + 8, 26, 30);
+        }
+
+        // Subtle upper window transom bar
+        g.fillStyle = 'rgba(18, 22, 28, 0.55)';
+        g.fillRect(bx, winTop + 26, bayW, 3);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
     const busGroup = new THREE.Group();
     busGroup.name = 'TcatBuses';
     busGroup.userData.dynamic = true;
@@ -3184,6 +3470,30 @@ export function buildStreetscape(ctx) {
     const glassGeo = new THREE.BoxGeometry(2.59, 0.95, 12.24);
     glassGeo.translate(0, 2.15, 0);
     const busGlassMat = new THREE.MeshStandardMaterial({ color: '#1a2430', roughness: 0.12, metalness: 0.6 });
+
+    // Warm dusk/night emissive passenger-window interior glow (1 InstancedMesh, 0 PointLights)
+    const cabinR = new THREE.PlaneGeometry(10.6, 0.86);
+    cabinR.rotateY(Math.PI / 2);
+    cabinR.translate(1.302, 2.15, 0);
+    const cabinL = new THREE.PlaneGeometry(10.6, 0.86);
+    cabinL.rotateY(-Math.PI / 2);
+    cabinL.translate(-1.302, 2.15, 0);
+    const cabinRear = new THREE.PlaneGeometry(1.95, 0.72);
+    cabinRear.rotateY(Math.PI);
+    cabinRear.translate(0, 2.18, -6.128);
+    const busCabinGeo = mergeGeometries([cabinR, cabinL, cabinRear]);
+    cabinR.dispose();
+    cabinL.dispose();
+    cabinRear.dispose();
+    const busCabinTex = makeBusInteriorWindowTexture();
+    const busCabinMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: busCabinTex || undefined,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
 
     const liveryR = new THREE.PlaneGeometry(11.4, 1.3);
     liveryR.rotateY(Math.PI / 2);
@@ -3324,10 +3634,14 @@ export function buildStreetscape(ctx) {
     const chmslMesh = new THREE.InstancedMesh(chmslGeo, chmslMat, BUS_COUNT);
     const turnRightMesh = new THREE.InstancedMesh(turnRightGeo, turnSignalMat, BUS_COUNT);
     const turnLeftMesh = new THREE.InstancedMesh(turnLeftGeo, turnSignalMat, BUS_COUNT);
+    const busCabinMesh = new THREE.InstancedMesh(busCabinGeo, busCabinMat, BUS_COUNT);
+    busCabinMesh.name = 'TcatBusCabinWindows';
+    busCabinMesh.visible = false;
     const busPartMeshes = [
       new THREE.InstancedMesh(bodyGeo, bodyMat, BUS_COUNT),
       new THREE.InstancedMesh(roofGeo, roofMat, BUS_COUNT),
       new THREE.InstancedMesh(glassGeo, busGlassMat, BUS_COUNT),
+      busCabinMesh,
       new THREE.InstancedMesh(liveryGeo, liveryMat, BUS_COUNT),
       new THREE.InstancedMesh(bumperGeo, bumperMat, BUS_COUNT),
       new THREE.InstancedMesh(headlightGeo, headlightMat, BUS_COUNT),
@@ -3350,10 +3664,10 @@ export function buildStreetscape(ctx) {
 
     const busCwCount = busCrosswalks.length;
     const buses = [
-      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, cabinBoost: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
     ];
 
     // Live telemetry read by AudioEngine; objects are mutated in place every frame
@@ -3375,11 +3689,14 @@ export function buildStreetscape(ctx) {
     const busConeObj = new THREE.Object3D();
     const busConeMat = new THREE.Matrix4();
     const tailColor = new THREE.Color();
+    const cabinColor = new THREE.Color();
 
     const updateBuses = (_elapsed, dt, state) => {
       const stepDt = Math.min(dt || 0, 0.1);
       const weather = state && state.weather ? String(state.weather).toLowerCase() : '';
       const isRain = weather.includes('rain') || weather.includes('storm');
+      const isWinter = weather.includes('winter') || weather.includes('snow')
+        || (state && state.season ? String(state.season).toLowerCase() === 'winter' : false);
       const preset = state && state.timePreset
         ? String(state.timePreset).toLowerCase()
         : (state && state.isNight ? 'night' : 'sunset');
@@ -3391,6 +3708,7 @@ export function buildStreetscape(ctx) {
       const dipAlpha = stepDt > 0 ? (1 - Math.exp(-5.5 * stepDt)) : 1;
       const brakeAlpha = stepDt > 0 ? (1 - Math.exp(-10.0 * stepDt)) : 1;
       const kneelAlpha = 1 - Math.exp(-3.2 * stepDt);
+      const cabinBoostAlpha = stepDt > 0 ? (1 - Math.exp(-4.5 * stepDt)) : 1;
 
       // Smoothly ramp shared emissive headlight cone opacity (0 in clear day, soft at sunset/rain, crisp at night)
       const coneTarget = preset === 'night'
@@ -3400,6 +3718,21 @@ export function buildStreetscape(ctx) {
       headConeMat.opacity += (coneTarget - headConeMat.opacity) * coneAlpha;
       headConeMesh.visible = headConeMat.opacity >= 0.01;
       const updateCones = headConeMesh.visible || stepDt === 0;
+
+      // Smoothly ramp passenger-window interior glow (0 in clear day, warm amber in dusk/night/rain/winter)
+      const weatherCabinBoost = isRain ? 0.34 : (isWinter ? 0.22 : 0);
+      let cabinTarget;
+      if (state && Number.isFinite(state.timeHours)) {
+        const h = ((state.timeHours % 24) + 24) % 24;
+        const duskNight = h < 12 ? (1 - smooth01(5.2, 8.2, h)) : smooth01(16.2, 19.8, h);
+        cabinTarget = Math.min(0.90, duskNight * 0.86 + (1 - duskNight) * weatherCabinBoost);
+      } else {
+        cabinTarget = preset === 'night'
+          ? 0.86
+          : (preset === 'day' ? weatherCabinBoost : Math.max(0.54, weatherCabinBoost + 0.32));
+      }
+      busCabinMat.opacity += (cabinTarget - busCabinMat.opacity) * coneAlpha;
+      busCabinMesh.visible = busCabinMat.opacity >= 0.008;
       const tlDayBase = preset === 'night' ? 0.42 : (preset === 'day' ? 0.26 : 0.34);
       const busElapsed = Number.isFinite(_elapsed) ? _elapsed : 0;
 
@@ -3649,6 +3982,11 @@ export function buildStreetscape(ctx) {
           busPartMeshes[p].setMatrixAt(i, busDummy.matrix);
         }
 
+        // Per-bus cabin interior boarding-light boost (+18% while dwelling at a TCAT stop)
+        b.cabinBoost += ((dwelling ? 1 : 0) - b.cabinBoost) * cabinBoostAlpha;
+        const cScale = 0.847 * (1 + 0.18 * b.cabinBoost);
+        busCabinMesh.setColorAt(i, cabinColor.setRGB(cScale, cScale * 0.96, cScale * 0.88));
+
         // Per-bus brake light modulation (dim running red vs bright brake-red only on braking/dwelling buses)
         const rBright = tlDayBase + b.brakeGlow * (1.0 - tlDayBase);
         const gBright = 0.04 + b.brakeGlow * 0.14;
@@ -3699,6 +4037,7 @@ export function buildStreetscape(ctx) {
         busPartMeshes[p].instanceMatrix.needsUpdate = true;
       }
       busWheelMesh.instanceMatrix.needsUpdate = true;
+      if (busCabinMesh.instanceColor) busCabinMesh.instanceColor.needsUpdate = true;
       if (taillightMesh.instanceColor) taillightMesh.instanceColor.needsUpdate = true;
       if (chmslMesh.instanceColor) chmslMesh.instanceColor.needsUpdate = true;
       if (turnRightMesh.instanceColor) turnRightMesh.instanceColor.needsUpdate = true;

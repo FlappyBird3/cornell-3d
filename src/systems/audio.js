@@ -331,6 +331,8 @@ export class AudioEngine {
     this._lastChimeHour = -1;
     this._ambientCheckAccum = 0;
     this._gorgeCheckAccum = 0;
+    this._zoneSmooth = { gorge: 0, lake: 0, collegetown: 0, quad: 0, garden: 0, campus: 1 };
+    this._zonePresenceDuck = 1;
     this._lifeTimer = 2.8 + Math.random() * 2.5;
     this._hawkTimer = 12 + Math.random() * 15;
     this._soundscapeState = {
@@ -746,7 +748,7 @@ export class AudioEngine {
       // Daily thermal curve: calm around dawn, fullest mid-afternoon, thinner but crisper at night
       const h = this._timeHours;
       const dawnCalm = Math.exp(-Math.pow((h - 6) / 1.8, 2));
-      breezeGain *= 1 + 0.22 * Math.cos(((h - 14.5) / 12) * Math.PI) - 0.16 * dawnCalm;
+      breezeGain *= (1 + 0.22 * Math.cos(((h - 14.5) / 12) * Math.PI) - 0.16 * dawnCalm) * this._zonePresenceDuck;
       breezeFreq += 55 * this._nightness();
     }
 
@@ -1733,11 +1735,12 @@ export class AudioEngine {
 
     const season = this._getEffectiveSeason();
 
-    // 1. Spatial soundscape zone weights (Fall Creek/Cascadilla Gorge, Beebe Lake, Collegetown, Arts/Ag Quads)
+    // 1. Spatial soundscape zone weights (Fall Creek/Cascadilla Gorge, Beebe Lake, Collegetown, Arts/Ag Quads, Botanic Gardens)
     this._gorgeCheckAccum += dt;
     if (this._gorgeCheckAccum >= 0.25) {
+      const zoneDt = Math.min(1.0, Math.max(0.01, this._gorgeCheckAccum));
       this._gorgeCheckAccum = 0;
-      const preset = cornell?.weather?.timePreset || 'sunset';
+      const zoneAlpha = 1 - Math.exp(-zoneDt / 0.55);
       const groundY = cornell?.terrain?.getHeight
         ? cornell.terrain.getHeight(playerPos.x, playerPos.z)
         : playerPos.y;
@@ -1745,7 +1748,8 @@ export class AudioEngine {
       this._altAboveGround = altAboveGround;
       const zoneAltAtten = 1 / (1 + altAboveGround / 45);
       const water = WATER_SEASON[season] || WATER_SEASON.autumn;
-      const waterBright = water.bright * (1 + 0.1 * this._nightness()); // still night air carries more detail
+      const nightAmt = this._nightness();
+      const waterBright = water.bright * (1 + 0.1 * nightAmt); // still night air carries more detail
 
       if (this.cricketBedGain) {
         const swell = 0.82 + 0.18 * Math.sin(this._breezePhase * 1.9 + 0.7);
@@ -1758,51 +1762,117 @@ export class AudioEngine {
         this._smoothParam(this.cricketBedFilter.frequency, 4100 + 140 * Math.sin(this._breezePhase * 0.8), nowCtx, 0.4);
       }
 
-      let gorgeWeight = 0;
-      if (this.gorgeGain) {
+      // Compute raw Hermite-smoothstep (smooth01) distance falloffs for all 5 spatial zones
+      let gorgeMinDist = Infinity;
+      let rawGorgeWeight = 0;
+      {
         const wf = cornell?.terrain?.waterfalls;
         const list = (wf && wf.length) ? wf : FALLBACK_WATERFALLS;
-        let minDist = Infinity;
         let nearestY = playerPos.y;
         for (let i = 0; i < list.length; i++) {
           const w = list[i];
           const d = Math.hypot(playerPos.x - w.x, playerPos.z - w.z);
-          if (d < minDist) {
-            minDist = d;
+          if (d < gorgeMinDist) {
+            gorgeMinDist = d;
             nearestY = w.y ?? playerPos.y;
           }
         }
-        let targetGorge = 0;
-        if (minDist < 220) {
-          const horizAtten = 1 / (1 + minDist / 38);
+        if (gorgeMinDist < 220) {
+          const horiz = 1 - smooth01(0, 220, gorgeMinDist);
           const altAbove = Math.max(0, playerPos.y - (nearestY + 4));
           const altAtten = 1 / (1 + altAbove / 45);
-          gorgeWeight = Math.min(1, horizAtten * altAtten);
-          targetGorge = Math.min(0.086, 0.075 * horizAtten * altAtten * water.gorge);
-        }
-        this._smoothParam(this.gorgeGain.gain, targetGorge, nowCtx, 0.35);
-        if (this.gorgeFilter) {
-          // Air absorption: crisp 1150 Hz spray within 35 m, muffled 420 Hz rumble by 180 m
-          const far = Math.max(0, Math.min(1, (minDist - 35) / 145));
-          this._smoothParam(this.gorgeFilter.frequency, 1150 * Math.pow(420 / 1150, far) * waterBright, nowCtx, 0.35);
-          if (this.gorgeBandpass) this._smoothParam(this.gorgeBandpass.frequency, 420 * waterBright, nowCtx, 0.35);
+          rawGorgeWeight = Math.min(1, horiz * altAtten);
         }
       }
 
-      // Beebe Lake shoreline lapping water (radius 230m, 0.25x in winter, ~0.24 Hz wave modulation)
       let lakeMinDist = Infinity;
       for (let i = 0; i < BEEBE_LAKE_ANCHORS.length; i++) {
         const d = Math.hypot(playerPos.x - BEEBE_LAKE_ANCHORS[i][0], playerPos.z - BEEBE_LAKE_ANCHORS[i][1]);
         if (d < lakeMinDist) lakeMinDist = d;
       }
-      let lakeWeight = 0;
-      if (lakeMinDist < 230) {
-        const horiz = 1 - lakeMinDist / 230;
-        lakeWeight = horiz * horiz * zoneAltAtten;
+      const rawLakeWeight = lakeMinDist < 230
+        ? Math.min(1, (1 - smooth01(0, 230, lakeMinDist)) * zoneAltAtten * water.lake)
+        : 0;
+
+      // Collegetown café / College Ave street hum (radius 210m, smooth continuous night curve)
+      let townMinDist = Infinity;
+      for (let i = 0; i < COLLEGETOWN_ANCHORS.length; i++) {
+        const d = Math.hypot(playerPos.x - COLLEGETOWN_ANCHORS[i][0], playerPos.z - COLLEGETOWN_ANCHORS[i][1]);
+        if (d < townMinDist) townMinDist = d;
       }
-      const lakeSeasonMult = water.lake;
+      const townNightCurve = 1.0 - 0.55 * nightAmt;
+      const rawTownWeight = townMinDist < 210
+        ? (1 - smooth01(0, 210, townMinDist)) * zoneAltAtten * townNightCurve
+        : 0;
+
+      // Arts, Ag, Engineering Quads & Libe Slope open-lawn proximity (radius 155m)
+      let quadMinDist = Infinity;
+      for (let i = 0; i < QUAD_ANCHORS.length; i++) {
+        const d = Math.hypot(playerPos.x - QUAD_ANCHORS[i][0], playerPos.z - QUAD_ANCHORS[i][1]);
+        if (d < quadMinDist) quadMinDist = d;
+      }
+      const rawQuadWeight = quadMinDist < 155
+        ? (1 - smooth01(0, 155, quadMinDist)) * zoneAltAtten
+        : 0;
+
+      // Cornell Botanic Gardens & Beebe Meadow proximity (radius 165m)
+      let gardenMinDist = Infinity;
+      for (let i = 0; i < GARDEN_ANCHORS.length; i++) {
+        const d = Math.hypot(playerPos.x - GARDEN_ANCHORS[i][0], playerPos.z - GARDEN_ANCHORS[i][1]);
+        if (d < gardenMinDist) gardenMinDist = d;
+      }
+      const rawGardenWeight = gardenMinDist < 165
+        ? (1 - smooth01(0, 165, gardenMinDist)) * zoneAltAtten
+        : 0;
+
+      // Exponentially damp preallocated per-zone weights so seams and altitude changes never step audibly
+      const zs = this._zoneSmooth;
+      zs.gorge += (rawGorgeWeight - zs.gorge) * zoneAlpha;
+      zs.lake += (rawLakeWeight - zs.lake) * zoneAlpha;
+      zs.collegetown += (rawTownWeight - zs.collegetown) * zoneAlpha;
+      zs.quad += (rawQuadWeight - zs.quad) * zoneAlpha;
+      zs.garden += (rawGardenWeight - zs.garden) * zoneAlpha;
+
+      // Equal-power overlap normalization so overlapping zones (Beebe Lake + Gorge + Botanic Gardens) stay energy-balanced
+      const energySq = zs.gorge * zs.gorge
+        + zs.lake * zs.lake
+        + zs.collegetown * zs.collegetown
+        + zs.quad * zs.quad
+        + zs.garden * zs.garden;
+      const energyScale = energySq > 1 ? 1 / Math.sqrt(energySq) : 1;
+      const gorgeWeight = zs.gorge * energyScale;
+      const effectiveLakeWeight = zs.lake * energyScale;
+      const townWeight = zs.collegetown * energyScale;
+      const quadWeight = zs.quad * energyScale;
+      const gardenWeight = zs.garden * energyScale;
+      zs.campus = Math.max(0, 1 - Math.min(1, Math.sqrt(energySq)));
+
+      // Gently duck base campus wind bed by summed spatial zone presence
+      const zonePresence = Math.min(
+        1,
+        Math.sqrt(
+          gorgeWeight * gorgeWeight
+          + effectiveLakeWeight * effectiveLakeWeight
+          + townWeight * townWeight
+          + quadWeight * quadWeight * 0.35
+          + gardenWeight * gardenWeight * 0.45
+        )
+      );
+      this._zonePresenceDuck = 1 - 0.34 * zonePresence;
+
+      if (this.gorgeGain) {
+        const targetGorge = Math.min(0.086, 0.075 * gorgeWeight * water.gorge);
+        this._smoothParam(this.gorgeGain.gain, targetGorge, nowCtx, 0.35);
+        if (this.gorgeFilter) {
+          // Air absorption: crisp 1150 Hz spray within 35 m, muffled 420 Hz rumble by 180 m
+          const far = smooth01(35, 180, gorgeMinDist);
+          this._smoothParam(this.gorgeFilter.frequency, 1150 * Math.pow(420 / 1150, far) * waterBright, nowCtx, 0.35);
+          if (this.gorgeBandpass) this._smoothParam(this.gorgeBandpass.frequency, 420 * waterBright, nowCtx, 0.35);
+        }
+      }
+
+      // Beebe Lake shoreline lapping water (~0.24 Hz wave modulation)
       const lakeWave = 0.5 + 0.5 * Math.sin(this._lakeWavePhase);
-      const effectiveLakeWeight = Math.min(1, lakeWeight * lakeSeasonMult);
       if (this.lakeGain) {
         const targetLake = Math.min(0.042, 0.042 * effectiveLakeWeight * (0.68 + 0.32 * lakeWave));
         this._smoothParam(this.lakeGain.gain, targetLake, nowCtx, 0.32);
@@ -1813,17 +1883,6 @@ export class AudioEngine {
         this._smoothParam(this.lakeFilter.frequency, lakeFreq, nowCtx, 0.25);
       }
 
-      // Collegetown café / College Ave street hum (radius 210m, 0.45x at night)
-      let townMinDist = Infinity;
-      for (let i = 0; i < COLLEGETOWN_ANCHORS.length; i++) {
-        const d = Math.hypot(playerPos.x - COLLEGETOWN_ANCHORS[i][0], playerPos.z - COLLEGETOWN_ANCHORS[i][1]);
-        if (d < townMinDist) townMinDist = d;
-      }
-      let townWeight = 0;
-      if (townMinDist < 210) {
-        const horiz = 1 - townMinDist / 210;
-        townWeight = horiz * horiz * zoneAltAtten * (preset === 'night' ? 0.45 : 1.0);
-      }
       if (this.townGain) {
         const targetTown = Math.min(0.026, 0.026 * townWeight);
         this._smoothParam(this.townGain.gain, targetTown, nowCtx, 0.35);
@@ -1831,30 +1890,6 @@ export class AudioEngine {
       if (this.townFilter) {
         const townFreq = 280 + 180 * (0.5 + 0.5 * Math.sin(this._breezePhase * 0.65)); // warm 220-540 Hz hum
         this._smoothParam(this.townFilter.frequency, townFreq, nowCtx, 0.35);
-      }
-
-      // Arts, Ag, Engineering Quads & Libe Slope open-lawn proximity (radius 155m)
-      let quadMinDist = Infinity;
-      for (let i = 0; i < QUAD_ANCHORS.length; i++) {
-        const d = Math.hypot(playerPos.x - QUAD_ANCHORS[i][0], playerPos.z - QUAD_ANCHORS[i][1]);
-        if (d < quadMinDist) quadMinDist = d;
-      }
-      let quadWeight = 0;
-      if (quadMinDist < 155) {
-        const horiz = 1 - quadMinDist / 155;
-        quadWeight = horiz * horiz * zoneAltAtten;
-      }
-
-      // Cornell Botanic Gardens & Beebe Meadow proximity (radius 165m)
-      let gardenMinDist = Infinity;
-      for (let i = 0; i < GARDEN_ANCHORS.length; i++) {
-        const d = Math.hypot(playerPos.x - GARDEN_ANCHORS[i][0], playerPos.z - GARDEN_ANCHORS[i][1]);
-        if (d < gardenMinDist) gardenMinDist = d;
-      }
-      let gardenWeight = 0;
-      if (gardenMinDist < 165) {
-        const horiz = 1 - gardenMinDist / 165;
-        gardenWeight = horiz * horiz * zoneAltAtten;
       }
 
       // Spatial open-quad & Botanic Garden organic breeze swells (attenuated in winter, heavy rain, high altitude & mute)
@@ -1972,14 +2007,32 @@ export class AudioEngine {
       st.enabled = this.enabled;
       st.season = season;
 
-      let activeZone = 'campus';
-      let maxW = 0.12;
-      if (gorgeWeight > maxW) { maxW = gorgeWeight; activeZone = 'gorge'; }
-      if (effectiveLakeWeight > maxW) { maxW = effectiveLakeWeight; activeZone = 'lake'; }
-      if (townWeight > maxW) { maxW = townWeight; activeZone = 'collegetown'; }
-      if (quadWeight > maxW) { maxW = quadWeight; activeZone = 'quad'; }
-      if (gardenWeight > maxW) { maxW = gardenWeight; activeZone = 'garden'; }
-      st.activeZone = activeZone;
+      // Hysteresis (+0.06) prevents activeZone telemetry from flickering along zone boundaries
+      const ZONE_FLOOR = 0.12;
+      const ZONE_HYST = 0.06;
+      let bestZone = 'campus';
+      let bestW = 0;
+      if (gorgeWeight > bestW) { bestW = gorgeWeight; bestZone = 'gorge'; }
+      if (effectiveLakeWeight > bestW) { bestW = effectiveLakeWeight; bestZone = 'lake'; }
+      if (townWeight > bestW) { bestW = townWeight; bestZone = 'collegetown'; }
+      if (quadWeight > bestW) { bestW = quadWeight; bestZone = 'quad'; }
+      if (gardenWeight > bestW) { bestW = gardenWeight; bestZone = 'garden'; }
+
+      const prevZone = st.activeZone || 'campus';
+      if (prevZone === 'campus') {
+        st.activeZone = bestW > ZONE_FLOOR ? bestZone : 'campus';
+      } else {
+        const prevW = prevZone === 'gorge' ? gorgeWeight
+          : (prevZone === 'lake' ? effectiveLakeWeight
+          : (prevZone === 'collegetown' ? townWeight
+          : (prevZone === 'quad' ? quadWeight
+          : (prevZone === 'garden' ? gardenWeight : 0))));
+        if (bestZone !== prevZone && bestW > Math.max(ZONE_FLOOR, prevW + ZONE_HYST)) {
+          st.activeZone = bestZone;
+        } else if (prevW < ZONE_FLOOR - ZONE_HYST) {
+          st.activeZone = bestW > ZONE_FLOOR ? bestZone : 'campus';
+        }
+      }
     }
 
     this._updatePassingBus(playerPos, dt, nowCtx, cornell?.player?.mode === 'tcat');

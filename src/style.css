@@ -974,6 +974,111 @@ body.flyover-active #tour-card {
   color: var(--muted);
 }
 
+/* Live McGraw Tower Chimes Now-Playing Toast */
+@keyframes chimesBellSway {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(-11deg); }
+  45% { transform: rotate(9deg); }
+  70% { transform: rotate(-5deg); }
+}
+#chimes-toast {
+  position: fixed;
+  top: max(172px, calc(var(--mission-bottom, 164px) + 8px));
+  right: calc(14px + var(--safe-right));
+  z-index: 18;
+  width: 248px;
+  background: var(--panel-solid);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-top: 2px solid #e5a93c;
+  border-left: 2px solid var(--red-bright);
+  padding: 8px 11px 9px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.64);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(22px);
+  transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s, top 0.18s ease, right 0.18s ease;
+}
+#chimes-toast.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
+}
+body.telemetry-open #chimes-toast {
+  top: max(278px, calc(var(--telemetry-bottom, 270px) + 8px));
+}
+body.settings-open #chimes-toast {
+  top: max(172px, calc(var(--mission-bottom, 164px) + 8px));
+  right: calc(268px + var(--safe-right));
+}
+.chimes-toast-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.chimes-toast-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(179, 27, 27, 0.24);
+  border: 1px solid rgba(229, 169, 60, 0.55);
+  color: #f3c86b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transform-origin: top center;
+}
+#chimes-toast.show .chimes-toast-icon {
+  animation: chimesBellSway 2.4s ease-in-out infinite;
+}
+.chimes-toast-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.chimes-toast-kicker {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #f3c86b;
+}
+#chimes-toast-title {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#chimes-toast-sub {
+  margin-top: 1px;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chimes-toast-bar {
+  height: 2.5px;
+  margin-top: 7px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+#chimes-toast-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--red-bright), #f3c86b);
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
+}
+
 /* Settings Drawer Weather & Time Buttons */
 .env-btn {
   background: transparent;
@@ -1652,6 +1757,12 @@ body.tour-active #flight-telemetry-pill {
   transform: scaleX(0);
   transform-origin: left;
   will-change: transform;
+  transition: opacity 0.18s ease, filter 0.18s ease;
+}
+#tour-progress-fill.paused,
+#tour-card.paused #tour-progress-fill {
+  opacity: 0.42;
+  filter: saturate(0.35);
 }
 .tour-foot {
   display: flex;
@@ -1673,6 +1784,9 @@ body.tour-active #flight-telemetry-pill {
   white-space: nowrap;
   transition: all 0.14s ease;
 }
+#btn-tour-auto {
+  flex: 1.25 1 0;
+}
 .tour-btn:hover {
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.45);
@@ -1685,6 +1799,15 @@ body.tour-active #flight-telemetry-pill {
 .tour-btn.primary:hover,
 .tour-btn.active:hover {
   background: var(--red-bright);
+}
+.tour-btn.paused {
+  background: rgba(229, 169, 60, 0.18);
+  border-color: rgba(243, 200, 107, 0.65);
+  color: #f8dfa0;
+}
+.tour-btn.paused:hover {
+  background: rgba(229, 169, 60, 0.3);
+  border-color: #f8dfa0;
 }
 
 /* First-Impression Quick-Hint Chip Strip */
@@ -2854,13 +2977,29 @@ kbd {
 .photo-slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--red-glow); }
 .photo-slider input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--red-glow); }
 #settings-drawer button:focus-visible,
+[data-chime]:focus-visible,
 #ui .search-results button:focus-visible,
 #ui .campus-map-sidebar button:focus-visible,
 #ui .records-body button:focus-visible,
 #ui .passport-body button:focus-visible,
 #ui .eggs-list button:focus-visible {
+  outline: 2px solid var(--red-bright);
   outline-offset: -2px;
   box-shadow: inset 0 0 0 2px var(--red-bright);
+}
+.tour-btn:focus-visible,
+.tour-close:focus-visible,
+.top-right-btns button:focus-visible,
+#btn-flyover-exit:focus-visible {
+  outline: 2px solid var(--red-bright);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+.tour-dot:focus-visible {
+  outline: 2px solid var(--red-bright);
+  outline-offset: 3px;
+  background: var(--white);
+  box-shadow: var(--focus-ring);
 }
 .top-right-btns button:active,
 .qc-btn:active,
@@ -2964,6 +3103,7 @@ body.photo-mode #lookat-pill,
 body.photo-mode #flyover-pill,
 body.photo-mode #quick-controls,
 body.photo-mode #telemetry-badge,
+body.photo-mode #chimes-toast,
 body.photo-mode #flight-telemetry-pill,
 body.photo-mode #tour-card,
 body.photo-mode #discovery-toast,
@@ -3340,6 +3480,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #quick-hint-strip .hint-desktop { display: none; }
   #discovery-toast { bottom: 138px; }
   body.flight-hud-active #discovery-toast { bottom: 192px; }
+  body.tour-active #discovery-toast { bottom: 252px; }
   .map-controls { top: auto; bottom: 44px; right: 10px; }
   .photo-filters,
   .photo-sliders { padding-right: 0; border-right: none; }
@@ -3440,6 +3581,10 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #interact-prompt { left: calc(50% + 60px); max-width: calc(100vw - 162px); }
   #discovery-toast { bottom: 134px; width: min(236px, calc(100vw - 162px)); }
   body.flight-hud-active #discovery-toast { bottom: 184px; }
+  body.tour-active #discovery-toast { bottom: 244px; }
+  #chimes-toast { right: 8px; width: min(220px, calc(100vw - 16px)); top: max(168px, calc(var(--mission-bottom, 160px) + 8px)); padding: 7px 10px 8px; }
+  body.telemetry-open #chimes-toast { top: max(270px, calc(var(--telemetry-bottom, 262px) + 8px)); }
+  body.settings-open #chimes-toast { opacity: 0 !important; visibility: hidden !important; }
 }
 @media (max-width: 560px), (max-height: 580px) {
   #quick-hint-strip { display: none !important; }
@@ -3759,6 +3904,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
 @media (max-width: 960px) {
   #passport-toast { bottom: 224px; }
   body.flight-hud-active #passport-toast { bottom: 278px; }
+  body.tour-active #passport-toast { bottom: 338px; }
 }
 @media (max-width: 860px) {
   .passport-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -3766,6 +3912,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
 @media (max-width: 680px) {
   #passport-toast { bottom: 218px; width: min(252px, calc(100vw - 162px)); }
   body.flight-hud-active #passport-toast { bottom: 268px; }
+  body.tour-active #passport-toast { bottom: 328px; }
   #photo-bar { bottom: calc(10px + var(--safe-bottom)); max-width: calc(100vw - 12px); max-height: calc(100vh - 24px); overflow-y: auto; overflow-x: hidden; gap: 5px; padding: 6px 7px; }
   .photo-moods { gap: 4px; padding-bottom: 5px; }
   .photo-mood-btn { min-height: 30px; padding: 5px 7px; font-size: 9px; }
@@ -3787,11 +3934,13 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .flyover-dot,
   #flight-telemetry-pill.braking #ft-gear,
   .chat-msg,
+  #chimes-toast.show .chimes-toast-icon,
   #passport-toast.show .passport-toast-seal,
   #photo-flash.flash {
     animation: none !important;
   }
   #center-banner,
+  #chimes-toast,
   #discovery-toast,
   #passport-toast,
   #lookat-pill,

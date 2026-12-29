@@ -56,9 +56,8 @@ export default defineConfig({
           if (/\/src\/world\/streetscape\.js$/.test(norm)) {
             return 'world-streetscape';
           }
-          if (/\/src\/world\/(terrain|campusBuilder|optimizer)\.js$/.test(norm)) {
-            return 'world-core';
-          }
+          if (/\/src\/world\/campusBuilder\.js$/.test(norm)) return 'world-campus';
+          if (/\/src\/world\/(?:terrain|optimizer)\.js$/.test(norm)) return 'world-terrain';
         },
       },
     },

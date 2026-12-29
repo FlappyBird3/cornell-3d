@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_ERRORS_PER_CHECK = 5;
 const MAX_JS_CHUNK_BYTES = 900 * 1000;
-const MAX_NON_THREE_JS_CHUNK_BYTES = 450 * 1000;
+const MAX_NON_THREE_JS_CHUNK_BYTES = 400 * 1000;
 const MAX_APP_ENTRY_JS_BYTES = 100 * 1000;
 const MAX_TOTAL_JS_BYTES = 3500 * 1000;
 const MAX_CSS_BYTES = 80 * 1000;
@@ -66,6 +66,60 @@ function stripJsComments(src) {
     /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
     (match) => (match.startsWith('/') ? '' : match)
   );
+}
+
+const MATERIAL_SCALARS = ['opacity', 'roughness', 'metalness', 'emissiveIntensity', 'envMapIntensity', 'alphaTest'];
+const MATERIAL_COLORS = ['color', 'emissive'];
+const VECTOR_KEYS = ['x', 'y', 'z', 'w'];
+const COLOR_KEYS = ['r', 'g', 'b'];
+
+function firstNonFinite(arr, len = arr.length) {
+  for (let i = 0; i < len; i++) if (!Number.isFinite(arr[i])) return i;
+  return -1;
+}
+
+const isFiniteColor = (c) => !!c && Number.isFinite(c.r) && Number.isFinite(c.g) && Number.isFinite(c.b);
+const isFiniteVec3 = (v) => !!v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
+
+// Returns the path of the first non-finite number inside a uniform value, or null when clean.
+function findNonFinite(value, label) {
+  if (typeof value === 'number') return Number.isFinite(value) ? null : `${label} = ${value}`;
+  if (!value || typeof value !== 'object' || value.isTexture) return null;
+  if (ArrayBuffer.isView(value)) {
+    if (value instanceof DataView) return null;
+    const i = firstNonFinite(value);
+    return i < 0 ? null : `${label}[${i}] = ${value[i]}`;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const bad = findNonFinite(value[i], `${label}[${i}]`);
+      if (bad) return bad;
+    }
+    return null;
+  }
+  if (value.isMatrix3 || value.isMatrix4) return findNonFinite(value.elements, `${label}.elements`);
+  let keys = null;
+  if (value.isColor) keys = COLOR_KEYS;
+  else if (value.isVector2) keys = VECTOR_KEYS.slice(0, 2);
+  else if (value.isVector3) keys = VECTOR_KEYS.slice(0, 3);
+  else if (value.isVector4 || value.isQuaternion) keys = VECTOR_KEYS;
+  else if (Object.getPrototypeOf(value) === Object.prototype) keys = Object.keys(value);
+  if (!keys) return null;
+  for (const key of keys) {
+    const bad = findNonFinite(value[key], `${label}.${key}`);
+    if (bad) return bad;
+  }
+  return null;
+}
+
+function auditUniforms(uniforms, ownerLabel, phase, fail) {
+  let count = 0;
+  for (const name of Object.keys(uniforms || {})) {
+    count++;
+    const bad = findNonFinite(uniforms[name]?.value, name);
+    if (bad) fail(`non-finite uniform ${bad} on ${ownerLabel} (${phase})`);
+  }
+  return count;
 }
 
 function readJson(rel) {
@@ -436,44 +490,82 @@ async function verifyData() {
       }
       weather.apply();
 
+      // onBeforeCompile never runs without WebGL, so patched-material uniforms are read from their owners.
+      const uniformBags = [];
+      for (const [ownerName, owner] of [['weather', weather], ['terrain', terrain]]) {
+        for (const key of Object.keys(owner)) {
+          if (/uniforms$/i.test(key) && owner[key]) uniformBags.push([`${ownerName}.${key}`, owner, key]);
+        }
+      }
+      const auditUniformBags = (phase) => {
+        let count = 0;
+        for (const [label, owner, key] of uniformBags) count += auditUniforms(owner[key], label, phase, fail);
+        return count;
+      };
+
       const auditSceneFiniteness = (phase, checkGeometries) => {
         scene.updateMatrixWorld(true);
         let objects = 0;
         let instances = 0;
         let geometries = 0;
+        let uniforms = auditUniformBags(phase);
+        const checkedMats = new Set();
+        const auditMaterialAndUniforms = (mat, ownerLabel) => {
+          if (!mat || checkedMats.has(mat)) return;
+          checkedMats.add(mat);
+          const label = `${mat.type} "${mat.name || 'unnamed'}" of ${ownerLabel}`;
+          uniforms += auditUniforms(mat.uniforms, label, phase, fail);
+          const patched = mat.userData?.shader?.uniforms;
+          if (patched && patched !== mat.uniforms) uniforms += auditUniforms(patched, label, phase, fail);
+          for (const key of MATERIAL_SCALARS) {
+            if (mat[key] !== undefined && mat[key] !== null && !Number.isFinite(mat[key])) {
+              fail(`non-finite material ${key} (${mat[key]}) on ${label} (${phase})`);
+            }
+          }
+          for (const key of MATERIAL_COLORS) {
+            if (mat[key]?.isColor && !isFiniteColor(mat[key])) fail(`non-finite material ${key} on ${label} (${phase})`);
+          }
+        };
         const checkedGeos = checkGeometries ? new Set() : null;
         scene.traverse((obj) => {
           objects++;
+          const label = `${obj.type} "${obj.name || 'unnamed'}"`;
           const p = obj.position;
           const s = obj.scale;
           const q = obj.quaternion;
+          const r = obj.rotation;
+          const local = obj.matrix?.elements;
           const m = obj.matrixWorld?.elements;
           if (
             !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) ||
             !Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z) ||
-            !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z) || !Number.isFinite(q.w)
+            !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z) || !Number.isFinite(q.w) ||
+            !Number.isFinite(r.x) || !Number.isFinite(r.y) || !Number.isFinite(r.z)
           ) {
             fail(`non-finite local transform on ${obj.type} "${obj.name || 'unnamed'}" (${phase})`);
-          } else if (m) {
-            for (let i = 0; i < 16; i++) {
-              if (!Number.isFinite(m[i])) {
-                fail(`non-finite matrixWorld[${i}] on ${obj.type} "${obj.name || 'unnamed'}" (${phase})`);
-                break;
-              }
-            }
+          } else {
+            const badLocal = local ? firstNonFinite(local) : -1;
+            const badWorld = m ? firstNonFinite(m) : -1;
+            if (badLocal >= 0) fail(`non-finite matrix[${badLocal}] on ${label} (${phase})`);
+            else if (badWorld >= 0) fail(`non-finite matrixWorld[${badWorld}] on ${label} (${phase})`);
+          }
+          if (Array.isArray(obj.material)) {
+            for (const mat of obj.material) auditMaterialAndUniforms(mat, label);
+          } else {
+            auditMaterialAndUniforms(obj.material, label);
           }
           if (obj.isInstancedMesh && obj.instanceMatrix?.array) {
             const arr = obj.instanceMatrix.array;
             const count = Math.min(obj.count, Math.floor(arr.length / 16));
             instances += count;
-            const len = count * 16;
-            for (let i = 0; i < len; i++) {
-              if (!Number.isFinite(arr[i])) {
-                fail(
-                  `non-finite instanceMatrix on InstancedMesh "${obj.name || 'unnamed'}" at instance ${Math.floor(i / 16)} (${phase})`
-                );
-                break;
-              }
+            const badMatrix = firstNonFinite(arr, count * 16);
+            if (badMatrix >= 0) {
+              fail(`non-finite instanceMatrix on ${label} at instance ${Math.floor(badMatrix / 16)} (${phase})`);
+            }
+            const colors = obj.instanceColor?.array;
+            const badColor = colors ? firstNonFinite(colors, Math.min(count * 3, colors.length)) : -1;
+            if (badColor >= 0) {
+              fail(`non-finite instanceColor on ${label} at instance ${Math.floor(badColor / 3)} (${phase})`);
             }
           }
           if (checkGeometries && (obj.isMesh || obj.isLine || obj.isPoints) && obj.geometry?.attributes?.position?.array) {
@@ -481,24 +573,31 @@ async function verifyData() {
             if (!checkedGeos.has(geo)) {
               checkedGeos.add(geo);
               geometries++;
-              const posAttr = geo.attributes.position;
-              const arr = posAttr.array;
-              const itemSize = posAttr.itemSize || 3;
-              for (let i = 0; i < arr.length; i++) {
-                if (!Number.isFinite(arr[i])) {
-                  fail(
-                    `non-finite position attribute on ${obj.type} "${obj.name || 'unnamed'}" at vertex ${Math.floor(i / itemSize)} (${phase})`
-                  );
-                  break;
+              for (const attrName of ['position', 'normal', 'uv', 'color']) {
+                const attr = geo.attributes[attrName];
+                if (!attr?.array) continue;
+                const bad = firstNonFinite(attr.array);
+                if (bad >= 0) {
+                  const stride = attr.data?.stride || attr.itemSize || 3;
+                  fail(`non-finite ${attrName} attribute on ${label} at vertex ${Math.floor(bad / stride)} (${phase})`);
                 }
               }
             }
           }
         });
-        return { objects, instances, geometries };
+        return { objects, instances, geometries, materials: checkedMats.size, uniforms };
       };
 
       const initialAudit = auditSceneFiniteness('post-build', true);
+
+      const weatherShaderMats = new Set();
+      for (const root of Object.values(weather)) {
+        if (!root?.isObject3D || root === scene) continue;
+        root.traverse((obj) => {
+          for (const mat of [obj.material].flat()) if (mat?.isShaderMaterial) weatherShaderMats.add(mat);
+        });
+      }
+      if (!weatherShaderMats.size) fail('no weather ShaderMaterials found to audit');
 
       const assertTelemetryNum = (obj, getter, field, pred, tag) => {
         const v = obj?.[field];
@@ -544,6 +643,20 @@ async function verifyData() {
               ) {
                 fail(`non-finite lighting value at ${tag}`);
               }
+
+              if (!isFiniteVec3(weather.sun?.target?.position)) fail(`non-finite sun.target.position at ${tag}`);
+              for (const [name, color] of [
+                ['sun.color', weather.sun?.color],
+                ['hemi.color', weather.hemi?.color],
+                ['hemi.groundColor', weather.hemi?.groundColor],
+                ['fog.color', scene.fog?.color],
+              ]) {
+                if (!isFiniteColor(color)) fail(`non-finite ${name} at ${tag}`);
+              }
+              for (const mat of weatherShaderMats) {
+                auditUniforms(mat.uniforms, `weather ShaderMaterial "${mat.name || 'unnamed'}"`, tag, fail);
+              }
+              auditUniformBags(tag);
 
               const exp = weather.getExposureState();
               assertTelemetryNum(exp, 'getExposureState()', 'current', (v) => v > 0 && v < 5, tag);
@@ -609,7 +722,7 @@ async function verifyData() {
 
       for (const issue of consoleIssues) fail(issue);
 
-      return `${stateCount} states swept, ${finalAudit.objects} objects / ${finalAudit.instances} instances / ${initialAudit.geometries} geometries audited, 0 Point/Spot/RectArea lights`;
+      return `${stateCount} states swept, ${finalAudit.objects} objects / ${finalAudit.instances} instances / ${initialAudit.geometries} geometries audited, post-build ${initialAudit.materials} materials / ${initialAudit.uniforms} uniforms, post-sweep ${finalAudit.materials} materials / ${finalAudit.uniforms} uniforms, ${weatherShaderMats.size} weather shaders checked per state, 0 Point/Spot/RectArea lights`;
     } finally {
       if (server) await server.close();
       console.warn = prevWarn;
@@ -680,7 +793,8 @@ async function verifyBuild() {
       'app-ui-',
       'app-systems-',
       'app-entities-',
-      'world-core-',
+      'world-terrain-',
+      'world-campus-',
       'world-streetscape-',
       'world-regions-central-',
     ]) {
@@ -690,6 +804,7 @@ async function verifyBuild() {
     for (const f of [...js, ...css]) requireNonEmptyFile(`dist/assets/${f}`, fail);
     let maxBytes = 0;
     let maxNonThreeBytes = 0;
+    let maxNonThreeName = 'none';
     let totalJsBytes = 0;
     for (const f of js) {
       const size = fs.statSync(path.join(dir, f)).size;
@@ -699,7 +814,10 @@ async function verifyBuild() {
         fail(`${f} is ${(size / 1000).toFixed(1)} kB (limit: ${MAX_JS_CHUNK_BYTES / 1000} kB)`);
       }
       if (!f.startsWith('three-')) {
-        if (size > maxNonThreeBytes) maxNonThreeBytes = size;
+        if (size > maxNonThreeBytes) {
+          maxNonThreeBytes = size;
+          maxNonThreeName = f;
+        }
         if (size > MAX_NON_THREE_JS_CHUNK_BYTES) {
           fail(`${f} is ${(size / 1000).toFixed(1)} kB (non-three limit: ${MAX_NON_THREE_JS_CHUNK_BYTES / 1000} kB)`);
         }
@@ -719,7 +837,7 @@ async function verifyBuild() {
     if (totalCssBytes > MAX_CSS_BYTES) {
       fail(`total CSS is ${(totalCssBytes / 1000).toFixed(1)} kB (limit: ${MAX_CSS_BYTES / 1000} kB)`);
     }
-    return `${js.length} js (max ${(maxBytes / 1000).toFixed(1)} kB, max non-three ${(maxNonThreeBytes / 1000).toFixed(1)} kB, total ${(totalJsBytes / 1000).toFixed(1)} kB), ${css.length} css (total ${(totalCssBytes / 1000).toFixed(1)} kB)`;
+    return `${js.length} js (max ${(maxBytes / 1000).toFixed(1)} kB, max non-three ${maxNonThreeName} ${(maxNonThreeBytes / 1000).toFixed(1)} kB, total ${(totalJsBytes / 1000).toFixed(1)} kB), ${css.length} css (total ${(totalCssBytes / 1000).toFixed(1)} kB)`;
   });
 
   await check('dist/data files', (fail) => {

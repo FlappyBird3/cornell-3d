@@ -2161,6 +2161,52 @@ export function buildRegion(ctx) {
   const nightEmissiveMats = [];
   activeNightEmissiveMats = nightEmissiveMats;
   const lampBannerPivots = [];
+  const wroughtIronPickets = [];
+  const addWroughtIronRail = (parent, x0, z0, x1, z1, baseY, h, picketArr, opts = {}) => {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) return;
+    const yaw = Math.atan2(dx, dz);
+    const mx = (x0 + x1) * 0.5;
+    const mz = (z0 + z1) * 0.5;
+    if (!opts.skipTopBar) {
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, len + 0.04), mats.darkBronze);
+      topBar.position.set(mx, baseY + h, mz);
+      topBar.rotation.y = yaw;
+      enableShadows(topBar, false, true);
+      parent.add(topBar);
+    }
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, len + 0.02), mats.darkBronze);
+    botBar.position.set(mx, baseY + 0.08, mz);
+    botBar.rotation.y = yaw;
+    parent.add(botBar);
+    if (opts.midBar) {
+      const midBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, len + 0.02), mats.darkBronze);
+      midBar.position.set(mx, baseY + h * 0.52, mz);
+      midBar.rotation.y = yaw;
+      parent.add(midBar);
+    }
+    if (!opts.skipPosts) {
+      for (const [px, pz] of [[x0, z0], [x1, z1]]) {
+        addBox(parent, 0.085, h + 0.08, 0.085, mats.darkBronze, px, baseY + h * 0.5 + 0.02, pz, false, true);
+        addCyl(parent, 0.048, 0.048, 0.06, 6, mats.bellBronze, px, baseY + h + 0.09, pz, false, false);
+      }
+    }
+    const spacing = opts.spacing || 0.24;
+    const count = Math.max(2, Math.floor(len / spacing));
+    for (let i = 1; i < count; i++) {
+      const t = i / count;
+      picketArr.push({
+        parent,
+        lx: x0 + dx * t,
+        ly: baseY + h * 0.5,
+        lz: z0 + dz * t,
+        h: h - 0.08,
+        finial: opts.finial !== false,
+      });
+    }
+  };
   let mcgrawClockMat = null;
   let mcgrawBelfryGlowMat = null;
   let olinGlassMat = null;
@@ -3320,6 +3366,16 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     urisHood.position.set(11.24, urisSpringY, 0);
     urisHood.rotation.y = Math.PI / 2;
     uris.add(urisHood);
+    // Projecting carved limestone drip-edge hood-mould, crown keystone & springline label-stops (>= 0.08m proud)
+    const urisDrip = new THREE.Mesh(new THREE.TorusGeometry(2.47, 0.065, 6, 24, Math.PI), mats.limestone);
+    urisDrip.position.set(11.33, urisSpringY, 0);
+    urisDrip.rotation.y = Math.PI / 2;
+    uris.add(urisDrip);
+    addBox(uris, 0.44, 0.62, 0.52, mats.limestone, 11.40, urisSpringY + 2.14, 0);
+    addBox(uris, 0.50, 0.14, 0.60, mats.stoneTrim, 11.43, urisSpringY + 2.48, 0);
+    for (const side of [-1, 1]) {
+      addBox(uris, 0.34, 0.26, 0.32, mats.limestone, 11.34, urisSpringY - 0.06, side * 2.44);
+    }
     // Clustered granite jamb shafts with moulded bases & carved cushion capitals carrying both arch orders
     const jambShaftGeo = new THREE.CylinderGeometry(0.13, 0.14, 1.42, 10);
     const jambBaseGeo = new THREE.CylinderGeometry(0.15, 0.22, 0.2, 10);
@@ -3530,6 +3586,12 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       bar.position.set((x0 + x1) / 2, 5.2, (z0 + z1) / 2);
       bar.rotation.y = Math.atan2(x1 - x0, z1 - z0);
       cocktail.add(bar);
+      addWroughtIronRail(cocktail, x0, z0, x1, z1, 4.46, 0.72, wroughtIronPickets, {
+        skipTopBar: true,
+        skipPosts: true,
+        finial: false,
+        spacing: 0.28,
+      });
     }
     // Lake-facing Adirondack chairs between the benches and the railing
     for (const ca of [Math.PI * 1.18, Math.PI * 1.31, Math.PI * 1.64, Math.PI * 1.78]) {
@@ -5885,6 +5947,24 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     gshFanRing.position.set(1.6, 4.5, 0);
     gshFanRing.rotation.y = -Math.PI / 2;
     gsh.add(gshFanRing);
+    // Carved limestone fanlight keystone, springline impost blocks & projecting hood-mould drip-edge
+    const gshHood = new THREE.Mesh(new THREE.TorusGeometry(1.73, 0.08, 6, 18, Math.PI), mats.limestone);
+    gshHood.position.set(1.48, 4.5, 0);
+    gshHood.rotation.y = -Math.PI / 2;
+    gsh.add(gshHood);
+    addBox(gsh, 0.34, 0.50, 0.42, mats.limestone, 1.44, 6.08, 0);
+    addBox(gsh, 0.40, 0.12, 0.50, mats.stoneTrim, 1.41, 6.36, 0);
+    for (const side of [-1, 1]) {
+      addBox(gsh, 0.36, 0.24, 0.44, mats.limestone, 1.48, 4.46, side * 1.60);
+      addBox(gsh, 0.42, 0.10, 0.50, mats.stoneTrim, 1.45, 4.60, side * 1.60);
+      addBox(gsh, 0.24, 0.22, 0.24, mats.limestone, 1.46, 4.34, side * 1.78);
+    }
+    // Wrought-iron railings with instanced spear-tip pickets along north & south portico terrace cheeks (z = ±8.8)
+    for (const side of [-1, 1]) {
+      addWroughtIronRail(gsh, -3.35, side * 8.8, 1.85, side * 8.8, 1.50, 0.92, wroughtIronPickets, {
+        spacing: 0.25,
+      });
+    }
 
     // Broad granite entrance steps with dark-bronze handrails descending west onto Arts Quad
     const gshStepY = ctx.getHeight(gx - 5.4, gz) - gy;
@@ -6559,9 +6639,19 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     bpArch.position.set(-2.22, 2.88, 0);
     bpArch.rotation.y = -Math.PI / 2;
     bPorch.add(bpArch);
+    // Carved limestone keystone, springline impost blocks & projecting hood-mould drip-edge
+    const bpHood = new THREE.Mesh(new THREE.TorusGeometry(1.72, 0.075, 6, 18, Math.PI), mats.limestone);
+    bpHood.position.set(-2.32, 2.88, 0);
+    bpHood.rotation.y = -Math.PI / 2;
+    bPorch.add(bpHood);
+    addBox(bPorch, 0.30, 0.44, 0.38, mats.limestone, -2.34, 4.38, 0);
+    for (const side of [-1, 1]) {
+      addBox(bPorch, 0.34, 0.22, 0.42, mats.limestone, -2.30, 2.84, side * 1.56);
+      addBox(bPorch, 0.24, 0.22, 0.24, mats.limestone, -2.32, 2.72, side * 1.76);
+    }
     const barnesSignMat = makeSignMaterial(ctx, 'BARNES HALL', '#3b2c20', '#eddcb5', 512, 96);
     const barnesSign = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.56, 3.4), barnesSignMat);
-    barnesSign.position.set(-2.26, 4.45, 0);
+    barnesSign.position.set(-2.26, 4.78, 0);
     bPorch.add(barnesSign);
     addStepsWithRails(bPorch, mats.stoneTrim, mats.darkBronze, {
       x: -2.2,
@@ -7165,8 +7255,17 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     const stArch = new THREE.Mesh(new THREE.TorusGeometry(1.76, 0.28, 8, 18, Math.PI), mats.stoneTrim);
     stArch.position.set(0, 3.58, -2.44);
     stimson.add(stArch);
-    // Carved stone keystone at arch crown
+    // Carved stone keystone at arch crown + springline impost blocks & projecting hood-mould drip-edge
     addBox(stimson, 0.56, 0.72, 0.52, mats.limestone, 0, 5.42, -2.48);
+    addBox(stimson, 0.64, 0.14, 0.58, mats.stoneTrim, 0, 5.82, -2.54);
+    const stHood = new THREE.Mesh(new THREE.TorusGeometry(2.08, 0.085, 6, 20, Math.PI), mats.limestone);
+    stHood.position.set(0, 3.58, -2.58);
+    stimson.add(stHood);
+    for (const side of [-1, 1]) {
+      addBox(stimson, 0.46, 0.26, 0.44, mats.limestone, side * 1.84, 3.54, -2.54);
+      addBox(stimson, 0.52, 0.10, 0.50, mats.stoneTrim, side * 1.84, 3.70, -2.56);
+      addBox(stimson, 0.24, 0.26, 0.26, mats.limestone, side * 2.12, 3.42, -2.58);
+    }
 
     // Engraved "STIMSON HALL" stone frieze plaque & flanking dark-bronze lanterns
     const stimSignMat = makeSignMaterial(ctx, 'STIMSON HALL', '#5c5851', '#ebe4d5', 512, 96);
@@ -8231,7 +8330,26 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       [59.5, -62.0, -Math.PI / 2],
     ];
     for (const [bx, bz, rot] of quadBenches) {
-      addCampusBench(quadPolish, mats.benchWood, mats.darkBronze, bx, ctx.getHeight(bx, bz), bz, rot);
+      const by = ctx.getHeight(bx, bz);
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
+      let minCornerY = by;
+      for (const ox of [-1.15, 1.15]) {
+        for (const oz of [-0.48, 0.48]) {
+          const ch = ctx.getHeight(bx + ox * cosR + oz * sinR, bz - ox * sinR + oz * cosR);
+          if (ch < minCornerY) minCornerY = ch;
+        }
+      }
+      const plinthBot = minCornerY - by - 0.35;
+      const plinthH = 0.04 - plinthBot;
+      const plinthGrp = new THREE.Group();
+      plinthGrp.position.set(bx, by, bz);
+      plinthGrp.rotation.y = rot;
+      addBox(plinthGrp, 2.28, plinthH, 0.94, mats.granite, 0, plinthBot + plinthH * 0.5, 0, true, true);
+      addBox(plinthGrp, 2.40, 0.07, 1.06, mats.limestone, 0, 0.045, 0, true, true);
+      addBox(plinthGrp, 2.30, 0.025, 0.96, mats.stoneTrim, 0, 0.08, 0, false, true);
+      quadPolish.add(plinthGrp);
+      addCampusBench(quadPolish, mats.benchWood, mats.darkBronze, bx, by + 0.08, bz, rot);
     }
 
     const quadLamps = [
@@ -8607,6 +8725,40 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     };
     addBronzePlaque(-41.2, 37.8, 0.65, 0);        // McGraw Tower / Uris Terrace historical marker
     addBronzePlaque(-66.4, 145.1, Math.PI / 2, 0); // Willard Straight Hall porch plaque
+    // Open ornamental wrought-iron courtyard gate leaves pinned open beside Willard Straight / Ho Plaza west porch (clear >= 3.6m)
+    for (const side of [-1, 1]) {
+      const gxP = -67.8;
+      const gzP = 145.1 + side * 2.15;
+      const gyP = ctx.getHeight(gxP, gzP);
+      const pierH = 2.60;
+      addBox(microProps, 0.62, pierH, 0.62, mats.granite, gxP, gyP + pierH * 0.5 - 0.45, gzP, true, true);
+      addBox(microProps, 0.76, 0.16, 0.76, mats.limestone, gxP, gyP + 2.18, gzP, true, true);
+      addCyl(microProps, 0.11, 0.15, 0.14, 8, mats.darkBronze, gxP, gyP + 2.32, gzP, false, false);
+      const finBall = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), mats.bellBronze);
+      finBall.position.set(gxP, gyP + 2.46, gzP);
+      microProps.add(finBall);
+      // Gate leaf pinned wide open (+X/+outward Z) keeping full central threshold unobstructed
+      const leafX0 = gxP + 0.34;
+      const leafZ0 = gzP + side * 0.06;
+      const leafX1 = gxP + 1.72;
+      const leafZ1 = gzP + side * 0.42;
+      addWroughtIronRail(microProps, leafX0, leafZ0, leafX1, leafZ1, gyP + 0.08, 1.66, wroughtIronPickets, {
+        midBar: true,
+        spacing: 0.22,
+      });
+      // Ornamental bronze scroll rings inside upper gate leaf bay
+      const ringMx = (leafX0 + leafX1) * 0.5;
+      const ringMz = (leafZ0 + leafZ1) * 0.5;
+      const leafYaw = Math.atan2(leafX1 - leafX0, leafZ1 - leafZ0);
+      for (const frac of [0.3, 0.7]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 6, 12), mats.bellBronze);
+        ring.position.set(leafX0 + (leafX1 - leafX0) * frac, gyP + 1.38, leafZ0 + (leafZ1 - leafZ0) * frac);
+        ring.rotation.y = leafYaw + Math.PI / 2;
+        microProps.add(ring);
+      }
+      void ringMx;
+      void ringMz;
+    }
     addBronzePlaque(-31.6, 128.0, Math.PI / 2, 0.24); // Ho Plaza spine marker (matches +0.24m cobble lift)
     addBronzePlaque(-12.4, -46.0, -0.35, 0);       // Arts Quad south walkway plaque
 
@@ -8851,6 +9003,45 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
         }
       },
     });
+  }
+
+  // Flush all Central Campus wrought-iron pickets & spear-tip finials into single batched InstancedMeshes
+  if (wroughtIronPickets.length > 0) {
+    group.updateMatrixWorld(true);
+    const picketInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.028, 1.0, 0.028),
+      mats.darkBronze,
+      wroughtIronPickets.length
+    );
+    const finialItems = wroughtIronPickets.filter((p) => p.finial);
+    const finialInst = finialItems.length > 0
+      ? new THREE.InstancedMesh(new THREE.ConeGeometry(0.032, 0.14, 5), mats.bellBronze, finialItems.length)
+      : null;
+    const pDummy = new THREE.Object3D();
+    const tmpW = new THREE.Vector3();
+    let fIdx = 0;
+    for (let i = 0; i < wroughtIronPickets.length; i++) {
+      const p = wroughtIronPickets[i];
+      tmpW.set(p.lx, p.ly, p.lz);
+      p.parent.localToWorld(tmpW);
+      pDummy.position.copy(tmpW);
+      pDummy.rotation.set(0, 0, 0);
+      pDummy.scale.set(1, p.h, 1);
+      pDummy.updateMatrix();
+      picketInst.setMatrixAt(i, pDummy.matrix);
+      if (p.finial && finialInst) {
+        pDummy.position.set(tmpW.x, tmpW.y + p.h * 0.5 + 0.09, tmpW.z);
+        pDummy.scale.set(1, 1, 1);
+        pDummy.updateMatrix();
+        finialInst.setMatrixAt(fIdx++, pDummy.matrix);
+      }
+    }
+    picketInst.instanceMatrix.needsUpdate = true;
+    group.add(picketInst);
+    if (finialInst) {
+      finialInst.instanceMatrix.needsUpdate = true;
+      group.add(finialInst);
+    }
   }
 
   activeWarmHaloMat = null;

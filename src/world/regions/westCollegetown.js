@@ -2841,10 +2841,31 @@ if (isGlass > 0.01) {
     ];
     for (const bay of bays) {
       const pointedArchGeo = makePointedArchRingGeo(bay.r - 0.32, bay.r + 0.32, 0.56);
+      const archivoltGeo = makePointedArchRingGeo(bay.r + 0.26, bay.r + 0.54, 0.22);
       for (const az of [-2.85, 2.85]) {
         const archRing = new THREE.Mesh(pointedArchGeo, mat.limestone);
         archRing.position.set(bay.cx, 5.85, az);
         archGroup.add(archRing);
+        // Projecting carved limestone archivolt, central apex keystone & corbelled springline imposts (>= 0.14m proud)
+        const sgn = Math.sign(az);
+        const archivolt = new THREE.Mesh(archivoltGeo, mat.limestone);
+        archivolt.position.set(bay.cx, 5.85, sgn * 3.06);
+        archGroup.add(archivolt);
+        const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.34), mat.limestone);
+        keystone.position.set(bay.cx, 5.85 + bay.r * 1.18, sgn * 3.12);
+        archGroup.add(keystone);
+        const keyCap = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.14, 0.40), mat.limestone);
+        keyCap.position.set(bay.cx, 6.24 + bay.r * 1.18, sgn * 3.14);
+        archGroup.add(keyCap);
+        for (const iside of [-1, 1]) {
+          const impX = bay.cx + iside * (bay.r + 0.22);
+          const impost = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.32, 0.40), mat.limestone);
+          impost.position.set(impX, 5.86, sgn * 3.06);
+          archGroup.add(impost);
+          const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.32), mat.limestone);
+          corbel.position.set(impX, 5.58, sgn * 3.04);
+          archGroup.add(corbel);
+        }
       }
       // Hanging Collegiate Gothic wrought-iron drop lantern inside each cloister bay (0 PointLights)
       const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.45, 5), mat.darkMetal);
@@ -2879,6 +2900,46 @@ if (isGlass > 0.01) {
         rib.position.set(bay.cx + Math.cos(ang) * 0.23, 7.68, Math.sin(ang) * 0.23);
         archGroup.add(rib);
       }
+    }
+
+    // Open wrought-iron Gothic gate leaves pinned back against the outer bay piers (clear of central & outer passages)
+    {
+      const bakerPicketGeo = new THREE.BoxGeometry(0.032, 3.35, 0.032);
+      const bakerFinialGeo = new THREE.ConeGeometry(0.036, 0.16, 5);
+      const bLeafPickets = 14;
+      const bakerPicketInst = new THREE.InstancedMesh(bakerPicketGeo, mat.darkMetal, bLeafPickets * 2);
+      const bakerFinialInst = new THREE.InstancedMesh(bakerFinialGeo, mat.bronze, bLeafPickets * 2);
+      const bpDummy = new THREE.Object3D();
+      let bpIdx = 0;
+      for (const side of [-1, 1]) {
+        const gxLeaf = side * 8.74;
+        for (const barY of [0.35, 1.95, 3.55]) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.065, 4.4), mat.darkMetal);
+          bar.position.set(gxLeaf, barY, 0);
+          archGroup.add(bar);
+        }
+        for (const endZ of [-2.2, 2.2]) {
+          const stile = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.55, 0.08), mat.darkMetal);
+          stile.position.set(gxLeaf, 1.95, endZ);
+          archGroup.add(stile);
+        }
+        for (let pi = 0; pi < bLeafPickets; pi++) {
+          const pz = -1.95 + (pi / (bLeafPickets - 1)) * 3.9;
+          bpDummy.position.set(gxLeaf, 1.95, pz);
+          bpDummy.rotation.set(0, 0, 0);
+          bpDummy.scale.set(1, 1, 1);
+          bpDummy.updateMatrix();
+          bakerPicketInst.setMatrixAt(bpIdx, bpDummy.matrix);
+          bpDummy.position.set(gxLeaf, 3.70, pz);
+          bpDummy.updateMatrix();
+          bakerFinialInst.setMatrixAt(bpIdx, bpDummy.matrix);
+          bpIdx++;
+        }
+      }
+      bakerPicketInst.instanceMatrix.needsUpdate = true;
+      bakerFinialInst.instanceMatrix.needsUpdate = true;
+      archGroup.add(bakerPicketInst);
+      archGroup.add(bakerFinialInst);
     }
 
     // Baker Tower bronze inscription tablet centered above the main arch
@@ -4162,6 +4223,29 @@ if (isGlass > 0.01) {
     const valance = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.36, 0.08), mat.darkMetal);
     valance.position.set(0, 3.42, -8.14);
     ctb.add(valance);
+    // Cast-iron scroll support brackets under CTB's sloped storefront awning (z = -6.2..-7.9, y = 3.35..3.82)
+    {
+      const brPlateGeo = new THREE.BoxGeometry(0.11, 0.52, 0.06);
+      const brArmGeo = new THREE.BoxGeometry(0.045, 0.045, 1.52);
+      const brDiagGeo = new THREE.BoxGeometry(0.04, 0.04, 1.32);
+      const brScrollGeo = new THREE.TorusGeometry(0.15, 0.022, 6, 12);
+      for (const bx of [-6.8, -3.4, 0, 3.4, 6.8]) {
+        const plate = new THREE.Mesh(brPlateGeo, mat.darkMetal);
+        plate.position.set(bx, 3.56, -6.24);
+        ctb.add(plate);
+        const arm = new THREE.Mesh(brArmGeo, mat.darkMetal);
+        arm.position.set(bx, 3.74, -7.02);
+        ctb.add(arm);
+        const diag = new THREE.Mesh(brDiagGeo, mat.darkMetal);
+        diag.position.set(bx, 3.52, -6.86);
+        diag.rotation.x = 0.28;
+        ctb.add(diag);
+        const scroll = new THREE.Mesh(brScrollGeo, mat.darkMetal);
+        scroll.position.set(bx, 3.58, -6.68);
+        scroll.rotation.y = Math.PI / 2;
+        ctb.add(scroll);
+      }
+    }
     for (const sx of [-4.2, 0, 4.2]) {
       const ctbCanopySprite = new THREE.Sprite(warmGlowSpriteMat);
       ctbCanopySprite.position.set(sx, 3.35, -7.25);
@@ -4193,23 +4277,61 @@ if (isGlass > 0.01) {
     patio.receiveShadow = true;
     ctb.add(patio);
 
-    // Low wrought-iron patio perimeter rail + grounded corner planter boxes
-    for (const px of [-7.8, 7.8]) {
-      const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 6.8), mat.darkMetal);
-      sideRail.position.set(px, 0.48, -9.8);
-      ctb.add(sideRail);
-      const planter = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 0.72), mat.sandstoneRed);
-      planter.position.set(px - Math.sign(px) * 0.42, 0.31, -13.0);
-      planter.castShadow = true;
-      planter.receiveShadow = true;
-      ctb.add(planter);
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.8), mat.limestone);
-      rim.position.set(px - Math.sign(px) * 0.42, 0.64, -13.0);
-      ctb.add(rim);
-      const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), mat.boxwood);
-      shrub.position.set(px - Math.sign(px) * 0.42, 0.86, -13.0);
-      shrub.castShadow = true;
-      ctb.add(shrub);
+    // Open wrought-iron patio perimeter railings with corner newel posts, bronze finials, instanced pickets & scroll rings
+    {
+      const ctbPickets = [];
+      const ctbRings = [];
+      for (const px of [-7.8, 7.8]) {
+        for (const [ry, rh] of [[0.90, 0.05], [0.72, 0.04], [0.12, 0.045]]) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.06, rh, 6.8), mat.darkMetal);
+          bar.position.set(px, ry, -9.8);
+          ctb.add(bar);
+        }
+        for (const nz of [-6.4, -9.8, -13.2]) {
+          const newel = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.96, 0.09), mat.darkMetal);
+          newel.position.set(px, 0.48, nz);
+          ctb.add(newel);
+          const finial = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), mat.bronze);
+          finial.position.set(px, 1.01, nz);
+          ctb.add(finial);
+        }
+        for (let pi = 0; pi < 22; pi++) {
+          const pz = -6.68 - (pi / 21) * 6.24;
+          ctbPickets.push([px, 0.50, pz]);
+          if (pi % 2 === 0) ctbRings.push([px, 0.81, pz]);
+        }
+        const planter = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 0.72), mat.sandstoneRed);
+        planter.position.set(px - Math.sign(px) * 0.42, 0.31, -13.0);
+        planter.castShadow = true;
+        planter.receiveShadow = true;
+        ctb.add(planter);
+        const rim = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.8), mat.limestone);
+        rim.position.set(px - Math.sign(px) * 0.42, 0.64, -13.0);
+        ctb.add(rim);
+        const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), mat.boxwood);
+        shrub.position.set(px - Math.sign(px) * 0.42, 0.86, -13.0);
+        shrub.castShadow = true;
+        ctb.add(shrub);
+      }
+      const ctbPicketInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.026, 0.78, 0.026), mat.darkMetal, ctbPickets.length);
+      const ctbRingInst = new THREE.InstancedMesh(new THREE.TorusGeometry(0.075, 0.015, 5, 10), mat.darkMetal, ctbRings.length);
+      const cpDummy = new THREE.Object3D();
+      for (let i = 0; i < ctbPickets.length; i++) {
+        cpDummy.position.set(...ctbPickets[i]);
+        cpDummy.rotation.set(0, 0, 0);
+        cpDummy.updateMatrix();
+        ctbPicketInst.setMatrixAt(i, cpDummy.matrix);
+      }
+      for (let i = 0; i < ctbRings.length; i++) {
+        cpDummy.position.set(...ctbRings[i]);
+        cpDummy.rotation.set(0, Math.PI / 2, 0);
+        cpDummy.updateMatrix();
+        ctbRingInst.setMatrixAt(i, cpDummy.matrix);
+      }
+      ctbPicketInst.instanceMatrix.needsUpdate = true;
+      ctbRingInst.instanceMatrix.needsUpdate = true;
+      ctb.add(ctbPicketInst);
+      ctb.add(ctbRingInst);
     }
 
     // 4 Outdoor bistro tables with pedestals, 4-legged chairs & Cornell Red/Black octagonal patio umbrellas
@@ -4241,8 +4363,25 @@ if (isGlass > 0.01) {
       menuStand.position.set(ux + 0.24, 0.905, uz + 0.12);
       menuStand.rotation.y = 0.35;
       ctb.add(menuStand);
+      // Tabletop napkin/condiment caddy & small ceramic pastry plate with bagel seated flush on tTop (y = 0.815)
+      const caddy = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.10), mat.darkMetal);
+      caddy.position.set(ux + 0.04, 0.865, uz - 0.26);
+      ctb.add(caddy);
+      const napkins = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.036), mat.white);
+      napkins.position.set(ux + 0.04, 0.885, uz - 0.26);
+      ctb.add(napkins);
+      const shaker = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.07, 6), mat.bronze);
+      shaker.position.set(ux + 0.13, 0.85, uz - 0.24);
+      ctb.add(shaker);
+      const pastryPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.085, 0.016, 10), mat.white);
+      pastryPlate.position.set(ux + 0.18, 0.823, uz - 0.05);
+      ctb.add(pastryPlate);
+      const bagel = new THREE.Mesh(new THREE.TorusGeometry(0.044, 0.018, 6, 10), mat.sandstoneRed);
+      bagel.rotation.x = Math.PI / 2;
+      bagel.position.set(ux + 0.18, 0.842, uz - 0.05);
+      ctb.add(bagel);
 
-      // Two 4-legged bistro chairs flanking each table
+      // Two 4-legged bistro chairs flanking each table with diagonal wrought-iron leg cross-braces
       for (const chZ of [-0.95, 0.95]) {
         const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.46), mat.darkMetal);
         seat.position.set(ux, 0.46, uz + chZ);
@@ -4256,6 +4395,12 @@ if (isGlass > 0.01) {
             leg.position.set(ux + lx, 0.23, uz + chZ + lz);
             ctb.add(leg);
           }
+        }
+        for (const diagRot of [Math.PI / 4, -Math.PI / 4]) {
+          const xBrace = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.022, 0.022), mat.darkMetal);
+          xBrace.position.set(ux, 0.16, uz + chZ);
+          xBrace.rotation.y = diagRot;
+          ctb.add(xBrace);
         }
       }
 
@@ -4582,6 +4727,18 @@ if (isGlass > 0.01) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.85, 6), mat.darkMetal);
         post.position.set(px, 1.42, 0.92);
         stall.add(post);
+        // Cast-iron awning wall-escutcheon plate, bronze stud & diagonal stay rod
+        const esc = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.06), mat.darkMetal);
+        esc.position.set(px, 3.28, -0.78);
+        stall.add(esc);
+        const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.08, 6), mat.bronze);
+        stud.rotation.x = Math.PI / 2;
+        stud.position.set(px, 3.28, -0.74);
+        stall.add(stud);
+        const stay = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.72, 5), mat.darkMetal);
+        stay.rotation.x = Math.PI / 2 + 0.24;
+        stay.position.set(px, 3.06, 0.08);
+        stall.add(stay);
       }
 
       // Warm backlit storefront fascia signboard
@@ -4650,14 +4807,42 @@ if (isGlass > 0.01) {
       bladeSign.position.set(-3.4, 2.55, 0.55);
       stall.add(bladeSign);
 
-      // Walnut window box with boxwood strip & blooms collected for single region InstancedMesh
+      // Walnut window-sill flower box with cast-iron support brackets, boxwood sprigs & blooms
       const winBox = new THREE.Mesh(winBoxGeo, mat.walnut);
       winBox.position.set(0, 0.42, -0.92);
       stall.add(winBox);
+      for (const brX of [-1.9, 0, 1.9]) {
+        const sBr = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.24), mat.darkMetal);
+        sBr.position.set(brX, 0.24, -0.94);
+        stall.add(sBr);
+      }
       const winFoliage = new THREE.Mesh(winBoxFoliageGeo, mat.boxwood);
       winFoliage.position.set(0, 0.56, -0.92);
       stall.add(winFoliage);
+      for (const spX of [-2.0, -1.0, 0, 1.0, 2.0]) {
+        const sprig = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), mat.boxwood);
+        sprig.position.set(spX, 0.62, -0.90);
+        stall.add(sprig);
+      }
       stall.updateMatrixWorld(true);
+      // Grounded bluestone-plinth sidewalk chalkboard menu stand clear of sidewalk pedestrian centerline
+      {
+        const sbWorld = new THREE.Vector3(3.15, 0, 0.28).applyMatrix4(stall.matrixWorld);
+        const sbLocalY = getH(sbWorld.x, sbWorld.z) - cfy;
+        const sbPlinthH = 0.52;
+        const sbPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.68, sbPlinthH, 0.42), mat.bluestone);
+        sbPlinth.position.set(3.15, sbLocalY + 0.17 - sbPlinthH * 0.5, 0.28);
+        sbPlinth.receiveShadow = true;
+        stall.add(sbPlinth);
+        const sbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.88, 0.06), mat.walnut);
+        sbFrame.position.set(3.15, sbLocalY + 0.61, 0.28);
+        sbFrame.rotation.y = -0.22;
+        stall.add(sbFrame);
+        const sbBoard = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.74, 0.075), mat.charcoal);
+        sbBoard.position.set(3.15, sbLocalY + 0.61, 0.28);
+        sbBoard.rotation.y = -0.22;
+        stall.add(sbBoard);
+      }
       for (let b = 0; b < 14; b++) {
         const bx = -2.3 + (b / 13) * 4.6;
         const bz = -0.92 + ((b % 3) - 1) * 0.055;
@@ -4903,9 +5088,74 @@ if (isGlass > 0.01) {
     const archRing = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.24, 8, 16, Math.PI), mat.limestone);
     archRing.position.set(0, 3.35, 4.35);
     courtyard.add(archRing);
+    // Carved limestone hood-mould dripstones with corbel stops & crown keystone over Gothic courtyard portal
+    for (const hz of [4.94, 3.76]) {
+      const hood = new THREE.Mesh(new THREE.TorusGeometry(2.34, 0.09, 6, 20, Math.PI), mat.limestone);
+      hood.position.set(0, 3.35, hz);
+      courtyard.add(hood);
+      const key = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.58, 0.22), mat.limestone);
+      key.position.set(0, 5.56, hz + Math.sign(hz - 4.35) * 0.04);
+      courtyard.add(key);
+      for (const cSide of [-1, 1]) {
+        const stop = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.26), mat.limestone);
+        stop.position.set(cSide * 2.38, 3.24, hz);
+        courtyard.add(stop);
+      }
+    }
     const archLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.42, 6), mat.lampGlobe);
     archLantern.position.set(0, 4.45, 4.35);
     courtyard.add(archLantern);
+    // Low wrought-iron courtyard fence segments on sunk limestone coping plinths (-0.4m below getH) flanking the courtyard
+    {
+      const mtPickets = [];
+      for (const fSide of [-1, 1]) {
+        const fx0 = fSide * 11.45;
+        const fx1 = fSide * 15.65;
+        const fz = 4.35;
+        const h0 = getH(cyX + fx0, cyZ + fz);
+        const h1 = getH(cyX + fx1, cyZ + fz);
+        const minH = Math.min(h0, h1);
+        const maxH = Math.max(h0, h1);
+        const topY = (maxH - cyY) + 0.36;
+        const botY = (minH - cyY) - 0.45;
+        const plinthH = Math.max(0.85, topY - botY);
+        const fMx = (fx0 + fx1) * 0.5;
+        const fLen = Math.abs(fx1 - fx0);
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(fLen, plinthH, 0.44), mat.limestone);
+        plinth.position.set(fMx, botY + plinthH * 0.5, fz);
+        plinth.castShadow = true;
+        plinth.receiveShadow = true;
+        courtyard.add(plinth);
+        const coping = new THREE.Mesh(new THREE.BoxGeometry(fLen + 0.14, 0.10, 0.54), mat.limestone);
+        coping.position.set(fMx, topY + 0.05, fz);
+        courtyard.add(coping);
+        for (const ry of [topY + 0.18, topY + 1.06]) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(fLen, 0.05, 0.05), mat.darkMetal);
+          bar.position.set(fMx, ry, fz);
+          courtyard.add(bar);
+        }
+        for (const px of [fx0, fx1]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.08, 0.09), mat.darkMetal);
+          post.position.set(px, topY + 0.60, fz);
+          courtyard.add(post);
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 7), mat.bronze);
+          ball.position.set(px, topY + 1.18, fz);
+          courtyard.add(ball);
+        }
+        for (let pi = 1; pi < 16; pi++) {
+          mtPickets.push([fx0 + (fx1 - fx0) * (pi / 16), topY + 0.62, fz]);
+        }
+      }
+      const mtPicketInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.028, 0.88, 0.028), mat.darkMetal, mtPickets.length);
+      const mtDummy = new THREE.Object3D();
+      for (let i = 0; i < mtPickets.length; i++) {
+        mtDummy.position.set(...mtPickets[i]);
+        mtDummy.updateMatrix();
+        mtPicketInst.setMatrixAt(i, mtDummy.matrix);
+      }
+      mtPicketInst.instanceMatrix.needsUpdate = true;
+      courtyard.add(mtPicketInst);
+    }
 
     // Granite entry steps + black steel handrails descending from courtyard top to south gorge walk DEM
     const cyStepFrontDEM = getH(cyX, cyZ + 6.2);
@@ -5826,6 +6076,58 @@ if (isGlass > 0.01) {
       const outerCurb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 3.55), mat.limestone);
       outerCurb.position.set(apronX + side * 1.12, apronLift + 0.12, 0.25);
       gate.add(outerCurb);
+      // Decorative wrought-iron pedestrian side-arch grille between main pier & outer pilaster above wing wall
+      {
+        const gGrp = new THREE.Group();
+        gGrp.position.set(px + side * 2.1, 2.70, 0.35);
+        gGrp.rotation.y = -side * 0.22;
+        const gTop = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.055, 0.055), mat.darkMetal);
+        gTop.position.set(0, 0.88, 0);
+        gGrp.add(gTop);
+        const gBot = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.045, 0.045), mat.darkMetal);
+        gBot.position.set(0, 0.06, 0);
+        gGrp.add(gBot);
+        const gArch = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.036, 6, 16, Math.PI), mat.darkMetal);
+        gArch.position.set(0, 0.88, 0);
+        gGrp.add(gArch);
+        for (let gi = -4; gi <= 4; gi++) {
+          const gp = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.82, 0.028), mat.darkMetal);
+          gp.position.set(gi * 0.24, 0.47, 0);
+          gGrp.add(gp);
+        }
+        gate.add(gGrp);
+      }
+      // Grounded sandstone/limestone bench plinth flanking each pedestrian sidewalk apron
+      {
+        const benchX = apronX + side * 1.68;
+        const bWx = ex + benchX * Math.cos(0.05) + 0.25 * Math.sin(0.05);
+        const bWz = ez - benchX * Math.sin(0.05) + 0.25 * Math.cos(0.05);
+        const bLift = Math.max(apronLift, Math.max(0, getH(bWx, bWz) - ey) + 0.04);
+        const bPlinthH = 1.05;
+        const bPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.68, bPlinthH, 1.72), mat.sandstoneRed);
+        bPlinth.position.set(benchX, bLift + 0.42 - bPlinthH * 0.5, 0.25);
+        bPlinth.castShadow = true;
+        bPlinth.receiveShadow = true;
+        gate.add(bPlinth);
+        const bSeat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 1.84), mat.limestone);
+        bSeat.position.set(benchX, bLift + 0.48, 0.25);
+        bSeat.castShadow = true;
+        bSeat.receiveShadow = true;
+        gate.add(bSeat);
+      }
+    }
+
+    // Cast-bronze scroll gussets flanking the overhead wrought-iron arch springlines
+    for (const side of [-1, 1]) {
+      const gussetBig = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.038, 6, 12), mat.bronze);
+      gussetBig.position.set(side * 4.02, 5.22, 0);
+      gate.add(gussetBig);
+      const gussetSmall = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 6, 10), mat.bronze);
+      gussetSmall.position.set(side * 4.18, 5.66, 0);
+      gate.add(gussetSmall);
+      const gussetBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.07, 0.08), mat.bronze);
+      gussetBar.position.set(side * 4.14, 4.92, 0);
+      gate.add(gussetBar);
     }
 
     // Ornate wrought-iron overhead arch spanning Eddy Street with central bronze Ezra Cornell medallion

@@ -22,6 +22,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#060b16', ridgeFar: '#0b1324', ridgeStrength: 0.92, cirrus: '#5c6f94', cirrusStrength: 0.16,
     cloudColor: '#253454', cloudEmissive: '#141f38', cloudEmissiveIntensity: 0.22, cloudOpacity: 0.62,
     cloudRimColor: '#6f92c9', cloudRimStrength: 0.14,
+    cloudDeckStrength: 0.18, cloudDeckColor: '#2a3d63', cloudShadowColor: '#0c152b',
     moteColor: '#a8c7f5', moteOpacity: 0.20, rainColor: '#6982ab', rainOpacity: 0.26, snowColor: '#b0c9eb', snowOpacity: 0.76,
     foliageTint: '#7389b3',
     discScale: 0.68, discColor: '#cdd9ee', innerHaloColor: '#9bbaf0', innerHaloOpacity: 0.48, outerHaloColor: '#6489cc', outerHaloOpacity: 0.38,
@@ -37,6 +38,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#1b182c', ridgeFar: '#46364d', ridgeStrength: 0.93, cirrus: '#e69f96', cirrusStrength: 0.32,
     cloudColor: '#7a637a', cloudEmissive: '#5e4359', cloudEmissiveIntensity: 0.24, cloudOpacity: 0.76,
     cloudRimColor: '#f09c84', cloudRimStrength: 0.28,
+    cloudDeckStrength: 0.30, cloudDeckColor: '#a87d8a', cloudShadowColor: '#2b2847',
     moteColor: '#f0c4b8', moteOpacity: 0.26, rainColor: '#8d8c9e', rainOpacity: 0.31, snowColor: '#d9d8eb', snowOpacity: 0.82,
     foliageTint: '#b0a8c2',
     discScale: 0.85, discColor: '#ffd4b8', innerHaloColor: '#f0a58a', innerHaloOpacity: 0.68, outerHaloColor: '#d97e6a', outerHaloOpacity: 0.58,
@@ -52,6 +54,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#3a2d45', ridgeFar: '#8c616e', ridgeStrength: 0.94, cirrus: '#ffc2a0', cirrusStrength: 0.40,
     cloudColor: '#ffdfc9', cloudEmissive: '#db8670', cloudEmissiveIntensity: 0.24, cloudOpacity: 0.88,
     cloudRimColor: '#ffbe82', cloudRimStrength: 0.38,
+    cloudDeckStrength: 0.36, cloudDeckColor: '#ffd1b3', cloudShadowColor: '#594b70',
     moteColor: '#ffe0b5', moteOpacity: 0.32, rainColor: '#c7b0a8', rainOpacity: 0.36, snowColor: '#ffefe0', snowOpacity: 0.87,
     foliageTint: '#ffe8cc',
     discScale: 1.04, discColor: '#ffebbf', innerHaloColor: '#ffc480', innerHaloOpacity: 0.88, outerHaloColor: '#ff965c', outerHaloOpacity: 0.78,
@@ -67,6 +70,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#4c6d63', ridgeFar: '#8ba8bd', ridgeStrength: 0.92, cirrus: '#ffffff', cirrusStrength: 0.24,
     cloudColor: '#ffffff', cloudEmissive: '#d6e9fa', cloudEmissiveIntensity: 0.17, cloudOpacity: 0.88,
     cloudRimColor: '#fff7e6', cloudRimStrength: 0.20,
+    cloudDeckStrength: 0.28, cloudDeckColor: '#f5f9ff', cloudShadowColor: '#7a9ec7',
     moteColor: '#fff7df', moteOpacity: 0.20, rainColor: '#bad0e6', rainOpacity: 0.41, snowColor: '#ffffff', snowOpacity: 0.90,
     foliageTint: '#fffcf5',
     discScale: 0.96, discColor: '#fffdf2', innerHaloColor: '#fff1c7', innerHaloOpacity: 0.80, outerHaloColor: '#ffe3a6', outerHaloOpacity: 0.70,
@@ -82,6 +86,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#48695f', ridgeFar: '#86a3b8', ridgeStrength: 0.92, cirrus: '#ffffff', cirrusStrength: 0.22,
     cloudColor: '#ffffff', cloudEmissive: '#cfe4f8', cloudEmissiveIntensity: 0.16, cloudOpacity: 0.88,
     cloudRimColor: '#fff6e0', cloudRimStrength: 0.18,
+    cloudDeckStrength: 0.26, cloudDeckColor: '#ffffff', cloudShadowColor: '#779ec9',
     moteColor: '#fff8e0', moteOpacity: 0.18, rainColor: '#b8cfe6', rainOpacity: 0.42, snowColor: '#ffffff', snowOpacity: 0.90,
     foliageTint: '#ffffff',
     discScale: 0.95, discColor: '#fffdf0', innerHaloColor: '#fff0c2', innerHaloOpacity: 0.78, outerHaloColor: '#ffe09e', outerHaloOpacity: 0.68,
@@ -97,6 +102,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#445458', ridgeFar: '#8b878e', ridgeStrength: 0.93, cirrus: '#ffe8d1', cirrusStrength: 0.30,
     cloudColor: '#fff0de', cloudEmissive: '#d9b59e', cloudEmissiveIntensity: 0.20, cloudOpacity: 0.89,
     cloudRimColor: '#ffd499', cloudRimStrength: 0.28,
+    cloudDeckStrength: 0.32, cloudDeckColor: '#fff0d9', cloudShadowColor: '#6f87ad',
     moteColor: '#ffe8bd', moteOpacity: 0.26, rainColor: '#c2c4cc', rainOpacity: 0.39, snowColor: '#fff6eb', snowOpacity: 0.89,
     foliageTint: '#fff2de',
     discScale: 1.01, discColor: '#fff3d4', innerHaloColor: '#ffd899', innerHaloOpacity: 0.85, outerHaloColor: '#ffba73', outerHaloOpacity: 0.76,
@@ -112,6 +118,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#33263f', ridgeFar: '#80505f', ridgeStrength: 0.94, cirrus: '#ffb184', cirrusStrength: 0.42,
     cloudColor: '#ffd4b2', cloudEmissive: '#d97054', cloudEmissiveIntensity: 0.26, cloudOpacity: 0.90,
     cloudRimColor: '#ffae66', cloudRimStrength: 0.42,
+    cloudDeckStrength: 0.42, cloudDeckColor: '#ffc89e', cloudShadowColor: '#4e3b5e',
     moteColor: '#ffd89c', moteOpacity: 0.36, rainColor: '#c9a89e', rainOpacity: 0.36, snowColor: '#ffe9d6', snowOpacity: 0.86,
     foliageTint: '#ffe0b5',
     discScale: 1.08, discColor: '#ffe5ad', innerHaloColor: '#ffb463', innerHaloOpacity: 0.92, outerHaloColor: '#ff8240', outerHaloOpacity: 0.85,
@@ -127,6 +134,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#19182b', ridgeFar: '#3f2e45', ridgeStrength: 0.93, cirrus: '#a87d8e', cirrusStrength: 0.26,
     cloudColor: '#695575', cloudEmissive: '#473452', cloudEmissiveIntensity: 0.24, cloudOpacity: 0.75,
     cloudRimColor: '#c9888c', cloudRimStrength: 0.24,
+    cloudDeckStrength: 0.26, cloudDeckColor: '#7d6385', cloudShadowColor: '#21203d',
     moteColor: '#d4b8d9', moteOpacity: 0.26, rainColor: '#8d8ba6', rainOpacity: 0.31, snowColor: '#cfcde6', snowOpacity: 0.81,
     foliageTint: '#a69ebd',
     discScale: 0.82, discColor: '#e0c9db', innerHaloColor: '#b59ec9', innerHaloOpacity: 0.64, outerHaloColor: '#8c76ab', outerHaloOpacity: 0.52,
@@ -142,6 +150,7 @@ const TIME_KEYFRAMES = [
     ridgeNear: '#070d1a', ridgeFar: '#0d1629', ridgeStrength: 0.92, cirrus: '#64779b', cirrusStrength: 0.18,
     cloudColor: '#2b3b5e', cloudEmissive: '#182440', cloudEmissiveIntensity: 0.22, cloudOpacity: 0.65,
     cloudRimColor: '#7da0d6', cloudRimStrength: 0.16,
+    cloudDeckStrength: 0.20, cloudDeckColor: '#31456e', cloudShadowColor: '#0f1930',
     moteColor: '#b8d4ff', moteOpacity: 0.22, rainColor: '#728cb5', rainOpacity: 0.28, snowColor: '#b8d0f2', snowOpacity: 0.78,
     foliageTint: '#7d93bd',
     discScale: 0.68, discColor: '#d3def2', innerHaloColor: '#a8c5f5', innerHaloOpacity: 0.52, outerHaloColor: '#6f94d6', outerHaloOpacity: 0.42,
@@ -446,6 +455,7 @@ export class WeatherSystem {
       timeLabel: deriveTimeLabel(this.timeHours),
       rainWetness: 0,
       sunShaftStrength: 0,
+      cloudDapple: 1.0,
     };
     this._currentEnvIntensity = 0.85;
     this._lastPmremAt = 0;
@@ -487,6 +497,10 @@ export class WeatherSystem {
     this._baseSkyHorizon = new THREE.Color();
     this._baseHemiIntensity = 1.0;
     this._baseSunIntensity = 1.0;
+    this._baseSunColor = new THREE.Color('#ff9648');
+    this._dappleWarmColor = new THREE.Color('#fff5df');
+    this._dappleCoolColor = new THREE.Color('#dce9ff');
+    this._cloudDapple = 1.0;
     this._baseCloudEmissiveIntensity = 0.28;
     this._lightningTint = new THREE.Color('#c4d8f5');
     this._qualityTier = 'med'; // 'high' | 'med' | 'eco'
@@ -645,6 +659,11 @@ export class WeatherSystem {
       uTime: { value: 0.0 },
       uCirrusColor: { value: new THREE.Color('#ffb184') },
       uCirrusStrength: { value: 0.42 },
+      uCloudDeckStrength: { value: 0.34 },
+      uCloudDeckColor: { value: new THREE.Color('#ffc89e') },
+      uCloudShadowColor: { value: new THREE.Color('#4e3b5e') },
+      uNightBandStrength: { value: 0.0 },
+      uMoonSheen: { value: 0.0 },
       uRidgeColorNear: { value: new THREE.Color('#33263f') },
       uRidgeColorFar: { value: new THREE.Color('#80505f') },
       uRidgeStrength: { value: 0.94 },
@@ -676,6 +695,11 @@ export class WeatherSystem {
         uniform float uTime;
         uniform vec3 uCirrusColor;
         uniform float uCirrusStrength;
+        uniform float uCloudDeckStrength;
+        uniform vec3 uCloudDeckColor;
+        uniform vec3 uCloudShadowColor;
+        uniform float uNightBandStrength;
+        uniform float uMoonSheen;
         uniform vec3 uRidgeColorNear;
         uniform vec3 uRidgeColorFar;
         uniform float uRidgeStrength;
@@ -706,6 +730,24 @@ export class WeatherSystem {
           float n = skyNoise(q) * 0.62 + skyNoise(q * vec2(2.7, 3.3) + 11.7) * 0.38;
           float patches = smoothstep(0.3, 0.7, skyNoise(p * 0.45 + 4.2));
           return smoothstep(0.42, 0.86, n) * patches;
+        }
+
+        // Lower-altitude drifting altocumulus/stratocumulus deck (returns vec2(alpha, opticalThickness))
+        vec2 altocumulusLayer(vec3 dir) {
+          vec2 p = dir.xz / max(dir.y + 0.06, 0.14) + vec2(uTime * 0.013, -uTime * 0.0042);
+          p = mat2(0.94, -0.34, 0.34, 0.94) * p;
+          float warpX = skyNoise(p * 0.55 + vec2(2.3, 7.1)) - 0.5;
+          float warpY = skyNoise(p * 0.55 + vec2(8.7, 1.9)) - 0.5;
+          vec2 q = p * 0.95 + vec2(warpX, warpY) * 1.15;
+          float f1 = skyNoise(q * 1.25);
+          float f2 = skyNoise(q * 2.65 + vec2(5.4, 3.1));
+          float f3 = skyNoise(q * 5.4 + vec2(11.2, 8.6));
+          float density = f1 * 0.54 + f2 * 0.31 + f3 * 0.15;
+          float cells = smoothstep(0.42, 0.78, density);
+          float coverage = smoothstep(0.28, 0.72, skyNoise(p * 0.34 + vec2(9.1, 4.7)));
+          float alpha = cells * (0.45 + 0.55 * coverage);
+          float thickness = smoothstep(0.50, 0.84, density);
+          return vec2(alpha, thickness);
         }
 
         // Horizon ridges: integer harmonics of azimuth keep the skyline seamless behind West Hill (az = +-PI)
@@ -799,10 +841,45 @@ export class WeatherSystem {
           float antiBand = smoothstep(-0.02, 0.14, h) * (1.0 - smoothstep(0.14, 0.42, h));
           col += vec3(0.82, 0.46, 0.62) * uAntiSolarStrength * pow(antiCos, 2.2) * antiBand;
 
+          // Subtle Cayuga zenith Milky Way galactic dust band on clear nights
+          if (uNightBandStrength > 0.002 && h > 0.05) {
+            vec3 galNormal = normalize(vec3(0.58, 0.36, -0.73));
+            vec3 galU = normalize(cross(vec3(0.0, 1.0, 0.0), galNormal));
+            vec3 galV = cross(galNormal, galU);
+            float galLat = abs(dot(dir, galNormal));
+            float bandEnv = exp(-galLat * galLat * 22.0) * smoothstep(0.06, 0.34, h);
+            vec2 gUv = vec2(dot(dir, galU), dot(dir, galV)) * 4.2;
+            float gCloud = skyNoise(gUv) * 0.58 + skyNoise(gUv * 2.3 + vec2(6.1, 2.8)) * 0.42;
+            float gRift = smoothstep(0.38, 0.76, skyNoise(gUv * 2.8 + vec2(13.4, 7.9))) * exp(-galLat * galLat * 88.0);
+            float gGlow = bandEnv * smoothstep(0.28, 0.82, gCloud) * (1.0 - 0.62 * gRift);
+            vec3 galCol = mix(vec3(0.30, 0.42, 0.68), vec3(0.68, 0.74, 0.88), smoothstep(0.45, 0.85, gCloud));
+            col += galCol * gGlow * uNightBandStrength;
+          }
+
+          // Cool silver-blue moonlight atmospheric sheen around lunar disc & horizon mist
+          if (uMoonSheen > 0.002) {
+            float moonGlow = (pow(sunCos, 6.0) * 0.13 + pow(sunCos, 24.0) * 0.18) * (0.42 + 0.58 * horizonBoost);
+            float moonHorizon = exp(-abs(h - 0.012) * 12.0) * pow(max(dot(flatDir, sunFlat), 0.0), 2.0) * 0.13;
+            col += vec3(0.58, 0.75, 0.98) * (moonGlow + moonHorizon) * uMoonSheen;
+          }
+
           if (h > 0.05) {
             float wisps = cirrusWisps(dir) * smoothstep(0.06, 0.28, h);
-            vec3 wispCol = uCirrusColor * (1.0 + 0.35 * pow(sunCos, 3.0));
+            vec3 wispCol = uCirrusColor * (1.0 + 0.35 * pow(sunCos, 3.0))
+              + vec3(0.64, 0.79, 0.98) * pow(sunCos, 3.5) * uMoonSheen * 0.42;
             col = mix(col, wispCol, clamp(wisps * uCirrusStrength, 0.0, 1.0));
+          }
+
+          // Lower-altitude altocumulus/stratocumulus deck with cool underside & forward-scattered silver-lining
+          if (h > 0.03 && uCloudDeckStrength > 0.002) {
+            vec2 alto = altocumulusLayer(dir);
+            float deckMask = alto.x * smoothstep(0.04, 0.22, h) * (1.0 - smoothstep(0.84, 0.99, h) * 0.25);
+            vec3 coolUnder = mix(uCloudShadowColor, uZenithColor, 0.38);
+            vec3 deckCol = mix(uCloudDeckColor, coolUnder, alto.y * 0.62);
+            float silverLining = (pow(sunCos, 6.0) * 0.65 + pow(sunCos, 2.5) * 0.35) * (1.0 - alto.y * 0.55);
+            deckCol += uSunGlowColor * (uSunGlowStrength * 0.85 + 0.18) * silverLining;
+            deckCol += vec3(0.56, 0.72, 0.96) * pow(sunCos, 4.0) * uMoonSheen * 0.35 * (1.0 - alto.y * 0.5);
+            col = mix(col, deckCol, clamp(deckMask * uCloudDeckStrength, 0.0, 0.88));
           }
           col = blendRidges(col, dir, sunNorm);
 
@@ -825,27 +902,33 @@ export class WeatherSystem {
     const colors = new Float32Array(count * 3);
     const phases = new Float32Array(count);
     const sizes = new Float32Array(count);
+    // Realistic B/A/F/G/K spectral star palette (blue-white, pure white, ivory, pale gold, subtle warm amber)
     const palette = [
+      new THREE.Color('#a8caff'),
+      new THREE.Color('#c8dfff'),
+      new THREE.Color('#f4f8ff'),
       new THREE.Color('#ffffff'),
-      new THREE.Color('#dbe9ff'),
-      new THREE.Color('#fff2d6'),
-      new THREE.Color('#bcd4ff'),
+      new THREE.Color('#fff6e5'),
+      new THREE.Color('#ffe8b6'),
+      new THREE.Color('#ffcf96'),
     ];
     for (let i = 0; i < count; i++) {
       const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(0.08 + Math.random() * 0.92);
+      const phi = Math.acos(0.06 + Math.random() * 0.94);
       const r = 1160;
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = r * Math.cos(phi);
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
 
-      const c = palette[i % palette.length];
-      const brightness = 0.55 + Math.random() * 0.45;
+      const sp = Math.random();
+      const pIdx = sp < 0.14 ? 0 : sp < 0.34 ? 1 : sp < 0.52 ? 2 : sp < 0.68 ? 3 : sp < 0.83 ? 4 : sp < 0.94 ? 5 : 6;
+      const c = palette[pIdx];
+      const brightness = 0.52 + Math.random() * 0.48;
       colors[i * 3] = c.r * brightness;
       colors[i * 3 + 1] = c.g * brightness;
       colors[i * 3 + 2] = c.b * brightness;
       phases[i] = Math.random() * Math.PI * 2;
-      sizes[i] = 2.4 + Math.pow(Math.random(), 4) * 3.4;
+      sizes[i] = 2.0 + Math.pow(Math.random(), 4.2) * 3.8;
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -873,10 +956,12 @@ export class WeatherSystem {
         varying vec3 vStarColor;
         varying vec3 vStarDir;
         varying float vTwinkle;
+        varying float vStarSize;
         void main() {
           vStarColor = color;
           vStarDir = position;
-          vTwinkle = 0.76 + 0.24 * sin(uTime * (0.9 + fract(aPhase * 3.7) * 1.9) + aPhase);
+          vStarSize = aSize;
+          vTwinkle = 0.78 + 0.22 * sin(uTime * (0.9 + fract(aPhase * 3.7) * 1.9) + aPhase);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = aSize * uPixelRatio;
         }
@@ -886,11 +971,23 @@ export class WeatherSystem {
         varying vec3 vStarColor;
         varying vec3 vStarDir;
         varying float vTwinkle;
+        varying float vStarSize;
         void main() {
-          float d = length(gl_PointCoord - 0.5) * 2.0;
-          float core = 1.0 - smoothstep(0.15, 1.0, d);
-          float haze = smoothstep(0.04, 0.24, normalize(vStarDir).y);
-          gl_FragColor = vec4(vStarColor, core * haze * vTwinkle * uOpacity);
+          vec2 p = (gl_PointCoord - 0.5) * 2.0;
+          float d = length(p);
+          if (d > 1.0) discard;
+          float core = exp(-d * d * 7.5);
+          float brightGate = smoothstep(4.2, 5.4, vStarSize);
+          float halo = exp(-d * d * 2.2) * 0.26 * brightGate;
+          float spikes = (
+            exp(-abs(p.x) * 16.0) * exp(-abs(p.y) * 3.8) +
+            exp(-abs(p.y) * 16.0) * exp(-abs(p.x) * 3.8)
+          ) * 0.20 * brightGate;
+          float shape = min(1.0, core + halo + spikes);
+          float elev = normalize(vStarDir).y;
+          float extinction = smoothstep(0.03, 0.28, elev);
+          vec3 starCol = mix(vStarColor * vec3(1.0, 0.90, 0.78), vStarColor, smoothstep(0.04, 0.22, elev));
+          gl_FragColor = vec4(starCol, shape * extinction * vTwinkle * uOpacity);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -1029,6 +1126,8 @@ export class WeatherSystem {
       uSunDir: this.skyUniforms.uSunDir,
       uCloudRimColor: { value: new THREE.Color('#ffae66') },
       uCloudRimStrength: { value: 0.42 },
+      uCloudShadowColor: this.skyUniforms.uCloudShadowColor,
+      uMoonSheen: this.skyUniforms.uMoonSheen,
     };
     this.cloudMat = new THREE.MeshLambertMaterial({
       color: '#ffffff',
@@ -1038,13 +1137,21 @@ export class WeatherSystem {
       opacity: 0.88,
       fog: false,
     });
-    this.cloudMat.customProgramCacheKey = () => 'cornell-cloud-rim-v1';
+    this.cloudMat.customProgramCacheKey = () => 'cornell-cloud-rim-v2';
     this.cloudMat.onBeforeCompile = (shader) => {
       shader.uniforms.uSunDir = this._cloudUniforms.uSunDir;
       shader.uniforms.uCloudRimColor = this._cloudUniforms.uCloudRimColor;
       shader.uniforms.uCloudRimStrength = this._cloudUniforms.uCloudRimStrength;
+      shader.uniforms.uCloudShadowColor = this._cloudUniforms.uCloudShadowColor;
+      shader.uniforms.uMoonSheen = this._cloudUniforms.uMoonSheen;
+      shader.vertexShader =
+        'varying float vCloudLocalY;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvCloudLocalY = position.y;'
+        );
       shader.fragmentShader =
-        'uniform vec3 uSunDir;\nuniform vec3 uCloudRimColor;\nuniform float uCloudRimStrength;\n' +
+        'uniform vec3 uSunDir;\nuniform vec3 uCloudRimColor;\nuniform float uCloudRimStrength;\nuniform vec3 uCloudShadowColor;\nuniform float uMoonSheen;\nvarying float vCloudLocalY;\n' +
         shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -1052,10 +1159,15 @@ export class WeatherSystem {
          vec3 cView = normalize( vViewPosition );
          vec3 cSunView = normalize( ( viewMatrix * vec4( normalize( uSunDir ), 0.0 ) ).xyz );
          float cSunFace = max( dot( cNorm, cSunView ), 0.0 );
-         float cGrazing = pow( 1.0 - max( dot( cNorm, cView ), 0.0 ), 2.2 );
+         float cGrazing = pow( 1.0 - max( dot( cNorm, cView ), 0.0 ), 2.0 );
          float cForward = pow( max( dot( -cView, cSunView ), 0.0 ), 3.0 );
-         float cRim = cGrazing * ( 0.35 + 0.65 * cForward ) + pow( cSunFace, 2.5 ) * 0.42;
+         float cSilver = pow( max( dot( -cView, cSunView ), 0.0 ), 7.0 );
+         float cBelly = smoothstep( -0.85, 0.55, vCloudLocalY );
+         outgoingLight = mix( outgoingLight * 0.72 + uCloudShadowColor * 0.14, outgoingLight, cBelly );
+         float cRim = cGrazing * ( 0.36 + 0.64 * cForward + 0.42 * cSilver ) + pow( cSunFace, 2.2 ) * ( 0.34 + 0.22 * cBelly );
          outgoingLight += uCloudRimColor * uCloudRimStrength * cRim;
+         float cLunarRim = cGrazing * ( 0.40 + 0.60 * cForward ) * uMoonSheen * 0.34;
+         outgoingLight += vec3( 0.58, 0.74, 0.96 ) * cLunarRim;
          #include <opaque_fragment>`
       );
     };
@@ -1063,7 +1175,9 @@ export class WeatherSystem {
 
     this.cloudData = [];
     let totalPuffs = 0;
-    for (let i = 0; i < 28; i++) {
+    // Band 1: Low cumulus deck (y = 215..275)
+    const lowCount = 22;
+    for (let i = 0; i < lowCount; i++) {
       const puffCount = 4 + (i % 4);
       const puffs = [];
       for (let p = 0; p < puffCount; p++) {
@@ -1082,17 +1196,55 @@ export class WeatherSystem {
           sy: ry,
           sz: rz,
           isCrown,
+          isHigh: false,
           idx: totalPuffs++,
         });
       }
-      const angle = (i / 28) * Math.PI * 2 + (i % 3) * 0.22;
-      const dist = 250 + ((i * 137) % 680);
+      const angle = (i / lowCount) * Math.PI * 2 + (i % 3) * 0.22;
+      const dist = 240 + ((i * 137) % 660);
       this.cloudData.push({
         x: Math.cos(angle) * dist,
-        y: 225 + ((i * 43) % 85),
+        y: 215 + ((i * 29) % 61),
         z: Math.sin(angle) * dist,
         rotY: (i * 0.73) % (Math.PI * 2),
-        speed: 2.6 + (i % 5) * 0.9,
+        speed: 2.6 + (i % 5) * 0.85,
+        puffs,
+      });
+    }
+
+    // Band 2: Higher sunlit altocumulus wisps (y = 325..385), same single InstancedMesh draw call
+    const highCount = 12;
+    for (let j = 0; j < highCount; j++) {
+      const puffCount = 3 + (j % 3);
+      const puffs = [];
+      for (let p = 0; p < puffCount; p++) {
+        const isCrown = p === Math.floor(puffCount * 0.5);
+        const rx = (isCrown ? 36 : 30) + ((j * 17 + p * 13) % 18);
+        const ry = (isCrown ? 6.5 : 4.8) + ((j * 5 + p * 3) % 3);
+        const rz = (isCrown ? 22 : 18) + ((j * 11 + p * 7) % 12);
+        const spread = (p - (puffCount - 1) * 0.5) * 26;
+        const yOff = isCrown ? 2.2 : (p % 2) * 1.1;
+        const zOff = (((j * 7 + p * 5) % 16) - 8);
+        puffs.push({
+          ox: spread,
+          oy: yOff,
+          oz: zOff,
+          sx: rx,
+          sy: ry,
+          sz: rz,
+          isCrown,
+          isHigh: true,
+          idx: totalPuffs++,
+        });
+      }
+      const angle = ((j + 0.5) / highCount) * Math.PI * 2 + (j % 2) * 0.31;
+      const dist = 300 + ((j * 173) % 620);
+      this.cloudData.push({
+        x: Math.cos(angle) * dist,
+        y: 325 + ((j * 31) % 61),
+        z: Math.sin(angle) * dist,
+        rotY: (j * 1.17) % (Math.PI * 2),
+        speed: 4.8 + (j % 4) * 1.1,
         puffs,
       });
     }
@@ -1104,9 +1256,14 @@ export class WeatherSystem {
 
     const crownCol = new THREE.Color(1.0, 0.99, 0.97);
     const baseCol = new THREE.Color(0.80, 0.83, 0.88);
+    const highCol = new THREE.Color(1.0, 0.995, 0.985);
+    const highEdgeCol = new THREE.Color(0.90, 0.92, 0.96);
     for (const c of this.cloudData) {
       for (const p of c.puffs) {
-        mesh.setColorAt(p.idx, p.isCrown ? crownCol : baseCol);
+        mesh.setColorAt(
+          p.idx,
+          p.isHigh ? (p.isCrown ? highCol : highEdgeCol) : (p.isCrown ? crownCol : baseCol)
+        );
       }
     }
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -1244,6 +1401,7 @@ export class WeatherSystem {
     this._atmosphereTelemetry.rainWetness = Number.isFinite(this._rainWetness) ? this._rainWetness : 0;
     const shaft = this.skyUniforms?.uSunShaftStrength?.value;
     this._atmosphereTelemetry.sunShaftStrength = Number.isFinite(shaft) ? shaft : 0;
+    this._atmosphereTelemetry.cloudDapple = Number.isFinite(this._cloudDapple) ? this._cloudDapple : 1.0;
     return this._atmosphereTelemetry;
   }
 
@@ -1342,6 +1500,12 @@ export class WeatherSystem {
   _getEnvCacheKey() {
     const bucket = (Math.round(this.timeHours * 2) / 2) % 24;
     return `${bucket.toFixed(1)}|${this.weather}|${this.season}`;
+  }
+
+  hasPendingEnvUpdate() {
+    if (!this.scene.environment) return true;
+    const envKey = this._getEnvCacheKey();
+    return this._appliedEnvKey !== envKey && (!this._pendingEnvFinalize || performance.now() - this._lastPmremAt >= PMREM_THROTTLE_MS);
   }
 
   _updateEnvironment(renderer, finalizeEnv = true) {
@@ -2476,6 +2640,9 @@ export class WeatherSystem {
         this.skyUniforms.uRidgeStrength.value = lerpNum(a.ridgeStrength, b.ridgeStrength, t);
         lerpColorHex(a.cirrus, b.cirrus, t, this.skyUniforms.uCirrusColor.value);
         this.skyUniforms.uCirrusStrength.value = lerpNum(a.cirrusStrength, b.cirrusStrength, t);
+        lerpColorHex(a.cloudDeckColor, b.cloudDeckColor, t, this.skyUniforms.uCloudDeckColor.value);
+        lerpColorHex(a.cloudShadowColor, b.cloudShadowColor, t, this.skyUniforms.uCloudShadowColor.value);
+        this.skyUniforms.uCloudDeckStrength.value = lerpNum(a.cloudDeckStrength, b.cloudDeckStrength, t);
       } else {
         const moods = HORIZON_MOODS[this.weather] || HORIZON_MOODS.clear;
         const mDay = moods.day;
@@ -2488,7 +2655,24 @@ export class WeatherSystem {
         this._blend3Hex(mDay.cirrus, mSun.cirrus, mNight.cirrus, mw, this.skyUniforms.uCirrusColor.value);
         this.skyUniforms.uCirrusStrength.value =
           mDay.cirrusStrength * mw.dayW + mSun.cirrusStrength * mw.twilightW + mNight.cirrusStrength * mw.nightW;
+        if (this.weather === 'rain') {
+          this._blend3Hex('#596676', '#4e5969', '#161f2e', mw, this.skyUniforms.uCloudDeckColor.value);
+          this._blend3Hex('#2b3544', '#242c3b', '#0a101a', mw, this.skyUniforms.uCloudShadowColor.value);
+          this.skyUniforms.uCloudDeckStrength.value = 0.76;
+        } else {
+          this._blend3Hex('#dce6f2', '#dfc8c8', '#283754', mw, this.skyUniforms.uCloudDeckColor.value);
+          this._blend3Hex('#7c91ab', '#6f6178', '#141e33', mw, this.skyUniforms.uCloudShadowColor.value);
+          this.skyUniforms.uCloudDeckStrength.value = 0.56;
+        }
       }
+
+      // Milky Way zenith dust band & silver-blue moonlight atmospheric sheen (suppressed in rain & winter snow)
+      this.skyUniforms.uNightBandStrength.value = this.weather === 'clear'
+        ? smoothstep01((starsOpacity - 0.2) / 0.65) * 0.34
+        : 0.0;
+      const moonVis = this.weather === 'clear' ? 1.0 : (this.weather === 'winter' ? 0.24 : 0.0);
+      this.skyUniforms.uMoonSheen.value =
+        moonVis * mw.nightW * (1.0 - handoffDip) * smoothstep01((starsOpacity - 0.25) / 0.55);
     }
 
     // Dynamically tighten directional shadow depth bounds around sun distance per quality tier
@@ -2524,7 +2708,7 @@ export class WeatherSystem {
     this.hemi.groundColor.copy(hemiGround);
     this.hemi.intensity = hemiIntensity;
 
-    this._starUniforms.uOpacity.value = this.weather === 'clear' ? starsOpacity : starsOpacity * 0.2;
+    this._starUniforms.uOpacity.value = this.weather === 'clear' ? starsOpacity : 0.0;
     this.rainMesh.visible = this.weather === 'rain';
     this.snowMesh.visible = this.weather === 'winter';
     if (this.moteMesh) {
@@ -2725,6 +2909,8 @@ export class WeatherSystem {
     }
     this._baseHemiIntensity = this.hemi.intensity;
     this._baseSunIntensity = this.sun.intensity;
+    this._baseSunColor.copy(this.sun.color);
+    this._cloudDapple = 1.0;
     this._baseCloudEmissiveIntensity = this.cloudMat ? this.cloudMat.emissiveIntensity : 0.28;
     if (this.weather !== 'rain') {
       this._lightningActive = false;
@@ -2755,15 +2941,14 @@ export class WeatherSystem {
     }
   }
 
-  update(dt, playerPos, t) {
+  update(dt, playerPos, t, options = null) {
     const isNight = this.timePreset === 'night';
     const sunPos = this._currentSunPos;
     const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
     const envKey = this._getEnvCacheKey();
-    if (
-      !this.scene.environment ||
-      (this._appliedEnvKey !== envKey && (!this._pendingEnvFinalize || performance.now() - this._lastPmremAt >= PMREM_THROTTLE_MS))
-    ) {
+    const needsInitialEnv = !this.scene.environment;
+    const needsEnvRefresh = this._appliedEnvKey !== envKey && (!this._pendingEnvFinalize || performance.now() - this._lastPmremAt >= PMREM_THROTTLE_MS);
+    if (needsInitialEnv || (needsEnvRefresh && !options?.deferEnvFinalize)) {
       this._updateEnvironment(null, true);
     }
     // At sunset/night, only keep the closest real lights active so fragment shaders stay fast
@@ -2860,6 +3045,39 @@ export class WeatherSystem {
       if (this._snowUniforms) this._snowUniforms.uPixelRatio.value = dpr;
     }
     this._updateLightning(dt);
+
+    // Gentle clear-daytime cloud-dapple sun modulation (+/-6%, ~18-35s multi-sine drift)
+    // Disabled during rain (lightning has exclusive control), winter, and night
+    if (this.weather === 'clear' && !isNight) {
+      const safeT = Number.isFinite(t) ? t : 0;
+      const wave =
+        Math.sin(safeT * 0.24 + 0.4) * 0.48 +
+        Math.sin(safeT * 0.34 + 2.1) * 0.32 +
+        Math.sin(safeT * 0.18 + 4.3) * 0.20;
+      const dayGate = smoothstep01((this._sunDir.y - 0.06) / 0.18);
+      const rawDapple = 0.99 + wave * 0.05;
+      const gatedDapple = 1.0 + (rawDapple - 1.0) * dayGate;
+      const dapple = Number.isFinite(gatedDapple) ? Math.max(0.94, Math.min(1.04, gatedDapple)) : 1.0;
+      this._cloudDapple = dapple;
+      const modIntensity = this._baseSunIntensity * dapple;
+      if (Number.isFinite(modIntensity)) {
+        this.sun.intensity = modIntensity;
+      }
+      this.sun.color.copy(this._baseSunColor);
+      if (dapple > 1.0) {
+        this.sun.color.lerp(this._dappleWarmColor, (dapple - 1.0) * 1.4);
+      } else if (dapple < 1.0) {
+        this.sun.color.lerp(this._dappleCoolColor, (1.0 - dapple) * 1.3);
+      }
+    } else if (this.weather !== 'rain') {
+      this._cloudDapple = 1.0;
+      if (Number.isFinite(this._baseSunIntensity)) {
+        this.sun.intensity = this._baseSunIntensity;
+      }
+      this.sun.color.copy(this._baseSunColor);
+    } else {
+      this._cloudDapple = 1.0;
+    }
 
     // Smooth rain-wetness soak-in (~0.28/s) and post-rain evaporation (~0.10/s)
     if (Math.abs(this._rainWetness - this._targetRainWetness) > 0.0005) {

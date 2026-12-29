@@ -3,13 +3,19 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const lambertCache = new WeakMap();
 const bakedLambertCache = new Map();
+const BASE_ON_BEFORE_COMPILE = THREE.Material.prototype.onBeforeCompile;
+const BASE_PROGRAM_CACHE_KEY = THREE.Material.prototype.customProgramCacheKey;
 
 function hasCustomShaderHook(mat) {
   if (!mat) return false;
   return Boolean(
     mat.userData?.keepWetness ||
+    mat.userData?.keepShaderHook ||
+    mat.userData?.customShader ||
     Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ||
-    Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey')
+    Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ||
+    (typeof mat.onBeforeCompile === 'function' && mat.onBeforeCompile !== BASE_ON_BEFORE_COMPILE) ||
+    (typeof mat.customProgramCacheKey === 'function' && mat.customProgramCacheKey !== BASE_PROGRAM_CACHE_KEY)
   );
 }
 
@@ -63,7 +69,14 @@ function toFastMaterial(mat) {
 
 function canBakeColor(mat, geometry, obj) {
   if (!mat) return false;
-  if (mat.toneMapped === false || mat.userData?.keepPBR || obj?.userData?.keepPBR || obj?.userData?.keepWetness) return false;
+  if (
+    mat.toneMapped === false ||
+    mat.userData?.keepPBR ||
+    obj?.userData?.keepPBR ||
+    obj?.userData?.keepWetness ||
+    obj?.userData?.keepShaderHook ||
+    obj?.userData?.customShader
+  ) return false;
   if (hasCustomShaderHook(mat)) return false;
   const isLambert = mat.isMeshLambertMaterial;
   const isStandard = mat.type === 'MeshStandardMaterial';
@@ -151,9 +164,9 @@ function materialKey(mat, castShadow, receiveShadow) {
   const roughId = mat.roughnessMap ? mat.roughnessMap.uuid : 'norough';
   const metalId = mat.metalnessMap ? mat.metalnessMap.uuid : 'nometal';
   const alphaId = mat.alphaMap ? mat.alphaMap.uuid : 'noalpha';
-  const shaderHook = typeof mat.customProgramCacheKey === 'function'
+  const shaderHook = (typeof mat.customProgramCacheKey === 'function' && mat.customProgramCacheKey !== BASE_PROGRAM_CACHE_KEY)
     ? mat.customProgramCacheKey()
-    : (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ? mat.uuid : 'std');
+    : (hasCustomShaderHook(mat) ? mat.uuid : 'std');
 
   return [
     mat.type,
@@ -598,7 +611,8 @@ export function optimizeStaticGroup(
       c.mat.bumpMap ||
       c.mat.normalMap ||
       c.mat.roughnessMap ||
-      c.mat.metalnessMap
+      c.mat.metalnessMap ||
+      hasCustomShaderHook(c.mat)
     );
 
     try {
@@ -727,8 +741,20 @@ export function freezeStaticTransforms(root) {
   root.updateMatrixWorld(true);
   root.traverse((obj) => {
     if (hasDynamicAncestor(obj, root) || obj.userData?.dynamic) return;
-    if (obj.isInstancedMesh && obj.frustumCulled !== false && !obj.boundingSphere) {
-      try { obj.computeBoundingSphere(); } catch { /* ignore */ }
+    if (obj.isInstancedMesh && obj.frustumCulled !== false) {
+      if (!obj.boundingSphere) {
+        try { obj.computeBoundingSphere(); } catch { /* ignore */ }
+      }
+      if (!obj.boundingBox) {
+        try { obj.computeBoundingBox(); } catch { /* ignore */ }
+      }
+    } else if (obj.isMesh && obj.geometry) {
+      if (!obj.geometry.boundingSphere) {
+        try { obj.geometry.computeBoundingSphere(); } catch { /* ignore */ }
+      }
+      if (!obj.geometry.boundingBox) {
+        try { obj.geometry.computeBoundingBox(); } catch { /* ignore */ }
+      }
     }
     obj.matrixAutoUpdate = false;
     obj.updateMatrix();

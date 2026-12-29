@@ -6,6 +6,111 @@ const northGlassUniforms = {
   uDuskWarmth: { value: 0 },
 };
 
+const northStoneWeatherUniforms = {
+  uStoneWet: { value: 0 },
+  uStoneSnow: { value: 0 },
+};
+
+function scaleBoxUV(geo, w, h, d, metresPerTile = 2.4, mat = null) {
+  const uv = geo.attributes.uv;
+  if (!uv || uv.count < 24) return geo;
+  const refTex = mat && (mat.map || mat.bumpMap || mat.roughnessMap);
+  const repX = refTex && refTex.repeat ? Math.max(0.01, refTex.repeat.x) : 1;
+  const repY = refTex && refTex.repeat ? Math.max(0.01, refTex.repeat.y) : 1;
+  const faceDims = [
+    [d, h], [d, h],
+    [w, d], [w, d],
+    [w, h], [w, h],
+  ];
+  for (let f = 0; f < 6; f++) {
+    const sx = faceDims[f][0] / (metresPerTile * repX);
+    const sy = faceDims[f][1] / (metresPerTile * repY);
+    const base = f * 4;
+    for (let k = 0; k < 4; k++) {
+      uv.setXY(base + k, uv.getX(base + k) * sx, uv.getY(base + k) * sy);
+    }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function patchNorthStoneWeather(mat, key, isTimber = false) {
+  const streakBase = isTimber ? '0.025' : '0.050';
+  const streakWet = isTimber ? '0.055' : '0.105';
+  const wetRough = isTimber ? '0.42' : '0.34';
+  mat.customProgramCacheKey = () => 'cornell-north-stone-v1-' + key;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uStoneWet = northStoneWeatherUniforms.uStoneWet;
+    sh.uniforms.uStoneSnow = northStoneWeatherUniforms.uStoneSnow;
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vNStWPos;\nvarying vec3 vNStWNorm;'
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 nStWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          nStWp = instanceMatrix * nStWp;
+        #endif
+        nStWp = modelMatrix * nStWp;
+        vNStWPos = nStWp.xyz;
+        mat3 nStNm = mat3(modelMatrix);
+        #ifdef USE_INSTANCING
+          nStNm = nStNm * mat3(instanceMatrix);
+        #endif
+        vNStWNorm = normalize(nStNm * objectNormal);`
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uStoneWet;
+        uniform float uStoneSnow;
+        varying vec3 vNStWPos;
+        varying vec3 vNStWNorm;
+        float nStHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float nStNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(nStHash(i), nStHash(i + vec2(1.0, 0.0)), f.x), mix(nStHash(i + vec2(0.0, 1.0)), nStHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 nStN = normalize(vNStWNorm);
+        float nStMacro = nStNoise(vNStWPos.xz * 0.125 + vec2(vNStWPos.y * 0.11, -vNStWPos.y * 0.09));
+        diffuseColor.rgb *= (0.93 + 0.14 * nStMacro);
+        float nStDampNoise = nStNoise(vNStWPos.xz * 0.35 + vec2(0.0, vNStWPos.y * 0.25));
+        float nStDampBand = (1.0 - smoothstep(0.0, 1.15, mod(vNStWPos.y + nStDampNoise * 1.6, 5.2))) * (1.0 - abs(nStN.y));
+        diffuseColor.rgb *= (1.0 - ${isTimber ? '0.06' : '0.10'} * nStDampBand * (0.55 + 0.45 * uStoneWet));
+        float nStVert = smoothstep(0.35, 0.85, 1.0 - abs(nStN.y));
+        float nStStreakCoord = (abs(nStN.x) > abs(nStN.z)) ? vNStWPos.z : vNStWPos.x;
+        float nStStreak = nStNoise(vec2(nStStreakCoord * 1.85, vNStWPos.y * 0.22));
+        float nStStreakMask = smoothstep(0.54, 0.88, nStStreak) * nStVert;
+        diffuseColor.rgb *= (1.0 - nStStreakMask * (${streakBase} + ${streakWet} * uStoneWet));
+        float nStWetMask = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, nStN.y) + 0.20 * nStStreakMask), 0.0, 1.0);
+        diffuseColor.rgb *= mix(1.0, 0.78, nStWetMask);
+        float nStSnowNoise = nStNoise(vNStWPos.xz * 0.45) * 0.65 + nStNoise(vNStWPos.xz * 1.6) * 0.35;
+        float nStSnowEdge = smoothstep(0.58, 0.78, nStN.y + (nStSnowNoise - 0.5) * 0.18);
+        float nStSnowCov = clamp(uStoneSnow * nStSnowEdge, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.91, 0.94, 0.98), nStSnowCov * 0.86);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, ${wetRough}, nStWetMask * 0.92);
+        roughnessFactor = mix(roughnessFactor, 0.88, nStSnowCov * 0.85);`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
 function softenHalo(mat) {
   mat.customProgramCacheKey = () => 'cornell-soft-halo-v1';
   mat.onBeforeCompile = (sh) => {
@@ -267,7 +372,7 @@ function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
 function patchNorthGlassShader(mat, variant = 'day') {
   const isGothic = variant === 'gothic';
   const isAtrium = variant === 'atrium';
-  mat.customProgramCacheKey = () => 'cornell-north-glass-v3-' + variant;
+  mat.customProgramCacheKey = () => 'cornell-north-glass-v4-' + variant;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightGlow = northGlassUniforms.uNightGlow;
     shader.uniforms.uRainWet = northGlassUniforms.uRainWet;
@@ -315,14 +420,14 @@ function patchNorthGlassShader(mat, variant = 'day') {
         float nCellH = ${isGothic ? '0.72' : isAtrium ? '3.50' : '2.10'};
         float nFX = fract(nTanPos.x / nCellW);
         float nFY = fract(nTanPos.y / nCellH);
-        float nFrame = clamp(
-          step(nFY, ${isGothic ? '0.075' : isAtrium ? '0.045' : '0.07'}) + step(${isGothic ? '0.925' : isAtrium ? '0.955' : '0.93'}, nFY) +
-          step(nFX, ${isGothic ? '0.07' : isAtrium ? '0.04' : '0.06'}) + step(${isGothic ? '0.93' : isAtrium ? '0.96' : '0.94'}, nFX)
-          ${isGothic ? '+ step(abs(fract(nFX * 2.0) - 0.5), 0.045) * 0.65' : isAtrium ? '' : '+ step(abs(nFY - 0.5), 0.032)'},
-          0.0, 1.0
-        );
-        // Keep leaded/mullion frames noticeably rougher than glass; rain wets glass
-        roughnessFactor = mix(mix(roughnessFactor, 0.05, uRainWet * 0.65), ${isGothic ? '0.84' : '0.74'}, nFrame);`
+        float nFYEdge = (1.0 - smoothstep(${isGothic ? '0.060, 0.090' : isAtrium ? '0.032, 0.058' : '0.055, 0.085'}, nFY))
+          + smoothstep(${isGothic ? '0.910, 0.940' : isAtrium ? '0.942, 0.968' : '0.915, 0.945'}, nFY);
+        float nFXEdge = (1.0 - smoothstep(${isGothic ? '0.055, 0.085' : isAtrium ? '0.028, 0.052' : '0.045, 0.075'}, nFX))
+          + smoothstep(${isGothic ? '0.915, 0.945' : isAtrium ? '0.948, 0.972' : '0.925, 0.955'}, nFX);
+        float nMidBar = ${isGothic ? '(1.0 - smoothstep(0.032, 0.058, abs(fract(nFX * 2.0) - 0.5))) * 0.65' : isAtrium ? '0.0' : '(1.0 - smoothstep(0.022, 0.042, abs(nFY - 0.5)))'};
+        float nFrame = clamp(nFYEdge + nFXEdge + nMidBar, 0.0, 1.0);
+        // Differentiate glossy wet/dry glass panes from anodized metallic or leaded gothic mullions
+        roughnessFactor = mix(mix(roughnessFactor, 0.05, uRainWet * 0.65), ${isGothic ? '0.80' : '0.42'}, nFrame);`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -363,7 +468,7 @@ function patchNorthGlassShader(mat, variant = 'day') {
         nSky = mix(nSky, vec3(0.95, 0.56, 0.28), uDuskWarmth * 0.45);
         vec3 nWarm = mix(vec3(1.0, 0.74, 0.38), vec3(1.0, 0.88, 0.64), nHash2);
         nWarm = mix(nWarm, vec3(1.0, 0.62, 0.26), uDuskWarmth * 0.62);
-        vec3 nFrameCol = ${isGothic ? 'vec3(0.11, 0.11, 0.12)' : isAtrium ? 'vec3(0.18, 0.20, 0.23)' : 'vec3(0.76, 0.75, 0.72)'};
+        vec3 nFrameCol = ${isGothic ? 'vec3(0.11, 0.11, 0.12)' : isAtrium ? '(vec3(0.18, 0.20, 0.23) + vec3(0.20, 0.24, 0.30) * pow(1.0 - nNdotV, 2.6))' : '(vec3(0.72, 0.72, 0.70) + vec3(0.16, 0.18, 0.21) * pow(1.0 - nNdotV, 2.6))'};
 
         float nPane = (1.0 - nFrame) * (1.0 - step(0.85, abs(nN.y)));
         vec3 nGlassBase = mix(diffuseColor.rgb * (0.52 + 0.54 * nRoomDepth), nSky, clamp(nFresnel * (0.62 + 0.22 * uRainWet) * (1.0 - 0.35 * uNightGlow), 0.0, 0.82));
@@ -487,11 +592,21 @@ export function buildRegion(ctx) {
       roughness: 0.82,
       metalness: 0.04,
     }),
+    timberDark: new THREE.MeshStandardMaterial({
+      color: 0x3c2718,
+      map: pbrTimber.map,
+      bumpMap: pbrTimber.bumpMap,
+      bumpScale: 0.036,
+      roughnessMap: pbrTimber.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.04,
+    }),
     asphalt: new THREE.MeshStandardMaterial({ color: 0x2b2d32, roughness: 0.92, metalness: 0.05 }),
     glassDay: new THREE.MeshStandardMaterial({
       color: 0x7ab0d1,
       roughness: 0.15,
       metalness: 0.38,
+      envMapIntensity: 1.35,
       transparent: true,
       opacity: 0.78,
     }),
@@ -508,6 +623,7 @@ export function buildRegion(ctx) {
       emissiveIntensity: 0.45,
       roughness: 0.16,
       metalness: 0.22,
+      envMapIntensity: 1.35,
       transparent: true,
       opacity: 0.84,
     }),
@@ -590,6 +706,14 @@ export function buildRegion(ctx) {
   patchNorthGlassShader(mat.glassDay, 'day');
   patchNorthGlassShader(mat.warmWindow, 'gothic');
   patchNorthGlassShader(mat.atriumGlass, 'atrium');
+  patchNorthStoneWeather(mat.limestone, 'limestone');
+  patchNorthStoneWeather(mat.gorgeStone, 'gorgeStone');
+  patchNorthStoneWeather(mat.brickRed, 'brickRed');
+  patchNorthStoneWeather(mat.brickWarm, 'brickWarm');
+  patchNorthStoneWeather(mat.concrete, 'concrete');
+  patchNorthStoneWeather(mat.timber, 'timber', true);
+  patchNorthStoneWeather(mat.timberWarm, 'timberWarm', true);
+  patchNorthStoneWeather(mat.timberDark, 'timberDark', true);
 
   const bridgeLanternSpriteTex = makeGlowSpriteTexture(
     'rgba(255,232,178,1)',
@@ -867,7 +991,8 @@ export function buildRegion(ctx) {
       bumpScale: 0.012,
       roughnessMap: pbrSteel.roughnessMap,
       roughness: 0.44,
-      metalness: 0.72,
+      metalness: 0.68,
+      envMapIntensity: 1.28,
     }),
     bluestone: new THREE.MeshStandardMaterial({
       color: 0x8e959b,
@@ -1636,14 +1761,24 @@ export function buildRegion(ctx) {
 
     // Main Tudor Gothic Great Hall block (red brick + limestone trim)
     addBox(risley, 34, 13.5, 16, mat.brickRed, 0, 7.4, -2.5, true);
+    addBox(risley, 34.2, 0.14, 16.2, mat.gorgeStone, 0, 13.72, -2.5, false);
     addBox(risley, 34.4, 0.65, 16.4, mat.limestone, 0, 14.1, -2.5, true);
     addGableRoof(risley, 16.6, 6.2, 34.4, mat.slateRoof, 0, 14.4, -2.5, false);
 
     // Projecting East & West Tudor wings forming a shallow courtyard
+    const wingBargeSlope = Math.atan2(5.0, 4.95);
+    const wingBargeLen = Math.hypot(4.95, 5.0) + 0.12;
     for (const sx of [-13.5, 13.5]) {
       addBox(risley, 9.5, 12.2, 11, mat.brickRed, sx, 6.8, 5.8, true);
       addBox(risley, 9.9, 0.55, 11.4, mat.limestone, sx, 12.9, 5.8, true);
       addGableRoof(risley, 9.9, 5.0, 11.4, mat.slateRoof, sx, 13.15, 5.8, true);
+      // Dark-oak Tudor gable bargeboards & timber eave brackets on projecting wing gables
+      for (const bSide of [-1, 1]) {
+        const barge = addBox(risley, wingBargeLen, 0.22, 0.18, mat.timberDark, sx + bSide * 2.475, 13.15 + 2.5, 11.54, false);
+        barge.rotation.z = -bSide * wingBargeSlope;
+        const brk = addBox(risley, 0.2, 0.78, 0.22, mat.timberDark, sx + bSide * 4.55, 12.45, 11.38, false);
+        brk.rotation.z = -bSide * 0.55;
+      }
     }
 
     // Battlements (crenellations) along the central parapet above the Great Hall
@@ -1656,7 +1791,9 @@ export function buildRegion(ctx) {
     const turretZ = 9.8;
     addCyl(risley, 3.55, 3.65, plinthH, 8, mat.limestone, turretX, plinthBot + plinthH * 0.5, turretZ, true);
     addCyl(risley, 3.2, 3.45, 22.5, 8, mat.brickRed, turretX, 9.8, turretZ, true);
+    addCyl(risley, 3.38, 3.38, 0.14, 8, mat.gorgeStone, turretX, 13.62, turretZ, false);
     addCyl(risley, 3.45, 3.45, 0.65, 8, mat.limestone, turretX, 14.0, turretZ, true);
+    addCyl(risley, 3.42, 3.38, 0.16, 8, mat.gorgeStone, turretX, 20.0, turretZ, false);
     addCyl(risley, 3.65, 3.45, 1.1, 8, mat.limestone, turretX, 20.6, turretZ, true);
     // Turret battlements (8 merlons around octagon)
     for (let i = 0; i < 8; i++) {
@@ -1744,8 +1881,18 @@ export function buildRegion(ctx) {
     portal.position.set(0, 0.7, 5.7);
     addBox(portal, 7.6, 8.8, 2.2, mat.limestone, 0, 4.4, 0, true);
     addGableRoof(portal, 7.8, 3.6, 2.4, mat.limestone, 0, 8.8, 0, true);
-    addPointedGothicWindow(portal, 3.2, 5.4, 0, 3.1, 1.02, 0, mat.limestone, mat.timber, false);
-    addBox(portal, 0.12, 4.2, 0.1, mat.jetBlack, 0, 2.5, 1.24, false);
+    addPointedGothicWindow(portal, 3.2, 5.4, 0, 3.1, 1.02, 0, mat.limestone, mat.timberDark, false);
+    // Recessed dark-oak Tudor double doors, wrought-iron strap hinges & timber lintel/bracket trim
+    addBox(portal, 2.75, 4.1, 0.16, mat.timberDark, 0, 2.5, 1.14, false);
+    addBox(portal, 0.12, 4.2, 0.12, mat.jetBlack, 0, 2.5, 1.24, false);
+    addBox(portal, 3.1, 0.2, 0.22, mat.timberDark, 0, 4.55, 1.18, false);
+    for (const dSide of [-1, 1]) {
+      for (const hy of [1.25, 2.5, 3.75]) {
+        addBox(portal, 1.05, 0.08, 0.05, mat.jetBlack, dSide * 0.78, hy, 1.24, false);
+      }
+      const pBrk = addBox(portal, 0.18, 0.68, 0.2, mat.timberDark, dSide * 1.48, 4.22, 1.2, false);
+      pBrk.rotation.z = dSide * 0.48;
+    }
     // Wrought-iron hanging Gothic portal lantern
     addCyl(portal, 0.035, 0.035, 0.72, 6, mat.jetBlack, 0, 5.72, 1.35, false);
     const portalLanternGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mat.lampGlobe);
@@ -2650,12 +2797,14 @@ export function buildRegion(ctx) {
         const pz = e.a[1] + e.uz * t;
         if (pointInPoly(px + x + e.nx * 0.5, pz + z + e.nz * 0.5, TONI_MORRISON_FOOTPRINT)) continue;
         const gy = ground(px, pz);
-        const mu = addBox(morrison, 0.18, dTop - gy + 0.6, 0.28, mat.jetBlack, px + e.nx * 0.08, (dTop + gy - 0.6) / 2, pz + e.nz * 0.08, false);
+        const mu = addBox(morrison, 0.18, dTop - gy + 0.6, 0.28, mat.darkBronze, px + e.nx * 0.08, (dTop + gy - 0.6) / 2, pz + e.nz * 0.08, false);
         mu.rotation.y = e.rotY;
       }
       if (!pointInPoly(e.mx + x + e.nx * 0.5, e.mz + z + e.nz * 0.5, TONI_MORRISON_FOOTPRINT)) {
         const gy = Math.max(ground(e.a[0], e.a[1]), ground(e.b[0], e.b[1]));
-        addEdgeWall(morrison, e, gy + 4.6, 0.32, mat.jetBlack, 0.1, 0.3, 0.98);
+        addEdgeWall(morrison, e, gy + 4.6, 0.32, mat.darkBronze, 0.1, 0.3, 0.98);
+        // Continuous upper anodized dark-bronze drip-cap transom rail directly beneath cantilevered timber soffit
+        addEdgeWall(morrison, e, dTop - 0.08, 0.16, mat.darkBronze, 0.12, 0.28, 0.99);
         // Collect vertical dark-bronze brise-soleil solar louver fins along south/east glazed curtain walls
         if (e.nz > 0.2 || e.nx > 0.2) {
           const finCount = Math.max(2, Math.floor((e.len - 0.8) / 0.95));
@@ -2728,6 +2877,7 @@ export function buildRegion(ctx) {
       for (const sx of [-3.9, 3.9]) addCyl(ent, 0.12, 0.12, 4.4, 8, mat.darkBronze, sx, 2.74, 3.4, true);
       addBox(ent, 3.6, 2.8, 0.2, mat.darkGlass, 0, 1.94, 0.15, false);
       addBox(ent, 0.12, 2.8, 0.26, mat.darkBronze, 0, 1.94, 0.2, false);
+      addBox(ent, 3.6, 0.11, 0.26, mat.darkBronze, 0, 2.52, 0.2, false);
       addBox(ent, 8.6, 0.6, 3.6, mat.bluestone, 0, 0.24, 1.8, true);
       addStoop(ent, 0, 0, 3.6, 0, 4.6);
       const sign = makeSignPanel(5.2, 0.7, 'MORRISON DINING', '#2B2B2B', '#FFFFFF', 384, 64, mat.darkBronze);
@@ -4074,12 +4224,37 @@ export function buildRegion(ctx) {
     bridge.name = 'CornellSuspensionBridge';
     bridge.position.set(x, deckY, z);
 
-    // Stone anchorage piers at both gorge rims
+    // Stone anchorage piers at both gorge rims with weathered limestone coping capstones
     addBox(bridge, 5.6, pierH, 5.2, mat.gorgeStone, 0, -pierH / 2, -halfSpan, true);
     addBox(bridge, 5.6, pierH, 5.2, mat.gorgeStone, 0, -pierH / 2, halfSpan, true);
+    addBox(bridge, 5.9, 0.36, 5.5, mat.limestone, 0, 0.06, -halfSpan, true);
+    addBox(bridge, 5.9, 0.36, 5.5, mat.limestone, 0, 0.06, halfSpan, true);
 
-    // Wooden pedestrian deck + dark steel stringers + 4 horizontal tensioned safety cables & railing posts
-    addBox(bridge, 3.2, 0.24, span, mat.timber, 0, 0, 0, true);
+    // Wooden pedestrian deck with world-metric plank UVs + dark-oak wheel-guard curbs & instanced plank-seam cleats
+    const deckGeo = scaleBoxUV(new THREE.BoxGeometry(3.2, 0.24, span), 3.2, 0.24, span, 2.2, mat.timber);
+    const deckMesh = new THREE.Mesh(deckGeo, mat.timber);
+    deckMesh.castShadow = true;
+    deckMesh.receiveShadow = true;
+    bridge.add(deckMesh);
+    for (const sx of [-1.46, 1.46]) {
+      addBox(bridge, 0.16, 0.12, span, mat.timberDark, sx, 0.17, 0, true);
+    }
+    const cleatZs = [];
+    for (let cz = -halfSpan + 0.4; cz <= halfSpan - 0.4; cz += 0.65) cleatZs.push(cz);
+    const cleatInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(2.74, 0.014, 0.04),
+      mat.timberDark,
+      cleatZs.length
+    );
+    const cleatDummy = new THREE.Object3D();
+    for (let ci = 0; ci < cleatZs.length; ci++) {
+      cleatDummy.position.set(0, 0.125, cleatZs[ci]);
+      cleatDummy.rotation.set(0, 0, 0);
+      cleatDummy.updateMatrix();
+      cleatInst.setMatrixAt(ci, cleatDummy.matrix);
+    }
+    cleatInst.instanceMatrix.needsUpdate = true;
+    bridge.add(cleatInst);
     for (const sx of [-1.62, 1.62]) {
       addBox(bridge, 0.22, 0.42, span, mat.charcoal, sx, -0.15, 0, true);
       // 4 horizontal tensioned safety cables/rails (y = 0.35, 0.72, 1.05, 1.32)
@@ -6243,11 +6418,14 @@ export function buildRegion(ctx) {
       const duskSeg = Math.min(1, glow / 0.62);
       const nightSeg = glow > 0.62 ? Math.min(1, (glow - 0.62) / 0.38) : 0;
       const wetTarget = isRain ? 1 : 0;
+      const snowTarget = state.weather === 'winter' ? 0.92 : (state.season === 'winter' ? 0.62 : 0.0);
       const alpha = dt > 0 ? Math.min(1, dt * 5) : 1;
       const lerpTo = (cur, target) => cur + (target - cur) * alpha;
       northGlassUniforms.uNightGlow.value = lerpTo(northGlassUniforms.uNightGlow.value, glow);
       northGlassUniforms.uRainWet.value = lerpTo(northGlassUniforms.uRainWet.value, wetTarget);
       northGlassUniforms.uDuskWarmth.value = lerpTo(northGlassUniforms.uDuskWarmth.value, duskWarmth);
+      northStoneWeatherUniforms.uStoneWet.value = lerpTo(northStoneWeatherUniforms.uStoneWet.value, wetTarget);
+      northStoneWeatherUniforms.uStoneSnow.value = lerpTo(northStoneWeatherUniforms.uStoneSnow.value, snowTarget);
       mat.lampGlobe.emissive.copy(northLampBase).lerp(northLampDusk, duskWarmth * 0.65);
       mat.warmHalo.color.copy(northWarmHaloBase).lerp(northWarmHaloDusk, duskWarmth * 0.65);
       mat.amberHalo.color.copy(northAmberHaloBase).lerp(northAmberHaloDusk, duskWarmth * 0.65);

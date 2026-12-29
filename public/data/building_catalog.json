@@ -71,8 +71,9 @@
     "trimColor": "#d8d2c6",
     "wallColor": "#964b3c",
     "windowStyle": "modern_panel",
-    "interiorPalette": "dorm",
-    "weathering": 0.3
+    "interiorPalette": "student_center",
+    "weathering": 0.3,
+    "hasDisplayWindows": true
   },
   "660 Stewart Coop": {
     "hasChimneys": true,
@@ -646,10 +647,11 @@
     "trimColor": "#323840",
     "wallColor": "#d8dce0",
     "windowStyle": "modern_curtain",
-    "interiorPalette": "academic",
+    "interiorPalette": "student_center",
     "weathering": 0.2,
     "nightOccupancy": 0.55,
-    "roofWeathering": 0.25
+    "roofWeathering": 0.25,
+    "hasDisplayWindows": true
   },
   "Bruckner Laboratory": {
     "hasDormers": false,
@@ -738,7 +740,8 @@
     "weathering": 0.56,
     "hasSolar": true,
     "nightOccupancy": 0.84,
-    "roofWeathering": 0.55
+    "roofWeathering": 0.55,
+    "hasDisplayWindows": true
   },
   "Cascadilla Hall": {
     "hasDormers": true,
@@ -1221,9 +1224,10 @@
     "trimColor": "#dfd9ce",
     "wallColor": "#b8afa4",
     "windowStyle": "modern_panel",
-    "interiorPalette": "dorm",
+    "interiorPalette": "student_center",
     "weathering": 0.38,
-    "nightOccupancy": 0.7
+    "nightOccupancy": 0.7,
+    "hasDisplayWindows": true
   },
   "Emerson Hall": {
     "hasDormers": false,
@@ -2021,8 +2025,9 @@
     "trimColor": "#2b2e34",
     "wallColor": "#baa993",
     "windowStyle": "modern_curtain",
-    "interiorPalette": "dorm",
-    "weathering": 0.2
+    "interiorPalette": "student_center",
+    "weathering": 0.2,
+    "hasDisplayWindows": true
   },
   "Lambda Chi Alpha Fraternity": {
     "hasChimneys": true,
@@ -2194,7 +2199,8 @@
     "interiorPalette": "library",
     "weathering": 0.56,
     "nightOccupancy": 0.88,
-    "roofWeathering": 0.55
+    "roofWeathering": 0.55,
+    "hasDisplayWindows": true
   },
   "Martha Van Rensselaer Hall": {
     "hasDormers": true,
@@ -2444,7 +2450,8 @@
     "interiorPalette": "library",
     "weathering": 0.78,
     "hasRustication": true,
-    "nightOccupancy": 0.84
+    "nightOccupancy": 0.84,
+    "hasDisplayWindows": true
   },
   "Newman Laboratory": {
     "hasDormers": false,
@@ -2565,7 +2572,8 @@
     "interiorPalette": "library",
     "weathering": 0.56,
     "roofMaterial": "copper",
-    "nightOccupancy": 0.88
+    "nightOccupancy": 0.88,
+    "hasDisplayWindows": true
   },
   "Olive Tjaden Hall": {
     "hasDormers": true,
@@ -3087,10 +3095,11 @@
     "trimColor": "#eae3d4",
     "wallColor": "#96473a",
     "windowStyle": "brick_punched",
-    "interiorPalette": "dorm",
+    "interiorPalette": "student_center",
     "weathering": 0.81,
     "nightOccupancy": 0.72,
-    "roofWeathering": 0.55
+    "roofWeathering": 0.55,
+    "hasDisplayWindows": true
   },
   "Sibley Hall": {
     "hasDormers": true,
@@ -3379,7 +3388,8 @@
     "interiorPalette": "student_center",
     "weathering": 0.48,
     "nightOccupancy": 0.8,
-    "roofWeathering": 0.8
+    "roofWeathering": 0.8,
+    "hasDisplayWindows": true
   },
   "The Dorm Hotel": {
     "hasCanopy": true,
@@ -3439,9 +3449,10 @@
     "trimColor": "#b86342",
     "wallColor": "#7a8894",
     "windowStyle": "modern_curtain",
-    "interiorPalette": "dorm",
+    "interiorPalette": "student_center",
     "weathering": 0.2,
-    "roofWeathering": 0.25
+    "roofWeathering": 0.25,
+    "hasDisplayWindows": true
   },
   "Theta Delta Chi Fraternity": {
     "hasChimneys": true,
@@ -3591,7 +3602,8 @@
     "weathering": 0.89,
     "roofMaterial": "terracotta",
     "hasRustication": true,
-    "nightOccupancy": 0.88
+    "nightOccupancy": 0.88,
+    "hasDisplayWindows": true
   },
   "Wait Ave Coop": {
     "hasChimneys": true,
@@ -3788,7 +3800,8 @@
     "interiorPalette": "student_center",
     "weathering": 0.82,
     "hasRustication": true,
-    "nightOccupancy": 0.86
+    "nightOccupancy": 0.86,
+    "hasDisplayWindows": true
   },
   "William T Keeton House": {
     "hasChimneys": true,

@@ -399,6 +399,7 @@ async function init() {
       hiddenSkipped: 0,
       colorBaked: 0,
       geometriesDisposed: 0,
+      materialsDisposed: 0,
       customShaderPreserved: 0,
       mergedBuckets: 0,
       fallbackUnmerged: 0,
@@ -423,6 +424,7 @@ async function init() {
       totals.hiddenSkipped += st.hiddenSkipped ?? 0;
       totals.colorBaked += st.colorBaked ?? 0;
       totals.geometriesDisposed += st.geometriesDisposed ?? 0;
+      totals.materialsDisposed += st.materialsDisposed ?? 0;
       totals.customShaderPreserved += st.customShaderPreserved ?? 0;
       totals.mergedBuckets += st.mergedBuckets ?? 0;
       totals.fallbackUnmerged += st.fallbackUnmerged ?? 0;
@@ -816,6 +818,8 @@ async function init() {
           lightningStrength: atmo.lightningStrength ?? 0,
           cloudDapple: atmo.cloudDapple ?? 1.0,
           weatherTransition: atmo.weatherTransition ?? 0,
+          stormCloudDarkening: atmo.stormCloudDarkening ?? 0,
+          moonRimGlow: atmo.moonRimGlow ?? 0,
           duskEmissiveCurve: weather.getState().duskEmissiveCurve ?? 0,
         },
         framePacing: getFramePacingStats(),

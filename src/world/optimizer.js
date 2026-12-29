@@ -19,7 +19,7 @@ function getShaderHookFnId(fn) {
 }
 
 function isMaterialProtectedFromDispose(mat) {
-  if (!mat || typeof mat.dispose !== 'function') return true;
+  if (!mat || !mat.isMaterial || typeof mat.dispose !== 'function') return true;
   if (optimizerCachedMaterials.has(mat)) return true;
   if (hasCustomShaderHook(mat)) return true;
   const ud = mat.userData;
@@ -499,7 +499,7 @@ export function optimizeStaticGroup(
     for (const mat of replacedMaterials) {
       if (!mat || retainedMats.has(mat) || disposedMats.has(mat)) continue;
       if (isMaterialProtectedFromDispose(mat)) continue;
-      if ((inputMatUsage.get(mat) || 0) > 1) continue;
+      if ((inputMatUsage.get(mat) || 0) !== 1) continue;
       try {
         mat.dispose();
         lambertCache.delete(mat);
@@ -593,16 +593,20 @@ export function optimizeStaticGroup(
     if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
     if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
     obj.getWorldScale(tmpScale);
-    const maxScale = Math.max(Math.abs(tmpScale.x), Math.abs(tmpScale.y), Math.abs(tmpScale.z));
-    const worldRadius = (obj.geometry.boundingSphere?.radius || 1) * maxScale;
+    const rawMaxScale = Math.max(Math.abs(tmpScale.x), Math.abs(tmpScale.y), Math.abs(tmpScale.z));
+    const maxScale = Number.isFinite(rawMaxScale) ? rawMaxScale : 1;
+    const rawRadius = obj.geometry.boundingSphere?.radius;
+    const worldRadius = (Number.isFinite(rawRadius) && rawRadius > 0 ? rawRadius : 1) * maxScale;
 
     let worldHeight = worldRadius * 2;
     let worldFootprint = worldRadius * 2;
     if (obj.geometry.boundingBox && !obj.geometry.boundingBox.isEmpty()) {
       tmpBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
       tmpBox.getSize(tmpSize);
-      worldHeight = tmpSize.y;
-      worldFootprint = Math.max(tmpSize.x, tmpSize.z);
+      if (Number.isFinite(tmpSize.y)) worldHeight = tmpSize.y;
+      if (Number.isFinite(tmpSize.x) && Number.isFinite(tmpSize.z)) {
+        worldFootprint = Math.max(tmpSize.x, tmpSize.z);
+      }
     }
 
     const preserveShader =
@@ -654,8 +658,8 @@ export function optimizeStaticGroup(
     const baseKey = `ro${renderOrder}|${vcTag}${matIdTag}${materialKey(mat, castShadow, receiveShadow)}`;
 
     tmpCenter.copy(obj.geometry.boundingSphere.center).applyMatrix4(obj.matrixWorld);
-    const cx = tmpCenter.x;
-    const cz = tmpCenter.z;
+    const cx = Number.isFinite(tmpCenter.x) ? tmpCenter.x : 0;
+    const cz = Number.isFinite(tmpCenter.z) ? tmpCenter.z : 0;
 
     matCounts.set(baseKey, (matCounts.get(baseKey) || 0) + 1);
     let b = matBounds.get(baseKey);
@@ -967,6 +971,9 @@ export function createDistanceCuller(
   groups,
   { maxChunkRadius = 95, baseCullDist = 420, hysteresis = 18 } = {}
 ) {
+  const safeMaxRadius = Number.isFinite(maxChunkRadius) && maxChunkRadius > 0 ? maxChunkRadius : 95;
+  const safeBaseDist = Number.isFinite(baseCullDist) && baseCullDist > 0 ? baseCullDist : 420;
+  const safeHysteresis = Number.isFinite(hysteresis) && hysteresis >= 0 ? hysteresis : 18;
   const entries = [];
   const tmpCenter = new THREE.Vector3();
   const tmpScale = new THREE.Vector3();
@@ -991,7 +998,7 @@ export function createDistanceCuller(
         obj.getWorldScale(tmpScale);
         const maxScale = Math.max(Math.abs(tmpScale.x), Math.abs(tmpScale.y), Math.abs(tmpScale.z));
         const radius = bs.radius * maxScale;
-        if (!Number.isFinite(radius) || radius <= 0 || radius > maxChunkRadius) return;
+        if (!Number.isFinite(radius) || radius <= 0 || radius > safeMaxRadius) return;
         tmpCenter.copy(bs.center).applyMatrix4(obj.matrixWorld);
         if (!Number.isFinite(tmpCenter.x) || !Number.isFinite(tmpCenter.y) || !Number.isFinite(tmpCenter.z)) return;
         const tris = geom.index
@@ -1058,9 +1065,9 @@ export function createDistanceCuller(
     lastAy = ay;
     lastAz = az;
     lastScale = scale;
-    const scaledDist = baseCullDist * scale;
-    const showBase = Math.max(0, scaledDist - hysteresis);
-    const hideBase = scaledDist + hysteresis;
+    const scaledDist = safeBaseDist * scale;
+    const showBase = Math.max(0, scaledDist - safeHysteresis);
+    const hideBase = scaledDist + safeHysteresis;
 
     let visibleChunks = 0;
     let culledChunks = 0;

@@ -474,6 +474,8 @@ export class WeatherSystem {
       valleyMistOpacity: 0,
       fogAltitudeScale: 1.0,
       weatherTransition: 0,
+      stormCloudDarkening: 0,
+      moonRimGlow: 0,
     };
     this._weatherWeights = {
       clear: this.weather === 'clear' ? 1 : 0,
@@ -488,6 +490,8 @@ export class WeatherSystem {
     this._rainbowStrength = 0;
     this._solarHaloStrength = 0;
     this._groundBounceWarmth = 0;
+    this._stormCloudDarkening = 0;
+    this._moonRimGlow = 0;
     const initClockMin = Math.round(normalizeHours(this.timeHours) * 60) % 1440;
     const initClockStr = formatHoursClock(this.timeHours);
     this._cachedClockMinute = initClockMin;
@@ -538,6 +542,8 @@ export class WeatherSystem {
     this._cTmp2 = new THREE.Color();
     this._cTmp3 = new THREE.Color();
     this._cValleyMist = new THREE.Color();
+    this._cMistRim = new THREE.Color();
+    this._cMoonMistTint = new THREE.Color('#a8c4ec');
     this._cClear = new THREE.Color();
     this._cRain = new THREE.Color();
     this._cWinter = new THREE.Color();
@@ -753,6 +759,7 @@ export class WeatherSystem {
       uRidgeColorFar: { value: new THREE.Color('#80505f') },
       uRidgeStrength: { value: 0.94 },
       uRainbowStrength: { value: 0.0 },
+      uStormDarken: { value: 0.0 },
       uLightningStrength: { value: 0.0 },
       uLightningDir: { value: new THREE.Vector3(-0.62, 0.24, -0.75).normalize() },
     };
@@ -794,6 +801,7 @@ export class WeatherSystem {
         uniform vec3 uRidgeColorFar;
         uniform float uRidgeStrength;
         uniform float uRainbowStrength;
+        uniform float uStormDarken;
         uniform float uLightningStrength;
         uniform vec3 uLightningDir;
         varying vec3 vWorldDir;
@@ -887,30 +895,56 @@ export class WeatherSystem {
           float sunDot = max(dot(flatDir, sunFlat), 0.0);
           float sunFacing = pow(sunDot, 9.0);
           float sunSide = pow(sunDot, 2.5);
+          float moonFacing = pow(sunDot, 5.0);
+          float moonSide = pow(sunDot, 1.8);
           vec3 rim = uSunGlowColor * uSunGlowStrength * sunFacing;
+          vec3 moonRimTint = vec3(0.58, 0.74, 0.98);
+          vec3 moonRim = moonRimTint * uMoonSheen * (0.26 + 0.74 * moonFacing);
           vec3 warmHazeCol = mix(uHorizonColor, uSunGlowColor, clamp(uHorizonWarmth * (0.45 + 0.45 * sunSide), 0.0, 0.68));
+          vec3 moonMistTint = vec3(0.54, 0.70, 0.95);
+          float moonMistMix = clamp(uMoonSheen * (0.30 + 0.42 * moonSide), 0.0, 0.56);
+          vec3 mistHazeCol = mix(warmHazeCol, mix(uHorizonColor, moonMistTint, 0.42), moonMistMix);
 
           float distantMask = 1.0 - smoothstep(distantTop - 0.0013, distantTop + 0.0013, hEff);
           float farMask = 1.0 - smoothstep(farTop - 0.0011, farTop + 0.0011, hEff);
           float nearMask = 1.0 - smoothstep(nearTop - 0.0011, nearTop + 0.0011, hEff);
-          vec3 distantCol = mix(uRidgeColorFar, warmHazeCol, 0.56) + rim * (0.14 + 0.24 * exp(-max(distantTop - hEff, 0.0) * 135.0));
-          vec3 farCol = mix(uRidgeColorFar, uHorizonColor, 0.22) + rim * (0.16 + 0.30 * exp(-max(farTop - hEff, 0.0) * 150.0));
-          vec3 nearCol = uRidgeColorNear + rim * (0.07 + 0.20 * exp(-max(nearTop - hEff, 0.0) * 190.0));
+          vec3 distantCol = mix(uRidgeColorFar, mistHazeCol, 0.56)
+            + rim * (0.14 + 0.24 * exp(-max(distantTop - hEff, 0.0) * 135.0))
+            + moonRim * (0.06 + 0.20 * exp(-max(distantTop - hEff, 0.0) * 145.0));
+          vec3 farCol = mix(uRidgeColorFar, uHorizonColor, 0.22)
+            + rim * (0.16 + 0.30 * exp(-max(farTop - hEff, 0.0) * 150.0))
+            + moonRim * (0.08 + 0.24 * exp(-max(farTop - hEff, 0.0) * 160.0));
+          vec3 nearCol = uRidgeColorNear
+            + rim * (0.07 + 0.20 * exp(-max(nearTop - hEff, 0.0) * 190.0))
+            + moonRim * (0.04 + 0.16 * exp(-max(nearTop - hEff, 0.0) * 200.0));
           // Layered aerial-perspective valley haze between distant, far, and near Finger Lakes ridges
           float footHaze = smoothstep(0.012, -0.075, h);
-          float farValleyMist = exp(-max(hEff - (farTop - 0.016), 0.0) * 85.0) * (0.20 + 0.38 * uHorizonWarmth);
-          float nearValleyMist = exp(-max(hEff - (nearTop - 0.010), 0.0) * 105.0) * (0.14 + 0.32 * uHorizonWarmth);
-          distantCol = mix(distantCol, warmHazeCol, clamp(footHaze * 0.38 + farValleyMist * 0.55, 0.0, 0.85));
-          farCol = mix(farCol, warmHazeCol, clamp(footHaze * 0.50 + nearValleyMist * 0.60, 0.0, 0.85));
-          nearCol = mix(nearCol, mix(uHorizonColor, warmHazeCol, 0.45), footHaze * 0.62);
+          float farValleyMist = exp(-max(hEff - (farTop - 0.016), 0.0) * 85.0) * (0.20 + 0.38 * uHorizonWarmth + 0.24 * uMoonSheen);
+          float nearValleyMist = exp(-max(hEff - (nearTop - 0.010), 0.0) * 105.0) * (0.14 + 0.32 * uHorizonWarmth + 0.18 * uMoonSheen);
+          distantCol = mix(distantCol, mistHazeCol, clamp(footHaze * 0.38 + farValleyMist * 0.55, 0.0, 0.85));
+          farCol = mix(farCol, mistHazeCol, clamp(footHaze * 0.50 + nearValleyMist * 0.60, 0.0, 0.85));
+          nearCol = mix(nearCol, mix(uHorizonColor, mistHazeCol, 0.45), footHaze * 0.62);
           col = mix(col, distantCol, distantMask * uRidgeStrength * 0.86);
-          col = mix(col, warmHazeCol, distantMask * farValleyMist * 0.36 * uRidgeStrength);
+          col = mix(col, mistHazeCol, distantMask * farValleyMist * 0.36 * uRidgeStrength);
           col = mix(col, farCol, farMask * uRidgeStrength);
-          col = mix(col, warmHazeCol, farMask * nearValleyMist * 0.30 * uRidgeStrength);
+          col = mix(col, mistHazeCol, farMask * nearValleyMist * 0.30 * uRidgeStrength);
           col = mix(col, nearCol, nearMask * uRidgeStrength);
-          // Below-horizon valley mist band merges seamlessly into uHorizonColor
+          // Below-horizon valley mist band merges seamlessly into uHorizonColor with soft silver-blue lunar veil at night
           float valleyMist = 1.0 - smoothstep(-0.09, 0.015, h);
-          return mix(col, uHorizonColor, valleyMist * 0.85);
+          vec3 valleyBandCol = uHorizonColor;
+          if (uMoonSheen > 0.002) {
+            float lunarVeil = clamp(uMoonSheen * (0.22 + 0.34 * moonSide + 0.14 * basin), 0.0, 0.52);
+            valleyBandCol = mix(uHorizonColor, min(uHorizonColor + moonMistTint * 0.34, vec3(0.74)), lunarVeil);
+          }
+          vec3 ridgeOut = mix(col, valleyBandCol, valleyMist * 0.85);
+          if (uMoonSheen > 0.002) {
+            float outLuma = dot(ridgeOut, vec3(0.2126, 0.7152, 0.0722));
+            float nightCap = mix(0.86, 0.78, clamp(uMoonSheen, 0.0, 1.0));
+            if (outLuma > nightCap) {
+              ridgeOut *= nightCap / max(outLuma, 1e-4);
+            }
+          }
+          return ridgeOut;
         }
 
         void main() {
@@ -1043,8 +1077,12 @@ export class WeatherSystem {
             vec2 alto = altocumulusLayer(dir);
             float deckMask = alto.x * smoothstep(0.04, 0.22, h) * (1.0 - smoothstep(0.84, 0.99, h) * 0.25);
             vec3 coolUnder = mix(uCloudShadowColor, uZenithColor, 0.38);
-            vec3 deckCol = mix(uCloudDeckColor, coolUnder, alto.y * 0.62);
-            float silverLining = (pow(sunCos, 6.0) * 0.65 + pow(sunCos, 2.5) * 0.35) * (1.0 - alto.y * 0.55);
+            float stormBellyMix = mix(0.62, 0.80, uStormDarken);
+            vec3 deckCol = mix(uCloudDeckColor, coolUnder, alto.y * stormBellyMix);
+            vec3 stormSlate = mix(vec3(0.14, 0.19, 0.27), uCloudShadowColor * 0.92, 0.45);
+            deckCol = mix(deckCol, stormSlate, uStormDarken * (0.18 + 0.24 * alto.y));
+            float silverDamp = 1.0 - uStormDarken * 0.68;
+            float silverLining = (pow(sunCos, 6.0) * 0.65 + pow(sunCos, 2.5) * 0.35) * (1.0 - alto.y * 0.55) * silverDamp;
             deckCol += uSunGlowColor * (uSunGlowStrength * 0.85 + 0.18) * silverLining;
             deckCol += vec3(0.56, 0.72, 0.96) * pow(sunCos, 4.0) * uMoonSheen * 0.35 * (1.0 - alto.y * 0.5);
             col = mix(col, deckCol, clamp(deckMask * uCloudDeckStrength, 0.0, 0.88));
@@ -1383,6 +1421,7 @@ export class WeatherSystem {
       uCloudRimStrength: { value: 0.42 },
       uCloudShadowColor: this.skyUniforms.uCloudShadowColor,
       uMoonSheen: this.skyUniforms.uMoonSheen,
+      uStormDarken: this.skyUniforms.uStormDarken,
     };
     this.cloudMat = new THREE.MeshLambertMaterial({
       color: '#ffffff',
@@ -1392,13 +1431,14 @@ export class WeatherSystem {
       opacity: 0.88,
       fog: false,
     });
-    this.cloudMat.customProgramCacheKey = () => 'cornell-cloud-rim-v2';
+    this.cloudMat.customProgramCacheKey = () => 'cornell-cloud-rim-v3';
     this.cloudMat.onBeforeCompile = (shader) => {
       shader.uniforms.uSunDir = this._cloudUniforms.uSunDir;
       shader.uniforms.uCloudRimColor = this._cloudUniforms.uCloudRimColor;
       shader.uniforms.uCloudRimStrength = this._cloudUniforms.uCloudRimStrength;
       shader.uniforms.uCloudShadowColor = this._cloudUniforms.uCloudShadowColor;
       shader.uniforms.uMoonSheen = this._cloudUniforms.uMoonSheen;
+      shader.uniforms.uStormDarken = this._cloudUniforms.uStormDarken;
       shader.vertexShader =
         'varying float vCloudLocalY;\n' +
         shader.vertexShader.replace(
@@ -1406,7 +1446,7 @@ export class WeatherSystem {
           '#include <begin_vertex>\nvCloudLocalY = position.y;'
         );
       shader.fragmentShader =
-        'uniform vec3 uSunDir;\nuniform vec3 uCloudRimColor;\nuniform float uCloudRimStrength;\nuniform vec3 uCloudShadowColor;\nuniform float uMoonSheen;\nvarying float vCloudLocalY;\n' +
+        'uniform vec3 uSunDir;\nuniform vec3 uCloudRimColor;\nuniform float uCloudRimStrength;\nuniform vec3 uCloudShadowColor;\nuniform float uMoonSheen;\nuniform float uStormDarken;\nvarying float vCloudLocalY;\n' +
         shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -1418,9 +1458,11 @@ export class WeatherSystem {
          float cForward = pow( max( dot( -cView, cSunView ), 0.0 ), 3.0 );
          float cSilver = pow( max( dot( -cView, cSunView ), 0.0 ), 7.0 );
          float cBelly = smoothstep( -0.85, 0.55, vCloudLocalY );
-         outgoingLight = mix( outgoingLight * 0.72 + uCloudShadowColor * 0.14, outgoingLight, cBelly );
+         float cBellyScale = mix( 0.72, 0.50, uStormDarken );
+         outgoingLight = mix( outgoingLight * cBellyScale + uCloudShadowColor * mix( 0.14, 0.18, uStormDarken ), outgoingLight, cBelly );
+         float cRimDamp = 1.0 - uStormDarken * 0.62;
          float cRim = cGrazing * ( 0.36 + 0.64 * cForward + 0.42 * cSilver ) + pow( cSunFace, 2.2 ) * ( 0.34 + 0.22 * cBelly );
-         outgoingLight += uCloudRimColor * uCloudRimStrength * cRim;
+         outgoingLight += uCloudRimColor * uCloudRimStrength * cRim * cRimDamp;
          float cLunarRim = cGrazing * ( 0.40 + 0.60 * cForward ) * uMoonSheen * 0.34;
          outgoingLight += vec3( 0.58, 0.74, 0.96 ) * cLunarRim;
          #include <opaque_fragment>`
@@ -1743,6 +1785,14 @@ export class WeatherSystem {
     this._atmosphereTelemetry.fogAltitudeScale = Number.isFinite(fogAltScale) ? fogAltScale : 1.0;
     const wt = this._computeWeatherTransition();
     this._atmosphereTelemetry.weatherTransition = Number.isFinite(wt) ? wt : 0;
+    const stormDarkenRaw = this.skyUniforms?.uStormDarken?.value ?? this._stormCloudDarkening;
+    this._atmosphereTelemetry.stormCloudDarkening = Number.isFinite(stormDarkenRaw)
+      ? Math.max(0, Math.min(1, stormDarkenRaw))
+      : 0;
+    const moonRimRaw = this._moonRimGlow;
+    this._atmosphereTelemetry.moonRimGlow = Number.isFinite(moonRimRaw)
+      ? Math.max(0, Math.min(1, moonRimRaw))
+      : 0;
     return this._atmosphereTelemetry;
   }
 
@@ -3299,6 +3349,9 @@ export class WeatherSystem {
 
     const weatherShaftScale = 1.0 * wClear + 0.08 * wRain + 0.55 * wWinter;
     const tierShaftScale = this._qualityTier === 'eco' ? 0.65 : 1.0;
+    const stormDarkenRaw = Math.pow(smoothstep01(wRain / 0.85), 1.35);
+    const stormDarken = Number.isFinite(stormDarkenRaw) ? Math.max(0, Math.min(1, stormDarkenRaw)) : 0;
+    this._stormCloudDarkening = stormDarken;
 
     // Update sky dome gradient, ridge, cirrus & cloud deck uniforms smoothly across weather weights
     if (this.skyUniforms) {
@@ -3383,12 +3436,15 @@ export class WeatherSystem {
 
       const deckStrClear = lerpNum(a.cloudDeckStrength, b.cloudDeckStrength, t);
       this.skyUniforms.uCloudDeckStrength.value = deckStrClear * wClear + 0.78 * wRain + 0.56 * wWinter;
+      this.skyUniforms.uStormDarken.value = stormDarken;
 
       // Milky Way zenith dust band & silver-blue moonlight atmospheric sheen
       this.skyUniforms.uNightBandStrength.value = smoothstep01((starsOpacity - 0.2) / 0.65) * 0.34 * wClear;
       const moonVis = 1.0 * wClear + 0.30 * wWinter;
-      this.skyUniforms.uMoonSheen.value =
-        moonVis * mw.nightW * handoffFade * smoothstep01((starsOpacity - 0.22) / 0.55);
+      const moonSheenRaw = moonVis * mw.nightW * handoffFade * smoothstep01((starsOpacity - 0.22) / 0.55);
+      const moonSheen = Number.isFinite(moonSheenRaw) ? Math.max(0, Math.min(1, moonSheenRaw)) : 0;
+      this.skyUniforms.uMoonSheen.value = moonSheen;
+      this._moonRimGlow = moonSheen;
       this.skyUniforms.uMoonHaloBoost.value = effectiveSeason === 'winter' ? 1.45 : 1.0;
       const solarHaloWeather = effectiveSeason === 'winter'
         ? (0.85 * wClear + 0.42 * wWinter)
@@ -3512,6 +3568,10 @@ export class WeatherSystem {
       this._blend3Hex('#738699', '#677487', '#243147', mw, this._cRain);
       this._blend3Hex('#e8eff7', '#e6d6d8', '#334361', mw, this._cWinter);
       this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this.cloudMat.color);
+      if (stormDarken > 0.001) {
+        this._blend3Hex('#4a5b6e', '#404d60', '#1d293d', mw, this._cTmp);
+        this.cloudMat.color.lerp(this._cTmp, stormDarken * (0.28 * (1.0 - 0.5 * mw.nightW)));
+      }
 
       lerpColorHex(a.cloudEmissive, b.cloudEmissive, t, this._cClear);
       this._blend3Hex('#4f6174', '#465266', '#152032', mw, this._cRain);
@@ -3624,7 +3684,14 @@ export class WeatherSystem {
     this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cValleyMist);
     const valleyMistOpacity = mistOpClear * wClear + mistOpRain * wRain + mistOpWinter * wWinter;
     this._valleyMistOpacity = Number.isFinite(valleyMistOpacity) ? Math.max(0, Math.min(1, valleyMistOpacity)) : 0;
-    this.terrain?.setValleyMistMood?.(this._valleyMistOpacity, this._cValleyMist, sunGlowColor);
+    this._cMistRim.copy(sunGlowColor);
+    const moonSheenVal = this.skyUniforms ? this.skyUniforms.uMoonSheen.value : this._moonRimGlow;
+    if (moonSheenVal > 0.002) {
+      const lunarMistBlend = Math.min(0.85, moonSheenVal * (0.55 + 0.35 * mw.nightW));
+      this._cMistRim.lerp(this._cMoonMistTint, lunarMistBlend);
+      this._cValleyMist.lerp(this._cMoonMistTint, Math.min(0.32, moonSheenVal * 0.28 * mw.nightW));
+    }
+    this.terrain?.setValleyMistMood?.(this._valleyMistOpacity, this._cValleyMist, this._cMistRim);
 
     // Capture exact baseline values for rainstorm sheet-lightning flashes & cloud dapple
     if (this.skyUniforms) {

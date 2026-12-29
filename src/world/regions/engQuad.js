@@ -1129,14 +1129,83 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   }
 
   // 3-tier granite amphitheater seating steps, built in 6m grounded segments that follow the slope
+  // Upgraded with slatted timber seat-top inserts, dark-steel brackets, bronze step-nosing & under-step evening glow
+  const ampBracketGeo = new THREE.BoxGeometry(0.62, 0.045, 0.055);
+  const ampNosingGeo = new THREE.BoxGeometry(0.05, 0.022, 5.92);
+  const ampGlowGeo = new THREE.BoxGeometry(0.032, 0.026, 5.6);
+  const ampBulbMat = shared.engLanternBulbMat || bollardGlow;
+  const ampBronzeMat = shared.bronzeTrim || steelRail;
   for (let s = 0; s < 3; s++) {
     const tierH = 0.42 * (3 - s);
     const tx = -34.0 - s * 0.85;
     for (let seg = -1; seg <= 1; seg++) {
       const tz = 1.5 + seg * 6;
       const base = gy(tx, tz);
+      const topY = base + tierH;
       addBox(g, 0.85, tierH + 0.6, 5.98, plazaStone, tx, base + (tierH - 0.6) / 2, tz, false, true);
+      // Brushed-bronze step-nosing strip & recessed warm under-step glow strip along west leading edge
+      const nos = new THREE.Mesh(ampNosingGeo, ampBronzeMat);
+      nos.position.set(tx - 0.41, topY + 0.011, tz);
+      g.add(nos);
+      const glw = new THREE.Mesh(ampGlowGeo, ampBulbMat);
+      glw.position.set(tx - 0.43, topY - 0.055, tz);
+      g.add(glw);
+      // Warm timber slatted seat-top inserts clear of handrails at rz = -7.2, 1.5, 10.2
+      const subRuns = seg === 0 ? [[tz - 1.55, 2.35], [tz + 1.55, 2.35]] : [[tz + (seg === -1 ? 0.25 : -0.25), 4.8]];
+      for (const [subZ, subLen] of subRuns) {
+        for (const ox of [-0.18, 0.02, 0.22]) {
+          addBox(g, 0.14, 0.04, subLen, shared.warmWood, tx + ox, topY + 0.055, subZ, false, true);
+        }
+        for (const bOff of [-subLen * 0.36, 0, subLen * 0.36]) {
+          const brk = new THREE.Mesh(ampBracketGeo, shared.steelDark);
+          brk.position.set(tx + 0.02, topY + 0.022, subZ + bOff);
+          g.add(brk);
+        }
+      }
     }
+  }
+  // Grounded brushed-steel drinking-fountain & bottle-filler pedestal + bronze Cornell CIS plaza medallion (West/South junction)
+  {
+    const fx = -16.2;
+    const fz = 11.2;
+    const fy = gy(fx, fz) + 0.08;
+    const df = new THREE.Group();
+    df.position.set(fx, fy, fz);
+    addBox(df, 0.64, 0.6, 0.64, shared.bluestone, 0, -0.28, 0, false, true);
+    addBox(df, 0.36, 1.18, 0.36, shared.silverPanel, 0, 0.59, 0, true, true);
+    addBox(df, 0.28, 0.42, 0.14, shared.steelDark, -0.14, 0.88, 0, false, false);
+    addBox(df, 0.38, 0.08, 0.38, shared.steelDark, 0, 1.21, 0, false, false);
+    addBox(df, 0.34, 0.06, 0.32, shared.silverPanel, -0.32, 0.78, 0, true, true);
+    addBox(df, 0.26, 0.05, 0.24, shared.steelDark, -0.32, 0.82, 0, false, false);
+    g.add(df);
+
+    const mx = -24.8;
+    const mz = 10.2;
+    const my = gy(mx, mz) + 0.095;
+    const cisMed = new THREE.Group();
+    cisMed.position.set(mx, my, mz);
+    cisMed.rotation.set(
+      Math.atan2(gy(mx, mz - 0.8) - gy(mx, mz + 0.8), 1.6),
+      0,
+      Math.atan2(gy(mx + 0.8, mz) - gy(mx - 0.8, mz), 1.6)
+    );
+    const medOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.18, 0.04, 8), shared.bluestone);
+    medOuter.position.y = -0.01;
+    cisMed.add(medOuter);
+    const medRing = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.98, 0.02, 8), ampBronzeMat);
+    medRing.position.y = 0.012;
+    cisMed.add(medRing);
+    const medCore = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.024, 16), shared.steelDark);
+    medCore.position.y = 0.016;
+    cisMed.add(medCore);
+    const cisRayGeo = new THREE.BoxGeometry(1.66, 0.016, 0.065);
+    for (let ri = 0; ri < 4; ri++) {
+      const r = new THREE.Mesh(cisRayGeo, ri < 2 ? shared.steelDark : ampBronzeMat);
+      r.position.y = 0.018;
+      r.rotation.y = (ri * Math.PI) / 4;
+      cisMed.add(r);
+    }
+    g.add(cisMed);
   }
   // Brushed-steel handrails stepping down the amphitheater
   for (const rz of [-7.2, 1.5, 10.2]) {
@@ -2554,7 +2623,12 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
     rambleSlabs.push({ cx, cz, topY });
   }
 
-  // 1b. Weathered bluestone seat-wall copings & flush storm drainage grates along Bowers-Gates Green ramble
+  // 1b. Weathered bluestone seat-wall copings, warm under-coping glow strips, bronze skate-deterrent studs & grates
+  const bowersGlowMat = shared.engLanternBulbMat || shared.warmWood;
+  const bowersBronzeMat = shared.bronzeTrim || shared.steelDark;
+  const wallGlowGeo = new THREE.BoxGeometry(3.48, 0.028, 0.036);
+  const wallHaloGeo = new THREE.SphereGeometry(0.24, 8, 6);
+  const skateStudGeo = new THREE.BoxGeometry(0.055, 0.036, 0.18);
   for (let i = 1; i < rambleSlabs.length - 1; i += 2) {
     const sl = rambleSlabs[i];
     const wx = sl.cx + nx * 1.65;
@@ -2566,6 +2640,23 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
     sw.rotation.y = 0.431;
     const cap = addBox(g, 3.74, 0.09, 0.66, shared.bluestone, wx, wallTop + 0.045, wz, false, true);
     cap.rotation.y = 0.431;
+    // Recessed warm under-coping evening accent strip facing the ramble (-n) + subtle warmHalo
+    const glw = new THREE.Mesh(wallGlowGeo, bowersGlowMat);
+    glw.position.set(wx - nx * 0.30, wallTop - 0.02, wz - nz * 0.30);
+    glw.rotation.y = 0.431;
+    g.add(glw);
+    for (const hOff of [-1.1, 1.1]) {
+      const wh = new THREE.Mesh(wallHaloGeo, shared.warmHalo);
+      wh.position.set(wx + ux * hOff - nx * 0.36, wallTop - 0.01, wz + uz * hOff - nz * 0.36);
+      g.add(wh);
+    }
+    // Bronze end-scroll skate-deterrent studs along the bluestone coping edge
+    for (const sOff of [-1.55, -0.78, 0, 0.78, 1.55]) {
+      const stud = new THREE.Mesh(skateStudGeo, bowersBronzeMat);
+      stud.position.set(wx + ux * sOff - nx * 0.22, wallTop + 0.105, wz + uz * sOff - nz * 0.22);
+      stud.rotation.y = 0.431;
+      g.add(stud);
+    }
   }
   for (const idx of [0, 4, rambleSlabs.length - 1]) {
     const sl = rambleSlabs[idx];
@@ -2596,6 +2687,16 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
   const tblTopGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.06, 14);
   const stoolLegGeo = new THREE.CylinderGeometry(0.04, 0.055, 0.46, 6);
   const stoolSeatGeo = new THREE.CylinderGeometry(0.22, 0.2, 0.05, 10);
+  const lapBaseGeo = new THREE.BoxGeometry(0.32, 0.016, 0.22);
+  const lapLidGeo = new THREE.BoxGeometry(0.32, 0.21, 0.014);
+  const lapScrGeo = new THREE.BoxGeometry(0.28, 0.17, 0.008);
+  const bowMugGeo = new THREE.CylinderGeometry(0.038, 0.032, 0.088, 8);
+  const bowBookGeo = new THREE.BoxGeometry(0.20, 0.022, 0.15);
+  const bowPageGeo = new THREE.BoxGeometry(0.185, 0.012, 0.14);
+  const bowLanBaseGeo = new THREE.CylinderGeometry(0.044, 0.052, 0.026, 8);
+  const bowLanLensGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.095, 8);
+  const bowLanCapGeo = new THREE.ConeGeometry(0.048, 0.04, 8);
+  const bowLanHaloGeo = new THREE.SphereGeometry(0.18, 8, 6);
 
   const cafeCoords = [
     [312.3, 416.6],
@@ -2630,6 +2731,52 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
     tTop.position.y = 0.76;
     enableShadows(tTop, true, true);
     setGroup.add(tTop);
+
+    // Tabletop micro-props at top +0.79: open laptop silhouette, ceramic coffee mug, notebook & compact warm table lantern
+    const topY = 0.79;
+    const lapGroup = new THREE.Group();
+    lapGroup.position.set(-0.14, topY, -0.10);
+    lapGroup.rotation.y = 0.45 + i * 0.75;
+    const lBase = new THREE.Mesh(lapBaseGeo, shared.silverPanel);
+    lBase.position.y = 0.008;
+    lapGroup.add(lBase);
+    const lLid = new THREE.Mesh(lapLidGeo, shared.silverPanel);
+    lLid.position.set(0, 0.11, -0.12);
+    lLid.rotation.x = -0.22;
+    lapGroup.add(lLid);
+    const lScr = new THREE.Mesh(lapScrGeo, shared.steelDark);
+    lScr.position.set(0, 0.11, -0.112);
+    lScr.rotation.x = -0.22;
+    lapGroup.add(lScr);
+    setGroup.add(lapGroup);
+
+    const mug = new THREE.Mesh(bowMugGeo, shared.limestone);
+    mug.position.set(0.24, topY + 0.044, -0.14);
+    setGroup.add(mug);
+
+    const nb = new THREE.Mesh(bowBookGeo, i % 2 === 0 ? shared.carnelian : shared.steelDark);
+    nb.position.set(0.18, topY + 0.011, 0.20);
+    nb.rotation.y = -0.3 + i * 0.4;
+    setGroup.add(nb);
+    const np = new THREE.Mesh(bowPageGeo, shared.limestone);
+    np.position.set(0.18, topY + 0.025, 0.20);
+    np.rotation.y = -0.22 + i * 0.4;
+    setGroup.add(np);
+
+    const lx = -0.22;
+    const lz = 0.22;
+    const lb = new THREE.Mesh(bowLanBaseGeo, shared.steelDark);
+    lb.position.set(lx, topY + 0.013, lz);
+    setGroup.add(lb);
+    const ll = new THREE.Mesh(bowLanLensGeo, bowersGlowMat);
+    ll.position.set(lx, topY + 0.073, lz);
+    setGroup.add(ll);
+    const lc = new THREE.Mesh(bowLanCapGeo, shared.steelDark);
+    lc.position.set(lx, topY + 0.14, lz);
+    setGroup.add(lc);
+    const lh = new THREE.Mesh(bowLanHaloGeo, shared.warmHalo);
+    lh.position.set(lx, topY + 0.08, lz);
+    setGroup.add(lh);
 
     for (let s = 0; s < 3; s++) {
       const ang = (s / 3) * Math.PI * 2 + 0.4 + i * 0.3;
@@ -3926,6 +4073,19 @@ export function buildRegion(ctx) {
   const nightEmissives = [];
   const animatedRefs = {};
 
+  const engLanternBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff2cc,
+    emissive: 0xffb84d,
+    emissiveIntensity: 0.16,
+    roughness: 0.22,
+    metalness: 0.05,
+    userData: { nightEmitter: true, noBake: true, noFastMatte: true },
+  });
+  nightEmissives.push({ mat: engLanternBulbMat, day: 0.16, sunset: 0.92, night: 1.42 });
+  const engBronzeTrimMat = new THREE.MeshStandardMaterial({ color: 0xb68a48, roughness: 0.36, metalness: 0.78 });
+  shared.engLanternBulbMat = engLanternBulbMat;
+  shared.bronzeTrim = engBronzeTrimMat;
+
   // Build all 5 authentic Engineering Quad & CIS landmarks
   const gates = buildGatesHall(ctx, shared, nightEmissives, animatedRefs);
   group.add(gates.group);
@@ -3958,16 +4118,6 @@ export function buildRegion(ctx) {
   // ROUND 9 CRAFT: Engineering Quad Stone Landings, Bronze Plaques,
   // Shared-Bulb Dusk Lanterns & Seasonal Planter/Bench Pairs
   // =========================================================================
-  const engLanternBulbMat = new THREE.MeshStandardMaterial({
-    color: 0xfff2cc,
-    emissive: 0xffb84d,
-    emissiveIntensity: 0.16,
-    roughness: 0.22,
-    metalness: 0.05,
-    userData: { nightEmitter: true, noBake: true, noFastMatte: true },
-  });
-  nightEmissives.push({ mat: engLanternBulbMat, day: 0.16, sunset: 0.92, night: 1.42 });
-
   const engSeasonalLeafMat = new THREE.MeshStandardMaterial({
     color: 0x3b6e38,
     roughness: 0.84,
@@ -3981,7 +4131,6 @@ export function buildRegion(ctx) {
     userData: { noBake: true, noFastMatte: true },
   });
   const engPlanterSoilMat = new THREE.MeshStandardMaterial({ color: 0x34281f, roughness: 0.96, metalness: 0.0 });
-  const engBronzeTrimMat = new THREE.MeshStandardMaterial({ color: 0xb68a48, roughness: 0.36, metalness: 0.78 });
   const eBulbBase = new THREE.Color(0xffb84d);
   const eBulbDusk = new THREE.Color(0xff9224);
   const eLeafSpring = new THREE.Color(0x467a3c);

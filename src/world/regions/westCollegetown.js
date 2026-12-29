@@ -4783,6 +4783,26 @@ if (isGlass > 0.01) {
       divGroup.add(dHedge);
       group.add(divGroup);
     }
+    // Bronze curb-nosing & 4 cast-iron bike-hitch bollards along CTB patio north entrance rim (z=649.2, clear of planters)
+    {
+      const rimZ = 649.2;
+      const rimY = ctbPatioDEM.maxDEM + 0.12;
+      const rimBaseH = rimY - (ctbPatioDEM.minDEM - 0.55);
+      addShared(group, new THREE.BoxGeometry(15.6, rimBaseH, 0.24), mat.bluestone, cx, rimY - rimBaseH * 0.5, rimZ, false, true);
+      addShared(group, new THREE.BoxGeometry(15.6, 0.032, 0.09), mat.bronze, cx, rimY + 0.016, rimZ - 0.08, false, true);
+      const hitchPostGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.88, 8);
+      const hitchCollarGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.06, 8);
+      const hitchRingGeo = new THREE.TorusGeometry(0.14, 0.022, 6, 14);
+      const hitchFootGeo = new THREE.CylinderGeometry(0.13, 0.15, 0.65, 8);
+      for (const hx of [-115.0, -110.2, -105.8, -101.0]) {
+        const hDEM = sampleFootprintDEM(hx, rimZ, 0.35, 0.35, 0);
+        const hy = Math.max(hDEM.maxDEM + 0.12, rimY);
+        addShared(group, hitchFootGeo, mat.bluestone, hx, hy - 0.30, rimZ, false, true);
+        addShared(group, hitchPostGeo, mat.darkMetal, hx, hy + 0.44, rimZ, true, true);
+        addShared(group, hitchCollarGeo, mat.bronze, hx, hy + 0.84, rimZ, false, false);
+        addShared(group, hitchRingGeo, mat.darkMetal, hx, hy + 0.66, rimZ, false, false);
+      }
+    }
     addBikeRack(group, cx + 9.8, cz - 8.5, Math.PI / 2, 4);
     addParkedBikes(group, cx + 9.8, cz - 8.5, Math.PI / 2, 4, 4);
     addCampusLamppost(group, cx - 8.4, cz - 13.8, 3.9, true);
@@ -4872,6 +4892,70 @@ if (isGlass > 0.01) {
       kFinial.position.y = 4.35;
       kGroup.add(kFinial);
       group.add(kGroup);
+
+      // Grounded octagonal bluestone-and-walnut pocket gathering bench collar, 2 stone planter pedestals & bronze compass inlay
+      const collarDEM = sampleFootprintDEM(kx, kz, 3.6, 3.6, 0);
+      const collarTopY = collarDEM.maxDEM + 0.14;
+      const collarFootY = collarDEM.minDEM - 0.58;
+      const collarBaseH = collarTopY + 0.40 - collarFootY;
+      const cCollar = new THREE.Group();
+      cCollar.position.set(kx, 0, kz);
+      const segBaseGeo = new THREE.BoxGeometry(1.16, collarBaseH, 0.54);
+      const segCapGeo = new THREE.BoxGeometry(1.22, 0.06, 0.60);
+      const segSlatGeo = new THREE.BoxGeometry(1.14, 0.04, 0.15);
+      const segGlowGeo = new THREE.BoxGeometry(1.04, 0.026, 0.032);
+      for (let si = 0; si < 8; si++) {
+        const ang = (si * Math.PI) / 4;
+        const sg = new THREE.Group();
+        sg.rotation.y = ang;
+        addShared(sg, segBaseGeo, mat.bluestone, 0, collarFootY + collarBaseH * 0.5, 1.48, true, true);
+        addShared(sg, segCapGeo, mat.vermontMarble, 0, collarTopY + 0.43, 1.48, false, true);
+        for (const zOff of [-0.17, 0, 0.17]) {
+          addShared(sg, segSlatGeo, mat.walnut, 0, collarTopY + 0.48, 1.48 + zOff, true, true);
+        }
+        addShared(sg, segGlowGeo, mat.lampGlobe, 0, collarTopY + 0.37, 1.77, false, false);
+        cCollar.add(sg);
+      }
+      group.add(cCollar);
+
+      // 2 grounded stone planter pedestals flanking the clock kiosk
+      const plCapGeo = new THREE.BoxGeometry(0.92, 0.09, 0.92);
+      const plBushGeo = new THREE.DodecahedronGeometry(0.36, 1);
+      for (const [px, pz] of [[-98.0, 669.6], [-98.0, 675.4]]) {
+        const pDEM = sampleFootprintDEM(px, pz, 0.96, 0.96, 0);
+        const pFootY = pDEM.minDEM - 0.58;
+        const pTopY = pDEM.maxDEM + 0.14;
+        const pH = pTopY + 0.72 - pFootY;
+        const pg = new THREE.Group();
+        pg.position.set(px, 0, pz);
+        addShared(pg, new THREE.BoxGeometry(0.82, pH, 0.82), mat.bluestone, 0, pFootY + pH * 0.5, 0, true, true);
+        addShared(pg, plCapGeo, mat.vermontMarble, 0, pTopY + 0.76, 0, false, true);
+        addShared(pg, plBushGeo, mat.boxwood, 0, pTopY + 1.06, 0, true, true);
+        group.add(pg);
+      }
+
+      // Bronze sidewalk compass inlay at (-102.5, 671.5)
+      {
+        const mx = -102.5;
+        const mz = 671.5;
+        const my = getH(mx, mz) + 0.06;
+        const comp = new THREE.Group();
+        comp.position.set(mx, my, mz);
+        comp.rotation.set(
+          Math.atan2(getH(mx, mz - 0.8) - getH(mx, mz + 0.8), 1.6),
+          0,
+          Math.atan2(getH(mx + 0.8, mz) - getH(mx - 0.8, mz), 1.6)
+        );
+        addShared(comp, new THREE.CylinderGeometry(1.06, 1.12, 0.05, 8), mat.bluestone, 0, -0.015, 0, false, true);
+        addShared(comp, new THREE.CylinderGeometry(0.92, 0.95, 0.022, 8), mat.bronze, 0, 0.012, 0, false, true);
+        addShared(comp, new THREE.CylinderGeometry(0.68, 0.68, 0.026, 20), mat.gold, 0, 0.015, 0, false, true);
+        const cRayGeo = new THREE.BoxGeometry(1.36, 0.018, 0.065);
+        for (let ri = 0; ri < 4; ri++) {
+          const r = addShared(comp, cRayGeo, ri < 2 ? mat.darkMetal : mat.bronze, 0, 0.022, 0, false, true);
+          r.rotation.y = (ri * Math.PI) / 4;
+        }
+        group.add(comp);
+      }
     }
 
     // 3 overhead pedestrian catenary festoon spans across College Ave Cafe Row (z=644, 666, 678)
@@ -5803,6 +5887,18 @@ if (isGlass > 0.01) {
         sideCurb.position.set(side * (tr.w * 0.5 - 0.23), 0.24, 0);
         sideCurb.castShadow = true;
         tGroup.add(sideCurb);
+        // Recessed warm evening accent strip tucked beneath inner edge of side Vermont marble seat-curb
+        const sideStrip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.028, tr.d - 0.92), mat.lampGlobe);
+        sideStrip.position.set(side * (tr.w * 0.5 - 0.47), 0.04, 0.22);
+        tGroup.add(sideStrip);
+      }
+      // Recessed warm evening accent strip & soft halo beads tucked beneath north Vermont marble seat-curb
+      const northStrip = new THREE.Mesh(new THREE.BoxGeometry(tr.w - 0.92, 0.028, 0.032), mat.lampGlobe);
+      northStrip.position.set(0, 0.04, -tr.d * 0.5 + 0.47);
+      tGroup.add(northStrip);
+      const curbHaloGeo = new THREE.SphereGeometry(0.24, 8, 6);
+      for (const hx of [-5.2, 0, 5.2]) {
+        addShared(tGroup, curbHaloGeo, mat.lampHalo, hx, 0.09, -tr.d * 0.5 + 0.52, false, false);
       }
       group.add(tGroup);
     }
@@ -5853,6 +5949,19 @@ if (isGlass > 0.01) {
       [-84, 583.8, true, 1],
       [-78, 583.6, false, 1],
     ];
+    // Shared-geometry bistro chairs & tabletop micro-props for the 4 Schwartz Plaza umbrella tables
+    const bistroSeatGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.04, 10);
+    const bistroLegGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.46, 6);
+    const bistroBraceGeo = new THREE.BoxGeometry(0.32, 0.02, 0.02);
+    const bistroBackPostGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.42, 6);
+    const bistroBackSlatGeo = new THREE.BoxGeometry(0.36, 0.08, 0.025);
+    const swMugGeo = new THREE.CylinderGeometry(0.038, 0.032, 0.088, 8);
+    const swStandBaseGeo = new THREE.BoxGeometry(0.09, 0.022, 0.06);
+    const swPlaybillGeo = new THREE.BoxGeometry(0.11, 0.16, 0.014);
+    const swVotiveBaseGeo = new THREE.CylinderGeometry(0.044, 0.052, 0.026, 8);
+    const swVotiveGlassGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.095, 8);
+    const swVotiveCapGeo = new THREE.ConeGeometry(0.048, 0.04, 8);
+    const swVotiveHaloGeo = new THREE.SphereGeometry(0.18, 8, 6);
     for (const [ux, uz, isRed, trIdx] of plazaUmbrellas) {
       const uy = Math.max(getH(ux, uz), swTerraces[trIdx].topY);
       const uGroup = new THREE.Group();
@@ -5873,6 +5982,37 @@ if (isGlass > 0.01) {
       canopy.position.y = 2.78;
       canopy.castShadow = true;
       uGroup.add(canopy);
+      // 2 bistro chairs with wrought-iron cross-braces
+      for (const side of [-1, 1]) {
+        const ch = new THREE.Group();
+        ch.position.set(side * 0.94, 0, 0);
+        ch.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+        addShared(ch, bistroSeatGeo, mat.walnut, 0, 0.46, 0, true, true);
+        for (const lx of [-0.14, 0.14]) {
+          for (const lz of [-0.14, 0.14]) {
+            addShared(ch, bistroLegGeo, mat.darkMetal, lx, 0.23, lz, false, false);
+          }
+          addShared(ch, bistroBackPostGeo, mat.darkMetal, lx, 0.68, -0.17, false, false);
+        }
+        const br1 = addShared(ch, bistroBraceGeo, mat.darkMetal, 0, 0.22, 0, false, false);
+        br1.rotation.y = Math.PI / 4;
+        const br2 = addShared(ch, bistroBraceGeo, mat.darkMetal, 0, 0.22, 0, false, false);
+        br2.rotation.y = -Math.PI / 4;
+        addShared(ch, bistroBackSlatGeo, mat.walnut, 0, 0.80, -0.17, false, false);
+        addShared(ch, bistroBackSlatGeo, mat.walnut, 0, 0.67, -0.17, false, false);
+        uGroup.add(ch);
+      }
+      // Tabletop micro-props at top +0.795: ceramic mugs, playbill/menu stand & warm votive reusing mat.festoonBulb
+      const topY = 0.795;
+      addShared(uGroup, swMugGeo, mat.white, -0.34, topY + 0.044, 0.14, false, false);
+      addShared(uGroup, swMugGeo, mat.white, 0.32, topY + 0.044, -0.16, false, false);
+      addShared(uGroup, swStandBaseGeo, mat.darkMetal, 0.26, topY + 0.011, 0.24, false, false);
+      const pb = addShared(uGroup, swPlaybillGeo, isRed ? mat.carnelian : mat.white, 0.26, topY + 0.092, 0.24, false, false);
+      pb.rotation.set(-0.18, -0.35, 0);
+      addShared(uGroup, swVotiveBaseGeo, mat.bronze, -0.22, topY + 0.013, -0.22, false, false);
+      addShared(uGroup, swVotiveGlassGeo, mat.festoonBulb, -0.22, topY + 0.073, -0.22, false, false);
+      addShared(uGroup, swVotiveCapGeo, mat.darkMetal, -0.22, topY + 0.14, -0.22, false, false);
+      addShared(uGroup, swVotiveHaloGeo, mat.lampHalo, -0.22, topY + 0.08, -0.22, false, false);
       group.add(uGroup);
     }
 

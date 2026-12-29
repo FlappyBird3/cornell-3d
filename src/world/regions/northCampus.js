@@ -3,7 +3,77 @@ import * as THREE from 'three';
 const northGlassUniforms = {
   uNightGlow: { value: 0 },
   uRainWet: { value: 0 },
+  uDuskWarmth: { value: 0 },
 };
+
+function softenHalo(mat) {
+  mat.customProgramCacheKey = () => 'cornell-soft-halo-v1';
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHaloN = normalize(normalMatrix * normal);\nvHaloV = normalize(-mvPosition.xyz);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
+      .replace('#include <opaque_fragment>', 'float haloF = clamp(dot(normalize(vHaloN), normalize(vHaloV)), 0.0, 1.0);\ndiffuseColor.a *= haloF * haloF * haloF;\n#include <opaque_fragment>');
+  };
+}
+
+function smoothstepRange(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function computeContinuousGlow(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const isNight = Boolean(state && state.isNight);
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return isNight ? 1.0 : (tp === 'sunset' ? 0.62 : 0.0);
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  if (h >= 7.25 && h <= 16.75) return 0.0;
+  if (h > 16.75 && h <= 18.5) return 0.62 * smoothstepRange(16.75, 18.5, h);
+  if (h > 18.5 && h <= 20.5) return 0.62 + 0.38 * smoothstepRange(18.5, 20.5, h);
+  if (h > 20.5 || h < 5.0) return 1.0;
+  return 1.0 - smoothstepRange(5.0, 7.25, h);
+}
+
+function computeDuskWarmth(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return tp === 'sunset' ? 1.0 : 0.0;
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  const d = (h - 18.75) / 1.35;
+  return Math.exp(-d * d);
+}
+
+function makeGlowSpriteTexture(
+  innerRgba = 'rgba(255,232,178,1)',
+  midRgba = 'rgba(255,180,90,0.42)',
+  outerRgba = 'rgba(255,140,40,0)'
+) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, innerRgba);
+  grad.addColorStop(0.45, midRgba);
+  grad.addColorStop(1, outerRgba);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
   if (typeof document === 'undefined') return { map: null, bumpMap: null, roughnessMap: null };
@@ -197,10 +267,11 @@ function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
 function patchNorthGlassShader(mat, variant = 'day') {
   const isGothic = variant === 'gothic';
   const isAtrium = variant === 'atrium';
-  mat.customProgramCacheKey = () => 'cornell-north-glass-v2-' + variant;
+  mat.customProgramCacheKey = () => 'cornell-north-glass-v3-' + variant;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightGlow = northGlassUniforms.uNightGlow;
     shader.uniforms.uRainWet = northGlassUniforms.uRainWet;
+    shader.uniforms.uDuskWarmth = northGlassUniforms.uDuskWarmth;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -227,6 +298,7 @@ function patchNorthGlassShader(mat, variant = 'day') {
         `#include <common>
         uniform float uNightGlow;
         uniform float uRainWet;
+        uniform float uDuskWarmth;
         varying vec3 vNorthWPos;
         varying vec3 vNorthWNorm;`
       )
@@ -288,7 +360,9 @@ function patchNorthGlassShader(mat, variant = 'day') {
 
         vec3 nSky = mix(vec3(0.56, 0.74, 0.94), vec3(0.90, 0.54, 0.32), smoothstep(0.12, 0.65, uNightGlow) * (1.0 - smoothstep(0.65, 1.0, uNightGlow)));
         nSky = mix(nSky, vec3(0.10, 0.16, 0.28), smoothstep(0.62, 1.0, uNightGlow));
+        nSky = mix(nSky, vec3(0.95, 0.56, 0.28), uDuskWarmth * 0.45);
         vec3 nWarm = mix(vec3(1.0, 0.74, 0.38), vec3(1.0, 0.88, 0.64), nHash2);
+        nWarm = mix(nWarm, vec3(1.0, 0.62, 0.26), uDuskWarmth * 0.62);
         vec3 nFrameCol = ${isGothic ? 'vec3(0.11, 0.11, 0.12)' : isAtrium ? 'vec3(0.18, 0.20, 0.23)' : 'vec3(0.76, 0.75, 0.72)'};
 
         float nPane = (1.0 - nFrame) * (1.0 - step(0.85, abs(nN.y)));
@@ -511,9 +585,34 @@ export function buildRegion(ctx) {
     }),
   };
 
+  softenHalo(mat.warmHalo);
+  softenHalo(mat.amberHalo);
   patchNorthGlassShader(mat.glassDay, 'day');
   patchNorthGlassShader(mat.warmWindow, 'gothic');
   patchNorthGlassShader(mat.atriumGlass, 'atrium');
+
+  const bridgeLanternSpriteTex = makeGlowSpriteTexture(
+    'rgba(255,232,178,1)',
+    'rgba(255,180,90,0.42)',
+    'rgba(255,140,40,0)'
+  );
+  const bridgeLanternSpriteMat = new THREE.SpriteMaterial({
+    map: bridgeLanternSpriteTex || undefined,
+    color: 0xffd28a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: true,
+  });
+  const bridgeCrestAccentMat = new THREE.MeshStandardMaterial({
+    color: 0xffe2b4,
+    emissive: 0xffb352,
+    emissiveIntensity: 0.05,
+    roughness: 0.42,
+    metalness: 0.05,
+    userData: { keepPBR: true, noBake: true },
+  });
 
   const signMaterials = [];
   const waterfallSheets = [];
@@ -3925,6 +4024,28 @@ export function buildRegion(ctx) {
       }
     }
 
+    // 6 pairs of compact period bridge deck lanterns mounted cleanly on railing posts (0 PointLights)
+    const deckBracketGeo = new THREE.CylinderGeometry(0.05, 0.07, 0.14, 6);
+    const deckBulbGeo = new THREE.SphereGeometry(0.11, 8, 6);
+    const deckCapGeo = new THREE.ConeGeometry(0.14, 0.12, 6);
+    for (const dz of [-19.5, -11.7, -3.9, 3.9, 11.7, 19.5]) {
+      for (const sx of [-1.62, 1.62]) {
+        const bracket = new THREE.Mesh(deckBracketGeo, mat.jetBlack);
+        bracket.position.set(sx, 1.42, dz);
+        bridge.add(bracket);
+        const bulb = new THREE.Mesh(deckBulbGeo, mat.lampGlobe);
+        bulb.position.set(sx, 1.56, dz);
+        bridge.add(bulb);
+        const lCap = new THREE.Mesh(deckCapGeo, mat.jetBlack);
+        lCap.position.set(sx, 1.70, dz);
+        bridge.add(lCap);
+        const deckSprite = new THREE.Sprite(bridgeLanternSpriteMat);
+        deckSprite.position.set(sx, 1.56, dz);
+        deckSprite.scale.set(1.25, 1.25, 1);
+        bridge.add(deckSprite);
+      }
+    }
+
     // Under-deck steel Warren stiffening truss along both deck edges (x = ±1.68) with instanced diagonals
     const trussTopY = -0.18;
     const trussBotY = -1.28;
@@ -3995,9 +4116,22 @@ export function buildRegion(ctx) {
           brace.rotation.z = dir * ang;
         }
       }
-      // Crisp white & carnelian Cornell bridge crest
+      // Crisp white & carnelian Cornell bridge crest + warm uplight accent strip beneath it
       addBox(bridge, 1.4, 0.65, 0.44, mat.crispWhite, 0, towerH - 0.9, tz, false);
       addBox(bridge, 1.0, 0.35, 0.48, mat.carnelian, 0, towerH - 0.9, tz, false);
+      addBox(bridge, 1.28, 0.06, 0.50, bridgeCrestAccentMat, 0, towerH - 1.32, tz, false);
+      // Warm bronze pendant portal lantern centered beneath lowest H-frame cross-beam (>2.8m headroom)
+      addCyl(bridge, 0.03, 0.03, 0.14, 6, mat.jetBlack, 0, 3.18, tz, false);
+      const portalCap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.14, 6), mat.jetBlack);
+      portalCap.position.set(0, 3.14, tz);
+      bridge.add(portalCap);
+      const portalBulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), mat.lampGlobe);
+      portalBulb.position.set(0, 3.05, tz);
+      bridge.add(portalBulb);
+      const portalSprite = new THREE.Sprite(bridgeLanternSpriteMat);
+      portalSprite.position.set(0, 3.05, tz);
+      portalSprite.scale.set(2.1, 2.1, 1);
+      bridge.add(portalSprite);
     }
 
     // Sweeping catenary suspension cables anchored into sloped cable anchorage blocks at z = ±(halfSpan + 2.4)
@@ -4084,6 +4218,10 @@ export function buildRegion(ctx) {
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat.lampGlobe);
         globe.position.set(px, pShaftTop + 0.48, lz);
         bridge.add(globe);
+        const pierSprite = new THREE.Sprite(bridgeLanternSpriteMat);
+        pierSprite.position.set(px, pShaftTop + 0.48, lz);
+        pierSprite.scale.set(1.85, 1.85, 1);
+        bridge.add(pierSprite);
         const cap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 8), mat.jetBlack);
         cap.position.set(px, pShaftTop + 0.74, lz);
         bridge.add(cap);
@@ -5885,6 +6023,15 @@ export function buildRegion(ctx) {
   // ---------------------------------------------------------------------------
   // Animations: Waterfalls, Mist, Louie's Steam & Students, Day/Night Emissives
   // ---------------------------------------------------------------------------
+  const northLampBase = new THREE.Color(0xffd27a);
+  const northLampDusk = new THREE.Color(0xff9b34);
+  const northWarmHaloBase = new THREE.Color(0xffc966);
+  const northWarmHaloDusk = new THREE.Color(0xff9e32);
+  const northAmberHaloBase = new THREE.Color(0xffb85c);
+  const northAmberHaloDusk = new THREE.Color(0xff8e28);
+  const northBridgeSpriteBase = new THREE.Color(0xffd28a);
+  const northBridgeSpriteDusk = new THREE.Color(0xff9a34);
+
   animatables.push({
     update(t, dt = 0.016, state = {}) {
       const isNight = Boolean(state.isNight);
@@ -5930,24 +6077,38 @@ export function buildRegion(ctx) {
         balchClockHands.minutePivot.rotation.z = -((totalHours % 1) * Math.PI * 2);
       }
 
-      // 5. Smooth day/sunset/night responsive window, lantern, festoon bulb, and sign glow
-      const glow = isNight ? 1 : state.timePreset === 'sunset' ? 0.65 : 0;
+      // 5. Continuous golden-hour & night responsive window, lantern, festoon bulb, and sign glow
+      const glow = computeContinuousGlow(state);
+      const duskWarmth = computeDuskWarmth(state);
+      const duskSeg = Math.min(1, glow / 0.62);
+      const nightSeg = glow > 0.62 ? Math.min(1, (glow - 0.62) / 0.38) : 0;
       const wetTarget = isRain ? 1 : 0;
       const alpha = dt > 0 ? Math.min(1, dt * 5) : 1;
       const lerpTo = (cur, target) => cur + (target - cur) * alpha;
       northGlassUniforms.uNightGlow.value = lerpTo(northGlassUniforms.uNightGlow.value, glow);
       northGlassUniforms.uRainWet.value = lerpTo(northGlassUniforms.uRainWet.value, wetTarget);
-      mat.warmWindow.emissiveIntensity = lerpTo(mat.warmWindow.emissiveIntensity, 0.03 + (1.38 - 0.03) * glow);
-      mat.atriumGlass.emissiveIntensity = lerpTo(mat.atriumGlass.emissiveIntensity, 0.03 + (1.08 - 0.03) * glow);
-      mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.30 + (1.95 - 0.30) * glow);
-      mat.interiorGlow.emissiveIntensity = lerpTo(mat.interiorGlow.emissiveIntensity, 0.45 + (1.75 - 0.45) * glow);
-      mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.15 + (2.35 - 0.15) * glow);
-      mat.warmHalo.opacity = lerpTo(mat.warmHalo.opacity, 0.20 * glow);
-      mat.amberHalo.opacity = lerpTo(mat.amberHalo.opacity, 0.22 * glow);
+      northGlassUniforms.uDuskWarmth.value = lerpTo(northGlassUniforms.uDuskWarmth.value, duskWarmth);
+      mat.lampGlobe.emissive.copy(northLampBase).lerp(northLampDusk, duskWarmth * 0.65);
+      mat.warmHalo.color.copy(northWarmHaloBase).lerp(northWarmHaloDusk, duskWarmth * 0.65);
+      mat.amberHalo.color.copy(northAmberHaloBase).lerp(northAmberHaloDusk, duskWarmth * 0.65);
+      bridgeLanternSpriteMat.color.copy(northBridgeSpriteBase).lerp(northBridgeSpriteDusk, duskWarmth * 0.65);
+      mat.warmWindow.emissiveIntensity = lerpTo(mat.warmWindow.emissiveIntensity, 0.04 + (0.96 - 0.04) * glow);
+      mat.atriumGlass.emissiveIntensity = lerpTo(mat.atriumGlass.emissiveIntensity, 0.04 + (0.86 - 0.04) * glow);
+      mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.18 + (1.42 - 0.18) * glow);
+      mat.interiorGlow.emissiveIntensity = lerpTo(mat.interiorGlow.emissiveIntensity, 0.18 + (1.12 - 0.18) * glow);
+      mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.12 + (1.48 - 0.12) * glow);
+      const warmHaloTarget = glow <= 0.62 ? 0.16 * duskSeg : 0.16 + (0.26 - 0.16) * nightSeg;
+      const amberHaloTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.28 - 0.18) * nightSeg;
+      mat.warmHalo.opacity = lerpTo(mat.warmHalo.opacity, warmHaloTarget);
+      mat.amberHalo.opacity = lerpTo(mat.amberHalo.opacity, amberHaloTarget);
+      const bridgeSpriteTarget = glow <= 0.62 ? 0.22 * duskSeg : 0.22 + (0.38 - 0.22) * nightSeg;
+      bridgeLanternSpriteMat.opacity = lerpTo(bridgeLanternSpriteMat.opacity, bridgeSpriteTarget);
+      const bridgeCrestTarget = glow <= 0.62 ? 0.04 + (0.52 - 0.04) * duskSeg : 0.52 + (0.88 - 0.52) * nightSeg;
+      bridgeCrestAccentMat.emissiveIntensity = lerpTo(bridgeCrestAccentMat.emissiveIntensity, bridgeCrestTarget);
       if (fuertesSlitGlowMat) {
-        fuertesSlitGlowMat.emissiveIntensity = lerpTo(fuertesSlitGlowMat.emissiveIntensity, 0.08 + (1.35 - 0.08) * glow);
+        fuertesSlitGlowMat.emissiveIntensity = lerpTo(fuertesSlitGlowMat.emissiveIntensity, 0.06 + (1.05 - 0.06) * glow);
       }
-      const signTarget = 0.24 + (1.05 - 0.24) * glow;
+      const signTarget = 0.16 + (0.88 - 0.16) * glow;
       for (const sm of signMaterials) {
         sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);
       }

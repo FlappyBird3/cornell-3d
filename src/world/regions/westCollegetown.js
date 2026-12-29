@@ -1235,6 +1235,7 @@ function makeStorefrontSpillTexture() {
 }
 
 function softenHalo(mat) {
+  mat.customProgramCacheKey = () => 'cornell-soft-halo-v1';
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
@@ -1243,6 +1244,63 @@ function softenHalo(mat) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
       .replace('#include <opaque_fragment>', 'float haloF = clamp(dot(normalize(vHaloN), normalize(vHaloV)), 0.0, 1.0);\ndiffuseColor.a *= haloF * haloF * haloF;\n#include <opaque_fragment>');
   };
+}
+
+function smoothstepRange(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function computeContinuousGlow(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const isNight = Boolean(state && state.isNight);
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return isNight ? 1.0 : (tp === 'sunset' ? 0.62 : 0.0);
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  if (h >= 7.25 && h <= 16.75) return 0.0;
+  if (h > 16.75 && h <= 18.5) return 0.62 * smoothstepRange(16.75, 18.5, h);
+  if (h > 18.5 && h <= 20.5) return 0.62 + 0.38 * smoothstepRange(18.5, 20.5, h);
+  if (h > 20.5 || h < 5.0) return 1.0;
+  return 1.0 - smoothstepRange(5.0, 7.25, h);
+}
+
+function computeDuskWarmth(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return tp === 'sunset' ? 1.0 : 0.0;
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  const d = (h - 18.75) / 1.35;
+  return Math.exp(-d * d);
+}
+
+function makeGlowSpriteTexture(
+  innerRgba = 'rgba(255,232,178,1)',
+  midRgba = 'rgba(255,180,90,0.42)',
+  outerRgba = 'rgba(255,140,40,0)'
+) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, innerRgba);
+  grad.addColorStop(0.45, midRgba);
+  grad.addColorStop(1, outerRgba);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 export function buildRegion(ctx) {
@@ -1275,12 +1333,14 @@ export function buildRegion(ctx) {
   const westWindowUniforms = {
     uNightGlow: { value: 0 },
     uRainWet: { value: 0 },
+    uDuskWarmth: { value: 0 },
   };
   const patchWestFacadeShader = (targetMat) => {
-    targetMat.customProgramCacheKey = () => 'cornell-west-facade-v2';
+    targetMat.customProgramCacheKey = () => 'cornell-west-facade-v3';
     targetMat.onBeforeCompile = (sh) => {
       sh.uniforms.uNightGlow = westWindowUniforms.uNightGlow;
       sh.uniforms.uRainWet = westWindowUniforms.uRainWet;
+      sh.uniforms.uDuskWarmth = westWindowUniforms.uDuskWarmth;
       sh.vertexShader = sh.vertexShader
         .replace(
           '#include <common>',
@@ -1293,7 +1353,7 @@ export function buildRegion(ctx) {
       sh.fragmentShader = sh.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uNightGlow;\nuniform float uRainWet;\nvarying vec3 vWestWPos;\nvarying vec3 vWestWNorm;'
+          '#include <common>\nuniform float uNightGlow;\nuniform float uRainWet;\nuniform float uDuskWarmth;\nvarying vec3 vWestWPos;\nvarying vec3 vWestWNorm;'
         )
         .replace(
           '#include <emissivemap_fragment>',
@@ -1330,6 +1390,7 @@ if (isGlass > 0.01) {
   vec3 skyRefl = mix(duskSky, vec3(0.10, 0.16, 0.26), smoothstep(0.65, 1.0, uNightGlow));
   float wetBoost = 1.0 + uRainWet * 0.42;
   vec3 warmTint = mix(vec3(1.0, 0.80, 0.48), vec3(0.94, 0.70, 0.38), rHash2);
+  warmTint = mix(warmTint, vec3(1.0, 0.64, 0.26), uDuskWarmth * 0.65);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * (0.76 + 0.28 * roomDepth), skyRefl, clamp(fresnel * 0.54 * wetBoost, 0.0, 0.72)), isGlass);
   totalEmissiveRadiance += warmTint * roomDepth * roomLit * (0.02 + uNightGlow * 0.56) * isGlass;
 }`
@@ -1490,6 +1551,29 @@ if (isGlass > 0.01) {
   softenHalo(mat.lampHalo);
   patchWestFacadeShader(mat.glassDark);
   patchWestFacadeShader(mat.warmGlow);
+
+  const warmGlowSpriteTex = makeGlowSpriteTexture(
+    'rgba(255,232,178,1)',
+    'rgba(255,180,90,0.42)',
+    'rgba(255,140,40,0)'
+  );
+  const warmGlowSpriteMat = new THREE.SpriteMaterial({
+    map: warmGlowSpriteTex || undefined,
+    color: 0xffd28a,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: true,
+  });
+  const cloisterUplightMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4bc,
+    emissive: 0xffb355,
+    emissiveIntensity: 0.05,
+    roughness: 0.42,
+    metalness: 0.05,
+    userData: { keepPBR: true, noBake: true },
+  });
 
   const storefrontGlowMat = new THREE.MeshStandardMaterial({
     color: '#ffe8b8',
@@ -2777,6 +2861,14 @@ if (isGlass > 0.01) {
       lanternHalo.castShadow = false;
       lanternHalo.receiveShadow = false;
       archGroup.add(lanternHalo);
+      const bakerLanternSprite = new THREE.Sprite(warmGlowSpriteMat);
+      bakerLanternSprite.position.set(bay.cx, 7.68, 0);
+      bakerLanternSprite.scale.set(1.85, 1.85, 1);
+      archGroup.add(bakerLanternSprite);
+      // Slim recessed vault uplight cove strip tucked under the triple-bay vault deck (clear of chains & piers)
+      const bakerCove = new THREE.Mesh(new THREE.BoxGeometry(bay.r * 1.35, 0.06, 0.10), cloisterUplightMat);
+      bakerCove.position.set(bay.cx, 9.25, 1.35);
+      archGroup.add(bakerCove);
       const bottomCap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.2, 6), mat.darkMetal);
       bottomCap.rotation.x = Math.PI;
       bottomCap.position.set(bay.cx, 7.34, 0);
@@ -3057,6 +3149,14 @@ if (isGlass > 0.01) {
       halo.castShadow = false;
       halo.receiveShadow = false;
       warMem.add(halo);
+      const cloisterSprite = new THREE.Sprite(warmGlowSpriteMat);
+      cloisterSprite.position.set(-268.95, cBase + 3.6, bz);
+      cloisterSprite.scale.set(1.85, 1.85, 1);
+      warMem.add(cloisterSprite);
+      // Slim recessed vault uplight cove strip tucked flush under the cloister spandrel deck
+      const coveStrip = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 3.2), cloisterUplightMat);
+      coveStrip.position.set(-268.62, cBase + 4.88, bz);
+      warMem.add(coveStrip);
     }
 
     // Continuous spandrel, cloister roof deck, limestone coping & crenellations
@@ -4062,6 +4162,12 @@ if (isGlass > 0.01) {
     const valance = new THREE.Mesh(new THREE.BoxGeometry(14.8, 0.36, 0.08), mat.darkMetal);
     valance.position.set(0, 3.42, -8.14);
     ctb.add(valance);
+    for (const sx of [-4.2, 0, 4.2]) {
+      const ctbCanopySprite = new THREE.Sprite(warmGlowSpriteMat);
+      ctbCanopySprite.position.set(sx, 3.35, -7.25);
+      ctbCanopySprite.scale.set(1.35, 1.35, 1);
+      ctb.add(ctbCanopySprite);
+    }
 
     // Iconic illuminated CTB fascia sign above the awning
     const signTex = getFittedSignTexture('CTB · COLLEGETOWN BAGELS', '#0B0B0D', '#FFFFFF', 512, 96);
@@ -4518,6 +4624,12 @@ if (isGlass > 0.01) {
         halo.castShadow = false;
         halo.receiveShadow = false;
         stall.add(halo);
+        if (lx === 0) {
+          const fasciaSprite = new THREE.Sprite(warmGlowSpriteMat);
+          fasciaSprite.position.set(0, 3.65, -0.38);
+          fasciaSprite.scale.set(1.35, 1.35, 1);
+          stall.add(fasciaSprite);
+        }
       }
 
       // Double-sided projecting blade sign facing +/-x along sidewalk (underside at y = 2.2 m)
@@ -6051,40 +6163,54 @@ if (isGlass > 0.01) {
     group.add(festoonInst);
   }
 
-  // Region-wide day/sunset/night emissive response for windows, lamp globes, festoon bulbs, storefronts & backlit signs
+  // Region-wide continuous golden-hour & night emissive response for windows, lamp globes, festoon bulbs, storefronts & backlit signs
+  const westLampHaloBase = new THREE.Color(0xffd27a);
+  const westLampHaloDusk = new THREE.Color(0xffa436);
+  const westLampGlobeBase = new THREE.Color('#ffd27a');
+  const westLampGlobeDusk = new THREE.Color('#ff9d34');
+  const westSpriteBase = new THREE.Color(0xffd28a);
+  const westSpriteDusk = new THREE.Color(0xff9a34);
+
   if (Array.isArray(ctx.animatables)) {
     ctx.animatables.push({
       update(_t, dt = 0, state = {}) {
-        const isNight = Boolean(state.isNight);
-        const isSunset = state.timePreset === 'sunset';
         const weatherStr = state && state.weather ? String(state.weather).toLowerCase() : 'clear';
         const isRain = weatherStr.includes('rain') || weatherStr.includes('storm');
-        const glow = isNight ? 1 : isSunset ? 0.65 : 0;
+        const glow = computeContinuousGlow(state);
+        const duskWarmth = computeDuskWarmth(state);
+        const duskSeg = Math.min(1, glow / 0.62);
+        const nightSeg = glow > 0.62 ? Math.min(1, (glow - 0.62) / 0.38) : 0;
         const alpha = dt > 0 ? Math.min(1, dt * 6) : 1;
         const lerpTo = (cur, target) => cur + (target - cur) * alpha;
         westWindowUniforms.uNightGlow.value = lerpTo(westWindowUniforms.uNightGlow.value, glow);
         westWindowUniforms.uRainWet.value = lerpTo(westWindowUniforms.uRainWet.value, isRain ? 1 : 0);
+        westWindowUniforms.uDuskWarmth.value = lerpTo(westWindowUniforms.uDuskWarmth.value, duskWarmth);
+        mat.lampHalo.color.copy(westLampHaloBase).lerp(westLampHaloDusk, duskWarmth * 0.65);
+        mat.lampGlobe.emissive.copy(westLampGlobeBase).lerp(westLampGlobeDusk, duskWarmth * 0.65);
+        warmGlowSpriteMat.color.copy(westSpriteBase).lerp(westSpriteDusk, duskWarmth * 0.65);
         // Rain-responsive wet-bluestone sheen on CTB & West Campus house entrance plazas
         mat.bluestone.roughness = lerpTo(mat.bluestone.roughness, isRain ? 0.34 : 0.88);
-        mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, 0.22 + (1.65 - 0.22) * glow);
-        mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.30 + (2.0 - 0.30) * glow);
-        mat.lampHalo.opacity = lerpTo(mat.lampHalo.opacity, 0.42 * glow);
-        mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.15 + (2.35 - 0.15) * glow);
-        storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, 0.22 + (1.60 - 0.22) * glow);
-        const interiorTarget = 0.25 + (1.35 - 0.25) * glow;
+        mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, 0.12 + (1.02 - 0.12) * glow);
+        mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.18 + (1.42 - 0.18) * glow);
+        const lampHaloTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.28 - 0.18) * nightSeg;
+        mat.lampHalo.opacity = lerpTo(mat.lampHalo.opacity, lampHaloTarget);
+        const spriteTarget = glow <= 0.62 ? 0.20 * duskSeg : 0.20 + (0.34 - 0.20) * nightSeg;
+        warmGlowSpriteMat.opacity = lerpTo(warmGlowSpriteMat.opacity, spriteTarget);
+        const cloisterTarget = glow <= 0.62 ? 0.04 + (0.52 - 0.04) * duskSeg : 0.52 + (0.86 - 0.52) * nightSeg;
+        cloisterUplightMat.emissiveIntensity = lerpTo(cloisterUplightMat.emissiveIntensity, cloisterTarget);
+        mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.12 + (1.48 - 0.12) * glow);
+        storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, 0.14 + (1.06 - 0.14) * glow);
+        const interiorTarget = 0.14 + (0.92 - 0.14) * glow;
         cafeInteriorMats.cafe.emissiveIntensity = lerpTo(cafeInteriorMats.cafe.emissiveIntensity, interiorTarget);
         cafeInteriorMats.noodle.emissiveIntensity = lerpTo(cafeInteriorMats.noodle.emissiveIntensity, interiorTarget);
         cafeInteriorMats.books.emissiveIntensity = lerpTo(cafeInteriorMats.books.emissiveIntensity, interiorTarget);
-        storefrontSpillMat.opacity = lerpTo(storefrontSpillMat.opacity, 0.34 * glow);
-        gothicFacadeMat.emissiveIntensity = lerpTo(
-          gothicFacadeMat.emissiveIntensity,
-          isNight ? 1.45 : isSunset ? 0.95 : 0.12
-        );
-        brickStoreMat.emissiveIntensity = lerpTo(
-          brickStoreMat.emissiveIntensity,
-          isNight ? 1.35 : isSunset ? 0.85 : 0.08
-        );
-        const signTarget = 0.24 + (1.05 - 0.24) * glow;
+        const spillTarget = glow <= 0.62 ? 0.16 * duskSeg : 0.16 + (0.24 - 0.16) * nightSeg;
+        storefrontSpillMat.opacity = lerpTo(storefrontSpillMat.opacity, spillTarget);
+        const gothicTarget = glow <= 0.62 ? 0.06 + (0.56 - 0.06) * duskSeg : 0.56 + (0.90 - 0.56) * nightSeg;
+        gothicFacadeMat.emissiveIntensity = lerpTo(gothicFacadeMat.emissiveIntensity, gothicTarget);
+        const brickTarget = glow <= 0.62 ? 0.05 + (0.52 - 0.05) * duskSeg : 0.52 + (0.86 - 0.52) * nightSeg;
+        brickStoreMat.emissiveIntensity = lerpTo(brickStoreMat.emissiveIntensity, brickTarget);
+        const signTarget = 0.16 + (0.86 - 0.16) * glow;
         for (const sm of signMaterials) {
           sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);
         }

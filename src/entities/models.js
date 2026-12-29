@@ -1672,10 +1672,11 @@ export function createBikeModel() {
   const hlLens = new THREE.Mesh(
     new THREE.CylinderGeometry(0.038, 0.038, 0.012, 12),
     new THREE.MeshStandardMaterial({
-      color: 0xfff7dc,
-      emissive: 0xffe4a0,
-      emissiveIntensity: 1.8,
-      roughness: 0.15,
+      color: 0xfff8e2,
+      emissive: 0xffe6a8,
+      emissiveIntensity: 1.65,
+      roughness: 0.12,
+      metalness: 0.08,
     })
   );
   hlLens.rotation.x = Math.PI / 2;
@@ -1704,10 +1705,11 @@ export function createBikeModel() {
   const reflector = new THREE.Mesh(
     new THREE.BoxGeometry(0.055, 0.032, 0.02),
     new THREE.MeshStandardMaterial({
-      color: PALETTE.carnelianBright,
+      color: 0xcc1616,
       emissive: 0xff1e1e,
-      emissiveIntensity: 1.3,
-      roughness: 0.2,
+      emissiveIntensity: 1.25,
+      roughness: 0.16,
+      metalness: 0.08,
     })
   );
   reflector.position.set(0, 0.78, 0.74);
@@ -1854,6 +1856,8 @@ export function createBikeModel() {
     bodyGroup,
     steerGroup,
     wheels: bikeWheels,
+    headlights: [hlLens],
+    taillights: [reflector],
     wheelbase: { halfTrack: 0.35, frontZ: 0.58, rearZ: 0.58 },
   };
 }
@@ -2386,24 +2390,32 @@ export function createCarModel() {
   plate.position.set(0, 0.42, 2.115);
   group.add(plate);
 
-  // --- BRIGHT GLOWING HEADLIGHTS & TAILLIGHTS ---
+  // --- BRIGHT GLOWING HEADLIGHTS, TAILLIGHTS & AMBER SIDE MARKERS ---
   const hlMat = new THREE.MeshStandardMaterial({
-    color: 0xfff8e0,
-    emissive: 0xffe8a6,
-    emissiveIntensity: 2.2,
-    roughness: 0.1,
-    metalness: 0.1,
+    color: 0xfff9e8,
+    emissive: 0xffeac0,
+    emissiveIntensity: 1.95,
+    roughness: 0.09,
+    metalness: 0.12,
   });
   const tlMat = new THREE.MeshStandardMaterial({
-    color: 0xff2222,
-    emissive: 0xff1111,
-    emissiveIntensity: 2.0,
-    roughness: 0.15,
+    color: 0xd91818,
+    emissive: 0xff1a16,
+    emissiveIntensity: 1.65,
+    roughness: 0.14,
     metalness: 0.1,
+  });
+  const amberSideMarkerMat = new THREE.MeshStandardMaterial({
+    color: 0xffa61a,
+    emissive: 0xff9810,
+    emissiveIntensity: 1.25,
+    roughness: 0.16,
+    metalness: 0.08,
   });
 
   const headlights = [];
   const taillights = [];
+  const markers = [];
   const reverseLights = [];
   const reverseMat = new THREE.MeshStandardMaterial({
     color: 0xf4f7fa,
@@ -2456,14 +2468,24 @@ export function createCarModel() {
     rev.userData.noShadow = true;
     group.add(rev);
     reverseLights.push(rev);
+
+    // Flush amber front fender side markers (0 dynamic lights)
+    const sideMarker = new THREE.Mesh(
+      new THREE.BoxGeometry(0.024, 0.036, 0.11),
+      amberSideMarkerMat
+    );
+    sideMarker.position.set(s * 0.982, 0.72, -1.68);
+    sideMarker.userData.noShadow = true;
+    group.add(sideMarker);
+    markers.push(sideMarker);
   }
 
   // Sleek center high-mount stop lamp (CHMSL) strip along rear deck edge (0 dynamic lights)
   const chmslMat = new THREE.MeshStandardMaterial({
-    color: 0xcc1818,
-    emissive: 0xff1111,
-    emissiveIntensity: 0.35,
-    roughness: 0.14,
+    color: 0xb81414,
+    emissive: 0xff1c16,
+    emissiveIntensity: 0.48,
+    roughness: 0.13,
     metalness: 0.1,
   });
   const chmslBezel = new THREE.Mesh(
@@ -2492,6 +2514,7 @@ export function createCarModel() {
     wheels,
     headlights,
     taillights,
+    markers,
     reverseLights,
     wheelbase: { halfTrack: 0.90, frontZ: 1.32, rearZ: 1.28 },
   };
@@ -3043,28 +3066,32 @@ export function createTcatBusModel() {
   rearBumper.position.set(0, 0.56, 4.44);
   group.add(rearBumper);
 
-  // --- GLOWING HEADLIGHTS & TAILLIGHTS ---
+  // --- GLOWING HEADLIGHTS, TAILLIGHTS & AMBER MARKERS ---
   const hlMat = new THREE.MeshStandardMaterial({
-    color: 0xfff8e2,
-    emissive: 0xffe6a3,
-    emissiveIntensity: 2.1,
-    roughness: 0.12,
+    color: 0xfff8e6,
+    emissive: 0xffebb8,
+    emissiveIntensity: 1.9,
+    roughness: 0.1,
+    metalness: 0.08,
   });
   const tlMat = new THREE.MeshStandardMaterial({
-    color: 0xff1e1e,
-    emissive: 0xff1111,
-    emissiveIntensity: 2.0,
-    roughness: 0.15,
+    color: 0xd91818,
+    emissive: 0xff1a16,
+    emissiveIntensity: 1.65,
+    roughness: 0.14,
+    metalness: 0.08,
   });
   const amberMarkerMat = new THREE.MeshStandardMaterial({
-    color: PALETTE.amber,
-    emissive: PALETTE.amber,
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
+    color: 0xffaa18,
+    emissive: 0xff9810,
+    emissiveIntensity: 1.28,
+    roughness: 0.18,
+    metalness: 0.06,
   });
 
   const headlights = [];
   const taillights = [];
+  const markers = [];
   const reverseLights = [];
   const reverseMat = new THREE.MeshStandardMaterial({
     color: 0xf4f7fa,
@@ -3086,6 +3113,7 @@ export function createTcatBusModel() {
     );
     turnSig.position.set(s * 1.16, 0.90, -4.395);
     group.add(turnSig);
+    markers.push(turnSig);
 
     const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.05), tlMat);
     tl.position.set(s * 1.02, 1.06, 4.395);
@@ -3101,10 +3129,11 @@ export function createTcatBusModel() {
 
   // Upper rear high-mount brake-bar accents above rear window (0 dynamic lights)
   const upperBrakeMat = new THREE.MeshStandardMaterial({
-    color: 0xcc1818,
-    emissive: 0xff1111,
-    emissiveIntensity: 0.42,
-    roughness: 0.14,
+    color: 0xb81414,
+    emissive: 0xff1c16,
+    emissiveIntensity: 0.5,
+    roughness: 0.13,
+    metalness: 0.08,
   });
   const chmslHousing = new THREE.Mesh(
     new THREE.BoxGeometry(0.68, 0.072, 0.04),
@@ -3149,7 +3178,23 @@ export function createTcatBusModel() {
       amberMarkerMat
     );
     marker.position.set(i * 0.48, 3.04, -4.32);
+    marker.userData.noShadow = true;
     group.add(marker);
+    markers.push(marker);
+  }
+
+  // Lower amber side clearance markers along bus flanks (0 dynamic lights)
+  for (const s of [-1, 1]) {
+    for (const mz of [-3.2, 0.0, 3.2]) {
+      const sideMarker = new THREE.Mesh(
+        new THREE.BoxGeometry(0.024, 0.045, 0.14),
+        amberMarkerMat
+      );
+      sideMarker.position.set(s * 1.282, 0.62, mz);
+      sideMarker.userData.noShadow = true;
+      group.add(sideMarker);
+      markers.push(sideMarker);
+    }
   }
 
   const bodyGroup = wrapChassisBody(group, wheels);
@@ -3161,6 +3206,7 @@ export function createTcatBusModel() {
     wheels,
     headlights,
     taillights,
+    markers,
     reverseLights,
     wheelbase: { halfTrack: 1.20, frontZ: 2.75, rearZ: 2.55 },
   };

@@ -6193,6 +6193,223 @@ export function buildRegion(ctx) {
   }
 
   // =========================================================================
+  // ROUND 9 CRAFT: Ag Quad, Mann, Bailey, Schoellkopf & Botanic Gardens
+  // Stone Landings, Bronze Plaques, Wrought-Iron Dusk Lanterns &
+  // Seasonal Planter/Bench Pairs
+  // =========================================================================
+  const agSeasonalLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6e38,
+    roughness: 0.84,
+    metalness: 0.02,
+    userData: { noBake: true, noFastMatte: true },
+  });
+  const agSeasonalBloomMat = new THREE.MeshStandardMaterial({
+    color: 0xf4ece0,
+    roughness: 0.72,
+    metalness: 0.02,
+    userData: { noBake: true, noFastMatte: true },
+  });
+  const agPlanterSoilMat = new THREE.MeshStandardMaterial({ color: 0x34281f, roughness: 0.96, metalness: 0.0 });
+  const aLeafSpring = new THREE.Color(0x467a3c);
+  const aLeafSummer = new THREE.Color(0x346432);
+  const aLeafAutumn = new THREE.Color(0x8c4724);
+  const aLeafWinter = new THREE.Color(0x3d544c);
+  const aBloomSpring = new THREE.Color(0xf6ead6);
+  const aBloomSummer = new THREE.Color(0xe8d9b8);
+  const aBloomAutumn = new THREE.Color(0xa82020);
+  const aBloomWinter = new THREE.Color(0xd8e2ec);
+
+  {
+    const r9Ag = new THREE.Group();
+    r9Ag.name = 'AgQuadAthleticsRound9Craft';
+
+    const sampleA = (cx, cz, hw, hd, rotY = 0) => {
+      const c = Math.cos(rotY);
+      const s = Math.sin(rotY);
+      let minH = getH(cx, cz);
+      let maxH = minH;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const lx = sx * hw;
+          const lz = sz * hd;
+          const h = getH(cx + lx * c + lz * s, cz - lx * s + lz * c);
+          if (h < minH) minH = h;
+          if (h > maxH) maxH = h;
+        }
+      }
+      return { minH, maxH };
+    };
+
+    const gPlinth = new THREE.CylinderGeometry(0.24, 0.30, 1.0, 8);
+    const gPost = new THREE.CylinderGeometry(0.068, 0.095, 2.75, 10);
+    const gCollar = new THREE.CylinderGeometry(0.115, 0.115, 0.09, 10);
+    const gBracket = new THREE.BoxGeometry(0.54, 0.055, 0.055);
+    const gScroll = new THREE.TorusGeometry(0.085, 0.017, 6, 10);
+    const gCageRib = new THREE.BoxGeometry(0.026, 0.50, 0.026);
+    const gBulb = new THREE.CylinderGeometry(0.115, 0.088, 0.34, 8);
+    const gHalo = new THREE.SphereGeometry(0.68, 10, 8);
+    const gHood = new THREE.ConeGeometry(0.28, 0.20, 4);
+    const gFinial = new THREE.SphereGeometry(0.044, 8, 6);
+    const gLeafMain = new THREE.SphereGeometry(0.36, 9, 7);
+    const gLeafSide = new THREE.SphereGeometry(0.24, 8, 6);
+    const gBloom = new THREE.SphereGeometry(0.105, 7, 6);
+    const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
+    const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
+    const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+
+    const addAgStairLanding = (cx, cz, w, d, rotY, steps = 2) => {
+      const { minH, maxH } = sampleA(cx, cz, w * 0.5 + 0.35, d * 0.5 + steps * 0.35 + 0.25, rotY);
+      const topY = maxH + 0.14;
+      const botY = minH - 0.52;
+      const slabH = Math.max(0.66, topY - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      placeMesh(g, new THREE.BoxGeometry(w, slabH, d), mats.graniteStep, 0, (topY + botY) * 0.5, 0, false);
+      placeMesh(g, new THREE.BoxGeometry(w - 0.04, 0.022, 0.06), mats.bronze, 0, topY + 0.008, d * 0.5 - 0.04, false);
+      for (let i = 1; i <= steps; i++) {
+        const sTop = topY - i * 0.14;
+        const sH = Math.max(0.52, sTop - botY);
+        const sz = d * 0.5 + i * 0.34 - 0.17;
+        placeMesh(g, new THREE.BoxGeometry(w, sH, 0.36), mats.graniteStep, 0, (sTop + botY) * 0.5, sz, false);
+        placeMesh(g, new THREE.BoxGeometry(w - 0.04, 0.022, 0.055), mats.bronze, 0, sTop + 0.008, sz + 0.15, false);
+      }
+      const cheekLen = d + steps * 0.34 + 0.12;
+      const cheekZ = steps * 0.17;
+      const cheekTop = topY + 0.34;
+      const cheekH = Math.max(0.88, cheekTop - botY);
+      for (const side of [-1, 1]) {
+        const wx = side * (w * 0.5 + 0.19);
+        placeMesh(g, new THREE.BoxGeometry(0.34, cheekH, cheekLen), mats.warmStone, wx, (cheekTop + botY) * 0.5, cheekZ, true);
+        placeMesh(g, new THREE.BoxGeometry(0.40, 0.075, cheekLen + 0.06), mats.limestone, wx, cheekTop + 0.036, cheekZ, false);
+      }
+      r9Ag.add(g);
+    };
+
+    const addAgBronzePlaque = (cx, cz, rotY, legend) => {
+      const { minH, maxH } = sampleA(cx, cz, 0.46, 0.38, rotY);
+      const baseY = maxH;
+      const botY = minH - 0.52;
+      const footH = Math.max(0.60, baseY + 0.14 - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      placeMesh(g, new THREE.BoxGeometry(0.84, footH, 0.64), mats.warmStone, 0, (baseY + 0.14 + botY) * 0.5, 0, true);
+      placeMesh(g, new THREE.BoxGeometry(0.62, 0.86, 0.46), mats.warmStone, 0, baseY + 0.56, 0, true);
+      placeMesh(g, new THREE.BoxGeometry(0.70, 0.09, 0.54), mats.limestone, 0, baseY + 1.02, 0, false);
+      const frame = placeMesh(g, new THREE.BoxGeometry(0.60, 0.05, 0.40), mats.bronze, 0, baseY + 1.12, 0.02, true);
+      frame.rotation.x = 0.46;
+      const faceMat = registerSign(legend, '#2b1e14', '#edd5a0', 512, 160, 0.14);
+      const plate = placeMesh(g, new THREE.BoxGeometry(0.54, 0.02, 0.34), faceMat, 0, baseY + 1.148, 0.032, false);
+      plate.rotation.x = 0.46;
+      r9Ag.add(g);
+    };
+
+    const addAgLantern = (cx, cz, rotY = 0) => {
+      const { minH, maxH } = sampleA(cx, cz, 0.34, 0.34, rotY);
+      const baseY = maxH;
+      const botY = minH - 0.52;
+      const plinthTop = baseY + 0.38;
+      const plinthH = Math.max(0.90, plinthTop - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      const plinth = placeMesh(g, gPlinth, mats.warmStone, 0, (plinthTop + botY) * 0.5, 0, true);
+      plinth.scale.y = plinthH;
+      placeMesh(g, gCollar, mats.bronze, 0, plinthTop + 0.04, 0, false);
+      placeMesh(g, gPost, mats.jetBlack, 0, plinthTop + 1.40, 0, true);
+      placeMesh(g, gCollar, mats.bronze, 0, plinthTop + 2.42, 0, false);
+      placeMesh(g, gBracket, mats.jetBlack, 0, plinthTop + 2.38, 0, false);
+      placeMesh(g, gScroll, mats.jetBlack, -0.18, plinthTop + 2.26, 0, false);
+      placeMesh(g, gScroll, mats.jetBlack, 0.18, plinthTop + 2.26, 0, false);
+      const cageY = plinthTop + 2.98;
+      placeMesh(g, gBulb, mats.warmLamp, 0, cageY, 0, false);
+      placeMesh(g, gHalo, sconceHaloMat, 0, cageY, 0, false);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          placeMesh(g, gCageRib, mats.jetBlack, sx * 0.145, cageY, sz * 0.145, false);
+        }
+      }
+      const hood = placeMesh(g, gHood, mats.jetBlack, 0, cageY + 0.33, 0, false);
+      hood.rotation.y = Math.PI / 4;
+      placeMesh(g, gFinial, mats.bronze, 0, cageY + 0.46, 0, false);
+      r9Ag.add(g);
+    };
+
+    const addAgPlanterBench = (cx, cz, rotY) => {
+      const { minH, maxH } = sampleA(cx, cz, 2.25, 0.72, rotY);
+      const padTop = maxH + 0.04;
+      const botY = minH - 0.52;
+      const padH = Math.max(0.58, padTop - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      placeMesh(g, new THREE.BoxGeometry(4.4, padH, 1.38), mats.graniteStep, 0, (padTop + botY) * 0.5, 0, false);
+      for (const lx of [-0.74, 0.74]) {
+        placeMesh(g, gBenchLeg, mats.jetBlack, lx, padTop + 0.24, 0.02, true);
+        const bp = placeMesh(g, gBenchBackPost, mats.jetBlack, lx, padTop + 0.68, -0.22, false);
+        bp.rotation.x = -0.18;
+      }
+      for (let s = 0; s < 3; s++) {
+        placeMesh(g, gBenchSlat, mats.wood, 0, padTop + 0.48, -0.12 + s * 0.145, true);
+      }
+      for (let b = 0; b < 2; b++) {
+        const bSlat = placeMesh(g, gBenchSlat, mats.wood, 0, padTop + 0.69 + b * 0.16, -0.23 - b * 0.03, true);
+        bSlat.rotation.x = Math.PI / 2 - 0.18;
+      }
+      for (const px of [-1.58, 1.58]) {
+        placeMesh(g, new THREE.BoxGeometry(0.86, 0.62, 0.86), mats.limestone, px, padTop + 0.31, 0, true);
+        placeMesh(g, new THREE.BoxGeometry(0.96, 0.09, 0.96), mats.warmStone, px, padTop + 0.65, 0, false);
+        placeMesh(g, new THREE.BoxGeometry(0.74, 0.05, 0.74), agPlanterSoilMat, px, padTop + 0.66, 0, false);
+        const leafC = placeMesh(g, gLeafMain, agSeasonalLeafMat, px, padTop + 0.86, 0, true);
+        leafC.scale.set(1.05, 0.78, 1.05);
+        placeMesh(g, gLeafSide, agSeasonalLeafMat, px - 0.22, padTop + 0.79, 0.18, false);
+        placeMesh(g, gLeafSide, agSeasonalLeafMat, px + 0.22, padTop + 0.79, -0.16, false);
+        placeMesh(g, gBloom, agSeasonalBloomMat, px - 0.16, padTop + 1.02, 0.14, false);
+        placeMesh(g, gBloom, agSeasonalBloomMat, px + 0.18, padTop + 1.00, -0.12, false);
+        placeMesh(g, gBloom, agSeasonalBloomMat, px, padTop + 1.08, -0.02, false);
+      }
+      r9Ag.add(g);
+    };
+
+    // Ag Quad (clear of streetscape.js lamps at z=-95 and benches at z=-90), Mann, Bailey, Schoellkopf, Botanic Gardens
+    const agLandings = [
+      [558.0, -78.0, 4.4, 2.0, 0, 2],
+      [558.0, -106.0, 4.4, 2.0, Math.PI, 2],
+      [652.0, -83.0, 4.4, 2.0, -Math.PI / 2, 2],
+      [368.7, -105.0, 4.4, 2.0, 0, 2],
+      [588.5, 431.0, 4.4, 2.0, Math.PI / 2, 2],
+      [505.0, 356.0, 4.4, 2.0, Math.PI, 2],
+      [801.0, -141.5, 4.2, 2.0, Math.PI, 2],
+    ];
+    for (const [x, z, w, d, r, st] of agLandings) addAgStairLanding(x, z, w, d, r, st);
+
+    addAgBronzePlaque(551.5, -82.0, 0.3, 'AGRICULTURE QUADRANGLE · EST. 1906');
+    addAgBronzePlaque(587.0, 424.5, Math.PI / 2, 'SCHOELLKOPF CRESCENT · 1915');
+    addAgBronzePlaque(795.5, -140.5, 0.3, 'CORNELL BOTANIC GARDENS · NEVIN CENTER');
+
+    const agLanterns = [
+      [548.5, -82.5], [567.5, -82.5], [548.5, -101.5], [567.5, -101.5],
+      [650.0, -78.5], [650.0, -87.5],
+      [363.5, -106.5], [373.9, -106.5],
+      [587.5, 426.8], [587.5, 435.2], [500.5, 358.0], [509.5, 358.0],
+      [796.5, -139.0], [805.5, -139.0],
+    ];
+    for (const [x, z] of agLanterns) addAgLantern(x, z, 0);
+
+    const agBenches = [
+      [545.0, -78.0, 0],
+      [571.0, -106.0, Math.PI],
+      [648.0, -73.0, -Math.PI / 2],
+      [589.5, 439.5, Math.PI / 2],
+      [809.5, -140.5, Math.PI],
+    ];
+    for (const [x, z, r] of agBenches) addAgPlanterBench(x, z, r);
+
+    group.add(r9Ag);
+  }
+
+  // =========================================================================
   // ANIMATIONS & WEATHER / NIGHT REACTIVITY
   // =========================================================================
   const WEATHER_COLORS = {
@@ -6298,6 +6515,14 @@ export function buildRegion(ctx) {
         floodFlareSpriteMat.opacity += (floodFlareTarget - floodFlareSpriteMat.opacity) * lerpRate;
         arcadeLanternSpriteMat.opacity += (arcadeSpriteTarget - arcadeLanternSpriteMat.opacity) * lerpRate;
         sconceHaloMat.opacity += (0.18 * glow - sconceHaloMat.opacity) * lerpRate;
+        const targetLeaf = season === 'winter'
+          ? aLeafWinter
+          : (season === 'autumn' ? aLeafAutumn : (season === 'spring' ? aLeafSpring : aLeafSummer));
+        const targetBloom = season === 'winter'
+          ? aBloomWinter
+          : (season === 'autumn' ? aBloomAutumn : (season === 'spring' ? aBloomSpring : aBloomSummer));
+        agSeasonalLeafMat.color.lerp(targetLeaf, lerpRate);
+        agSeasonalBloomMat.color.lerp(targetBloom, lerpRate);
       },
     });
   }

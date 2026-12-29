@@ -606,6 +606,9 @@ export function optimizeStaticGroup(
       fallbackUnmerged: 0,
       estimatedVertexBytes: 0,
       drawCallReduction: 0,
+      totalTriangles: 0,
+      shadowTriangles: 0,
+      spatialChunkCount: 0,
     };
     return rootGroup;
   }
@@ -652,6 +655,7 @@ export function optimizeStaticGroup(
         castShadow: c.castShadow,
         receiveShadow: c.receiveShadow,
         renderOrder: c.renderOrder,
+        isSpatialChunk: Boolean(chunkKey),
         geoms: [],
       };
       buckets.set(key, bucket);
@@ -732,10 +736,20 @@ export function optimizeStaticGroup(
   let mergedBuckets = 0;
   let fallbackUnmerged = 0;
   let estimatedVertexBytes = 0;
+  let totalTriangles = 0;
+  let shadowTriangles = 0;
+  let spatialChunkCount = 0;
 
   const addStaticMesh = (geom, bucket) => {
     geom.computeBoundingSphere();
     geom.computeBoundingBox();
+
+    const tris = geom.index
+      ? Math.floor(geom.index.count / 3)
+      : (geom.attributes?.position ? Math.floor(geom.attributes.position.count / 3) : 0);
+    totalTriangles += tris;
+    if (bucket.castShadow) shadowTriangles += tris;
+    if (bucket.isSpatialChunk) spatialChunkCount++;
 
     if (geom.attributes) {
       for (const attr of Object.values(geom.attributes)) {
@@ -807,6 +821,9 @@ export function optimizeStaticGroup(
     fallbackUnmerged,
     estimatedVertexBytes,
     drawCallReduction,
+    totalTriangles,
+    shadowTriangles,
+    spatialChunkCount,
   };
 
   return rootGroup;
@@ -835,4 +852,133 @@ export function freezeStaticTransforms(root) {
     obj.updateMatrix();
     obj.matrixWorldAutoUpdate = false;
   });
+}
+
+/**
+ * Zero-allocation runtime distance culler for batched static non-shadow-casting
+ * detail chunks. Uses flat Float32Array sphere buffers and +/- hysteresis to
+ * avoid popping while never hiding terrain, skyline, or shadow-casting landmarks.
+ */
+export function createDistanceCuller(
+  groups,
+  { maxChunkRadius = 95, baseCullDist = 420, hysteresis = 18 } = {}
+) {
+  const entries = [];
+  const tmpCenter = new THREE.Vector3();
+  const tmpScale = new THREE.Vector3();
+
+  if (Array.isArray(groups)) {
+    for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+      const root = groups[gIdx];
+      if (!root) continue;
+      root.updateMatrixWorld(true);
+      root.traverse((obj) => {
+        if (!obj.isMesh || obj.isInstancedMesh || obj.isSkinnedMesh) return;
+        if (obj.castShadow) return;
+        if (obj.userData?.noBatch || obj.userData?.noDistanceCull || obj.userData?.dynamic) return;
+        if (hasDynamicAncestor(obj, root)) return;
+        const geom = obj.geometry;
+        if (!geom) return;
+        if (!geom.boundingSphere) {
+          try { geom.computeBoundingSphere(); } catch { return; }
+        }
+        const bs = geom.boundingSphere;
+        if (!bs || !Number.isFinite(bs.radius)) return;
+        obj.getWorldScale(tmpScale);
+        const maxScale = Math.max(Math.abs(tmpScale.x), Math.abs(tmpScale.y), Math.abs(tmpScale.z));
+        const radius = bs.radius * maxScale;
+        if (!Number.isFinite(radius) || radius <= 0 || radius > maxChunkRadius) return;
+        tmpCenter.copy(bs.center).applyMatrix4(obj.matrixWorld);
+        if (!Number.isFinite(tmpCenter.x) || !Number.isFinite(tmpCenter.y) || !Number.isFinite(tmpCenter.z)) return;
+        const tris = geom.index
+          ? Math.floor(geom.index.count / 3)
+          : (geom.attributes?.position ? Math.floor(geom.attributes.position.count / 3) : 0);
+        entries.push({
+          mesh: obj,
+          cx: tmpCenter.x,
+          cy: tmpCenter.y,
+          cz: tmpCenter.z,
+          radius,
+          triangles: tris,
+        });
+      });
+    }
+  }
+
+  const count = entries.length;
+  const cx = new Float32Array(count);
+  const cy = new Float32Array(count);
+  const cz = new Float32Array(count);
+  const radii = new Float32Array(count);
+  const triangles = new Float32Array(count);
+  const meshes = new Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const e = entries[i];
+    cx[i] = e.cx;
+    cy[i] = e.cy;
+    cz[i] = e.cz;
+    radii[i] = e.radius;
+    triangles[i] = e.triangles;
+    meshes[i] = e.mesh;
+  }
+
+  const stats = {
+    trackedChunks: count,
+    visibleChunks: count,
+    culledChunks: 0,
+    culledTriangles: 0,
+  };
+
+  const update = (anchorPos, distScale = 1) => {
+    if (!anchorPos || count === 0) return stats;
+    const ax = anchorPos.x;
+    const ay = anchorPos.y;
+    const az = anchorPos.z;
+    if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az)) return stats;
+    const scale = Number.isFinite(distScale) && distScale > 0 ? distScale : 1;
+    const scaledDist = baseCullDist * scale;
+    const showBase = Math.max(0, scaledDist - hysteresis);
+    const hideBase = scaledDist + hysteresis;
+
+    let visibleChunks = 0;
+    let culledChunks = 0;
+    let culledTriangles = 0;
+
+    for (let i = 0; i < count; i++) {
+      const dx = cx[i] - ax;
+      const dy = cy[i] - ay;
+      const dz = cz[i] - az;
+      const distSq = dx * dx + dy * dy + dz * dz;
+      const r = radii[i];
+      const mesh = meshes[i];
+      if (mesh.visible) {
+        const hideThresh = hideBase + r;
+        if (distSq > hideThresh * hideThresh) {
+          mesh.visible = false;
+        }
+      } else {
+        const showThresh = showBase + r;
+        if (distSq < showThresh * showThresh) {
+          mesh.visible = true;
+        }
+      }
+      if (mesh.visible) {
+        visibleChunks++;
+      } else {
+        culledChunks++;
+        culledTriangles += triangles[i];
+      }
+    }
+
+    stats.trackedChunks = count;
+    stats.visibleChunks = visibleChunks;
+    stats.culledChunks = culledChunks;
+    stats.culledTriangles = culledTriangles;
+    return stats;
+  };
+
+  const getStats = () => stats;
+
+  return { update, getStats };
 }

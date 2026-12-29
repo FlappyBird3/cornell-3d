@@ -1708,6 +1708,47 @@ export function buildRegion(ctx) {
   buildGoalpost(-49.2, -1);
   buildGoalpost(49.2, 1);
 
+  // Field perimeter postcard detail: 8 orange end-zone pylons, West sideline down-box/chain-crew & sideline water-cooler tables
+  {
+    const pylonMat = new THREE.MeshStandardMaterial({ color: 0xff5a12, roughness: 0.42, metalness: 0.05 });
+    const pylonGeo = new THREE.BoxGeometry(0.14, 0.48, 0.14);
+    for (const px of [-25, 25]) {
+      for (const pz of [-50, -42, 42, 50]) {
+        placeMesh(stadium, pylonGeo, pylonMat, px, 0.64, pz, false);
+      }
+    }
+    // West sideline chain-crew yard markers (z = -10, 0) & down-box (z = -5) at x = -26.8
+    const poleGeo = new THREE.CylinderGeometry(0.032, 0.038, 2.25, 8);
+    for (const cz of [-10, 0]) {
+      placeMesh(stadium, poleGeo, mats.steel, -26.8, 1.52, cz, false);
+      placeMesh(stadium, new THREE.CylinderGeometry(0.18, 0.18, 0.08, 12), pylonMat, -26.8, 2.48, cz, false).rotation.z = Math.PI / 2;
+      placeMesh(stadium, new THREE.BoxGeometry(0.08, 0.28, 0.28), mats.crispWhite, -26.8, 2.12, cz, false);
+    }
+    placeMesh(stadium, new THREE.BoxGeometry(0.035, 0.035, 10.0), mats.jetBlack, -26.8, 0.43, -5.0, false);
+    placeMesh(stadium, poleGeo, mats.steel, -26.8, 1.52, -5.0, false);
+    placeMesh(stadium, new THREE.BoxGeometry(0.10, 0.46, 0.36), mats.jetBlack, -26.8, 2.38, -5.0, false);
+    placeMesh(stadium, new THREE.BoxGeometry(0.12, 0.32, 0.24), mats.crispWhite, -26.8, 2.38, -5.0, false);
+
+    // Weathered timber-and-steel player water-cooler / helmet tables behind East & West team benches (x = ±29.2, z = ±7)
+    const tblTopGeo = new THREE.BoxGeometry(0.72, 0.08, 2.25);
+    const tblLegGeo = new THREE.BoxGeometry(0.07, 0.78, 0.07);
+    const jugGeo = new THREE.CylinderGeometry(0.22, 0.20, 0.52, 10);
+    const jugLidGeo = new THREE.CylinderGeometry(0.23, 0.23, 0.07, 10);
+    const helmetGeo = new THREE.SphereGeometry(0.15, 8, 8);
+    for (const tx of [-29.2, 29.2]) {
+      for (const tz of [-7, 7]) {
+        placeMesh(stadium, tblTopGeo, mats.wood, tx, 1.18, tz, true);
+        for (const [ox, oz] of [[-0.28, -0.98], [0.28, -0.98], [-0.28, 0.98], [0.28, 0.98]]) {
+          placeMesh(stadium, tblLegGeo, mats.steel, tx + ox, 0.79, tz + oz, false);
+        }
+        placeMesh(stadium, jugGeo, pylonMat, tx, 1.48, tz - 0.55, false);
+        placeMesh(stadium, jugLidGeo, mats.crispWhite, tx, 1.77, tz - 0.55, false);
+        placeMesh(stadium, helmetGeo, mats.carnelian, tx, 1.36, tz + 0.38, false);
+        placeMesh(stadium, helmetGeo, mats.crispWhite, tx, 1.36, tz + 0.78, false);
+      }
+    }
+  }
+
   // Massive curved stone-and-concrete SCHOELLKOPF CRESCENT along East side (centered around world x = 566, z = 431 -> local x = +61, z = 0)
   const crescent = new THREE.Group();
   // Arc center sits West of the Crescent so the curve embraces the field gracefully
@@ -1766,6 +1807,24 @@ export function buildRegion(ctx) {
     mats.creamStone,
     arcSegments
   );
+  // Instanced carved trapezoidal limestone keystones crowning every exterior Roman arcade archivolt
+  const keystoneInst = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.46, 0.28, 0.94, 4),
+    mats.creamStone,
+    arcSegments
+  );
+  keystoneInst.castShadow = true;
+  keystoneInst.receiveShadow = true;
+  // Dusk-responsive warm limestone cornice grazing strip beneath upper colonnade entablature (0 PointLights)
+  const corniceGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xffd89b,
+    emissive: 0xffab42,
+    emissiveIntensity: 0.02,
+    roughness: 0.36,
+    metalness: 0.1,
+  });
+  nightSignMaterials.push({ mat: corniceGlowMat, day: 0.02, night: 0.92 });
+  const champYears = ['1915', '1921', '1922', '1923', '1939'];
   const pilasterBaseInst = new THREE.InstancedMesh(
     new THREE.BoxGeometry(3.45, 1.35, 1.85),
     mats.creamStone,
@@ -1881,6 +1940,7 @@ export function buildRegion(ctx) {
     placeMesh(segGroup, new THREE.BoxGeometry(0.9, loggiaH, outerW * 0.96), mats.arcadeVoid, wallX - 0.35, loggiaBaseY + loggiaH * 0.5, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.25, 0.14, outerW * 0.96), mats.arcadeVoid, wallX + 0.18, loggiaBaseY + loggiaH - 0.04, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.65, 0.92, outerW + 0.16), mats.creamStone, wallX + 0.05, loggiaBaseY + loggiaH + 0.46, 0);
+    placeMesh(segGroup, new THREE.BoxGeometry(0.14, 0.07, outerW + 0.08), corniceGlowMat, wallX + 1.32, loggiaBaseY + loggiaH + 0.02, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.82, 0.10, outerW + 0.18), mats.darkConcrete, wallX + 0.08, loggiaBaseY + loggiaH + 0.88, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.95, 0.36, outerW + 0.24), mats.limestone, wallX + 0.05, loggiaBaseY + loggiaH + 1.06, 0);
 
@@ -1909,9 +1969,20 @@ export function buildRegion(ctx) {
       colIdx++;
     }
 
-    // Instanced semicircular limestone archivolt trim ring framing exterior Roman arcade arch
+    // Instanced semicircular limestone archivolt trim ring & carved trapezoidal keystone
     setSegTransform(wallX + 1.08, archBaseY + archRectH, 0, Math.PI / 2);
     archivoltInst.setMatrixAt(s, instDummy.matrix);
+    setSegTransform(wallX + 1.18, archBaseY + archRectH + archR + 0.14, 0, Math.PI / 4);
+    keystoneInst.setMatrixAt(s, instDummy.matrix);
+
+    // 5 recessed weathered-bronze Cornell football championship year plaques on central 5 exterior buttress piers
+    if (s >= 4 && s <= 8) {
+      const yr = champYears[s - 4];
+      const yrMat = registerSign(`CORNELL · ${yr}`, '#36291a', '#ecd59c', 256, 128, 0.18);
+      const bz = outerW / 2 - 0.35;
+      placeMesh(segGroup, new THREE.BoxGeometry(0.08, 0.72, 0.96), mats.bronze, wallX + 1.72, outerGrade + 2.85, bz, false);
+      placeMesh(segGroup, new THREE.BoxGeometry(0.04, 0.56, 0.82), yrMat, wallX + 1.76, outerGrade + 2.85, bz, false);
+    }
 
     // Instanced engaged pilaster base & capital on exterior buttress pier
     setSegTransform(wallX + 0.25, outerGrade + 0.55, outerW / 2 - 0.35);
@@ -1947,6 +2018,7 @@ export function buildRegion(ctx) {
   loggiaColBases.instanceMatrix.needsUpdate = true;
   loggiaColCaps.instanceMatrix.needsUpdate = true;
   archivoltInst.instanceMatrix.needsUpdate = true;
+  keystoneInst.instanceMatrix.needsUpdate = true;
   pilasterBaseInst.instanceMatrix.needsUpdate = true;
   pilasterCapInst.instanceMatrix.needsUpdate = true;
   if (benchSlatMatrices.length > 0) {
@@ -1960,7 +2032,7 @@ export function buildRegion(ctx) {
     stadium.add(benchSlatInst);
   }
   arcadeLanterns.instanceMatrix.needsUpdate = true;
-  stadium.add(loggiaColShafts, loggiaColBases, loggiaColCaps, archivoltInst, pilasterBaseInst, pilasterCapInst);
+  stadium.add(loggiaColShafts, loggiaColBases, loggiaColCaps, archivoltInst, keystoneInst, pilasterBaseInst, pilasterCapInst);
   stadium.add(arcadeLanterns);
   stadium.add(crescent);
 
@@ -1985,6 +2057,7 @@ export function buildRegion(ctx) {
   gatePlaneMesh.receiveShadow = true;
   gatePlaza.add(gatePlaneMesh);
 
+  const gateBannerMat = registerSign('BIG RED · CORNELL', '#B31B1B', '#FFFFFF', 256, 512, 0.25);
   for (const pz of [-4.2, 4.2]) {
     const py = gateGy(2.4, pz);
     placeMesh(gatePlaza, new THREE.BoxGeometry(1.1, 3.6, 1.1), mats.warmStone, 2.4, py + 1.2, pz);
@@ -1992,11 +2065,17 @@ export function buildRegion(ctx) {
     placeMesh(gatePlaza, new THREE.BoxGeometry(0.62, 0.56, 0.62), mats.warmLamp, 2.4, py + 3.44, pz, false);
     // Weathered bronze Big Red athletic heritage plaque on East Gate pier face
     placeMesh(gatePlaza, new THREE.BoxGeometry(0.06, 0.52, 0.68), mats.bronze, 2.97, py + 1.55, pz, false);
+    // Vertical Carnelian-and-white Big Red welcome banner on bronze crossarms flanking outer pier side (clear of traffic)
+    const outZ = pz + Math.sign(pz) * 0.92;
+    placeMesh(gatePlaza, new THREE.BoxGeometry(0.06, 0.06, 0.92), mats.bronze, 2.4, py + 2.86, pz + Math.sign(pz) * 0.92, false);
+    placeMesh(gatePlaza, new THREE.BoxGeometry(0.06, 0.06, 0.92), mats.bronze, 2.4, py + 1.46, pz + Math.sign(pz) * 0.92, false);
+    placeMesh(gatePlaza, new THREE.BoxGeometry(0.08, 1.34, 0.72), gateBannerMat, 2.4, py + 2.16, outZ, false);
   }
-  // Grounded granite stone curbing along Schoellkopf East Gate plaza outer edge
+  // Grounded granite stone curbing & bronze step-nosing wear strips along Schoellkopf East Gate plaza outer edge
   for (let cz = -6.4; cz <= 6.4; cz += 3.2) {
     const cy = gateGy(-4.35, cz);
     placeMesh(gatePlaza, new THREE.BoxGeometry(0.28, 0.44, 3.05), mats.graniteStep, -4.35, cy + 0.04, cz, false);
+    placeMesh(gatePlaza, new THREE.BoxGeometry(0.07, 0.03, 3.05), mats.bronze, -4.23, cy + 0.27, cz, false);
   }
   for (const pz of [-6.5, 6.5]) {
     addPlanter(gatePlaza, 2.4, gateGy(2.4, pz), pz, 1.5, 1.5, mats.limestone, mats.soil, mats.foliage);

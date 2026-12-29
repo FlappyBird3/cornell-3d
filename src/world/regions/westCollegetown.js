@@ -2638,6 +2638,53 @@ if (isGlass > 0.01) {
 
     // Scenic Libe Slope bluestone stepped path ascending north flank from West Ave (-244, 30) to Rim Overlook (-116, 42)
     addSteppedStonePath(group, -244, 30, -116, 42, 2.5, { stepRun: 1.6, postInterval: 4, handrails: true });
+    // Dusk-responsive warm brass step-nosing accent strips on north-flank stepped path landings (0 PointLights)
+    {
+      const nosingMat = new THREE.MeshStandardMaterial({
+        color: 0xdcb46a,
+        emissive: 0xffb347,
+        emissiveIntensity: 0.22,
+        roughness: 0.34,
+        metalness: 0.58,
+      });
+      signMaterials.push(nosingMat);
+      const pDx = -116 - (-244);
+      const pDz = 42 - 30;
+      const pYaw = Math.atan2(pDx, pDz);
+      const nosingGeo = new THREE.BoxGeometry(2.38, 0.045, 0.14);
+      for (const u of [0.02, 0.35, 0.68, 0.98]) {
+        const nx = -244 + pDx * u;
+        const nz = 30 + pDz * u;
+        const ny = getH(nx, nz);
+        const strip = new THREE.Mesh(nosingGeo, nosingMat);
+        strip.position.set(nx, ny + 0.15, nz);
+        strip.rotation.y = pYaw;
+        group.add(strip);
+      }
+    }
+    // Continuous terrain-draped Ithaca bluestone rim promenade ribbon (width 2.6m, x=-112.0, z=41..101) + landing connector
+    {
+      const promMat = mat.bluestone.clone();
+      promMat.polygonOffset = true;
+      promMat.polygonOffsetFactor = -2;
+      promMat.polygonOffsetUnits = -2;
+      const makeRimRibbon = (w, d, segW, segD, cx, cz) => {
+        const g = new THREE.PlaneGeometry(w, d, segW, segD);
+        g.rotateX(-Math.PI / 2);
+        const pos = g.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const wx = pos.getX(i) + cx;
+          const wz = pos.getZ(i) + cz;
+          pos.setXYZ(i, wx, getH(wx, wz) + 0.10, wz);
+        }
+        g.computeVertexNormals();
+        const m = new THREE.Mesh(g, promMat);
+        m.receiveShadow = true;
+        group.add(m);
+      };
+      makeRimRibbon(2.6, 60.0, 4, 48, -112.0, 71.0);
+      makeRimRibbon(4.6, 2.8, 6, 4, -114.0, 42.0);
+    }
 
     // Libe Slope Rim Sunset Overlook (x = -112, z = 44..100): grounded benches, parapet seat wall, lantern piers, vista plaque
     for (let i = 0; i < 5; i++) {
@@ -2648,8 +2695,10 @@ if (isGlass > 0.01) {
     }
     addCornellSign(group, -111.5, 38.5, Math.PI / 2, 'LIBE SLOPE · OVERLOOK');
 
-    // Low Llenroc stone parapet seat wall with Indiana limestone cap along western rim edge (3 bay segments)
+    // Low Llenroc stone parapet seat wall with Indiana limestone cap, AO drip strips & mortar pilasters (3 bay segments)
     const rimBays = [[46, 61], [64, 79], [82, 97]];
+    const rimPilasterMatrices = [];
+    const rimDummy = new THREE.Object3D();
     for (const [zStart, zEnd] of rimBays) {
       const subSegs = 5;
       const dz = (zEnd - zStart) / subSegs;
@@ -2661,10 +2710,65 @@ if (isGlass > 0.01) {
         wall.castShadow = true;
         wall.receiveShadow = true;
         group.add(wall);
+        const drip = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.05, dz + 0.08), mat.charcoal);
+        drip.position.set(-113.8, my + 0.525, mz);
+        group.add(drip);
         const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, dz + 0.1), mat.limestone);
         cap.position.set(-113.8, my + 0.6, mz);
         cap.receiveShadow = true;
         group.add(cap);
+        if (s > 0) {
+          const jz = zStart + s * dz;
+          const jy = getH(-113.8, jz);
+          rimDummy.position.set(-113.8, jy + 0.10, jz);
+          rimDummy.rotation.set(0, 0, 0);
+          rimDummy.scale.set(1, 1, 1);
+          rimDummy.updateMatrix();
+          rimPilasterMatrices.push(rimDummy.matrix.clone());
+        }
+      }
+    }
+    const rimPilasterInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.66, 0.92, 0.16),
+      mat.limestone,
+      rimPilasterMatrices.length
+    );
+    rimPilasterMatrices.forEach((m, idx) => rimPilasterInst.setMatrixAt(idx, m));
+    rimPilasterInst.instanceMatrix.needsUpdate = true;
+    rimPilasterInst.receiveShadow = true;
+    group.add(rimPilasterInst);
+    // 2 grounded cast-bronze Cayuga Lake brass sightline viewfinders on stepped Llenroc pedestals (sunk >= 0.45m)
+    {
+      const vfPostGeo = new THREE.CylinderGeometry(0.065, 0.095, 1.12, 10);
+      const vfBarrelGeo = new THREE.CylinderGeometry(0.052, 0.066, 0.40, 10);
+      for (const vz of [60.8, 82.2]) {
+        const vx = -113.1;
+        const vy = getH(vx, vz);
+        const vf = new THREE.Group();
+        vf.position.set(vx, vy, vz);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 0.76), mat.llenroc);
+        foot.position.y = -0.22;
+        foot.receiveShadow = true;
+        vf.add(foot);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.62), mat.limestone);
+        step.position.y = 0.22;
+        step.receiveShadow = true;
+        vf.add(step);
+        const post = new THREE.Mesh(vfPostGeo, mat.bronze);
+        post.position.y = 0.86;
+        post.castShadow = true;
+        vf.add(post);
+        const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.26), mat.gold);
+        yoke.position.y = 1.46;
+        vf.add(yoke);
+        for (const bz of [-0.075, 0.075]) {
+          const barrel = new THREE.Mesh(vfBarrelGeo, mat.gold);
+          barrel.position.set(-0.06, 1.54, bz);
+          barrel.rotation.z = Math.PI / 2 - 0.14;
+          barrel.castShadow = true;
+          vf.add(barrel);
+        }
+        group.add(vf);
       }
     }
     // 4 Llenroc stone viewing piers topped with warm Cornell period lanterns (0 PointLights)
@@ -4634,6 +4738,18 @@ if (isGlass > 0.01) {
     }
     ctbSpans.push({ a: [-6.8, 3.85, -13.1], b: [0, 3.85, -13.1], sag: 0.42, bulbs: 6 });
     ctbSpans.push({ a: [0, 3.85, -13.1], b: [6.8, 3.85, -13.1], sag: 0.42, bulbs: 6 });
+    // Twin corner dark-metal stanchions + awning-valance bistro festoon spans (headroom >= 2.9m, 0 PointLights)
+    for (const sx of [-7.6, 7.6]) {
+      const stanchion = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.062, 3.6, 7), mat.darkMetal);
+      stanchion.position.set(sx, 1.25, -13.1);
+      stanchion.castShadow = true;
+      ctb.add(stanchion);
+      const sCap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), mat.gold);
+      sCap.position.set(sx, 3.08, -13.1);
+      ctb.add(sCap);
+      ctbSpans.push({ a: [sx * 0.88, 3.42, -8.14], b: [sx, 3.05, -13.1], sag: 0.24, bulbs: 6 });
+    }
+    ctbSpans.push({ a: [-7.6, 3.05, -13.1], b: [7.6, 3.05, -13.1], sag: 0.30, bulbs: 10 });
     addFestoonSpans(ctb, ctbSpans, festoonBulbMatrices);
 
     // CTB sidewalk A-frame chalkboard menu near patio entry
@@ -5137,6 +5253,78 @@ if (isGlass > 0.01) {
     addCornellStreetBanner(group, -48.6, 666.0, 0, 'BIG RED · ITHACA');
     addCampusLamppost(group, -48.6, 684.0, 3.9, true);
     addCornellStreetBanner(group, -48.6, 684.0, 0, 'CORNELL · COLLEGETOWN');
+
+    // Wrought-iron tree-pit grates & cast-iron hanging flower baskets on the 3 College Ave lampposts
+    {
+      const grateFrameGeo = new THREE.BoxGeometry(1.18, 0.05, 1.18);
+      const grateBarGeo = new THREE.BoxGeometry(1.10, 0.055, 0.05);
+      const armGeo = new THREE.BoxGeometry(0.56, 0.045, 0.045);
+      const basketGeo = new THREE.CylinderGeometry(0.24, 0.14, 0.24, 10);
+      const foliageGeo = new THREE.DodecahedronGeometry(0.26, 0);
+      const bloomGeo = new THREE.DodecahedronGeometry(0.08, 0);
+      for (const lz of [644.0, 666.0, 684.0]) {
+        const ly = getH(-48.6, lz);
+        const grate = new THREE.Group();
+        grate.position.set(-48.6, ly + 0.05, lz);
+        grate.add(new THREE.Mesh(grateFrameGeo, mat.charcoal));
+        for (const bz of [-0.42, -0.22, 0.22, 0.42]) {
+          const bar = new THREE.Mesh(grateBarGeo, mat.darkMetal);
+          bar.position.z = bz;
+          grate.add(bar);
+        }
+        group.add(grate);
+        // Hanging flower basket on west-facing bracket arm at y = 2.95
+        const arm = new THREE.Mesh(armGeo, mat.darkMetal);
+        arm.position.set(-48.6 - 0.30, ly + 2.98, lz);
+        group.add(arm);
+        const basket = new THREE.Mesh(basketGeo, mat.darkMetal);
+        basket.position.set(-48.6 - 0.52, ly + 2.74, lz);
+        group.add(basket);
+        const bush = new THREE.Mesh(foliageGeo, mat.boxwood);
+        bush.position.set(-48.6 - 0.52, ly + 2.92, lz);
+        group.add(bush);
+        for (const [ox, oz] of [[-0.12, 0.08], [0.10, -0.09], [0, 0.14]]) {
+          const fl = new THREE.Mesh(bloomGeo, mat.carnelian);
+          fl.position.set(-48.6 - 0.52 + ox, ly + 3.04, lz + oz);
+          group.add(fl);
+        }
+      }
+    }
+    // Weathered-bronze Collegetown historic district lectern plaque on sunk bluestone plinth near (-99.2, 650.5)
+    {
+      const lx = -99.2;
+      const lz = 650.5;
+      const ly = getH(lx, lz);
+      const lect = new THREE.Group();
+      lect.position.set(lx, ly, lz);
+      lect.rotation.y = Math.PI * 0.15;
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.72, 0.62), mat.bluestone);
+      plinth.position.y = -0.22;
+      plinth.receiveShadow = true;
+      lect.add(plinth);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.96, 8), mat.darkMetal);
+      post.position.y = 0.62;
+      lect.add(post);
+      const hdTex = getFittedSignTexture('COLLEGETOWN · HISTORIC DISTRICT', '#2c2216', '#ebd39d', 512, 160);
+      const hdMat = new THREE.MeshStandardMaterial({
+        map: hdTex,
+        emissive: '#ebd39d',
+        emissiveMap: hdTex,
+        emissiveIntensity: 0.24,
+        roughness: 0.38,
+        metalness: 0.32,
+      });
+      signMaterials.push(hdMat);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.44, 0.06), mat.bronze);
+      board.position.set(0, 1.12, 0);
+      board.rotation.x = -0.56;
+      lect.add(board);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.36), hdMat);
+      face.position.set(0, 1.145, 0.036);
+      face.rotation.x = -0.56;
+      lect.add(face);
+      group.add(lect);
+    }
 
     anchors.collegetown = new THREE.Vector3(cx, cy + 1.5, cz - 10);
   }
@@ -5964,6 +6152,30 @@ if (isGlass > 0.01) {
     railPostInst.instanceMatrix.needsUpdate = true;
     suspBridge.add(railPostInst);
 
+    // 8 pairs of compact dusk-responsive period deck-post lanterns atop 1.45m railing posts (0 PointLights)
+    {
+      const lCollarGeo = new THREE.CylinderGeometry(0.065, 0.08, 0.08, 8);
+      const lGlobeGeo = new THREE.SphereGeometry(0.11, 8, 8);
+      const lCapGeo = new THREE.ConeGeometry(0.13, 0.11, 8);
+      for (const lpz of [-33.6, -21.6, -9.6, -2.4, 2.4, 9.6, 21.6, 33.6]) {
+        for (const sx of [-1.76, 1.76]) {
+          const col = new THREE.Mesh(lCollarGeo, mat.darkMetal);
+          col.position.set(sx, 1.49, lpz);
+          suspBridge.add(col);
+          const glb = new THREE.Mesh(lGlobeGeo, mat.lampGlobe);
+          glb.position.set(sx, 1.63, lpz);
+          suspBridge.add(glb);
+          const cap = new THREE.Mesh(lCapGeo, mat.darkMetal);
+          cap.position.set(sx, 1.77, lpz);
+          suspBridge.add(cap);
+          const spr = new THREE.Sprite(warmGlowSpriteMat);
+          spr.position.set(sx, 1.63, lpz);
+          spr.scale.set(0.92, 0.92, 1);
+          suspBridge.add(spr);
+        }
+      }
+    }
+
     // Twin 12.5m riveted dark-charcoal steel H-frame cable towers at ±27m with 3 tiers of lattice X-bracing & deep pier footings to -60m
     const towerZ = 27.0;
     const towerH = 12.5;
@@ -6026,6 +6238,43 @@ if (isGlass > 0.01) {
       const crestRed = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.36, 0.5), mat.carnelian);
       crestRed.position.set(0, towerH - 0.9, tz);
       suspBridge.add(crestRed);
+      // Riveted dark-steel corner gusset plates, diagonal knee-brackets & twin bronze builder plaques
+      for (const sx of [-1.62, 1.62]) {
+        const signX = Math.sign(sx);
+        for (const gy of [8.8, towerH - 0.9]) {
+          const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.52), mat.darkMetal);
+          gusset.position.set(sx, gy - 0.16, tz);
+          suspBridge.add(gusset);
+          const knee = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.12, 0.24), mat.charcoal);
+          knee.position.set(sx - signX * 0.18, gy - 0.42, tz);
+          knee.rotation.z = signX * 0.78;
+          suspBridge.add(knee);
+        }
+        const bPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.46, 0.34), mat.bronze);
+        bPlaque.position.set(signX * 1.69, 2.1, tz);
+        suspBridge.add(bPlaque);
+        const bTrim = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.24), mat.gold);
+        bTrim.position.set(signX * 1.68, 2.1, tz);
+        suspBridge.add(bTrim);
+      }
+    }
+    // Instanced cylindrical steel cable-saddle rollers atop the Carnelian saddles (16 rollers)
+    {
+      const rollerInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.065, 0.065, 0.58, 8), mat.steel, 16);
+      let rIdx = 0;
+      for (const tz of [-towerZ, towerZ]) {
+        for (const sx of [-1.95, 1.95]) {
+          for (const rz of [-0.27, -0.09, 0.09, 0.27]) {
+            dummy.position.set(sx, towerH + 0.06, tz + rz);
+            dummy.rotation.set(0, 0, Math.PI / 2);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            rollerInst.setMatrixAt(rIdx++, dummy.matrix);
+          }
+        }
+      }
+      rollerInst.instanceMatrix.needsUpdate = true;
+      suspBridge.add(rollerInst);
     }
 
     // Dual sweeping TubeGeometry catenary main cables (7.8m sag), rim anchorages sunk 4m into DEM & InstancedMesh suspenders/clamps
@@ -6193,6 +6442,70 @@ if (isGlass > 0.01) {
         const retPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.34, 6), mat.darkMetal);
         retPost.position.set(retSign * 1.85, 0.67, -2.15);
         apGroup.add(retPost);
+      }
+
+      // Angled weathered-bronze gorge interpretive lectern plaque at local (-2.1, 0, -1.6), drainage curbs & Devonian shale rim boulders
+      {
+        const gLect = new THREE.Group();
+        gLect.position.set(-2.1, 0, -1.6);
+        gLect.rotation.y = 0.36;
+        const gPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.98, 8), mat.darkMetal);
+        gPost.position.y = 0.49;
+        gLect.add(gPost);
+        const gTex = getFittedSignTexture('FALL CREEK GORGE · SUSPENSION BRIDGE', '#282016', '#e9d3a0', 512, 160);
+        const gMat = new THREE.MeshStandardMaterial({
+          map: gTex,
+          emissive: '#e9d3a0',
+          emissiveMap: gTex,
+          emissiveIntensity: 0.22,
+          roughness: 0.38,
+          metalness: 0.32,
+        });
+        signMaterials.push(gMat);
+        const gBoard = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.36, 0.05), mat.bronze);
+        gBoard.position.set(0, 1.0, 0);
+        gBoard.rotation.x = -0.58;
+        gLect.add(gBoard);
+        const gFace = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.30), gMat);
+        gFace.position.set(0, 1.02, 0.03);
+        gFace.rotation.x = -0.58;
+        gLect.add(gFace);
+        apGroup.add(gLect);
+
+        // Stepped limestone drainage curbs along outer approach edges
+        for (const sx of [-3.68, 3.68]) {
+          const dCurb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 4.86), mat.limestone);
+          dCurb.position.set(sx, -0.08, 0);
+          dCurb.receiveShadow = true;
+          apGroup.add(dCurb);
+        }
+        const rearCurb = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.16, 0.24), mat.limestone);
+        rearCurb.position.set(0, -0.06, 2.34);
+        apGroup.add(rearCurb);
+
+        // Instanced Devonian shale boulders grounded around Llenroc foundation skirts (sunk below apDEM.minDEM)
+        const bOffsets = [
+          [-4.1, -1.6, 1.15], [-4.2, 0.4, 0.95], [-3.9, 2.1, 1.05],
+          [4.1, -1.5, 1.10], [4.2, 0.5, 0.90], [3.9, 2.0, 1.08],
+          [-2.2, -2.6, 0.88], [2.2, -2.6, 0.92],
+        ];
+        const bInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.68, 0), mat.shale, bOffsets.length);
+        const bCos = Math.cos(ap.rotY);
+        const bSin = Math.sin(ap.rotY);
+        const bDummy = new THREE.Object3D();
+        bOffsets.forEach(([bx, bz, bs], idx) => {
+          const wx = ap.x + bx * bCos + bz * bSin;
+          const wz = ap.z - bx * bSin + bz * bCos;
+          const localGround = Math.min(getH(wx, wz), apDEM.minDEM) - apDeckTop;
+          bDummy.position.set(bx, localGround - 0.12, bz);
+          bDummy.rotation.set(idx * 0.4, idx * 0.9, 0.15);
+          bDummy.scale.set(bs * 1.25, bs * 0.68, bs);
+          bDummy.updateMatrix();
+          bInst.setMatrixAt(idx, bDummy.matrix);
+        });
+        bInst.instanceMatrix.needsUpdate = true;
+        bInst.receiveShadow = true;
+        apGroup.add(bInst);
       }
 
       group.add(apGroup);

@@ -2141,11 +2141,26 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   enableShadows(dialPlate);
   sundial.add(dialPlate);
 
-  // Engraved bronze degree/hour patina ring around dial plate + 12 radial hour-tick inlays
+  // Engraved bronze degree/hour patina ring around dial plate + 24 brushed-bronze meridian degree collar notches + 12 radial hour-tick inlays
   const patinaRing = new THREE.Mesh(new THREE.TorusGeometry(2.04, 0.055, 8, 32), bronzeMat);
   patinaRing.rotation.x = Math.PI / 2;
   patinaRing.position.y = 1.40;
   sundial.add(patinaRing);
+  {
+    const notchInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.045, 0.14), bronzeMat, 24);
+    const nDummy = new THREE.Object3D();
+    for (let ni = 0; ni < 24; ni++) {
+      const na = (ni / 24) * Math.PI * 2;
+      const major = ni % 3 === 0 ? 1.45 : 1.0;
+      nDummy.position.set(Math.sin(na) * 2.04, 1.43, Math.cos(na) * 2.04);
+      nDummy.rotation.set(0, na, 0);
+      nDummy.scale.set(major, 1, major);
+      nDummy.updateMatrix();
+      notchInst.setMatrixAt(ni, nDummy.matrix);
+    }
+    notchInst.instanceMatrix.needsUpdate = true;
+    sundial.add(notchInst);
+  }
   for (let h = 0; h < 12; h++) {
     const ha = (h / 12) * Math.PI * 2;
     const tick = addBox(
@@ -2447,6 +2462,58 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   plazaHalo.position.set(0, 3.2, 0);
   enableShadows(plazaHalo, false, false);
   g.add(plazaHalo);
+
+  // 8 carved granite terrace rim drainage scuppers around r = 18.2 (between radial paths)
+  for (let i = 0; i < 8; i++) {
+    const sa = i * (Math.PI / 4) + Math.PI / 8;
+    const scup = new THREE.Group();
+    scup.position.set(Math.cos(sa) * 18.2, 0.24, Math.sin(sa) * 18.2);
+    scup.rotation.y = -sa + Math.PI / 2;
+    addBox(scup, 0.64, 0.22, 0.56, shared.limestone, 0, 0, 0, false, true);
+    addBox(scup, 0.36, 0.14, 0.60, shared.jetBlack, 0, -0.02, 0.02, false, false);
+    g.add(scup);
+  }
+
+  // 2 grounded granite bike-rack pads with dark-steel U-hoops & cast-iron trash/recycling duo bins in NE & NW outer bays
+  {
+    const hoopArcGeo = new THREE.TorusGeometry(0.28, 0.028, 6, 12, Math.PI);
+    const hoopLegGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.56, 6);
+    const recycleBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e5c96, roughness: 0.55, metalness: 0.25 });
+    for (const bayAng of [-Math.PI * 0.35, -Math.PI * 0.65]) {
+      const bx = Math.cos(bayAng) * 20.6;
+      const bz = Math.sin(bayAng) * 20.6;
+      const padLocalY = ctx.getHeight(x + bx, z + bz) - y;
+      const bay = new THREE.Group();
+      bay.position.set(bx, padLocalY, bz);
+      bay.rotation.y = -bayAng + Math.PI / 2;
+      addBox(bay, 4.2, 0.62, 2.0, shared.bluestone, 0, -0.21, 0, false, true);
+      addBox(bay, 4.26, 0.06, 2.06, shared.limestone, 0, 0.11, 0, false, true);
+      // 4 dark-steel U-hoop bike racks
+      for (let h = 0; h < 4; h++) {
+        const hx = -1.35 + h * 0.72;
+        const arc = new THREE.Mesh(hoopArcGeo, shared.jetBlack);
+        arc.position.set(hx, 0.70, 0);
+        arc.rotation.y = Math.PI / 2;
+        bay.add(arc);
+        for (const oz of [-0.28, 0.28]) {
+          const leg = new THREE.Mesh(hoopLegGeo, shared.jetBlack);
+          leg.position.set(hx, 0.42, oz);
+          bay.add(leg);
+        }
+      }
+      // Cast-iron trash & recycling duo bins on the outer end of the pad
+      for (const [ox, lidMat] of [[1.35, shared.jetBlack], [1.85, recycleBlueMat]]) {
+        const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.18, 0.82, 10), shared.jetBlack);
+        bin.position.set(ox, 0.55, 0);
+        enableShadows(bin, true, false);
+        bay.add(bin);
+        const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.10, 10), lidMat);
+        lid.position.set(ox, 0.98, 0);
+        bay.add(lid);
+      }
+      g.add(bay);
+    }
+  }
 
   return { group: g };
 }
@@ -4853,6 +4920,50 @@ function buildCampusRdStreetscape(ctx, shared, nightEmissives) {
   addCrosswalkAcrossCampusRd(163.5); // Duffield North Entry crosswalk
   addCrosswalkAcrossCampusRd(239.0); // Phillips / Hoy Rd west crosswalk
   addCrosswalkAcrossCampusRd(294.0); // Gates Hall TCAT stop crosswalk
+
+  // Tactile yellow ADA curb-cut warning plates & cast-iron storm-drain grates along south curb at the 3 crosswalks
+  {
+    const adaYellowMat = new THREE.MeshStandardMaterial({
+      color: 0xe6b41e,
+      roughness: 0.78,
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const adaGeo = new THREE.BoxGeometry(1.55, 0.036, 0.62);
+    const grateFrameGeo = new THREE.BoxGeometry(0.92, 0.04, 0.52);
+    const grateSlatsGeo = new THREE.BoxGeometry(0.82, 0.048, 0.045);
+    for (const cx of [163.5, 239.0, 294.0]) {
+      const cz = campusRdZ(cx);
+      const yaw = Math.atan2(2.0, campusRdZ(cx + 2.0) - cz) - Math.PI / 2;
+      const adaZ = cz + 4.46;
+      const adaY = ctx.getHeight(cx, adaZ) + 0.245;
+      const ada = new THREE.Mesh(adaGeo, adaYellowMat);
+      ada.position.set(cx, adaY, adaZ);
+      ada.rotation.y = yaw;
+      ada.receiveShadow = true;
+      g.add(ada);
+
+      const gx = cx - 2.35;
+      const gz = campusRdZ(gx) + 3.74;
+      const roadGutterY = Math.max(
+        ctx.getHeight(gx, campusRdZ(gx)),
+        ctx.getHeight(gx, campusRdZ(gx) - 4.0),
+        ctx.getHeight(gx, campusRdZ(gx) + 4.0)
+      ) + 0.30;
+      const grate = new THREE.Group();
+      grate.position.set(gx, roadGutterY, gz);
+      grate.rotation.y = yaw;
+      grate.add(new THREE.Mesh(grateFrameGeo, shared.jetBlack));
+      for (const sz of [-0.16, -0.055, 0.055, 0.16]) {
+        const sl = new THREE.Mesh(grateSlatsGeo, shared.steelMid);
+        sl.position.z = sz;
+        grate.add(sl);
+      }
+      g.add(grate);
+    }
+  }
 
   // Crosswalk across Hoy Rd just south of Campus Rd (z = 317.8, x = 245.5..252.5)
   const hoyRoadY = Math.max(

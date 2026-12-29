@@ -192,6 +192,7 @@
             <button type="button" class="env-btn active" data-quality="med" aria-pressed="true" title="Balanced quality (default)">MED</button>
             <button type="button" class="env-btn" data-quality="eco" aria-pressed="false" title="Eco mode (lighter pixel ratio &amp; weather particles)">ECO</button>
           </div>
+          <button type="button" class="set-action set-postfx-btn active" id="btn-postfx" aria-pressed="true" title="Toggle HDR Bloom &amp; Post-FX"><span class="set-action-label">Bloom / Post-FX: ON</span><span class="set-pill" id="postfx-pill">HDR</span></button>
         </div>
         <div class="set-sec">
           <div class="set-lbl">MCGRAW CHIMES</div>
@@ -665,7 +666,9 @@
       </div>
       <div class="photo-actions">
         <button type="button" class="photo-btn primary" id="btn-snap-photo" title="Capture PNG Postcard (Enter / Space)"><span>SNAP PNG</span><kbd class="photo-kbd">SPACE</kbd></button>
-        <button type="button" class="photo-btn" id="btn-photo-frame" title="Toggle Cornell Postcard Frame">POSTCARD: ON</button>
+        <button type="button" class="photo-btn active" id="btn-photo-frame" aria-pressed="true" title="Toggle Cornell Postcard Frame">POSTCARD: ON</button>
+        <button type="button" class="photo-btn active" id="btn-photo-vignette" aria-pressed="true" title="Toggle Cinematic Vignette">VIGNETTE: ON</button>
+        <button type="button" class="photo-btn active" id="btn-photo-postfx" aria-pressed="true" title="Toggle HDR Bloom &amp; Post-FX">BLOOM: ON</button>
         <button type="button" class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)"><span>EXIT</span><kbd class="photo-kbd">ESC</kbd></button>
       </div>
     </div>

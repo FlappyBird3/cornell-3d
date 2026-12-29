@@ -3509,6 +3509,27 @@ export function buildStreetscape(ctx) {
           }
         }
 
+        // Zero-GC same-direction headway spacing so paired CW/CCW buses never bunch after dwells or yields
+        let headwayHolding = false;
+        if (b.dwell === 0) {
+          let minAheadGap = totalLen;
+          for (let j = 0; j < BUS_COUNT; j++) {
+            if (j === i || buses[j].dir !== b.dir) continue;
+            let gap = (buses[j].d - b.d) * b.dir;
+            gap = ((gap % totalLen) + totalLen) % totalLen;
+            if (gap < minAheadGap) minAheadGap = gap;
+          }
+          if (minAheadGap < 110) {
+            const tHeadway = Math.max(0, Math.min(1, (minAheadGap - 22) / (110 - 22)));
+            const smoothHeadway = tHeadway * tHeadway * (3 - 2 * tHeadway);
+            const headwayCap = cruiseSpeed * smoothHeadway;
+            if (headwayCap < targetSpeed) {
+              targetSpeed = headwayCap;
+              if (minAheadGap <= 22) headwayHolding = true;
+            }
+          }
+        }
+
         const prevSpeed = b.speed;
         if (stepDt > 0) {
           if (targetSpeed > b.speed) {
@@ -3516,11 +3537,11 @@ export function buildStreetscape(ctx) {
           } else {
             b.speed = Math.max(targetSpeed, b.speed - 2.4 * stepDt);
           }
-          if ((b.dwell > 0 || (b.yieldCw >= 0 && targetSpeed < 0.08)) && b.speed < 0.08) b.speed = 0;
+          if ((b.dwell > 0 || headwayHolding || (b.yieldCw >= 0 && targetSpeed < 0.08)) && b.speed < 0.08) b.speed = 0;
         }
 
         const dv = stepDt > 0 ? (b.speed - prevSpeed) / stepDt : 0;
-        const isBraking = b.dwell > 0 || b.yieldCw >= 0 || dv < -0.35;
+        const isBraking = b.dwell > 0 || b.yieldCw >= 0 || headwayHolding || dv < -0.35;
         b.brakeGlow += ((isBraking ? 1 : 0) - b.brakeGlow) * brakeAlpha;
         const dipTarget = Math.max(-0.014, Math.min(0.022, -dv * 0.009));
         b.brakeDip += (dipTarget - b.brakeDip) * dipAlpha;
@@ -5916,8 +5937,35 @@ export function buildStreetscape(ctx) {
           }
         }
 
+        // Zero-GC same-track headway regulation so paired riders maintain spaced flow without clipping
+        const trackLen = c.track.totalLen;
+        let minGap = trackLen;
+        let leaderSpeed = targetSpeed;
+        for (let j = 0; j < CYCLIST_COUNT; j++) {
+          if (j === i) continue;
+          const other = cyclists[j];
+          if (other.track !== c.track) continue;
+          let gap = (other.dist - c.dist) % trackLen;
+          if (gap < 0) gap += trackLen;
+          if (gap < minGap) {
+            minGap = gap;
+            leaderSpeed = other.curSpeed;
+          }
+        }
+        if (minGap < 36) {
+          if (minGap <= 8) {
+            targetSpeed = 0;
+          } else {
+            const tGap = (minGap - 8) / (36 - 8);
+            const sGap = tGap * tGap * (3 - 2 * tGap);
+            const safeLeader = leaderSpeed * Math.min(1, tGap * 2.5);
+            const blended = safeLeader + (targetSpeed - safeLeader) * sGap;
+            targetSpeed = Math.min(targetSpeed, blended);
+          }
+        }
+
         c.curSpeed += (targetSpeed - c.curSpeed) * speedAlpha;
-        if (c.yieldCw >= 0 && targetSpeed < 0.12 && c.curSpeed < 0.12) c.curSpeed = 0;
+        if (targetSpeed < 0.12 && c.curSpeed < 0.12) c.curSpeed = 0;
 
         c.dist = (c.dist + c.curSpeed * stepDt) % c.track.totalLen;
         c.crank += c.curSpeed * stepDt * (slopeGrade > 0.025 ? 1.12 : 1.42);

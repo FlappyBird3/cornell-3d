@@ -153,8 +153,10 @@ const GARDEN_ANCHORS = [
   [855, -320],   // Beebe Meadow
 ];
 const CAMPUS_MURMUR_ANCHORS = [
-  [-28, 124], // Ho Plaza
-  [10, -115], // Arts Quad
+  [-28, 124, 1.0],  // Ho Plaza
+  [10, -115, 0.95], // Arts Quad
+  [560, -75, 0.62], // Ag Quad (secondary)
+  [135, 355, 0.58], // Engineering Quad (secondary)
 ];
 const CANOPY_ANCHORS = [
   [10, -135],   // Arts Quad elms
@@ -312,6 +314,7 @@ export class AudioEngine {
     this.vehRollFilter = null;
     this.vehRollGain = null;
     this._activeChimeBus = null;
+    this._activeChimeIsAuto = false;
     this._activeFanfareBus = null;
     this._chimeCycleIdx = 0;
     this._lastChimePreset = null;
@@ -1057,18 +1060,28 @@ export class AudioEngine {
     return score;
   }
 
+  _chimeDryGainForDist(dist, isAutoConcert = true) {
+    const d = Number.isFinite(dist) ? Math.max(0, dist) : 0;
+    const raw = 0.86 / (1 + Math.max(0, d - 55) / 165);
+    return isAutoConcert ? Math.max(0.14, raw) : Math.max(0.55, raw);
+  }
+
   _updateChimesAcousticDistance(playerPos, now) {
     if (!playerPos || !this.chimeEchoWet || !this.chimeEchoFeedback || !this.chimeEchoLp) return 0;
     const dx = (Number.isFinite(playerPos.x) ? playerPos.x : 0) - MCGRAW_TOWER_X;
     const dz = (Number.isFinite(playerPos.z) ? playerPos.z : 0) - MCGRAW_TOWER_Z;
     const dist = Math.hypot(dx, dz);
     const distNorm = Math.max(0, Math.min(1, dist / 360));
-    const wetTarget = 0.18 + distNorm * (0.56 - 0.18);
-    const fbTarget = 0.22 + distNorm * (0.46 - 0.22);
-    const lpTarget = 2600 - distNorm * (2600 - 950);
+    const wetTarget = 0.16 + distNorm * (0.48 - 0.16);
+    const fbTarget = 0.20 + distNorm * (0.42 - 0.20);
+    const lpTarget = 2600 - distNorm * (2600 - 980);
     this._smoothParam(this.chimeEchoWet.gain, wetTarget, now, 0.25);
     this._smoothParam(this.chimeEchoFeedback.gain, fbTarget, now, 0.25);
     this._smoothParam(this.chimeEchoLp.frequency, lpTarget, now, 0.25);
+    if (this._activeChimeBus && this.getActiveChimesInfo()) {
+      const dryTarget = this._chimeDryGainForDist(dist, this._activeChimeIsAuto);
+      this._smoothParam(this._activeChimeBus.gain, dryTarget, now, 0.25);
+    }
     return dist;
   }
 
@@ -1105,10 +1118,12 @@ export class AudioEngine {
     if (isConcert) {
       this._fadeBus(this._activeChimeBus, now, 0.12);
       const concertBus = this.ctx.createGain();
-      concertBus.gain.setValueAtTime(1.0, now);
+      const dryGain = this._chimeDryGainForDist(distM, isAutoConcert);
+      concertBus.gain.setValueAtTime(dryGain, now);
       concertBus.connect(this.masterGain);
       if (this.chimeEchoIn) concertBus.connect(this.chimeEchoIn);
       this._activeChimeBus = concertBus;
+      this._activeChimeIsAuto = isAutoConcert;
       targetBus = concertBus;
     }
 
@@ -1129,7 +1144,7 @@ export class AudioEngine {
       cursor += dur;
 
       const bellBus = this.ctx.createGain();
-      bellBus.gain.value = 0.21 * scale * vel;
+      bellBus.gain.value = 0.175 * scale * vel;
       bellBus.connect(targetBus);
       if (!isConcert && this.chimeEchoIn) {
         bellBus.connect(this.chimeEchoIn);
@@ -1401,40 +1416,85 @@ export class AudioEngine {
   }
 
   _playBirdChirp(season = 'autumn', quadWeight = 0, level = 1, dawn = 0) {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.masterGain || !this.enabled || season === 'winter') return;
     const now = this.ctx.currentTime;
     const isSpring = season === 'spring';
     const isAutumn = season === 'autumn';
     const qw = Math.max(0, Math.min(1, quadWeight || 0));
-    const baseFreq = ((isSpring ? 2450 : 2150) + Math.random() * 950) * (1 + 0.1 * dawn);
+    const baseFreq = isSpring
+      ? (1950 + Math.random() * 680) * (1 + 0.08 * dawn)
+      : (2150 + Math.random() * 950) * (1 + 0.1 * dawn);
     const baseVol = (0.011 + Math.random() * 0.006) * (isSpring ? 1.12 : (isAutumn ? 0.72 : 1.0));
     const vol = Math.max(0.0002, Math.min(0.022, baseVol * (1 + qw * 0.28) * Math.max(0, Math.min(1.35, level))));
     const voice = this.ctx.createGain();
-    this._connectPanned(voice, Math.random() * 1.4 - 0.7);
-    let notes = isSpring ? (Math.random() < 0.65 ? 3 : 2) : 2;
+    if (isSpring) {
+      const warmthLp = this.ctx.createBiquadFilter();
+      warmthLp.type = 'lowpass';
+      warmthLp.frequency.value = 4200;
+      warmthLp.Q.value = 0.7;
+      voice.connect(warmthLp);
+      this._connectPanned(warmthLp, Math.random() * 1.4 - 0.7);
+    } else {
+      this._connectPanned(voice, Math.random() * 1.4 - 0.7);
+    }
+    let notes = isSpring ? (Math.random() < 0.72 ? 3 : 2) : 2;
     if (qw > 0.2) {
       notes = Math.min(4, Math.max(2, notes + (Math.random() < qw ? 1 : 0)));
     }
 
     if (dawn > 0.2) notes += 1 + (Math.random() < dawn ? 1 : 0) + (Math.random() < dawn * 0.5 ? 1 : 0);
 
+    const springSteps = [1.0, 1.125, 1.25, 1.189];
     for (let n = 0; n < notes; n++) {
-      const t0 = now + n * (0.105 + Math.random() * 0.045);
+      const t0 = now + n * (isSpring ? (0.112 + Math.random() * 0.042) : (0.105 + Math.random() * 0.045));
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
-      const fStart = baseFreq * (n === 0 ? 1.0 : (n === 1 ? 1.18 : (n === 2 ? 1.28 : 1.12)));
-      const fEnd = fStart * (n === 0 ? 1.24 : (n === 1 ? 0.92 : (n === 2 ? 1.14 : 1.22)));
-      osc.frequency.setValueAtTime(fStart, t0);
-      osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.075);
+      if (isSpring) {
+        const stepRatio = springSteps[n % springSteps.length];
+        const fStart = Math.min(2850, baseFreq * stepRatio);
+        const fMid = Math.min(2900, fStart * (n % 2 === 0 ? 1.14 : 0.94));
+        const fEnd = Math.max(1900, Math.min(2900, fStart * (n % 2 === 0 ? 1.06 : 1.08)));
+        osc.frequency.setValueAtTime(fStart, t0);
+        osc.frequency.exponentialRampToValueAtTime(fMid, t0 + 0.042);
+        osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.088);
 
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.016);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+        const fundVol = Math.max(0.0002, vol * 0.84);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(fundVol, t0 + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.098);
 
-      osc.connect(g).connect(voice);
-      osc.start(t0);
-      osc.stop(t0 + 0.1);
+        osc.connect(g).connect(voice);
+        osc.start(t0);
+        osc.stop(t0 + 0.108);
+
+        // Soft warm second-partial harmonic for melodic spring birdsong
+        const hOsc = this.ctx.createOscillator();
+        const hg = this.ctx.createGain();
+        hOsc.type = 'sine';
+        hOsc.frequency.setValueAtTime(fStart * 2.0, t0);
+        hOsc.frequency.exponentialRampToValueAtTime(fMid * 2.0, t0 + 0.042);
+        hOsc.frequency.exponentialRampToValueAtTime(fEnd * 2.0, t0 + 0.088);
+        hg.gain.setValueAtTime(0.0001, t0);
+        hg.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.16), t0 + 0.02);
+        hg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.082);
+        hOsc.connect(hg).connect(voice);
+        hOsc.start(t0);
+        hOsc.stop(t0 + 0.092);
+      } else {
+        const fStart = baseFreq * (n === 0 ? 1.0 : (n === 1 ? 1.18 : (n === 2 ? 1.28 : 1.12)));
+        const fEnd = fStart * (n === 0 ? 1.24 : (n === 1 ? 0.92 : (n === 2 ? 1.14 : 1.22)));
+        osc.frequency.setValueAtTime(fStart, t0);
+        osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.075);
+
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(vol, t0 + 0.016);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+
+        osc.connect(g).connect(voice);
+        osc.start(t0);
+        osc.stop(t0 + 0.1);
+      }
     }
   }
 
@@ -1817,22 +1877,30 @@ export class AudioEngine {
         }
       }
 
-      // Subtle daytime distant student-chatter / campus-life murmur near Ho Plaza & Arts Quad
+      // Subtle daytime distant student-chatter / campus-life murmur near Ho Plaza, Arts, Ag & Engineering Quads
       if (this.murmurGain) {
         const weatherType = cornell?.weather?.weather || 'clear';
         const isRainingNow = this._rainLevel >= 0.08 || weatherType === 'rain';
-        let murmurMinDist = Infinity;
-        for (let i = 0; i < CAMPUS_MURMUR_ANCHORS.length; i++) {
-          const d = Math.hypot(playerPos.x - CAMPUS_MURMUR_ANCHORS[i][0], playerPos.z - CAMPUS_MURMUR_ANCHORS[i][1]);
-          if (d < murmurMinDist) murmurMinDist = d;
+        const h = this._timeHours;
+        const dayCurve = smooth01(7.0, 10.5, h) * (1 - smooth01(16.5, 20.0, h));
+        let murmurProx = 0;
+        if (this.enabled && dayCurve > 0.001 && !isRainingNow) {
+          for (let i = 0; i < CAMPUS_MURMUR_ANCHORS.length; i++) {
+            const a = CAMPUS_MURMUR_ANCHORS[i];
+            const d = Math.hypot(playerPos.x - a[0], playerPos.z - a[1]);
+            if (d < 175) {
+              const horiz = 1 - d / 175;
+              const w = horiz * horiz * a[2];
+              if (w > murmurProx) murmurProx = w;
+            }
+          }
         }
         let targetMurmur = 0;
-        if (murmurMinDist < 175 && preset !== 'night' && !isRainingNow) {
-          const horiz = 1 - murmurMinDist / 175;
-          const timeMult = preset === 'day' ? 1.0 : 0.72;
+        if (murmurProx > 0) {
           const seasonMult = season === 'winter' ? 0.55 : 1.0;
           const swell = 0.78 + 0.22 * Math.sin(this._breezePhase * 0.85 + 0.6);
-          targetMurmur = Math.min(0.015, 0.014 * horiz * horiz * zoneAltAtten * timeMult * seasonMult * swell);
+          const chimesDuck = this.getActiveChimesInfo() ? 0.65 : 1.0;
+          targetMurmur = Math.min(0.015, 0.014 * murmurProx * zoneAltAtten * dayCurve * seasonMult * swell * chimesDuck);
         }
         this._smoothParam(this.murmurGain.gain, targetMurmur, nowCtx, 0.42);
         if (this.murmurFilter) {
@@ -1928,11 +1996,11 @@ export class AudioEngine {
       const inGarden = grounded && birdChorus > 0.25 && garden > 0.25 && (season === 'spring' || season === 'autumn');
       const inLushQuad = grounded && birdChorus > 0.3 && quad > 0.2;
       const interval = inGarden
-        ? (season === 'spring' ? (1.45 + Math.random() * 1.15) : (2.9 + Math.random() * 2.2))
+        ? (season === 'spring' ? (1.20 + Math.random() * 0.95) : (2.9 + Math.random() * 2.2))
         : (inLushQuad
-          ? (1.9 + Math.random() * 1.5)
+          ? (season === 'spring' ? (1.55 + Math.random() * 1.20) : (1.9 + Math.random() * 1.5))
           : (season === 'spring'
-            ? (2.8 + Math.random() * 2.6)
+            ? (2.5 + Math.random() * 2.3)
             : (season === 'autumn' ? (5.0 + Math.random() * 4.2) : (3.5 + Math.random() * 3.0))));
       this._lifeTimer = interval / (1 + 0.7 * this._dawnChorus);
       if (grounded && total > 0.03) {
@@ -1971,9 +2039,7 @@ export class AudioEngine {
       const hourKey = now.getFullYear() * 1000000 + now.getMonth() * 10000 + now.getDate() * 100 + now.getHours();
       if (this._lastChimeHour !== hourKey) {
         this._lastChimeHour = hourKey;
-        const dist = Math.hypot(playerPos.x - MCGRAW_TOWER_X, playerPos.z - MCGRAW_TOWER_Z);
-        const atten = Math.max(0.06, Math.min(1, 1 / (1 + dist / 140)));
-        this.playChimes(undefined, atten);
+        this.playChimes(undefined, 0.85);
       }
     }
   }
@@ -2138,14 +2204,33 @@ export class AudioEngine {
       const ng = this.ctx.createGain();
 
       if (surface === 'snow') {
+        const snowFp = isFirstPerson ? 1.12 : 1.0;
+        // Layer 1: compressed snow-pack body burst (1980-2320 Hz)
         filt.type = 'bandpass';
         filt.frequency.setValueAtTime((isSprint ? 2320 : 1980) * variance, now);
         filt.Q.value = 2.05;
         ng.gain.setValueAtTime(0.0001, now);
-        ng.gain.exponentialRampToValueAtTime(vol * 0.80, now + 0.012);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.80 * snowFp, now + 0.012);
         ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.076);
         src.connect(filt).connect(ng).connect(this.masterGain);
         src.start(now, Math.random() * 1.5, 0.085);
+
+        // Layer 2: crisp crystalline ice-grain crunch transient (3100-4400 Hz, 6-12 ms onset stagger)
+        const iceT0 = now + 0.006 + Math.random() * 0.006;
+        const iceSrc = this.ctx.createBufferSource();
+        iceSrc.buffer = this._noiseBuf;
+        const iceBp = this.ctx.createBiquadFilter();
+        iceBp.type = 'bandpass';
+        const iceBaseHz = (isSprint ? 3680 : 3400) + Math.random() * 440;
+        const iceFreq = Math.max(3100, Math.min(4400, iceBaseHz * parityMult));
+        iceBp.frequency.setValueAtTime(iceFreq, iceT0);
+        iceBp.Q.value = 2.4;
+        const iceG = this.ctx.createGain();
+        iceG.gain.setValueAtTime(0.0001, iceT0);
+        iceG.gain.exponentialRampToValueAtTime(vol * (isSprint ? 0.50 : 0.38) * snowFp, iceT0 + 0.005);
+        iceG.gain.exponentialRampToValueAtTime(0.0001, iceT0 + (isSprint ? 0.044 : 0.038));
+        iceSrc.connect(iceBp).connect(iceG).connect(this.masterGain);
+        iceSrc.start(iceT0, Math.random() * 1.5, 0.052);
       } else if (surface === 'bridge') {
         filt.type = 'bandpass';
         filt.frequency.setValueAtTime((isSprint ? 680 : 540) * variance, now);

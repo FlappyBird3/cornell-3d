@@ -1404,7 +1404,7 @@ export class MinigameManager {
 
     this.hud.showBanner('1997 PRANK', 'PLANT THE PUMPKIN', 'Grab the pumpkin on Ho Plaza, then Jetpack it to McGraw Tower spire!');
     this.hud.addChat('SYSTEM', '1997 McGraw Tower Pumpkin Heist started! Dodge the CUPD searchlights!', true);
-    this.audio.playChimes([392, 440, 523.25]);
+    this.audio.playChimes([392, 440, 523.25], 0.72);
   }
 
   startLouiesRun() {
@@ -1775,12 +1775,12 @@ export class MinigameManager {
         b.group.visible = false;
         this._triggerBurst(b.worldX, b.worldY - 1.65, b.worldZ, '#B31B1B');
         if (Array.isArray(b.egg.chimes) && b.egg.chimes.length > 0 && this.audio?.playChimes) {
-          this.audio.playChimes(b.egg.chimes, 0.85, 0, b.egg.title || 'Cornell Chimes');
+          this.audio.playChimes(b.egg.chimes, 0.78, 0, b.egg.title || 'Cornell Chimes');
+          if (this._chimesPad) {
+            this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 8.0);
+          }
         } else {
           this.audio.playPickup();
-        }
-        if (b.egg.id === 'mcgraw-chimes' && this._chimesPad) {
-          this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 6.0);
         }
         this.hud.addChat('LORE', `Discovered: ${b.egg.title} (${this.foundEggs.size}/${CORNELL_EASTER_EGGS.length})`, true);
         const badgeNote = this._announceNewBadges();
@@ -1802,9 +1802,9 @@ export class MinigameManager {
         cp.outer.scale.setScalar(pulse);
         cp.inner.rotation.z = t * 0.8;
         cp.blackRing.rotation.z = -t * 0.5;
-        if (t >= cp.cooldownUntil && distSq < 4.5 * 4.5 && Math.abs(pPos.y - cp.y) < 8) {
+        if (t >= cp.cooldownUntil && distSq < 4.5 * 4.5 && Math.abs(pPos.y - cp.y) < 8 && !this.audio?.getActiveChimesInfo?.()) {
           cp.cooldownUntil = t + 25.0;
-          const songTitle = this.audio?.playChimes?.() || 'Cornell Chimes';
+          const songTitle = this.audio?.playChimes?.(undefined, 0.82) || 'Cornell Chimes';
           this._triggerBurst(cp.x, cp.y, cp.z, '#ffffff');
           this.hud.addChat('CHIMES', `McGraw Tower Chimes live concert: "${songTitle}" ringing across campus!`, true);
           this.hud.showBanner('MCGRAW TOWER CHIMES', 'LIVE CARILLON CONCERT', '21 bronze bells ringing across Cayuga Lake');
@@ -1854,7 +1854,7 @@ export class MinigameManager {
             this.hud.syncModeUI('jetpack');
           }
           this.hud.showBanner('THE PUMPKIN IS YOURS', 'FLY TO MCGRAW SPIRE', 'Jetpack to the top of McGraw Tower! Stay out of the searchlights.');
-          this.audio.playChimes([440, 554.37, 659.25]);
+          this.audio.playChimes([440, 554.37, 659.25], 0.75);
         }
       } else {
         this._positionObjectiveBeacon(this.heist.targetPos, t, '#ff6d00', true);
@@ -1914,7 +1914,10 @@ export class MinigameManager {
           );
           const lead = this.audio.playFanfare?.('gold', pb.isNewBest) || 0;
           if (pb.isImprovement) this.audio.playRecordChime?.(true);
-          this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99], 0.8, lead * 0.85, 'McGraw Tower Victory Chimes');
+          this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99], 0.76, lead * 0.85, 'McGraw Tower Victory Chimes');
+          if (this._chimesPad) {
+            this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 10.0);
+          }
           this._syncHeistStatus();
         }
       }
@@ -2068,7 +2071,10 @@ export class MinigameManager {
             );
             const lead = this.audio.playFanfare?.(medal, pb.isNewBest) || 0;
             if (pb.isImprovement) this.audio.playRecordChime?.(true);
-            this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25], 0.8, lead * 0.85, cfg.victoryTitle || 'Cornell Chimes');
+            this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25], 0.76, lead * 0.85, cfg.victoryTitle || 'Cornell Chimes');
+            if (this._chimesPad) {
+              this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 10.0);
+            }
             return;
           }
 

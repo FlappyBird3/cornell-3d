@@ -460,9 +460,10 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     maskEmissiveRect(x, y, w, h + 3);
   };
 
-  // Shared proud mullion/muntin/transom helper: height 208-228 with 1.5-2px sunlit top/left bevel, shadow edge & roughness >= 140
-  const paintMullion = (x, y, w, h, fillCol, bVal = 216, rVal = 158, isHoriz = false) => {
-    const safeR = Math.max(140, rVal);
+  // Shared proud mullion/muntin/transom helper: height 208-232 with 1.5-2px sunlit top/left bevel, shadow edge & roughness >= 140 (or anodized cap 92-112 when allowAnodized)
+  const paintMullion = (x, y, w, h, fillCol, bVal = 216, rVal = 158, isHoriz = false, allowAnodized = false) => {
+    const safeR = allowAnodized ? Math.max(92, rVal) : Math.max(140, rVal);
+    const noseR = allowAnodized ? Math.max(92, safeR - 14) : safeR;
     ctx.fillStyle = 'rgba(0,0,0,0.34)';
     if (isHoriz) {
       ctx.fillRect(x, y + h, w, 1.8);
@@ -472,7 +473,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     ctx.fillStyle = fillCol;
     ctx.fillRect(x, y, w, h);
     const bev = isHoriz ? Math.min(1.6, h * 0.45) : Math.min(1.6, w * 0.45);
-    ctx.fillStyle = 'rgba(255,255,255,0.26)';
+    ctx.fillStyle = allowAnodized ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.26)';
     if (isHoriz) {
       ctx.fillRect(x, y, w, bev);
     } else {
@@ -480,9 +481,9 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     }
     paintPBR(x, y, w, h, bVal, safeR);
     if (isHoriz) {
-      paintPBR(x, y, w, bev, Math.min(234, bVal + 8), safeR);
+      paintPBR(x, y, w, bev, Math.min(232, bVal + 6), noseR);
     } else {
-      paintPBR(x, y, bev, h, Math.min(234, bVal + 8), safeR);
+      paintPBR(x, y, bev, h, Math.min(232, bVal + 6), noseR);
     }
   };
 
@@ -652,34 +653,60 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       rctx.fillRect(0, y, W, 1.8);
     }
   } else if (windowStyle === 'brick_punched' || windowStyle === 'tudor_brick' || isRedBrickWall) {
-    // Kiln-fired Ithaca terracotta brick courses with deeply recessed matte mortar & warm-lime bed joints
-    const bTones = ['rgba(0,0,0,0.13)', 'rgba(255,216,180,0.10)', 'rgba(68,16,10,0.15)', 'rgba(24,10,6,0.08)'];
-    const bHeights = [218, 232, 200, 224];
-    const rVals = [194, 206, 226, 212];
-    bctx.fillStyle = 'rgb(44,44,44)';
+    // Kiln-fired Ithaca terracotta brick courses: 6 subtle kiln tones (clinker headers + warm ochre/salmon stretchers), recessed mortar variation & lime efflorescence flecks
+    const bTones = [
+      'rgba(0,0,0,0.14)',
+      'rgba(255,206,142,0.12)',
+      'rgba(46,12,8,0.22)',
+      'rgba(242,158,128,0.11)',
+      'rgba(82,18,12,0.16)',
+      'rgba(26,12,8,0.10)',
+    ];
+    const bHeights = [216, 230, 202, 224, 210, 220];
+    const rVals = [196, 204, 186, 214, 224, 210];
+    bctx.fillStyle = 'rgb(42,42,42)';
     bctx.fillRect(0, 0, W, H);
-    rctx.fillStyle = 'rgb(248,248,248)';
+    rctx.fillStyle = 'rgb(246,246,246)';
     rctx.fillRect(0, 0, W, H);
     for (let y = 0; y < H; y += 8) {
-      const off = ((y / 8) % 2) * 12;
+      const courseIdx = y / 8;
+      const off = (courseIdx % 2) * 12;
+      const courseVar = (courseIdx * 11 + 3) % 5;
       for (let x = -12; x < W; x += 24) {
-        const ti = ((x * 5 + y * 3) & 3);
+        const brickHash = Math.abs((x * 7 + y * 13) ^ (x * 3 + y * 5));
+        const ti = brickHash % 6;
+        const bx = x + off;
         ctx.fillStyle = bTones[ti];
-        ctx.fillRect(x + off + 1.2, y + 1.2, 21.6, 5.8);
-        ctx.fillStyle = 'rgba(232,222,204,0.22)';
-        ctx.fillRect(x + off, y + 1.2, 1.2, 5.8);
+        ctx.fillRect(bx + 1.2, y + 1.2, 21.6, 5.8);
+        // Vertical head-joint mortar with subtle recession & roughness micro-variation
+        const hjTone = (brickHash & 1) ? 'rgba(230,220,200,0.24)' : 'rgba(216,204,186,0.20)';
+        ctx.fillStyle = hjTone;
+        ctx.fillRect(bx, y + 1.2, 1.2, 5.8);
+        bctx.fillStyle = gray(36 + (brickHash & 3) * 4);
+        bctx.fillRect(bx, y + 1.2, 1.2, 5.8);
+        rctx.fillStyle = gray(240 + (brickHash & 3) * 2);
+        rctx.fillRect(bx, y + 1.2, 1.2, 5.8);
         bctx.fillStyle = gray(bHeights[ti]);
-        bctx.fillRect(x + off + 1.2, y + 1.2, 21.6, 5.8);
+        bctx.fillRect(bx + 1.2, y + 1.2, 21.6, 5.8);
         rctx.fillStyle = gray(rVals[ti]);
-        rctx.fillRect(x + off + 1.2, y + 1.2, 21.6, 5.8);
+        rctx.fillRect(bx + 1.2, y + 1.2, 21.6, 5.8);
+        // Delicate lime-mortar efflorescence flecks along select bed joints
+        if (brickHash % 9 === 0) {
+          ctx.fillStyle = 'rgba(240,234,220,0.18)';
+          ctx.fillRect(bx + 3.0, y + 1.1, 7.2, 1.3);
+          rctx.fillStyle = 'rgb(246,246,246)';
+          rctx.fillRect(bx + 3.0, y + 1.1, 7.2, 1.3);
+        }
       }
-      // Crisp recessed mortar bed-joint with warm-lime highlight edge
-      ctx.fillStyle = 'rgba(24,10,6,0.26)';
+      // Crisp recessed mortar bed-joint with per-course depth/roughness micro-variation & warm-lime highlight edge
+      ctx.fillStyle = courseVar === 0 ? 'rgba(20,8,5,0.30)' : 'rgba(24,10,6,0.25)';
       ctx.fillRect(0, y, W, 0.9);
       ctx.fillStyle = 'rgba(232,222,204,0.28)';
       ctx.fillRect(0, y + 0.8, W, 0.8);
-      bctx.fillStyle = 'rgb(40,40,40)';
+      bctx.fillStyle = gray(34 + courseVar * 4);
       bctx.fillRect(0, y, W, 1.4);
+      rctx.fillStyle = gray(240 + courseVar * 2);
+      rctx.fillRect(0, y, W, 1.4);
     }
   } else if (windowStyle === 'barn_timber') {
     // Vertical board-and-batten timber siding with subtle wood plank variation
@@ -847,6 +874,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
       ctx.fillRect(0, y0 + 15, W, 3);
       paintPBR(0, y0, W, 15, 192, 114);
       paintPBR(0, y0 + 15, W, 3, 228, 96);
+      maskEmissiveRect(0, y0, W, 19);
       const wy = y0 + 18;
       const wh = fH - 18;
       const panes = 6;
@@ -863,11 +891,11 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           deepReveal: 0.28,
           sheenAlpha: 0.22,
         });
-        // Horizontal architectural transom bar at upper quarter
+        // Horizontal architectural anodized transom cap at upper quarter (crisp cap nose 94-108 roughness, proud 224-230 bump)
         const ty = wy + wh * 0.24;
-        paintMullion(px, ty, pW, 3.2, '#2b3440', 214, 146, true);
-        // Vertical razor-thin aluminum mullion
-        paintMullion(px, wy, 3.2, wh, '#2b3440', 218, 144, false);
+        paintMullion(px, ty, pW, 3.2, '#2b3440', 224, 108, true, true);
+        // Vertical razor-thin anodized aluminum mullion
+        paintMullion(px, wy, 3.2, wh, '#2b3440', 224, 104, false, true);
         // Strictly mask mullions & transom out of emissive map
         if (lit) {
           maskEmissiveRect(px, ty - 1, pW, 5);
@@ -924,13 +952,13 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           ectx.fillStyle = 'rgba(0,0,0,0.68)';
           ectx.fillRect(bx, wy, bw, 13);
         }
-        // Asymmetric slim bronze/silver mullions + lower transom bar (proud relief 214, roughness >= 146)
+        // Asymmetric slim anodized bronze/silver mullions + lower transom cap (proud 222-230 bump, crisp 94-112 cap nose roughness)
         const m1 = bx + bw * 0.32;
         const m2 = bx + bw * 0.68;
         const ty = wy + wh * 0.72;
-        paintMullion(m1, wy, 3.5, wh, trimHex, 214, 146, false);
-        paintMullion(m2, wy, 3.5, wh, trimHex, 214, 146, false);
-        paintMullion(bx, ty, bw, 3.2, trimHex, 214, 146, true);
+        paintMullion(m1, wy, 3.5, wh, trimHex, 224, 108, false, true);
+        paintMullion(m2, wy, 3.5, wh, trimHex, 224, 108, false, true);
+        paintMullion(bx, ty, bw, 3.2, trimHex, 222, 110, true, true);
         // Strictly mask mullions & transom out of emissive map
         if (lit) {
           maskEmissiveRect(m1 - 1, wy, 5.5, wh);
@@ -3790,6 +3818,59 @@ export class CampusBuilder {
       windowStyle === 'roman_arched' ||
       windowStyle === 'tudor_brick' ||
       windowStyle === 'brick_punched';
+    const isKilnBrick = windowStyle === 'brick_punched' || windowStyle === 'tudor_brick';
+    const brickMortarGlsl = isKilnBrick
+      ? `
+               // World-space kiln brick-mortar micro-variation & weathered lime efflorescence (fwidth AA)
+               {
+                 float bHCoord = abs(wN.x) > abs(wN.z) ? vFacadeWorldPos.z : vFacadeWorldPos.x;
+                 float bCourseY = vFacadeWorldPos.y * 13.33;
+                 float bCourseIdx = floor(bCourseY);
+                 float bCfY = fract(bCourseY);
+                 float bStretchX = bHCoord * 4.55 + mod(bCourseIdx, 2.0) * 0.5;
+                 float bStretchIdx = floor(bStretchX);
+                 float bBfX = fract(bStretchX);
+                 float bFwY = max(fwidth(bCourseY), 0.004);
+                 float bFwX = max(fwidth(bStretchX), 0.004);
+                 float bAa = clamp(1.0 - smoothstep(0.22, 0.62, max(bFwY, bFwX)), 0.0, 1.0);
+                 float bCourseSeed = facadeHash21(vec2(bCourseIdx, floor(vFacadeWorldPos.x * 0.12) + floor(vFacadeWorldPos.z * 0.12) * 3.1));
+                 float bBrickSeed = facadeHash21(vec2(bStretchIdx, bCourseIdx));
+                 float bMortarH = 1.0 - smoothstep(0.065, 0.065 + bFwY * 1.5, min(bCfY, 1.0 - bCfY));
+                 float bMortarV = 1.0 - smoothstep(0.032, 0.032 + bFwX * 1.5, min(bBfX, 1.0 - bBfX));
+                 float bMortar = clamp(max(bMortarH, bMortarV * 0.72), 0.0, 1.0) * bAa;
+                 float bW = clamp(uWeathering, 0.2, 1.0);
+                 vec3 kilnShift = mix(vec3(0.94, 0.91, 0.89), vec3(1.06, 1.02, 0.96), bBrickSeed);
+                 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * kilnShift, (1.0 - bMortar) * bAa * 0.55);
+                 diffuseColor.rgb *= mix(1.0, mix(0.86, 0.74, bCourseSeed), bMortar * (0.42 + 0.58 * bW));
+                 roughnessFactor = mix(roughnessFactor, 0.96, bMortar * 0.58);
+                 roughnessFactor = mix(roughnessFactor, max(0.58, roughnessFactor - 0.09), (1.0 - bMortar) * bAa * smoothstep(0.55, 0.95, bBrickSeed) * 0.52);
+                 float effZone = clamp(underSill * 0.85 + smoothstep(0.78, 0.98, vFacadeUv.y) * 0.70 + baseMask * 0.42, 0.0, 1.0);
+                 float effPatch = smoothstep(0.46, 0.88, streakA * 0.55 + streakB * 0.45) * smoothstep(0.32, 0.86, bCourseSeed);
+                 float effMask = clamp(effZone * effPatch * (0.35 + 0.65 * bMortarH * bAa) * smoothstep(0.38, 0.90, bW) * (1.0 - uRainWet * 0.65), 0.0, 0.42);
+                 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.87, 0.85, 0.80), effMask * 0.36);
+                 roughnessFactor = mix(roughnessFactor, 0.97, effMask * 0.50);
+               }`
+      : '';
+    const mullionGlintGlsl = isMetalClad
+      ? `
+               // Sun-aligned directional anodized-mullion specular highlight on non-glass metallic frames (soft-clamped vs bloom)
+               if (roughnessFactor < 0.62 && dayFactor > 0.01) {
+                 vec3 mVVec = cameraPosition - vFacadeWorldPos;
+                 float mVLen = length(mVVec);
+                 vec3 mV = mVLen > 1e-4 ? (mVVec / mVLen) : vec3(0.0, 0.0, 1.0);
+                 vec3 mHVec = sunN + mV;
+                 float mHLen = length(mHVec);
+                 vec3 mH = mHLen > 1e-4 ? (mHVec / mHLen) : wN;
+                 float mSpec = pow(max(dot(wN, mH), 0.0), 42.0);
+                 float mBand = smoothstep(0.62, 0.36, roughnessFactor);
+                 float mSunGate = smoothstep(0.03, 0.24, sunN.y) * smoothstep(-0.04, 0.20, sunDot);
+                 float mDaySuppress = 1.0 - smoothstep(0.45, 0.92, uNightGlow);
+                 float mRaw = mSpec * uSunGlint * mDaySuppress * mBand * mSunGate * (1.0 + uRainWet * 0.28) * (1.0 - uSnowAmount * 0.55);
+                 float mSoft = mRaw / (1.0 + mRaw * 1.45);
+                 vec3 mTint = mix(vec3(0.98, 0.95, 0.89), uSkyHorizon * 1.08, 0.28);
+                 facadeMullionGlint = mTint * min(mSoft * 0.72, 0.44);
+               }`
+      : '';
     const enableRustication =
       isPorousStoneBrick ||
       windowStyle === 'classical_tall' ||
@@ -3874,7 +3955,7 @@ export class CampusBuilder {
                diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.36 * floorFresnelGain, 0.0, 0.62));`;
 
     const porosityKey = isMetalClad ? 'm' : (isPorousStoneBrick ? 'p' : 's');
-    mat.customProgramCacheKey = () => `cornell-facade-interior-v9-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v10-${styleGroup}-${pKey}-${porosityKey}${isKilnBrick ? '-brick' : ''}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -3920,6 +4001,7 @@ export class CampusBuilder {
              vec3 facadeGlassEmissive = vec3(0.0);
              vec3 facadeFresnelSky = vec3(0.0);
              vec3 facadeWetWallSheen = vec3(0.0);
+             vec3 facadeMullionGlint = vec3(0.0);
              if (isFacadeGlass) {
                vec3 fN = normalize(vFacadeWorldNormal);
                if (!gl_FrontFacing) fN = -fN;
@@ -4140,7 +4222,7 @@ export class CampusBuilder {
                reliefMul *= mix(1.0, 0.88, underSill * sillStr);
                reliefMul *= (1.0 - underLintel * lintelDark);
                diffuseColor.rgb *= max(vec3(0.55), reliefMul);
-               diffuseColor.rgb *= (1.0 + lipBoost);
+               diffuseColor.rgb *= (1.0 + lipBoost);${brickMortarGlsl}${mullionGlintGlsl}
                // Zero-light warm sunlit ground-bounce on lower/mid walls + cool shadow-side sky fill (snow-bounce in winter)
                if (dayFactor > 0.01) {
                  float shadeFacing = smoothstep(0.15, -0.75, sunDot);
@@ -4184,7 +4266,7 @@ export class CampusBuilder {
                totalEmissiveRadiance = mix(totalEmissiveRadiance, facadeGlassEmissive * (0.28 + 0.92 * emMask), glassGlowMix);
                totalEmissiveRadiance += facadeFresnelSky;
              } else {
-               totalEmissiveRadiance += facadeWetWallSheen;
+               totalEmissiveRadiance += facadeWetWallSheen + facadeMullionGlint;
              }`
           );
     };
@@ -5646,7 +5728,7 @@ export class CampusBuilder {
               this.group.add(curb);
 
               if (bSeed % 2 === 0) {
-                // Pitched ridge-glass atrium skylight with dark-metal framing mullions
+                // Pitched ridge-glass atrium skylight with anodized-metal framing mullions, purlins & eave rails
                 const rise = 1.45;
                 const slopeLen = Math.hypot(skyD * 0.5, rise);
                 const slopeAng = Math.atan2(rise, skyD * 0.5);
@@ -5655,6 +5737,14 @@ export class CampusBuilder {
                   pane.position.set(sx, roofDeckY + 0.55 + rise * 0.5, sz + side * skyD * 0.25);
                   pane.rotation.x = side * slopeAng;
                   this.group.add(pane);
+                  // Mid-slope horizontal anodized purlin transom + eave cap rail
+                  const purlin = new THREE.Mesh(new THREE.BoxGeometry(skyW + 0.14, 0.12, 0.11), dm.railMetal);
+                  purlin.position.set(sx, roofDeckY + 0.55 + rise * 0.5 + 0.04, sz + side * skyD * 0.25);
+                  purlin.rotation.x = side * slopeAng;
+                  this.group.add(purlin);
+                  const eaveRail = new THREE.Mesh(new THREE.BoxGeometry(skyW + 0.16, 0.12, 0.13), dm.railMetal);
+                  eaveRail.position.set(sx, roofDeckY + 0.58, sz + side * (skyD * 0.5 + 0.02));
+                  this.group.add(eaveRail);
                 }
                 const ridge = new THREE.Mesh(new THREE.BoxGeometry(skyW + 0.2, 0.18, 0.2), dm.roofFlash);
                 ridge.position.set(sx, roofDeckY + 0.55 + rise + 0.04, sz);
@@ -5662,14 +5752,24 @@ export class CampusBuilder {
                 for (let mi = -1; mi <= 1; mi++) {
                   const mx = sx + mi * (skyW * 0.34);
                   for (const side of [-1, 1]) {
-                    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, slopeLen + 0.08), dm.roofFlash);
-                    rib.position.set(mx, roofDeckY + 0.55 + rise * 0.5 + 0.02, sz + side * skyD * 0.25);
+                    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, slopeLen + 0.08), dm.roofFlash);
+                    rib.position.set(mx, roofDeckY + 0.55 + rise * 0.5 + 0.03, sz + side * skyD * 0.25);
                     rib.rotation.x = side * slopeAng;
                     this.group.add(rib);
                   }
                 }
+                // End-gable perimeter framing mullions
+                for (const endSide of [-1, 1]) {
+                  const ex = sx + endSide * (skyW * 0.5);
+                  for (const side of [-1, 1]) {
+                    const endRib = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, slopeLen + 0.08), dm.roofFlash);
+                    endRib.position.set(ex, roofDeckY + 0.55 + rise * 0.5 + 0.03, sz + side * skyD * 0.25);
+                    endRib.rotation.x = side * slopeAng;
+                    this.group.add(endRib);
+                  }
+                }
               } else {
-                // 3-bay sawtooth north-facing clerestory monitor
+                // 3-bay sawtooth north-facing clerestory monitor with anodized vertical glazing bars
                 const bays = 3;
                 const bayD = skyD / bays;
                 for (let bi = 0; bi < bays; bi++) {
@@ -5677,6 +5777,11 @@ export class CampusBuilder {
                   const glassFace = new THREE.Mesh(new THREE.BoxGeometry(skyW - 0.1, 1.2, 0.1), dm.skylightGlass);
                   glassFace.position.set(sx, roofDeckY + 1.15, bz - bayD * 0.45);
                   this.group.add(glassFace);
+                  for (let mi = -1; mi <= 1; mi++) {
+                    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.24, 0.14), dm.railMetal);
+                    bar.position.set(sx + mi * (skyW * 0.32), roofDeckY + 1.15, bz - bayD * 0.45);
+                    this.group.add(bar);
+                  }
                   const slopeBackLen = Math.hypot(bayD * 0.92, 1.2);
                   const slopeBack = new THREE.Mesh(new THREE.BoxGeometry(skyW + 0.1, 0.14, slopeBackLen), dm.roofFlash);
                   slopeBack.position.set(sx, roofDeckY + 1.15, bz + bayD * 0.02);
@@ -6478,7 +6583,11 @@ export class CampusBuilder {
           // Dormer body
           const dBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.7, 1.4), trimMat);
           dGroup.add(dBox);
-          // Dark window frame surround + recessed glass pane + vertical sash mullion + projecting sill
+          // Roof-intersection valley flashing / AO skirt collar hugging dormer cheeks
+          const dSkirt = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.22, 1.56), dm.roofFlash);
+          dSkirt.position.set(-0.02, -0.78, 0);
+          dGroup.add(dSkirt);
+          // Dark window frame surround + recessed glass pane + vertical sash mullion + projecting sill + under-sill shadow apron
           const dFrame = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.18, 0.96), dm.doorFrame);
           dFrame.position.set(0.74, 0.03, 0);
           dGroup.add(dFrame);
@@ -6491,6 +6600,13 @@ export class CampusBuilder {
           const dSill = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 1.12), trimMat);
           dSill.position.set(0.82, -0.58, 0);
           dGroup.add(dSill);
+          const dSillShadow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 1.06), dm.doorFrame);
+          dSillShadow.position.set(0.77, -0.70, 0);
+          dGroup.add(dSillShadow);
+          // Under-pediment frieze shadow strip
+          const dEaveShadow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 1.44), dm.doorFrame);
+          dEaveShadow.position.set(0.77, 0.80, 0);
+          dGroup.add(dEaveShadow);
           // Triangular front pediment gable face
           const gShape = new THREE.Shape();
           gShape.moveTo(-0.70, 0);
@@ -6503,12 +6619,16 @@ export class CampusBuilder {
           const gMesh = new THREE.Mesh(gGeo, trimMat);
           gMesh.position.y = 0.85;
           dGroup.add(gMesh);
-          // Pitched gable roof planes + overhanging front bargeboard fascia trim
+          // Pitched gable roof planes + recessed under-bargeboard soffit shadow fascia + overhanging front bargeboard trim
           for (const side of [-1, 1]) {
             const roofSlope = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.10, 1.14), roofMat);
             roofSlope.position.set(0.06, 1.23, side * 0.40);
             roofSlope.rotation.x = side * 0.80;
             dGroup.add(roofSlope);
+            const soffit = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 1.06), dm.doorFrame);
+            soffit.position.set(0.84, 1.13, side * 0.39);
+            soffit.rotation.x = side * 0.80;
+            dGroup.add(soffit);
             const barge = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 1.12), trimMat);
             barge.position.set(0.95, 1.19, side * 0.40);
             barge.rotation.x = side * 0.80;
@@ -7166,6 +7286,7 @@ export class CampusBuilder {
       });
     }
     const glassMat = this._bespokeGlassMat;
+    const dm = this._getDetailMats();
     const ensureShape = () => {
       if (shape) return shape;
       const s = new THREE.Shape();
@@ -7222,18 +7343,64 @@ export class CampusBuilder {
       atrium.rotation.z = Math.PI / 2;
       atrium.position.set(cx, eaveY + 0.8, cz + 4);
       this.group.add(atrium);
+      // Arched anodized metallic rib mullions & longitudinal purlins on Sage Hall vaulted atrium
+      for (let ri = -2; ri <= 2; ri++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(8.58, 0.14, 6, 18, Math.PI), dm.roofFlash);
+        rib.rotation.y = Math.PI / 2;
+        rib.position.set(cx + ri * 4.8, eaveY + 0.8, cz + 4);
+        this.group.add(rib);
+      }
+      const sageRidge = new THREE.Mesh(new THREE.BoxGeometry(22.2, 0.20, 0.24), dm.roofFlash);
+      sageRidge.position.set(cx, eaveY + 0.8 + 8.58, cz + 4);
+      this.group.add(sageRidge);
+      for (const side of [-1, 1]) {
+        const purlin = new THREE.Mesh(new THREE.BoxGeometry(22.2, 0.14, 0.16), dm.railMetal);
+        purlin.position.set(cx, eaveY + 0.8 + 8.58 * 0.7071, cz + 4 + side * 8.58 * 0.7071);
+        this.group.add(purlin);
+      }
     } else if (nameLower.includes('klarman')) {
-      // Klarman Hall: soaring white-steel & glass vaulted humanities atrium roof
-      const vault = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, Math.min(34, spanZ * 0.55), 14, 1, false, 0, Math.PI), glassMat);
+      // Klarman Hall: soaring white-steel & glass vaulted humanities atrium roof with arched metallic rib mullions
+      const kLen = Math.min(34, spanZ * 0.55);
+      const vault = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, kLen, 14, 1, false, 0, Math.PI), glassMat);
       vault.rotation.x = Math.PI / 2;
       vault.position.set(cx, eaveY + 0.6, cz);
       this.group.add(vault);
+      const kRibs = 5;
+      for (let ri = 0; ri < kRibs; ri++) {
+        const frac = (ri / (kRibs - 1)) - 0.5;
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(7.58, 0.14, 6, 18, Math.PI), dm.roofFlash);
+        rib.rotation.z = -Math.PI / 2;
+        rib.position.set(cx, eaveY + 0.6, cz + frac * (kLen - 1.2));
+        this.group.add(rib);
+      }
+      const klarmanCrown = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, kLen + 0.2), dm.roofFlash);
+      klarmanCrown.position.set(cx + 7.58, eaveY + 0.6, cz);
+      this.group.add(klarmanCrown);
+      for (const side of [-1, 1]) {
+        const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, kLen + 0.2), dm.railMetal);
+        purlin.position.set(cx + 7.58 * 0.7071, eaveY + 0.6 + side * 7.58 * 0.7071, cz);
+        this.group.add(purlin);
+      }
     } else if (nameLower.includes('physical sciences')) {
-      // Physical Sciences Building: iconic curved glass atrium roof
+      // Physical Sciences Building: iconic curved glass atrium roof with arched anodized rib mullions & purlins
       const vault = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 8.2, 26, 14, 1, false, 0, Math.PI), glassMat);
       vault.rotation.z = Math.PI / 2;
       vault.position.set(cx, eaveY + 0.8, cz);
       this.group.add(vault);
+      for (let ri = -2; ri <= 2; ri++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(8.28, 0.14, 6, 18, Math.PI), dm.roofFlash);
+        rib.rotation.y = Math.PI / 2;
+        rib.position.set(cx + ri * 5.8, eaveY + 0.8, cz);
+        this.group.add(rib);
+      }
+      const psbRidge = new THREE.Mesh(new THREE.BoxGeometry(26.2, 0.20, 0.24), dm.roofFlash);
+      psbRidge.position.set(cx, eaveY + 0.8 + 8.28, cz);
+      this.group.add(psbRidge);
+      for (const side of [-1, 1]) {
+        const purlin = new THREE.Mesh(new THREE.BoxGeometry(26.2, 0.14, 0.16), dm.railMetal);
+        purlin.position.set(cx, eaveY + 0.8 + 8.28 * 0.7071, cz + side * 8.28 * 0.7071);
+        this.group.add(purlin);
+      }
     } else if (nameLower.includes('weill hall')) {
       // Richard Meier footprint-conformal white porcelain-enamel brise-soleil roof frame + slim perimeter columns
       const whiteMat = new THREE.MeshStandardMaterial({ color: '#f3f5f8', roughness: 0.38, metalness: 0.18 });
@@ -8517,13 +8684,14 @@ export class CampusBuilder {
     };
   }
 
-  // Lower-edge dust/pollen grime, frame-edge buildup, rain-wash streaks & winter snow on rooftop skylights (grime never glows)
+  // Lower-edge dust/pollen grime, frame-edge buildup, rain-wash streaks, daylight/rain specular glints & winter snow on rooftop skylights (grime never glows)
   _patchSkylightGrime(mat) {
     mat.userData.keepShaderHook = true;
     mat.userData.noBake = true;
-    mat.customProgramCacheKey = () => 'cornell-skylight-grime-v1';
+    mat.customProgramCacheKey = () => 'cornell-skylight-grime-v2';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
+      shader.uniforms.uSunGlint = this._facadeUniforms.uSunGlint;
       shader.uniforms.uSkyTop = this._facadeUniforms.uSkyTop;
       shader.uniforms.uSkyHorizon = this._facadeUniforms.uSkyHorizon;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -8540,6 +8708,7 @@ export class CampusBuilder {
         );
       shader.fragmentShader =
         `uniform vec3 uSunDir;
+         uniform float uSunGlint;
          uniform vec3 uSkyTop;
          uniform vec3 uSkyHorizon;
          uniform float uRainWet;
@@ -8591,18 +8760,29 @@ export class CampusBuilder {
                float skDay = 1.0 - clamp(uNightGlow, 0.0, 1.0);
                float skClean = (1.0 - skGrime * 0.75) * (1.0 - skSnow);
                vec3 skSkyCol = mix(uSkyHorizon, uSkyTop, clamp(0.35 + 0.55 * skN.y, 0.0, 1.0));
-               float skSunUp = smoothstep(0.04, 0.30, normalize(uSunDir).y);
-               totalEmissiveRadiance += skSkyCol * skFresnel * (0.28 + 0.12 * skSunUp) * skDay * skClean;
+               vec3 skL = normalize(uSunDir);
+               float skSunUp = smoothstep(0.04, 0.30, skL.y);
+               vec3 skHVec = skL + skV;
+               float skHLen = length(skHVec);
+               vec3 skH = skHLen > 1e-4 ? (skHVec / skHLen) : skN;
+               float skNdotH = clamp(dot(skN, skH), 0.0, 1.0);
+               float skNdotL = clamp(dot(skN, skL), 0.0, 1.0);
+               float skSunGate = smoothstep(0.03, 0.24, skL.y) * smoothstep(0.0, 0.16, skNdotL);
+               float skRainBoost = 1.0 + clamp(uRainWet, 0.0, 1.0) * 0.55;
+               float skSpecRaw = (pow(skNdotH, 68.0) * 0.72 + pow(skNdotH, 20.0) * 0.16) * skSunGate * clamp(uSunGlint * 1.8, 0.0, 1.2) * skRainBoost * skDay * skClean;
+               float skSpecSoft = skSpecRaw / (1.0 + skSpecRaw * 1.35);
+               vec3 skSpecCol = mix(vec3(1.0, 0.96, 0.88), uSkyHorizon * 1.12, 0.30);
+               totalEmissiveRadiance += skSkyCol * skFresnel * (0.28 + 0.12 * skSunUp) * skDay * skClean + skSpecCol * min(skSpecSoft * 0.78, 0.48);
              }`
           );
     };
   }
 
-  // Crisp metallic grazing sky-rim, directional sun specular glint & winter rime-frost sparkle on roof ridge caps, parapet flashings & drip edges
+  // Crisp metallic grazing sky-rim, directional sun specular glint & winter rime-frost sparkle on roof ridge caps, parapet flashings, drip edges & atrium mullions
   _patchRoofFlashMaterial(mat) {
     mat.userData.keepShaderHook = true;
     mat.userData.noBake = true;
-    mat.customProgramCacheKey = () => 'cornell-roof-flash-v2';
+    mat.customProgramCacheKey = () => 'cornell-roof-flash-v3';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
       shader.uniforms.uSunGlint = this._facadeUniforms.uSunGlint;
@@ -8649,14 +8829,15 @@ export class CampusBuilder {
              float rfSeam = 0.86 + 0.14 * sin((vFlashWorldPos.x + vFlashWorldPos.z) * 14.0 + vFlashWorldPos.y * 6.0);
              float rfSnowDamp = 1.0 - clamp(uSnowAmount, 0.0, 1.0) * 0.72;
              float rfNightDamp = mix(1.0, 0.18, clamp(uNightGlow, 0.0, 1.0));
-             float rfWetBoost = 1.0 + clamp(uRainWet, 0.0, 1.0) * 0.48;
+             float rfWetBoost = 1.0 + clamp(uRainWet, 0.0, 1.0) * 0.58;
              vec3 rfSkyCol = mix(uSkyHorizon, uSkyTop, clamp(0.28 + 0.52 * rfN.y, 0.0, 1.0));
-             vec3 rfRim = rfSkyCol * rfFresnel * (0.34 + 0.18 * clamp(uRainWet, 0.0, 1.0)) * rfSeam * rfSnowDamp * rfNightDamp;
-             float rfTight = pow(rfNdotH, 96.0);
-             float rfBroad = pow(rfNdotH, 24.0);
+             vec3 rfRim = rfSkyCol * rfFresnel * (0.36 + 0.22 * clamp(uRainWet, 0.0, 1.0)) * rfSeam * rfSnowDamp * rfNightDamp;
+             float rfTight = pow(rfNdotH, 112.0);
+             float rfBroad = pow(rfNdotH, 26.0);
              float rfSunGate = smoothstep(0.02, 0.24, rfL.y) * smoothstep(0.0, 0.18, rfNdotL);
              vec3 rfSunCol = mix(vec3(1.00, 0.95, 0.86), vec3(1.00, 0.78, 0.54), clamp(uNightGlow * 1.4, 0.0, 1.0));
-             vec3 rfGlint = rfSunCol * (rfTight * 0.85 + rfBroad * 0.22) * rfSeam * rfSunGate * clamp(uSunGlint * 1.85, 0.0, 1.2) * rfWetBoost * rfSnowDamp * rfNightDamp;
+             vec3 rfGlintRaw = rfSunCol * (rfTight * 0.92 + rfBroad * 0.24) * rfSeam * rfSunGate * clamp(uSunGlint * 1.9, 0.0, 1.25) * rfWetBoost * rfSnowDamp * rfNightDamp;
+             vec3 rfGlint = rfGlintRaw / (vec3(1.0) + rfGlintRaw * 0.85);
              vec3 rfFrostRim = vec3(0.0);
              vec3 rfFrostGlint = vec3(0.0);
              if (uSnowAmount > 0.01) {

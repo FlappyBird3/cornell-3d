@@ -529,6 +529,13 @@
               <button type="button" class="map-ctrl-btn" id="map-reset" title="Reset Full Campus View">RESET</button>
               <button type="button" class="map-ctrl-btn primary" id="map-center-me" title="Center on Player">CENTER ON ME</button>
             </div>
+            <div id="campus-map-legend" class="map-legend" role="list" aria-label="Map Legend">
+              <button type="button" class="map-leg-item" role="listitem" data-legend-layer="landmarks" aria-pressed="true" title="Toggle Landmarks Layer"><span class="leg-sw leg-lm" aria-hidden="true"></span>Landmark</button>
+              <button type="button" class="map-leg-item" role="listitem" data-legend-layer="challenges" aria-pressed="true" title="Toggle Challenges Layer"><span class="leg-sw leg-ch" aria-hidden="true">★</span>Challenge</button>
+              <button type="button" class="map-leg-item" role="listitem" data-legend-layer="passport" aria-pressed="true" title="Toggle Passport Stamps Layer"><span class="leg-sw leg-pp" aria-hidden="true">✓</span>Passport</button>
+              <button type="button" class="map-leg-item" role="listitem" data-legend-layer="lore" aria-pressed="true" title="Toggle Lore Layer"><span class="leg-sw leg-lr" aria-hidden="true"></span>Lore</button>
+              <span class="map-leg-item" role="listitem"><span class="leg-sw leg-you" aria-hidden="true"></span>You</span>
+            </div>
             <div id="campus-map-hover">Click anywhere to teleport · Drag to pan · Scroll to zoom</div>
             <div id="campus-map-tip" class="map-pin-tip" role="tooltip" aria-hidden="true"><span class="map-pin-tip-kicker"></span><span class="map-pin-tip-title"></span><span class="map-pin-tip-meta"></span></div>
           </div>
@@ -628,10 +635,10 @@
     </div>
 
     <!-- Controls Help Modal -->
-    <div class="modal-backdrop" id="help-modal" style="display:none">
+    <div class="modal-backdrop" id="help-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
       <div class="modal-box help-box">
         <div class="modal-head">
-          <span>CONTROLS · CORNELL SIMULATOR</span>
+          <span id="help-modal-title">CONTROLS · CORNELL SIMULATOR</span>
           <button type="button" class="modal-close" id="help-close" aria-label="Close Controls Guide">✕</button>
         </div>
         <div class="help-sections">
@@ -639,7 +646,7 @@
             <div class="help-sec-title">MOVEMENT &amp; FLIGHT</div>
             <div class="help-grid">
               <div><kbd>W A S D</kbd> / <kbd>Arrows</kbd></div><div>Move / Drive / Fly</div>
-              <div><kbd>Space</kbd></div><div>Jump / Jetpack Ascend</div>
+              <div><kbd>Space</kbd></div><div>Jump / Jetpack Ascend / Handbrake (Car·TCAT)</div>
               <div><kbd>Shift</kbd></div><div>Sprint / Boost</div>
               <div><kbd>C</kbd> / <kbd>Ctrl</kbd></div><div>Jetpack Descend</div>
               <div><kbd>X</kbd></div><div>Jetpack Air-Brake</div>
@@ -654,7 +661,6 @@
               <div><kbd>V</kbd></div><div>Camera: 3rd / OTS / 1st</div>
               <div><kbd>O</kbd></div><div>Cinematic Flyover Reel</div>
               <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
-              <div><kbd>H</kbd> (Photo Mode)</div><div>Hide / Show UI</div>
               <div><kbd>B</kbd> / <kbd>Y</kbd></div><div>Bear Wave / Cheer Emotes</div>
               <div><kbd>U</kbd></div><div>Cycle Touchdown Outfit</div>
             </div>
@@ -662,6 +668,7 @@
           <div class="help-section">
             <div class="help-sec-title">EXPLORATION &amp; CHALLENGES</div>
             <div class="help-grid">
+              <div><kbd>E</kbd></div><div>Interact / Start Challenge</div>
               <div><kbd>/</kbd> / <kbd>Ctrl+K</kbd></div><div>Search 230+ Buildings</div>
               <div><kbd>M</kbd></div><div>Interactive Campus Map</div>
               <div><kbd>G</kbd> &amp; <kbd>[</kbd> / <kbd>]</kbd></div><div>Guided Tour &amp; Stops</div>
@@ -675,9 +682,8 @@
           <div class="help-section">
             <div class="help-sec-title">ENVIRONMENT &amp; SYSTEM</div>
             <div class="help-grid">
-              <div><kbd>T</kbd></div><div>Cycle Time</div>
-              <div><kbd>R</kbd></div><div>Cycle Weather</div>
-              <div><kbd>H</kbd></div><div>Horn / Bell / McGraw Chimes</div>
+              <div><kbd>T</kbd> / <kbd>R</kbd></div><div>Cycle Time &amp; Weather</div>
+              <div><kbd>H</kbd></div><div>Horn / Bell / McGraw Chimes (Hide UI in Photo Mode)</div>
               <div><kbd>I</kbd> / <kbd>`</kbd></div><div>Telemetry</div>
               <div><kbd>?</kbd></div><div>Controls Guide</div>
               <div><kbd>Esc</kbd></div><div>Close / Exit Mode</div>
@@ -685,7 +691,7 @@
           </div>
         </div>
         <div class="help-foot">
-          <span class="help-foot-note">Every feature is clickable — zero keybinds required.</span>
+          <span class="help-foot-note">Every feature is clickable · Press <kbd>?</kbd> or <kbd>Esc</kbd> to close</span>
           <button type="button" class="help-hints-btn" id="btn-help-hints" aria-pressed="true">Hide Quick Hints</button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 :root {
   --red: #B31B1B;
   --red-bright: #E5252B;
+  --red-text: #FF4A4F;
   --red-glow: rgba(229, 37, 43, 0.55);
   --black: #09090B;
   --panel: rgba(11, 11, 14, 0.80);
@@ -8,7 +9,8 @@
   --border: rgba(255, 255, 255, 0.16);
   --border-red: rgba(179, 27, 27, 0.72);
   --white: #FFFFFF;
-  --muted: rgba(255, 255, 255, 0.62);
+  --muted: rgba(255, 255, 255, 0.70);
+  --muted-strong: rgba(255, 255, 255, 0.82);
   --kbd-bg: rgba(9, 9, 11, 0.72);
   --kbd-border: rgba(255, 255, 255, 0.26);
   --focus-ring: 0 0 0 2px var(--red-bright), 0 0 12px rgba(229, 37, 43, 0.45);
@@ -143,7 +145,6 @@ html, body {
   z-index: 12;
   background: var(--panel);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   padding: 10px 14px 11px;
@@ -152,10 +153,7 @@ html, body {
 }
 #loc-card { left: calc(14px + var(--safe-left)); width: 276px; max-width: 280px; padding: 10px 11px 11px; }
 #mission-card { right: calc(14px + var(--safe-right)); top: calc(56px + var(--safe-top)); text-align: left; min-width: 228px; transition: opacity 0.16s ease; }
-body.settings-open #mission-card,
-body.settings-open #telemetry-badge,
-body.settings-open #passport-toast,
-body.settings-open #discovery-toast { opacity: 0 !important; visibility: hidden !important; pointer-events: none; }
+body.settings-open :is(#mission-card, #telemetry-badge, #passport-toast, #discovery-toast) { opacity: 0 !important; visibility: hidden !important; pointer-events: none; }
 
 /* Top-Center Live Compass Strip */
 #compass-strip {
@@ -169,7 +167,6 @@ body.settings-open #discovery-toast { opacity: 0 !important; visibility: hidden 
   -webkit-font-smoothing: antialiased;
   background: var(--panel-solid);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
@@ -286,7 +283,6 @@ body.settings-open #discovery-toast { opacity: 0 !important; visibility: hidden 
   max-width: min(360px, calc(100vw - 680px));
   background: var(--panel);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   padding: 7px 14px 8px;
@@ -321,7 +317,6 @@ body.flyover-active #tour-card {
   overflow: hidden;
   background: var(--panel-solid);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   padding: 6px 10px 6px 12px;
@@ -438,7 +433,7 @@ body.flyover-active #tour-card {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.16em;
-  color: #e5252b;
+  color: var(--red-text);
 }
 .lookat-main {
   display: flex;
@@ -483,7 +478,6 @@ body.flyover-active #tour-card {
   gap: 7px;
   background: var(--panel);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   color: #fff;
@@ -710,7 +704,7 @@ body.flyover-active #tour-card {
 }
 .loc-sub {
   font-size: 10.5px;
-  color: var(--muted);
+  color: var(--muted-strong);
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
@@ -908,7 +902,7 @@ body.flyover-active #tour-card {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: #e5252b;
+  color: var(--red-text);
   text-transform: uppercase;
 }
 .mission-big {
@@ -924,7 +918,7 @@ body.flyover-active #tour-card {
 }
 .mission-sub {
   font-size: 10.5px;
-  color: rgba(255,255,255,0.78);
+  color: var(--muted-strong);
   margin-top: 4px;
 }
 .alert-bar-wrap {
@@ -1080,7 +1074,6 @@ body.flyover-active #tour-card {
   width: 248px;
   background: var(--panel-solid);
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5a93c;
   border-left: 2px solid #e5252b;
@@ -1234,7 +1227,6 @@ body.settings-open #chimes-toast {
   margin-bottom: 0;
   background: var(--panel);
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   padding: 4px 6px 4px 4px;
 }
@@ -1399,7 +1391,7 @@ body.settings-open #chimes-toast {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.16em;
-  color: #e5252b;
+  color: var(--red-text);
 }
 .discovery-title {
   margin-top: 2px;
@@ -1494,7 +1486,6 @@ body.tour-active #interact-prompt {
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
   opacity: 0;
   visibility: hidden;
@@ -1729,7 +1720,6 @@ body.tour-active #flight-telemetry-pill {
   z-index: 25;
   background: var(--panel-solid);
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72);
@@ -1751,7 +1741,7 @@ body.tour-active #flight-telemetry-pill {
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.16em;
-  color: #e5252b;
+  color: var(--red-text);
   white-space: nowrap;
 }
 .tour-step {
@@ -1906,7 +1896,6 @@ body.tour-active #flight-telemetry-pill {
   padding: 4px 6px;
   background: var(--panel-solid);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.62);
@@ -1928,10 +1917,7 @@ body.tour-active #flight-telemetry-pill {
 #quick-hint-strip.visible.idle-dim:focus-within {
   opacity: 1;
 }
-body.photo-mode #quick-hint-strip,
-body.flyover-active #quick-hint-strip,
-body.tour-active #quick-hint-strip,
-body.flight-hud-active #quick-hint-strip,
+body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-hint-strip,
 #interact-prompt:not([style*="display:none"]):not([style*="display: none"]) ~ #quick-hint-strip {
   opacity: 0 !important;
   visibility: hidden !important;
@@ -2161,7 +2147,7 @@ body.flight-hud-active #quick-hint-strip,
 .tp-check {
   display: none;
   margin-left: 6px;
-  color: #e5252b;
+  color: var(--red-text);
   font-weight: 800;
 }
 .tp-btn.discovered { border-left: 2px solid #e5252b; }
@@ -2244,6 +2230,47 @@ body.flight-hud-active #quick-hint-strip,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.map-pin-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  pointer-events: none;
+  max-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 9px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--red);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.map-pin-tip.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+.map-pin-tip-kicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--red-text);
+  text-transform: uppercase;
+}
+.map-pin-tip-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--white);
+  line-height: 1.25;
+}
+.map-pin-tip-meta {
+  font-size: 10px;
+  color: var(--muted-strong);
+  line-height: 1.3;
+}
 .campus-map-sidebar {
   display: flex;
   flex-direction: column;
@@ -2304,7 +2331,7 @@ body.flight-hud-active #quick-hint-strip,
   letter-spacing: 0.08em;
   margin-bottom: 6px;
 }
-.map-disc-hint { color: var(--muted); font-size: 9px; }
+.map-disc-hint { color: var(--muted-strong); font-size: 9px; }
 .map-disc-bar {
   height: 5px;
   background: rgba(255, 255, 255, 0.12);
@@ -2505,7 +2532,7 @@ body.flight-hud-active #quick-hint-strip,
   padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
-.records-foot-note { font-size: 10px; color: var(--muted); }
+.records-foot-note { font-size: 10px; color: var(--muted-strong); }
 .records-reset-btn {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -2582,7 +2609,7 @@ body.flight-hud-active #quick-hint-strip,
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.14em;
-  color: #e5252b;
+  color: var(--red-text);
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   padding-bottom: 4px;
 }
@@ -2905,7 +2932,7 @@ kbd {
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.15em;
-  color: #e5252b;
+  color: var(--red-text);
 }
 .sd-title {
   font-size: 15px;
@@ -2995,14 +3022,19 @@ kbd {
   background: rgba(6, 6, 9, 0.65);
   font-size: 10px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.78);
+  color: var(--muted-strong);
   letter-spacing: 0.05em;
   flex-shrink: 0;
 }
 #search-modal { outline: none; }
 
+/* Non-color active indicator (inset white outline) for toggle controls */
+:is(.env-btn, .map-chip, .map-region-pill, .photo-btn, .photo-mood-btn, .photo-filter-btn, .set-action, .map-ctrl-btn):is(.active, [aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
+}
+
 /* Cornell Red keyboard focus-visible rings & tactile active press on interactive HUD controls */
-:is(#ui button, .modal-box :is(button, input, select, [tabindex]), .modal-close, #chat-input, #building-search-input, #tod-slider, #photo-fov, #photo-exposure, .loc-pills button, .map-chip, .map-layer-chip, #btn-chat-toggle, .search-chip, .search-region-chip, .search-clear, .search-reset-btn, .photo-mood-btn, .photo-filter-btn, .photo-btn):focus-visible {
+:is(#ui button, .modal-box :is(button, input, select, [tabindex]), #chat-input, #building-search-input, #tod-slider, #photo-fov, #photo-exposure):focus-visible {
   outline: 2px solid #e5252b;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
@@ -3010,7 +3042,7 @@ kbd {
 :is(#tod-slider, #photo-fov, #photo-exposure):focus-visible { outline-offset: 4px; box-shadow: none; }
 :is(#tod-slider, .photo-slider input):focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px #e5252b, 0 0 0 5px var(--red-glow); }
 :is(#tod-slider, .photo-slider input):focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px #e5252b, 0 0 0 5px var(--red-glow); }
-:is(#dock .dock-slot, #chat-input, #building-search-input, #settings-drawer button, [data-chime], #ui .search-results button, #ui .campus-map-sidebar button, .map-passport-btn, #ui .records-body button, #ui .passport-body button, .passport-card button, .passport-export-btn, #ui .eggs-list button):focus-visible {
+:is(#dock .dock-slot, #chat-input, #building-search-input, #settings-drawer button, #ui :is(.search-results, .campus-map-sidebar, .records-body, .passport-body, .eggs-list) button):focus-visible {
   outline: 2px solid #e5252b;
   outline-offset: -2px;
   box-shadow: inset 0 0 0 2px #e5252b;
@@ -3030,7 +3062,6 @@ kbd {
   gap: 4px;
   background: var(--panel);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   padding: 4px 5px;
@@ -3067,10 +3098,7 @@ kbd {
   color: #ff9c9c;
   font-weight: 800;
 }
-.qc-btn:hover #cam-mode-val,
-.qc-btn.active #cam-mode-val,
-.qc-btn:hover #outfit-mode-val,
-.qc-btn.active #outfit-mode-val {
+.qc-btn:is(:hover, .active) :is(#cam-mode-val, #outfit-mode-val) {
   color: #fff;
 }
 .qc-kbd,
@@ -3098,7 +3126,7 @@ kbd {
 }
 
 /* Photo Mode */
-body.photo-mode #ui > :not(#photo-bar):not(#photo-grid):not(#photo-flash):not(#photo-toast),
+body.photo-mode #ui > :not(#photo-bar, #photo-grid, #photo-flash, #photo-toast, #photo-hide-hint),
 body.photo-mode .modal-backdrop,
 body.photo-mode #credit {
   opacity: 0 !important;
@@ -3147,8 +3175,8 @@ body.photo-mode[data-photo-grid="on"]:not(.photo-capturing) #photo-grid { displa
   width: max-content;
   max-width: calc(100vw - 20px);
   background: var(--panel);
+  transition: opacity 0.2s ease;
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-top: 2px solid #e5252b;
   padding: 7px 10px;
@@ -3200,7 +3228,7 @@ body.photo-mode[data-photo-grid="on"]:not(.photo-capturing) #photo-grid { displa
   background: var(--red);
   border-color: #e5252b;
   color: #fff;
-  box-shadow: 0 0 10px rgba(179,27,27,0.48);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72), 0 0 10px rgba(179,27,27,0.48);
 }
 .photo-filters,
 .photo-sliders,
@@ -3232,7 +3260,7 @@ body.photo-mode[data-photo-grid="on"]:not(.photo-capturing) #photo-grid { displa
   transition: border-color 0.14s ease;
 }
 .photo-slider:hover { border-color: rgba(255,255,255,0.44); }
-.photo-sl-lbl { color: var(--muted); }
+.photo-sl-lbl { color: var(--muted-strong); }
 .photo-sl-val {
   min-width: 30px;
   line-height: 1;
@@ -3371,34 +3399,57 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   0% { opacity: 0.85; }
   100% { opacity: 0; }
 }
-#photo-toast {
+#photo-toast,
+#photo-hide-hint {
   position: fixed;
-  bottom: calc(var(--photo-bar-h, 88px) + 28px + var(--safe-bottom));
   left: 50%;
+  transform: translate(-50%, 6px);
+  background: var(--panel-solid);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255,255,255,0.24);
+  color: #fff;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+#photo-toast {
+  bottom: calc(var(--photo-bar-h, 88px) + 28px + var(--safe-bottom));
   width: max-content;
   max-width: calc(100vw - 24px);
   box-sizing: border-box;
   text-align: center;
   overflow-wrap: anywhere;
-  transform: translate(-50%, 6px);
   z-index: 55;
-  background: var(--panel-solid);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255,255,255,0.24);
   border-left: 3px solid #e5252b;
   padding: 6px 14px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  color: #fff;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.22s ease, transform 0.22s ease;
 }
-#photo-toast.show {
+#photo-toast.show,
+#photo-hide-hint.show {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+body.photo-mode.photo-ui-hidden #photo-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+#photo-hide-hint {
+  bottom: calc(18px + var(--safe-bottom));
+  z-index: 54;
+  background: var(--panel);
+  border-color: var(--border);
+  border-top: 2px solid var(--red);
+  padding: 5px 12px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+body.photo-capturing #photo-hide-hint {
+  opacity: 0 !important;
+  visibility: hidden !important;
 }
 
 #credit {
@@ -3500,7 +3551,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
 #passport-toast.complete .passport-toast-seal { border-color: #f5c96a; outline-color: rgba(245,201,106,0.85); background: rgba(245,201,106,0.18); color: #fff6dc; }
 #passport-toast.show .passport-toast-seal { animation: stampSlam 0.42s cubic-bezier(0.22,1,0.36,1) forwards; }
 .passport-toast-copy { min-width: 0; flex: 1; }
-.passport-toast-kicker { font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: #e5252b; }
+.passport-toast-kicker { font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: var(--red-text); }
 #passport-toast.milestone .passport-toast-kicker { color: #f3c86b; }
 #passport-toast.complete .passport-toast-kicker { color: #f5c96a; }
 .passport-toast-title { margin-top: 2px; font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3588,7 +3639,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: #e5252b;
+  color: var(--red-text);
 }
 .passport-dist {
   font-size: 9px;
@@ -3649,7 +3700,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
 .passport-seal-tag {
   font-size: 6.5px;
   font-weight: 700;
-  color: #e5252b;
+  color: var(--red-text);
   letter-spacing: 0.1em;
 }
 .passport-tp-btn {
@@ -3874,6 +3925,9 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #quick-hint-strip { display: none !important; }
 }
 @media (max-width: 560px) {
+  .map-pin-tip { max-width: 190px; padding: 5px 7px; }
+  .map-pin-tip-title { font-size: 10px; }
+  .map-pin-tip-meta { font-size: 9.5px; }
   body.flyover-active #mission-card { opacity: 1; visibility: visible; }
   #flyover-pill { top: calc(var(--loc-bottom, 208px) + 8px); left: 50%; max-width: calc(100vw - 16px); }
   #chimes-toast { top: calc(max(var(--loc-bottom, 208px), var(--mission-bottom, 160px)) + 8px); }
@@ -3897,7 +3951,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #discovery-toast,
   #passport-toast { width: min(236px, calc(100vw - 124px)); }
   #quick-controls { gap: 2px; padding: 3px; }
-  .qc-btn { padding: 4px 4px; font-size: 8.5px; gap: 3px; letter-spacing: 0.03em; }
+  .qc-btn { padding: 4px 4px; font-size: 9px; gap: 3px; letter-spacing: 0.03em; }
   #btn-camera-mode .qc-lbl,
   #btn-outfit-quick .qc-lbl { display: none; }
 }
@@ -3926,11 +3980,21 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .chat-messages { max-height: min(92px, max(48px, calc(100vh - var(--loc-bottom, 152px) - 270px))); }
   #photo-bar { bottom: calc(6px + var(--safe-bottom)); gap: 3px; padding: 4px 6px; max-height: calc(100vh - 12px); overflow-y: auto; overflow-x: hidden; }
   .photo-moods { gap: 3px; padding-bottom: 3px; }
-  .photo-mood-btn { min-height: 22px; padding: 2px 6px; font-size: 8.5px; }
-  .photo-filter-btn,
-  .photo-btn,
-  .photo-slider { min-height: 23px; padding-top: 2px; padding-bottom: 2px; font-size: 9px; }
+  .photo-slider { min-height: 26px; padding-top: 2px; padding-bottom: 2px; font-size: 9px; }
   .photo-kbd { display: none; }
+}
+@media (max-width: 480px), (max-height: 580px) {
+  :is(.photo-btn, .photo-mood-btn, .photo-filter-btn, .map-chip, .map-ctrl-btn, .map-region-pill) { min-height: 32px; font-size: 9px; }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --panel: rgba(11, 11, 14, 0.94);
+    --border: rgba(255, 255, 255, 0.32);
+    --kbd-border: rgba(255, 255, 255, 0.50);
+    --muted: rgba(255, 255, 255, 0.82);
+    --muted-strong: rgba(255, 255, 255, 0.92);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3954,7 +4018,10 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #lookat-pill,
   #flyover-pill,
   #quick-hint-strip,
-  #flight-telemetry-pill {
+  #flight-telemetry-pill,
+  .map-pin-tip,
+  #photo-bar,
+  #photo-hide-hint {
     transition: opacity 0.01ms linear !important;
   }
 }

@@ -16,7 +16,7 @@
   },
   "623": {
     "hasChimneys": true,
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "623",
     "notes": "Von Cramm Hall / Redbud Co-op (1956, Starrett & Van Vleck) at 623 University Ave; Tudor Revival cream stucco with dark brown half-timbering over brick base.",
@@ -201,7 +201,7 @@
   },
   "Alpha Gamma Rho Fraternity": {
     "hasChimneys": true,
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "Alpha Gamma Rho Fraternity",
     "notes": "1961 Mid-Century Colonial-influenced fraternity house on Highland Rd; red brick with white trim and hipped shingle roof.",
@@ -272,7 +272,7 @@
     "wallColor": "#9a5042",
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
-    "weathering": 0.38
+    "weathering": 0.72
   },
   "Anabel Taylor Hall": {
     "hasButtresses": true,
@@ -325,7 +325,7 @@
     "wallColor": "#924338",
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
-    "weathering": 0.77,
+    "weathering": 0.72,
     "nightOccupancy": 0.7,
     "hasQuoins": true
   },
@@ -801,7 +801,7 @@
     "wallColor": "#843e33",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.77,
+    "weathering": 0.8,
     "roofWeathering": 0.8
   },
   "Chesterton House": {
@@ -834,7 +834,7 @@
     "wallColor": "#8e897d",
     "windowStyle": "tudor_brick",
     "interiorPalette": "dorm",
-    "weathering": 0.84
+    "weathering": 0.85
   },
   "Chi Psi Fraternity": {
     "hasButtresses": true,
@@ -866,7 +866,7 @@
     "wallColor": "#9e4b3c",
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
-    "weathering": 0.56,
+    "weathering": 0.58,
     "nightOccupancy": 0.76,
     "hasQuoins": true
   },
@@ -1288,7 +1288,7 @@
   },
   "Fernow Hall": {
     "hasChimneys": true,
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "hasVestibule": true,
     "name": "Fernow Hall",
@@ -1300,7 +1300,7 @@
     "wallColor": "#9c4639",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.77,
+    "weathering": 0.79,
     "hasRustication": true,
     "nightOccupancy": 0.44,
     "hasQuoins": true
@@ -1423,7 +1423,7 @@
     "wallColor": "#a24e3e",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.77,
+    "weathering": 0.76,
     "roofMaterial": "metal"
   },
   "Ganędagǫ: Hall (east)": {
@@ -1824,7 +1824,7 @@
     "wallColor": "#94493b",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.77,
+    "weathering": 0.83,
     "hasQuoins": true
   },
   "Kappa Alpha Theta Sorority": {
@@ -2544,7 +2544,7 @@
     "wallColor": "#964639",
     "windowStyle": "brick_punched",
     "interiorPalette": "lab",
-    "weathering": 0.68,
+    "weathering": 0.64,
     "nightOccupancy": 0.58,
     "roofWeathering": 0.8,
     "hasQuoins": true
@@ -3088,7 +3088,7 @@
     "wallColor": "#96473a",
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
-    "weathering": 0.77,
+    "weathering": 0.81,
     "nightOccupancy": 0.72,
     "roofWeathering": 0.55
   },
@@ -3203,7 +3203,7 @@
     "wallColor": "#9c4b3d",
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
-    "weathering": 0.38
+    "weathering": 0.66
   },
   "Snee Hall": {
     "hasCanopy": true,
@@ -3360,7 +3360,7 @@
     "wallColor": "#8f4537",
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
-    "weathering": 0.77,
+    "weathering": 0.79,
     "roofMaterial": "terracotta",
     "nightOccupancy": 0.72
   },
@@ -3383,7 +3383,7 @@
   },
   "The Dorm Hotel": {
     "hasCanopy": true,
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "The Dorm Hotel",
     "notes": "Renovated 1920s Hillside Inn boutique hotel in white-painted brick/stucco with dark charcoal trim and hipped roof.",
@@ -3408,7 +3408,7 @@
     "wallColor": "#9c4637",
     "windowStyle": "brick_punched",
     "interiorPalette": "studio",
-    "weathering": 0.24,
+    "weathering": 0.78,
     "nightOccupancy": 0.78
   },
   "The Statler Hotel": {
@@ -3492,7 +3492,7 @@
     "nightOccupancy": 0.76
   },
   "Triphammer Cooperative": {
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "Triphammer Cooperative",
     "notes": "Early-20th-century 'big blue house' (1913) at 150 Triphammer Rd; slate-blue painted stucco, white wood trim, square-columned porch, and high hipped roof.",
@@ -3792,7 +3792,7 @@
   },
   "William T Keeton House": {
     "hasChimneys": true,
-    "hasDormers": false,
+    "hasDormers": true,
     "hasPortico": false,
     "name": "William T Keeton House",
     "notes": "Contemporary West Campus Residential House (2005-08, KieranTimberlake); Llenroc stone, brick, zinc upper cladding, and green dining roof.",

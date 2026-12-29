@@ -1480,6 +1480,26 @@ export function buildStreetscape(ctx) {
     // Dawn joggers per loop: Arts Quad Perimeter, North Campus and Beebe Lake South-Shore Trail
     const joggersPerLoop = [0, 3, 0, 0, 0, 2, 4];
 
+    // Precompute crossing centers (5 road crosswalks + quad/plaza path crossings) for zero-GC curb-checks
+    const extraCrossings = [
+      [-48, 110], // Ho Plaza at Central Ave
+      [-28, 110], // Ho Plaza Promenade crossing
+      [60, -120], // Arts Quad East Ave
+      [47, -120], // Arts Quad East walkway crossing
+      [14, -110], // Arts Quad diagonal center crossing
+    ];
+    const cwCentersCount = crosswalks.length + extraCrossings.length;
+    const cwCenters = new Float32Array(cwCentersCount * 2);
+    for (let c = 0; c < crosswalks.length; c++) {
+      cwCenters[c * 2] = crosswalks[c][0];
+      cwCenters[c * 2 + 1] = crosswalks[c][1];
+    }
+    for (let c = 0; c < extraCrossings.length; c++) {
+      const idx = (crosswalks.length + c) * 2;
+      cwCenters[idx] = extraCrossings[c][0];
+      cwCenters[idx + 1] = extraCrossings[c][1];
+    }
+
     const agents = [];
     const loopStarts = [];
     let seed = 1865;
@@ -1499,6 +1519,7 @@ export function buildStreetscape(ctx) {
             : (1.92 + nextRand() * 0.22));  // brisk walkers (~2.05 m/s)
         agents.push({
           loop,
+          loopIdx,
           dist: ((i + nextRand() * 0.65) / loop.count) * loop.totalLen,
           speed: baseSpeed,
           dir: i % 2 === 0 ? 1 : -1,
@@ -1536,6 +1557,9 @@ export function buildStreetscape(ctx) {
           scenicCooldown: 8 + nextRand() * 18,
           scenicDir: nextRand() < 0.5 ? 1 : -1,
           scenicBlend: 0,
+          cwPhase: 0,
+          cwTimer: 0,
+          cwCooldown: 0,
           lastX: 0,
           lastZ: 0,
         });
@@ -1792,6 +1816,9 @@ export function buildStreetscape(ctx) {
           a.yieldOffset = 0;
           a.yieldPace = 1;
           a.yieldLook = 0;
+          a.cwPhase = 0;
+          a.cwTimer = 0;
+          a.cwCooldown = 0;
           torsoMesh.setMatrixAt(i, hiddenMatrix);
           headMesh.setMatrixAt(i, hiddenMatrix);
           winterGearMesh.setMatrixAt(i, hiddenMatrix);
@@ -1839,9 +1866,50 @@ export function buildStreetscape(ctx) {
         }
         a.scenicBlend += ((a.scenicPause > 0 ? 1 : 0) - a.scenicBlend) * paceAlpha;
 
+        // Crosswalk curb-check: pause & glance left-then-right before crossing briskly (skipped for joggers & rain)
+        let cwPaceMult = 1.0;
+        let cwLookTarget = 0;
+        if (isRain || (jogTime && a.isJogger) || jog > 0.1) {
+          a.cwPhase = 0;
+          a.cwTimer = 0;
+        } else if (stepDt > 0) {
+          if (a.cwCooldown > 0) a.cwCooldown = Math.max(0, a.cwCooldown - stepDt);
+          let minCwDistSq = Infinity;
+          if (a.yInit) {
+            for (let c = 0; c < cwCentersCount; c++) {
+              const cdx = a.lastX - cwCenters[c * 2];
+              const cdz = a.lastZ - cwCenters[c * 2 + 1];
+              const d2 = cdx * cdx + cdz * cdz;
+              if (d2 < minCwDistSq) minCwDistSq = d2;
+            }
+          }
+          if (a.cwPhase === 0) {
+            if (a.cwCooldown <= 0 && minCwDistSq <= 36) {
+              a.cwPhase = 1;
+              a.cwTimer = 0;
+            }
+          } else if (a.cwPhase === 1) {
+            a.cwTimer += stepDt;
+            cwPaceMult = 0.55;
+            cwLookTarget = a.cwTimer < 0.3 ? -0.38 : 0.38;
+            if (a.cwTimer >= 0.6) {
+              a.cwPhase = 2;
+              a.cwTimer = 0;
+            }
+          } else if (a.cwPhase === 2) {
+            a.cwTimer += stepDt;
+            if (minCwDistSq <= 16) cwPaceMult = 1.18;
+            if (minCwDistSq > 36 || a.cwTimer > 3.5) {
+              a.cwPhase = 0;
+              a.cwTimer = 0;
+              a.cwCooldown = 8.0;
+            }
+          }
+        }
+
         const hurryNoUmb = isRain && !a.hasUmbrella ? 1.16 : 1.0;
         const scenicPace = 1 - 0.78 * a.scenicBlend;
-        const targetPace = (isGlancing ? 0.32 : 1 + (organicWave - 1) * (1 - 0.8 * jog)) * scenicPace * hurryNoUmb * rhythmPace * a.yieldPace;
+        const targetPace = (isGlancing ? 0.32 : 1 + (organicWave - 1) * (1 - 0.8 * jog)) * scenicPace * hurryNoUmb * rhythmPace * a.yieldPace * cwPaceMult;
         a.paceMult += (targetPace - a.paceMult) * paceAlpha;
 
         const step = (a.speed + (a.jogSpeed - a.speed) * jog) * weatherMult * a.paceMult * stepDt;
@@ -1908,6 +1976,29 @@ export function buildStreetscape(ctx) {
             yieldNear = smooth01(0, 0.55, closeness);
             yieldTarget = (sideRef >= 0 ? 1.25 : -1.25) * yieldNear;
             paceTarget = 1 - 0.32 * smooth01(0.4, 0.85, closeness);
+          }
+        }
+        // Keep-right oncoming flow: non-buddy walkers on the same loop step +0.55 m to their own right when meeting head-on
+        if (a.buddyIdx < 0) {
+          const lStart = loopStarts[a.loopIdx];
+          const lEnd = lStart + a.loop.count;
+          const halfLen = a.loop.totalLen * 0.5;
+          let oncomingBias = 0;
+          for (let j = lStart; j < lEnd; j++) {
+            if (j === i) continue;
+            const b = agents[j];
+            if (b.presence === 0 || b.buddyIdx >= 0 || b.dir === a.dir) continue;
+            let dd = (b.dist - a.dist) * a.dir;
+            if (dd > halfLen) dd -= a.loop.totalLen;
+            else if (dd < -halfLen) dd += a.loop.totalLen;
+            if (dd > -1.0 && dd < 3.5) {
+              const prox = dd >= 0 ? (1 - dd / 3.5) : (1 + dd);
+              const bias = 0.55 * a.dir * smooth01(0, 0.45, prox);
+              if (Math.abs(bias) > Math.abs(oncomingBias)) oncomingBias = bias;
+            }
+          }
+          if (oncomingBias !== 0) {
+            yieldTarget = Math.max(-1.5, Math.min(1.5, yieldTarget + oncomingBias));
           }
         }
         const yieldStep = Math.max(-yieldMaxStep, Math.min(yieldMaxStep, (yieldTarget - a.yieldOffset) * yieldAlpha));
@@ -1977,8 +2068,13 @@ export function buildStreetscape(ctx) {
           while (rel < -Math.PI) rel += Math.PI * 2;
           const inView = 1 - smooth01(1.7, 2.5, Math.abs(rel)); // no glance at a player walking behind
           lookTarget = Math.max(-0.42, Math.min(0.42, rel)) * yieldNear * inView;
+        } else if (cwLookTarget !== 0) {
+          lookTarget = cwLookTarget;
         }
-        a.yieldLook += (lookTarget - a.yieldLook) * yieldAlpha;
+        const lookAlpha = (yieldNear === 0 && cwLookTarget !== 0)
+          ? (stepDt > 0 ? (1 - Math.exp(-7.5 * stepDt)) : 1)
+          : yieldAlpha;
+        a.yieldLook += (lookTarget - a.yieldLook) * lookAlpha;
         const headYaw = Math.max(-0.42, Math.min(0.42,
           Math.max(-0.32, Math.min(0.32, rawHeadTurn)) * (1 - Math.abs(a.yieldLook) / 0.42) + a.yieldLook
         ));

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
   <title>CORNELL SIMULATOR — Interactive 3D Campus</title>
   <meta name="theme-color" content="#0b0b0d" />
+  <meta name="color-scheme" content="dark" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -529,6 +530,7 @@
               <button type="button" class="map-ctrl-btn primary" id="map-center-me" title="Center on Player">CENTER ON ME</button>
             </div>
             <div id="campus-map-hover">Click anywhere to teleport · Drag to pan · Scroll to zoom</div>
+            <div id="campus-map-tip" class="map-pin-tip" role="tooltip" aria-hidden="true"><span class="map-pin-tip-kicker"></span><span class="map-pin-tip-title"></span><span class="map-pin-tip-meta"></span></div>
           </div>
           <aside class="campus-map-sidebar">
             <div class="map-disc-card">
@@ -619,7 +621,7 @@
       <div class="modal-box">
         <div class="modal-head">
           <span>CORNELL EASTER EGGS &amp; r/CORNELL LORE</span>
-          <button class="modal-close" id="eggs-close">✕</button>
+          <button type="button" class="modal-close" id="eggs-close" aria-label="Close Easter Eggs Modal">✕</button>
         </div>
         <div class="eggs-list" id="eggs-list"></div>
       </div>
@@ -630,7 +632,7 @@
       <div class="modal-box help-box">
         <div class="modal-head">
           <span>CONTROLS · CORNELL SIMULATOR</span>
-          <button class="modal-close" id="help-close">✕</button>
+          <button type="button" class="modal-close" id="help-close" aria-label="Close Controls Guide">✕</button>
         </div>
         <div class="help-sections">
           <div class="help-section">
@@ -652,6 +654,7 @@
               <div><kbd>V</kbd></div><div>Camera: 3rd / OTS / 1st</div>
               <div><kbd>O</kbd></div><div>Cinematic Flyover Reel</div>
               <div><kbd>F</kbd> / <kbd>Shift+P</kbd></div><div>Photo Mode &amp; Postcard</div>
+              <div><kbd>H</kbd> (Photo Mode)</div><div>Hide / Show UI</div>
               <div><kbd>B</kbd> / <kbd>Y</kbd></div><div>Bear Wave / Cheer Emotes</div>
               <div><kbd>U</kbd></div><div>Cycle Touchdown Outfit</div>
             </div>
@@ -739,11 +742,13 @@
         <button type="button" class="photo-btn active" id="btn-photo-vignette" aria-pressed="true" title="Toggle Cinematic Vignette">VIGNETTE: ON</button>
         <button type="button" class="photo-btn" id="btn-photo-grid" aria-pressed="false" title="Toggle Rule-of-Thirds Framing Grid">GRID: OFF</button>
         <button type="button" class="photo-btn active" id="btn-photo-postfx" aria-pressed="true" title="Toggle HDR Bloom &amp; Post-FX">BLOOM: ON</button>
+        <button type="button" class="photo-btn" id="btn-photo-hide-ui" aria-pressed="false" title="Hide / Show Photo Mode UI (H)"><span>HIDE UI</span><kbd class="photo-kbd">H</kbd></button>
         <button type="button" class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)"><span>EXIT</span><kbd class="photo-kbd">ESC</kbd></button>
       </div>
     </div>
     <div id="photo-flash"></div>
     <div id="photo-toast"></div>
+    <div id="photo-hide-hint" role="status" aria-live="polite"></div>
   </div>
 
   <div id="credit">© OpenStreetMap · USGS Elevation · Unofficial Cornell 3D</div>

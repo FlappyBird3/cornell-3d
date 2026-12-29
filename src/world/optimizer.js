@@ -3,8 +3,39 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const lambertCache = new WeakMap();
 const bakedLambertCache = new Map();
+const optimizerCachedMaterials = new WeakSet();
+const shaderHookFnIds = new WeakMap();
+let nextShaderHookFnId = 1;
 const BASE_ON_BEFORE_COMPILE = THREE.Material.prototype.onBeforeCompile;
 const BASE_PROGRAM_CACHE_KEY = THREE.Material.prototype.customProgramCacheKey;
+
+function getShaderHookFnId(fn) {
+  let id = shaderHookFnIds.get(fn);
+  if (id === undefined) {
+    id = nextShaderHookFnId++;
+    shaderHookFnIds.set(fn, id);
+  }
+  return id;
+}
+
+function isMaterialProtectedFromDispose(mat) {
+  if (!mat || typeof mat.dispose !== 'function') return true;
+  if (optimizerCachedMaterials.has(mat)) return true;
+  if (hasCustomShaderHook(mat)) return true;
+  const ud = mat.userData;
+  if (
+    ud?.shared ||
+    ud?.noDispose ||
+    ud?.customShader ||
+    ud?.nightEmitter ||
+    ud?.keepShaderHook ||
+    ud?.keepWetness ||
+    ud?.keepPBR
+  ) {
+    return true;
+  }
+  return false;
+}
 
 function hasCustomShaderHook(mat) {
   if (!mat) return false;
@@ -52,6 +83,7 @@ function toFastMaterial(mat) {
   }
   if (lambertCache.has(mat)) return lambertCache.get(mat);
   const lambert = new THREE.MeshLambertMaterial({
+    name: mat.name ? `${mat.name} [fast-matte]` : 'fast-matte-lambert',
     color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
     map: mat.map || null,
     alphaMap: mat.alphaMap || null,
@@ -72,6 +104,7 @@ function toFastMaterial(mat) {
     fog: mat.fog !== undefined ? mat.fog : true,
   });
   lambertCache.set(mat, lambert);
+  optimizerCachedMaterials.add(lambert);
   return lambert;
 }
 
@@ -146,10 +179,13 @@ function getSharedBakedLambert(mat) {
   let shared = bakedLambertCache.get(key);
   if (!shared) {
     shared = mat.clone();
+    const baseType = mat.type === 'MeshStandardMaterial' ? 'baked-pbr' : 'baked-lambert';
+    shared.name = mat.name ? `${baseType}:${mat.name}` : `${baseType}:${key}`;
     shared.color.setHex(0xffffff);
     shared.emissive.setHex(0x000000);
     shared.vertexColors = true;
     bakedLambertCache.set(key, shared);
+    optimizerCachedMaterials.add(shared);
   }
   return shared;
 }
@@ -167,6 +203,7 @@ function materialKey(mat, castShadow, receiveShadow) {
   const keepPbr = mat.userData?.keepPBR ? 1 : 0;
   const keepWet = mat.userData?.keepWetness ? 1 : 0;
   const keepHook = mat.userData?.keepShaderHook ? 1 : 0;
+  const customShaderFlag = mat.userData?.customShader ? 1 : 0;
   const nightEm = mat.userData?.nightEmitter ? 1 : 0;
   const op = mat.opacity !== undefined ? mat.opacity.toFixed(2) : '1';
   const alphaTest = mat.alphaTest !== undefined ? mat.alphaTest.toFixed(2) : '0.00';
@@ -183,8 +220,13 @@ function materialKey(mat, castShadow, receiveShadow) {
   const roughId = mat.roughnessMap ? mat.roughnessMap.uuid : 'norough';
   const metalId = mat.metalnessMap ? mat.metalnessMap.uuid : 'nometal';
   const alphaId = mat.alphaMap ? mat.alphaMap.uuid : 'noalpha';
+  const hasCustomCompile =
+    typeof mat.onBeforeCompile === 'function' && mat.onBeforeCompile !== BASE_ON_BEFORE_COMPILE;
+  const hasPerMatUniforms = Boolean(
+    mat.uniforms || mat.userData?.uniforms || mat.userData?.shaderUniforms || mat.userData?.shader
+  );
   const shaderHook = (typeof mat.customProgramCacheKey === 'function' && mat.customProgramCacheKey !== BASE_PROGRAM_CACHE_KEY)
-    ? mat.customProgramCacheKey()
+    ? `${mat.customProgramCacheKey()}#fn${hasCustomCompile ? getShaderHookFnId(mat.onBeforeCompile) : 0}${hasPerMatUniforms ? `#${mat.uuid}` : ''}`
     : (hasCustomShaderHook(mat) ? mat.uuid : 'std');
 
   return [
@@ -198,6 +240,7 @@ function materialKey(mat, castShadow, receiveShadow) {
     keepPbr,
     keepWet,
     keepHook,
+    customShaderFlag,
     nightEm,
     op,
     alphaTest,
@@ -427,6 +470,44 @@ export function optimizeStaticGroup(
   const candidates = [];
   const matCounts = new Map();
   const matBounds = new Map();
+  const replacedMaterials = new Set();
+  const inputMatUsage = new Map();
+  const countInputMat = (m) => {
+    if (!m) return;
+    if (Array.isArray(m)) {
+      for (let i = 0; i < m.length; i++) {
+        if (m[i]) inputMatUsage.set(m[i], (inputMatUsage.get(m[i]) || 0) + 1);
+      }
+    } else {
+      inputMatUsage.set(m, (inputMatUsage.get(m) || 0) + 1);
+    }
+  };
+  const disposeUnsharedReplacedMaterials = () => {
+    if (replacedMaterials.size === 0) return 0;
+    const retainedMats = new Set();
+    rootGroup.traverse((obj) => {
+      if (!obj.material) return;
+      if (Array.isArray(obj.material)) {
+        for (let i = 0; i < obj.material.length; i++) {
+          if (obj.material[i]) retainedMats.add(obj.material[i]);
+        }
+      } else {
+        retainedMats.add(obj.material);
+      }
+    });
+    const disposedMats = new Set();
+    for (const mat of replacedMaterials) {
+      if (!mat || retainedMats.has(mat) || disposedMats.has(mat)) continue;
+      if (isMaterialProtectedFromDispose(mat)) continue;
+      if ((inputMatUsage.get(mat) || 0) > 1) continue;
+      try {
+        mat.dispose();
+        lambertCache.delete(mat);
+        disposedMats.add(mat);
+      } catch { /* ignore */ }
+    }
+    return disposedMats.size;
+  };
   const tmpScale = new THREE.Vector3();
   const tmpCenter = new THREE.Vector3();
   const tmpBox = new THREE.Box3();
@@ -442,6 +523,7 @@ export function optimizeStaticGroup(
 
   rootGroup.traverse((obj) => {
     if (obj.isInstancedMesh) {
+      countInputMat(obj.material);
       instancedMeshes++;
       if (obj.castShadow && !obj.userData?.forceCastShadow && obj.geometry) {
         if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
@@ -488,6 +570,7 @@ export function optimizeStaticGroup(
           if (emHex === 0 || emInt <= 0.01) {
             const fast = toFastMaterial(obj.material);
             if (fast !== obj.material) {
+              replacedMaterials.add(obj.material);
               obj.material = fast;
               fastMatteConverted++;
             }
@@ -498,6 +581,7 @@ export function optimizeStaticGroup(
     }
 
     if (!obj.isMesh || obj.isSkinnedMesh) return;
+    countInputMat(obj.material);
     if (hasDynamicAncestor(obj, rootGroup)) return;
     if (Array.isArray(obj.material) || !obj.geometry || !obj.material) return;
     if (obj.userData?.noBatch) return;
@@ -528,15 +612,23 @@ export function optimizeStaticGroup(
     if (preserveShader) {
       customShaderPreserved++;
     }
+    const origMat = obj.material;
     let mat = (fastMatte && !preserveShader && !obj.userData?.keepPBR && !obj.userData?.keepWetness)
-      ? toFastMaterial(obj.material)
-      : obj.material;
-    const wasConverted = mat !== obj.material;
-    if (wasConverted) fastMatteConverted++;
+      ? toFastMaterial(origMat)
+      : origMat;
+    const wasConverted = mat !== origMat;
+    if (wasConverted) {
+      replacedMaterials.add(origMat);
+      fastMatteConverted++;
+    }
     let bakeColor = null;
     if (!preserveShader && canBakeColor(mat, obj.geometry, obj)) {
       bakeColor = mat.color;
-      mat = getSharedBakedLambert(mat);
+      const baked = getSharedBakedLambert(mat);
+      if (baked !== mat) {
+        replacedMaterials.add(mat);
+        mat = baked;
+      }
       colorBaked++;
     }
     const origCastShadow = Boolean(obj.castShadow);
@@ -593,6 +685,7 @@ export function optimizeStaticGroup(
   });
 
   if (candidates.length === 0) {
+    const materialsDisposed = disposeUnsharedReplacedMaterials();
     rootGroup.userData.optimizerStats = {
       inputMeshes: 0,
       outputMeshes: 0,
@@ -605,6 +698,7 @@ export function optimizeStaticGroup(
       hiddenSkipped,
       colorBaked,
       geometriesDisposed: 0,
+      materialsDisposed,
       customShaderPreserved,
       mergedBuckets: 0,
       fallbackUnmerged: 0,
@@ -694,6 +788,8 @@ export function optimizeStaticGroup(
         norm.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
       }
       bucket.geoms.push(norm);
+      if (c.mat !== bucket.material) replacedMaterials.add(c.mat);
+      if (c.obj.material !== bucket.material) replacedMaterials.add(c.obj.material);
       toRemove.push(c.obj);
     } catch {
       // keep original mesh if geometry can't be normalized
@@ -809,6 +905,7 @@ export function optimizeStaticGroup(
   }
 
   const drawCallReduction = Math.max(0, candidates.length - outputMeshes);
+  const materialsDisposed = disposeUnsharedReplacedMaterials();
 
   rootGroup.userData.optimizerStats = {
     inputMeshes: candidates.length,
@@ -822,6 +919,7 @@ export function optimizeStaticGroup(
     hiddenSkipped,
     colorBaked,
     geometriesDisposed,
+    materialsDisposed,
     customShaderPreserved,
     mergedBuckets,
     fallbackUnmerged,

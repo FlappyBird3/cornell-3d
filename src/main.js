@@ -205,8 +205,8 @@ async function init() {
         rt.texture.type = postFxTarget.texture.type;
       }
     }
-    // Bloom only the energy above the threshold (stock filter passes the whole pixel, which hazes snow and sky);
-    // the clamp also stops NaN/Inf pixels from being blurred across the screen.
+    // Bloom only the energy above the threshold with a smooth quadratic soft-knee ramp (avoids harsh sky/horizon clipping);
+    // the !(peak > ...) check and clamp(c, 0.0, 8.0) stop NaN/Inf pixels from blurring across the screen.
     bloomPass.materialHighPassFilter.fragmentShader = `
       uniform sampler2D tDiffuse;
       uniform float luminosityThreshold;
@@ -214,13 +214,18 @@ async function init() {
       void main() {
         vec3 c = texture2D(tDiffuse, vUv).rgb;
         float peak = max(c.r, max(c.g, c.b));
-        if (!(peak > luminosityThreshold)) {
+        const float knee = 0.08;
+        float threshold = max(luminosityThreshold, 0.0);
+        if (!(peak > max(threshold - knee, 0.0))) {
           gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
           return;
         }
         c = clamp(c, 0.0, 8.0);
         float v = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        gl_FragColor = vec4(c * max(v - luminosityThreshold, 0.0) / max(v, 1e-4), 1.0);
+        float soft = clamp(v - threshold + knee, 0.0, 2.0 * knee);
+        soft = (soft * soft) / (4.0 * knee + 1e-4);
+        float contrib = max(soft, v - threshold);
+        gl_FragColor = vec4(c * (contrib / max(v, 1e-4)), 1.0);
       }
     `;
     outputPass = new OutputPass();
@@ -1021,10 +1026,14 @@ async function init() {
       const profile = weather.getPostFxProfile?.();
       if (profile) {
         const expState = weather.getExposureState?.();
-        const gorgeFactor = expState ? expState.gorgeFactor : 0;
-        const nextStrength = Math.min(0.5, profile.bloomStrength * activeQuality.bloomScale);
-        const nextRadius = profile.bloomRadius;
-        const nextThreshold = Math.min(1.40, profile.bloomThreshold + gorgeFactor * 0.05);
+        const gorgeFactor = expState && Number.isFinite(expState.gorgeFactor) ? expState.gorgeFactor : 0;
+        const nextStrength = Number.isFinite(profile.bloomStrength)
+          ? Math.max(0, Math.min(0.5, profile.bloomStrength * activeQuality.bloomScale))
+          : bloomPass.strength;
+        const nextRadius = Number.isFinite(profile.bloomRadius) ? profile.bloomRadius : bloomPass.radius;
+        const nextThreshold = Number.isFinite(profile.bloomThreshold)
+          ? Math.max(0.5, Math.min(1.40, profile.bloomThreshold + gorgeFactor * 0.05))
+          : bloomPass.threshold;
         if (Math.abs(bloomPass.strength - nextStrength) >= 1e-4) bloomPass.strength = nextStrength;
         if (Math.abs(bloomPass.radius - nextRadius) >= 1e-4) bloomPass.radius = nextRadius;
         if (Math.abs(bloomPass.threshold - nextThreshold) >= 1e-4) bloomPass.threshold = nextThreshold;

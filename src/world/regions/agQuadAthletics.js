@@ -5147,30 +5147,129 @@ export function buildRegion(ctx) {
     agLawn.name = 'agQuadCentralLawn';
     group.add(agLawn);
 
-    const addWalkwaySegment = (x0, z0, x1, z1, width = 3.2, steps = 8) => {
+    const jointTransforms = [];
+    const jointDummy = new THREE.Object3D();
+
+    const addWalkwaySegment = (x0, z0, x1, z1, width = 3.2) => {
       const dx = x1 - x0;
       const dz = z1 - z0;
       const totalLen = Math.hypot(dx, dz);
-      const segLen = totalLen / steps + 0.25;
+      if (totalLen < 0.5) return;
+      const dirX = dx / totalLen;
+      const dirZ = dz / totalLen;
+      const nx = -dirZ;
+      const nz = dirX;
+      const crossSegs = 4;
+      const lenSegs = Math.max(1, Math.ceil(totalLen / 1.5));
+      const rows = lenSegs + 1;
+      const cols = crossSegs + 1;
+      const topLift = 0.14;
+      const skirtDrop = 0.18;
+
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      // Top ribbon vertices: row-major [r * cols + c]
+      for (let r = 0; r < rows; r++) {
+        const along = (r / lenSegs) * totalLen;
+        const uLen = r / lenSegs;
+        for (let c = 0; c < cols; c++) {
+          const across = -width * 0.5 + (c / crossSegs) * width;
+          const wx = x0 + dx * uLen + nx * across;
+          const wz = z0 + dz * uLen + nz * across;
+          const wy = getH(wx, wz) + topLift;
+          positions.push(wx, wy, wz);
+          uvs.push(across + width * 0.5, along);
+        }
+      }
+      for (let r = 0; r < lenSegs; r++) {
+        for (let c = 0; c < crossSegs; c++) {
+          const a = r * cols + c;
+          const b = a + 1;
+          const cIdx = (r + 1) * cols + c;
+          const dIdx = cIdx + 1;
+          indices.push(a, b, cIdx, b, dIdx, cIdx);
+        }
+      }
+
+      // Left and right 0.18 m edge skirts (keeps walkway solidly grounded on side slopes)
+      for (const side of [-1, 1]) {
+        const across = side * width * 0.5;
+        const baseIdx = positions.length / 3;
+        for (let r = 0; r < rows; r++) {
+          const along = (r / lenSegs) * totalLen;
+          const uLen = r / lenSegs;
+          const wx = x0 + dx * uLen + nx * across;
+          const wz = z0 + dz * uLen + nz * across;
+          const wy = getH(wx, wz) + topLift;
+          positions.push(wx, wy, wz, wx, wy - skirtDrop, wz);
+          uvs.push(0, along, skirtDrop, along);
+        }
+        for (let r = 0; r < lenSegs; r++) {
+          const t0 = baseIdx + r * 2;
+          const b0 = t0 + 1;
+          const t1 = t0 + 2;
+          const b1 = t0 + 3;
+          if (side > 0) {
+            indices.push(t0, b0, t1, t1, b0, b1);
+          } else {
+            indices.push(t0, t1, b0, t1, b1, b0);
+          }
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mats.concrete);
+      mesh.receiveShadow = true;
+      agLawn.add(mesh);
+
+      // Collect scored control-joint strip transforms every 1.5 m
       const yaw = Math.atan2(dx, dz);
-      const slabGeo = new THREE.BoxGeometry(width, 0.36, segLen);
-      for (let i = 0; i < steps; i++) {
-        const u = (i + 0.5) / steps;
-        const sx = x0 + dx * u;
-        const sz = z0 + dz * u;
-        const sy = getH(sx, sz);
-        const slab = placeMesh(agLawn, slabGeo, mats.concrete, sx, sy - 0.1, sz, false);
-        slab.rotation.y = yaw;
+      for (let dist = 1.5; dist < totalLen - 0.5; dist += 1.5) {
+        const u = dist / totalLen;
+        const jx = x0 + dx * u;
+        const jz = z0 + dz * u;
+        const jy = getH(jx, jz) + topLift + 0.004;
+        const hAhead = getH(jx + dirX * 0.25, jz + dirZ * 0.25);
+        const hBehind = getH(jx - dirX * 0.25, jz - dirZ * 0.25);
+        const pitch = -Math.atan2(hAhead - hBehind, 0.5);
+        const hRight = getH(jx + nx * 0.4, jz + nz * 0.4);
+        const hLeft = getH(jx - nx * 0.4, jz - nz * 0.4);
+        const roll = Math.atan2(hLeft - hRight, 0.8);
+        jointDummy.position.set(jx, jy, jz);
+        jointDummy.rotation.order = 'YXZ';
+        jointDummy.rotation.set(pitch, yaw, roll);
+        jointDummy.scale.set(width - 0.06, 1, 1);
+        jointDummy.updateMatrix();
+        jointTransforms.push(jointDummy.matrix.clone());
       }
     };
 
-    // Main East-West Ag Quad promenade (Roberts Hall <-> Mann Library) along z=-92
-    addWalkwaySegment(440, -92, 664, -92, 3.4, 24);
+    // Main East-West Ag Quad promenade (Roberts Hall <-> Mann Library) along z=-92, stopping cleanly at r=6.0 plaza edge
+    addWalkwaySegment(440, -92, 552, -92, 3.4);
+    addWalkwaySegment(564, -92, 664, -92, 3.4);
     // North-South & diagonal links to Caldwell, Warren, Plant Science, and Kennedy
-    addWalkwaySegment(520, -122, 520, -92, 2.8, 5);
-    addWalkwaySegment(611, -116, 611, -92, 3.0, 4);
-    addWalkwaySegment(625, -62, 625, -92, 3.0, 5);
-    addWalkwaySegment(450, -48, 450, -92, 2.8, 7);
+    addWalkwaySegment(520, -122, 520, -92, 2.8);
+    addWalkwaySegment(611, -116, 611, -92, 3.0);
+    addWalkwaySegment(625, -62, 625, -92, 3.0);
+    addWalkwaySegment(450, -48, 450, -92, 2.8);
+
+    if (jointTransforms.length > 0) {
+      const jointInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 0.006, 0.036),
+        mats.darkConcrete,
+        jointTransforms.length
+      );
+      jointTransforms.forEach((m, idx) => jointInst.setMatrixAt(idx, m));
+      jointInst.instanceMatrix.needsUpdate = true;
+      jointInst.receiveShadow = true;
+      agLawn.add(jointInst);
+    }
 
     // Central circular stone gathering plaza at (558, -92) with Carnelian compass medallion & 4 benches
     const plX = 558;
@@ -5193,7 +5292,28 @@ export function buildRegion(ctx) {
       const ang = Math.PI / 4 + bi * (Math.PI / 2);
       const bx = plX + Math.cos(ang) * 4.55;
       const bz = plZ + Math.sin(ang) * 4.55;
-      addBench(agLawn, bx, getH(bx, bz), bz, -ang - Math.PI / 2, mats.wood, mats.jetBlack);
+      addBench(agLawn, bx, plY + 0.255, bz, -ang - Math.PI / 2, mats.wood, mats.jetBlack);
+    }
+    // 24 instanced granite radial setts ringing the outer limestone disc (top at plY + 0.135)
+    {
+      const settCount = 24;
+      const settInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.32, 0.06, 0.58),
+        mats.graniteStep,
+        settCount
+      );
+      const settDummy = new THREE.Object3D();
+      for (let si = 0; si < settCount; si++) {
+        const a = (si / settCount) * Math.PI * 2;
+        settDummy.position.set(plX + Math.sin(a) * 5.45, plY + 0.135 + 0.025, plZ + Math.cos(a) * 5.45);
+        settDummy.rotation.set(0, a, 0);
+        settDummy.scale.set(1, 1, 1);
+        settDummy.updateMatrix();
+        settInst.setMatrixAt(si, settDummy.matrix);
+      }
+      settInst.instanceMatrix.needsUpdate = true;
+      settInst.receiveShadow = true;
+      agLawn.add(settInst);
     }
 
     // Heritage "AGRICULTURE QUAD · CALS" stone-base signage monument at West entry of Ag Quad
@@ -6357,25 +6477,63 @@ export function buildRegion(ctx) {
     const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
     const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
 
+    const gAgDuskStrip = new THREE.BoxGeometry(1, 0.022, 0.02);
+
     const addAgStairLanding = (cx, cz, w, d, rotY, steps = 2) => {
       const { minH, maxH } = sampleA(cx, cz, w * 0.5 + 0.35, d * 0.5 + steps * 0.35 + 0.25, rotY);
       const topY = maxH + 0.14;
-      const botY = minH - 0.52;
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const frontMaxGrade = (k) => {
+        const lz = d * 0.5 + k * 0.34 + 0.05;
+        let maxG = -Infinity;
+        for (const lx of [-w * 0.5, 0, w * 0.5]) {
+          const wx = cx + lx * cosR + lz * sinR;
+          const wz = cz - lx * sinR + lz * cosR;
+          const h = getH(wx, wz);
+          if (h > maxG) maxG = h;
+        }
+        return maxG;
+      };
+      let n = steps;
+      let riser = 0.14;
+      while (n < 10) {
+        riser = n > 6 ? 0.17 : 0.14;
+        if (topY - n * riser <= frontMaxGrade(n) + 0.17) break;
+        n++;
+      }
+      riser = n > 6 ? 0.17 : 0.14;
+      let extMinH = minH;
+      const zMinL = -d * 0.5 - 0.35;
+      const zMaxL = d * 0.5 + n * 0.34 + 0.35;
+      for (const lx of [-w * 0.5 - 0.35, 0, w * 0.5 + 0.35]) {
+        for (const lz of [zMinL, (zMinL + zMaxL) * 0.5, zMaxL]) {
+          const h = getH(cx + lx * cosR + lz * sinR, cz - lx * sinR + lz * cosR);
+          if (h < extMinH) extMinH = h;
+        }
+      }
+      const botY = extMinH - 0.52;
       const slabH = Math.max(0.66, topY - botY);
       const g = new THREE.Group();
       g.position.set(cx, 0, cz);
       g.rotation.y = rotY;
       placeMesh(g, new THREE.BoxGeometry(w, slabH, d), mats.graniteStep, 0, (topY + botY) * 0.5, 0, false);
       placeMesh(g, new THREE.BoxGeometry(w - 0.04, 0.022, 0.06), mats.bronze, 0, topY + 0.008, d * 0.5 - 0.04, false);
-      for (let i = 1; i <= steps; i++) {
-        const sTop = topY - i * 0.14;
+      const strip = new THREE.Mesh(gAgDuskStrip, mats.warmLamp);
+      strip.position.set(0, topY - 0.03, d * 0.5 + 0.005);
+      strip.scale.x = Math.max(0.2, w - 0.5);
+      strip.castShadow = false;
+      strip.receiveShadow = false;
+      g.add(strip);
+      for (let i = 1; i <= n; i++) {
+        const sTop = topY - i * riser;
         const sH = Math.max(0.52, sTop - botY);
         const sz = d * 0.5 + i * 0.34 - 0.17;
         placeMesh(g, new THREE.BoxGeometry(w, sH, 0.36), mats.graniteStep, 0, (sTop + botY) * 0.5, sz, false);
         placeMesh(g, new THREE.BoxGeometry(w - 0.04, 0.022, 0.055), mats.bronze, 0, sTop + 0.008, sz + 0.15, false);
       }
-      const cheekLen = d + steps * 0.34 + 0.12;
-      const cheekZ = steps * 0.17;
+      const cheekLen = d + n * 0.34 + 0.12;
+      const cheekZ = n * 0.17;
       const cheekTop = topY + 0.34;
       const cheekH = Math.max(0.88, cheekTop - botY);
       for (const side of [-1, 1]) {

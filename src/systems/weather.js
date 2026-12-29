@@ -30,8 +30,8 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 5.25,
-    skyZenith: '#0e1530', skyMid: '#24294f', skyHorizon: '#634863', fog: '#634863', fogDensity: 0.00058,
-    sunGlow: '#d98478', sunGlowStrength: 0.40, sunColor: '#e8a28c', sunIntensity: 1.28,
+    skyZenith: '#0e1530', skyMid: '#24294f', skyHorizon: '#6e4c62', fog: '#6e4c62', fogDensity: 0.00058,
+    sunGlow: '#e38d74', sunGlowStrength: 0.44, sunColor: '#eba48b', sunIntensity: 1.28,
     hemiSky: '#6b6d96', hemiGround: '#2b2838', hemiIntensity: 0.84,
     shadowBias: -0.00036, shadowNormalBias: 0.034, shadowRadius: 1.9,
     windowGlow: 0.88, starsOpacity: 0.56, antiSolarStrength: 0.14,
@@ -46,8 +46,8 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 6.5,
-    skyZenith: '#28457d', skyMid: '#78688f', skyHorizon: '#f2a888', fog: '#f2a888', fogDensity: 0.00056,
-    sunGlow: '#ffc285', sunGlowStrength: 0.62, sunColor: '#ffb178', sunIntensity: 2.15,
+    skyZenith: '#28457d', skyMid: '#78688f', skyHorizon: '#f2a178', fog: '#f2a178', fogDensity: 0.00056,
+    sunGlow: '#ffb873', sunGlowStrength: 0.66, sunColor: '#ffb178', sunIntensity: 2.15,
     hemiSky: '#c9b0cf', hemiGround: '#4a4352', hemiIntensity: 1.04,
     shadowBias: -0.00036, shadowNormalBias: 0.036, shadowRadius: 1.85,
     windowGlow: 0.42, starsOpacity: 0.16, antiSolarStrength: 0.24,
@@ -94,8 +94,8 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 16.75,
-    skyZenith: '#2252a1', skyMid: '#668fc9', skyHorizon: '#e5d4c0', fog: '#e5d4c0', fogDensity: 0.00044,
-    sunGlow: '#ffe0a3', sunGlowStrength: 0.46, sunColor: '#ffe0b0', sunIntensity: 3.00,
+    skyZenith: '#2252a1', skyMid: '#668fc9', skyHorizon: '#e8cfb4', fog: '#e8cfb4', fogDensity: 0.00044,
+    sunGlow: '#ffd891', sunGlowStrength: 0.50, sunColor: '#ffe0b0', sunIntensity: 3.00,
     hemiSky: '#aec4e6', hemiGround: '#4d504f', hemiIntensity: 0.92,
     shadowBias: -0.00034, shadowNormalBias: 0.030, shadowRadius: 1.55,
     windowGlow: 0.18, starsOpacity: 0.02, antiSolarStrength: 0.10,
@@ -110,8 +110,8 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 18.75,
-    skyZenith: '#212652', skyMid: '#78486e', skyHorizon: '#e68c5e', fog: '#e68c5e', fogDensity: 0.00058,
-    sunGlow: '#ffae58', sunGlowStrength: 0.68, sunColor: '#ff9648', sunIntensity: 3.15,
+    skyZenith: '#212652', skyMid: '#78486e', skyHorizon: '#e88754', fog: '#e88754', fogDensity: 0.00058,
+    sunGlow: '#ffa44a', sunGlowStrength: 0.72, sunColor: '#ff9648', sunIntensity: 3.15,
     hemiSky: '#9a82b8', hemiGround: '#2e283d', hemiIntensity: 0.88,
     shadowBias: -0.00038, shadowNormalBias: 0.038, shadowRadius: 1.85,
     windowGlow: 0.68, starsOpacity: 0.30, antiSolarStrength: 0.28,
@@ -935,15 +935,34 @@ export class WeatherSystem {
           float horizonBoost = 1.0 - smoothstep(0.0, 0.55, max(h, 0.0));
           float wideScatter = pow(sunCos, 4.0) * (0.35 + 0.65 * horizonBoost);
           float tightScatter = pow(sunCos, 28.0) * 0.55;
-          col += uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter);
+          vec3 baseScatter = uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter);
 
-          // Azimuth-focused golden-hour Mie horizon warmth band & soft forward-scattering solar aureole
+          // Azimuth-focused dawn/golden-hour Mie horizon warmth band & forward-scattered apricot/amber aureole
           vec2 flatDir = normalize(dir.xz + vec2(1e-5, 0.0));
           vec2 sunFlat = normalize(sunNorm.xz + vec2(1e-5, 0.0));
-          float mieWarmth = exp(-abs(h - 0.015) * 16.0) * pow(max(dot(flatDir, sunFlat), 0.0), 3.2) * uHorizonWarmth;
           float lowSunGate = 1.0 - smoothstep(0.08, 0.48, sunNorm.y);
-          float solarAureole = (pow(sunCos, 96.0) * 0.48 + pow(sunCos, 16.0) * 0.22) * lowSunGate * uHorizonWarmth;
-          col += uSunGlowColor * (mieWarmth + solarAureole);
+          float azForward = pow(max(dot(flatDir, sunFlat), 0.0), 2.8);
+          float mieWarmth = exp(-abs(h - 0.018) * 13.5) * azForward * uHorizonWarmth * 1.15;
+          float solarAureole = (pow(sunCos, 96.0) * 0.48 + pow(sunCos, 16.0) * 0.24) * lowSunGate * uHorizonWarmth;
+          vec3 warmScatterTint = mix(
+            uSunGlowColor,
+            uSunGlowColor * vec3(1.06, 0.86, 0.68),
+            clamp(uHorizonWarmth * lowSunGate * 0.72, 0.0, 0.65)
+          );
+          vec3 skyScatter = baseScatter + warmScatterTint * (mieWarmth + solarAureole);
+
+          // Smooth luminance soft-shoulder knee keeps saturated horizon glow below twilight bloomThreshold (0.92)
+          vec3 combined = col + skyScatter;
+          float skyLuma = dot(combined, vec3(0.2126, 0.7152, 0.0722));
+          const float kneeStart = 0.66;
+          const float kneeCeiling = 0.88;
+          if (skyLuma > kneeStart) {
+            float excess = skyLuma - kneeStart;
+            float headroom = kneeCeiling - kneeStart;
+            float softLuma = kneeStart + headroom * (excess / (excess + headroom));
+            combined *= softLuma / max(skyLuma, 1e-4);
+          }
+          col = combined;
 
           // Procedural crepuscular sun-shafts fanning over the Finger Lakes ridges (blended before blendRidges)
           if (uSunShaftStrength > 0.002 && sunCos > 0.15) {
@@ -1740,7 +1759,8 @@ export class WeatherSystem {
       threshold += 0.12;
       strength *= 0.65;
     }
-    const wRain = this._weatherWeights ? this._weatherWeights.rain : (this.weather === 'rain' ? 1 : 0);
+    const wRainRaw = this._weatherWeights ? this._weatherWeights.rain : (this.weather === 'rain' ? 1 : 0);
+    const wRain = Number.isFinite(wRainRaw) ? Math.max(0, Math.min(1, wRainRaw)) : 0;
     if (wRain > 0.0001) {
       const rainScale = 0.80 * mw.dayW + 0.92 * (mw.twilightW + mw.nightW);
       strength *= (1.0 - wRain) + rainScale * wRain;
@@ -3128,7 +3148,8 @@ export class WeatherSystem {
     return out;
   }
 
-  _applyAtmosphereBlend({ snapFog = false } = {}) {
+  _applyAtmosphereBlend(opts) {
+    const snapFog = Boolean(opts && opts.snapFog);
     const pair = this._sampleKeyframePair(this.timeHours);
     const a = pair.a;
     const b = pair.b;
@@ -3216,13 +3237,13 @@ export class WeatherSystem {
     this._updatePostFxProfile(mw, effectiveSeason);
 
     const hrs = this.timeHours;
-    const dawnPeak = smoothstep01((hrs - 5.15) / 1.15) * (1.0 - smoothstep01((hrs - 6.85) / 1.6));
-    const duskPeak = smoothstep01((hrs - 16.0) / 1.8) * (1.0 - smoothstep01((hrs - 19.1) / 1.55));
+    const dawnPeak = smoothstep01((hrs - 4.95) / 1.15) * (1.0 - smoothstep01((hrs - 6.85) / 1.6));
+    const duskPeak = smoothstep01((hrs - 15.85) / 1.8) * (1.0 - smoothstep01((hrs - 19.1) / 1.55));
     const daySubtle = smoothstep01((hrs - 7.0) / 2.0) * (1.0 - smoothstep01((hrs - 17.5) / 1.5));
-    const goldenPeak = Math.max(dawnPeak * 0.88, duskPeak);
+    const goldenPeak = Math.max(dawnPeak * 0.94, duskPeak);
 
     // Golden-hour haze warmth goes into the shared horizon color so sky and fog stay identical
-    const hazeWarmth = goldenPeak * (0.12 * wClear + 0.02 * wRain + 0.06 * wWinter);
+    const hazeWarmth = goldenPeak * (0.15 * wClear + 0.02 * wRain + 0.07 * wWinter);
     horizonColor.lerp(sunGlowColor, hazeWarmth);
     const fogColor = this._cFog.copy(horizonColor);
 
@@ -3287,13 +3308,21 @@ export class WeatherSystem {
       this.skyUniforms.uGroundColor.value.copy(horizonColor).lerp(hemiGround, 0.45);
       this.skyUniforms.uSunDir.value.copy(this._sunDir);
       this.skyUniforms.uSunGlowColor.value.copy(sunGlowColor);
-      this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
+      this.skyUniforms.uSunGlowStrength.value = Number.isFinite(sunGlowStrength) ? Math.max(0, sunGlowStrength) : 0;
       const twilightFade = 1.0 - smoothstep01((mw.nightW - 0.55) / 0.40);
-      this.skyUniforms.uSunShaftStrength.value = Math.max(goldenPeak * handoffFade, daySubtle * 0.08) * weatherShaftScale * tierShaftScale * 0.45;
-      this.skyUniforms.uHorizonWarmth.value =
-        Math.max(goldenPeak * (0.35 + 0.65 * handoffFade), daySubtle * 0.06) * weatherShaftScale * tierShaftScale * 0.55 * twilightFade;
-      this.skyUniforms.uAntiSolarStrength.value =
-        antiSolarStrength * twilightFade * (0.45 + 0.55 * handoffFade) * wClear;
+      const rawShaftStrength = Math.max(goldenPeak * handoffFade, daySubtle * 0.08) * weatherShaftScale * tierShaftScale * 0.45;
+      this.skyUniforms.uSunShaftStrength.value = Number.isFinite(rawShaftStrength)
+        ? Math.max(0, Math.min(1, rawShaftStrength))
+        : 0;
+      const rawHorizonWarmth =
+        Math.max(goldenPeak * (0.40 + 0.60 * handoffFade), daySubtle * 0.06) * weatherShaftScale * tierShaftScale * 0.68 * twilightFade;
+      this.skyUniforms.uHorizonWarmth.value = Number.isFinite(rawHorizonWarmth)
+        ? Math.max(0, Math.min(1, rawHorizonWarmth))
+        : 0;
+      const rawAntiSolar = antiSolarStrength * twilightFade * (0.45 + 0.55 * handoffFade) * wClear;
+      this.skyUniforms.uAntiSolarStrength.value = Number.isFinite(rawAntiSolar)
+        ? Math.max(0, Math.min(1, rawAntiSolar))
+        : 0;
       this._syncHorizonFog();
 
       const rainMoods = HORIZON_MOODS.rain;
@@ -3385,12 +3414,13 @@ export class WeatherSystem {
     const maxNormalBias = this._qualityTier === 'high' ? 0.028 : (this._qualityTier === 'eco' ? 0.055 : 0.042);
 
     this.sun.color.copy(sunColor);
-    this.sun.intensity = sunIntensity;
+    this.sun.intensity = Number.isFinite(sunIntensity) ? Math.max(0, sunIntensity) : 1.0;
     const rawBias = -(0.00018 + grazingFactor * 0.00006) * biasScale;
     const rawNormalBias = texelSize * (0.13 + grazingFactor * 0.08) * normalBiasScale;
     this.sun.shadow.bias = Math.max(-0.0006, Math.min(-0.00012, rawBias));
     this.sun.shadow.normalBias = Math.max(texelSize * 0.08, Math.min(maxNormalBias, rawNormalBias));
-    this.sun.shadow.radius = baseShadowRadius + grazingFactor * 0.35;
+    const rawShadowRadius = baseShadowRadius + grazingFactor * 0.35;
+    this.sun.shadow.radius = Number.isFinite(rawShadowRadius) ? Math.max(0, rawShadowRadius) : 1.5;
     this._shadowStats.mapSize = mapSize;
     this._shadowStats.frustumHalf = frustumHalf;
     this._shadowStats.texelSize = texelSize;
@@ -3399,7 +3429,7 @@ export class WeatherSystem {
     this._shadowStats.radius = this.sun.shadow.radius;
     this.hemi.color.copy(hemiSky);
     this.hemi.groundColor.copy(hemiGround);
-    this.hemi.intensity = hemiIntensity;
+    this.hemi.intensity = Number.isFinite(hemiIntensity) ? Math.max(0, hemiIntensity) : 0.85;
 
     // Stars & precipitation visibility/opacities driven by continuous weather weights
     this._starUniforms.uOpacity.value = starsOpacity * wClear;
@@ -3533,36 +3563,67 @@ export class WeatherSystem {
       this.fireflyMesh.visible = ffOpacity > 0.005;
     }
 
-    // Continuous dawn, dusk/golden-hour & rain gorge valley mist mood
-    const dawnMistCurve = smoothstep01((hrs - 4.75) / 1.0) * (1.0 - smoothstep01((hrs - 7.25) / 2.0));
+    // Solar-elevation-coupled morning gorge mist dissipation & continuous dawn/dusk/night mood tinting
+    const solarDayGate = smoothstep01((hrs - 5.35) / 0.45);
+    const morningSunElev = sunElev * solarDayGate;
+    const morningRise = smoothstep01((hrs - 4.4) / 0.85);
+    const morningWindow = morningRise * (1.0 - smoothstep01((hrs - 8.4) / 2.1));
+    const preDawnHold = 1.0 - smoothstep01((morningSunElev - 0.06) / 0.08);
+    const burnSpan = effectiveSeason === 'autumn' ? 0.31 : 0.26;
+    const solarBurn = smoothstep01((morningSunElev - 0.12) / burnSpan);
+    const thermalTail = 1.0 - smoothstep01((hrs - (effectiveSeason === 'autumn' ? 7.2 : 6.7)) / 2.8);
+    const morningRetention = Math.max(
+      preDawnHold,
+      Math.pow(1.0 - solarBurn, 1.35) * 0.84 + thermalTail * 0.16
+    );
+    const dawnMistCurve = Math.max(0, Math.min(1, morningWindow * morningRetention));
+    const dawnGrazeWarmth =
+      smoothstep01((morningSunElev - 0.03) / 0.19) *
+      (1.0 - smoothstep01((morningSunElev - 0.24) / 0.18)) *
+      morningWindow;
+
     const duskMistCurve = smoothstep01((hrs - 16.5) / 1.1) * (1.0 - smoothstep01((hrs - 19.1) / 1.2));
     const nightMistCurve = hrs >= 19.5
       ? smoothstep01((hrs - 19.5) / 1.25)
       : (hrs < 5.25 ? 1.0 - smoothstep01((hrs - 4.5) / 0.75) : 0.0);
 
-    const dOp = dawnMistCurve * 0.34;
+    const dawnSeasonMult = effectiveSeason === 'autumn' ? 1.08 : 1.0;
+    const dOp = dawnMistCurve * 0.34 * dawnSeasonMult;
     const eOp = duskMistCurve * 0.30;
     const nOp = nightMistCurve * 0.14;
+    const mistOpWinter = Math.max(dawnMistCurve * 0.20, duskMistCurve * 0.19, nightMistCurve * 0.10);
     const mistOpClear = effectiveSeason === 'winter'
-      ? Math.max(dawnMistCurve * 0.22, duskMistCurve * 0.20, nightMistCurve * 0.10)
+      ? mistOpWinter
       : Math.max(dOp, eOp, nOp);
     const mistOpRain = 0.42 * (mw.dayW + mw.twilightW) + 0.24 * mw.nightW;
-    const mistOpWinter = Math.max(dawnMistCurve * 0.22, duskMistCurve * 0.20, nightMistCurve * 0.10);
 
     if (effectiveSeason === 'winter') {
       this._blend3Hex('#cfe0f0', '#d4c9d6', '#5c78a3', mw, this._cClear).lerp(horizonColor, 0.35);
-    } else if (dOp >= eOp && dOp >= nOp && dOp > 0.001) {
-      this._cClear.set('#f4c8ae').lerp(horizonColor, 0.45);
-    } else if (eOp >= nOp && eOp > 0.001) {
-      this._cClear.set('#ebb08a').lerp(horizonColor, 0.42);
     } else {
-      this._cClear.set('#6684b0');
+      const wSum = dOp + eOp + nOp;
+      const wDawn = wSum > 1e-5 ? dOp / wSum : 0;
+      const wDusk = wSum > 1e-5 ? eOp / wSum : 0;
+      const wNight = wSum > 1e-5 ? nOp / wSum : 1;
+      this._cTmp.set('#f4c8ae');
+      if (dawnGrazeWarmth > 0.001) {
+        this._cTmp2.set('#ffbe86');
+        this._cTmp.lerp(this._cTmp2, dawnGrazeWarmth * 0.48);
+      }
+      this._cTmp2.set('#ebb08a');
+      this._cTmp3.set('#6684b0');
+      this._cClear.setRGB(
+        this._cTmp.r * wDawn + this._cTmp2.r * wDusk + this._cTmp3.r * wNight,
+        this._cTmp.g * wDawn + this._cTmp2.g * wDusk + this._cTmp3.g * wNight,
+        this._cTmp.b * wDawn + this._cTmp2.b * wDusk + this._cTmp3.b * wNight
+      );
+      const horizonMix = 0.45 * wDawn + 0.42 * wDusk + 0.08 * wNight;
+      this._cClear.lerp(horizonColor, horizonMix);
     }
     this._blend3Hex('#b9cadb', '#aebece', '#5e779c', mw, this._cRain);
     this._blend3Hex('#cfe0f0', '#d4c9d6', '#5c78a3', mw, this._cWinter).lerp(horizonColor, 0.35);
     this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this._cValleyMist);
     const valleyMistOpacity = mistOpClear * wClear + mistOpRain * wRain + mistOpWinter * wWinter;
-    this._valleyMistOpacity = Number.isFinite(valleyMistOpacity) ? valleyMistOpacity : 0;
+    this._valleyMistOpacity = Number.isFinite(valleyMistOpacity) ? Math.max(0, Math.min(1, valleyMistOpacity)) : 0;
     this.terrain?.setValleyMistMood?.(this._valleyMistOpacity, this._cValleyMist, sunGlowColor);
 
     // Capture exact baseline values for rainstorm sheet-lightning flashes & cloud dapple
@@ -3782,7 +3843,7 @@ export class WeatherSystem {
       this.sun.updateMatrixWorld();
     }
 
-    this.skyUniforms.uTime.value = t;
+    this.skyUniforms.uTime.value = Number.isFinite(t) ? t : 0;
     const clampedDt = Math.min(Math.max(Number.isFinite(dt) ? dt : 0, 0), 0.1);
     const w = this._weatherWeights;
     const tw = this._targetWeatherWeights;
@@ -3810,7 +3871,7 @@ export class WeatherSystem {
         w.rain = tw.rain;
         w.winter = tw.winter;
       }
-      this._applyAtmosphereBlend({ snapFog: false });
+      this._applyAtmosphereBlend(null);
     }
     const agl = Math.max(0, playerPos.y - terrainGroundY);
     const worldAltT = smoothstep01((playerPos.y - 28.0) / 120.0);
@@ -3821,7 +3882,8 @@ export class WeatherSystem {
     const gorgeDamp = 1 - Math.exp(-3.2 * clampedDt);
     this._gorgeFactor += (rawGorgeFactor - this._gorgeFactor) * gorgeDamp;
     if (!Number.isFinite(this._gorgeFactor)) this._gorgeFactor = 0;
-    this.skyUniforms.uAltitudeNorm.value = Math.max(0, Math.min(1, Math.max((playerPos.y - 10.0) / 140.0, agl / 120.0)));
+    const rawAltNorm = Math.max((playerPos.y - 10.0) / 140.0, agl / 120.0);
+    this.skyUniforms.uAltitudeNorm.value = Number.isFinite(rawAltNorm) ? Math.max(0, Math.min(1, rawAltNorm)) : 0;
     if (this.scene.fog?.isFogExp2 && Number.isFinite(this._baseFogDensity)) {
       const targetDensity = this._baseFogDensity * this._fogAltitudeScale();
       const fogDamp = 1 - Math.exp(-4.5 * clampedDt);

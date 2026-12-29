@@ -12,6 +12,38 @@ function enableShadows(mesh, cast = true, receive = true) {
   return mesh;
 }
 
+function scaleBoxUV(geo, w, h, d, metresPerTile = 2.4, mat = null) {
+  const uv = geo.attributes.uv;
+  if (!uv || uv.count < 24) return geo;
+  const refTex = mat && (mat.map || mat.bumpMap || mat.roughnessMap);
+  const repX = refTex && refTex.repeat ? Math.max(0.01, refTex.repeat.x) : 1;
+  const repY = refTex && refTex.repeat ? Math.max(0.01, refTex.repeat.y) : 1;
+  const faceDims = [
+    [d, h], [d, h], // +X, -X
+    [w, d], [w, d], // +Y, -Y
+    [w, h], [w, h], // +Z, -Z
+  ];
+  for (let f = 0; f < 6; f++) {
+    const sx = faceDims[f][0] / (metresPerTile * repX);
+    const sy = faceDims[f][1] / (metresPerTile * repY);
+    const base = f * 4;
+    for (let k = 0; k < 4; k++) {
+      uv.setXY(base + k, uv.getX(base + k) * sx, uv.getY(base + k) * sy);
+    }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function addScaledBox(parent, w, h, d, mat, x, y, z, metresPerTile = 2.4, cast = true, receive = true) {
+  const geo = scaleBoxUV(new THREE.BoxGeometry(w, h, d), w, h, d, metresPerTile, mat);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  enableShadows(m, cast, receive);
+  parent.add(m);
+  return m;
+}
+
 function addBox(parent, w, h, d, mat, x, y, z, cast = true, receive = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   mesh.position.set(x, y, z);
@@ -89,6 +121,7 @@ function addMasonryGable(parent, {
 }
 
 function softenHalo(mat) {
+  mat.customProgramCacheKey = () => 'cornell-soft-halo-v1';
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
@@ -97,6 +130,41 @@ function softenHalo(mat) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vHaloN;\nvarying vec3 vHaloV;')
       .replace('#include <opaque_fragment>', 'float haloF = clamp(dot(normalize(vHaloN), normalize(vHaloV)), 0.0, 1.0);\ndiffuseColor.a *= haloF * haloF * haloF;\n#include <opaque_fragment>');
   };
+}
+
+function smoothstepRange(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function computeContinuousGlow(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const isNight = Boolean(state && state.isNight);
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return isNight ? 1.0 : (tp === 'sunset' ? 0.62 : 0.0);
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  if (h >= 7.25 && h <= 16.75) return 0.0;
+  if (h > 16.75 && h <= 18.5) return 0.62 * smoothstepRange(16.75, 18.5, h);
+  if (h > 18.5 && h <= 20.5) return 0.62 + 0.38 * smoothstepRange(18.5, 20.5, h);
+  if (h > 20.5 || h < 5.0) return 1.0;
+  return 1.0 - smoothstepRange(5.0, 7.25, h);
+}
+
+function computeDuskWarmth(state) {
+  const rawH = state && typeof state.timeHours === 'number' && Number.isFinite(state.timeHours)
+    ? state.timeHours
+    : NaN;
+  if (!Number.isFinite(rawH)) {
+    const tp = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
+    return tp === 'sunset' ? 1.0 : 0.0;
+  }
+  const h = ((rawH % 24) + 24) % 24;
+  const d = (h - 18.75) / 1.35;
+  return Math.exp(-d * d);
 }
 
 function makeArchShape(w, h, style = 'round') {
@@ -1818,10 +1886,16 @@ function makeGranitePaverTexture() {
   cb.width = S;
   cb.height = S;
   const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = S;
+  cr.height = S;
+  const rg = cr.getContext('2d');
   g.fillStyle = '#aaa59b';
   g.fillRect(0, 0, S, S);
   bg.fillStyle = 'rgb(58,58,58)';
   bg.fillRect(0, 0, S, S);
+  rg.fillStyle = 'rgb(242,242,242)';
+  rg.fillRect(0, 0, S, S);
   let seed = 8191;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -1839,6 +1913,7 @@ function makeGranitePaverTexture() {
       const [tr, tg, tb] = tones[Math.floor(rand() * tones.length)];
       const d = (rand() - 0.5) * 16;
       const bv = 196 + Math.round(rand() * 36);
+      const rv = 166 + Math.round(rand() * 44);
       // Wrapped twice so the half-bond rows tile seamlessly
       for (const x0 of [k * cw + off, k * cw + off - S]) {
         if (x0 > S || x0 + cw < 0) continue;
@@ -1850,6 +1925,8 @@ function makeGranitePaverTexture() {
         g.fillRect(x0 + 2, y0 + rh - 4, cw - 4, 2);
         bg.fillStyle = `rgb(${bv},${bv},${bv})`;
         bg.fillRect(x0 + 3, y0 + 3, cw - 6, rh - 6);
+        rg.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rg.fillRect(x0 + 2, y0 + 2, cw - 4, rh - 4);
       }
     }
   }
@@ -1861,15 +1938,17 @@ function makeGranitePaverTexture() {
   }
   const map = new THREE.CanvasTexture(c);
   const bumpMap = new THREE.CanvasTexture(cb);
+  const roughnessMap = new THREE.CanvasTexture(cr);
   map.colorSpace = THREE.SRGBColorSpace;
   bumpMap.colorSpace = THREE.NoColorSpace;
-  for (const tex of [map, bumpMap]) {
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  for (const tex of [map, bumpMap, roughnessMap]) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(14, 30);
     tex.anisotropy = 4;
   }
-  return { map, bumpMap };
+  return { map, bumpMap, roughnessMap };
 }
 
 // Pale granite promenade slabs: a centre course flanked by staggered side courses
@@ -2083,6 +2162,88 @@ export function buildRegion(ctx) {
   const windowUniforms = {
     uNightGlow: { value: 0 },
     uRainWet: { value: 0 },
+    uDuskWarmth: { value: 0 },
+  };
+  const stoneWeatherUniforms = {
+    uStoneWet: { value: 0 },
+    uStoneSnow: { value: 0 },
+  };
+  const patchStoneWeather = (mat, key) => {
+    mat.customProgramCacheKey = () => 'cornell-central-stone-v1-' + key;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uStoneWet = stoneWeatherUniforms.uStoneWet;
+      sh.uniforms.uStoneSnow = stoneWeatherUniforms.uStoneSnow;
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vStWPos;\nvarying vec3 vStWNorm;'
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vec4 stWp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            stWp = instanceMatrix * stWp;
+          #endif
+          stWp = modelMatrix * stWp;
+          vStWPos = stWp.xyz;
+          mat3 stNm = mat3(modelMatrix);
+          #ifdef USE_INSTANCING
+            stNm = stNm * mat3(instanceMatrix);
+          #endif
+          vStWNorm = normalize(stNm * objectNormal);`
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uStoneWet;
+          uniform float uStoneSnow;
+          varying vec3 vStWPos;
+          varying vec3 vStWNorm;
+          float stHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+          float stNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = stHash(i);
+            float b = stHash(i + vec2(1.0, 0.0));
+            float c = stHash(i + vec2(0.0, 1.0));
+            float d = stHash(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+          }`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec3 stN = normalize(vStWNorm);
+          float stMacro = stNoise(vStWPos.xz * 0.125 + vec2(vStWPos.y * 0.11, -vStWPos.y * 0.09));
+          diffuseColor.rgb *= (0.94 + 0.12 * stMacro);
+          float stDampNoise = stNoise(vStWPos.xz * 0.35 + vec2(0.0, vStWPos.y * 0.25));
+          float stDampBand = (1.0 - smoothstep(0.0, 1.15, mod(vStWPos.y + stDampNoise * 1.6, 5.2))) * (1.0 - abs(stN.y));
+          diffuseColor.rgb *= (1.0 - 0.09 * stDampBand * (0.55 + 0.45 * uStoneWet));
+          float stVert = smoothstep(0.35, 0.85, 1.0 - abs(stN.y));
+          float stStreakCoord = (abs(stN.x) > abs(stN.z)) ? vStWPos.z : vStWPos.x;
+          float stStreak = stNoise(vec2(stStreakCoord * 1.85, vStWPos.y * 0.22));
+          float stStreakMask = smoothstep(0.54, 0.88, stStreak) * stVert;
+          diffuseColor.rgb *= (1.0 - stStreakMask * (0.04 + 0.10 * uStoneWet));
+          float stWetMask = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, stN.y) + 0.20 * stStreakMask), 0.0, 1.0);
+          diffuseColor.rgb *= mix(1.0, 0.78, stWetMask);
+          float stSnowNoise = stNoise(vStWPos.xz * 0.45) * 0.65 + stNoise(vStWPos.xz * 1.6) * 0.35;
+          float stSnowEdge = smoothstep(0.58, 0.78, stN.y + (stSnowNoise - 0.5) * 0.18);
+          float stSnowCov = clamp(uStoneSnow * stSnowEdge, 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.91, 0.94, 0.98), stSnowCov * 0.88);`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.35, stWetMask * 0.92);
+          roughnessFactor = mix(roughnessFactor, 0.88, stSnowCov * 0.85);`
+        );
+    };
+    mat.needsUpdate = true;
   };
   const patchHeroWindowShader = (mat, opts = {}) => {
     const variant = opts.variant || 'warm';
@@ -2090,10 +2251,11 @@ export function buildRegion(ctx) {
     const baseGlow = (opts.baseGlow ?? 0.22).toFixed(3);
     const nightBoost = (opts.nightBoost ?? 0.95).toFixed(3);
     const reflStrength = (opts.reflStrength ?? 0.46).toFixed(3);
-    mat.customProgramCacheKey = () => 'cornell-central-window-v1-' + variant;
+    mat.customProgramCacheKey = () => 'cornell-central-window-v2-' + variant;
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uNightGlow = windowUniforms.uNightGlow;
       sh.uniforms.uRainWet = windowUniforms.uRainWet;
+      sh.uniforms.uDuskWarmth = windowUniforms.uDuskWarmth;
       sh.vertexShader = sh.vertexShader
         .replace(
           '#include <common>',
@@ -2106,7 +2268,7 @@ export function buildRegion(ctx) {
       sh.fragmentShader = sh.fragmentShader
         .replace(
           '#include <common>',
-          '#include <common>\nuniform float uNightGlow;\nuniform float uRainWet;\nvarying vec3 vWinWPos;\nvarying vec3 vWinWNorm;'
+          '#include <common>\nuniform float uNightGlow;\nuniform float uRainWet;\nuniform float uDuskWarmth;\nvarying vec3 vWinWPos;\nvarying vec3 vWinWNorm;'
         )
         .replace(
           '#include <emissivemap_fragment>',
@@ -2129,11 +2291,12 @@ vec2 lampDelta = backUV - vec2(0.35 + roomHash * 0.3, 0.34);
 float lampPool = exp(-dot(lampDelta, lampDelta) * 8.5);
 float roomLuma = (0.34 + 0.38 * shelfBand + 0.34 * ceilingBeam + 0.65 * lampPool) * (0.72 + 0.38 * roomHash);
 float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(winN, winV), 0.0, 1.0), 4.0);
-vec3 duskSky = mix(vec3(0.36, 0.52, 0.72), vec3(0.92, 0.54, 0.28), clamp(uNightGlow * 2.2 - uNightGlow * uNightGlow * 2.0, 0.0, 1.0));
-vec3 skyRefl = mix(duskSky, vec3(0.11, 0.17, 0.28), smoothstep(0.65, 1.0, uNightGlow));
+vec3 duskSky = mix(vec3(0.36, 0.52, 0.72), vec3(0.95, 0.52, 0.24), clamp(uDuskWarmth * 0.92 + uNightGlow * 0.45 * (1.0 - uNightGlow), 0.0, 1.0));
+vec3 skyRefl = mix(duskSky, vec3(0.11, 0.17, 0.28), smoothstep(0.68, 1.0, uNightGlow));
 float wetBoost = 1.0 + uRainWet * 0.45;
 diffuseColor.rgb = mix(diffuseColor.rgb * (0.78 + 0.32 * roomLuma), skyRefl, clamp(fresnel * ${reflStrength} * wetBoost, 0.0, 0.72));
-totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${nightBoost});`
+vec3 warmRoomCol = mix(${roomTint}, vec3(1.0, 0.62, 0.22), uDuskWarmth * 0.42);
+totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${nightBoost});`
         );
     };
   };
@@ -2317,6 +2480,11 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       roughness: 0.56,
       metalness: 0.56,
     }),
+    polishedBronze: new THREE.MeshStandardMaterial({
+      color: 0xc99c5b,
+      roughness: 0.28,
+      metalness: 0.85,
+    }),
     bellBronze: new THREE.MeshStandardMaterial({
       map: bellBronzeTex ? bellBronzeTex.map : undefined,
       bumpMap: bellBronzeTex ? bellBronzeTex.bumpMap : undefined,
@@ -2391,6 +2559,16 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
   };
 
   mats.stainedGlass.userData.fitToPane = true;
+  patchStoneWeather(mats.stoneBuff, 'stoneBuff');
+  patchStoneWeather(mats.stoneTrim, 'stoneTrim');
+  patchStoneWeather(mats.stoneDark, 'stoneDark');
+  patchStoneWeather(mats.limestone, 'limestone');
+  patchStoneWeather(mats.llenrocStone, 'llenrocStone');
+  patchStoneWeather(mats.concrete, 'concrete');
+  patchStoneWeather(mats.brickRed, 'brickRed');
+  patchStoneWeather(mats.granite, 'granite');
+  patchStoneWeather(mats.roofSlate, 'roofSlate');
+  patchStoneWeather(mats.roofTerracotta, 'roofTerracotta');
   patchHeroWindowShader(mats.glassDark, {
     variant: 'dark',
     roomTint: 'vec3(0.95, 0.76, 0.48)',
@@ -2477,10 +2655,10 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     addBox(tower, 8.8, 1.0, 8.8, mats.stoneTrim, 0, 2.5, 0);
     addBox(tower, 7.82, 0.36, 7.82, mats.stoneAO, 0, 3.16, 0);
 
-    // Main Romanesque stone shaft (y + 2.5m to y + 34m)
-    addBox(tower, 7.6, 31.5, 7.6, mats.stoneBuff, 0, 18.25, 0);
+    // Main Romanesque stone shaft (y + 2.5m to y + 34m) with size-consistent ashlar UVs
+    addScaledBox(tower, 7.6, 31.5, 7.6, mats.stoneBuff, 0, 18.25, 0, 2.4);
 
-    // Stepped corner buttresses
+    // Stepped corner buttresses + instanced alternating corner quoins
     const buttressOffsets = [
       [-3.9, -3.9],
       [3.9, -3.9],
@@ -2488,13 +2666,34 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       [3.9, 3.9],
     ];
     for (const [bx, bz] of buttressOffsets) {
-      addBox(tower, 1.35, 14.0, 1.35, mats.stoneBuff, bx, 9.0, bz);
-      addBox(tower, 1.05, 22.0, 1.05, mats.stoneBuff, bx * 0.96, 22.0, bz * 0.96);
+      addScaledBox(tower, 1.35, 14.0, 1.35, mats.stoneBuff, bx, 9.0, bz, 2.4);
+      addScaledBox(tower, 1.05, 22.0, 1.05, mats.stoneBuff, bx * 0.96, 22.0, bz * 0.96, 2.4);
     }
+    const quoinYs = [];
+    for (let qy = 4.2; qy <= 32.8; qy += 1.4) quoinYs.push(qy);
+    const quoinInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.56, 0.62), mats.stoneTrim, quoinYs.length * 4);
+    const qDummy = new THREE.Object3D();
+    let qIdx = 0;
+    for (const [bx, bz] of buttressOffsets) {
+      for (let qi = 0; qi < quoinYs.length; qi++) {
+        const qy = quoinYs[qi];
+        const s = qi % 2 === 0 ? 1.15 : 0.85;
+        const inset = qy > 16.0 ? 0.96 : 1.0;
+        qDummy.position.set(bx * inset + (bx > 0 ? 0.28 : -0.28), qy, bz * inset + (bz > 0 ? 0.28 : -0.28));
+        qDummy.scale.set(s, 1, qi % 2 === 0 ? 0.85 : 1.15);
+        qDummy.updateMatrix();
+        quoinInst.setMatrixAt(qIdx++, qDummy.matrix);
+      }
+    }
+    quoinInst.instanceMatrix.needsUpdate = true;
+    enableShadows(quoinInst, true, true);
+    tower.add(quoinInst);
 
-    // Horizontal stone stringcourses & cornice
+    // Horizontal stone stringcourses, cornice & undercut drip edges
+    const dripGeo = new THREE.BoxGeometry(8.08, 0.14, 8.08);
     for (const sy of [11.0, 22.0, 33.6, 39.8]) {
-      addBox(tower, 8.3, 0.55, 8.3, mats.stoneTrim, 0, sy, 0);
+      addScaledBox(tower, 8.3, 0.55, 8.3, mats.stoneTrim, 0, sy, 0, 2.4);
+      addShared(tower, dripGeo, mats.stoneAO, 0, sy - 0.34, 0, false, true);
     }
 
     // Narrow Romanesque arched slit windows along the shaft (true round arches, no square cutouts)
@@ -2524,7 +2723,7 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     }
 
     // Upper clock level (34m - 40m)
-    addBox(tower, 7.8, 6.0, 7.8, mats.stoneBuff, 0, 37.0, 0);
+    addScaledBox(tower, 7.8, 6.0, 7.8, mats.stoneBuff, 0, 37.0, 0, 2.4);
 
     const clockTex = makeClockFaceTexture(ctx);
     const clockMat = new THREE.MeshStandardMaterial({
@@ -2930,10 +3129,21 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     addBox(uris, 18.22, 0.42, 28.22, mats.stoneAO, 0, 1.66, 0);
 
     // Main Romanesque stone hall (authentic slate-gray gabled roofs matched to Street View)
-    addBox(uris, 18.0, 10.5, 28.0, mats.stoneBuff, 0, 6.75, 0);
-    // Romanesque stone cornice & belt course
-    addBox(uris, 18.6, 0.45, 28.6, mats.stoneTrim, 0, 2.2, 0);
-    addBox(uris, 18.7, 0.55, 28.7, mats.stoneTrim, 0, 11.95, 0);
+    addScaledBox(uris, 18.0, 10.5, 28.0, mats.stoneBuff, 0, 6.75, 0, 2.4);
+    // Romanesque stone cornice, sill band, belt course & sloped buttress caps along side bays
+    addScaledBox(uris, 18.6, 0.45, 28.6, mats.stoneTrim, 0, 2.2, 0, 2.4);
+    addBox(uris, 18.5, 0.22, 28.5, mats.stoneTrim, 0, 5.15, 0, false, true);
+    addScaledBox(uris, 18.7, 0.55, 28.7, mats.stoneTrim, 0, 11.95, 0, 2.4);
+    const urisButGeo = new THREE.BoxGeometry(0.68, 9.4, 0.88);
+    const urisCapGeo = new THREE.BoxGeometry(0.86, 0.24, 1.02);
+    for (const side of [-1, 1]) {
+      for (const bz of [-10.5, -3.5, 3.5, 10.5]) {
+        if (side < 0 && Math.abs(bz) < 4.5) continue;
+        addShared(uris, urisButGeo, mats.stoneBuff, side * 9.25, 6.7, bz, true, true);
+        const bCap = addShared(uris, urisCapGeo, mats.stoneTrim, side * 9.28, 11.52, bz, true, true);
+        bCap.rotation.z = -side * 0.42;
+      }
+    }
     const mainRoof = makeGableRoof(19.2, 27.9, 6.4, mats.roofSlate);
     mainRoof.position.set(0, 12.15, 0);
     uris.add(mainRoof);
@@ -3144,7 +3354,7 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     addBikeRack(uris, mats.darkBronze, 12.4, ctx.getHeight(x + 12.4, z + 6.5) - y, 6.5, Math.PI / 2, 5);
 
     // Connecting wing linking Uris south-east toward McGraw Tower (-36.35, 47.79)
-    addBox(uris, 16.0, 8.8, 12.0, mats.stoneBuff, 9.5, 5.4, 14.5);
+    addScaledBox(uris, 16.0, 8.8, 12.0, mats.stoneBuff, 9.5, 5.4, 14.5, 2.4);
     addBox(uris, 17.0, 5.0, 13.0, mats.stoneDark, 9.5, -1.5, 14.5);
     addBox(uris, 16.22, 0.38, 12.22, mats.stoneAO, 9.5, 1.16, 14.5);
     const wingRoof = makeGableRoof(13.2, 17.0, 4.6, mats.roofSlate);
@@ -3449,11 +3659,11 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       addBox(olin, 1.05, 5.2, 1.05, mats.llenrocStone, 24.5, 4.3, cz);
     }
     // Broad cantilevered 1st-floor podium roof slab & fascia overhang
-    addBox(olin, 51.4, 1.1, 35.6, mats.stoneBuff, 0, 7.1, 0);
-    addBox(olin, 52.0, 0.35, 36.2, mats.stoneTrim, 0, 7.75, 0);
+    addScaledBox(olin, 51.4, 1.1, 35.6, mats.stoneBuff, 0, 7.1, 0, 2.4);
+    addScaledBox(olin, 52.0, 0.35, 36.2, mats.stoneTrim, 0, 7.75, 0, 2.4);
 
     // Main set-back upper modernist Indiana limestone book-stack volume (floors 2-6, y=7.9..22.5)
-    addBox(olin, 38.0, 14.6, 26.2, mats.limestone, 0, 15.2, 0);
+    addScaledBox(olin, 38.0, 14.6, 26.2, mats.limestone, 0, 15.2, 0, 2.4);
 
     // Authentic dark reflective bronze-gray ribbon windows wrapped around upper floors (matched to Street View!)
     for (const wy of [10.1, 13.5, 16.9, 20.3]) {
@@ -3461,15 +3671,29 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       addBox(olin, 36.2, 1.65, 26.42, olinGlass, 0, wy, 0, false, false);
     }
 
-    // Iconic vertical limestone sun-shade fins (brise-soleil) flush between podium & upper cornice
+    // Iconic vertical limestone sun-shade fins (brise-soleil) with recessed dark fin reveals (instanced)
+    const finPositions = [];
     for (let fx = -17.5; fx <= 17.5; fx += 2.2) {
       addBox(olin, 0.34, 14.2, 0.85, mats.stoneTrim, fx, 15.1, 13.35, true, false);
       addBox(olin, 0.34, 14.2, 0.85, mats.stoneTrim, fx, 15.1, -13.35, true, false);
+      finPositions.push([fx, 15.1, 13.12, 0], [fx, 15.1, -13.12, 0]);
     }
     for (let fz = -11.5; fz <= 11.5; fz += 2.2) {
       addBox(olin, 0.85, 14.2, 0.34, mats.stoneTrim, -19.25, 15.1, fz, true, false);
       addBox(olin, 0.85, 14.2, 0.34, mats.stoneTrim, 19.25, 15.1, fz, true, false);
+      finPositions.push([-19.02, 15.1, fz, Math.PI / 2], [19.02, 15.1, fz, Math.PI / 2]);
     }
+    const finRevealInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 14.2, 0.14), mats.stoneAO, finPositions.length);
+    const frDummy = new THREE.Object3D();
+    for (let i = 0; i < finPositions.length; i++) {
+      const [rx, ry, rz, rrot] = finPositions[i];
+      frDummy.position.set(rx, ry, rz);
+      frDummy.rotation.set(0, rrot, 0);
+      frDummy.updateMatrix();
+      finRevealInst.setMatrixAt(i, frDummy.matrix);
+    }
+    finRevealInst.instanceMatrix.needsUpdate = true;
+    olin.add(finRevealInst);
 
     // Upper cornice, signature Olin modified mansard dark-slate roof fascia & mechanical penthouse
     addBox(olin, 39.2, 0.75, 27.4, mats.stoneTrim, 0, 22.65, 0);
@@ -3669,9 +3893,9 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       trimMat: mats.limestone,
       plinthMat: mats.granite,
     });
-    // Inscribed plaque in a raised bronze frame
+    // Inscribed plaque in a raised burnished bronze frame
     const ezraPlaqueMat = makeSignMaterial(ctx, 'EZRA CORNELL', '#3f3021', '#e8d5a8', 512, 168);
-    addBox(ezra, 1.6, 0.86, 0.08, mats.statueBronze, 0, 2.02, 1.39);
+    addBox(ezra, 1.6, 0.86, 0.08, mats.polishedBronze, 0, 2.02, 1.39);
     const ezraPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.72, 0.12), ezraPlaqueMat);
     ezraPlaque.position.set(0, 2.02, 1.4);
     ezra.add(ezraPlaque);
@@ -3681,11 +3905,12 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
 
     // Standing bronze figure in a flared Victorian frock coat, resting on a cane & holding the 1865 Charter scroll
     const sb = mats.statueBronze;
+    const pb = mats.polishedBronze;
     addBox(ezra, 1.2, 0.2, 1.0, sb, 0, 3.5, 0.25);
     const fig = new THREE.Group();
     fig.position.set(0, 3.6, 0.25);
     for (const side of [-1, 1]) {
-      addEllipsoid(fig, 0.105, 0.085, 0.21, sb, side * 0.18, 0.07, 0.1);
+      addEllipsoid(fig, 0.105, 0.085, 0.21, pb, side * 0.18, 0.07, 0.1);
       addRod(fig, [side * 0.18, 0.05, 0], [side * 0.15, 1.0, 0], 0.105, 0.15, 10, sb);
     }
     addLathe(fig, [
@@ -3717,13 +3942,13 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     addRod(fig, [-0.42, 2.02, 0], [-0.55, 1.5, -0.03], 0.125, 0.1, 9, sb);
     addEllipsoid(fig, 0.105, 0.105, 0.105, sb, -0.55, 1.5, -0.03, 8, 6);
     addRod(fig, [-0.55, 1.5, -0.03], [-0.53, 1.12, 0.24], 0.1, 0.085, 9, sb);
-    addEllipsoid(fig, 0.075, 0.08, 0.09, sb, -0.53, 1.07, 0.29, 8, 6);
-    addRod(fig, [-0.53, 1.06, 0.31], [-0.55, 0, 0.36], 0.028, 0.022, 6, sb);
+    addEllipsoid(fig, 0.075, 0.08, 0.09, pb, -0.53, 1.07, 0.29, 8, 6);
+    addRod(fig, [-0.53, 1.06, 0.31], [-0.55, 0, 0.36], 0.028, 0.022, 6, pb);
     // Left arm bent across, gripping the rolled Charter
     addRod(fig, [0.42, 2.02, 0], [0.55, 1.52, 0.04], 0.125, 0.1, 9, sb);
     addEllipsoid(fig, 0.105, 0.105, 0.105, sb, 0.55, 1.52, 0.04, 8, 6);
     addRod(fig, [0.55, 1.52, 0.04], [0.34, 1.5, 0.4], 0.1, 0.08, 9, sb);
-    addEllipsoid(fig, 0.08, 0.09, 0.08, sb, 0.31, 1.51, 0.44, 8, 6);
+    addEllipsoid(fig, 0.08, 0.09, 0.08, pb, 0.31, 1.51, 0.44, 8, 6);
     addRod(fig, [0.24, 1.24, 0.47], [0.36, 1.8, 0.47], 0.062, 0.062, 10, sb);
     for (const [px, py] of [[0.245, 1.265], [0.355, 1.775]]) {
       addEllipsoid(fig, 0.082, 0.026, 0.082, sb, px, py, 0.47, 10, 5);
@@ -3796,7 +4021,7 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       plinthMat: mats.granite,
     });
     const adwPlaqueMat = makeSignMaterial(ctx, 'A. D. WHITE', '#3f3021', '#e8d5a8', 512, 168);
-    addBox(adw, 1.6, 0.82, 0.08, mats.statueBronze, 0, 1.92, 1.29);
+    addBox(adw, 1.6, 0.82, 0.08, mats.polishedBronze, 0, 1.92, 1.29);
     const adwPlaque = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.68, 0.12), adwPlaqueMat);
     adwPlaque.position.set(0, 1.92, 1.3);
     adw.add(adwPlaque);
@@ -3838,14 +4063,14 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       addRod(adw, [side * 0.22, 4.18, -0.1], [side * 0.26, 4.2, 0.72], 0.21, 0.17, 10, sb2);
       addEllipsoid(adw, 0.18, 0.18, 0.18, sb2, side * 0.26, 4.19, 0.74, 10, 8);
       addRod(adw, [side * 0.26, 4.15, 0.76], [side * 0.25, 3.24, 0.84], 0.15, 0.1, 10, sb2);
-      addEllipsoid(adw, 0.1, 0.08, 0.2, sb2, side * 0.26, 3.21, 0.97, 10, 7);
+      addEllipsoid(adw, 0.1, 0.08, 0.2, mats.polishedBronze, side * 0.26, 3.21, 0.97, 10, 7);
       // Broad bell sleeves: shoulder, upper arm, forearm & hand laid over the armrest volute
       addEllipsoid(adw, 0.19, 0.17, 0.19, sb2, side * 0.42, 5.0, -0.2, 10, 8);
       addRod(adw, [side * 0.46, 5.0, -0.2], [side * 0.76, 4.79, -0.08], 0.155, 0.15, 10, sb2);
       addEllipsoid(adw, 0.15, 0.13, 0.15, sb2, side * 0.76, 4.79, -0.08, 10, 8);
       addRod(adw, [side * 0.76, 4.79, -0.08], [side * 0.81, 4.79, 0.42], 0.12, 0.18, 10, sb2);
       addRod(adw, [side * 0.81, 4.77, 0.4], [side * 0.82, 4.76, 0.56], 0.07, 0.065, 8, sb2);
-      addEllipsoid(adw, 0.085, 0.05, 0.11, sb2, side * 0.82, 4.75, 0.63, 9, 7);
+      addEllipsoid(adw, 0.085, 0.05, 0.11, mats.polishedBronze, side * 0.82, 4.75, 0.63, 9, 7);
       // Robe facings (stole) falling from the shoulders
       const stole = addBox(adw, 0.15, 0.95, 0.04, sb2, side * 0.17, 4.7, 0.13, false, true);
       stole.rotation.set(0.03, 0, side * -0.06);
@@ -4954,15 +5179,15 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     addBox(sage, 30.0, 4.5, 17.5, mats.stoneDark, 0, -1.25, 0);
     addBox(sage, 14.5, 4.5, 26.5, mats.stoneDark, 1.5, -1.25, 0);
 
-    // Red-brick High Victorian Gothic nave (east-west) & transept (north-south) with polychrome stone belt courses
-    addBox(sage, 28.0, 10.5, 15.0, mats.brickRed, 0, 6.25, 0);
-    addBox(sage, 28.4, 0.36, 15.4, mats.stoneTrim, 0, 1.4, 0);
-    addBox(sage, 28.4, 0.32, 15.4, mats.stoneTrim, 0, 5.4, 0);
-    addBox(sage, 28.5, 0.42, 15.5, mats.stoneTrim, 0, 11.35, 0);
-    addBox(sage, 12.5, 10.5, 24.5, mats.brickRed, 1.5, 6.25, 0);
-    addBox(sage, 12.9, 0.36, 24.9, mats.stoneTrim, 1.5, 1.4, 0);
-    addBox(sage, 12.9, 0.32, 24.9, mats.stoneTrim, 1.5, 5.4, 0);
-    addBox(sage, 13.0, 0.42, 25.0, mats.stoneTrim, 1.5, 11.35, 0);
+    // Red-brick High Victorian Gothic nave (east-west) & transept (north-south) with size-consistent brick UVs & polychrome belt courses
+    addScaledBox(sage, 28.0, 10.5, 15.0, mats.brickRed, 0, 6.25, 0, 1.6);
+    addScaledBox(sage, 28.4, 0.36, 15.4, mats.stoneTrim, 0, 1.4, 0, 2.4);
+    addScaledBox(sage, 28.4, 0.32, 15.4, mats.stoneTrim, 0, 5.4, 0, 2.4);
+    addScaledBox(sage, 28.5, 0.42, 15.5, mats.stoneTrim, 0, 11.35, 0, 2.4);
+    addScaledBox(sage, 12.5, 10.5, 24.5, mats.brickRed, 1.5, 6.25, 0, 1.6);
+    addScaledBox(sage, 12.9, 0.36, 24.9, mats.stoneTrim, 1.5, 1.4, 0, 2.4);
+    addScaledBox(sage, 12.9, 0.32, 24.9, mats.stoneTrim, 1.5, 5.4, 0, 2.4);
+    addScaledBox(sage, 13.0, 0.42, 25.0, mats.stoneTrim, 1.5, 11.35, 0, 2.4);
 
     // Polychrome Victorian Gothic dark brick & limestone banding on nave and transept
     for (const bandY of [3.3, 7.5, 9.6]) {
@@ -5088,18 +5313,31 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       sage.add(oculusRing);
     }
 
-    // Stepped nave buttresses with sloped stone caps & lancet stained-glass windows along the nave
+    // Stepped nave buttresses with sloped stone caps, mid-height weatherings & lead cames on lancets
     const buttressCapGeo = new THREE.BoxGeometry(0.95, 0.22, 1.35);
+    const buttressWeathGeo = new THREE.BoxGeometry(1.12, 0.18, 0.68);
     for (const bx of [-10.5, -5.5, 8.5, 12.0]) {
       for (const side of [1, -1]) {
-        addBox(sage, 0.9, 10.0, 1.2, mats.stoneTrim, bx, 5.8, side * 7.7);
+        addScaledBox(sage, 0.9, 10.0, 1.2, mats.stoneTrim, bx, 5.8, side * 7.7, 2.4);
         const cap = new THREE.Mesh(buttressCapGeo, mats.stoneTrim);
         cap.position.set(bx, 10.95, side * 7.75);
         cap.rotation.x = side * 0.5;
         enableShadows(cap, true, true);
         sage.add(cap);
         addBox(sage, 1.05, 4.6, 0.5, mats.stoneTrim, bx, 1.3, side * 8.45);
+        const wLower = addShared(sage, buttressWeathGeo, mats.limestone, bx, 3.68, side * 8.48, true, true);
+        wLower.rotation.x = side * 0.48;
+        const wMid = addShared(sage, buttressWeathGeo, mats.limestone, bx, 7.35, side * 8.12, true, true);
+        wMid.rotation.x = side * 0.48;
       }
+    }
+    const cameBarH = new THREE.BoxGeometry(1.48, 0.035, 0.04);
+    const cameBarV = new THREE.BoxGeometry(0.035, 4.4, 0.04);
+    for (const wx of [-8.0, 10.2]) {
+      for (const cy of [5.2, 6.2, 7.2, 8.2]) {
+        addShared(sage, cameBarH, mats.darkBronze, wx, cy, 7.64, false, false);
+      }
+      addShared(sage, cameBarV, mats.darkBronze, wx, 6.6, 7.64, false, false);
     }
     for (const wx of [-8.0, 10.2]) {
       addArchedWindow(sage, {
@@ -5485,12 +5723,27 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     addBox(gsh, 6.2, 3.6, 17.6, mats.granite, -0.4, -0.5, 0);
     addBox(gsh, 6.5, 0.24, 18.0, mats.limestone, -0.4, 1.38, 0);
 
-    // 4 monumental fluted Ionic columns with molded plinth bases & twin volute scroll capitals
+    // 4 monumental fluted Ionic columns with Attic molded bases, fluting shadow lines & twin volute scroll capitals
     const colH = 8.9;
     const colX = -2.45;
-    for (const cz of [-5.1, -1.7, 1.7, 5.1]) {
+    const gshBaseTorusGeo = new THREE.TorusGeometry(0.54, 0.09, 6, 16);
+    gshBaseTorusGeo.rotateX(Math.PI / 2);
+    const gshColsZ = [-5.1, -1.7, 1.7, 5.1];
+    const flutePerCol = 8;
+    const gshFlutes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.055, colH - 0.5, 0.055), mats.stoneAO, gshColsZ.length * flutePerCol);
+    const flDummy = new THREE.Object3D();
+    let flIdx = 0;
+    for (const cz of gshColsZ) {
       addBox(gsh, 1.24, 0.42, 1.24, mats.limestone, colX, 1.65, cz);
+      addShared(gsh, gshBaseTorusGeo, mats.limestone, colX, 1.92, cz, false, true);
       addCyl(gsh, 0.42, 0.5, colH, 14, mats.limestone, colX, 1.86 + colH * 0.5, cz);
+      for (let fi = 0; fi < flutePerCol; fi++) {
+        const ang = (fi / flutePerCol) * Math.PI * 2;
+        flDummy.position.set(colX + Math.cos(ang) * 0.455, 1.86 + colH * 0.5, cz + Math.sin(ang) * 0.455);
+        flDummy.rotation.set(0, -ang, 0);
+        flDummy.updateMatrix();
+        gshFlutes.setMatrixAt(flIdx++, flDummy.matrix);
+      }
       // Ionic echinus + twin volute scroll drums flanking each capital
       addCyl(gsh, 0.58, 0.44, 0.28, 12, mats.limestone, colX, 1.86 + colH + 0.12, cz);
       for (const vz of [-0.46, 0.46]) {
@@ -5501,17 +5754,26 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       }
       addBox(gsh, 1.18, 0.22, 1.32, mats.limestone, colX, 1.86 + colH + 0.34, cz);
     }
+    gshFlutes.instanceMatrix.needsUpdate = true;
+    gsh.add(gshFlutes);
     // Flanking classical pilasters against Goldwin Smith west wall
     for (const pz of [-6.4, 6.4]) {
-      addBox(gsh, 0.85, colH + 0.5, 1.1, mats.limestone, 2.0, 1.86 + colH * 0.5, pz);
+      addScaledBox(gsh, 0.85, colH + 0.5, 1.1, mats.limestone, 2.0, 1.86 + colH * 0.5, pz, 2.4);
     }
 
-    // Classical architrave, "GOLDWIN SMITH HALL" frieze plaque, dentil row, projecting cornice & pediment
+    // Classical architrave, "GOLDWIN SMITH HALL" frieze plaque, dentil row, raking pediment dentils & pediment
     const entabY = 1.86 + colH + 0.92;
-    addBox(gsh, 5.6, 1.15, 14.2, mats.limestone, -0.35, entabY, 0);
+    addScaledBox(gsh, 5.6, 1.15, 14.2, mats.limestone, -0.35, entabY, 0, 2.4);
     addBox(gsh, 6.2, 0.34, 14.8, mats.crispWhite, -0.35, entabY + 0.72, 0);
     for (let dz = -6.8; dz <= 6.81; dz += 0.55) {
       addBox(gsh, 0.24, 0.18, 0.26, mats.limestone, -3.22, entabY + 0.56, dz, false, false);
+    }
+    const rakeDentilGeo = new THREE.BoxGeometry(0.22, 0.16, 0.22);
+    for (const side of [-1, 1]) {
+      for (let ri = 1; ri <= 10; ri++) {
+        const frac = ri / 11;
+        addShared(gsh, rakeDentilGeo, mats.limestone, -3.26, entabY + 0.98 + frac * 2.82, side * (6.9 * (1 - frac)), false, false);
+      }
     }
     const gshSignMat = makeSignMaterial(ctx, 'GOLDWIN SMITH HALL', '#ded7c8', '#2a2622', 512, 96);
     const gshFrieze = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, 8.8), gshSignMat);
@@ -5696,7 +5958,7 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     mcgrawPav.rotation.y = -0.032;
 
     // Gray Llenroc stone square central pavilion shaft rising cleanly above McGraw Hall's roof (h ~ 20.5m)
-    addBox(mcgrawPav, 9.4, 17.8, 9.8, mats.llenrocStone, 0, 22.8, 0);
+    addScaledBox(mcgrawPav, 9.4, 17.8, 9.8, mats.llenrocStone, 0, 22.8, 0, 2.4);
     // Buff sandstone corner quoins along upper shaft corners
     for (const sx of [-4.65, 4.65]) {
       for (const sz of [-4.85, 4.85]) {
@@ -5795,9 +6057,15 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       eg.name = `StoneRowEntry_${se.name.replace(/\s+/g, '')}`;
       eg.position.set(se.x, ey, se.z);
 
-      // Rusticated buff sandstone portal surround sunk -1.8m into terrain
-      addBox(eg, 1.9, 6.8, 5.4, mats.stoneTrim, 0.7, 2.1, 0);
+      // Rusticated buff sandstone portal surround sunk -1.8m into terrain + flanking window sills & lintels
+      addScaledBox(eg, 1.9, 6.8, 5.4, mats.stoneTrim, 0.7, 2.1, 0, 2.4);
       addBox(eg, 2.2, 0.34, 5.8, mats.limestone, 0.75, 5.55, 0);
+      for (const wz of [-4.4, 4.4]) {
+        for (const wy of [2.5, 6.1]) {
+          addBox(eg, 0.36, 0.18, 1.85, mats.stoneTrim, 0.85, wy - 0.95, wz, false, true);
+          addBox(eg, 0.42, 0.26, 2.02, mats.limestone, 0.86, wy + 1.05, wz, false, true);
+        }
+      }
       // Recessed double doors strictly below springline + true semicircular fanlight inside voussoir arch
       addBox(eg, 0.38, 2.55, 2.9, mats.darkBronze, 1.58, 1.95, 0, false, false);
       addBox(eg, 0.24, 2.25, 2.35, mats.glassDark, 1.7, 1.95, 0, false, false);
@@ -5898,11 +6166,12 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     };
 
     const addLlenrocChimney = (wx, wy, wz, chH = 3.2) => {
-      addBox(srRoofGroup, 1.38, chH, 1.38, mats.llenrocStone, wx, wy + chH * 0.5 - 0.8, wz);
+      addScaledBox(srRoofGroup, 1.38, chH, 1.38, mats.llenrocStone, wx, wy + chH * 0.5 - 0.8, wz, 2.4);
       addBox(srRoofGroup, 1.66, 0.28, 1.66, mats.stoneTrim, wx, wy + chH - 0.72, wz);
-      addBox(srRoofGroup, 1.48, 0.2, 1.48, mats.stoneBuff, wx, wy + chH - 0.48, wz);
+      addBox(srRoofGroup, 1.82, 0.16, 1.82, mats.limestone, wx, wy + chH - 0.52, wz);
+      addBox(srRoofGroup, 1.48, 0.2, 1.48, mats.stoneBuff, wx, wy + chH - 0.36, wz);
       for (const oz of [-0.32, 0.32]) {
-        addCyl(srRoofGroup, 0.15, 0.19, 0.55, 8, mats.roofTerracotta, wx, wy + chH - 0.12, wz + oz, false, false);
+        addCyl(srRoofGroup, 0.15, 0.19, 0.55, 8, mats.roofTerracotta, wx, wy + chH - 0.02, wz + oz, false, false);
       }
     };
 
@@ -6301,6 +6570,7 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
     const cobbleMat = new THREE.MeshStandardMaterial({
       map: paverTex ? paverTex.map : undefined,
       bumpMap: paverTex ? paverTex.bumpMap : undefined,
+      roughnessMap: paverTex ? paverTex.roughnessMap : undefined,
       bumpScale: 0.09,
       color: 0xd6d1ca,
       roughness: 0.88,
@@ -6375,16 +6645,23 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
       spineGrateCoords.push([-30.0, gz], [-26.0, gz]);
     }
     const spineGrates = new THREE.InstancedMesh(mergeGeometries(slotParts), mats.bronze, spineGrateCoords.length);
+    const spineSumps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 0.014, 1.18), mats.stoneAO, spineGrateCoords.length);
     const gDummy = new THREE.Object3D();
     spineGrateCoords.forEach(([gx, gz], i) => {
       const pitch = Math.atan2(ctx.getHeight(gx, gz - 0.6) - ctx.getHeight(gx, gz + 0.6), 1.2);
-      gDummy.position.set(gx, ctx.getHeight(gx, gz) + 0.25, gz);
+      const gy = ctx.getHeight(gx, gz);
+      gDummy.position.set(gx, gy + 0.264, gz);
       gDummy.rotation.set(pitch, 0, 0);
       gDummy.updateMatrix();
       spineGrates.setMatrixAt(i, gDummy.matrix);
+      gDummy.position.set(gx, gy + 0.252, gz);
+      gDummy.updateMatrix();
+      spineSumps.setMatrixAt(i, gDummy.matrix);
     });
     spineGrates.instanceMatrix.needsUpdate = true;
+    spineSumps.instanceMatrix.needsUpdate = true;
     spineGrates.receiveShadow = true;
+    hoRef.add(spineSumps);
     hoRef.add(spineGrates);
 
     // Instanced dark cast-iron curb storm drain grates along Ho Plaza east/west granite curbs (1 draw call)
@@ -8348,16 +8625,28 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
   const clockColorDay = new THREE.Color(0xfaf2de);
   const clockColorSunset = new THREE.Color(0xffcf82);
   const clockColorNight = new THREE.Color(0xffb857);
+  const tmpClockCol = new THREE.Color();
+  const warmWinBase = new THREE.Color(0xffa63b);
+  const warmWinDusk = new THREE.Color(0xff841c);
+  const amberBayBase = new THREE.Color(0xff911e);
+  const amberBayDusk = new THREE.Color(0xff6b0a);
+  const lampBase = new THREE.Color(0xffb84d);
+  const lampDusk = new THREE.Color(0xff9224);
+  const warmHaloBase = new THREE.Color(0xffcf7a);
+  const warmHaloDusk = new THREE.Color(0xffa838);
 
   if (ctx.animatables) {
     ctx.animatables.push({
       update(t, dt, state) {
-        const isNight = Boolean(state && state.isNight);
-        const timePreset = state && state.timePreset ? String(state.timePreset).toLowerCase() : '';
         const weather = state && state.weather ? String(state.weather).toLowerCase() : 'clear';
+        const season = state && state.season ? String(state.season).toLowerCase() : 'summer';
         const isRain = weather.includes('rain') || weather.includes('storm');
-        const windBoost = weather.includes('wind') || weather.includes('storm') || weather.includes('snow') ? 2.1 : 1.0;
+        const windBoost = weather.includes('wind') || weather.includes('storm') || weather.includes('winter') ? 2.1 : 1.0;
         const lerpAlpha = Math.min(1, (dt || 0.016) * 4.0);
+        const glow = computeContinuousGlow(state);
+        const duskWarmth = computeDuskWarmth(state);
+        const duskSeg = Math.min(1, glow / 0.62);
+        const nightSeg = glow > 0.62 ? Math.min(1, (glow - 0.62) / 0.38) : 0;
 
         // 1. McGraw Tower clock hands synced directly to continuous WeatherSystem state.timeHours (zero drift)
         let totalMinutes = 12 * 60;
@@ -8382,10 +8671,12 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
           ch.minPivot.rotation.z = minAngle;
         }
         if (mcgrawClockMat) {
-          const targetCol = isNight
-            ? clockColorNight
-            : (timePreset === 'sunset' ? clockColorSunset : clockColorDay);
-          mcgrawClockMat.emissive.lerp(targetCol, lerpAlpha);
+          if (glow <= 0.62) {
+            tmpClockCol.copy(clockColorDay).lerp(clockColorSunset, duskSeg);
+          } else {
+            tmpClockCol.copy(clockColorSunset).lerp(clockColorNight, nightSeg);
+          }
+          mcgrawClockMat.emissive.lerp(tmpClockCol, lerpAlpha);
         }
 
         // 2. Subtle swinging of hanging Cornell Chimes bells
@@ -8424,7 +8715,11 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
           bp.pivot.rotation.z = Math.cos(t * 1.55 + bp.phase) * 0.025 * windBoost;
         }
 
-        // 6. Rain wet-stone sheen on Ho Plaza cobbles & Arts Quad bluestone flagstones
+        // 6. Rain wet-stone sheen & winter snow accumulation across Central stone materials + Ho Plaza / Arts Quad
+        const stoneWetTarget = isRain ? 1.0 : 0.0;
+        const stoneSnowTarget = weather === 'winter' ? 0.92 : (season === 'winter' ? 0.62 : 0.0);
+        stoneWeatherUniforms.uStoneWet.value += (stoneWetTarget - stoneWeatherUniforms.uStoneWet.value) * lerpAlpha;
+        stoneWeatherUniforms.uStoneSnow.value += (stoneSnowTarget - stoneWeatherUniforms.uStoneSnow.value) * lerpAlpha;
         if (hoCobbleMat) {
           const targetR = isRain ? 0.34 : 0.88;
           hoCobbleMat.roughness += (targetR - hoCobbleMat.roughness) * lerpAlpha;
@@ -8434,23 +8729,28 @@ totalEmissiveRadiance += ${roomTint} * roomLuma * (${baseGlow} + uNightGlow * ${
           quadBluestoneMat.roughness += (targetR - quadBluestoneMat.roughness) * lerpAlpha;
         }
 
-        // 7. Night & sunset emissive glow boost, hero window parallax uniforms & batched additive halo fade
-        const winGlowTarget = isNight ? 1.0 : (timePreset === 'sunset' ? 0.62 : 0.0);
-        windowUniforms.uNightGlow.value += (winGlowTarget - windowUniforms.uNightGlow.value) * lerpAlpha;
-        windowUniforms.uRainWet.value += ((isRain ? 1.0 : 0.0) - windowUniforms.uRainWet.value) * lerpAlpha;
+        // 7. Continuous dusk-to-night emissive ramp, warm 18.75h accent, hero window parallax uniforms & soft halos
+        windowUniforms.uNightGlow.value += (glow - windowUniforms.uNightGlow.value) * lerpAlpha;
+        windowUniforms.uRainWet.value += (stoneWetTarget - windowUniforms.uRainWet.value) * lerpAlpha;
+        windowUniforms.uDuskWarmth.value += (duskWarmth - windowUniforms.uDuskWarmth.value) * lerpAlpha;
+        mats.warmWindow.emissive.copy(warmWinBase).lerp(warmWinDusk, duskWarmth * 0.65);
+        mats.amberBay.emissive.copy(amberBayBase).lerp(amberBayDusk, duskWarmth * 0.7);
+        mats.lampGlow.emissive.copy(lampBase).lerp(lampDusk, duskWarmth * 0.6);
+        warmHaloMat.color.copy(warmHaloBase).lerp(warmHaloDusk, duskWarmth * 0.65);
         for (const item of nightEmissiveMats) {
-          const target = isNight
-            ? item.night
-            : (timePreset === 'sunset' ? (item.sunset ?? item.day) : item.day);
+          const sunsetVal = item.sunset ?? (item.day + (item.night - item.day) * 0.62);
+          const target = glow <= 0.62
+            ? item.day + (sunsetVal - item.day) * duskSeg
+            : sunsetVal + (item.night - sunsetVal) * nightSeg;
           item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * lerpAlpha;
         }
-        const warmHaloTarget = isNight ? 0.42 : (timePreset === 'sunset' ? 0.24 : 0);
-        const amberHaloTarget = isNight ? 0.46 : (timePreset === 'sunset' ? 0.26 : 0);
+        const warmHaloTarget = glow <= 0.62 ? 0.24 * duskSeg : 0.24 + (0.42 - 0.24) * nightSeg;
+        const amberHaloTarget = glow <= 0.62 ? 0.26 * duskSeg : 0.26 + (0.46 - 0.26) * nightSeg;
         warmHaloMat.opacity += (warmHaloTarget - warmHaloMat.opacity) * lerpAlpha;
         amberHaloMat.opacity += (amberHaloTarget - amberHaloMat.opacity) * lerpAlpha;
-        const stainedHaloTarget = isNight ? 0.48 : (timePreset === 'sunset' ? 0.28 : 0);
+        const stainedHaloTarget = glow <= 0.62 ? 0.28 * duskSeg : 0.28 + (0.48 - 0.28) * nightSeg;
         stainedGlassHaloMat.opacity += (stainedHaloTarget - stainedGlassHaloMat.opacity) * lerpAlpha;
-        const stainedSpillTarget = isNight ? 0.7 : (timePreset === 'sunset' ? 0.34 : 0);
+        const stainedSpillTarget = glow <= 0.62 ? 0.34 * duskSeg : 0.34 + (0.70 - 0.34) * nightSeg;
         stainedSpillMat.opacity += (stainedSpillTarget - stainedSpillMat.opacity) * lerpAlpha;
 
         // 8. Ho Plaza sidewalk chalk fades in rain and restores in clear weather

@@ -303,6 +303,30 @@ function resolveCampusHour(state) {
   return preset === 'sunset' ? 18.5 : 13;
 }
 
+const _campusWindOut = { base: 0.95, wave: 0, strength: 0.95 };
+
+// Deterministic zero-GC campus wind helper aligned with WeatherSystem's multi-harmonic gust field
+function computeCampusWind(t, wState, x = 0, z = 0, out = _campusWindOut) {
+  const safeT = Number.isFinite(t) ? t : 0;
+  const spatialPhase = x * 0.018 + z * 0.012;
+  const harmonic = Math.sin(safeT * 0.7 - spatialPhase) * 0.6 + Math.sin(safeT * 0.31 + 1.4 - spatialPhase * 0.65) * 0.4;
+  const extGust = wState && Number.isFinite(wState.windGust)
+    ? Math.max(-1.5, Math.min(1.5, wState.windGust))
+    : null;
+  const wave = extGust !== null ? (harmonic * 0.65 + extGust * 0.35) : harmonic;
+  const weather = wState?.weather ? String(wState.weather).toLowerCase() : '';
+  const season = wState?.season ? String(wState.season).toLowerCase() : '';
+  const base = (weather === 'rain' || weather === 'storm')
+    ? 1.65
+    : (weather === 'winter' || weather === 'snow' || season === 'winter')
+      ? 1.25
+      : (season === 'autumn' ? 1.15 : 0.95);
+  out.base = base;
+  out.wave = wave;
+  out.strength = base * (0.72 + 0.45 * (0.5 + 0.5 * wave));
+  return out;
+}
+
 export function buildStreetscape(ctx) {
   const { getHeight } = ctx;
   const group = new THREE.Group();
@@ -587,6 +611,8 @@ export function buildStreetscape(ctx) {
     group.add(g);
   }
 
+  const streetLampBanners = [];
+
   // Helper: Ithaca Cast-Iron Carriage Street Lamp (emissive lantern globe, zero dynamic PointLights)
   function addStreetLamp(x, z, _unused = false, withBanner = false) {
     const y = getHeight(x, z);
@@ -633,14 +659,18 @@ export function buildStreetscape(ctx) {
     finial.position.y = 5.18;
     g.add(finial);
     if (withBanner) {
-      for (const by of [3.05, 4.15]) {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.04), ironMat);
-        arm.position.set(0.36, by, 0);
-        g.add(arm);
-      }
-      const banner = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.06, 0.04), redMat);
-      banner.position.set(0.38, 3.6, 0);
-      g.add(banner);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.04, 0.04), ironMat);
+      arm.position.set(0.36, 4.15, 0);
+      g.add(arm);
+      const finialTip = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 5), ironMat);
+      finialTip.position.set(0.71, 4.15, 0);
+      g.add(finialTip);
+      streetLampBanners.push({
+        x: x + 0.38,
+        y: y + 4.13,
+        z,
+        phase: streetLampBanners.length * 1.45,
+      });
     }
     group.add(g);
   }
@@ -2754,6 +2784,41 @@ export function buildStreetscape(ctx) {
   [[580, 88], [522, 99], [465, 102], [178, 40], [178, -40], [178, -110]].forEach(([bx, bz]) => {
     addStreetLamp(bx, bz, false, true);
   });
+  if (streetLampBanners.length > 0) {
+    const streetLampBannersGroup = new THREE.Group();
+    streetLampBannersGroup.name = 'StreetLampBanners';
+    streetLampBannersGroup.userData.dynamic = true;
+    const lampBannerGeo = new THREE.BoxGeometry(0.56, 1.06, 0.036);
+    lampBannerGeo.translate(0, -0.53, 0);
+    const lampBannerMesh = new THREE.InstancedMesh(lampBannerGeo, redMat, streetLampBanners.length);
+    lampBannerMesh.castShadow = true;
+    lampBannerMesh.frustumCulled = false;
+    lampBannerMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    streetLampBannersGroup.add(lampBannerMesh);
+    group.add(streetLampBannersGroup);
+
+    const lampBannerDummy = new THREE.Object3D();
+    lampBannerDummy.rotation.order = 'YXZ';
+    const updateStreetLampBanners = (elapsed, _dt, wState) => {
+      const t = Number.isFinite(elapsed) ? elapsed : 0;
+      for (let i = 0; i < streetLampBanners.length; i++) {
+        const b = streetLampBanners[i];
+        const wind = computeCampusWind(t, wState, b.x, b.z);
+        const swingX = (wind.wave * 0.055 + Math.sin(t * 1.7 + b.phase) * 0.06 + Math.sin(t * 4.3 + b.phase * 1.6) * 0.022) * wind.strength;
+        const twistY = (Math.sin(t * 2.1 + b.phase * 0.9) * 0.035 + Math.sin(t * 5.1 + b.phase * 1.3) * 0.015) * wind.strength;
+        const swayZ = Math.sin(t * 1.2 + b.phase) * 0.015 * wind.strength;
+        lampBannerDummy.position.set(b.x, b.y, b.z);
+        lampBannerDummy.rotation.set(swingX, twistY, swayZ);
+        lampBannerDummy.updateMatrix();
+        lampBannerMesh.setMatrixAt(i, lampBannerDummy.matrix);
+      }
+      lampBannerMesh.instanceMatrix.needsUpdate = true;
+    };
+    updateStreetLampBanners(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateStreetLampBanners });
+    }
+  }
 
   // Risley Hall Brick Entrance Gate Pillars with White Limestone Caps on Wait Ave (matched to Street View!)
   {
@@ -3146,18 +3211,42 @@ export function buildStreetscape(ctx) {
     bumperB.dispose();
     const bumperMat = new THREE.MeshStandardMaterial({ color: '#15181d', roughness: 0.68, metalness: 0.22 });
 
-    const wheelParts = [
-      [1.15, 0.5, 3.6], [-1.15, 0.5, 3.6],
-      [1.15, 0.5, -3.5], [-1.15, 0.5, -3.5],
-    ].map(([wx, wy, wz]) => {
-      const wg = new THREE.CylinderGeometry(0.5, 0.5, 0.32, 10);
-      wg.rotateZ(Math.PI / 2);
-      wg.translate(wx, wy, wz);
-      return wg;
-    });
-    const wheelGeo = mergeGeometries(wheelParts);
-    wheelParts.forEach((wg) => wg.dispose());
-    const wheelMat = new THREE.MeshStandardMaterial({ color: '#111317', roughness: 0.85, metalness: 0.1 });
+    // Single spinning bus wheel (wheelR = 0.5, width = 0.32) with vertex-colored dark tire + silver hubcap & spoke/lug detail
+    const BUS_WHEEL_R = 0.5;
+    const BUS_WHEEL_OFFSETS = [
+      [1.15, BUS_WHEEL_R, 3.6], [-1.15, BUS_WHEEL_R, 3.6],
+      [1.15, BUS_WHEEL_R, -3.5], [-1.15, BUS_WHEEL_R, -3.5],
+    ];
+    const prepWheelPart = (raw, hex) => {
+      const g = raw.index ? raw.toNonIndexed() : raw;
+      if (g !== raw) raw.dispose();
+      if (g.attributes.uv) g.deleteAttribute('uv');
+      g.computeVertexNormals();
+      const pos = g.attributes.position;
+      const arr = new Float32Array(pos.count * 3);
+      const col = new THREE.Color(hex);
+      for (let k = 0; k < pos.count; k++) col.toArray(arr, k * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      return g;
+    };
+    const tireCyl = new THREE.CylinderGeometry(BUS_WHEEL_R, BUS_WHEEL_R, 0.32, 14);
+    tireCyl.rotateZ(Math.PI / 2);
+    const rimCyl = new THREE.CylinderGeometry(0.28, 0.28, 0.34, 12);
+    rimCyl.rotateZ(Math.PI / 2);
+    const hubCapCyl = new THREE.CylinderGeometry(0.11, 0.11, 0.365, 8);
+    hubCapCyl.rotateZ(Math.PI / 2);
+    const spokeV = new THREE.BoxGeometry(0.355, 0.44, 0.055);
+    const spokeH = new THREE.BoxGeometry(0.355, 0.055, 0.44);
+    const wheelSubParts = [
+      prepWheelPart(tireCyl, '#14171d'),
+      prepWheelPart(rimCyl, '#9ca6b3'),
+      prepWheelPart(hubCapCyl, '#47505c'),
+      prepWheelPart(spokeV, '#d5dce5'),
+      prepWheelPart(spokeH, '#d5dce5'),
+    ];
+    const wheelGeo = mergeGeometries(wheelSubParts, false);
+    wheelSubParts.forEach((wg) => wg.dispose());
+    const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.25 });
 
     const hlL = new THREE.BoxGeometry(0.42, 0.18, 0.05);
     hlL.translate(-0.85, 0.95, 6.11);
@@ -3231,23 +3320,27 @@ export function buildStreetscape(ctx) {
       roughness: 0.3,
     });
 
+    const taillightMesh = new THREE.InstancedMesh(taillightGeo, taillightMat, BUS_COUNT);
+    const chmslMesh = new THREE.InstancedMesh(chmslGeo, chmslMat, BUS_COUNT);
+    const turnRightMesh = new THREE.InstancedMesh(turnRightGeo, turnSignalMat, BUS_COUNT);
+    const turnLeftMesh = new THREE.InstancedMesh(turnLeftGeo, turnSignalMat, BUS_COUNT);
     const busPartMeshes = [
       new THREE.InstancedMesh(bodyGeo, bodyMat, BUS_COUNT),
       new THREE.InstancedMesh(roofGeo, roofMat, BUS_COUNT),
       new THREE.InstancedMesh(glassGeo, busGlassMat, BUS_COUNT),
       new THREE.InstancedMesh(liveryGeo, liveryMat, BUS_COUNT),
       new THREE.InstancedMesh(bumperGeo, bumperMat, BUS_COUNT),
-      new THREE.InstancedMesh(wheelGeo, wheelMat, BUS_COUNT),
       new THREE.InstancedMesh(headlightGeo, headlightMat, BUS_COUNT),
-      new THREE.InstancedMesh(taillightGeo, taillightMat, BUS_COUNT),
-      new THREE.InstancedMesh(chmslGeo, chmslMat, BUS_COUNT),
-      new THREE.InstancedMesh(turnRightGeo, turnSignalMat, BUS_COUNT),
-      new THREE.InstancedMesh(turnLeftGeo, turnSignalMat, BUS_COUNT),
+      taillightMesh,
+      chmslMesh,
+      turnRightMesh,
+      turnLeftMesh,
     ];
+    const busWheelMesh = new THREE.InstancedMesh(wheelGeo, wheelMat, BUS_COUNT * 4);
     const headsign30Mesh = new THREE.InstancedMesh(headsignGeo, headsign30Mat, 2);
     const headsign81Mesh = new THREE.InstancedMesh(headsignGeo, headsign81Mat, 2);
 
-    [...busPartMeshes, headsign30Mesh, headsign81Mesh].forEach((m) => {
+    [...busPartMeshes, busWheelMesh, headsign30Mesh, headsign81Mesh].forEach((m) => {
       m.frustumCulled = false;
       m.castShadow = false;
       m.receiveShadow = false;
@@ -3257,10 +3350,10 @@ export function buildStreetscape(ctx) {
 
     const busCwCount = busCrosswalks.length;
     const buses = [
-      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
-      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, kneel: 0, brakeDip: 0, brakeGlow: 0, wheelSpin: 0, suspY: 0, suspVel: 0, suspPitch: 0, suspPitchVel: 0, prevTargetPitch: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
     ];
 
     // Live telemetry read by AudioEngine; objects are mutated in place every frame
@@ -3275,13 +3368,13 @@ export function buildStreetscape(ctx) {
     const ptAheadB = { x: 0, y: 0, z: 0 };
     const busDummy = new THREE.Object3D();
     busDummy.rotation.order = 'YXZ';
+    const busChassisDummy = new THREE.Object3D();
+    busChassisDummy.rotation.order = 'YXZ';
+    const busWheelObj = new THREE.Object3D();
+    const busWheelMat = new THREE.Matrix4();
     const busConeObj = new THREE.Object3D();
     const busConeMat = new THREE.Matrix4();
     const tailColor = new THREE.Color();
-    const taillightMesh = busPartMeshes[7];
-    const chmslMesh = busPartMeshes[8];
-    const turnRightMesh = busPartMeshes[9];
-    const turnLeftMesh = busPartMeshes[10];
 
     const updateBuses = (_elapsed, dt, state) => {
       const stepDt = Math.min(dt || 0, 0.1);
@@ -3450,6 +3543,11 @@ export function buildStreetscape(ctx) {
           b.yaw = targetYaw;
           b.pitch = targetPitch;
           b.roll = 0;
+          b.prevTargetPitch = targetPitch;
+          b.suspY = 0;
+          b.suspVel = 0;
+          b.suspPitch = 0;
+          b.suspPitchVel = 0;
           b.yawInit = true;
         } else {
           let dYaw = targetYaw - b.yaw;
@@ -3458,9 +3556,36 @@ export function buildStreetscape(ctx) {
           const appliedYaw = dYaw * yawAlpha;
           yawRate = appliedYaw / stepDt;
           b.yaw += appliedYaw;
-          b.pitch += (targetPitch - b.pitch) * pitchAlpha;
+          const pitchDelta = targetPitch - b.pitch;
+          b.pitch += pitchDelta * pitchAlpha;
           const targetRoll = Math.max(-0.055, Math.min(0.055, yawRate * (b.speed / 8.5) * 0.14));
           b.roll += (targetRoll - b.roll) * rollAlpha;
+
+          // Advance wheel spin proportional to travel speed along bus +Z
+          b.wheelSpin += (b.speed * stepDt) / BUS_WHEEL_R;
+          if (b.wheelSpin > Math.PI * 200) b.wheelSpin -= Math.PI * 200;
+
+          // Hill-reactive + road-undulation + accel/brake second-order body suspension spring (k=26, c=7.5)
+          const speedFrac = Math.min(1, b.speed / 8.5);
+          const slopeCurv = Math.max(-1.5, Math.min(1.5, (targetPitch - b.prevTargetPitch) / Math.max(0.016, stepDt)));
+          const roadRipple = speedFrac * (Math.sin(b.d * 0.55 + i * 1.7) * 0.35 + Math.sin(b.d * 1.35 + i * 2.9) * 0.18);
+          const forceY = -pitchDelta * 1.8 * speedFrac + roadRipple * 0.45 - Math.abs(dv) * 0.04;
+          const forcePitch = -slopeCurv * 0.08 * speedFrac - dv * 0.045 + roadRipple * 0.06;
+          const subSteps = stepDt > 0.05 ? 2 : 1;
+          const subDt = stepDt / subSteps;
+          for (let s = 0; s < subSteps; s++) {
+            const ay = forceY - 26 * b.suspY - 7.5 * b.suspVel;
+            b.suspVel += ay * subDt;
+            b.suspY += b.suspVel * subDt;
+            const ap = forcePitch - 26 * b.suspPitch - 7.5 * b.suspPitchVel;
+            b.suspPitchVel += ap * subDt;
+            b.suspPitch += b.suspPitchVel * subDt;
+          }
+          b.suspY = Math.max(-0.08, Math.min(0.08, b.suspY));
+          b.suspPitch = Math.max(-0.035, Math.min(0.035, b.suspPitch));
+          if (Math.abs(b.suspY) >= 0.08) b.suspVel *= 0.5;
+          if (Math.abs(b.suspPitch) >= 0.035) b.suspPitchVel *= 0.5;
+          b.prevTargetPitch = targetPitch;
         }
 
         // Kneel once fully stopped, rising again just before pulling out
@@ -3472,8 +3597,22 @@ export function buildStreetscape(ctx) {
         const cy = (ptA.y + ptB.y) * 0.5;
         const cz = (ptA.z + ptB.z) * 0.5 + ux * 2.0;
 
-        busDummy.position.set(cx, cy, cz);
-        busDummy.rotation.set(-b.pitch + b.brakeDip, b.yaw, b.roll + b.kneel);
+        // Unsprung chassis matrix keeps all 4 spinning wheels seated cleanly on the road surface
+        busChassisDummy.position.set(cx, cy, cz);
+        busChassisDummy.rotation.set(-b.pitch, b.yaw, b.roll);
+        busChassisDummy.updateMatrix();
+        for (let w = 0; w < 4; w++) {
+          const wo = BUS_WHEEL_OFFSETS[w];
+          busWheelObj.position.set(wo[0], wo[1], wo[2]);
+          busWheelObj.rotation.set(b.wheelSpin, 0, 0);
+          busWheelObj.updateMatrix();
+          busWheelMat.multiplyMatrices(busChassisDummy.matrix, busWheelObj.matrix);
+          busWheelMesh.setMatrixAt(i * 4 + w, busWheelMat);
+        }
+
+        // Sprung body matrix applies clamped suspension bob & pitch on top of road alignment + brake dip + kneel
+        busDummy.position.set(cx, cy + b.suspY, cz);
+        busDummy.rotation.set(-b.pitch + b.brakeDip + b.suspPitch, b.yaw, b.roll + b.kneel);
         busDummy.updateMatrix();
 
         const tel = busTelemetry[i];
@@ -3538,6 +3677,7 @@ export function buildStreetscape(ctx) {
       for (let p = 0; p < busPartMeshes.length; p++) {
         busPartMeshes[p].instanceMatrix.needsUpdate = true;
       }
+      busWheelMesh.instanceMatrix.needsUpdate = true;
       if (taillightMesh.instanceColor) taillightMesh.instanceColor.needsUpdate = true;
       if (chmslMesh.instanceColor) chmslMesh.instanceColor.needsUpdate = true;
       if (turnRightMesh.instanceColor) turnRightMesh.instanceColor.needsUpdate = true;
@@ -5313,17 +5453,25 @@ export function buildStreetscape(ctx) {
     const flagDummy = new THREE.Object3D();
     flagDummy.rotation.order = 'YXZ';
     const updateFeatherFlags = (elapsed, _dt, wState) => {
-      const t = elapsed || 0;
-      const gust = wState?.weather === 'rain' ? 1.6 : 1.0;
+      const t = Number.isFinite(elapsed) ? elapsed : 0;
       for (let i = 0; i < FLAG_COUNT; i++) {
         const f = flags[i];
-        const sway = Math.sin(t * 1.3 + f.phase) * 0.025 * gust;
+        const wind = computeCampusWind(t, wState, f.x, f.z);
+        const sway = Math.sin(t * 1.4 + f.phase) * 0.024 * wind.strength;
+        const gustLean = -0.028 * wind.strength - wind.wave * 0.022 * wind.base;
         flagDummy.position.set(f.x, f.y, f.z);
-        flagDummy.rotation.set(sway * 0.6, f.yaw, -0.03 * gust + sway);
+        flagDummy.rotation.set(sway * 0.65 + wind.wave * 0.012 * wind.base, f.yaw + wind.wave * 0.05 * wind.base, gustLean + sway);
         flagDummy.updateMatrix();
         flagPoleMesh.setMatrixAt(i, flagDummy.matrix);
-        // The blade swivels a little around its pole on top of the shared lean
-        flagDummy.rotateY((Math.sin(t * 2.1 + f.phase) * 0.22 + Math.sin(t * 5.3 + f.phase * 1.7) * 0.06) * gust);
+        // Directional azimuth flutter + higher-frequency blade ripple on top of the shared pole lean
+        const azimuthFlutter = (
+          wind.wave * 0.14
+          + Math.sin(t * 2.25 + f.phase) * 0.2
+          + Math.sin(t * 5.6 + f.phase * 1.7) * 0.075
+          + Math.sin(t * 9.1 + f.phase * 2.3) * 0.028
+        ) * wind.strength;
+        flagDummy.rotateY(azimuthFlutter);
+        flagDummy.rotateZ((Math.sin(t * 4.4 + f.phase * 1.3) * 0.018) * wind.strength);
         flagDummy.updateMatrix();
         flagBladeMesh.setMatrixAt(i, flagDummy.matrix);
       }
@@ -5570,6 +5718,12 @@ export function buildStreetscape(ctx) {
     ];
     const CYCLIST_COUNT = cyclists.length;
 
+    // Live telemetry read by AudioEngine; objects are mutated in place every frame
+    const cyclistTelemetry = cyclists.map(() => ({
+      x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0,
+    }));
+    globalThis.__CORNELL_CYCLISTS__ = cyclistTelemetry;
+
     const cPlace = (geo, x, y, z, rx = 0) => {
       if (rx) geo.rotateX(rx);
       geo.translate(x, y, z);
@@ -5797,6 +5951,14 @@ export function buildStreetscape(ctx) {
         cRootObj.position.copy(cPosNow);
         cRootObj.rotation.set(c.pitch, c.yaw, c.roll);
         cRootObj.updateMatrix();
+
+        const cTel = cyclistTelemetry[i];
+        cTel.x = cPosNow.x;
+        cTel.y = cPosNow.y;
+        cTel.z = cPosNow.z;
+        cTel.vx = Math.sin(c.yaw) * c.curSpeed;
+        cTel.vz = Math.cos(c.yaw) * c.curSpeed;
+        cTel.speed = c.curSpeed;
 
         cFrameMesh.setMatrixAt(i, cRootObj.matrix);
 
@@ -7149,15 +7311,19 @@ export function buildStreetscape(ctx) {
         vigDummy.scale.setScalar(1);
         for (let i = 0; i < pennants.length; i++) {
           const p = pennants[i];
-          const sway = (Math.sin(t * 1.6 + p.phase) * 0.07 + Math.sin(t * 3.9 + p.phase * 1.7) * 0.025) * gust;
+          const wind = computeCampusWind(t, wState, p.x, p.z);
+          const pitchSway = (wind.wave * 0.045 + Math.sin(t * 1.65 + p.phase) * 0.068 + Math.sin(t * 4.1 + p.phase * 1.7) * 0.026) * wind.strength;
+          const rollSway = (Math.sin(t * 1.15 + p.phase * 0.8) * 0.028 + Math.sin(t * 3.3 + p.phase * 1.4) * 0.014) * wind.strength;
           vigDummy.position.set(p.x, p.y, p.z);
-          vigDummy.rotation.set(sway, 0, 0);
+          vigDummy.rotation.set(pitchSway, 0, rollSway);
           vigDummy.updateMatrix();
           pennantMeshes[i % 2].setMatrixAt(i >> 1, vigDummy.matrix);
         }
         pennantMeshes[0].instanceMatrix.needsUpdate = true;
         pennantMeshes[1].instanceMatrix.needsUpdate = true;
-        homecomingCloth.rotation.x = (Math.sin(t * 1.25) * 0.045 + Math.sin(t * 2.9 + 0.8) * 0.018) * gust;
+        const hcWind = computeCampusWind(t, wState, frameX, frameZ);
+        homecomingCloth.rotation.x = (hcWind.wave * 0.032 + Math.sin(t * 1.3) * 0.042 + Math.sin(t * 3.1 + 0.8) * 0.018) * hcWind.strength;
+        homecomingCloth.rotation.z = (Math.sin(t * 0.95 + 0.4) * 0.012 + Math.sin(t * 2.4 + 1.1) * 0.006) * hcWind.strength;
       }
 
       if (isWinter) {

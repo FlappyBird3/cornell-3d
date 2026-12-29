@@ -1775,7 +1775,7 @@ export class MinigameManager {
         b.group.visible = false;
         this._triggerBurst(b.worldX, b.worldY - 1.65, b.worldZ, '#B31B1B');
         if (Array.isArray(b.egg.chimes) && b.egg.chimes.length > 0 && this.audio?.playChimes) {
-          this.audio.playChimes(b.egg.chimes, 0.85);
+          this.audio.playChimes(b.egg.chimes, 0.85, 0, b.egg.title || 'Cornell Chimes');
         } else {
           this.audio.playPickup();
         }
@@ -1914,7 +1914,7 @@ export class MinigameManager {
           );
           const lead = this.audio.playFanfare?.('gold', pb.isNewBest) || 0;
           if (pb.isImprovement) this.audio.playRecordChime?.(true);
-          this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99], 0.8, lead * 0.85);
+          this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99], 0.8, lead * 0.85, 'McGraw Tower Victory Chimes');
           this._syncHeistStatus();
         }
       }
@@ -2068,7 +2068,7 @@ export class MinigameManager {
             );
             const lead = this.audio.playFanfare?.(medal, pb.isNewBest) || 0;
             if (pb.isImprovement) this.audio.playRecordChime?.(true);
-            this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25], 0.8, lead * 0.85);
+            this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25], 0.8, lead * 0.85, cfg.victoryTitle || 'Cornell Chimes');
             return;
           }
 

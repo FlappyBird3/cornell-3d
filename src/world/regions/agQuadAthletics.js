@@ -265,7 +265,94 @@ function patchStoneWeather(mat, key) {
   mat.needsUpdate = true;
 }
 
-function makeMasonryTexture(baseHex, seamHex, courseH = 16, jointW = 32, jitter = 10, w = 128, h = 128) {
+function makeAgBronzePlaqueTexture(title, subtitle = '', year = '') {
+  if (typeof document === 'undefined') return null;
+  const W = 512;
+  const H = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+
+  c.fillStyle = '#241a12';
+  c.fillRect(0, 0, W, H);
+
+  let seed = 1906;
+  for (let i = 0; i < title.length; i++) seed = (seed * 31 + title.charCodeAt(i)) >>> 0;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  for (let i = 0; i < 220; i++) {
+    const gx = rand() * W;
+    const gy = rand() * H;
+    const gr = 2 + rand() * 7;
+    c.fillStyle = i % 2 === 0 ? 'rgba(232,203,136,0.035)' : 'rgba(10,6,3,0.10)';
+    c.beginPath();
+    c.arc(gx, gy, gr, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  c.strokeStyle = '#e8cb88';
+  c.lineWidth = 6;
+  c.strokeRect(14, 14, W - 28, H - 28);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.72)';
+  c.lineWidth = 2.5;
+  c.strokeRect(26, 26, W - 52, H - 52);
+
+  for (const rx of [36, W - 36]) {
+    for (const ry of [36, H - 36]) {
+      c.beginPath();
+      c.arc(rx, ry, 7, 0, Math.PI * 2);
+      c.fillStyle = '#c8a35a';
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = '#4a3520';
+      c.stroke();
+      c.beginPath();
+      c.arc(rx - 1.5, ry - 1.5, 2.2, 0, Math.PI * 2);
+      c.fillStyle = '#f8e5b2';
+      c.fill();
+    }
+  }
+
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#d7b56d';
+  c.font = 'bold 17px Georgia, "Times New Roman", serif';
+  c.fillText('CORNELL · 1865', W / 2, 58);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.55)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(W * 0.28, 76);
+  c.lineTo(W * 0.72, 76);
+  c.stroke();
+
+  const titleFontSize = title.length > 26 ? 25 : title.length > 18 ? 30 : 35;
+  c.fillStyle = '#f4dfa8';
+  c.font = `bold ${titleFontSize}px Georgia, "Times New Roman", serif`;
+  c.fillText(title, W / 2, subtitle ? 148 : 168, W - 88);
+
+  if (subtitle) {
+    c.fillStyle = '#dfc382';
+    c.font = '21px Georgia, "Times New Roman", serif';
+    c.fillText(subtitle, W / 2, 204, W - 96);
+  }
+  if (year) {
+    c.fillStyle = '#e8cb88';
+    c.font = 'bold 19px Georgia, "Times New Roman", serif';
+    c.fillText(year, W / 2, 252, W - 120);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeMasonryTexture(baseHex, seamHex, courseH = 16, jointW = 32, jitter = 10, w = 256, h = 256) {
   if (typeof document === 'undefined') return { map: null, bumpMap: null, roughnessMap: null };
   const c = document.createElement('canvas');
   c.width = w;
@@ -281,9 +368,15 @@ function makeMasonryTexture(baseHex, seamHex, courseH = 16, jointW = 32, jitter 
   const rg = rc.getContext('2d');
   if (!g || !bg || !rg) return { map: null, bumpMap: null, roughnessMap: null };
 
+  const scale = Math.max(1, Math.round(w / 128));
+  const cH = courseH * scale;
+  const jW = jointW * scale;
+  const seam = Math.max(1.5, 1.2 * scale);
+  const bevel = Math.max(1.5, 1.25 * scale);
+
   g.fillStyle = baseHex;
   g.fillRect(0, 0, w, h);
-  bg.fillStyle = '#2a2a2a';
+  bg.fillStyle = '#242424';
   bg.fillRect(0, 0, w, h);
   rg.fillStyle = '#f4f4f4';
   rg.fillRect(0, 0, w, h);
@@ -297,28 +390,76 @@ function makeMasonryTexture(baseHex, seamHex, courseH = 16, jointW = 32, jitter 
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-  for (let row = 0; row * courseH < h; row++) {
-    const y = row * courseH;
-    const offset = (row % 2) * (jointW * 0.5);
-    for (let x = -jointW; x < w + jointW; x += jointW) {
+  for (let row = 0; row * cH < h; row++) {
+    const y = row * cH;
+    const offset = (row % 2) * (jW * 0.5);
+    for (let x = -jW; x < w + jW; x += jW) {
       const n = rand();
       const d = Math.round((n - 0.5) * jitter * 2);
       const cr = Math.max(0, Math.min(255, r0 + d));
       const cg = Math.max(0, Math.min(255, g0 + d));
       const cb = Math.max(0, Math.min(255, b0 + d));
+      const bx = x + offset + seam;
+      const by = y + seam;
+      const bw = Math.max(1, jW - seam * 1.5);
+      const bh = Math.max(1, cH - seam * 1.5);
+
       g.fillStyle = `rgb(${cr},${cg},${cb})`;
-      g.fillRect(x + offset + 1, y + 1, jointW - 2, courseH - 2);
+      g.fillRect(bx, by, bw, bh);
+      // Chiseled top/left bevel highlight & bottom/right shadow undercut
+      g.fillStyle = 'rgba(255,248,236,0.18)';
+      g.fillRect(bx, by, bw, bevel);
+      g.fillRect(bx, by, bevel, bh);
+      g.fillStyle = 'rgba(18,14,12,0.24)';
+      g.fillRect(bx, by + bh - bevel, bw, bevel);
+      g.fillRect(bx + bw - bevel, by, bevel, bh);
+      // Vertical mortar seam
+      g.fillStyle = seamHex;
+      g.fillRect(x + offset, y, seam, cH);
 
       const bv = 144 + Math.floor(n * 54);
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
-      bg.fillRect(x + offset + 1, y + 1, jointW - 2, courseH - 2);
+      bg.fillRect(bx, by, bw, bh);
+      bg.fillStyle = 'rgb(242,242,242)';
+      bg.fillRect(bx, by, bw, bevel);
+      bg.fillRect(bx, by, bevel, bh);
+      bg.fillStyle = 'rgb(98,98,98)';
+      bg.fillRect(bx, by + bh - bevel, bw, bevel);
+      bg.fillRect(bx + bw - bevel, by, bevel, bh);
 
       const rv = 172 + Math.floor((1 - n) * 44);
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
-      rg.fillRect(x + offset + 1, y + 1, jointW - 2, courseH - 2);
+      rg.fillRect(bx, by, bw, bh);
     }
     g.fillStyle = seamHex;
-    g.fillRect(0, y, w, 1);
+    g.fillRect(0, y, w, seam);
+  }
+  // Mineral grain speckle
+  for (let i = 0; i < 220; i++) {
+    const gx = Math.floor(rand() * w);
+    const gy = Math.floor(rand() * h);
+    const gw = 1 + Math.floor(rand() * 4);
+    const gh = 1 + Math.floor(rand() * 3);
+    g.fillStyle = i % 3 === 0 ? 'rgba(22,18,16,0.13)' : 'rgba(252,248,240,0.08)';
+    g.fillRect(gx, gy, gw, gh);
+    if (i % 2 === 0) {
+      bg.fillStyle = i % 4 === 0 ? 'rgba(110,110,110,0.22)' : 'rgba(232,232,232,0.18)';
+      bg.fillRect(gx, gy, gw, gh);
+    }
+  }
+  // Subtle vertical rain-wash streaks
+  for (let s = 0; s < 14; s++) {
+    const rx = Math.floor(rand() * w);
+    const ry = Math.floor(rand() * (h * 0.45));
+    const rw = 2 + Math.floor(rand() * 4);
+    const rh = Math.floor(h * (0.25 + rand() * 0.45));
+    const rGrad = g.createLinearGradient(0, ry, 0, ry + rh);
+    rGrad.addColorStop(0, 'rgba(28,24,20,0.16)');
+    rGrad.addColorStop(1, 'rgba(28,24,20,0)');
+    g.fillStyle = rGrad;
+    g.fillRect(rx, ry, rw, rh);
+    rg.fillStyle = 'rgba(230,230,230,0.16)';
+    rg.fillRect(rx, ry, rw, rh);
   }
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -328,6 +469,7 @@ function makeMasonryTexture(baseHex, seamHex, courseH = 16, jointW = 32, jitter 
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(3, 3);
+    t.anisotropy = 4;
   }
   return { map, bumpMap, roughnessMap };
 }
@@ -885,34 +1027,75 @@ function addBikeRack(parent, x, y, z, rotY, slots, steelMat, padMat) {
   return g;
 }
 
+const AG_BENCH_GEO = {
+  leg: new THREE.BoxGeometry(0.085, 0.55, 0.50),
+  backPost: new THREE.BoxGeometry(0.055, 0.56, 0.055),
+  seatSlat: new THREE.BoxGeometry(2.08, 0.042, 0.13),
+  backSlat: new THREE.BoxGeometry(2.08, 0.135, 0.042),
+  armTop: new THREE.BoxGeometry(0.065, 0.040, 0.44),
+  armFront: new THREE.BoxGeometry(0.052, 0.18, 0.052),
+  stretcher: new THREE.BoxGeometry(1.66, 0.044, 0.044),
+};
+const AG_PLANTER_UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+const AG_PLANTER_LOBE = new THREE.SphereGeometry(1, 9, 7);
+const AG_PLANTER_REVEAL_MAT = new THREE.MeshStandardMaterial({ color: 0x5c574f, roughness: 0.92 });
+
 // Grounded Cornell slatted wood & cast-iron campus bench
 function addBench(parent, x, y, z, rotY, woodMat, metalMat) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   g.rotation.y = rotY;
-  placeMesh(g, new THREE.BoxGeometry(2.1, 0.1, 0.52), woodMat, 0, 0.48, 0);
-  const back = placeMesh(g, new THREE.BoxGeometry(2.1, 0.42, 0.08), woodMat, 0, 0.78, -0.24);
-  back.rotation.x = -0.18;
   for (const lx of [-0.82, 0.82]) {
-    placeMesh(g, new THREE.BoxGeometry(0.1, 0.55, 0.5), metalMat, lx, 0.22, 0, false);
+    placeMesh(g, AG_BENCH_GEO.leg, metalMat, lx, 0.22, 0, false);
+    const bp = placeMesh(g, AG_BENCH_GEO.backPost, metalMat, lx, 0.70, -0.23, false);
+    bp.rotation.x = -0.18;
+    placeMesh(g, AG_BENCH_GEO.armFront, metalMat, lx, 0.57, 0.19, false);
+    placeMesh(g, AG_BENCH_GEO.armTop, metalMat, lx, 0.67, -0.01, false);
+  }
+  placeMesh(g, AG_BENCH_GEO.stretcher, metalMat, 0, 0.20, -0.02, false);
+  for (let s = 0; s < 3; s++) {
+    placeMesh(g, AG_BENCH_GEO.seatSlat, woodMat, 0, 0.48, -0.14 + s * 0.155, true);
+  }
+  for (let k = 0; k < 2; k++) {
+    const bSlat = placeMesh(g, AG_BENCH_GEO.backSlat, woodMat, 0, 0.71 + k * 0.17, -0.23 - k * 0.03, true);
+    bSlat.rotation.x = -0.18;
   }
   parent.add(g);
   return g;
 }
 
-// Grounded Indiana limestone planter with evergreen shrubs
+// Grounded Indiana limestone planter with stepped plinth toe, recessed panels & multi-lobe evergreen shrubs
 function addPlanter(parent, x, y, z, w, d, stoneMat, soilMat, foliageMat) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
-  placeMesh(g, new THREE.BoxGeometry(w, 1.15, d), stoneMat, 0, 0.25, 0);
-  placeMesh(g, new THREE.BoxGeometry(w + 0.18, 0.16, d + 0.18), stoneMat, 0, 0.86, 0);
-  placeMesh(g, new THREE.BoxGeometry(w - 0.24, 0.12, d - 0.24), soilMat, 0, 0.84, 0, false);
+  const toe = placeMesh(g, AG_PLANTER_UNIT_BOX, stoneMat, 0, -0.14, 0, false);
+  toe.scale.set(w + 0.14, 0.36, d + 0.14);
+  const body = placeMesh(g, AG_PLANTER_UNIT_BOX, stoneMat, 0, 0.36, 0, true);
+  body.scale.set(w, 0.90, d);
+  // Recessed side panel reveals on all 4 faces
+  for (const s of [-1, 1]) {
+    const pFB = placeMesh(g, AG_PLANTER_UNIT_BOX, AG_PLANTER_REVEAL_MAT, 0, 0.40, s * (d * 0.5 - 0.005), false);
+    pFB.scale.set(Math.max(0.2, w - 0.34), 0.44, 0.035);
+    const pLR = placeMesh(g, AG_PLANTER_UNIT_BOX, AG_PLANTER_REVEAL_MAT, s * (w * 0.5 - 0.005), 0.40, 0, false);
+    pLR.scale.set(0.035, 0.44, Math.max(0.2, d - 0.34));
+  }
+  // Chamfered overhanging coping rim + dark mulch bed
+  const rimLow = placeMesh(g, AG_PLANTER_UNIT_BOX, stoneMat, 0, 0.81, 0, false);
+  rimLow.scale.set(w + 0.12, 0.06, d + 0.12);
+  const rimTop = placeMesh(g, AG_PLANTER_UNIT_BOX, stoneMat, 0, 0.88, 0, true);
+  rimTop.scale.set(w + 0.20, 0.09, d + 0.20);
+  const soil = placeMesh(g, AG_PLANTER_UNIT_BOX, soilMat, 0, 0.88, 0, false);
+  soil.scale.set(Math.max(0.2, w - 0.22), 0.08, Math.max(0.2, d - 0.22));
   const count = Math.max(1, Math.round(w / 1.1));
-  const shrubGeo = new THREE.DodecahedronGeometry(Math.min(w, d) * 0.38, 0);
+  const baseR = Math.min(w, d) * 0.32;
   for (let i = 0; i < count; i++) {
     const ox = count > 1 ? (-w * 0.32) + (i / (count - 1)) * (w * 0.64) : 0;
-    const s = placeMesh(g, shrubGeo, foliageMat, ox, 1.15 + (i % 2) * 0.08, 0);
-    s.scale.set(1.0, 0.82, 0.95);
+    const mainL = placeMesh(g, AG_PLANTER_LOBE, foliageMat, ox, 1.16 + (i % 2) * 0.06, 0, true);
+    mainL.scale.set(baseR * 1.10, baseR * 0.84, baseR * 1.04);
+    const sideA = placeMesh(g, AG_PLANTER_LOBE, foliageMat, ox - baseR * 0.55, 1.08, baseR * 0.36, false);
+    sideA.scale.set(baseR * 0.72, baseR * 0.68, baseR * 0.72);
+    const sideB = placeMesh(g, AG_PLANTER_LOBE, foliageMat, ox + baseR * 0.52, 1.10, -baseR * 0.34, false);
+    sideB.scale.set(baseR * 0.70, baseR * 0.70, baseR * 0.68);
   }
   parent.add(g);
   return g;
@@ -6476,6 +6659,19 @@ export function buildRegion(ctx) {
     const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
     const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
     const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+    const gBenchArmTop = new THREE.BoxGeometry(0.062, 0.038, 0.42);
+    const gBenchArmFront = new THREE.BoxGeometry(0.05, 0.18, 0.05);
+    const gBenchStretcher = new THREE.BoxGeometry(1.48, 0.042, 0.042);
+    const gBenchCenterRib = new THREE.BoxGeometry(0.055, 0.06, 0.44);
+    const gPlanterToe = new THREE.BoxGeometry(0.94, 0.09, 0.94);
+    const gPlanterBody = new THREE.BoxGeometry(0.84, 0.56, 0.84);
+    const gPlanterPanelFB = new THREE.BoxGeometry(0.56, 0.34, 0.032);
+    const gPlanterPanelLR = new THREE.BoxGeometry(0.032, 0.34, 0.56);
+    const gPlanterRim = new THREE.BoxGeometry(0.96, 0.09, 0.96);
+    const gPlanterSoil = new THREE.BoxGeometry(0.74, 0.05, 0.74);
+    const gPlaqueFrameA = new THREE.BoxGeometry(0.60, 0.05, 0.40);
+    const gPlaquePlateA = new THREE.BoxGeometry(0.54, 0.018, 0.34);
+    const gPlaqueStudA = new THREE.CylinderGeometry(0.015, 0.017, 0.018, 8);
 
     const gAgDuskStrip = new THREE.BoxGeometry(1, 0.022, 0.02);
 
@@ -6555,11 +6751,25 @@ export function buildRegion(ctx) {
       placeMesh(g, new THREE.BoxGeometry(0.84, footH, 0.64), mats.warmStone, 0, (baseY + 0.14 + botY) * 0.5, 0, true);
       placeMesh(g, new THREE.BoxGeometry(0.62, 0.86, 0.46), mats.warmStone, 0, baseY + 0.56, 0, true);
       placeMesh(g, new THREE.BoxGeometry(0.70, 0.09, 0.54), mats.limestone, 0, baseY + 1.02, 0, false);
-      const frame = placeMesh(g, new THREE.BoxGeometry(0.60, 0.05, 0.40), mats.bronze, 0, baseY + 1.12, 0.02, true);
-      frame.rotation.x = 0.46;
-      const faceMat = registerSign(legend, '#2b1e14', '#edd5a0', 512, 160, 0.14);
-      const plate = placeMesh(g, new THREE.BoxGeometry(0.54, 0.02, 0.34), faceMat, 0, baseY + 1.148, 0.032, false);
-      plate.rotation.x = 0.46;
+      const lectern = new THREE.Group();
+      lectern.position.set(0, baseY + 1.12, 0.02);
+      lectern.rotation.x = 0.46;
+      placeMesh(lectern, gPlaqueFrameA, mats.bronze, 0, 0, 0, true);
+      const parts = String(legend).split('·').map((s) => s.trim()).filter(Boolean);
+      const pTitle = parts[0] || legend;
+      const pSub = parts.length > 2 ? parts[1] : (parts[1] && !/\d{4}/.test(parts[1]) ? parts[1] : 'CORNELL CAMPUS LANDMARK');
+      const pYear = parts.length > 2 ? parts[2] : (parts[1] && /\d{4}/.test(parts[1]) ? parts[1] : 'EST. 1865');
+      const faceTex = makeAgBronzePlaqueTexture(pTitle, pSub, pYear);
+      const faceMat = faceTex
+        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.42, metalness: 0.58 })
+        : mats.bronze;
+      placeMesh(lectern, gPlaquePlateA, faceMat, 0, 0.030, 0, false);
+      for (const sx of [-0.265, 0.265]) {
+        for (const sz of [-0.165, 0.165]) {
+          placeMesh(lectern, gPlaqueStudA, mats.bronze, sx, 0.029, sz, false);
+        }
+      }
+      g.add(lectern);
       r9Ag.add(g);
     };
 
@@ -6607,7 +6817,11 @@ export function buildRegion(ctx) {
         placeMesh(g, gBenchLeg, mats.jetBlack, lx, padTop + 0.24, 0.02, true);
         const bp = placeMesh(g, gBenchBackPost, mats.jetBlack, lx, padTop + 0.68, -0.22, false);
         bp.rotation.x = -0.18;
+        placeMesh(g, gBenchArmFront, mats.jetBlack, lx, padTop + 0.57, 0.20, false);
+        placeMesh(g, gBenchArmTop, mats.jetBlack, lx, padTop + 0.67, 0.0, false);
       }
+      placeMesh(g, gBenchStretcher, mats.jetBlack, 0, padTop + 0.16, -0.02, false);
+      placeMesh(g, gBenchCenterRib, mats.jetBlack, 0, padTop + 0.44, 0.02, false);
       for (let s = 0; s < 3; s++) {
         placeMesh(g, gBenchSlat, mats.wood, 0, padTop + 0.48, -0.12 + s * 0.145, true);
       }
@@ -6616,9 +6830,14 @@ export function buildRegion(ctx) {
         bSlat.rotation.x = Math.PI / 2 - 0.18;
       }
       for (const px of [-1.58, 1.58]) {
-        placeMesh(g, new THREE.BoxGeometry(0.86, 0.62, 0.86), mats.limestone, px, padTop + 0.31, 0, true);
-        placeMesh(g, new THREE.BoxGeometry(0.96, 0.09, 0.96), mats.warmStone, px, padTop + 0.65, 0, false);
-        placeMesh(g, new THREE.BoxGeometry(0.74, 0.05, 0.74), agPlanterSoilMat, px, padTop + 0.66, 0, false);
+        placeMesh(g, gPlanterToe, mats.graniteStep, px, padTop + 0.045, 0, false);
+        placeMesh(g, gPlanterBody, mats.limestone, px, padTop + 0.34, 0, true);
+        for (const s of [-1, 1]) {
+          placeMesh(g, gPlanterPanelFB, AG_PLANTER_REVEAL_MAT, px, padTop + 0.35, s * 0.415, false);
+          placeMesh(g, gPlanterPanelLR, AG_PLANTER_REVEAL_MAT, px + s * 0.415, padTop + 0.35, 0, false);
+        }
+        placeMesh(g, gPlanterRim, mats.warmStone, px, padTop + 0.65, 0, false);
+        placeMesh(g, gPlanterSoil, agPlanterSoilMat, px, padTop + 0.67, 0, false);
         const leafC = placeMesh(g, gLeafMain, agSeasonalLeafMat, px, padTop + 0.86, 0, true);
         leafC.scale.set(1.05, 0.78, 1.05);
         placeMesh(g, gLeafSide, agSeasonalLeafMat, px - 0.22, padTop + 0.79, 0.18, false);

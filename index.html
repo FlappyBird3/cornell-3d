@@ -73,7 +73,7 @@
       <div class="compass-notch"></div>
       <div class="compass-carrier" id="compass-pip-mcgraw"><span class="compass-pip mcgraw">M</span></div>
       <div class="compass-carrier" id="compass-pip-mission" style="display:none"><span class="compass-pip mission"></span></div>
-      <div class="compass-heading" id="compass-heading">000°</div>
+      <div class="compass-heading" id="compass-heading">N 000°</div>
     </div>
 
     <!-- Top-Center Live Look-At Building Nameplate Pill -->
@@ -125,7 +125,7 @@
           <span>SETTINGS</span>
         </button>
       </div>
-      <div id="settings-drawer" style="display:none">
+      <div id="settings-drawer" aria-hidden="true" inert>
         <div class="set-sec">
           <div class="set-lbl">TIME OF DAY</div>
           <div class="set-row">
@@ -699,7 +699,8 @@
       <span class="pg-h" style="top:66.667%"></span>
       <span class="pg-cross"></span>
     </div>
-    <div id="photo-bar" style="display:none">
+    <div id="photo-frame-corners" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div id="photo-bar" aria-hidden="true" inert>
       <div class="photo-moods" role="group" aria-label="Scene Time, Weather and Season">
         <div class="photo-mood-cluster" role="group" aria-label="Time of Day">
           <button type="button" class="photo-mood-btn" data-time="day" aria-pressed="false" title="Daytime Campus Light (T)">DAY</button>

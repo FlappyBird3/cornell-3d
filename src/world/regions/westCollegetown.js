@@ -380,7 +380,95 @@ function makeBrickStorefrontTexture() {
   return { map, emissiveMap, bumpMap, roughnessMap };
 }
 
+function makeWestBronzePlaqueTexture(title, subtitle = '', year = '') {
+  if (typeof document === 'undefined') return null;
+  const W = 512;
+  const H = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+
+  c.fillStyle = '#241a12';
+  c.fillRect(0, 0, W, H);
+
+  let seed = 1896;
+  for (let i = 0; i < title.length; i++) seed = (seed * 31 + title.charCodeAt(i)) >>> 0;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  for (let i = 0; i < 220; i++) {
+    const gx = rand() * W;
+    const gy = rand() * H;
+    const gr = 2 + rand() * 7;
+    c.fillStyle = i % 2 === 0 ? 'rgba(232,203,136,0.035)' : 'rgba(10,6,3,0.10)';
+    c.beginPath();
+    c.arc(gx, gy, gr, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  c.strokeStyle = '#e8cb88';
+  c.lineWidth = 6;
+  c.strokeRect(14, 14, W - 28, H - 28);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.72)';
+  c.lineWidth = 2.5;
+  c.strokeRect(26, 26, W - 52, H - 52);
+
+  for (const rx of [36, W - 36]) {
+    for (const ry of [36, H - 36]) {
+      c.beginPath();
+      c.arc(rx, ry, 7, 0, Math.PI * 2);
+      c.fillStyle = '#c8a35a';
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = '#4a3520';
+      c.stroke();
+      c.beginPath();
+      c.arc(rx - 1.5, ry - 1.5, 2.2, 0, Math.PI * 2);
+      c.fillStyle = '#f8e5b2';
+      c.fill();
+    }
+  }
+
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#d7b56d';
+  c.font = 'bold 17px Georgia, "Times New Roman", serif';
+  c.fillText('CORNELL · 1865', W / 2, 58);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.55)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(W * 0.28, 76);
+  c.lineTo(W * 0.72, 76);
+  c.stroke();
+
+  const titleFontSize = title.length > 26 ? 25 : title.length > 18 ? 30 : 35;
+  c.fillStyle = '#f4dfa8';
+  c.font = `bold ${titleFontSize}px Georgia, "Times New Roman", serif`;
+  c.fillText(title, W / 2, subtitle ? 148 : 168, W - 88);
+
+  if (subtitle) {
+    c.fillStyle = '#dfc382';
+    c.font = '21px Georgia, "Times New Roman", serif';
+    c.fillText(subtitle, W / 2, 204, W - 96);
+  }
+  if (year) {
+    c.fillStyle = '#e8cb88';
+    c.font = 'bold 19px Georgia, "Times New Roman", serif';
+    c.fillText(year, W / 2, 252, W - 120);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function makeStonePBRTexture(style = 'ashlar') {
+  if (typeof document === 'undefined') return { map: null, bumpMap: null, roughnessMap: null };
   const W = 256;
   const H = 256;
   const c = document.createElement('canvas');
@@ -395,6 +483,7 @@ function makeStonePBRTexture(style = 'ashlar') {
   rc.width = W;
   rc.height = H;
   const rg = rc.getContext('2d');
+  if (!g || !bg || !rg) return { map: null, bumpMap: null, roughnessMap: null };
 
   let seed = (style.charCodeAt(0) * 197 + style.length * 41) & 0xffff;
   const rand = () => {
@@ -441,32 +530,54 @@ function makeStonePBRTexture(style = 'ashlar') {
       for (let x = -16; x < W + 16; x += 32) {
         const d = Math.round((rand() - 0.5) * 26);
         const v = Math.max(198, Math.min(252, 232 + d));
+        const bx = x + off + 1;
+        const by = y0 + 1;
+        const bw = 29.5;
+        const bh = rh - 2;
         g.fillStyle = `rgb(${v},${v - 2},${v - 3})`;
-        g.fillRect(x + off + 1, y0 + 1, 29.5, rh - 2);
+        g.fillRect(bx, by, bw, bh);
+        g.fillStyle = 'rgba(255,250,240,0.16)';
+        g.fillRect(bx, by, bw, 1.3);
+        g.fillRect(bx, by, 1.3, bh);
+        g.fillStyle = 'rgba(22,18,15,0.22)';
+        g.fillRect(bx, by + bh - 1.3, bw, 1.3);
+        g.fillRect(bx + bw - 1.3, by, 1.3, bh);
         const bv = Math.max(176, Math.min(234, 206 + d));
         bg.fillStyle = `rgb(${bv},${bv},${bv})`;
-        bg.fillRect(x + off + 1.2, y0 + 1.2, 29, rh - 2.4);
+        bg.fillRect(bx + 0.2, by + 0.2, bw - 0.5, bh - 0.4);
+        bg.fillStyle = 'rgb(242,242,242)';
+        bg.fillRect(bx + 0.2, by + 0.2, bw - 0.5, 1.2);
+        bg.fillStyle = 'rgb(112,112,112)';
+        bg.fillRect(bx + 0.2, by + bh - 1.4, bw - 0.5, 1.2);
         const rv = Math.max(182, Math.min(220, 200 - Math.round(d * 0.5)));
         rg.fillStyle = `rgb(${rv},${rv},${rv})`;
-        rg.fillRect(x + off + 1.2, y0 + 1.2, 29, rh - 2.4);
+        rg.fillRect(bx + 0.2, by + 0.2, bw - 0.5, bh - 0.4);
       }
     }
   } else if (style === 'shale') {
-    // Stratified Devonian gorge shale ledges
+    // Stratified Devonian gorge shale ledges with chiseled lip bevels
     for (let y = 0; y < H; y += 6) {
       const d = Math.round((rand() - 0.5) * 34);
       const v = Math.max(186, Math.min(250, 224 + d));
       g.fillStyle = `rgb(${v},${v},${v + 2})`;
       g.fillRect(0, y, W, 5);
+      g.fillStyle = 'rgba(255,252,246,0.16)';
+      g.fillRect(0, y, W, 1.2);
+      g.fillStyle = 'rgba(18,18,22,0.26)';
+      g.fillRect(0, y + 4, W, 1.2);
       const bv = Math.max(120, Math.min(236, 184 + d * 1.2));
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
       bg.fillRect(0, y, W, 5);
+      bg.fillStyle = 'rgb(236,236,236)';
+      bg.fillRect(0, y, W, 1.2);
+      bg.fillStyle = 'rgb(96,96,96)';
+      bg.fillRect(0, y + 4, W, 1.2);
       const rv = Math.max(196, Math.min(242, 220 - Math.round(d * 0.4)));
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
       rg.fillRect(0, y, W, 5);
     }
   } else {
-    // Coursed ashlar / bluestone / sandstone / concrete blocks
+    // Coursed ashlar / bluestone / sandstone / concrete blocks with chiseled bevel relief
     const rows = style === 'concrete' ? 8 : 10;
     const rh = H / rows;
     for (let r = 0; r < rows; r++) {
@@ -479,9 +590,21 @@ function makeStonePBRTexture(style = 'ashlar') {
         const v = Math.max(200, Math.min(252, 234 + d));
         g.fillStyle = `rgb(${v},${v - 1},${v - 2})`;
         g.fillRect(x + 1, y0 + 1, w - 2, h - 2);
+        g.fillStyle = 'rgba(255,250,240,0.18)';
+        g.fillRect(x + 1.5, y0 + 1.5, Math.max(0, w - 3), 1.5);
+        g.fillRect(x + 1.5, y0 + 1.5, 1.5, Math.max(0, h - 3));
+        g.fillStyle = 'rgba(20,18,15,0.24)';
+        g.fillRect(x + 1.5, y0 + h - 2.5, Math.max(0, w - 3), 1.5);
+        g.fillRect(x + w - 2.5, y0 + 1.5, 1.5, Math.max(0, h - 3));
         const bv = Math.max(178, Math.min(234, 206 + d));
         bg.fillStyle = `rgb(${bv},${bv},${bv})`;
         bg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
+        bg.fillStyle = 'rgb(244,244,244)';
+        bg.fillRect(x + 1.5, y0 + 1.5, Math.max(0, w - 3), 1.5);
+        bg.fillRect(x + 1.5, y0 + 1.5, 1.5, Math.max(0, h - 3));
+        bg.fillStyle = 'rgb(108,108,108)';
+        bg.fillRect(x + 1.5, y0 + h - 2.5, Math.max(0, w - 3), 1.5);
+        bg.fillRect(x + w - 2.5, y0 + 1.5, 1.5, Math.max(0, h - 3));
         const rv = Math.max(182, Math.min(222, 202 - Math.round(d * 0.5)));
         rg.fillStyle = `rgb(${rv},${rv},${rv})`;
         rg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
@@ -489,14 +612,18 @@ function makeStonePBRTexture(style = 'ashlar') {
       }
     }
   }
-  // Weathering grain, sill/course runoff streaks & lower damp band
-  for (let i = 0; i < 120; i++) {
+  // Fine mineral speckle & weathering grain, sill/course runoff streaks & lower damp band
+  for (let i = 0; i < 180; i++) {
     const sx = Math.floor(rand() * W);
     const sy = Math.floor(rand() * H);
-    const sw = 2 + Math.floor(rand() * 9);
-    const sh = 2 + Math.floor(rand() * 8);
-    g.fillStyle = i % 3 === 0 ? 'rgba(36,32,28,0.10)' : 'rgba(255,253,248,0.06)';
+    const sw = 1 + Math.floor(rand() * 5);
+    const sh = 1 + Math.floor(rand() * 4);
+    g.fillStyle = i % 3 === 0 ? 'rgba(34,30,26,0.12)' : 'rgba(255,253,248,0.08)';
     g.fillRect(sx, sy, sw, sh);
+    if (i % 2 === 0) {
+      bg.fillStyle = i % 4 === 0 ? 'rgba(130,130,130,0.22)' : 'rgba(235,235,235,0.18)';
+      bg.fillRect(sx, sy, sw, sh);
+    }
   }
   if (style !== 'marble') {
     for (let i = 0; i < 12; i++) {
@@ -521,16 +648,19 @@ function makeStonePBRTexture(style = 'ashlar') {
   map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(3, 3);
   map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
   const bumpMap = new THREE.CanvasTexture(bc);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(3, 3);
   bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.anisotropy = 4;
   const roughnessMap = new THREE.CanvasTexture(rc);
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
   roughnessMap.repeat.set(3, 3);
   roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.anisotropy = 4;
   return { map, bumpMap, roughnessMap };
 }
 
@@ -3951,8 +4081,14 @@ if (isGlass > 0.01) {
       abut.receiveShadow = true;
       gorge.add(abut);
 
-      // Stepped Llenroc stone gateway piers, weathered limestone coping & bronze memorial plaques
+      // Stepped Llenroc stone gateway piers, weathered limestone coping & engraved bronze memorial plaques
       const dir = az > 0 ? 1 : -1;
+      const cascPlaqueTex = makeWestBronzePlaqueTexture('CASCADILLA GORGE', 'STONE ARCH BRIDGE', 'EST. 1896');
+      const cascPlaqueMat = cascPlaqueTex
+        ? new THREE.MeshStandardMaterial({ map: cascPlaqueTex, roughness: 0.42, metalness: 0.58 })
+        : mat.bronze;
+      const cascPlaqueFaceGeo = new THREE.PlaneGeometry(0.56, 0.38);
+      const cascCollarGeo = new THREE.BoxGeometry(0.14, 0.32, 0.10);
       for (const px of [-4.22, 4.22]) {
         const pier = new THREE.Mesh(new THREE.BoxGeometry(1.18, 2.55, 1.18), mat.llenroc);
         pier.position.set(px, 0.85, az + dir * 2.1);
@@ -3964,9 +4100,18 @@ if (isGlass > 0.01) {
         const pCoping = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.08, 1.46), mat.medinaStone);
         pCoping.position.set(px, 2.38, az + dir * 2.1);
         gorge.add(pCoping);
-        const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.44, 0.62), mat.bronze);
-        plaque.position.set(px - Math.sign(px) * 0.61, 1.32, az + dir * 2.1);
-        gorge.add(plaque);
+        const signX = Math.sign(px);
+        const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.62), mat.bronze);
+        plaqueFrame.position.set(px - signX * 0.61, 1.32, az + dir * 2.1);
+        gorge.add(plaqueFrame);
+        const plaqueFace = new THREE.Mesh(cascPlaqueFaceGeo, cascPlaqueMat);
+        plaqueFace.position.set(px - signX * 0.642, 1.32, az + dir * 2.1);
+        plaqueFace.rotation.y = signX > 0 ? -Math.PI / 2 : Math.PI / 2;
+        gorge.add(plaqueFace);
+        // Cast-iron newel end collar where parapet rails meet gateway pier
+        const newelCollar = new THREE.Mesh(cascCollarGeo, mat.darkMetal);
+        newelCollar.position.set(px, 1.98, az + dir * 2.1 - dir * 0.62);
+        gorge.add(newelCollar);
       }
     }
 
@@ -4026,6 +4171,11 @@ if (isGlass > 0.01) {
       coping.position.set(rx, 1.68, 0);
       gorge.add(coping);
 
+      // Recessed dark-stone drip molding course directly beneath limestone coping
+      const dripMolding = new THREE.Mesh(new THREE.BoxGeometry(0.73, 0.055, 34.5), mat.shale);
+      dripMolding.position.set(rx, 1.565, 0);
+      gorge.add(dripMolding);
+
       const ironRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 34.4), mat.darkMetal);
       ironRail.position.set(rx, 2.08, 0);
       gorge.add(ironRail);
@@ -4035,15 +4185,54 @@ if (isGlass > 0.01) {
       gorge.add(ironMidRail);
     }
 
-    // Single InstancedMesh of vertical wrought-iron balusters anchoring top rails (y=2.08) to limestone coping (y=1.77)
+    // Single InstancedMesh of 42 alternating radial Indiana limestone voussoir blocks along both outer arch rings
+    {
+      const voussoirCountPerSide = 21;
+      const voussoirInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.56, 0.88, 0.56),
+        mat.limestone,
+        voussoirCountPerSide * 2
+      );
+      const vObj = new THREE.Object3D();
+      let vIdx = 0;
+      for (const rx of [-4.22, 4.22]) {
+        for (let i = 0; i < voussoirCountPerSide; i++) {
+          const t = i / (voussoirCountPerSide - 1);
+          const theta = 0.18 + t * (Math.PI - 0.36);
+          const vz = Math.cos(theta) * 11.8;
+          const vy = -12.4 + Math.sin(theta) * 11.8;
+          vObj.position.set(rx, vy, vz);
+          vObj.rotation.set(theta - Math.PI / 2, 0, 0);
+          const alt = i % 2 === 0 ? 1.12 : 0.92;
+          vObj.scale.set(i % 2 === 0 ? 1.08 : 0.96, alt, 1.0);
+          vObj.updateMatrix();
+          voussoirInst.setMatrixAt(vIdx++, vObj.matrix);
+        }
+      }
+      voussoirInst.instanceMatrix.needsUpdate = true;
+      voussoirInst.castShadow = true;
+      voussoirInst.receiveShadow = true;
+      gorge.add(voussoirInst);
+    }
+
+    // Single InstancedMesh of vertical wrought-iron balusters + base shoes + ornamental scroll rings
     const cascBalusters = [];
+    const cascScrolls = [];
     for (const rx of [-4.22, 4.22]) {
       for (let bz = -16.6; bz <= 16.61; bz += 0.95) {
         cascBalusters.push([rx, 1.92, bz]);
+        if (bz + 0.95 <= 16.61) {
+          cascScrolls.push([rx, 2.005, bz + 0.475]);
+        }
       }
     }
     const cascBalInst = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.045, 0.34, 0.045),
+      mat.darkMetal,
+      cascBalusters.length
+    );
+    const cascShoeInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.10, 0.045, 0.10),
       mat.darkMetal,
       cascBalusters.length
     );
@@ -4052,9 +4241,24 @@ if (isGlass > 0.01) {
       const [bx, by, bz] = cascBalusters[i];
       cMat4.makeTranslation(bx, by, bz);
       cascBalInst.setMatrixAt(i, cMat4);
+      cMat4.makeTranslation(bx, 1.792, bz);
+      cascShoeInst.setMatrixAt(i, cMat4);
     }
     cascBalInst.instanceMatrix.needsUpdate = true;
+    cascShoeInst.instanceMatrix.needsUpdate = true;
     gorge.add(cascBalInst);
+    gorge.add(cascShoeInst);
+
+    const cascScrollGeo = new THREE.TorusGeometry(0.062, 0.014, 6, 12);
+    cascScrollGeo.rotateY(Math.PI / 2);
+    const cascScrollInst = new THREE.InstancedMesh(cascScrollGeo, mat.darkMetal, cascScrolls.length);
+    for (let i = 0; i < cascScrolls.length; i++) {
+      const [sx, sy, sz] = cascScrolls[i];
+      cMat4.makeTranslation(sx, sy, sz);
+      cascScrollInst.setMatrixAt(i, cMat4);
+    }
+    cascScrollInst.instanceMatrix.needsUpdate = true;
+    gorge.add(cascScrollInst);
 
     // Two mid-span semi-octagonal limestone viewing alcoves (x = ±4.95, z = 0) overlooking Cascadilla Falls
     for (const sign of [-1, 1]) {
@@ -6293,6 +6497,31 @@ if (isGlass > 0.01) {
     railPostInst.instanceMatrix.needsUpdate = true;
     suspBridge.add(railPostInst);
 
+    // Instanced steel cable-tensioner turnbuckles & swage collars along the 3 horizontal safety cables
+    {
+      const tbPositions = [];
+      const tbZs = [-(halfSpan - 1.2), -27.0 - 0.85, -27.0 + 0.85, 27.0 - 0.85, 27.0 + 0.85, halfSpan - 1.2];
+      for (const sx of [-1.76, 1.76]) {
+        for (const cy of [1.12, 0.76, 0.38]) {
+          for (const tz of tbZs) {
+            tbPositions.push([sx, cy, tz]);
+          }
+        }
+      }
+      const tbGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.34, 8);
+      tbGeo.rotateX(Math.PI / 2);
+      const tbInst = new THREE.InstancedMesh(tbGeo, mat.steel, tbPositions.length);
+      for (let i = 0; i < tbPositions.length; i++) {
+        dummy.position.set(tbPositions[i][0], tbPositions[i][1], tbPositions[i][2]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        tbInst.setMatrixAt(i, dummy.matrix);
+      }
+      tbInst.instanceMatrix.needsUpdate = true;
+      suspBridge.add(tbInst);
+    }
+
     // 8 pairs of compact dusk-responsive period deck-post lanterns atop 1.45m railing posts (0 PointLights)
     {
       const lCollarGeo = new THREE.CylinderGeometry(0.065, 0.08, 0.08, 8);
@@ -6379,7 +6608,18 @@ if (isGlass > 0.01) {
       const crestRed = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.36, 0.5), mat.carnelian);
       crestRed.position.set(0, towerH - 0.9, tz);
       suspBridge.add(crestRed);
-      // Riveted dark-steel corner gusset plates, diagonal knee-brackets & twin bronze builder plaques
+      // Transverse steel cross-tie struts linking the twin Carnelian cable saddles atop each H-frame tower
+      for (const szOff of [-0.22, 0.22]) {
+        const tieStrut = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.14, 0.14), mat.steel);
+        tieStrut.position.set(0, towerH - 0.15, tz + szOff);
+        suspBridge.add(tieStrut);
+      }
+      // Riveted dark-steel corner gusset plates, diagonal knee-brackets & twin engraved bronze builder plaques
+      const fcPlaqueTex = makeWestBronzePlaqueTexture('FALL CREEK SUSPENSION BRIDGE', 'CORNELL GORGE FOOTBRIDGE', 'EST. 1913 · REBUILT 1960');
+      const fcPlaqueMat = fcPlaqueTex
+        ? new THREE.MeshStandardMaterial({ map: fcPlaqueTex, roughness: 0.42, metalness: 0.58 })
+        : mat.bronze;
+      const fcPlaqueFaceGeo = new THREE.PlaneGeometry(0.32, 0.42);
       for (const sx of [-1.62, 1.62]) {
         const signX = Math.sign(sx);
         for (const gy of [8.8, towerH - 0.9]) {
@@ -6391,13 +6631,46 @@ if (isGlass > 0.01) {
           knee.rotation.z = signX * 0.78;
           suspBridge.add(knee);
         }
-        const bPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.46, 0.34), mat.bronze);
+        const bPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.48, 0.38), mat.bronze);
         bPlaque.position.set(signX * 1.69, 2.1, tz);
         suspBridge.add(bPlaque);
-        const bTrim = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.24), mat.gold);
-        bTrim.position.set(signX * 1.68, 2.1, tz);
-        suspBridge.add(bTrim);
+        const bFace = new THREE.Mesh(fcPlaqueFaceGeo, fcPlaqueMat);
+        bFace.position.set(signX * 1.66, 2.1, tz);
+        bFace.rotation.y = signX > 0 ? -Math.PI / 2 : Math.PI / 2;
+        suspBridge.add(bFace);
       }
+    }
+    // Instanced riveted dark-steel flange bolt bosses on tower pedestal collars (y=0.46) & upper corner gussets
+    {
+      const boltCoords = [];
+      for (const tz of [-towerZ, towerZ]) {
+        for (const sx of [-1.95, 1.95]) {
+          for (const bx of [-0.28, 0.28]) {
+            for (const bz of [-0.28, 0.28]) {
+              boltCoords.push([sx + bx, 0.46, tz + bz]);
+            }
+          }
+        }
+        for (const sx of [-1.62, 1.62]) {
+          for (const gy of [8.8, towerH - 0.9]) {
+            for (const bz of [-0.27, 0.27]) {
+              for (const by of [-0.10, 0.10]) {
+                boltCoords.push([sx, gy - 0.16 + by, tz + bz]);
+              }
+            }
+          }
+        }
+      }
+      const boltInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), mat.steel, boltCoords.length);
+      for (let i = 0; i < boltCoords.length; i++) {
+        dummy.position.set(boltCoords[i][0], boltCoords[i][1], boltCoords[i][2]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        boltInst.setMatrixAt(i, dummy.matrix);
+      }
+      boltInst.instanceMatrix.needsUpdate = true;
+      suspBridge.add(boltInst);
     }
     // Instanced cylindrical steel cable-saddle rollers atop the Carnelian saddles (16 rollers)
     {
@@ -7202,6 +7475,19 @@ if (isGlass > 0.01) {
     const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
     const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
     const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+    const gBenchArmTop = new THREE.BoxGeometry(0.062, 0.038, 0.42);
+    const gBenchArmFront = new THREE.BoxGeometry(0.05, 0.18, 0.05);
+    const gBenchStretcher = new THREE.BoxGeometry(1.48, 0.042, 0.042);
+    const gBenchCenterRib = new THREE.BoxGeometry(0.055, 0.06, 0.44);
+    const gPlanterToe = new THREE.BoxGeometry(0.94, 0.09, 0.94);
+    const gPlanterBody = new THREE.BoxGeometry(0.84, 0.56, 0.84);
+    const gPlanterPanelFB = new THREE.BoxGeometry(0.56, 0.34, 0.032);
+    const gPlanterPanelLR = new THREE.BoxGeometry(0.032, 0.34, 0.56);
+    const gPlanterRim = new THREE.BoxGeometry(0.96, 0.09, 0.96);
+    const gPlanterSoil = new THREE.BoxGeometry(0.74, 0.05, 0.74);
+    const gPlaqueFrameW = new THREE.BoxGeometry(0.60, 0.05, 0.40);
+    const gPlaquePlateW = new THREE.BoxGeometry(0.54, 0.018, 0.34);
+    const gPlaqueStudW = new THREE.CylinderGeometry(0.015, 0.017, 0.018, 8);
 
     const addBoxW = (parent, w, h, d, m, x, y, z, cast = false, recv = true) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -7327,16 +7613,25 @@ if (isGlass > 0.01) {
       addBoxW(g, 0.84, footH, 0.64, mat.llenroc, 0, (baseY + 0.14 + botY) * 0.5, 0, true, true);
       addBoxW(g, 0.62, 0.86, 0.46, mat.llenroc, 0, baseY + 0.56, 0, true, true);
       addBoxW(g, 0.70, 0.09, 0.54, mat.limestone, 0, baseY + 1.02, 0, false, true);
-      const frame = addBoxW(g, 0.60, 0.05, 0.40, mat.darkMetal, 0, baseY + 1.12, 0.02, true, true);
-      frame.rotation.x = 0.46;
-      const faceTex = typeof ctx.makeSignTexture === 'function'
-        ? ctx.makeSignTexture(legend, '#2b1e14', '#edd5a0', 512, 160)
-        : null;
+      const lectern = new THREE.Group();
+      lectern.position.set(0, baseY + 1.12, 0.02);
+      lectern.rotation.x = 0.46;
+      addShared(lectern, gPlaqueFrameW, mat.darkMetal, 0, 0, 0, true, true);
+      const parts = String(legend).split('·').map((s) => s.trim()).filter(Boolean);
+      const pTitle = parts[0] || legend;
+      const pSub = parts.length > 2 ? parts[1] : (parts[1] && !/\d{4}/.test(parts[1]) ? parts[1] : 'CORNELL WEST CAMPUS');
+      const pYear = parts.length > 2 ? parts[2] : (parts[1] && /\d{4}/.test(parts[1]) ? parts[1] : 'EST. 1865');
+      const faceTex = makeWestBronzePlaqueTexture(pTitle, pSub, pYear);
       const faceMat = faceTex
-        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.44, metalness: 0.55 })
+        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.42, metalness: 0.58 })
         : mat.bronze;
-      const plate = addBoxW(g, 0.54, 0.02, 0.34, faceMat, 0, baseY + 1.148, 0.032, false, false);
-      plate.rotation.x = 0.46;
+      addShared(lectern, gPlaquePlateW, faceMat, 0, 0.030, 0, false, false);
+      for (const sx of [-0.265, 0.265]) {
+        for (const sz of [-0.165, 0.165]) {
+          addShared(lectern, gPlaqueStudW, mat.bronze, sx, 0.029, sz, false, false);
+        }
+      }
+      g.add(lectern);
       r9West.add(g);
     };
 
@@ -7384,7 +7679,11 @@ if (isGlass > 0.01) {
         addShared(g, gBenchLeg, mat.darkMetal, lx, padTop + 0.24, 0.02, true, true);
         const bp = addShared(g, gBenchBackPost, mat.darkMetal, lx, padTop + 0.68, -0.22, false, true);
         bp.rotation.x = -0.18;
+        addShared(g, gBenchArmFront, mat.darkMetal, lx, padTop + 0.57, 0.20, false, true);
+        addShared(g, gBenchArmTop, mat.darkMetal, lx, padTop + 0.67, 0.0, false, true);
       }
+      addShared(g, gBenchStretcher, mat.darkMetal, 0, padTop + 0.16, -0.02, false, true);
+      addShared(g, gBenchCenterRib, mat.darkMetal, 0, padTop + 0.44, 0.02, false, true);
       for (let s = 0; s < 3; s++) {
         addShared(g, gBenchSlat, mat.wood, 0, padTop + 0.48, -0.12 + s * 0.145, true, true);
       }
@@ -7393,9 +7692,14 @@ if (isGlass > 0.01) {
         bSlat.rotation.x = Math.PI / 2 - 0.18;
       }
       for (const px of [-1.58, 1.58]) {
-        addBoxW(g, 0.86, 0.62, 0.86, mat.limestone, px, padTop + 0.31, 0, true, true);
-        addBoxW(g, 0.96, 0.09, 0.96, mat.limestone, px, padTop + 0.65, 0, false, true);
-        addBoxW(g, 0.74, 0.05, 0.74, westPlanterSoilMat, px, padTop + 0.66, 0, false, true);
+        addShared(g, gPlanterToe, mat.bluestone, px, padTop + 0.045, 0, false, true);
+        addShared(g, gPlanterBody, mat.limestone, px, padTop + 0.34, 0, true, true);
+        for (const s of [-1, 1]) {
+          addShared(g, gPlanterPanelFB, mat.shale, px, padTop + 0.35, s * 0.415, false, true);
+          addShared(g, gPlanterPanelLR, mat.shale, px + s * 0.415, padTop + 0.35, 0, false, true);
+        }
+        addShared(g, gPlanterRim, mat.limestone, px, padTop + 0.65, 0, false, true);
+        addShared(g, gPlanterSoil, westPlanterSoilMat, px, padTop + 0.67, 0, false, true);
         const leafC = addShared(g, gLeafMain, westSeasonalLeafMat, px, padTop + 0.86, 0, true, true);
         leafC.scale.set(1.05, 0.78, 1.05);
         addShared(g, gLeafSide, westSeasonalLeafMat, px - 0.22, padTop + 0.79, 0.18, false, true);

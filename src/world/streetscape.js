@@ -1695,21 +1695,35 @@ export function buildStreetscape(ctx) {
     });
 
     const carnelianPalette = ['#B31B1B', '#9E1616'];
-    const casualPalette = ['#1e242e', '#cfd5dd', '#28446b', '#35593c', '#e8e3d8'];
+    const seasonalCasualPalettes = {
+      spring: ['#6b8f71', '#6d9dc5', '#efe9dc', '#d97d6c', '#b8bec7'],
+      autumn: ['#a84b28', '#c78d28', '#2e5438', '#6b1f32', '#d8cab4'],
+      winter: ['#1d324d', '#2b3340', '#20463b', '#e7ebf0', '#4a2540'],
+    };
     const skinPalette = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
     const packPalette = ['#1b1d22', '#B31B1B', '#223a5e', '#3e4f3c', '#8b6f47', '#3a3f4a'];
     const umbrellaPalette = ['#B31B1B', '#1e3a5f', '#465263', '#2d5a3b', '#edeae2'];
     const winterPalette = ['#B31B1B', '#edeae2', '#1e3a5f', '#2d5a3b', '#d99b26'];
     const propPalette = ['#f5f1e6', '#B31B1B', '#d8c3a5', '#eae6dc'];
     const tmpColor = new THREE.Color();
+    const applyStudentAttire = (seasonKey) => {
+      const casual = seasonalCasualPalettes[seasonKey] || seasonalCasualPalettes.autumn;
+      for (let i = 0; i < count; i++) {
+        // ~55% Cornell Carnelian hoodies, ~45% seasonal casual outerwear
+        const hoodieHex = (i % 9 < 5)
+          ? carnelianPalette[i % carnelianPalette.length]
+          : casual[i % casual.length];
+        tmpColor.set(hoodieHex);
+        torsoMesh.setColorAt(i, tmpColor);
+        leftArmMesh.setColorAt(i, tmpColor);
+        rightArmMesh.setColorAt(i, tmpColor);
+      }
+      torsoMesh.instanceColor.needsUpdate = true;
+      leftArmMesh.instanceColor.needsUpdate = true;
+      rightArmMesh.instanceColor.needsUpdate = true;
+    };
+    applyStudentAttire('autumn');
     for (let i = 0; i < count; i++) {
-      // ~55% Cornell Carnelian hoodies, ~45% charcoal/heather/navy/forest/cream
-      const hoodieHex = (i % 9 < 5)
-        ? carnelianPalette[i % carnelianPalette.length]
-        : casualPalette[i % casualPalette.length];
-      torsoMesh.setColorAt(i, tmpColor.set(hoodieHex));
-      leftArmMesh.setColorAt(i, tmpColor.set(hoodieHex));
-      rightArmMesh.setColorAt(i, tmpColor.set(hoodieHex));
       headMesh.setColorAt(i, tmpColor.set(skinPalette[i % skinPalette.length]));
       packMesh.setColorAt(i, tmpColor.set(packPalette[i % packPalette.length]));
       umbrellaMesh.setColorAt(i, tmpColor.set(umbrellaPalette[i % umbrellaPalette.length]));
@@ -1728,14 +1742,13 @@ export function buildStreetscape(ctx) {
       toteMesh.setColorAt(i, tmpColor.set(totePalette[i % totePalette.length]));
     }
     toteMesh.instanceColor.needsUpdate = true;
-    torsoMesh.instanceColor.needsUpdate = true;
-    leftArmMesh.instanceColor.needsUpdate = true;
-    rightArmMesh.instanceColor.needsUpdate = true;
     headMesh.instanceColor.needsUpdate = true;
     packMesh.instanceColor.needsUpdate = true;
     umbrellaMesh.instanceColor.needsUpdate = true;
     winterGearMesh.instanceColor.needsUpdate = true;
     propMesh.instanceColor.needsUpdate = true;
+
+    let lastAttireSeason = '';
 
     const dummy = new THREE.Object3D();
     dummy.rotation.order = 'YXZ';
@@ -1760,6 +1773,11 @@ export function buildStreetscape(ctx) {
       const stepDt = Math.min(dt || 0, 0.1);
       const isRain = wState?.weather === 'rain';
       const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow' || wState?.season === 'winter';
+      const attireSeason = isWinter ? 'winter' : (wState?.season === 'spring' ? 'spring' : 'autumn');
+      if (attireSeason !== lastAttireSeason) {
+        lastAttireSeason = attireSeason;
+        applyStudentAttire(attireSeason);
+      }
       const weatherMult = isRain ? 1.24 : (isWinter ? 1.10 : 1.0);
       const hour = resolveCampusHour(wState);
       const isDawn = hour >= 5 && hour < 8;
@@ -2787,7 +2805,12 @@ export function buildStreetscape(ctx) {
       convGroup.add(m);
     });
 
-    const convHoodies = ['#B31B1B', '#e8e3d8', '#334155', '#1d4ed8', '#2d5a3b', '#9E1616'];
+    const convCarnelian = ['#B31B1B', '#9E1616'];
+    const convSeasonalCasual = {
+      spring: ['#6b8f71', '#6d9dc5', '#efe9dc', '#d97d6c', '#b8bec7'],
+      autumn: ['#a84b28', '#c78d28', '#2e5438', '#6b1f32', '#d8cab4'],
+      winter: ['#1d324d', '#2b3340', '#20463b', '#e7ebf0', '#4a2540'],
+    };
     const convSkins = ['#f0c8a0', '#d8a682', '#c58c64', '#9a6244', '#e5b995', '#7b4b32'];
     const convPacks = ['#1b1d22', '#223a5e', '#3e4f3c', '#8b6f47'];
     const convWinterCols = ['#B31B1B', '#edeae2', '#1e3a5f', '#2d5a3b', '#d99b26'];
@@ -2796,25 +2819,37 @@ export function buildStreetscape(ctx) {
     const convDummy = new THREE.Object3D();
     convDummy.rotation.order = 'YXZ';
 
+    const applyConvAttire = (seasonKey) => {
+      const casual = convSeasonalCasual[seasonKey] || convSeasonalCasual.autumn;
+      for (let i = 0; i < convCount; i++) {
+        const m = members[i];
+        const key = m.clusterIdx + m.localIdx;
+        // ~50% Cornell Carnelian hoodies, ~50% seasonal casual outerwear
+        const hHex = (key % 2 === 0)
+          ? convCarnelian[key % convCarnelian.length]
+          : casual[key % casual.length];
+        convCol.set(hHex);
+        cTorsoMesh.setColorAt(i, convCol);
+        cLeftArmMesh.setColorAt(i, convCol);
+        cRightArmMesh.setColorAt(i, convCol);
+      }
+      cTorsoMesh.instanceColor.needsUpdate = true;
+      cLeftArmMesh.instanceColor.needsUpdate = true;
+      cRightArmMesh.instanceColor.needsUpdate = true;
+    };
+    applyConvAttire('autumn');
     for (let i = 0; i < convCount; i++) {
-      const m = members[i];
-      const hHex = convHoodies[(m.clusterIdx + m.localIdx) % convHoodies.length];
-      cTorsoMesh.setColorAt(i, convCol.set(hHex));
-      cLeftArmMesh.setColorAt(i, convCol.set(hHex));
-      cRightArmMesh.setColorAt(i, convCol.set(hHex));
       cHeadMesh.setColorAt(i, convCol.set(convSkins[(i * 3 + 1) % convSkins.length]));
       cPackMesh.setColorAt(i, convCol.set(convPacks[i % convPacks.length]));
       cWinterMesh.setColorAt(i, convCol.set(convWinterCols[i % convWinterCols.length]));
       cUmbrellaMesh.setColorAt(i, convCol.set(convUmbCols[i % convUmbCols.length]));
-
     }
-    cTorsoMesh.instanceColor.needsUpdate = true;
-    cLeftArmMesh.instanceColor.needsUpdate = true;
-    cRightArmMesh.instanceColor.needsUpdate = true;
     cHeadMesh.instanceColor.needsUpdate = true;
     cPackMesh.instanceColor.needsUpdate = true;
     cWinterMesh.instanceColor.needsUpdate = true;
     cUmbrellaMesh.instanceColor.needsUpdate = true;
+
+    let lastAttireSeason = '';
 
     const CONV_TICK = 1 / 20;
     let convClock = CONV_TICK;
@@ -2833,6 +2868,11 @@ export function buildStreetscape(ctx) {
     const updateConversationClusters = (elapsed, dt, wState) => {
       const isRain = wState?.weather === 'rain';
       const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow' || wState?.season === 'winter';
+      const attireSeason = isWinter ? 'winter' : (wState?.season === 'spring' ? 'spring' : 'autumn');
+      if (attireSeason !== lastAttireSeason) {
+        lastAttireSeason = attireSeason;
+        applyConvAttire(attireSeason);
+      }
       const visChanged = (cWinterMesh.visible !== isWinter) || (cUmbrellaMesh.visible !== isRain);
       cWinterMesh.visible = isWinter;
       cUmbrellaMesh.visible = isRain;

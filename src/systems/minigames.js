@@ -1808,13 +1808,23 @@ export class MinigameManager {
         writeStorage(FOUND_EGGS_STORAGE_KEY, [...this.foundEggs]);
         b.group.visible = false;
         this._triggerBurst(b.worldX, b.worldY - 1.65, b.worldZ, '#B31B1B');
+        const activeChimes = this.audio?.getActiveChimesInfo?.();
+        const canFireLoreAudio = t - (this._lastLoreAudioTime ?? -Infinity) >= 0.35;
         if (Array.isArray(b.egg.chimes) && b.egg.chimes.length > 0 && this.audio?.playChimes) {
-          this.audio.playChimes(b.egg.chimes, 0.78, 0, b.egg.title || 'Cornell Chimes');
-          if (this._chimesPad) {
-            this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 8.0);
+          if (!activeChimes && canFireLoreAudio) {
+            this._lastLoreAudioTime = t;
+            this.audio.playChimes(b.egg.chimes, 0.78, 0, b.egg.title || 'Cornell Chimes');
+          } else if (canFireLoreAudio) {
+            this._lastLoreAudioTime = t;
+            this.audio?.playPickup?.();
           }
-        } else {
-          this.audio.playPickup();
+          if (this._chimesPad) {
+            const chimeHold = Math.max(8.0, (this.audio?.getActiveChimesInfo?.()?.remainingSec || 0) + 1.5);
+            this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + chimeHold);
+          }
+        } else if (canFireLoreAudio) {
+          this._lastLoreAudioTime = t;
+          this.audio?.playPickup?.();
         }
         this.hud.addChat('LORE', `Discovered: ${b.egg.title} (${this.foundEggs.size}/${CORNELL_EASTER_EGGS.length})`, true);
         const badgeNote = this._announceNewBadges();
@@ -1836,9 +1846,12 @@ export class MinigameManager {
         cp.outer.scale.setScalar(pulse);
         cp.inner.rotation.z = t * 0.8;
         cp.blackRing.rotation.z = -t * 0.5;
-        if (t >= cp.cooldownUntil && distSq < 4.5 * 4.5 && Math.abs(pPos.y - cp.y) < 8 && !this.audio?.getActiveChimesInfo?.()) {
-          cp.cooldownUntil = t + 25.0;
+        const loreAudioClear = t >= (this._lastLoreAudioTime ?? -Infinity) + 1.2;
+        if (t >= cp.cooldownUntil && loreAudioClear && distSq < 4.5 * 4.5 && Math.abs(pPos.y - cp.y) < 8 && !this.audio?.getActiveChimesInfo?.()) {
           const songTitle = this.audio?.playChimes?.(undefined, 0.82) || 'Cornell Chimes';
+          const startedInfo = this.audio?.getActiveChimesInfo?.();
+          const concertLock = startedInfo ? Math.max(25.0, startedInfo.durationSec + 2.0) : 25.0;
+          cp.cooldownUntil = t + concertLock;
           this._triggerBurst(cp.x, cp.y, cp.z, '#ffffff');
           this.hud.addChat('CHIMES', `McGraw Tower Chimes live concert: "${songTitle}" ringing across campus!`, true);
           this.hud.showBanner('MCGRAW TOWER CHIMES', 'LIVE CARILLON CONCERT', '21 bronze bells ringing across Cayuga Lake');

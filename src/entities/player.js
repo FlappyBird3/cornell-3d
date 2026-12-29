@@ -244,6 +244,8 @@ export class PlayerController {
     this._headBobSway = 0;
     this._fpStrideRoll = 0;
     this._fpStridePitch = 0;
+    this._otsStrideRoll = 0;
+    this._sprintSwayBlend = 0;
     this._strideBobY = 0;
     this._strideBobX = 0;
     this._strideBobBlend = 0;
@@ -321,11 +323,17 @@ export class PlayerController {
     this._hoverHoldY = 0;
     this._hoverLocked = false;
     this._hoverHoldErr = 0;
+    this._jpBoostGlow = 0;
     this._jpHoverLedBlend = 0;
     this._jpLedIdleColor = new THREE.Color(0xff2222);
     this._jpLedHoverColor = new THREE.Color(0x28f0b8);
     this._jpLedBoostColor = new THREE.Color(0xff9c24);
     this._jpLedScratch = new THREE.Color();
+    this._jpThroatIdleColor = new THREE.Color(0xff8c3a);
+    this._jpThroatIdleEmissive = new THREE.Color(0xff6a1a);
+    this._jpThroatBoostColor = new THREE.Color(0xffd268);
+    this._jpThroatBoostEmissive = new THREE.Color(0xffa424);
+    this._jpThroatScratch = new THREE.Color();
 
     // Idle look-around, blink & weight-shift state
     this._idleTimer = 0;
@@ -2883,6 +2891,8 @@ export class PlayerController {
     }
     this._fpStrideRoll = 0;
     this._fpStridePitch = 0;
+    this._otsStrideRoll = 0;
+    this._sprintSwayBlend = 0;
     for (const m of Object.values(this.models)) m.group.visible = false;
 
     // Reset brake lights, steering, angular velocity, suspension & drift slip on mode switch
@@ -2932,16 +2942,26 @@ export class PlayerController {
     this._jpShakeBlend = 0;
     this._hoverLocked = false;
     this._hoverHoldErr = 0;
+    this._jpBoostGlow = 0;
     this._jpHoverLedBlend = 0;
     this._highBeamFlare = 0;
     if (this.models.bear?.materials?.nozzleThroat) {
-      this.models.bear.materials.nozzleThroat.emissiveIntensity = 1.2;
+      const tm = this.models.bear.materials.nozzleThroat;
+      tm.color.copy(this._jpThroatIdleColor);
+      tm.emissive.copy(this._jpThroatIdleEmissive);
+      tm.emissiveIntensity = 1.2;
     }
     if (this.models.bear?.jpHoverLed?.material) {
       const m = this.models.bear.jpHoverLed.material;
       m.color.copy(this._jpLedIdleColor);
       m.emissive.copy(this._jpLedIdleColor);
       m.emissiveIntensity = m.userData._baseEmissive ?? 1.4;
+    }
+    if (this.models.bear?.jpLeds?.length) {
+      for (let i = 0; i < this.models.bear.jpLeds.length; i++) {
+        const lm = this.models.bear.jpLeds[i]?.material;
+        if (lm) lm.emissiveIntensity = lm.userData._baseEmissive ?? 1.5;
+      }
     }
     this._resetGroundSmoothing(this.pos.y);
     for (const m of Object.values(this.models)) {
@@ -3136,6 +3156,8 @@ export class PlayerController {
     this._headBobSway = 0;
     this._fpStrideRoll = 0;
     this._fpStridePitch = 0;
+    this._otsStrideRoll = 0;
+    this._sprintSwayBlend = 0;
     this._strideBobY = 0;
     this._strideBobX = 0;
     this._strideBobBlend = 0;
@@ -4151,7 +4173,13 @@ export class PlayerController {
       // Smooth thrust ramp + dynamic dual-nozzle flames & instanced exhaust coupled to hover-to-forward blend
       const bear = this.models.bear;
       const activeFlame = !this.grounded || jumpUp || Math.abs(forward) > 0.1;
-      const fwdFlameBoost = this._jetpackForwardBlend * (boost ? 0.56 : 0.24);
+      const targetJpBoostGlow = (boost && activeFlame) ? 1 : 0;
+      const jpGlowRate = targetJpBoostGlow > this._jpBoostGlow ? 6.5 : 3.2;
+      this._jpBoostGlow += (targetJpBoostGlow - this._jpBoostGlow) * (1 - Math.exp(-jpGlowRate * dt));
+      if (this._jpBoostGlow < 0.0005 && targetJpBoostGlow === 0) this._jpBoostGlow = 0;
+      const jpGlow = this._jpBoostGlow;
+
+      const fwdFlameBoost = this._jetpackForwardBlend * (0.24 + 0.32 * jpGlow);
       const targetFlame = activeFlame
         ? (brakingAir ? 1.38 : 0.80 + thrust * 0.36 + fwdFlameBoost)
         : 0;
@@ -4166,12 +4194,12 @@ export class PlayerController {
           const flickR = 0.86 + Math.sin(t * 51 + 1.4) * 0.16 + Math.sin(t * 83) * 0.09;
           const diffL = 1 - turn * 0.16;
           const diffR = 1 + turn * 0.16;
-          const radScale = 1.0 + this._jetpackForwardBlend * (boost ? 0.20 : 0.08);
+          const radScale = 1.0 + this._jetpackForwardBlend * (0.08 + 0.12 * jpGlow);
           bear.flameL.scale.set(radScale, this._flameThrust * flickL * diffL, radScale);
           bear.flameR.scale.set(radScale, this._flameThrust * flickR * diffR, radScale);
 
           // Multi-harmonic per-layer plasma flicker (core/mid/outer) without allocations
-          const boostGain = boost ? 1.0 : 0.45;
+          const boostGain = 0.45 + 0.55 * jpGlow;
           for (let fi = 0; fi < 2; fi++) {
             const fl = fi === 0 ? bear.flameL : bear.flameR;
             const layers = fl.userData?.layers;
@@ -4184,48 +4212,74 @@ export class PlayerController {
               const cRad = 1 + Math.sin(t * 97 + ph) * 0.13 * boostGain;
               const cLen = 1 + Math.sin(t * 131 + ph * 1.4) * 0.15 * boostGain;
               core.scale.set(cRad, cLen, cRad);
-              core.material.opacity = clamp(0.92 + Math.sin(t * 113 + ph) * 0.07 + (boost ? 0.04 : 0), 0.85, 1.0);
+              core.material.opacity = clamp(0.92 + Math.sin(t * 113 + ph) * 0.07 + 0.04 * jpGlow, 0.85, 1.0);
             }
             if (mid) {
               const mRad = 1 + Math.sin(t * 61 + ph + 0.9) * 0.16 * boostGain;
               const mLen = 1 + Math.sin(t * 89 + ph + 2.1) * 0.17 * boostGain;
               mid.scale.set(mRad, mLen, mRad);
               const baseMid = mid.userData.baseOpacity ?? 0.78;
-              mid.material.opacity = clamp(baseMid * (0.86 + Math.sin(t * 71 + ph) * 0.16 + (boost ? 0.10 : 0)), 0.48, 0.98);
+              mid.material.opacity = clamp(baseMid * (0.86 + Math.sin(t * 71 + ph) * 0.16 + 0.10 * jpGlow), 0.48, 0.98);
             }
             if (outer) {
               const oRad = 1 + Math.sin(t * 41 + ph + 1.9) * 0.20 * boostGain;
               const oLen = 1 + Math.sin(t * 59 + ph + 0.5) * 0.18 * boostGain;
               outer.scale.set(oRad, oLen, oRad);
               const baseOuter = outer.userData.baseOpacity ?? 0.55;
-              outer.material.opacity = clamp(baseOuter * (0.82 + Math.sin(t * 53 + ph + 1.1) * 0.20 + (boost ? 0.14 : 0)), 0.32, 0.82);
+              outer.material.opacity = clamp(baseOuter * (0.82 + Math.sin(t * 53 + ph + 1.1) * 0.20 + 0.14 * jpGlow), 0.32, 0.82);
             }
           }
         }
       }
 
-      // Smooth nozzle throat emissive pulse between hover (1.2) and full boost (2.5 + 0.35*sin(73t))
+      // Smooth nozzle throat heat tint & emissive pulse between warm amber (1.2) and hot orange-gold (2.6 + 73 Hz shimmer)
       const throatMat = bear.materials?.nozzleThroat;
       if (throatMat) {
-        const targetThroat = activeFlame
-          ? (boost ? 2.5 + 0.35 * Math.sin(t * 73) : 1.2 + clamp(thrust, 0, 1) * 0.55)
-          : 1.2;
+        const baseThroat = activeFlame ? (1.2 + clamp(thrust, 0, 1) * 0.45) : 1.2;
+        const boostThroat = 2.6 + 0.35 * Math.sin(t * 73) * jpGlow;
+        const targetThroat = baseThroat + (boostThroat - baseThroat) * jpGlow;
         throatMat.emissiveIntensity += (targetThroat - throatMat.emissiveIntensity) * (1 - Math.exp(-16 * dt));
+        this._jpThroatScratch.copy(this._jpThroatIdleColor).lerp(this._jpThroatBoostColor, jpGlow);
+        throatMat.color.copy(this._jpThroatScratch);
+        this._jpThroatScratch.copy(this._jpThroatIdleEmissive).lerp(this._jpThroatBoostEmissive, jpGlow);
+        throatMat.emissive.copy(this._jpThroatScratch);
       }
 
-      // Hover-lock status LED (soft cyan-green lock glow) & steady pressure-gauge needle telemetry (0 PointLights)
+      // Hover-lock status LED (soft cyan-green lock glow), 3-segment chassis LED progression & pressure-gauge telemetry (0 PointLights)
       const ledTarget = this._hoverLocked ? 1 : 0;
       this._jpHoverLedBlend += (ledTarget - this._jpHoverLedBlend) * (1 - Math.exp(-8.0 * dt));
       if (this._jpHoverLedBlend < 0.001 && ledTarget === 0) this._jpHoverLedBlend = 0;
       if (bear.jpHoverLed?.material) {
         const ledMat = bear.jpHoverLed.material;
-        const baseColor = (boost && activeFlame) ? this._jpLedBoostColor : this._jpLedIdleColor;
-        this._jpLedScratch.copy(baseColor).lerp(this._jpLedHoverColor, this._jpHoverLedBlend);
+        this._jpLedScratch.copy(this._jpLedIdleColor)
+          .lerp(this._jpLedBoostColor, jpGlow)
+          .lerp(this._jpLedHoverColor, this._jpHoverLedBlend);
         ledMat.color.copy(this._jpLedScratch);
         ledMat.emissive.copy(this._jpLedScratch);
         const lockPulse = 1.45 + Math.sin(t * 3.2) * 0.22;
-        const idleIntensity = (ledMat.userData._baseEmissive ?? 1.4) * (boost && activeFlame ? 1.35 : 0.95);
+        const idleIntensity = (ledMat.userData._baseEmissive ?? 1.4) * (0.95 + 0.40 * jpGlow);
         ledMat.emissiveIntensity = idleIntensity + (lockPulse - idleIntensity) * this._jpHoverLedBlend;
+      }
+      if (bear.jpLeds?.length) {
+        const ledDamp = 1 - Math.exp(-12.0 * dt);
+        const thrustNorm = activeFlame ? clamp(thrust, 0, 1) : 0;
+        for (let li = 0; li < bear.jpLeds.length; li++) {
+          const lm = bear.jpLeds[li]?.material;
+          if (!lm) continue;
+          const baseEm = lm.userData._baseEmissive ?? 1.5;
+          let targetEm = baseEm;
+          if (li === 0) {
+            const seg0 = activeFlame ? (0.55 + 0.45 * thrustNorm) : 0.35;
+            targetEm = baseEm * (0.35 + 0.75 * seg0 + 0.20 * jpGlow);
+          } else if (li === 1) {
+            const seg1 = clamp(thrustNorm * 0.85 + jpGlow * 0.65, 0, 1);
+            targetEm = baseEm * (0.18 + 1.12 * seg1);
+          } else {
+            const seg2 = clamp((jpGlow - 0.10) / 0.90, 0, 1);
+            targetEm = baseEm * (0.12 + 1.55 * seg2 + 0.18 * Math.sin(t * 24) * seg2);
+          }
+          lm.emissiveIntensity += (targetEm - lm.emissiveIntensity) * ledDamp;
+        }
       }
       if (bear.jpNeedles?.length) {
         const needleDamp = 1 - Math.exp(-10.0 * dt);
@@ -5136,7 +5190,7 @@ export class PlayerController {
     this._camDipVel += dipForce * sdt;
     this._camDip = clamp(this._camDip + this._camDipVel * sdt, -0.1, 0.75);
 
-    // Damped grounded walk stride bob for first-person, shoulder & follow modes (settles cleanly to 0 at rest)
+    // Damped grounded walk stride bob & sprint-energy blend for first-person, shoulder & follow modes (settles cleanly to 0 at rest)
     const absWalkSpd = Math.abs(this.speed);
     const isWalkGrounded = this.mode === 'walk' && this.grounded && !isPhotoMode;
     const targetStrideBlend = (isWalkGrounded && absWalkSpd > 0.35)
@@ -5145,6 +5199,17 @@ export class PlayerController {
     const bobDamp = 1 - Math.exp(-10 * dt);
     this._strideBobBlend += (targetStrideBlend - this._strideBobBlend) * bobDamp;
     if (this._strideBobBlend < 0.0002 && targetStrideBlend === 0) this._strideBobBlend = 0;
+
+    const targetSprintSway = (isWalkGrounded && boost && absWalkSpd > 8.0)
+      ? clamp((absWalkSpd - 8.0) / 10.0, 0, 1)
+      : 0;
+    if (isPhotoMode) {
+      this._sprintSwayBlend = 0;
+    } else {
+      this._sprintSwayBlend += (targetSprintSway - this._sprintSwayBlend) * (1 - Math.exp(-7 * dt));
+      if (this._sprintSwayBlend < 0.0005 && targetSprintSway === 0) this._sprintSwayBlend = 0;
+    }
+    const sBlend = this._sprintSwayBlend;
 
     // Smooth vehicle mount/dismount camera rig interpolation (distance, height, 1st-person eye level)
     this._modeCamTimer = Math.max(0, this._modeCamTimer - dt);
@@ -5155,7 +5220,7 @@ export class PlayerController {
     this._camHCur += (cfg.camH - this._camHCur) * rigDamp;
     this._camEyeYCur += (targetEyeY - this._camEyeYCur) * rigDamp;
 
-    // Subtle 1st-person organic heel-strike stride bob, micro-roll & landing pitch nod
+    // Subtle 1st-person organic heel-strike stride bob, micro-roll & sprint lean-pitch / landing nod
     // Strictly zeroed when idle, airborne, in vehicles, or in Photo Mode
     const isFpWalkContext = this.cameraMode === 'firstPerson' && isWalkGrounded;
     const isFpWalking = isFpWalkContext && absWalkSpd > 0.35;
@@ -5168,13 +5233,15 @@ export class PlayerController {
       const fpSpdScale = isFpWalking
         ? clamp(absWalkSpd / 14, 0, 1.0) * (0.30 + 0.70 * clamp(this._strideBobBlend, 0, 1))
         : 0;
-      const rawFpBobY = (Math.sin(this.animTime * 2) - 0.22 * Math.cos(this.animTime * 4)) * 0.029 * fpSpdScale;
-      const targetHeadBobY = isFpWalking ? clamp(rawFpBobY, -0.036, 0.036) : 0;
-      const targetHeadBobSway = isFpWalking ? clamp(Math.cos(this.animTime) * 0.020 * fpSpdScale, -0.022, 0.022) : 0;
-      const targetFpRoll = isFpWalking ? clamp(Math.sin(this.animTime) * 0.0075 * fpSpdScale, -0.008, 0.008) : 0;
-      const stridePitchWave = isFpWalking ? (-Math.cos(this.animTime * 2) * 0.0065 * fpSpdScale) : 0;
+      const heelHarmonic = 0.22 + 0.08 * sBlend;
+      const rawFpBobY = (Math.sin(this.animTime * 2) - heelHarmonic * Math.cos(this.animTime * 4)) * (0.026 + 0.012 * sBlend) * fpSpdScale;
+      const targetHeadBobY = isFpWalking ? clamp(rawFpBobY, -0.042, 0.042) : 0;
+      const targetHeadBobSway = isFpWalking ? clamp(Math.cos(this.animTime) * (0.018 + 0.008 * sBlend) * fpSpdScale, -0.026, 0.026) : 0;
+      const targetFpRoll = isFpWalking ? clamp(Math.sin(this.animTime) * (0.0065 + 0.0035 * sBlend) * fpSpdScale, -0.010, 0.010) : 0;
+      const stridePitchWave = isFpWalking ? (-Math.cos(this.animTime * 2) * (0.0055 + 0.0035 * sBlend) * fpSpdScale) : 0;
+      const sprintLeanPitch = isFpWalking ? (-0.0045 * sBlend * fpSpdScale) : 0;
       const landNod = isFpWalkContext ? (-this._landFlex * 0.0085 * (0.5 + 0.5 * this._landImpact)) : 0;
-      const targetFpPitch = isFpWalkContext ? clamp(stridePitchWave + landNod, -0.012, 0.012) : 0;
+      const targetFpPitch = isFpWalkContext ? clamp(stridePitchWave + sprintLeanPitch + landNod, -0.014, 0.014) : 0;
 
       this._headBobY += (targetHeadBobY - this._headBobY) * bobDamp;
       this._headBobSway += (targetHeadBobSway - this._headBobSway) * bobDamp;
@@ -5186,15 +5253,27 @@ export class PlayerController {
       if (Math.abs(this._fpStridePitch) < 0.0001 && targetFpPitch === 0) this._fpStridePitch = 0;
     }
 
-    const isTpWalking = this.cameraMode !== 'firstPerson' && this._strideBobBlend > 0;
-    const strideAmpY = this.cameraMode === 'shoulder' ? 0.036 : 0.045;
-    const strideAmpX = this.cameraMode === 'shoulder' ? 0.022 : 0.028;
-    const targetStrideY = isTpWalking ? Math.sin(this.animTime * 2) * strideAmpY * this._strideBobBlend : 0;
-    const targetStrideX = isTpWalking ? Math.cos(this.animTime) * strideAmpX * this._strideBobBlend : 0;
-    this._strideBobY += (targetStrideY - this._strideBobY) * bobDamp;
-    this._strideBobX += (targetStrideX - this._strideBobX) * bobDamp;
-    if (Math.abs(this._strideBobY) < 0.0002 && targetStrideY === 0) this._strideBobY = 0;
-    if (Math.abs(this._strideBobX) < 0.0002 && targetStrideX === 0) this._strideBobX = 0;
+    if (isPhotoMode) {
+      this._strideBobY = 0;
+      this._strideBobX = 0;
+      this._otsStrideRoll = 0;
+    } else {
+      const isTpWalking = this.cameraMode !== 'firstPerson' && isWalkGrounded && this._strideBobBlend > 0;
+      const isOtsWalking = this.cameraMode === 'shoulder' && isWalkGrounded && absWalkSpd > 0.35 && this._strideBobBlend > 0;
+      const strideAmpY = this.cameraMode === 'shoulder' ? (0.030 + 0.016 * sBlend) : 0.045;
+      const strideAmpX = this.cameraMode === 'shoulder' ? (0.018 + 0.011 * sBlend) : 0.028;
+      const targetStrideY = isTpWalking ? Math.sin(this.animTime * 2) * strideAmpY * this._strideBobBlend : 0;
+      const targetStrideX = isTpWalking ? Math.cos(this.animTime) * strideAmpX * this._strideBobBlend : 0;
+      const targetOtsRoll = isOtsWalking
+        ? clamp(Math.sin(this.animTime) * (0.0032 + 0.0023 * sBlend) * clamp(this._strideBobBlend, 0, 1), -0.0055, 0.0055)
+        : 0;
+      this._strideBobY += (targetStrideY - this._strideBobY) * bobDamp;
+      this._strideBobX += (targetStrideX - this._strideBobX) * bobDamp;
+      this._otsStrideRoll += (targetOtsRoll - this._otsStrideRoll) * bobDamp;
+      if (Math.abs(this._strideBobY) < 0.0002 && targetStrideY === 0) this._strideBobY = 0;
+      if (Math.abs(this._strideBobX) < 0.0002 && targetStrideX === 0) this._strideBobX = 0;
+      if (Math.abs(this._otsStrideRoll) < 0.0001 && targetOtsRoll === 0) this._otsStrideRoll = 0;
+    }
 
     // Velocity & cornering look-ahead + elastic acceleration pullback / braking compression
     const leadCfg = CAM_LEAD_CONFIG[this.mode] || CAM_LEAD_CONFIG.walk;
@@ -5449,7 +5528,7 @@ export class PlayerController {
     this._camRoll += (targetCamRoll - this._camRoll) * (1 - Math.exp(-6.0 * dt));
 
     this.camera.lookAt(this._smoothLookAt);
-    const totalCamRoll = this._camRoll + jpShakeRoll + (isPhotoMode ? 0 : this._fpStrideRoll);
+    const totalCamRoll = this._camRoll + jpShakeRoll + (isPhotoMode ? 0 : this._fpStrideRoll + this._otsStrideRoll);
     if (Math.abs(totalCamRoll) > 0.0002) {
       this.camera.rotateZ(totalCamRoll);
     }

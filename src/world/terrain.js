@@ -987,7 +987,7 @@ export class CampusTerrain {
   // and render warm backlit leaf subsurface-scattering (SSS) translucency toward the sun
   patchTreeCanopyWind(mat) {
     if (!mat) return mat;
-    mat.customProgramCacheKey = () => 'cornell-tree-canopy-wind-sss-v3';
+    mat.customProgramCacheKey = () => 'cornell-tree-canopy-wind-sss-v4';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._grassUniforms.uTime;
       shader.uniforms.uWindStrength = this._grassUniforms.uWindStrength;
@@ -997,6 +997,7 @@ export class CampusTerrain {
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
       shader.uniforms.uGlintColor = this._waterUniforms.uGlintColor;
       shader.uniforms.uCanopySssStrength = this._terrainUniforms.uCanopySssStrength;
+      shader.uniforms.uAutumnLeafScatter = this._terrainUniforms.uAutumnLeafScatter;
 
       shader.vertexShader =
         `uniform float uTime;
@@ -1006,6 +1007,8 @@ export class CampusTerrain {
          varying vec3 vCanopyWorldPos;
          varying vec3 vCanopyWorldNormal;
          varying float vCanopyThinness;
+         varying float vCanopyTreeHash;
+         varying float vCanopyLocalHeight;
 ` + shader.vertexShader;
 
       shader.vertexShader = shader.vertexShader.replace(
@@ -1014,8 +1017,12 @@ export class CampusTerrain {
          float cHeight = clamp(position.y * 0.45 + 0.55, 0.0, 1.0);
          float cRadial = clamp(length(position.xz) * 0.95, 0.0, 1.0);
          vCanopyThinness = clamp(0.32 + 0.42 * cHeight + 0.36 * cRadial, 0.15, 1.0);
+         vCanopyLocalHeight = cHeight;
          #ifdef USE_INSTANCING
            vec2 cRootXZ = instanceMatrix[3].xz;
+           vec3 cHashQ = fract(vec3(cRootXZ.xyx) * 0.1031);
+           cHashQ += dot(cHashQ, cHashQ.yzx + 33.33);
+           vCanopyTreeHash = fract((cHashQ.x + cHashQ.y) * cHashQ.z);
            float cTravel = dot(cRootXZ, uWindDir) * 0.055 - uTime * 1.35;
            float cGust = (0.45 + 0.55 * uWindGust) * (0.55 + 0.45 * sin(cTravel) + 0.22 * sin(cTravel * 1.9 + 1.1));
            vec2 cCross = vec2(-uWindDir.y, uWindDir.x);
@@ -1039,6 +1046,7 @@ export class CampusTerrain {
            vCanopyWorldPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
            vCanopyWorldNormal = normalize(mat3(modelMatrix) * cBasis * objectNormal);
          #else
+           vCanopyTreeHash = 0.5;
            vCanopyWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
            vCanopyWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
          #endif`
@@ -1049,10 +1057,39 @@ export class CampusTerrain {
          uniform float uSnowBlend;
          uniform vec3 uGlintColor;
          uniform float uCanopySssStrength;
+         uniform float uAutumnLeafScatter;
          varying vec3 vCanopyWorldPos;
          varying vec3 vCanopyWorldNormal;
          varying float vCanopyThinness;
+         varying float vCanopyTreeHash;
+         varying float vCanopyLocalHeight;
 ` + shader.fragmentShader;
+
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         if (uAutumnLeafScatter > 0.005 && uSnowBlend < 0.85) {
+           float canopyLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+           float isConifer = (1.0 - smoothstep(0.105, 0.165, canopyLuma))
+             * smoothstep(0.005, 0.035, diffuseColor.g - diffuseColor.r * 1.05);
+           float deciduousGate = (1.0 - isConifer)
+             * smoothstep(0.005, 0.18, uAutumnLeafScatter)
+             * (1.0 - smoothstep(0.55, 0.85, uSnowBlend));
+           if (deciduousGate > 0.005) {
+             float subHash = fract(vCanopyTreeHash * 7.319 + 0.17);
+             vec3 autumnArchetype = vCanopyTreeHash < 0.34
+               ? mix(${glslColor('#b8261a')}, ${glslColor('#d9481e')}, subHash)
+               : (vCanopyTreeHash < 0.68
+                 ? mix(${glslColor('#8f3e1b')}, ${glslColor('#a85224')}, subHash)
+                 : mix(${glslColor('#d89b24')}, ${glslColor('#e6b83a')}, subHash));
+             float crownElev = clamp(normalize(vCanopyWorldNormal).y * 0.55 + 0.45, 0.0, 1.0);
+             float crownTopWeight = clamp(crownElev * 0.65 + vCanopyLocalHeight * 0.35, 0.0, 1.0);
+             autumnArchetype *= mix(vec3(0.76, 0.72, 0.70), vec3(1.12, 1.05, 0.94), crownTopWeight);
+             float autumnMix = clamp(deciduousGate * mix(0.62, 0.84, fract(vCanopyTreeHash * 13.7)), 0.0, 0.86);
+             diffuseColor.rgb = mix(diffuseColor.rgb, autumnArchetype, autumnMix);
+           }
+         }`
+      );
 
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -1365,23 +1402,25 @@ export class CampusTerrain {
       const forestT = (1 - smoothstep(8, 34, wd)) * smoothstep(0.12, 0.3, slope + (wd < 18 ? 0.12 : 0));
       tmp.lerp(cRiparian, 0.65 * forestT);
 
-      // Horizontal shale bedding bands give the cliffs their stacked-ledge look
+      // Horizontal shale bedding bands give the cliffs their stacked-ledge look, feathered gently near waterlines
       const rockT = smoothstep(0.32, 0.78, slope);
+      const rockWaterFeather = 0.52 + 0.48 * smoothstep(0.4, 5.5, wd);
       if (rockT > 0) {
         const bedding = 0.88 + 0.16 * (0.5 + 0.5 * Math.sin(h * 2.3 + wx * 0.011 + Math.sin(wz * 0.05) * 0.8));
         rock.copy(cGorgeRock).lerp(cDeepGorge, smoothstep(-10, -40, h) * 0.75).multiplyScalar(bedding);
-        tmp.lerp(rock, rockT);
+        tmp.lerp(rock, rockT * rockWaterFeather);
       }
 
-      // Wet Devonian shale / silt / cobble banks right at the waterline
-      const bankT = 1 - smoothstep(0, 7, wd);
+      // Wet Devonian shale / talus / silt / cobble banks smoothly transitioning from cliff base into the waterline
+      const bankT = 1 - smoothstep(0, 7.5, wd);
       if (bankT > 0) {
         const m1 = 0.5 + 0.5 * Math.sin(wx * 0.37 + wz * 0.29 + Math.sin(wz * 0.13) * 1.7);
         const m2 = 0.5 + 0.5 * Math.cos(wx * 0.91 - wz * 0.83 + Math.sin(wx * 0.41) * 1.4);
         const pebble = 0.5 + 0.5 * Math.sin(wx * 1.73 + wz * 1.47 + m2 * 3.1);
         bankCol.copy(cBankSlate).lerp(cBankSilt, m1);
         bankCol.lerp(cBankCobble, smoothstep(0.56, 0.94, pebble * m2) * 0.68);
-        tmp.lerp(bankCol, 0.82 * bankT);
+        const talusWeight = Math.min(0.86, (0.76 + 0.14 * rockT) * bankT);
+        tmp.lerp(bankCol, talusWeight);
       }
 
       baseColors[i * 3] = tmp.r;
@@ -1759,7 +1798,7 @@ export class CampusTerrain {
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v15';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v16';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._terrainUniforms.uTime;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
@@ -1904,14 +1943,29 @@ export class CampusTerrain {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+         float waterDistM = vWaterDist * 8.0;
+         float rimNoise = groundNoise(vWorldPos.xz * 0.48 + 4.3) * 0.62
+           + groundNoise(vWorldPos.xz * 1.35 - 9.1) * 0.38;
          float rockUp = clamp(normalize(vWorldNormal).y, 0.0, 1.0);
-         float rockMask = (1.0 - smoothstep(0.72, 0.92, rockUp)) * vCliff;
+         float rawRockMask = (1.0 - smoothstep(0.72, 0.92, rockUp)) * vCliff;
+         float cliffWaterNoise = groundNoise(vWorldPos.xz * 0.22 + 7.9) * 0.58 + rimNoise * 0.42;
+         float cliffWaterReach = 5.5 + (cliffWaterNoise - 0.5) * 1.4;
+         float cliffWaterApron = (1.0 - smoothstep(0.4, max(1.2, cliffWaterReach), waterDistM)) * vCliff;
+         float waterlineFeather = mix(0.62, 1.0, smoothstep(0.4, 3.8, waterDistM + (cliffWaterNoise - 0.5) * 0.9));
+         float rockMask = rawRockMask * waterlineFeather;
+         float cliffWaterBlend = clamp(cliffWaterApron * (0.45 + 0.55 * rawRockMask), 0.0, 1.0);
          float terrainFoot = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z));
          float terrainDist = distance(cameraPosition, vWorldPos);
          float wetAmount = uRainWet * (1.0 - uSnowBlend);
          if (rockMask > 0.001) {
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * shaleStrata(vWorldPos, rockUp), rockMask);
            totalEmissiveRadiance *= 1.0 - 0.6 * rockMask;
+         }
+         if (cliffWaterBlend > 0.005) {
+           vec3 talusCol = mix(${glslColor('#35373a')}, ${glslColor('#4f4b42')}, smoothstep(0.22, 0.80, cliffWaterNoise));
+           talusCol *= mix(vec3(1.0), vec3(0.68, 0.71, 0.75), clamp(wetAmount * 0.75 + (1.0 - smoothstep(0.4, 2.8, waterDistM)) * 0.45, 0.0, 1.0));
+           vec3 winterTalus = mix(talusCol, ${glslColor('#7e8d9c')}, uSnowBlend * 0.45);
+           diffuseColor.rgb = mix(diffuseColor.rgb, winterTalus, cliffWaterBlend * mix(0.58, 0.28, uSnowBlend));
          }
          // Fall Creek & Cascadilla waterfall-zone cliff bryophyte moss, crustose lichen & spray-dampened rock
          float wfSpray = clamp(vWaterfallSpray, 0.0, 1.0);
@@ -2000,6 +2054,7 @@ export class CampusTerrain {
          float mowedWeight = 0.0;
          vec2 mowerDir = vec2(0.0, 1.0);
          float autumnLeafWeight = 0.0;
+         float understoryMulch = 0.0;
          float walkwaySlope = 0.0;
          float borderZone = 0.0;
          float turfMicroFade = (1.0 - smoothstep(14.0, 36.0, terrainDist))
@@ -2118,9 +2173,27 @@ export class CampusTerrain {
                diffuseColor.rgb = mix(diffuseColor.rgb, flwCol, flwDot * flwAppear * flwFade * meadowMask * uSpringBloom * 0.88);
              }
            }
+           // Wooded canopy floor damp humic mulch darkening (keeps manicured quads clean; masked by winter snow)
+           float canopyZone = smoothstep(0.32, 0.78, groundNoise(vWorldPos.xz * 0.036 + 11.4) * 0.62 + vCliff * 0.48);
+           float mulchCoarse = mix(0.5, groundNoise(vWorldPos.xz * 0.095 + 23.4), fMeso);
+           float mulchFine = mix(0.5, groundNoise(vWorldPos.xz * 0.48 - 14.2), fMicro);
+           float mulchNoise = clamp(mulchCoarse * 0.62 + mulchFine * 0.38, 0.0, 1.0);
+           float mulchPatch = smoothstep(0.28, 0.76, mulchNoise);
+           float mHoLibe = clamp(
+             quadBoxMask(qPos, vec2(-68.0, 32.0), vec2(22.0, 148.0), 6.5)
+             + quadBoxMask(qPos, vec2(-210.0, -110.0), vec2(-96.0, 110.0), 6.5),
+             0.0, 1.0
+           );
+           float quadCleanGuard = (1.0 - mMask * 0.78) * (1.0 - mHoLibe * 0.78);
+           understoryMulch = clamp(canopyZone * mulchPatch * turfMask * quadCleanGuard * (1.0 - uSnowBlend), 0.0, 1.0);
+           if (understoryMulch > 0.005) {
+             vec3 mulchCol = mix(${glslColor('#33261b')}, ${glslColor('#453424')}, mulchNoise);
+             mulchCol *= mix(vec3(1.0), vec3(0.64, 0.60, 0.56), wetAmount);
+             diffuseColor.rgb = mix(diffuseColor.rgb, mulchCol, clamp(understoryMulch * (0.42 + 0.16 * wetAmount), 0.0, 0.62));
+             diffuseColor.rgb *= 1.0 - understoryMulch * (0.08 + 0.10 * wetAmount);
+           }
            // Autumn fallen maple leaf litter weighted toward wooded canopy zones and low-slope trail/path margins
            if (uAutumnLeafScatter > 0.005) {
-             float canopyZone = smoothstep(0.32, 0.78, groundNoise(vWorldPos.xz * 0.036 + 11.4) * 0.62 + vCliff * 0.48);
              float edgeMargin = clamp((1.0 - mMask) * 0.72 + mMask * (1.0 - mMask) * 1.4, 0.0, 1.0);
              float slopeMargin = smoothstep(0.84, 0.94, rockUp) * (1.0 - smoothstep(0.955, 0.996, rockUp));
              float litterWeight = clamp(0.24 + 0.58 * canopyZone * edgeMargin + 0.32 * slopeMargin, 0.0, 1.0);
@@ -2288,14 +2361,13 @@ export class CampusTerrain {
              diffuseColor.rgb *= 1.0 - wheelTrackBand * 0.22 - wheelTrackEdge * 0.10;
            }
          }
-         // Dark capillary-rise wet stone/bank rim within 0..2.2m of Beebe Lake & gorge waterlines (active even in clear weather)
-         float waterDistM = vWaterDist * 8.0;
-         float rimNoise = groundNoise(vWorldPos.xz * 0.48 + 4.3) * 0.62
-           + groundNoise(vWorldPos.xz * 1.35 - 9.1) * 0.38;
-         float rimReach = 2.2 + 0.55 * wetAmount + (rimNoise - 0.5) * 0.65;
-         float capillaryRim = (1.0 - smoothstep(0.22, max(0.55, rimReach), waterDistM)) * (1.0 - uSnowBlend * 0.88);
+         // Dark capillary-rise wet stone/bank rim within 0..2.4m (albedo) and 0..3.0m (roughness) of Beebe Lake & gorge waterlines
+         float rimReach = 2.4 + 0.60 * wetAmount + (rimNoise - 0.5) * 0.70;
+         float capillaryRim = (1.0 - smoothstep(0.18, max(0.65, rimReach), waterDistM)) * (1.0 - uSnowBlend * 0.88);
+         float capillaryRoughRim = (1.0 - smoothstep(0.0, max(1.0, 3.0 + 0.45 * wetAmount + (rimNoise - 0.5) * 0.65), waterDistM))
+           * (1.0 - uSnowBlend * 0.82);
          if (capillaryRim > 0.005) {
-           float rimDarken = mix(0.32, 0.48, clamp((1.0 - smoothstep(0.0, 1.4, waterDistM)) * 0.65 + rockMask * 0.35, 0.0, 1.0));
+           float rimDarken = mix(0.28, 0.46, clamp((1.0 - smoothstep(0.0, 1.6, waterDistM)) * 0.65 + rockMask * 0.35, 0.0, 1.0));
            diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0 - rimDarken * 1.04, 1.0 - rimDarken, 1.0 - rimDarken * 0.92), capillaryRim);
          }
          // Sparkling winter hoarfrost / frozen-spray shoreline rim along Beebe Lake & gorge banks
@@ -2368,9 +2440,22 @@ export class CampusTerrain {
            float jointRough = mix(0.95, 0.98, shoulderGrit);
            tBaseRough = mix(tBaseRough, jointRough, clamp(slabJointMask * 0.92, 0.0, 0.95));
          }
-         float tWetMask = clamp(max(max(max(wetAmount * (0.55 + 0.45 * puddle), capillaryRim * 0.82), curbWetPool * 0.92), slabJointWet * 0.88), 0.0, 1.0);
-         float tWetRough = mix(0.32, 0.12, clamp(puddle * wetAmount + capillaryRim * 0.45 + curbWetPool * 0.68 + slabJointWet * 0.55, 0.0, 1.0));
+         if (understoryMulch > 0.005) {
+           float dryMulchRough = mix(0.92, 0.96, microRough);
+           tBaseRough = mix(tBaseRough, dryMulchRough, understoryMulch * 0.85);
+         }
+         if (cliffWaterBlend > 0.005) {
+           float talusRough = mix(0.76, 0.88, cliffWaterNoise);
+           tBaseRough = mix(tBaseRough, talusRough, cliffWaterBlend * 0.65);
+         }
+         float capillaryWetMask = max(capillaryRim * 0.84, capillaryRoughRim * 0.68);
+         float tWetMask = clamp(max(max(max(wetAmount * (0.55 + 0.45 * puddle), capillaryWetMask), curbWetPool * 0.92), slabJointWet * 0.88), 0.0, 1.0);
+         float tWetRough = mix(0.34, 0.12, clamp(puddle * wetAmount + capillaryRim * 0.48 + capillaryRoughRim * 0.24 + curbWetPool * 0.68 + slabJointWet * 0.55, 0.0, 1.0));
          roughnessFactor = mix(tBaseRough, tWetRough, tWetMask);
+         if (understoryMulch > 0.005 && wetAmount > 0.005) {
+           float humicRough = mix(0.56, 0.44, clamp(wetAmount * (0.65 + 0.35 * puddle), 0.0, 1.0));
+           roughnessFactor = mix(roughnessFactor, humicRough, clamp(understoryMulch * wetAmount * (1.0 - puddle * 0.55) * 0.85, 0.0, 0.85));
+         }
          float wetStoneApron = clamp(rockFacetMask * 0.72 + slabApronMask * (1.0 - slabJointMask) * 0.65, 0.0, 1.0) * wetAmount;
          if (wetStoneApron > 0.005) {
            roughnessFactor = mix(roughnessFactor, mix(0.18, 0.10, clamp(rockFacetMask + curbWetPool * 0.6, 0.0, 1.0)), wetStoneApron * 0.72);

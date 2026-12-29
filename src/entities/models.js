@@ -161,6 +161,27 @@ function getFurBumpTexture() {
   return _cachedFurTex;
 }
 
+let _cachedFurRoughTex;
+function getFurRoughnessTexture() {
+  if (_cachedFurRoughTex !== undefined) return _cachedFurRoughTex;
+  _cachedFurRoughTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = 'rgb(240,240,240)';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 640; i++) {
+      const x = (i * 53) % w;
+      const y = (i * 97) % h;
+      const v = 228 + ((i * 19) % 23);
+      ctx.strokeStyle = `rgb(${v},${v},${v})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + ((i % 3) - 1) * 2, y + 6);
+      ctx.stroke();
+    }
+  }, { linear: true, repeatX: 3, repeatY: 3 });
+  return _cachedFurRoughTex;
+}
+
 let _cachedKnitTex;
 function getKnitRibTexture() {
   if (_cachedKnitTex !== undefined) return _cachedKnitTex;
@@ -733,20 +754,26 @@ export function createTouchdownBear() {
   group.name = 'TouchdownBear';
 
   const furTex = getFurBumpTexture();
+  const furRoughTex = getFurRoughnessTexture();
   const knitTex = getKnitRibTexture();
   const brushedTex = getBrushedMetalTexture();
 
-  const redHoodieMat = new THREE.MeshStandardMaterial({
+  const redHoodieMat = new THREE.MeshPhysicalMaterial({
     color: PALETTE.carnelian,
-    roughness: 0.78,
-    metalness: 0.05,
-    ...(knitTex ? { bumpMap: knitTex, bumpScale: 0.012 } : {}),
+    roughness: 0.80,
+    metalness: 0.02,
+    envMapIntensity: 0.62,
+    sheen: 0.42,
+    sheenRoughness: 0.78,
+    sheenColor: 0xffd6d6,
+    ...(knitTex ? { bumpMap: knitTex, bumpScale: 0.013 } : {}),
   });
   const redRibMat = new THREE.MeshStandardMaterial({
     color: PALETTE.carnelianDark,
-    roughness: 0.85,
-    metalness: 0.05,
-    ...(knitTex ? { bumpMap: knitTex, bumpScale: 0.016 } : {}),
+    roughness: 0.90,
+    metalness: 0.02,
+    envMapIntensity: 0.50,
+    ...(knitTex ? { bumpMap: knitTex, bumpScale: 0.020 } : {}),
   });
   const whiteMat = new THREE.MeshStandardMaterial({
     color: PALETTE.white,
@@ -756,7 +783,9 @@ export function createTouchdownBear() {
   const joggerMat = new THREE.MeshStandardMaterial({
     color: PALETTE.charcoal,
     roughness: 0.88,
-    metalness: 0.04,
+    metalness: 0.03,
+    envMapIntensity: 0.52,
+    ...(knitTex ? { bumpMap: knitTex, bumpScale: 0.008 } : {}),
   });
   const blackMat = new THREE.MeshStandardMaterial({
     color: PALETTE.jetBlack,
@@ -765,15 +794,19 @@ export function createTouchdownBear() {
   });
   const furMat = new THREE.MeshStandardMaterial({
     color: PALETTE.bearBrown,
-    roughness: 0.86,
-    metalness: 0.02,
-    ...(furTex ? { bumpMap: furTex, bumpScale: 0.014, roughnessMap: furTex } : {}),
+    roughness: furRoughTex ? 0.98 : 0.94,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+    ...(furTex ? { bumpMap: furTex, bumpScale: 0.018 } : {}),
+    ...(furRoughTex ? { roughnessMap: furRoughTex } : {}),
   });
   const tanFurMat = new THREE.MeshStandardMaterial({
     color: PALETTE.bearTan,
-    roughness: 0.83,
-    metalness: 0.02,
-    ...(furTex ? { bumpMap: furTex, bumpScale: 0.012, roughnessMap: furTex } : {}),
+    roughness: furRoughTex ? 0.94 : 0.90,
+    metalness: 0.0,
+    envMapIntensity: 0.48,
+    ...(furTex ? { bumpMap: furTex, bumpScale: 0.014 } : {}),
+    ...(furRoughTex ? { roughnessMap: furRoughTex } : {}),
   });
   const silverMat = new THREE.MeshStandardMaterial({
     color: PALETTE.chrome,
@@ -1279,6 +1312,7 @@ export function createTouchdownBear() {
   jetpackGroup.add(jpLedBezel);
 
   const jpLedColors = [0x1ce076, 0xffb000, 0xff2b2b];
+  const jpLeds = [];
   for (let i = 0; i < jpLedColors.length; i++) {
     const ledMat = new THREE.MeshStandardMaterial({
       color: jpLedColors[i],
@@ -1287,10 +1321,12 @@ export function createTouchdownBear() {
       roughness: 0.2,
       metalness: 0.2,
     });
+    ledMat.userData._baseEmissive = 1.5;
     const led = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.016, 0.012), ledMat);
     led.position.set((i - 1) * 0.044, 0.098, 0.069);
     led.userData.noShadow = true;
     jetpackGroup.add(led);
+    jpLeds.push(led);
   }
 
   // Twin circular pressure-gauge dials near the top of the chassis bridge
@@ -1592,6 +1628,7 @@ export function createTouchdownBear() {
     brows,
     jetpackGroup,
     jpHoverLed: jpStatusCore,
+    jpLeds,
     jpNeedle: jpNeedles[0],
     jpNeedles,
     nozzleL,

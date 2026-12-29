@@ -585,6 +585,8 @@ export class CampusHUD {
     this._passportFrame = 0;
     this._passportInitialized = false;
     this._passportOpen = false;
+    this._settingsOpen = false;
+    this._regionEnterTimer = null;
     const savedPhotoFilter = readStorage(PHOTO_FILTER_KEY);
     this.photoFilter = VALID_PHOTO_FILTERS.has(savedPhotoFilter) ? savedPhotoFilter : 'natural';
     const savedPhotoVignette = readStorage(PHOTO_VIGNETTE_KEY);
@@ -820,13 +822,19 @@ export class CampusHUD {
   }
 
   _setSettingsOpen(open) {
+    const next = Boolean(open);
     const { settingsDrawer, settingsBtn } = this._el;
-    if (!open) this._blurInsideModal(settingsDrawer);
-    if (open) this._clearPassportToast();
-    settingsDrawer.style.display = open ? 'block' : 'none';
-    settingsBtn.classList.toggle('open', open);
-    settingsBtn.setAttribute('aria-expanded', String(open));
-    document.body.classList.toggle('settings-open', open);
+    this._settingsOpen = next;
+    if (!next) this._blurInsideModal(settingsDrawer);
+    if (next) this._clearPassportToast();
+    if (settingsDrawer) {
+      settingsDrawer.classList.toggle('open', next);
+      settingsDrawer.setAttribute('aria-hidden', String(!next));
+      settingsDrawer.inert = !next;
+    }
+    settingsBtn?.classList.toggle('open', next);
+    settingsBtn?.setAttribute('aria-expanded', String(next));
+    document.body.classList.toggle('settings-open', next);
     this._syncHudAnchors();
   }
 
@@ -854,7 +862,9 @@ export class CampusHUD {
       this._lastHeading = heading;
       const pct = ((heading - COMPASS_TAPE_START) / COMPASS_TAPE_DEG) * 100;
       this._el.compassTape.style.transform = `translate3d(${-pct.toFixed(3)}%, 0, 0)`;
-      this._setText('compassHeading', `${String(Math.round(heading) % 360).padStart(3, '0')}°`);
+      const deg = Math.round(heading) % 360;
+      const cardinal = COMPASS_8[Math.round(deg / 45) % 8];
+      this._setText('compassHeading', `${cardinal} ${String(deg).padStart(3, '0')}°`);
     }
 
     this._placePip('pipMcgraw', camera, heading, MCGRAW_X, MCGRAW_Z);
@@ -932,7 +942,7 @@ export class CampusHUD {
 
   _hasOpenModalOrSettings() {
     if (this._searchOpen || this._mapOpen || this._recordsOpen || this._passportOpen) return true;
-    if (this._el.settingsDrawer && this._el.settingsDrawer.style.display !== 'none') return true;
+    if (this._settingsOpen) return true;
     const eggs = document.getElementById('eggs-modal');
     if (eggs && eggs.style.display && eggs.style.display !== 'none') return true;
     const help = document.getElementById('help-modal');
@@ -1681,13 +1691,13 @@ export class CampusHUD {
     });
 
     // Top-right Settings drawer toggle
-    const { settingsBtn, settingsDrawer, settingsWrap } = this._el;
+    const { settingsBtn, settingsWrap } = this._el;
     settingsBtn.addEventListener('click', () => {
-      this._setSettingsOpen(settingsDrawer.style.display === 'none');
+      this._setSettingsOpen(!this._settingsOpen);
       settingsBtn.blur();
     });
     document.addEventListener('pointerdown', (e) => {
-      if (settingsDrawer.style.display !== 'none' && !settingsWrap.contains(e.target)) {
+      if (this._settingsOpen && !settingsWrap.contains(e.target)) {
         this._setSettingsOpen(false);
       }
     });
@@ -3822,6 +3832,13 @@ export class CampusHUD {
     const next = Boolean(hidden) && this.photoMode;
     this._photoUiHidden = next;
     document.body.classList.toggle('photo-ui-hidden', next);
+    const bar = this._el.photoBar || document.getElementById('photo-bar');
+    if (bar) {
+      const barHidden = !this.photoMode || next;
+      if (barHidden) this._blurInsideModal(bar);
+      bar.setAttribute('aria-hidden', String(barHidden));
+      bar.inert = barHidden;
+    }
     if (this._el.photoHideUiBtn) {
       this._el.photoHideUiBtn.classList.toggle('active', next);
       this._el.photoHideUiBtn.setAttribute('aria-pressed', String(next));
@@ -3843,8 +3860,11 @@ export class CampusHUD {
       this._el.photoBtn.classList.toggle('active', next);
       this._el.photoBtn.setAttribute('aria-pressed', String(next));
     }
-    const bar = document.getElementById('photo-bar');
-    if (bar) bar.style.display = next ? 'flex' : 'none';
+    const bar = this._el.photoBar || document.getElementById('photo-bar');
+    if (bar) {
+      bar.setAttribute('aria-hidden', String(!next));
+      bar.inert = !next;
+    }
     const camera = this._lastCamera;
     const renderer = this._lastRenderer || window.__CORNELL__?.renderer;
     if (next) {
@@ -4297,6 +4317,17 @@ export class CampusHUD {
       this.showBanner('ENTERING', zone.name.toUpperCase(), zone.sub, 3000);
       if (prevZoneId !== null) {
         this._postZoneChat(zone.id);
+        const locCard = this._el.locCard;
+        if (locCard) {
+          locCard.classList.remove('region-entering');
+          void locCard.offsetWidth;
+          locCard.classList.add('region-entering');
+          clearTimeout(this._regionEnterTimer);
+          this._regionEnterTimer = setTimeout(() => {
+            this._regionEnterTimer = null;
+            locCard.classList.remove('region-entering');
+          }, 1100);
+        }
       }
       // The spawn zone is recorded without a toast so it doesn't compete with the boot banner
       this._discoverZone(zone, prevZoneId === null);

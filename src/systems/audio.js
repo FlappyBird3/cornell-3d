@@ -141,6 +141,7 @@ const BEEBE_LAKE_ANCHORS = [
 const COLLEGETOWN_ANCHORS = [
   [-135, 635],
   [-92, 616],
+  [-65, 535], // Collegetown bridge-approach anchor
 ];
 const QUAD_ANCHORS = [
   [10, -135],    // Arts Quad
@@ -157,6 +158,8 @@ const CAMPUS_MURMUR_ANCHORS = [
   [10, -115, 0.95], // Arts Quad
   [560, -75, 0.62], // Ag Quad (secondary)
   [135, 355, 0.58], // Engineering Quad (secondary)
+  [-92, 616, 0.72], // Collegetown cafe / College Ave bustle
+  [-65, 535, 0.55], // Collegetown bridge approach
 ];
 const CANOPY_ANCHORS = [
   [10, -135],   // Arts Quad elms
@@ -337,7 +340,7 @@ export class AudioEngine {
     this._lastChimeHour = -1;
     this._ambientCheckAccum = 0;
     this._gorgeCheckAccum = 0;
-    this._zoneSmooth = { gorge: 0, lake: 0, collegetown: 0, quad: 0, garden: 0, campus: 1 };
+    this._zoneSmooth = { gorge: 0, lake: 0, collegetown: 0, quad: 0, garden: 0, murmur: 0, campus: 1 };
     this._zonePresenceDuck = 1;
     this._lifeTimer = 2.8 + Math.random() * 2.5;
     this._hawkTimer = 12 + Math.random() * 15;
@@ -869,7 +872,7 @@ export class AudioEngine {
           this._smoothParam(this.lakeGain.gain, Math.min(0.042, 0.042 * lw), now, 0.18);
         }
         if (this.townGain) {
-          const tw = this._soundscapeState.weights.collegetown;
+          const tw = Math.sin(Math.max(0, Math.min(1, this._soundscapeState.weights.collegetown)) * Math.PI * 0.5);
           this._smoothParam(this.townGain.gain, Math.min(0.026, 0.026 * tw), now, 0.18);
         }
         if (this.leafRustleGain) {
@@ -881,7 +884,7 @@ export class AudioEngine {
         if (this.cricketBedGain) {
           this._smoothParam(this.cricketBedGain.gain, this._lastCricketBedTarget, now, 0.18);
         }
-        this._gorgeCheckAccum = 0.25;
+        this._gorgeCheckAccum = 0.12;
         this._applyWindBus(now);
         if (this.ctx.state === 'suspended') {
           this.ctx.resume().catch(() => {});
@@ -2044,10 +2047,11 @@ export class AudioEngine {
 
     // 1. Spatial soundscape zone weights (Fall Creek/Cascadilla Gorge, Beebe Lake, Collegetown, Arts/Ag Quads, Botanic Gardens)
     this._gorgeCheckAccum += dt;
-    if (this._gorgeCheckAccum >= 0.25) {
+    if (this._gorgeCheckAccum >= 0.12) {
       const zoneDt = Math.min(1.0, Math.max(0.01, this._gorgeCheckAccum));
       this._gorgeCheckAccum = 0;
-      const zoneAlpha = 1 - Math.exp(-zoneDt / 0.55);
+      const zoneAlpha = 1 - Math.exp(-zoneDt / 0.65);
+      const equalPower = (w) => Math.sin(Math.max(0, Math.min(1, w)) * Math.PI * 0.5);
       const groundY = cornell?.terrain?.getHeight
         ? cornell.terrain.getHeight(playerPos.x, playerPos.z)
         : playerPos.y;
@@ -2101,15 +2105,15 @@ export class AudioEngine {
         ? Math.min(1, (1 - smooth01(0, 230, lakeMinDist)) * zoneAltAtten * water.lake)
         : 0;
 
-      // Collegetown café / College Ave street hum (radius 210m, smooth continuous night curve)
+      // Collegetown café / College Ave street hum (radius 235m, smooth continuous night curve)
       let townMinDist = Infinity;
       for (let i = 0; i < COLLEGETOWN_ANCHORS.length; i++) {
         const d = Math.hypot(playerPos.x - COLLEGETOWN_ANCHORS[i][0], playerPos.z - COLLEGETOWN_ANCHORS[i][1]);
         if (d < townMinDist) townMinDist = d;
       }
       const townNightCurve = 1.0 - 0.55 * nightAmt;
-      const rawTownWeight = townMinDist < 210
-        ? (1 - smooth01(0, 210, townMinDist)) * zoneAltAtten * townNightCurve
+      const rawTownWeight = townMinDist < 235
+        ? (1 - smooth01(0, 235, townMinDist)) * zoneAltAtten * townNightCurve
         : 0;
 
       // Arts, Ag, Engineering Quads & Libe Slope open-lawn proximity (radius 155m)
@@ -2168,7 +2172,8 @@ export class AudioEngine {
       this._zonePresenceDuck = 1 - 0.34 * zonePresence;
 
       if (this.gorgeGain) {
-        const targetGorge = Math.min(0.086, 0.075 * gorgeWeight * water.gorge);
+        const gorgeCurve = equalPower(gorgeWeight);
+        const targetGorge = Math.min(0.086, 0.075 * gorgeCurve * water.gorge);
         this._smoothParam(this.gorgeGain.gain, targetGorge, nowCtx, 0.35);
         if (this.gorgeFilter) {
           // Air absorption: crisp 1150 Hz spray within 35 m, muffled 420 Hz rumble by 180 m
@@ -2191,7 +2196,8 @@ export class AudioEngine {
       }
 
       if (this.townGain) {
-        const targetTown = Math.min(0.026, 0.026 * townWeight);
+        const townCurve = equalPower(townWeight);
+        const targetTown = Math.min(0.026, 0.026 * townCurve);
         this._smoothParam(this.townGain.gain, targetTown, nowCtx, 0.35);
       }
       if (this.townFilter) {
@@ -2204,12 +2210,12 @@ export class AudioEngine {
         const weatherType = cornell?.weather?.weather || 'clear';
         const rainAtten = weatherType === 'rain' ? 0.18 : Math.max(0.18, 1 - this._rainLevel * 2.2);
         const seasonAtten = season === 'winter' ? 0.32 : (season === 'autumn' ? 1.05 : 1.0);
-        const openWeight = Math.max(quadWeight, gardenWeight);
+        const openCurve = equalPower(Math.max(quadWeight, gardenWeight));
         const swellA = 0.5 + 0.5 * Math.sin(this._breezePhase * 0.52 + 0.9);
         const swellB = 0.5 + 0.5 * Math.sin(this._breezePhase * 1.13 + 2.1);
         const gust = 0.42 + 0.58 * swellA * (0.68 + 0.32 * swellB);
         const targetBreeze = this.enabled
-          ? Math.min(0.010, 0.0092 * openWeight * seasonAtten * rainAtten * gust)
+          ? Math.min(0.010, 0.0092 * openCurve * seasonAtten * rainAtten * gust)
           : 0;
         this._lastQuadBreezeTarget = targetBreeze;
         this._smoothParam(this.quadBreezeGain.gain, targetBreeze, nowCtx, 0.45);
@@ -2219,13 +2225,13 @@ export class AudioEngine {
         }
       }
 
-      // Subtle daytime distant student-chatter / campus-life murmur near Ho Plaza, Arts, Ag & Engineering Quads
+      // Subtle daytime distant student-chatter / campus-life murmur near Ho Plaza, Quads & Collegetown
       if (this.murmurGain) {
         const weatherType = cornell?.weather?.weather || 'clear';
         const isRainingNow = this._rainLevel >= 0.08 || weatherType === 'rain';
         const h = this._timeHours;
         const dayCurve = smooth01(7.0, 10.5, h) * (1 - smooth01(16.5, 20.0, h));
-        let murmurProx = 0;
+        let rawMurmurProx = 0;
         if (this.enabled && dayCurve > 0.001 && !isRainingNow) {
           for (let i = 0; i < CAMPUS_MURMUR_ANCHORS.length; i++) {
             const a = CAMPUS_MURMUR_ANCHORS[i];
@@ -2233,16 +2239,19 @@ export class AudioEngine {
             if (d < 175) {
               const horiz = 1 - d / 175;
               const w = horiz * horiz * a[2];
-              if (w > murmurProx) murmurProx = w;
+              if (w > rawMurmurProx) rawMurmurProx = w;
             }
           }
         }
+        zs.murmur += (rawMurmurProx - zs.murmur) * zoneAlpha;
+        if (zs.murmur < 0.0005 && rawMurmurProx === 0) zs.murmur = 0;
+        const murmurCurve = equalPower(zs.murmur);
         let targetMurmur = 0;
-        if (murmurProx > 0) {
+        if (this.enabled && murmurCurve > 0.0005) {
           const seasonMult = season === 'winter' ? 0.55 : 1.0;
           const swell = 0.78 + 0.22 * Math.sin(this._breezePhase * 0.85 + 0.6);
           const chimesDuck = this.getActiveChimesInfo() ? 0.65 : 1.0;
-          targetMurmur = Math.min(0.015, 0.014 * murmurProx * zoneAltAtten * dayCurve * seasonMult * swell * chimesDuck);
+          targetMurmur = Math.min(0.015, 0.014 * murmurCurve * zoneAltAtten * dayCurve * seasonMult * swell * chimesDuck);
         }
         this._smoothParam(this.murmurGain.gain, targetMurmur, nowCtx, 0.42);
         if (this.murmurFilter) {
@@ -2279,22 +2288,23 @@ export class AudioEngine {
         }
       }
 
-      // Acoustic character: warm stone-canyon slapback in gorges, lush airy bloom in Botanic Gardens, crisp dry air on open quads
+      // Acoustic character: warm stone-canyon slapback in gorges, street-canyon warmth in Collegetown, lush airy bloom in Botanic Gardens, crisp dry air on open quads
       const gorgeFactor = cornell?.weather?.getExposureState?.()?.gorgeFactor || 0;
       const gorgeAcoustics = Math.min(1, Math.max(gorgeWeight, gorgeFactor));
+      const townAcoustics = Math.min(1, townWeight * (1 - gorgeAcoustics * 0.75));
       const gardenAcoustics = Math.min(1, gardenWeight * (1 - gorgeAcoustics));
-      const quadAcoustics = Math.min(1, quadWeight * (1 - gorgeAcoustics) * (1 - gardenAcoustics * 0.7));
+      const quadAcoustics = Math.min(1, quadWeight * (1 - gorgeAcoustics) * (1 - gardenAcoustics * 0.7) * (1 - townAcoustics * 0.7));
       const echoWet = this.enabled ? Math.min(0.14, 0.13 * gorgeAcoustics) : 0;
       if (this.acousticLowShelf) {
         this._smoothParam(
           this.acousticLowShelf.gain,
-          2.4 * gorgeAcoustics - 1.0 * quadAcoustics + 0.8 * gardenAcoustics,
+          2.4 * gorgeAcoustics + 1.1 * townAcoustics - 1.0 * quadAcoustics + 0.8 * gardenAcoustics,
           nowCtx,
           0.45
         );
         this._smoothParam(
           this.acousticHighShelf.gain,
-          -2.8 * gorgeAcoustics + 1.8 * quadAcoustics + 1.5 * gardenAcoustics,
+          -2.8 * gorgeAcoustics - 0.8 * townAcoustics + 1.8 * quadAcoustics + 1.5 * gardenAcoustics,
           nowCtx,
           0.45
         );
@@ -2304,7 +2314,9 @@ export class AudioEngine {
       const st = this._soundscapeState;
       st.acousticProfile = gorgeAcoustics > 0.35
         ? 'gorge'
-        : (gardenAcoustics > 0.35 ? 'garden' : (quadAcoustics > 0.35 ? 'open-quad' : 'campus'));
+        : (townAcoustics > 0.35
+          ? 'collegetown'
+          : (gardenAcoustics > 0.35 ? 'garden' : (quadAcoustics > 0.35 ? 'open-quad' : 'campus')));
       st.gorgeEchoWet = echoWet;
       st.weights.gorge = gorgeWeight;
       st.weights.lake = effectiveLakeWeight;
@@ -2662,21 +2674,82 @@ export class AudioEngine {
         ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.062);
         src.connect(filt).connect(ng).connect(this.masterGain);
         src.start(now, Math.random() * 1.5, 0.07);
+      }
 
-        // Subtle autumn dry-leaf crunch shimmer on grass/quad lawns
-        if (season === 'autumn' && !isRain) {
-          const leafSrc = this.ctx.createBufferSource();
-          leafSrc.buffer = this._noiseBuf;
-          const leafBp = this.ctx.createBiquadFilter();
-          leafBp.type = 'bandpass';
-          leafBp.frequency.setValueAtTime((3350 + Math.random() * 850) * parityMult, now);
-          leafBp.Q.value = 2.2;
-          const lg = this.ctx.createGain();
-          lg.gain.setValueAtTime(0.0001, now);
-          lg.gain.exponentialRampToValueAtTime(vol * 0.26, now + 0.005);
-          lg.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
-          leafSrc.connect(leafBp).connect(lg).connect(this.masterGain);
-          leafSrc.start(now, Math.random() * 1.5, 0.046);
+      // Seasonal autumn leaf-crunch (dry) & damp-leaf squish (rain) layers
+      if (season === 'autumn' && !isSnow) {
+        const leafFp = isFirstPerson ? 1.12 : 1.0;
+        const sprintLeafMult = isSprint ? 1.18 : 1.0;
+        if (!isRain) {
+          if (surface === 'grass') {
+            // Stage 1: crisp stem-snap bandpass transient (1900-2550 Hz, Q=1.9, 32 ms)
+            const snapSrc = this.ctx.createBufferSource();
+            snapSrc.buffer = this._noiseBuf;
+            const snapBp = this.ctx.createBiquadFilter();
+            snapBp.type = 'bandpass';
+            const snapBaseHz = (isSprint ? 2150 : 1960) + Math.random() * 340;
+            snapBp.frequency.setValueAtTime(Math.max(1900, Math.min(2550, snapBaseHz * parityMult)), now);
+            snapBp.Q.value = 1.9;
+            const snapG = this.ctx.createGain();
+            const snapPeak = Math.max(0.0002, Math.min(0.06, vol * 0.34 * sprintLeafMult * leafFp));
+            snapG.gain.setValueAtTime(0.0001, now);
+            snapG.gain.exponentialRampToValueAtTime(snapPeak, now + 0.004);
+            snapG.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+            snapSrc.connect(snapBp).connect(snapG).connect(this.masterGain);
+            snapSrc.start(now, Math.random() * 1.5, 0.04);
+
+            // Stage 2: papery leaf-scatter shimmer (3500-4900 Hz, Q=2.3, staggered 7-13 ms, 42 ms)
+            const leafT0 = now + 0.007 + Math.random() * 0.006;
+            const leafSrc = this.ctx.createBufferSource();
+            leafSrc.buffer = this._noiseBuf;
+            const leafBp = this.ctx.createBiquadFilter();
+            leafBp.type = 'bandpass';
+            const leafBaseHz = (isSprint ? 4050 : 3700) + Math.random() * 720;
+            leafBp.frequency.setValueAtTime(Math.max(3500, Math.min(4900, leafBaseHz * parityMult)), leafT0);
+            leafBp.Q.value = 2.3;
+            const lg = this.ctx.createGain();
+            const leafPeak = Math.max(0.0002, Math.min(0.06, vol * 0.30 * sprintLeafMult * leafFp));
+            lg.gain.setValueAtTime(0.0001, leafT0);
+            lg.gain.exponentialRampToValueAtTime(leafPeak, leafT0 + 0.005);
+            lg.gain.exponentialRampToValueAtTime(0.0001, leafT0 + 0.042);
+            leafSrc.connect(leafBp).connect(lg).connect(this.masterGain);
+            leafSrc.start(leafT0, Math.random() * 1.5, 0.05);
+          } else if (surface === 'bluestone' || surface === 'road') {
+            // Wind-blown scattered dry-leaf crackle on bluestone (~45%) and road (~25%)
+            const surfaceLeafScale = surface === 'bluestone' ? 0.45 : 0.25;
+            const scatterT0 = now + 0.005 + Math.random() * 0.005;
+            const scatterSrc = this.ctx.createBufferSource();
+            scatterSrc.buffer = this._noiseBuf;
+            const scatterBp = this.ctx.createBiquadFilter();
+            scatterBp.type = 'bandpass';
+            const scatterBaseHz = (isSprint ? 3950 : 3650) + Math.random() * 750;
+            scatterBp.frequency.setValueAtTime(Math.max(3500, Math.min(4900, scatterBaseHz * parityMult)), scatterT0);
+            scatterBp.Q.value = 2.3;
+            const sg = this.ctx.createGain();
+            const scatterPeak = Math.max(0.0002, Math.min(0.04, vol * 0.30 * surfaceLeafScale * sprintLeafMult * leafFp));
+            sg.gain.setValueAtTime(0.0001, scatterT0);
+            sg.gain.exponentialRampToValueAtTime(scatterPeak, scatterT0 + 0.004);
+            sg.gain.exponentialRampToValueAtTime(0.0001, scatterT0 + 0.036);
+            scatterSrc.connect(scatterBp).connect(sg).connect(this.masterGain);
+            scatterSrc.start(scatterT0, Math.random() * 1.5, 0.044);
+          }
+        } else if (surface === 'grass' || surface === 'bluestone') {
+          // Damp-leaf squish bandpass (850-1350 Hz, Q=1.2) during autumn rain
+          const squishScale = surface === 'grass' ? 1.0 : 0.65;
+          const squishSrc = this.ctx.createBufferSource();
+          squishSrc.buffer = this._noiseBuf;
+          const squishBp = this.ctx.createBiquadFilter();
+          squishBp.type = 'bandpass';
+          const squishBaseHz = (isSprint ? 1080 : 940) + Math.random() * 240;
+          squishBp.frequency.setValueAtTime(Math.max(850, Math.min(1350, squishBaseHz * parityMult)), now);
+          squishBp.Q.value = 1.2;
+          const sqg = this.ctx.createGain();
+          const squishPeak = Math.max(0.0002, Math.min(0.04, vol * 0.26 * squishScale * leafFp));
+          sqg.gain.setValueAtTime(0.0001, now);
+          sqg.gain.exponentialRampToValueAtTime(squishPeak, now + 0.009);
+          sqg.gain.exponentialRampToValueAtTime(0.0001, now + 0.056);
+          squishSrc.connect(squishBp).connect(sqg).connect(this.masterGain);
+          squishSrc.start(now, Math.random() * 1.5, 0.064);
         }
       }
 

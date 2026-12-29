@@ -19,7 +19,7 @@ import { buildRegion as buildAgQuadAthletics } from './world/regions/agQuadAthle
 import { buildRegion as buildWestCollegetown } from './world/regions/westCollegetown.js';
 import { buildStreetscape } from './world/streetscape.js';
 import { buildAllSectors, getSectorBuildingOverrides, updateSectorVisibility } from './world/sectors/index.js';
-import { optimizeStaticGroup, freezeStaticTransforms, markAnimatedObjects } from './world/optimizer.js';
+import { optimizeStaticGroup, freezeStaticTransforms, markAnimatedObjects, createDistanceCuller } from './world/optimizer.js';
 
 function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128) {
   const c = document.createElement('canvas');
@@ -42,9 +42,9 @@ function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128)
 }
 
 const QUALITY_PRESETS = {
-  high: { dprCap: 1.75, dprMin: 1.0, cameraFar: 1450, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 1.0, msaaSamples: 4 },
-  med: { dprCap: 1.25, dprMin: 0.85, cameraFar: 1400, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 0.78, msaaSamples: 0 },
-  eco: { dprCap: 1.0, dprMin: 0.75, cameraFar: 1320, shadowMoveDistSq: 9.0, sectorCullInterval: 10, postFx: false, bloomScale: 0.0, msaaSamples: 0 },
+  high: { dprCap: 1.75, dprMin: 1.0, cameraFar: 1450, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 1.0, bloomResScale: 0.75, detailCullScale: 1.2, msaaSamples: 4 },
+  med: { dprCap: 1.25, dprMin: 0.85, cameraFar: 1400, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 0.78, bloomResScale: 0.50, detailCullScale: 1.0, msaaSamples: 0 },
+  eco: { dprCap: 1.0, dprMin: 0.75, cameraFar: 1320, shadowMoveDistSq: 9.0, sectorCullInterval: 10, postFx: false, bloomScale: 0.0, bloomResScale: 0.0, detailCullScale: 0.72, msaaSamples: 0 },
 };
 
 function normalizeQualityTier(tier) {
@@ -184,7 +184,11 @@ async function init() {
     const { x: width, y: height } = postFxSize;
     composer.setPixelRatio(dpr);
     composer.setSize(width, height);
-    bloomPass.resolution.set(Math.max(1, Math.floor(width * dpr)), Math.max(1, Math.floor(height * dpr)));
+    const resScale = activeQuality.bloomResScale > 0 ? activeQuality.bloomResScale : 1.0;
+    const bloomW = Math.max(32, Math.floor(width * dpr * resScale));
+    const bloomH = Math.max(32, Math.floor(height * dpr * resScale));
+    bloomPass.setSize(bloomW, bloomH);
+    bloomPass.resolution.set(bloomW, bloomH);
   };
 
   const createPostFxPipeline = () => {
@@ -305,6 +309,7 @@ async function init() {
     optimizeStaticGroup(rg, { shadowRadiusThreshold: 5.5 });
     freezeStaticTransforms(rg);
   }
+  const distanceCuller = createDistanceCuller([streetscapeGroup, ...regionGroups]);
   weather.apply();
 
   setBootProgress(92, 'Waking Touchdown the Bear & Jetpack...');
@@ -368,6 +373,7 @@ async function init() {
     if (typeof weather.setQualityTier === 'function') {
       weather.setQualityTier(norm);
     }
+    distanceCuller.update(flyoverActive ? flyoverAnchorPos : player.pos, activeQuality.detailCullScale);
     renderer.shadowMap.needsUpdate = true;
     return qualityTier;
   };
@@ -394,6 +400,9 @@ async function init() {
       estimatedVertexBytes: 0,
       estimatedVertexKB: 0,
       drawCallReduction: 0,
+      totalTriangles: 0,
+      shadowTriangles: 0,
+      spatialChunkCount: 0,
     };
     for (const g of groups) {
       const st = g.userData?.optimizerStats;
@@ -414,6 +423,9 @@ async function init() {
       totals.fallbackUnmerged += st.fallbackUnmerged ?? 0;
       totals.estimatedVertexBytes += st.estimatedVertexBytes ?? 0;
       totals.drawCallReduction += st.drawCallReduction ?? 0;
+      totals.totalTriangles += st.totalTriangles ?? 0;
+      totals.shadowTriangles += st.shadowTriangles ?? 0;
+      totals.spatialChunkCount += st.spatialChunkCount ?? 0;
     }
     totals.estimatedVertexKB = Math.round((totals.estimatedVertexBytes / 1024) * 10) / 10;
     return totals;
@@ -543,6 +555,7 @@ async function init() {
       camera.position.z
     );
     updateSectorVisibility(flyoverAnchorPos);
+    distanceCuller.update(flyoverAnchorPos, activeQuality.detailCullScale);
     renderer.shadowMap.needsUpdate = true;
     return true;
   };
@@ -556,6 +569,7 @@ async function init() {
     camera.updateProjectionMatrix();
     player._snapCamera?.();
     updateSectorVisibility(player.pos);
+    distanceCuller.update(player.pos, activeQuality.detailCullScale);
     renderer.shadowMap.needsUpdate = true;
     lastShadowX = Infinity;
     lastShadowY = Infinity;
@@ -791,12 +805,15 @@ async function init() {
           timeLabel: atmo.timeLabel,
           rainWetness: atmo.rainWetness,
           sunShaftStrength: atmo.sunShaftStrength,
+          solarHaloStrength: atmo.solarHaloStrength ?? 0,
+          groundBounceWarmth: atmo.groundBounceWarmth ?? 0,
           lightningStrength: atmo.lightningStrength ?? 0,
           cloudDapple: atmo.cloudDapple ?? 1.0,
           duskEmissiveCurve: weather.getState().duskEmissiveCurve ?? 0,
         },
         framePacing: getFramePacingStats(),
         optimizer: getOptimizerSummary(),
+        distanceCulling: distanceCuller.getStats(),
         runtimeErrors,
       };
     },
@@ -858,6 +875,7 @@ async function init() {
   const weatherUpdateOpts = { deferEnvFinalize: false };
   const brokenAnimatables = new Set();
   updateSectorVisibility(player.pos);
+  distanceCuller.update(player.pos, activeQuality.detailCullScale);
 
   function animate() {
     requestAnimationFrame(animate);
@@ -943,6 +961,7 @@ async function init() {
         sectorCullPending = true;
       } else {
         updateSectorVisibility(activeAnchor);
+        distanceCuller.update(activeAnchor, activeQuality.detailCullScale);
         sectorCullPending = false;
         heavyWorkDone = true;
       }

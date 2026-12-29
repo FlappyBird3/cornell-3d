@@ -465,12 +465,16 @@ export class WeatherSystem {
       rainWetness: 0,
       sunShaftStrength: 0,
       rainbowStrength: 0,
+      solarHaloStrength: 0,
+      groundBounceWarmth: 0,
       lightningStrength: 0,
       cloudDapple: 1.0,
       valleyMistOpacity: 0,
       fogAltitudeScale: 1.0,
     };
     this._rainbowStrength = 0;
+    this._solarHaloStrength = 0;
+    this._groundBounceWarmth = 0;
     const initClockMin = Math.round(normalizeHours(this.timeHours) * 60) % 1440;
     const initClockStr = formatHoursClock(this.timeHours);
     this._cachedClockMinute = initClockMin;
@@ -715,6 +719,7 @@ export class WeatherSystem {
       uNightBandStrength: { value: 0.0 },
       uMoonSheen: { value: 0.0 },
       uMoonHaloBoost: { value: 1.0 },
+      uSolarHaloStrength: { value: 0.0 },
       uRidgeColorNear: { value: new THREE.Color('#33263f') },
       uRidgeColorFar: { value: new THREE.Color('#80505f') },
       uRidgeStrength: { value: 0.94 },
@@ -755,6 +760,7 @@ export class WeatherSystem {
         uniform float uNightBandStrength;
         uniform float uMoonSheen;
         uniform float uMoonHaloBoost;
+        uniform float uSolarHaloStrength;
         uniform vec3 uRidgeColorNear;
         uniform vec3 uRidgeColorFar;
         uniform float uRidgeStrength;
@@ -1010,6 +1016,36 @@ export class WeatherSystem {
             ) * rb2Env;
             float rbHorizGate = smoothstep(0.0, 0.055, h) * (1.0 - smoothstep(0.55, 0.88, h));
             col += (primarySpec + secondarySpec) * rbHorizGate * uRainbowStrength * 0.42;
+          }
+          // Subtle winter 22-degree ice-crystal solar halo & twin parhelia (sun-dogs) behind horizon ridges
+          if (uSolarHaloStrength > 0.002 && sunNorm.y > 0.03) {
+            float shElevGate = smoothstep(0.04, 0.14, sunNorm.y) * (1.0 - smoothstep(0.42, 0.58, sunNorm.y));
+            float shHorizGate = smoothstep(-0.01, 0.10, h);
+            float shGate = shElevGate * shHorizGate * uSolarHaloStrength;
+            if (shGate > 0.001) {
+              // Circular 22-deg halo around cos(22 deg) ~= 0.927 with soft red-inner (0.922) to cool-white outer (0.931) dispersion
+              float dRingR = sunCos - 0.922;
+              float dRingG = sunCos - 0.927;
+              float dRingB = sunCos - 0.931;
+              float ringR = exp(-(dRingR * dRingR) / 0.00018);
+              float ringG = exp(-(dRingG * dRingG) / 0.00022);
+              float ringB = exp(-(dRingB * dRingB) / 0.00028);
+              vec3 haloCol = vec3(ringR * 1.05, ringG * 0.96, ringB * 1.02) * 0.14;
+
+              // Twin parhelia (sun-dogs) along the horizontal parhelic circle near dot(dir, sunRight) ~= +/-0.375
+              vec3 haloRefUp = abs(sunNorm.y) > 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+              vec3 sunRight = normalize(cross(haloRefUp, sunNorm));
+              float parhelicVert = exp(-pow((h - sunNorm.y) / 0.042, 2.0));
+              float sideOff = abs(dot(dir, sunRight));
+              float dogR = exp(-pow((sideOff - 0.365) / 0.028, 2.0));
+              float dogG = exp(-pow((sideOff - 0.375) / 0.032, 2.0));
+              float dogB = exp(-pow((sideOff - 0.388) / 0.038, 2.0));
+              float dogFwd = smoothstep(0.70, 0.92, sunCos);
+              float parheliaLowSun = 1.0 - smoothstep(0.28, 0.56, sunNorm.y);
+              vec3 parheliaCol = vec3(dogR * 1.12, dogG * 0.98, dogB * 0.94) * parhelicVert * dogFwd * parheliaLowSun * 0.22;
+
+              col += (haloCol + parheliaCol) * shGate;
+            }
           }
           col = blendRidges(col, dir, sunNorm);
 
@@ -1554,6 +1590,14 @@ export class WeatherSystem {
     this._atmosphereTelemetry.sunShaftStrength = Number.isFinite(shaft) ? shaft : 0;
     const rainbow = Number.isFinite(this._rainbowStrength) ? Math.max(0, Math.min(1, this._rainbowStrength)) : 0;
     this._atmosphereTelemetry.rainbowStrength = rainbow;
+    const solarHaloRaw = this.skyUniforms?.uSolarHaloStrength?.value ?? this._solarHaloStrength;
+    this._atmosphereTelemetry.solarHaloStrength = Number.isFinite(solarHaloRaw)
+      ? Math.max(0, Math.min(1, solarHaloRaw))
+      : 0;
+    const groundBounceRaw = this._groundBounceWarmth;
+    this._atmosphereTelemetry.groundBounceWarmth = Number.isFinite(groundBounceRaw)
+      ? Math.max(0, Math.min(1, groundBounceRaw))
+      : 0;
     const lightningRaw = this.skyUniforms?.uLightningStrength?.value;
     this._atmosphereTelemetry.lightningStrength = Number.isFinite(lightningRaw)
       ? Math.max(0, Math.min(1, lightningRaw))
@@ -3008,6 +3052,20 @@ export class WeatherSystem {
     sunIntensity *= (1.0 - 0.84 * handoffDip);
     hemiIntensity += 0.12 * handoffDip;
 
+    // Warm sunset/dawn ground-bounce shift on hemisphere under-lighting & IBL ground reflection
+    const bounceWeatherScale = this.weather === 'clear' ? 1.0 : (this.weather === 'winter' ? 0.55 : 0.10);
+    const bouncePeak = Math.max(duskPeak, dawnPeak * 0.72, goldenPeak * 0.85);
+    const groundBounceWarmth = Math.max(
+      0,
+      Math.min(1, bouncePeak * (1.0 - mw.nightW) * handoffFade * bounceWeatherScale)
+    );
+    this._groundBounceWarmth = Number.isFinite(groundBounceWarmth) ? groundBounceWarmth : 0.0;
+    if (this._groundBounceWarmth > 0.001) {
+      const bounceHex = effectiveSeason === 'winter' ? '#a87d76' : '#8a5438';
+      const bounceBlend = this._groundBounceWarmth * (effectiveSeason === 'winter' ? 0.34 : 0.38);
+      hemiGround.lerp(this._cTmp.set(bounceHex), bounceBlend);
+    }
+
     const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
     fogDensity *= qCfg.fogDensityScale;
     this._baseFogDensity = fogDensity;
@@ -3096,6 +3154,15 @@ export class WeatherSystem {
       this.skyUniforms.uMoonSheen.value =
         moonVis * mw.nightW * handoffFade * smoothstep01((starsOpacity - 0.22) / 0.55);
       this.skyUniforms.uMoonHaloBoost.value = effectiveSeason === 'winter' ? 1.45 : 1.0;
+      const solarHaloWeather = effectiveSeason === 'winter'
+        ? (this.weather === 'clear' ? 0.85 : (this.weather === 'winter' ? 0.42 : 0.0))
+        : 0.0;
+      const solarHaloStrength = Math.max(
+        0,
+        Math.min(1, solarHaloWeather * (1.0 - mw.nightW) * handoffFade * tierShaftScale)
+      );
+      this._solarHaloStrength = Number.isFinite(solarHaloStrength) ? solarHaloStrength : 0.0;
+      this.skyUniforms.uSolarHaloStrength.value = this._solarHaloStrength;
       this._updateRainbowStrength();
     }
 

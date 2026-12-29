@@ -417,7 +417,8 @@
     "interiorPalette": "lab",
     "weathering": 0.56,
     "hasSolar": true,
-    "nightOccupancy": 0.54
+    "nightOccupancy": 0.54,
+    "roofWeathering": 0.55
   },
   "Barnes Hall": {
     "hasChimneys": true,
@@ -566,7 +567,9 @@
     "interiorPalette": "lab",
     "weathering": 0.16,
     "roofMaterial": "metal",
-    "nightOccupancy": 0.8
+    "nightOccupancy": 0.8,
+    "roofWeathering": 0.25,
+    "hasSkylight": true
   },
   "Biotechnology Building": {
     "hasCanopy": true,
@@ -585,7 +588,9 @@
     "interiorPalette": "lab",
     "weathering": 0.38,
     "hasSolar": true,
-    "nightOccupancy": 0.68
+    "nightOccupancy": 0.68,
+    "roofWeathering": 0.55,
+    "hasSkylight": true
   },
   "Boldt Hall": {
     "hasButtresses": true,
@@ -621,7 +626,8 @@
     "windowStyle": "windowless",
     "interiorPalette": "lab",
     "weathering": 0.48,
-    "nightOccupancy": 0.58
+    "nightOccupancy": 0.58,
+    "roofWeathering": 0.8
   },
   "Breazzano Center": {
     "hasCanopy": true,
@@ -639,7 +645,8 @@
     "windowStyle": "modern_curtain",
     "interiorPalette": "academic",
     "weathering": 0.2,
-    "nightOccupancy": 0.55
+    "nightOccupancy": 0.55,
+    "roofWeathering": 0.25
   },
   "Bruckner Laboratory": {
     "hasDormers": false,
@@ -655,7 +662,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "lab",
     "weathering": 0.48,
-    "hasSolar": true
+    "hasSolar": true,
+    "roofWeathering": 0.8
   },
   "Caldwell Hall": {
     "hasChimneys": true,
@@ -726,7 +734,8 @@
     "interiorPalette": "library",
     "weathering": 0.56,
     "hasSolar": true,
-    "nightOccupancy": 0.84
+    "nightOccupancy": 0.84,
+    "roofWeathering": 0.55
   },
   "Cascadilla Hall": {
     "hasDormers": true,
@@ -789,7 +798,8 @@
     "wallColor": "#843e33",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.77
+    "weathering": 0.77,
+    "roofWeathering": 0.8
   },
   "Chesterton House": {
     "hasChimneys": true,
@@ -919,7 +929,8 @@
     "interiorPalette": "lab",
     "weathering": 0.24,
     "roofMaterial": "metal",
-    "nightOccupancy": 0.72
+    "nightOccupancy": 0.72,
+    "roofWeathering": 0.25
   },
   "Comstock Hall": {
     "hasDormers": false,
@@ -936,7 +947,8 @@
     "interiorPalette": "academic",
     "weathering": 0.38,
     "hasSolar": true,
-    "nightOccupancy": 0.48
+    "nightOccupancy": 0.48,
+    "roofWeathering": 0.55
   },
   "Cornell Center for Jewish Living": {
     "hasChimneys": true,
@@ -969,7 +981,8 @@
     "windowStyle": "modern_curtain",
     "interiorPalette": "academic",
     "weathering": 0.2,
-    "hasSolar": true
+    "hasSolar": true,
+    "roofWeathering": 0.25
   },
   "Cornell House of Prayer": {
     "hasChimneys": true,
@@ -1045,7 +1058,8 @@
     "interiorPalette": "lab",
     "weathering": 0.48,
     "hasSolar": true,
-    "nightOccupancy": 0.56
+    "nightOccupancy": 0.56,
+    "roofWeathering": 0.55
   },
   "Delta Chi": {
     "hasChimneys": true,
@@ -1169,7 +1183,8 @@
     "wallColor": "#a6a39c",
     "windowStyle": "brutalist_slit",
     "interiorPalette": "academic",
-    "weathering": 0.38
+    "weathering": 0.38,
+    "roofWeathering": 0.8
   },
   "Duffield Hall": {
     "hasCanopy": true,
@@ -1187,7 +1202,9 @@
     "interiorPalette": "student_center",
     "weathering": 0.2,
     "hasSolar": true,
-    "nightOccupancy": 0.84
+    "nightOccupancy": 0.84,
+    "roofWeathering": 0.25,
+    "hasSkylight": true
   },
   "Eddygate Apartments": {
     "hasDormers": false,
@@ -1217,7 +1234,8 @@
     "wallColor": "#964b3b",
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "lab",
-    "weathering": 0.48
+    "weathering": 0.48,
+    "roofWeathering": 0.8
   },
   "Faculty Tennis Club Building": {
     "hasChimneys": true,
@@ -1296,7 +1314,8 @@
     "windowStyle": "modern_curtain",
     "interiorPalette": "academic",
     "weathering": 0.2,
-    "roofMaterial": "metal"
+    "roofMaterial": "metal",
+    "roofWeathering": 0.25
   },
   "Flora Rose House": {
     "hasCanopy": true,
@@ -1352,7 +1371,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "lab",
     "weathering": 0.34,
-    "nightOccupancy": 0.62
+    "nightOccupancy": 0.62,
+    "roofWeathering": 0.55
   },
   "Friedman Wrestling Center": {
     "hasCanopy": true,
@@ -1383,7 +1403,8 @@
     "wallColor": "#cbb992",
     "windowStyle": "modern_panel",
     "interiorPalette": "academic",
-    "weathering": 0.3
+    "weathering": 0.3,
+    "roofWeathering": 0.25
   },
   "Fuertes Observatory": {
     "hasDormers": false,
@@ -1415,7 +1436,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.24,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.76,
+    "roofWeathering": 0.25
   },
   "Ganędagǫ: Hall (west)": {
     "hasCanopy": true,
@@ -1432,7 +1454,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.24,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.76,
+    "roofWeathering": 0.25
   },
   "George Jameson Hall": {
     "hasDormers": false,
@@ -1447,7 +1470,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.48,
-    "nightOccupancy": 0.74
+    "nightOccupancy": 0.74,
+    "roofWeathering": 0.8
   },
   "Goat House": {
     "hasDormers": false,
@@ -1511,7 +1535,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "academic",
     "weathering": 0.56,
-    "nightOccupancy": 0.55
+    "nightOccupancy": 0.55,
+    "roofWeathering": 0.55
   },
   "Grumman Squash Courts": {
     "hasDormers": false,
@@ -1526,7 +1551,8 @@
     "windowStyle": "windowless",
     "interiorPalette": "academic",
     "weathering": 0.56,
-    "nightOccupancy": 0.55
+    "nightOccupancy": 0.55,
+    "roofWeathering": 0.8
   },
   "Hans Bethe House": {
     "hasChimneys": true,
@@ -1561,7 +1587,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "academic",
     "weathering": 0.56,
-    "nightOccupancy": 0.82
+    "nightOccupancy": 0.82,
+    "roofWeathering": 0.55
   },
   "High Rise 5": {
     "hasDormers": false,
@@ -1576,7 +1603,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "dorm",
     "weathering": 0.48,
-    "nightOccupancy": 0.72
+    "nightOccupancy": 0.72,
+    "roofWeathering": 0.8
   },
   "Hollister Hall;DeFrees Laboratory": {
     "hasDormers": false,
@@ -1593,7 +1621,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "lab",
     "weathering": 0.56,
-    "nightOccupancy": 0.55
+    "nightOccupancy": 0.55,
+    "roofWeathering": 0.55
   },
   "Hoy Road Garage": {
     "hasDormers": false,
@@ -1607,7 +1636,8 @@
     "wallColor": "#c2bfb8",
     "windowStyle": "brutalist_slit",
     "interiorPalette": "academic",
-    "weathering": 0.52
+    "weathering": 0.52,
+    "roofWeathering": 0.8
   },
   "Hu Shih Hall": {
     "hasCanopy": true,
@@ -1624,7 +1654,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.24,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.76,
+    "roofWeathering": 0.25
   },
   "Hughes Hall": {
     "hasDormers": true,
@@ -1660,7 +1691,9 @@
     "windowStyle": "modern_curtain",
     "interiorPalette": "lab",
     "weathering": 0.26,
-    "nightOccupancy": 0.58
+    "nightOccupancy": 0.58,
+    "roofWeathering": 0.25,
+    "hasSkylight": true
   },
   "Humphreys Service Building": {
     "hasDormers": false,
@@ -1674,7 +1707,8 @@
     "wallColor": "#944a3c",
     "windowStyle": "brick_punched",
     "interiorPalette": "academic",
-    "weathering": 0.68
+    "weathering": 0.68,
+    "roofWeathering": 0.8
   },
   "ILR Research Building": {
     "hasDormers": true,
@@ -1722,7 +1756,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "academic",
     "weathering": 0.68,
-    "nightOccupancy": 0.55
+    "nightOccupancy": 0.55,
+    "roofWeathering": 0.55
   },
   "Jerome Holland International Living Center (HILC)": {
     "hasDormers": false,
@@ -1738,7 +1773,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "dorm",
     "weathering": 0.48,
-    "nightOccupancy": 0.72
+    "nightOccupancy": 0.72,
+    "roofWeathering": 0.8
   },
   "Judith Eissner Pavilion": {
     "hasDormers": false,
@@ -1767,7 +1803,8 @@
     "wallColor": "#964d3c",
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "studio",
-    "weathering": 0.48
+    "weathering": 0.48,
+    "roofWeathering": 0.8
   },
   "Kahin Center": {
     "hasChimneys": true,
@@ -1877,7 +1914,8 @@
     "interiorPalette": "academic",
     "weathering": 0.38,
     "roofMaterial": "copper",
-    "nightOccupancy": 0.48
+    "nightOccupancy": 0.48,
+    "roofWeathering": 0.55
   },
   "Kiln Shed": {
     "hasDormers": false,
@@ -1909,7 +1947,8 @@
     "interiorPalette": "lab",
     "weathering": 0.56,
     "hasSolar": true,
-    "nightOccupancy": 0.56
+    "nightOccupancy": 0.56,
+    "roofWeathering": 0.55
   },
   "King Shaw Hall": {
     "hasChimneys": true,
@@ -1940,7 +1979,8 @@
     "wallColor": "#c4b494",
     "windowStyle": "modern_panel",
     "interiorPalette": "lab",
-    "weathering": 0.38
+    "weathering": 0.38,
+    "roofWeathering": 0.55
   },
   "Klarman Hall": {
     "hasCanopy": true,
@@ -1958,7 +1998,8 @@
     "windowStyle": "modern_curtain",
     "interiorPalette": "student_center",
     "weathering": 0.2,
-    "nightOccupancy": 0.82
+    "nightOccupancy": 0.82,
+    "roofWeathering": 0.25
   },
   "Koko": {
     "hasCanopy": true,
@@ -2053,7 +2094,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "dorm",
     "weathering": 0.48,
-    "nightOccupancy": 0.68
+    "nightOccupancy": 0.68,
+    "roofWeathering": 0.8
   },
   "Low Rise 7": {
     "hasDormers": false,
@@ -2069,7 +2111,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "dorm",
     "weathering": 0.48,
-    "nightOccupancy": 0.68
+    "nightOccupancy": 0.68,
+    "roofWeathering": 0.8
   },
   "Lynah Rink": {
     "hasDormers": false,
@@ -2124,7 +2167,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "academic",
     "weathering": 0.56,
-    "nightOccupancy": 0.55
+    "nightOccupancy": 0.55,
+    "roofWeathering": 0.55
   },
   "Mann Library": {
     "hasDormers": false,
@@ -2141,7 +2185,8 @@
     "windowStyle": "art_deco_stone",
     "interiorPalette": "library",
     "weathering": 0.56,
-    "nightOccupancy": 0.88
+    "nightOccupancy": 0.88,
+    "roofWeathering": 0.55
   },
   "Martha Van Rensselaer Hall": {
     "hasDormers": true,
@@ -2176,7 +2221,8 @@
     "interiorPalette": "student_center",
     "weathering": 0.18,
     "roofMaterial": "metal",
-    "nightOccupancy": 0.8
+    "nightOccupancy": 0.8,
+    "roofWeathering": 0.25
   },
   "Martin Y. and Margaret Lee Tang Hall": {
     "hasCanopy": true,
@@ -2193,7 +2239,8 @@
     "wallColor": "#92989f",
     "windowStyle": "modern_curtain",
     "interiorPalette": "lab",
-    "weathering": 0.14
+    "weathering": 0.14,
+    "roofWeathering": 0.25
   },
   "Mary Donlon Hall": {
     "hasDormers": false,
@@ -2209,7 +2256,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "dorm",
     "weathering": 0.56,
-    "nightOccupancy": 0.78
+    "nightOccupancy": 0.78,
+    "roofWeathering": 0.55
   },
   "McClintock Hall": {
     "hasCanopy": true,
@@ -2226,7 +2274,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.24,
-    "nightOccupancy": 0.74
+    "nightOccupancy": 0.74,
+    "roofWeathering": 0.25
   },
   "McGraw Hall": {
     "hasDormers": true,
@@ -2314,7 +2363,9 @@
     "interiorPalette": "studio",
     "weathering": 0.26,
     "roofMaterial": "metal",
-    "nightOccupancy": 0.86
+    "nightOccupancy": 0.86,
+    "roofWeathering": 0.25,
+    "hasSkylight": true
   },
   "Morrill Hall": {
     "hasDormers": true,
@@ -2349,7 +2400,8 @@
     "interiorPalette": "student_center",
     "weathering": 0.16,
     "roofMaterial": "metal",
-    "nightOccupancy": 0.86
+    "nightOccupancy": 0.86,
+    "roofWeathering": 0.25
   },
   "Mott House of Christian Union": {
     "hasChimneys": true,
@@ -2400,7 +2452,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "lab",
     "weathering": 0.56,
-    "nightOccupancy": 0.6
+    "nightOccupancy": 0.6,
+    "roofWeathering": 0.55
   },
   "Newman Laboratory Annex": {
     "hasDormers": false,
@@ -2414,7 +2467,8 @@
     "wallColor": "#94928c",
     "windowStyle": "brutalist_slit",
     "interiorPalette": "lab",
-    "weathering": 0.52
+    "weathering": 0.52,
+    "roofWeathering": 0.8
   },
   "North Baker Hall": {
     "hasButtresses": true,
@@ -2449,7 +2503,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "academic",
     "weathering": 0.3,
-    "nightOccupancy": 0.82
+    "nightOccupancy": 0.82,
+    "roofWeathering": 0.25
   },
   "Olin Chemistry Research Laboratory": {
     "hasDormers": false,
@@ -2465,7 +2520,8 @@
     "windowStyle": "brutalist_slit",
     "interiorPalette": "lab",
     "weathering": 0.48,
-    "nightOccupancy": 0.64
+    "nightOccupancy": 0.64,
+    "roofWeathering": 0.8
   },
   "Olin Hall": {
     "hasDormers": false,
@@ -2481,7 +2537,8 @@
     "windowStyle": "brick_punched",
     "interiorPalette": "lab",
     "weathering": 0.68,
-    "nightOccupancy": 0.58
+    "nightOccupancy": 0.58,
+    "roofWeathering": 0.8
   },
   "Olin Library": {
     "hasDormers": false,
@@ -2610,7 +2667,8 @@
     "interiorPalette": "lab",
     "weathering": 0.56,
     "hasSolar": true,
-    "nightOccupancy": 0.6
+    "nightOccupancy": 0.6,
+    "roofWeathering": 0.55
   },
   "Physical Sciences Building": {
     "hasCanopy": true,
@@ -2628,7 +2686,8 @@
     "windowStyle": "modern_curtain",
     "interiorPalette": "lab",
     "weathering": 0.26,
-    "nightOccupancy": 0.72
+    "nightOccupancy": 0.72,
+    "roofWeathering": 0.25
   },
   "Pi Kappa Alpha": {
     "hasChimneys": true,
@@ -2677,7 +2736,8 @@
     "interiorPalette": "lab",
     "weathering": 0.68,
     "hasRustication": true,
-    "nightOccupancy": 0.56
+    "nightOccupancy": 0.56,
+    "roofWeathering": 0.55
   },
   "Psi Upsilon Fraternity": {
     "hasButtresses": true,
@@ -2711,7 +2771,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "studio",
     "weathering": 0.77,
-    "nightOccupancy": 0.84
+    "nightOccupancy": 0.84,
+    "roofWeathering": 0.55
   },
   "Rice Hall": {
     "hasDormers": true,
@@ -2763,7 +2824,8 @@
     "interiorPalette": "student_center",
     "weathering": 0.48,
     "roofMaterial": "metal",
-    "nightOccupancy": 0.84
+    "nightOccupancy": 0.84,
+    "roofWeathering": 0.8
   },
   "Roberts Hall": {
     "hasDormers": false,
@@ -2781,7 +2843,8 @@
     "interiorPalette": "academic",
     "weathering": 0.38,
     "roofMaterial": "copper",
-    "nightOccupancy": 0.48
+    "nightOccupancy": 0.48,
+    "roofWeathering": 0.55
   },
   "Rockefeller Hall": {
     "hasDormers": false,
@@ -2830,7 +2893,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.24,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.76,
+    "roofWeathering": 0.25
   },
   "Ruth Bader Ginsburg Hall (south)": {
     "hasCanopy": true,
@@ -2846,7 +2910,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.24,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.76,
+    "roofWeathering": 0.25
   },
   "Sage Hall": {
     "hasButtresses": true,
@@ -2883,7 +2948,8 @@
     "windowStyle": "art_deco_stone",
     "interiorPalette": "academic",
     "weathering": 0.56,
-    "nightOccupancy": 0.48
+    "nightOccupancy": 0.48,
+    "roofWeathering": 0.55
   },
   "Schoellkopf Crescent": {
     "hasDormers": false,
@@ -2897,7 +2963,8 @@
     "wallColor": "#b5b2a8",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.82
+    "weathering": 0.82,
+    "roofWeathering": 0.8
   },
   "Schoellkopf House": {
     "hasCanopy": true,
@@ -2997,7 +3064,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "lab",
     "weathering": 0.48,
-    "nightOccupancy": 0.58
+    "nightOccupancy": 0.58,
+    "roofWeathering": 0.55
   },
   "Sheldon Court": {
     "hasDormers": false,
@@ -3012,7 +3080,8 @@
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
     "weathering": 0.77,
-    "nightOccupancy": 0.72
+    "nightOccupancy": 0.72,
+    "roofWeathering": 0.55
   },
   "Sibley Hall": {
     "hasDormers": true,
@@ -3143,7 +3212,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "lab",
     "weathering": 0.48,
-    "nightOccupancy": 0.56
+    "nightOccupancy": 0.56,
+    "roofWeathering": 0.55
   },
   "South Baker Hall": {
     "hasButtresses": true,
@@ -3179,7 +3249,8 @@
     "windowStyle": "brutalist_slit",
     "interiorPalette": "lab",
     "weathering": 0.48,
-    "nightOccupancy": 0.64
+    "nightOccupancy": 0.64,
+    "roofWeathering": 0.8
   },
   "St. Luke Lutheran Church": {
     "hasButtresses": true,
@@ -3213,7 +3284,9 @@
     "windowStyle": "art_deco_stone",
     "interiorPalette": "student_center",
     "weathering": 0.56,
-    "nightOccupancy": 0.82
+    "nightOccupancy": 0.82,
+    "roofWeathering": 0.55,
+    "hasSkylight": true
   },
   "Stewart Little Co-op": {
     "hasChimneys": true,
@@ -3296,7 +3369,8 @@
     "windowStyle": "brutalist_slit",
     "interiorPalette": "student_center",
     "weathering": 0.48,
-    "nightOccupancy": 0.8
+    "nightOccupancy": 0.8,
+    "roofWeathering": 0.8
   },
   "The Dorm Hotel": {
     "hasCanopy": true,
@@ -3341,7 +3415,8 @@
     "windowStyle": "classical_tall",
     "interiorPalette": "dorm",
     "weathering": 0.38,
-    "nightOccupancy": 0.82
+    "nightOccupancy": 0.82,
+    "roofWeathering": 0.55
   },
   "The Student Agencies Building": {
     "hasCanopy": true,
@@ -3356,7 +3431,8 @@
     "wallColor": "#7a8894",
     "windowStyle": "modern_curtain",
     "interiorPalette": "dorm",
-    "weathering": 0.2
+    "weathering": 0.2,
+    "roofWeathering": 0.25
   },
   "Theta Delta Chi Fraternity": {
     "hasChimneys": true,
@@ -3434,7 +3510,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "dorm",
     "weathering": 0.48,
-    "nightOccupancy": 0.74
+    "nightOccupancy": 0.74,
+    "roofWeathering": 0.8
   },
   "Undergraduate Admissions Office, Cornell University": {
     "hasChimneys": true,
@@ -3469,7 +3546,8 @@
     "interiorPalette": "lab",
     "weathering": 0.52,
     "hasSolar": true,
-    "nightOccupancy": 0.66
+    "nightOccupancy": 0.66,
+    "roofWeathering": 0.55
   },
   "Uris Hall": {
     "hasDormers": false,
@@ -3485,7 +3563,8 @@
     "windowStyle": "brutalist_slit",
     "interiorPalette": "academic",
     "weathering": 0.48,
-    "nightOccupancy": 0.45
+    "nightOccupancy": 0.45,
+    "roofWeathering": 0.8
   },
   "Uris Library": {
     "hasDormers": true,
@@ -3548,7 +3627,8 @@
     "wallColor": "#756f65",
     "windowStyle": "brutalist_slit",
     "interiorPalette": "lab",
-    "weathering": 0.56
+    "weathering": 0.56,
+    "roofWeathering": 0.8
   },
   "Warren Hall": {
     "hasDormers": false,
@@ -3580,7 +3660,8 @@
     "wallColor": "#995042",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.68
+    "weathering": 0.68,
+    "roofWeathering": 0.8
   },
   "Watermargin Cooperative": {
     "hasChimneys": true,
@@ -3614,7 +3695,8 @@
     "interiorPalette": "lab",
     "weathering": 0.26,
     "roofMaterial": "metal",
-    "nightOccupancy": 0.68
+    "nightOccupancy": 0.68,
+    "roofWeathering": 0.25
   },
   "Weinhold Chilled Water Plant 1": {
     "hasDormers": false,
@@ -3629,7 +3711,8 @@
     "wallColor": "#9c9488",
     "windowStyle": "brutalist_slit",
     "interiorPalette": "academic",
-    "weathering": 0.56
+    "weathering": 0.56,
+    "roofWeathering": 0.8
   },
   "Westbourne Apartment": {
     "hasChimneys": true,

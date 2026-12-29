@@ -318,6 +318,7 @@ export class CampusTerrain {
     this._prepareWaters(watersData || []);
     this._buildTerrainMesh();
     this._buildWaters();
+    this._populateWaterfallSprayAttribute();
     this._buildWaterfallMist();
     this._buildGorgeValleyMist();
     this._buildShorelineCobbles();
@@ -1211,6 +1212,7 @@ export class CampusTerrain {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.setAttribute('aCliff', new THREE.BufferAttribute(cliff, 1));
     geo.setAttribute('aWaterDist', new THREE.BufferAttribute(waterDistNorm, 1));
+    geo.setAttribute('aWaterfallSpray', new THREE.BufferAttribute(new Float32Array(pos.count), 1));
     geo.computeVertexNormals();
 
     this.baseColors = baseColors;
@@ -1568,7 +1570,7 @@ export class CampusTerrain {
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v11';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v12';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._terrainUniforms.uTime;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
@@ -1584,12 +1586,13 @@ export class CampusTerrain {
       shader.uniforms.uSpringBloom = this._terrainUniforms.uSpringBloom;
 
       shader.vertexShader =
-        'attribute float aCliff;\nattribute float aWaterDist;\nvarying float vCliff;\nvarying float vWaterDist;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNormal;\n' +
+        'attribute float aCliff;\nattribute float aWaterDist;\nattribute float aWaterfallSpray;\nvarying float vCliff;\nvarying float vWaterDist;\nvarying float vWaterfallSpray;\nvarying vec3 vWorldPos;\nvarying vec3 vWorldNormal;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
            vCliff = aCliff;
            vWaterDist = aWaterDist;
+           vWaterfallSpray = aWaterfallSpray;
            vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
            vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
         );
@@ -1609,6 +1612,7 @@ export class CampusTerrain {
          uniform float uSpringBloom;
          varying float vCliff;
          varying float vWaterDist;
+         varying float vWaterfallSpray;
          varying vec3 vWorldPos;
          varying vec3 vWorldNormal;
 
@@ -1713,14 +1717,54 @@ export class CampusTerrain {
         `#include <color_fragment>
          float rockUp = clamp(normalize(vWorldNormal).y, 0.0, 1.0);
          float rockMask = (1.0 - smoothstep(0.72, 0.92, rockUp)) * vCliff;
+         float terrainFoot = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z));
+         float terrainDist = distance(cameraPosition, vWorldPos);
+         float wetAmount = uRainWet * (1.0 - uSnowBlend);
          if (rockMask > 0.001) {
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * shaleStrata(vWorldPos, rockUp), rockMask);
            totalEmissiveRadiance *= 1.0 - 0.6 * rockMask;
          }
+         // Fall Creek & Cascadilla waterfall-zone cliff bryophyte moss, crustose lichen & spray-dampened rock
+         float wfSpray = clamp(vWaterfallSpray, 0.0, 1.0);
+         float waterfallSprayMask = wfSpray * rockMask * (1.0 - uSnowBlend);
+         float cliffMossMask = 0.0;
+         if (rockMask > 0.01 && uSnowBlend < 0.99) {
+           float dryRockGate = 1.0 - uSnowBlend;
+           float rockFoot = max(terrainFoot, fwidth(vWorldPos.y));
+           float bioFade = (1.0 - smoothstep(0.18, 0.85, rockFoot)) * (1.0 - smoothstep(65.0, 160.0, terrainDist));
+           float yDipBio = vWorldPos.y + vWorldPos.x * 0.012 - vWorldPos.z * 0.008 + sin(vWorldPos.x * 0.031 + vWorldPos.z * 0.017) * 0.45;
+           float ledgePhase = yDipBio * 3.6 + sin(vWorldPos.z * 0.09) * 0.7;
+           float ledgeTread = smoothstep(0.05, 0.75, cos(ledgePhase)) * strataFade(ledgePhase);
+           float crevLine = smoothstep(0.74, 0.97, abs(sin(yDipBio * 2.1))) * strataFade(yDipBio * 4.2);
+           vec2 cliffUv = vec2(vWorldPos.x * 0.38 + vWorldPos.z * 0.34, vWorldPos.y * 0.44);
+           float mossPatch = groundNoise(cliffUv * 0.85 + 4.1) * 0.58 + mix(0.5, groundNoise(cliffUv * 2.6 - 7.3), bioFade) * 0.42;
+           float upwardShelf = smoothstep(0.16, 0.68, rockUp) * (0.45 + 0.55 * ledgeTread);
+           float mossCling = clamp(upwardShelf * 0.82 + crevLine * 0.62, 0.0, 1.0);
+           cliffMossMask = smoothstep(0.32, 0.74, mossPatch + wfSpray * 0.22) * mossCling * wfSpray * rockMask * dryRockGate;
+           if (cliffMossMask > 0.005) {
+             vec3 mossEmerald = ${glslColor('#2a4a24')};
+             vec3 mossOlive = ${glslColor('#3c5e2c')};
+             vec3 mossCol = mix(mossEmerald, mossOlive, smoothstep(0.35, 0.78, mossPatch));
+             mossCol *= mix(vec3(1.0), vec3(0.72, 0.76, 0.74), clamp(wfSpray * 0.55 + wetAmount * 0.45, 0.0, 1.0));
+             diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, clamp(cliffMossMask * 0.82, 0.0, 0.86));
+           }
+           float drierUpper = smoothstep(-24.0, 14.0, vWorldPos.y) * (1.0 - smoothstep(0.55, 0.92, wfSpray) * 0.55) * (1.0 - cliffMossMask * 0.85);
+           float lichenSpot = groundNoise(cliffUv * 1.45 + 19.6) * 0.55 + mix(0.5, groundNoise(cliffUv * 4.4 + 2.8), bioFade) * 0.45;
+           float lichenMask = smoothstep(0.58, 0.82, lichenSpot) * drierUpper * (0.25 + 0.75 * bioFade) * rockMask * dryRockGate * (0.35 + 0.65 * wfSpray);
+           if (lichenMask > 0.005) {
+             float lichenTone = groundNoise(cliffUv * 0.95 - 11.4);
+             vec3 lichenSage = ${glslColor('#7c8768')};
+             vec3 lichenOchre = ${glslColor('#8f8862')};
+             vec3 lichenCol = mix(lichenSage, lichenOchre, smoothstep(0.30, 0.72, lichenTone));
+             lichenCol *= mix(vec3(1.0), vec3(0.74, 0.76, 0.78), wetAmount);
+             diffuseColor.rgb = mix(diffuseColor.rgb, lichenCol, clamp(lichenMask * 0.58, 0.0, 0.62));
+           }
+           if (waterfallSprayMask > 0.005) {
+             diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.77, 0.80), waterfallSprayMask * (1.0 - cliffMossMask * 0.5) * 0.65);
+           }
+         }
          float groundFlat = smoothstep(0.84, 0.99, rockUp);
          float turfMask = groundFlat * (1.0 - rockMask) * (1.0 - uSnowBlend);
-         float terrainFoot = max(fwidth(vWorldPos.x), fwidth(vWorldPos.z));
-         float terrainDist = distance(cameraPosition, vWorldPos);
          float fMacro = 1.0 - smoothstep(0.45, 1.4, terrainFoot * 0.024);
          float fMeso = 1.0 - smoothstep(0.45, 1.4, terrainFoot * 0.11);
          float fMicro = (1.0 - smoothstep(0.45, 1.4, terrainFoot * 0.55)) * (1.0 - smoothstep(32.0, 62.0, terrainDist));
@@ -1729,15 +1773,39 @@ export class CampusTerrain {
          float tMicro = mix(0.5, groundNoise(vWorldPos.xz * 0.55 + 29.3), fMicro);
          float turfDetail = tMacro * 0.48 + tMeso * 0.34 + tMicro * 0.18;
          float microRough = clamp(0.5 + (tMeso - 0.5) * 0.55 + (tMicro - 0.5) * 0.45, 0.0, 1.0);
-         float wetAmount = uRainWet * (1.0 - uSnowBlend);
          float mowedStripe = 0.0;
          float mowedWeight = 0.0;
+         vec2 mowerDir = vec2(0.0, 1.0);
          float autumnLeafWeight = 0.0;
          float walkwaySlope = 0.0;
          float borderZone = 0.0;
+         float turfMicroFade = (1.0 - smoothstep(14.0, 36.0, terrainDist))
+           * (1.0 - smoothstep(0.04, 0.16, terrainFoot))
+           * fMicro * turfMask * (1.0 - uSnowBlend);
+         vec2 turfMicroGrad = vec2(0.0);
          if (turfMask > 0.005) {
            vec3 turfDetailTint = mix(vec3(0.92, 0.96, 0.93), vec3(1.08, 1.04, 0.94), turfDetail);
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uSeasonTint * turfDetailTint, turfMask);
+           if (turfMicroFade > 0.005) {
+             float epsClump = 0.08;
+             vec2 pClump = vWorldPos.xz * 1.85 + vec2(7.3, -4.1);
+             float hC0 = groundNoise(pClump);
+             float hCx = groundNoise(pClump + vec2(epsClump, 0.0));
+             float hCz = groundNoise(pClump + vec2(0.0, epsClump));
+             float epsThatch = 0.12;
+             vec2 pThatch = vWorldPos.xz * 5.2 + vec2(-13.7, 9.4);
+             float hT0 = groundNoise(pThatch);
+             float hTx = groundNoise(pThatch + vec2(epsThatch, 0.0));
+             float hTz = groundNoise(pThatch + vec2(0.0, epsThatch));
+             float microHeight = hC0 * 0.58 + hT0 * 0.42;
+             float microAO = mix(0.90, 1.08, microHeight);
+             microAO = mix(microAO, mix(0.93, 1.02, microHeight), wetAmount * 0.65);
+             diffuseColor.rgb *= mix(1.0, microAO, turfMicroFade);
+             float rainFlatten = 1.0 - wetAmount * 0.55;
+             vec2 gClump = vec2(hCx - hC0, hCz - hC0) / epsClump;
+             vec2 gThatch = vec2(hTx - hT0, hTz - hT0) / epsThatch;
+             turfMicroGrad = (gClump * 0.22 + gThatch * 0.14) * turfMicroFade * rainFlatten;
+           }
            // Subtle anti-aliased mowed-lawn striping strictly inside Arts, Ag, and Pew Engineering Quads
            vec2 qEdgeWarp = (vec2(
              groundNoise(vWorldPos.xz * 0.085 + 5.7),
@@ -1768,6 +1836,9 @@ export class CampusTerrain {
              float sAg = sin(pAg) * strataFade(pAg) * mAg;
              float sPew = sin(pPew) * strataFade(pPew) * mPew;
              mowedStripe = clamp(sArts + sAg + sPew, -1.0, 1.0);
+             vec2 rawMowerDir = vec2(-0.087, 0.996) * mArts + vec2(-0.996, 0.087) * mAg + vec2(-0.500, 0.866) * mPew;
+             float mowerDirLen = length(rawMowerDir);
+             if (mowerDirLen > 0.001) mowerDir = rawMowerDir / mowerDirLen;
              mowedWeight = mMask * mDistFade * turfMask * (1.0 - uSnowBlend) * (1.0 - 0.35 * wetAmount);
              diffuseColor.rgb *= 1.0 + mowedStripe * 0.045 * mowedWeight;
            }
@@ -1872,6 +1943,41 @@ export class CampusTerrain {
              diffuseColor.rgb *= 1.0 - curbWetPool * 0.24;
            }
          }
+         // Rain-wet roadside shoulder wheel-track and tire-runoff specular channels (fwidth anti-aliased)
+         float wheelTrackBand = 0.0;
+         float wheelTrackEdge = 0.0;
+         float trackZone = clamp(shoulderMask * 0.72 + curbTransition * 0.62 + walkwaySlope * 0.52, 0.0, 1.0)
+           * (1.0 - rockMask) * (1.0 - uSnowBlend);
+         if (wetAmount > 0.01 && trackZone > 0.005) {
+           vec2 slopeXZ = vWorldNormal.xz;
+           float slopeLen = length(slopeXZ);
+           vec2 acrossDir = slopeLen > 0.005 ? (slopeXZ / slopeLen) : vec2(0.84, 0.54);
+           vec2 alongDir = vec2(-acrossDir.y, acrossDir.x);
+           float trackWarp = (groundNoise(vWorldPos.xz * 0.095 + 3.2) - 0.5) * 1.15
+             + (groundNoise(vWorldPos.xz * 0.24 - 7.8) - 0.5) * 0.35;
+           float acrossCoord = dot(vWorldPos.xz, acrossDir) + trackWarp;
+           float alongCoord = dot(vWorldPos.xz, alongDir);
+           float laneCoord = acrossCoord * 0.28;
+           float trackAA = strataFade(laneCoord * 6.2831853 * 4.0) * (1.0 - smoothstep(28.0, 95.0, terrainDist));
+           if (trackAA > 0.005) {
+             float lanePos = fract(laneCoord + 0.5) - 0.5;
+             float trackFoot = max(fwidth(laneCoord), 0.002);
+             float trackHalfW = 0.095;
+             float trackOff = 0.22;
+             float dA = abs(lanePos - trackOff);
+             float dB = abs(lanePos + trackOff);
+             float chA = 1.0 - smoothstep(trackHalfW - trackFoot * 1.4, trackHalfW + trackFoot * 1.4, dA);
+             float chB = 1.0 - smoothstep(trackHalfW - trackFoot * 1.4, trackHalfW + trackFoot * 1.4, dB);
+             float rutPool = smoothstep(0.24, 0.76, groundNoise(vec2(alongCoord * 0.14, acrossCoord * 0.45) + 12.1));
+             wheelTrackBand = clamp(max(chA, chB), 0.0, 1.0) * (0.48 + 0.52 * rutPool) * trackZone * wetAmount * trackAA;
+             float edgeA = smoothstep(trackHalfW * 0.85, trackHalfW * 1.55, dA) * (1.0 - smoothstep(trackHalfW * 1.55, trackHalfW * 2.6, dA));
+             float edgeB = smoothstep(trackHalfW * 0.85, trackHalfW * 1.55, dB) * (1.0 - smoothstep(trackHalfW * 1.55, trackHalfW * 2.6, dB));
+             wheelTrackEdge = clamp(max(edgeA, edgeB), 0.0, 1.0) * trackZone * wetAmount * trackAA;
+             vec3 compactedSilt = ${glslColor('#3a3730')} * vec3(0.70, 0.72, 0.75);
+             diffuseColor.rgb = mix(diffuseColor.rgb, compactedSilt, wheelTrackEdge * 0.18);
+             diffuseColor.rgb *= 1.0 - wheelTrackBand * 0.22 - wheelTrackEdge * 0.10;
+           }
+         }
          // Dark capillary-rise wet stone/bank rim within 0..2.2m of Beebe Lake & gorge waterlines (active even in clear weather)
          float waterDistM = vWaterDist * 8.0;
          float rimNoise = groundNoise(vWorldPos.xz * 0.48 + 4.3) * 0.62
@@ -1944,6 +2050,13 @@ export class CampusTerrain {
          float tWetMask = clamp(max(max(wetAmount * (0.55 + 0.45 * puddle), capillaryRim * 0.82), curbWetPool * 0.92), 0.0, 1.0);
          float tWetRough = mix(0.32, 0.12, clamp(puddle * wetAmount + capillaryRim * 0.45 + curbWetPool * 0.68, 0.0, 1.0));
          roughnessFactor = mix(tBaseRough, tWetRough, tWetMask);
+         if (waterfallSprayMask > 0.005) {
+           float sprayRough = mix(0.48, 0.34, clamp(wfSpray * (1.0 - cliffMossMask * 0.45), 0.0, 1.0));
+           roughnessFactor = mix(roughnessFactor, min(roughnessFactor, sprayRough), clamp(waterfallSprayMask * 0.88, 0.0, 0.92));
+         }
+         if (wheelTrackBand > 0.005) {
+           roughnessFactor = mix(roughnessFactor, 0.07, clamp(wheelTrackBand * 0.92, 0.0, 0.95));
+         }
          if (hoarfrostRim > 0.005) {
            roughnessFactor = mix(roughnessFactor, 0.38, hoarfrostRim * 0.65);
          }`
@@ -1954,9 +2067,24 @@ export class CampusTerrain {
         `float directLit = smoothstep(0.01, 0.16, dot(reflectedLight.directDiffuse, vec3(0.3333)));
          vec3 wV = normalize(cameraPosition - vWorldPos);
          vec3 wN = normalize(vWorldNormal);
-         float wNdotH = max(dot(wN, normalize(normalize(uSunDir) + wV)), 0.0);
+         vec3 baseWN = wN;
+         vec3 tSunDirW = normalize(uSunDir);
+         if (turfMicroFade > 0.005 || mowedWeight > 0.005) {
+           vec2 microTilt = turfMicroGrad;
+           if (mowedWeight > 0.005) {
+             microTilt += mowerDir * (0.16 * mowedStripe * mowedWeight * (1.0 - wetAmount * 0.60));
+           }
+           wN = normalize(wN + vec3(-microTilt.x, 0.0, -microTilt.y));
+         }
+         float wNdotH = max(dot(wN, normalize(tSunDirW + wV)), 0.0);
          float specExp = mix(14.0, 44.0, microSmooth);
          if (uSnowBlend < 0.99) {
+           if (turfMicroFade > 0.005) {
+             float baseSunN = max(dot(baseWN, tSunDirW), 0.0);
+             float microSunN = max(dot(wN, tSunDirW), 0.0);
+             float wrapDelta = clamp((microSunN - baseSunN) * 0.55, -0.14, 0.18);
+             outgoingLight *= 1.0 + wrapDelta * turfMicroFade * (0.35 + 0.65 * directLit) * (1.0 - wetAmount * 0.55);
+           }
            float clearGradeWeight = (1.0 - uSnowBlend) * (1.0 - wetAmount * 0.7);
            outgoingLight *= mix(vec3(1.0), mix(vec3(0.92, 0.96, 1.04), vec3(1.04, 1.02, 0.97), directLit), clearGradeWeight);
            float dryGrazing = pow(1.0 - max(dot(wN, wV), 0.0), 3.6);
@@ -1965,13 +2093,32 @@ export class CampusTerrain {
            outgoingLight += mix(uSkySheen, vec3(1.0), 0.42) * pow(wNdotH, specExp)
              * (0.02 + 0.055 * microSmooth) * (0.25 + 0.75 * directLit) * dryWeight;
            if (mowedWeight > 0.005) {
-             outgoingLight += mix(uSkySheen, vec3(1.0, 0.98, 0.92), 0.35) * dryGrazing
-               * (0.5 + 0.5 * mowedStripe) * mowedWeight * 0.028 * (0.35 + 0.65 * directLit) * dryWeight;
+             float vXZLen = length(wV.xz);
+             vec2 vXZDir = vXZLen > 0.001 ? (wV.xz / vXZLen) : vec2(0.0);
+             float sXZLen = length(tSunDirW.xz);
+             vec2 sXZDir = sXZLen > 0.001 ? (tSunDirW.xz / sXZLen) : vec2(0.0);
+             float viewAlongMow = dot(vXZDir, mowerDir) * mowedStripe;
+             float sunAlongMow = dot(sXZDir, mowerDir) * mowedStripe;
+             float mowAniso = 0.5 + 0.5 * clamp(viewAlongMow * 0.65 + sunAlongMow * 0.35, -1.0, 1.0);
+             outgoingLight += mix(uSkySheen, vec3(1.0, 0.98, 0.92), 0.38) * dryGrazing
+               * (0.38 + 0.62 * mowAniso) * mowedWeight * 0.042 * (0.35 + 0.65 * directLit) * dryWeight;
+             outgoingLight += mix(uSkySheen, vec3(1.0, 0.97, 0.88), 0.55) * pow(wNdotH, 22.0)
+               * (0.40 + 0.60 * mowAniso) * mowedWeight * 0.036 * (0.30 + 0.70 * directLit) * dryWeight;
            }
            if (autumnLeafWeight > 0.01) {
              outgoingLight += vec3(0.95, 0.64, 0.34) * pow(wNdotH, 24.0)
                * autumnLeafWeight * 0.055 * (0.30 + 0.70 * directLit) * dryWeight;
            }
+         }
+         if (waterfallSprayMask > 0.005) {
+           float sprayNdotV = max(dot(wN, wV), 0.0);
+           float sprayFresnel = 0.03 + 0.97 * pow(1.0 - sprayNdotV, 4.2);
+           float spraySheenScale = (1.0 - cliffMossMask * 0.55) * (1.0 - wetAmount * 0.45);
+           vec3 sprayHorizon = mix(uSkySheen, uHorizonColor, smoothstep(0.20, 0.88, sprayFresnel));
+           outgoingLight += sprayHorizon * pow(1.0 - sprayNdotV, 3.0) * 0.16 * waterfallSprayMask * spraySheenScale;
+           float spraySpec = pow(wNdotH, 48.0) * 0.42 + pow(wNdotH, 18.0) * 0.18;
+           outgoingLight += mix(sprayHorizon, vec3(1.0, 0.98, 0.95), 0.42) * spraySpec * (0.35 + 0.65 * directLit)
+             * waterfallSprayMask * spraySheenScale * (0.55 + 0.45 * uWetSheenStrength);
          }
          if (capillaryRim > 0.005) {
            float capNdotV = max(dot(wN, wV), 0.0);
@@ -2008,13 +2155,14 @@ export class CampusTerrain {
              float cliffCrev = rockMask > 0.01
                ? smoothstep(0.76, 0.98, abs(sin((vWorldPos.y + vWorldPos.x * 0.012 - vWorldPos.z * 0.008) * 2.1)))
                : 0.0;
-             float dampFilm = (0.11 + 0.10 * porosityRim + 0.18 * curbWetPool + (0.14 + 0.24 * cliffCrev) * rockMask) * (0.85 + 0.30 * microSmooth);
-             float wetMirrorMask = max(puddle * wetAmount, curbWetPool * 0.86);
+             float dampFilm = (0.11 + 0.10 * porosityRim + 0.18 * curbWetPool + 0.22 * wheelTrackBand + (0.14 + 0.24 * cliffCrev) * rockMask) * (0.85 + 0.30 * microSmooth);
+             float wetMirrorMask = max(max(puddle * wetAmount, curbWetPool * 0.86), wheelTrackBand * 0.94);
              outgoingLight = mix(outgoingLight, mirrorHorizon * (0.82 + 0.24 * directLit), clamp(schlickFresnel * wetMirrorMask * 0.72, 0.0, 0.76));
              outgoingLight += mirrorHorizon * dampGrazing * dampFilm * wetAmount;
              float puddleSpec = pow(wNdotH, 96.0) * max(puddle, curbWetPool * 0.88) * 1.15;
+             float trackSpec = pow(wNdotH, 128.0) * wheelTrackBand * 1.45;
              float marginSpec = pow(wNdotH, 28.0) * (0.32 * (1.0 - puddle * 0.6) + 0.22 * porosityRim + 0.26 * curbWetPool + (0.32 + 0.45 * cliffCrev) * rockMask);
-             outgoingLight += mix(mirrorHorizon, vec3(1.0), 0.42) * (puddleSpec + marginSpec)
+             outgoingLight += mix(mirrorHorizon, vec3(1.0), 0.42) * (puddleSpec + marginSpec + trackSpec)
                * uWetSheenStrength * (0.4 + 0.6 * directLit) * wetAmount;
            }
            float grainFootprint = terrainFoot * 7.0;
@@ -2330,6 +2478,50 @@ export class CampusTerrain {
       geo.setIndex(foamIdx);
       addWater(geo, foamMat, 1);
     }
+  }
+
+  // Spray-zone weight per terrain vertex around each Fall Creek / Cascadilla plunge (drives cliff moss & mist sheen)
+  _populateWaterfallSprayAttribute() {
+    const geo = this.terrainMesh && this.terrainMesh.geometry;
+    const sprayAttr = geo && geo.attributes.aWaterfallSpray;
+    if (!sprayAttr) return;
+    const spray = sprayAttr.array;
+    spray.fill(0);
+    const pos = geo.attributes.position;
+    const cliffAttr = geo.attributes.aCliff;
+
+    const falls = [];
+    for (const wf of this.waterfalls || []) {
+      if (!wf || !Number.isFinite(wf.x) || !Number.isFinite(wf.y) || !Number.isFinite(wf.z)) continue;
+      const drop = Number.isFinite(wf.drop) ? Math.max(0, wf.drop) : FALLS_MIN_DROP;
+      const topY = Number.isFinite(wf.topY) ? wf.topY : wf.y + drop;
+      const radius = Math.min(45, Math.max(30, 28 + drop * 0.85));
+      const vertReach = Math.max(14, drop * 0.85 + 10);
+      falls.push({ x: wf.x, z: wf.z, midY: (wf.y + topY) * 0.5, radius, radiusSq: radius * radius, vertReach });
+    }
+
+    if (falls.length) {
+      for (let i = 0; i < pos.count; i++) {
+        const cliffVal = cliffAttr ? cliffAttr.getX(i) : 1;
+        if (!(cliffVal > 0.001)) continue;
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) continue;
+        let best = 0;
+        for (const f of falls) {
+          const dx = vx - f.x;
+          const dz = vz - f.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq >= f.radiusSq) continue;
+          const horiz = 1 - smoothstep(f.radius * 0.22, f.radius, Math.sqrt(dSq));
+          const vert = 1 - smoothstep(f.vertReach * 0.45, f.vertReach * 1.35, Math.abs(vy - f.midY));
+          best = Math.max(best, horiz * vert * Math.min(1, cliffVal));
+        }
+        spray[i] = Number.isFinite(best) ? Math.max(0, Math.min(1, best)) : 0;
+      }
+    }
+    sprayAttr.needsUpdate = true;
   }
 
   _createCascadeFoamTexture(size = 128) {

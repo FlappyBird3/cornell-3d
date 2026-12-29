@@ -245,7 +245,94 @@ function makeGlowSpriteTexture(
   return tex;
 }
 
-function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
+function makeNorthBronzePlaqueTexture(title, subtitle = '', year = '') {
+  if (typeof document === 'undefined') return null;
+  const W = 512;
+  const H = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+
+  c.fillStyle = '#241a12';
+  c.fillRect(0, 0, W, H);
+
+  let seed = 1913;
+  for (let i = 0; i < title.length; i++) seed = (seed * 31 + title.charCodeAt(i)) >>> 0;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  for (let i = 0; i < 220; i++) {
+    const gx = rand() * W;
+    const gy = rand() * H;
+    const gr = 2 + rand() * 7;
+    c.fillStyle = i % 2 === 0 ? 'rgba(232,203,136,0.035)' : 'rgba(10,6,3,0.10)';
+    c.beginPath();
+    c.arc(gx, gy, gr, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  c.strokeStyle = '#e8cb88';
+  c.lineWidth = 6;
+  c.strokeRect(14, 14, W - 28, H - 28);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.72)';
+  c.lineWidth = 2.5;
+  c.strokeRect(26, 26, W - 52, H - 52);
+
+  for (const rx of [36, W - 36]) {
+    for (const ry of [36, H - 36]) {
+      c.beginPath();
+      c.arc(rx, ry, 7, 0, Math.PI * 2);
+      c.fillStyle = '#c8a35a';
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = '#4a3520';
+      c.stroke();
+      c.beginPath();
+      c.arc(rx - 1.5, ry - 1.5, 2.2, 0, Math.PI * 2);
+      c.fillStyle = '#f8e5b2';
+      c.fill();
+    }
+  }
+
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#d7b56d';
+  c.font = 'bold 17px Georgia, "Times New Roman", serif';
+  c.fillText('CORNELL · 1865', W / 2, 58);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.55)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(W * 0.28, 76);
+  c.lineTo(W * 0.72, 76);
+  c.stroke();
+
+  const titleFontSize = title.length > 26 ? 25 : title.length > 18 ? 30 : 35;
+  c.fillStyle = '#f4dfa8';
+  c.font = `bold ${titleFontSize}px Georgia, "Times New Roman", serif`;
+  c.fillText(title, W / 2, subtitle ? 148 : 168, W - 88);
+
+  if (subtitle) {
+    c.fillStyle = '#dfc382';
+    c.font = '21px Georgia, "Times New Roman", serif';
+    c.fillText(subtitle, W / 2, 204, W - 96);
+  }
+  if (year) {
+    c.fillStyle = '#e8cb88';
+    c.font = 'bold 19px Georgia, "Times New Roman", serif';
+    c.fillText(year, W / 2, 252, W - 120);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeNorthPBRMaps(kind, w = 256, h = 256, repX = 3, repY = 3) {
   if (typeof document === 'undefined') return { map: null, bumpMap: null, roughnessMap: null };
   const dc = document.createElement('canvas');
   dc.width = w;
@@ -268,8 +355,11 @@ function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
   };
 
   if (kind === 'brick' || kind === 'stone' || kind === 'slate') {
-    const courseH = kind === 'brick' ? 16 : kind === 'slate' ? 20 : 28;
-    const blockW = kind === 'brick' ? 32 : kind === 'slate' ? 28 : 56;
+    const scale = Math.max(1, Math.round(w / 128));
+    const courseH = (kind === 'brick' ? 16 : kind === 'slate' ? 20 : 28) * scale;
+    const blockW = (kind === 'brick' ? 32 : kind === 'slate' ? 28 : 56) * scale;
+    const joint = Math.max(2, Math.round(1.6 * scale));
+    const bevel = Math.max(1.5, 1.3 * scale);
     // Darker weathered mortar joints
     dg.fillStyle = kind === 'brick' ? '#6c655e' : kind === 'slate' ? '#7b8088' : '#7a756c';
     dg.fillRect(0, 0, w, h);
@@ -304,16 +394,46 @@ function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
           const b = Math.round(190 + t * 62);
           dg.fillStyle = `rgb(${Math.min(255, r)},${Math.min(255, g)},${Math.min(255, b)})`;
         }
-        dg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
-        const bv = 128 + Math.floor(rand() * 76);
+        const bx = x + off + joint;
+        const by = y + joint;
+        const bw = blockW - joint * 1.5;
+        const bh = courseH - joint * 1.5;
+        dg.fillRect(bx, by, bw, bh);
+        // Chiseled top/left highlight & bottom/right undercut bevel relief
+        dg.fillStyle = 'rgba(255,248,236,0.18)';
+        dg.fillRect(bx, by, bw, bevel);
+        dg.fillRect(bx, by, bevel, bh);
+        dg.fillStyle = 'rgba(18,16,14,0.24)';
+        dg.fillRect(bx, by + bh - bevel, bw, bevel);
+        dg.fillRect(bx + bw - bevel, by, bevel, bh);
+        const bv = 136 + Math.floor(rand() * 72);
         bg.fillStyle = `rgb(${bv},${bv},${bv})`;
-        bg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
+        bg.fillRect(bx, by, bw, bh);
+        bg.fillStyle = 'rgb(242,242,242)';
+        bg.fillRect(bx, by, bw, bevel);
+        bg.fillRect(bx, by, bevel, bh);
+        bg.fillStyle = 'rgb(98,98,98)';
+        bg.fillRect(bx, by + bh - bevel, bw, bevel);
+        bg.fillRect(bx + bw - bevel, by, bevel, bh);
         // Keep stone roughness 0.8-0.95 (204..244) and slate 0.6-0.8 (154..206)
         const rv = kind === 'slate'
           ? 154 + Math.floor(rand() * 52)
           : 204 + Math.floor(rand() * 40);
         rg.fillStyle = `rgb(${rv},${rv},${rv})`;
-        rg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
+        rg.fillRect(bx, by, bw, bh);
+      }
+    }
+    // Fine mineral grain speckle across blocks
+    for (let i = 0; i < 220; i++) {
+      const gx = Math.floor(rand() * w);
+      const gy = Math.floor(rand() * h);
+      const gw = 1 + Math.floor(rand() * 4);
+      const gh = 1 + Math.floor(rand() * 3);
+      dg.fillStyle = i % 3 === 0 ? 'rgba(24,20,18,0.13)' : 'rgba(252,248,240,0.09)';
+      dg.fillRect(gx, gy, gw, gh);
+      if (i % 2 === 0) {
+        bg.fillStyle = i % 4 === 0 ? 'rgba(115,115,115,0.22)' : 'rgba(232,232,232,0.18)';
+        bg.fillRect(gx, gy, gw, gh);
       }
     }
     // Vertical rain run-off streaks below sills/courses
@@ -430,6 +550,7 @@ function makeNorthPBRMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repX, repY);
+    t.anisotropy = 4;
   }
   return { map, bumpMap, roughnessMap };
 }
@@ -4853,6 +4974,8 @@ export function buildRegion(ctx) {
     addBox(bridge, 4.54, 0.14, 3.14, mat.llenroc, 0, footingBot + pierShaftH * 0.42 + 0.50, 0, false);
 
     const balusterPositions = [];
+    const scrollRingPositions = [];
+    const postFinialPositions = [];
     const strapTransforms = [];
     const boltPositions = [];
     const kneeTransforms = [];
@@ -4908,6 +5031,10 @@ export function buildRegion(ctx) {
         midRail.rotation.x = tilt;
         addBox(bridge, 0.1, 1.08, 0.1, mat.weatherSteel, rx, y0 + 0.54, z0, false);
         addBox(bridge, 0.14, 0.06, 0.14, mat.steel, rx, y0 + 0.18, z0, false);
+        postFinialPositions.push([rx, y0 + 1.17, z0]);
+        if (i % 2 === 0) {
+          scrollRingPositions.push([rx, (y0 + y1) * 0.5 + 0.82, (z0 + z1) * 0.5]);
+        }
         // Intermediate vertical iron balusters batched via InstancedMesh
         for (const frac of [0.33, 0.67]) {
           const tb = t0 + (t1 - t0) * frac;
@@ -4930,6 +5057,30 @@ export function buildRegion(ctx) {
     }
     balusterInst.instanceMatrix.needsUpdate = true;
     bridge.add(balusterInst);
+    // Instanced wrought-iron scroll rings nestled between midRail & top timber rail + forged iron post-cap finials
+    {
+      const scrollGeo = new THREE.TorusGeometry(0.17, 0.022, 6, 12);
+      scrollGeo.rotateY(Math.PI / 2);
+      const scrollInst = new THREE.InstancedMesh(scrollGeo, mat.weatherSteel, scrollRingPositions.length);
+      for (let i = 0; i < scrollRingPositions.length; i++) {
+        bMat4.makeTranslation(scrollRingPositions[i][0], scrollRingPositions[i][1], scrollRingPositions[i][2]);
+        scrollInst.setMatrixAt(i, bMat4);
+      }
+      scrollInst.instanceMatrix.needsUpdate = true;
+      bridge.add(scrollInst);
+
+      const finialInst = new THREE.InstancedMesh(
+        new THREE.ConeGeometry(0.062, 0.13, 6),
+        mat.darkBronze,
+        postFinialPositions.length
+      );
+      for (let i = 0; i < postFinialPositions.length; i++) {
+        bMat4.makeTranslation(postFinialPositions[i][0], postFinialPositions[i][1], postFinialPositions[i][2]);
+        finialInst.setMatrixAt(i, bMat4);
+      }
+      finialInst.instanceMatrix.needsUpdate = true;
+      bridge.add(finialInst);
+    }
     // Instanced weathered iron strap-plates, bolt bosses & diagonal timber knee-braces along the 16 arched deck-rib joints
     {
       const strapInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.44, 0.18), mat.weatherSteel, strapTransforms.length);
@@ -4965,14 +5116,23 @@ export function buildRegion(ctx) {
       bridge.add(kneeInst);
     }
 
-    // Bridge gateway stone piers with 4 pier-mounted period globe lanterns & weathered bronze nameplate plaques
+    // Bridge gateway stone piers with 4 pier-mounted period globe lanterns & engraved bronze nameplate plaques
+    const sackettPlaqueTex = makeNorthBronzePlaqueTexture('SACKETT FOOTBRIDGE', 'BEEBE LAKE', 'CORNELL UNIVERSITY');
+    const sackettPlaqueMat = sackettPlaqueTex
+      ? new THREE.MeshStandardMaterial({ map: sackettPlaqueTex, roughness: 0.42, metalness: 0.58 })
+      : mat.darkBronze;
+    const sackettPlaqueFaceGeo = new THREE.PlaneGeometry(0.48, 0.30);
     for (const [pz, pierBaseY] of [[-span / 2 + 0.6, yStart], [span / 2 - 0.6, yEnd]]) {
       for (const px of [-2.1, 2.1]) {
         addBox(bridge, 0.85, 1.55, 0.85, mat.llenroc, px, pierBaseY + 0.65, pz, true);
         addBox(bridge, 1.02, 0.18, 1.02, mat.limestone, px, pierBaseY + 1.52, pz, true);
-        // Weathered bronze bridge nameplate plaque facing the walkway
-        addBox(bridge, 0.05, 0.34, 0.54, mat.darkBronze, px - Math.sign(px) * 0.44, pierBaseY + 0.96, pz, false);
-        addBox(bridge, 0.06, 0.24, 0.42, mat.weatherSteel, px - Math.sign(px) * 0.45, pierBaseY + 0.96, pz, false);
+        // Engraved bronze bridge nameplate plaque facing the walkway
+        const signX = Math.sign(px);
+        addBox(bridge, 0.05, 0.36, 0.56, mat.darkBronze, px - signX * 0.44, pierBaseY + 0.96, pz, false);
+        const sFace = new THREE.Mesh(sackettPlaqueFaceGeo, sackettPlaqueMat);
+        sFace.position.set(px - signX * 0.472, pierBaseY + 0.96, pz);
+        sFace.rotation.y = signX > 0 ? -Math.PI / 2 : Math.PI / 2;
+        bridge.add(sFace);
         // Dark-metal base collar + emissive globe + jet-black finial cap seated atop pier cap
         addCyl(bridge, 0.15, 0.21, 0.14, 8, mat.jetBlack, px, pierBaseY + 1.68, pz, false);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat.lampGlobe);
@@ -5732,17 +5892,29 @@ export function buildRegion(ctx) {
         }
       }
 
-      // Stone corner piers at bridge entry crowned with warm bronze cap lanterns (ty+2.02)
+      // Stone corner piers at bridge entry crowned with warm bronze cap lanterns & scroll brackets (ty+2.02)
       const pierCagePostGeo = new THREE.BoxGeometry(0.032, 0.34, 0.032);
       const pierLanternCoreGeo = new THREE.CylinderGeometry(0.11, 0.10, 0.28, 8);
       const pierLanternCapGeo = new THREE.ConeGeometry(0.24, 0.16, 4);
       const pierLanternHaloGeo = new THREE.SphereGeometry(0.42, 8, 6);
+      const pierScrollGeo = new THREE.TorusGeometry(0.075, 0.018, 6, 10);
       for (const dz of [-2.4, 2.4]) {
         const px = tx - side * 2.1;
         const pz = tz + dz;
         addBox(overlook, 0.95, 1.65, 0.95, mat.llenroc, px, ty + 1.0, pz, true);
         addBox(overlook, 1.15, 0.2, 1.15, mat.limestone, px, ty + 1.9, pz, true);
         addBox(overlook, 0.38, 0.06, 0.38, mat.darkBronze, px, ty + 2.03, pz, false);
+        for (const ox of [-0.24, 0.24]) {
+          const sc = new THREE.Mesh(pierScrollGeo, mat.darkBronze);
+          sc.position.set(px + ox, ty + 2.11, pz);
+          overlook.add(sc);
+        }
+        for (const oz of [-0.24, 0.24]) {
+          const sc = new THREE.Mesh(pierScrollGeo, mat.darkBronze);
+          sc.position.set(px, ty + 2.11, pz + oz);
+          sc.rotation.y = Math.PI / 2;
+          overlook.add(sc);
+        }
         for (const ox of [-0.13, 0.13]) {
           for (const oz of [-0.13, 0.13]) {
             const cp = new THREE.Mesh(pierCagePostGeo, mat.darkBronze);
@@ -5774,27 +5946,50 @@ export function buildRegion(ctx) {
         // Outer gorge drop-off ±X edge
         addBox(overlook, thick, thick, 5.96, mat.aluminum, tx + side * 2.62, ry, tz, false);
       }
-      // Corner & intermediate posts + instanced vertical balusters
+      // Corner & intermediate posts + instanced vertical balusters & cast-aluminum base flange shoes
+      const flangePositions = [];
       for (const rx of [-2.62, -0.88, 0.88, 2.62]) {
         addBox(overlook, 0.08, 1.05, 0.08, mat.aluminum, tx + rx, ty + 0.88, tz + 2.95, false);
+        flangePositions.push([tx + rx, ty + 0.392, tz + 2.95]);
       }
       for (let bxOff = -2.4; bxOff <= 2.41; bxOff += 0.32) {
         balusterPositions.push([tx + bxOff, ty + 0.88, tz + 2.95]);
       }
       for (const rz of [-2.95, -1.0, 1.0, 2.95]) {
         addBox(overlook, 0.08, 1.05, 0.08, mat.aluminum, tx + side * 2.62, ty + 0.88, tz + rz, false);
+        flangePositions.push([tx + side * 2.62, ty + 0.392, tz + rz]);
       }
       for (let bzOff = -2.75; bzOff <= 2.76; bzOff += 0.32) {
         balusterPositions.push([tx + side * 2.62, ty + 0.88, tz + bzOff]);
       }
+      const flangeInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.15, 0.044, 0.15),
+        mat.aluminum,
+        flangePositions.length
+      );
+      const flMat4 = new THREE.Matrix4();
+      for (let fi = 0; fi < flangePositions.length; fi++) {
+        flMat4.makeTranslation(flangePositions[fi][0], flangePositions[fi][1], flangePositions[fi][2]);
+        flangeInst.setMatrixAt(fi, flMat4);
+      }
+      flangeInst.instanceMatrix.needsUpdate = true;
+      overlook.add(flangeInst);
 
-      // Overlook bench (with timber armrest caps) & period lamp post
+      // Multi-slat overlook bench (with timber armrest caps & lower stretcher bar) & period lamp post
       const b = new THREE.Group();
       b.position.set(tx + side * 0.6, ty + 0.36, tz - 1.6);
-      addBox(b, 1.9, 0.08, 0.5, mat.timberWarm, 0, 0.46, 0, true);
-      addBox(b, 1.9, 0.4, 0.06, mat.timberWarm, 0, 0.75, -0.24, true);
+      for (let s = 0; s < 3; s++) {
+        addBox(b, 1.9, 0.042, 0.13, mat.timberWarm, 0, 0.47, -0.14 + s * 0.155, true);
+      }
+      for (let k = 0; k < 2; k++) {
+        const bSlat = addBox(b, 1.9, 0.14, 0.042, mat.timberWarm, 0, 0.69 + k * 0.17, -0.23 - k * 0.03, true);
+        bSlat.rotation.x = -0.18;
+      }
+      addBox(b, 1.62, 0.042, 0.042, mat.darkBronze, 0, 0.16, -0.02, false);
       for (const sx of [-0.8, 0.8]) {
         addBox(b, 0.08, 0.52, 0.55, mat.darkBronze, sx, 0.24, -0.02, false);
+        const bp = addBox(b, 0.055, 0.54, 0.055, mat.darkBronze, sx, 0.68, -0.23, false);
+        bp.rotation.x = -0.18;
         addBox(b, 0.05, 0.20, 0.05, mat.darkBronze, sx, 0.58, 0.18, false);
         addBox(b, 0.10, 0.048, 0.54, mat.timberWarm, sx, 0.69, -0.02, false);
       }
@@ -5832,12 +6027,29 @@ export function buildRegion(ctx) {
     tripBalInst.instanceMatrix.needsUpdate = true;
     overlook.add(tripBalInst);
 
-    // Interpretive historical plaque on an angled dark-bronze lectern stand set back at tz + 1.6 (-3.4), clear of railing (-2.05)
+    // Engraved cast-bronze historical plaque on an angled dark-bronze lectern stand set back at tz + 1.6 (-3.4), clear of railing (-2.05)
     const lecternZ = -5.0 + 1.6;
-    const plaque = makeSignPanel(2.8, 0.56, 'TRIPHAMMER FALLS · BEEBE LAKE DAM', '#2B2B2B', '#FFFFFF', 448, 64, mat.darkBronze);
-    plaque.position.set(-19.6, westTy + 1.26, lecternZ);
-    plaque.rotation.x = -0.35;
-    overlook.add(plaque);
+    const tripPlaqueTex = makeNorthBronzePlaqueTexture('TRIPHAMMER FALLS', 'BEEBE LAKE DAM OVERLOOK', 'EST. 1898');
+    const tripPlaqueMat = tripPlaqueTex
+      ? new THREE.MeshStandardMaterial({ map: tripPlaqueTex, roughness: 0.42, metalness: 0.58 })
+      : mat.darkBronze;
+    const tripLectern = new THREE.Group();
+    tripLectern.position.set(-19.6, westTy + 1.26, lecternZ);
+    tripLectern.rotation.x = -0.35;
+    addBox(tripLectern, 2.52, 0.82, 0.06, mat.darkBronze, 0, 0, 0, true);
+    const tripFace = new THREE.Mesh(new THREE.PlaneGeometry(2.38, 0.72), tripPlaqueMat);
+    tripFace.position.z = 0.036;
+    tripLectern.add(tripFace);
+    const tripStudGeo = new THREE.CylinderGeometry(0.018, 0.020, 0.022, 8);
+    tripStudGeo.rotateX(Math.PI / 2);
+    for (const sx of [-1.20, 1.20]) {
+      for (const sy of [-0.36, 0.36]) {
+        const st = new THREE.Mesh(tripStudGeo, mat.darkBronze);
+        st.position.set(sx, sy, 0.034);
+        tripLectern.add(st);
+      }
+    }
+    overlook.add(tripLectern);
     for (const sx of [-1.05, 1.05]) {
       addCyl(overlook, 0.045, 0.055, 0.88, 6, mat.darkBronze, -19.6 + sx, westTy + 0.80, lecternZ, false);
       addBox(overlook, 0.18, 0.06, 0.18, mat.darkBronze, -19.6 + sx, westTy + 0.39, lecternZ, false);
@@ -6856,6 +7068,19 @@ export function buildRegion(ctx) {
     const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
     const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
     const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+    const gBenchArmTop = new THREE.BoxGeometry(0.062, 0.038, 0.42);
+    const gBenchArmFront = new THREE.BoxGeometry(0.05, 0.18, 0.05);
+    const gBenchStretcher = new THREE.BoxGeometry(1.48, 0.042, 0.042);
+    const gBenchCenterRib = new THREE.BoxGeometry(0.055, 0.06, 0.44);
+    const gPlanterToe = new THREE.BoxGeometry(0.94, 0.09, 0.94);
+    const gPlanterBody = new THREE.BoxGeometry(0.84, 0.56, 0.84);
+    const gPlanterPanelFB = new THREE.BoxGeometry(0.56, 0.34, 0.032);
+    const gPlanterPanelLR = new THREE.BoxGeometry(0.032, 0.34, 0.56);
+    const gPlanterRim = new THREE.BoxGeometry(0.96, 0.09, 0.96);
+    const gPlanterSoil = new THREE.BoxGeometry(0.74, 0.05, 0.74);
+    const gPlaqueFrameN = new THREE.BoxGeometry(0.60, 0.05, 0.40);
+    const gPlaquePlateN = new THREE.BoxGeometry(0.54, 0.018, 0.34);
+    const gPlaqueStudN = new THREE.CylinderGeometry(0.015, 0.017, 0.018, 8);
 
     const addSharedN = (parent, geo, m, x, y, z, cast = false) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -6971,16 +7196,25 @@ export function buildRegion(ctx) {
       addBox(g, 0.84, footH, 0.64, mat.llenroc, 0, (baseY + 0.14 + botY) * 0.5, 0, true);
       addBox(g, 0.62, 0.86, 0.46, mat.llenroc, 0, baseY + 0.56, 0, true);
       addBox(g, 0.70, 0.09, 0.54, mat.limestone, 0, baseY + 1.02, 0, false);
-      const frame = addBox(g, 0.60, 0.05, 0.40, mat.darkBronze, 0, baseY + 1.12, 0.02, true);
-      frame.rotation.x = 0.46;
-      const faceTex = typeof ctx.makeSignTexture === 'function'
-        ? ctx.makeSignTexture(legend, '#2b1e14', '#edd5a0', 512, 160)
-        : null;
+      const lectern = new THREE.Group();
+      lectern.position.set(0, baseY + 1.12, 0.02);
+      lectern.rotation.x = 0.46;
+      addSharedN(lectern, gPlaqueFrameN, mat.darkBronze, 0, 0, 0, true);
+      const parts = String(legend).split('·').map((s) => s.trim()).filter(Boolean);
+      const pTitle = parts[0] || legend;
+      const pSub = parts.length > 2 ? parts[1] : (parts[1] && !/\d{4}/.test(parts[1]) ? parts[1] : 'CORNELL NORTH CAMPUS');
+      const pYear = parts.length > 2 ? parts[2] : (parts[1] && /\d{4}/.test(parts[1]) ? parts[1] : 'EST. 1865');
+      const faceTex = makeNorthBronzePlaqueTexture(pTitle, pSub, pYear);
       const faceMat = faceTex
-        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.44, metalness: 0.55 })
+        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.42, metalness: 0.58 })
         : northBronzeTrimMat;
-      const plate = addBox(g, 0.54, 0.02, 0.34, faceMat, 0, baseY + 1.148, 0.032, false);
-      plate.rotation.x = 0.46;
+      addSharedN(lectern, gPlaquePlateN, faceMat, 0, 0.030, 0, false);
+      for (const sx of [-0.265, 0.265]) {
+        for (const sz of [-0.165, 0.165]) {
+          addSharedN(lectern, gPlaqueStudN, northBronzeTrimMat, sx, 0.029, sz, false);
+        }
+      }
+      g.add(lectern);
       r9North.add(g);
     };
 
@@ -7026,7 +7260,11 @@ export function buildRegion(ctx) {
         addSharedN(g, gBenchLeg, mat.darkBronze, lx, padTop + 0.24, 0.02, true);
         const bp = addSharedN(g, gBenchBackPost, mat.darkBronze, lx, padTop + 0.68, -0.22, false);
         bp.rotation.x = -0.18;
+        addSharedN(g, gBenchArmFront, northBronzeTrimMat, lx, padTop + 0.57, 0.20, false);
+        addSharedN(g, gBenchArmTop, northBronzeTrimMat, lx, padTop + 0.67, 0.0, false);
       }
+      addSharedN(g, gBenchStretcher, mat.darkBronze, 0, padTop + 0.16, -0.02, false);
+      addSharedN(g, gBenchCenterRib, mat.darkBronze, 0, padTop + 0.44, 0.02, false);
       for (let s = 0; s < 3; s++) {
         addSharedN(g, gBenchSlat, mat.timberWarm, 0, padTop + 0.48, -0.12 + s * 0.145, true);
       }
@@ -7035,9 +7273,14 @@ export function buildRegion(ctx) {
         bSlat.rotation.x = Math.PI / 2 - 0.18;
       }
       for (const px of [-1.58, 1.58]) {
-        addBox(g, 0.86, 0.62, 0.86, stoneMat, px, padTop + 0.31, 0, true);
-        addBox(g, 0.96, 0.09, 0.96, mat.limestone, px, padTop + 0.65, 0, false);
-        addBox(g, 0.74, 0.05, 0.74, northPlanterSoilMat, px, padTop + 0.66, 0, false);
+        addSharedN(g, gPlanterToe, mat.bluestone, px, padTop + 0.045, 0, false);
+        addSharedN(g, gPlanterBody, stoneMat, px, padTop + 0.34, 0, true);
+        for (const s of [-1, 1]) {
+          addSharedN(g, gPlanterPanelFB, mat.gorgeStone, px, padTop + 0.35, s * 0.415, false);
+          addSharedN(g, gPlanterPanelLR, mat.gorgeStone, px + s * 0.415, padTop + 0.35, 0, false);
+        }
+        addSharedN(g, gPlanterRim, mat.limestone, px, padTop + 0.65, 0, false);
+        addSharedN(g, gPlanterSoil, northPlanterSoilMat, px, padTop + 0.67, 0, false);
         const leafC = addSharedN(g, gLeafMain, northSeasonalLeafMat, px, padTop + 0.86, 0, true);
         leafC.scale.set(1.05, 0.78, 1.05);
         addSharedN(g, gLeafSide, northSeasonalLeafMat, px - 0.22, padTop + 0.79, 0.18, false);

@@ -285,7 +285,7 @@ function addArchedWindow(parent, {
 
 function makeClockFaceTexture(ctx) {
   if (typeof document !== 'undefined') {
-    const size = 512;
+    const size = 1024;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
@@ -300,92 +300,217 @@ function makeClockFaceTexture(ctx) {
 
       // Translucent milk-glass dial with warm ivory radial gradient
       const grad = c.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
-      grad.addColorStop(0, '#fffdf4');
-      grad.addColorStop(0.68, '#f8edd2');
-      grad.addColorStop(0.92, '#e6d2a4');
+      grad.addColorStop(0, '#fffdf5');
+      grad.addColorStop(0.66, '#f8edd2');
+      grad.addColorStop(0.91, '#e6d2a4');
       grad.addColorStop(1, '#cbb17d');
       c.beginPath();
       c.arc(cx, cy, r, 0, Math.PI * 2);
       c.fillStyle = grad;
       c.fill();
 
-      // 12 subtle radial cast-iron mullion spokes dividing the translucent milk-glass panels
-      c.strokeStyle = 'rgba(46, 42, 38, 0.28)';
-      c.lineWidth = 3;
+      // 12 fine radial cast-iron mullion spokes dividing the translucent milk-glass panels
+      c.strokeStyle = 'rgba(46, 42, 38, 0.26)';
+      c.lineWidth = 3.2;
       for (let i = 0; i < 12; i++) {
         const a = ((i + 0.5) / 12) * Math.PI * 2 - Math.PI / 2;
         c.beginPath();
         c.moveTo(cx + Math.cos(a) * (r * 0.12), cy + Math.sin(a) * (r * 0.12));
-        c.lineTo(cx + Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14));
+        c.lineTo(cx + Math.cos(a) * (r - 28), cy + Math.sin(a) * (r - 28));
         c.stroke();
       }
-      // Subtle concentric inner glass-panel cast-iron ring
-      c.strokeStyle = 'rgba(46, 42, 38, 0.22)';
-      c.lineWidth = 2.5;
+      // Subtle concentric inner glass-panel cast-iron ring + gilded inner chapter fillet
+      c.strokeStyle = 'rgba(46, 42, 38, 0.20)';
+      c.lineWidth = 3;
       c.beginPath();
-      c.arc(cx, cy, r * 0.55, 0, Math.PI * 2);
+      c.arc(cx, cy, r * 0.54, 0, Math.PI * 2);
+      c.stroke();
+
+      c.strokeStyle = '#c9a45c';
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(cx, cy, r - 186, 0, Math.PI * 2);
+      c.stroke();
+      c.strokeStyle = 'rgba(201, 164, 92, 0.55)';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(cx, cy, r - 196, 0, Math.PI * 2);
       c.stroke();
 
       // Thin Carnelian & bronze outer bezel rings
-      c.lineWidth = 10;
+      c.lineWidth = 18;
       c.strokeStyle = '#9e1b1b';
       c.beginPath();
-      c.arc(cx, cy, r - 3, 0, Math.PI * 2);
+      c.arc(cx, cy, r - 6, 0, Math.PI * 2);
       c.stroke();
-      c.lineWidth = 4;
+      c.lineWidth = 7;
       c.strokeStyle = '#241f1a';
       c.beginPath();
-      c.arc(cx, cy, r - 11, 0, Math.PI * 2);
+      c.arc(cx, cy, r - 20, 0, Math.PI * 2);
       c.stroke();
 
-      // Crisp outer minute chapter ring
-      c.lineWidth = 3;
+      // Crisp double-line railway minute chapter ring
+      const railOuter = r - 28;
+      const railInner = r - 66;
+      c.lineWidth = 5;
       c.strokeStyle = '#161412';
       c.beginPath();
-      c.arc(cx, cy, r - 34, 0, Math.PI * 2);
+      c.arc(cx, cy, railOuter, 0, Math.PI * 2);
       c.stroke();
+      c.lineWidth = 4.5;
+      c.beginPath();
+      c.arc(cx, cy, railInner, 0, Math.PI * 2);
+      c.stroke();
+      c.lineWidth = 2;
+      c.strokeStyle = '#c9a45c';
+      c.beginPath();
+      c.arc(cx, cy, railInner - 6, 0, Math.PI * 2);
+      c.stroke();
+
       for (let i = 0; i < 60; i++) {
         const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
         const isHour = i % 5 === 0;
-        const inner = isHour ? r - 34 : r - 27;
-        c.lineWidth = isHour ? 5.5 : 2.2;
+        const inner = isHour ? railInner : railInner + 10;
+        c.lineWidth = isHour ? 10 : 3.6;
         c.strokeStyle = '#141210';
         c.beginPath();
         c.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-        c.lineTo(cx + Math.cos(a) * (r - 13), cy + Math.sin(a) * (r - 13));
+        c.lineTo(cx + Math.cos(a) * railOuter, cy + Math.sin(a) * railOuter);
         c.stroke();
       }
 
-      // High-contrast serif Roman numerals
+      // High-contrast serif Roman numerals with thin warm-ivory halo stroke for night legibility
       const numerals = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
-      c.fillStyle = '#121110';
-      c.font = 'bold 42px Georgia, "Times New Roman", serif';
+      c.font = 'bold 82px Georgia, "Times New Roman", serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
+      c.lineJoin = 'round';
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-        const nr = r - 66;
-        c.fillText(numerals[i], cx + Math.cos(a) * nr, cy + Math.sin(a) * nr);
+        const nr = r - 130;
+        const nx = cx + Math.cos(a) * nr;
+        const ny = cy + Math.sin(a) * nr;
+        c.lineWidth = 6;
+        c.strokeStyle = 'rgba(255, 248, 224, 0.72)';
+        c.strokeText(numerals[i], nx, ny);
+        c.fillStyle = '#121110';
+        c.fillText(numerals[i], nx, ny);
       }
 
-      // Center bronze/Carnelian rosette
+      // Center bronze/Carnelian rosette with gilt ring
       c.beginPath();
-      c.arc(cx, cy, 18, 0, Math.PI * 2);
+      c.arc(cx, cy, 38, 0, Math.PI * 2);
       c.fillStyle = '#2d241c';
       c.fill();
+      c.lineWidth = 4;
+      c.strokeStyle = '#c9a45c';
+      c.stroke();
       c.beginPath();
-      c.arc(cx, cy, 11, 0, Math.PI * 2);
+      c.arc(cx, cy, 22, 0, Math.PI * 2);
       c.fillStyle = '#B31B1B';
       c.fill();
 
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
+      tex.anisotropy = 8;
       tex.needsUpdate = true;
       return tex;
     }
   }
   return ctx.makeSignTexture ? ctx.makeSignTexture('XII', '#fff6dc', '#111111', 256, 256) : null;
+}
+
+function makeBronzePlaqueTexture(title, subtitle = '', year = '') {
+  if (typeof document === 'undefined') return null;
+  const W = 512;
+  const H = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+
+  // Dark patinated bronze field
+  c.fillStyle = '#241a12';
+  c.fillRect(0, 0, W, H);
+
+  // Subtle hammered bronze grain
+  let seed = 1865;
+  for (let i = 0; i < title.length; i++) seed = (seed * 31 + title.charCodeAt(i)) >>> 0;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  for (let i = 0; i < 240; i++) {
+    const gx = rand() * W;
+    const gy = rand() * H;
+    const gr = 2 + rand() * 7;
+    c.fillStyle = i % 2 === 0 ? 'rgba(232,203,136,0.035)' : 'rgba(10,6,3,0.10)';
+    c.beginPath();
+    c.arc(gx, gy, gr, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // Double-ruled raised brushed-gilt border
+  c.strokeStyle = '#e8cb88';
+  c.lineWidth = 6;
+  c.strokeRect(14, 14, W - 28, H - 28);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.72)';
+  c.lineWidth = 2.5;
+  c.strokeRect(26, 26, W - 52, H - 52);
+
+  // 4 corner rosette rivets
+  for (const rx of [36, W - 36]) {
+    for (const ry of [36, H - 36]) {
+      c.beginPath();
+      c.arc(rx, ry, 7, 0, Math.PI * 2);
+      c.fillStyle = '#c8a35a';
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = '#4a3520';
+      c.stroke();
+      c.beginPath();
+      c.arc(rx - 1.5, ry - 1.5, 2.2, 0, Math.PI * 2);
+      c.fillStyle = '#f8e5b2';
+      c.fill();
+    }
+  }
+
+  // Crest header + rule
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#d7b56d';
+  c.font = 'bold 17px Georgia, "Times New Roman", serif';
+  c.fillText('CORNELL · 1865', W / 2, 58);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.55)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(W * 0.28, 76);
+  c.lineTo(W * 0.72, 76);
+  c.stroke();
+
+  // Bold serif title (auto-sized for long titles)
+  const titleFontSize = title.length > 26 ? 26 : title.length > 18 ? 31 : 36;
+  c.fillStyle = '#f4dfa8';
+  c.font = `bold ${titleFontSize}px Georgia, "Times New Roman", serif`;
+  c.fillText(title, W / 2, subtitle ? 148 : 168, W - 88);
+
+  if (subtitle) {
+    c.fillStyle = '#dfc382';
+    c.font = '21px Georgia, "Times New Roman", serif';
+    c.fillText(subtitle, W / 2, 204, W - 96);
+  }
+  if (year) {
+    c.fillStyle = '#e8cb88';
+    c.font = 'bold 19px Georgia, "Times New Roman", serif';
+    c.fillText(year, W / 2, 252, W - 120);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function makeChevronCopperSpireTextures() {
@@ -1045,18 +1170,38 @@ function addStepsWithRails(parent, stepMat, railMat, {
   return g;
 }
 
+const CAMPUS_BENCH_GEO = {
+  leg: new THREE.BoxGeometry(0.085, 0.65, 0.50),
+  backPost: new THREE.BoxGeometry(0.055, 0.56, 0.055),
+  seatSlat: new THREE.BoxGeometry(1.86, 0.042, 0.125),
+  backSlat: new THREE.BoxGeometry(1.86, 0.125, 0.042),
+  armTop: new THREE.BoxGeometry(0.065, 0.042, 0.44),
+  armFront: new THREE.BoxGeometry(0.055, 0.19, 0.055),
+  stretcher: new THREE.BoxGeometry(1.48, 0.045, 0.045),
+};
+
 function addCampusBench(parent, woodMat, metalMat, x, y, z, rotY = 0) {
   const b = new THREE.Group();
   b.position.set(x, y, z);
   b.rotation.y = rotY;
-  // Legs sunk 0.2m into ground
-  for (const lx of [-0.72, 0.72]) {
-    addBox(b, 0.1, 0.65, 0.52, metalMat, lx, 0.22, 0, true, false);
+  // Legs sunk 0.2m into ground + angled backrest posts + stepped cast-iron end armrests
+  for (const lx of [-0.74, 0.74]) {
+    addShared(b, CAMPUS_BENCH_GEO.leg, metalMat, lx, 0.22, 0.02, true, false);
+    const bp = addShared(b, CAMPUS_BENCH_GEO.backPost, metalMat, lx, 0.70, -0.22, false, true);
+    bp.rotation.x = -0.18;
+    addShared(b, CAMPUS_BENCH_GEO.armFront, metalMat, lx, 0.59, 0.20, false, true);
+    addShared(b, CAMPUS_BENCH_GEO.armTop, metalMat, lx, 0.69, 0.0, false, true);
   }
-  // Wooden seat & backrest slats
-  addBox(b, 1.85, 0.09, 0.48, woodMat, 0, 0.5, 0.04, true, true);
-  const back = addBox(b, 1.85, 0.38, 0.08, woodMat, 0, 0.76, -0.22, true, true);
-  back.rotation.x = -0.18;
+  // Lower horizontal stretcher tie-bar connecting the two legs
+  addShared(b, CAMPUS_BENCH_GEO.stretcher, metalMat, 0, 0.24, -0.02, false, true);
+  // 3 individual timber seat slats + 2 angled backrest slats
+  for (let s = 0; s < 3; s++) {
+    addShared(b, CAMPUS_BENCH_GEO.seatSlat, woodMat, 0, 0.50, -0.11 + s * 0.145, true, true);
+  }
+  for (let k = 0; k < 2; k++) {
+    const slat = addShared(b, CAMPUS_BENCH_GEO.backSlat, woodMat, 0, 0.71 + k * 0.165, -0.21 - k * 0.03, true, true);
+    slat.rotation.x = -0.18;
+  }
   parent.add(b);
   return b;
 }
@@ -1229,16 +1374,41 @@ function addBikeRack(parent, metalMat, x, y, z, rotY = 0, hoops = 4) {
   return r;
 }
 
+const STONE_PLANTER_GEO = {
+  plinth: new THREE.BoxGeometry(1.52, 0.18, 1.52),
+  body: new THREE.BoxGeometry(1.36, 0.62, 1.36),
+  panelFB: new THREE.BoxGeometry(0.96, 0.36, 0.035),
+  panelLR: new THREE.BoxGeometry(0.035, 0.36, 0.96),
+  copingLow: new THREE.BoxGeometry(1.48, 0.055, 1.48),
+  copingTop: new THREE.BoxGeometry(1.56, 0.075, 1.56),
+  mulch: new THREE.BoxGeometry(1.22, 0.05, 1.22),
+  lobeMain: new THREE.SphereGeometry(0.48, 10, 8),
+  lobeSide: new THREE.SphereGeometry(0.34, 8, 7),
+};
+const STONE_PLANTER_MULCH_MAT = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.96 });
+const STONE_PLANTER_REVEAL_MAT = new THREE.MeshStandardMaterial({ color: 0x5c574f, roughness: 0.92 });
+
 function addStonePlanter(parent, stoneMat, foliageMat, x, y, z) {
   const p = new THREE.Group();
   p.position.set(x, y, z);
-  addBox(p, 1.4, 0.75, 1.4, stoneMat, 0, 0.28, 0);
-  addBox(p, 1.52, 0.12, 1.52, stoneMat, 0, 0.68, 0);
-  const shrub = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), foliageMat);
-  shrub.scale.set(1.05, 0.78, 1.05);
-  shrub.position.set(0, 1.0, 0);
-  enableShadows(shrub, true, true);
-  p.add(shrub);
+  // Stepped plinth toe + body + recessed side panel reveals on all 4 faces
+  addShared(p, STONE_PLANTER_GEO.plinth, stoneMat, 0, 0.02, 0, true, true);
+  addShared(p, STONE_PLANTER_GEO.body, stoneMat, 0, 0.36, 0, true, true);
+  for (const s of [-1, 1]) {
+    addShared(p, STONE_PLANTER_GEO.panelFB, STONE_PLANTER_REVEAL_MAT, 0, 0.36, s * 0.675, false, true);
+    addShared(p, STONE_PLANTER_GEO.panelLR, STONE_PLANTER_REVEAL_MAT, s * 0.675, 0.36, 0, false, true);
+  }
+  // Chamfered overhanging coping rim + dark mulch bed
+  addShared(p, STONE_PLANTER_GEO.copingLow, stoneMat, 0, 0.66, 0, false, true);
+  addShared(p, STONE_PLANTER_GEO.copingTop, stoneMat, 0, 0.72, 0, true, true);
+  addShared(p, STONE_PLANTER_GEO.mulch, STONE_PLANTER_MULCH_MAT, 0, 0.745, 0, false, true);
+  // 3-lobe layered foliage cluster
+  const mainLobe = addShared(p, STONE_PLANTER_GEO.lobeMain, foliageMat, 0, 1.02, 0, true, true);
+  mainLobe.scale.set(1.10, 0.80, 1.08);
+  const sideA = addShared(p, STONE_PLANTER_GEO.lobeSide, foliageMat, -0.32, 0.92, 0.24, true, true);
+  sideA.scale.set(1.04, 0.82, 0.96);
+  const sideB = addShared(p, STONE_PLANTER_GEO.lobeSide, foliageMat, 0.30, 0.94, -0.22, true, true);
+  sideB.scale.set(0.98, 0.84, 1.04);
   parent.add(p);
   return p;
 }
@@ -1318,12 +1488,25 @@ function makeAshlarStoneTexture(baseR, baseG, baseB, mortarHex = 'rgba(42,38,34,
       const cbv = Math.max(0, Math.min(255, baseB + delta - 2));
       g.fillStyle = `rgb(${crv},${cgv},${cbv})`;
       g.fillRect(x + 1, y0 + 1, w - 2, h - 2);
+      // Chiseled 1.5px warm top/left bevel highlight & dark bottom/right undercut
+      g.fillStyle = 'rgba(255,248,234,0.18)';
+      g.fillRect(x + 1.5, y0 + 1.5, Math.max(0, w - 3), 1.5);
+      g.fillRect(x + 1.5, y0 + 1.5, 1.5, Math.max(0, h - 3));
+      g.fillStyle = 'rgba(20,17,14,0.24)';
+      g.fillRect(x + 1.5, y0 + h - 2.5, Math.max(0, w - 3), 1.5);
+      g.fillRect(x + w - 2.5, y0 + 1.5, 1.5, Math.max(0, h - 3));
       g.fillStyle = mortarHex;
       g.fillRect(x, y0, w, 1.5);
       g.fillRect(x, y0, 1.5, h);
       const bv = Math.max(180, Math.min(235, 208 + delta));
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
       bg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
+      bg.fillStyle = 'rgb(244,244,244)';
+      bg.fillRect(x + 1.5, y0 + 1.5, Math.max(0, w - 3), 1.5);
+      bg.fillRect(x + 1.5, y0 + 1.5, 1.5, Math.max(0, h - 3));
+      bg.fillStyle = 'rgb(112,112,112)';
+      bg.fillRect(x + 1.5, y0 + h - 2.5, Math.max(0, w - 3), 1.5);
+      bg.fillRect(x + w - 2.5, y0 + 1.5, 1.5, Math.max(0, h - 3));
       const rv = Math.max(185, Math.min(218, 202 - Math.round(delta * 0.55)));
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
       rg.fillRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
@@ -1341,23 +1524,37 @@ function makeAshlarStoneTexture(baseR, baseG, baseB, mortarHex = 'rgba(42,38,34,
     rg.fillStyle = i % 3 === 0 ? 'rgba(150,150,150,0.22)' : 'rgba(232,232,232,0.18)';
     rg.fillRect(sx, sy, sw, sh);
   }
+  // Subtle vertical rain-wash streaks
+  for (let s = 0; s < 14; s++) {
+    const rx = Math.floor(rand() * W);
+    const ry = Math.floor(rand() * (H * 0.4));
+    const rw = 2 + Math.floor(rand() * 4);
+    const rh = 38 + Math.floor(rand() * 110);
+    g.fillStyle = 'rgba(24,22,20,0.065)';
+    g.fillRect(rx, ry, rw, rh);
+    rg.fillStyle = 'rgba(165,165,165,0.14)';
+    rg.fillRect(rx, ry, rw, rh);
+  }
   const map = new THREE.CanvasTexture(c);
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(repeatX, repeatY);
   map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
 
   const bumpMap = new THREE.CanvasTexture(cb);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
   bumpMap.repeat.set(repeatX, repeatY);
   bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.anisotropy = 4;
 
   const roughnessMap = new THREE.CanvasTexture(cr);
   roughnessMap.wrapS = THREE.RepeatWrapping;
   roughnessMap.wrapT = THREE.RepeatWrapping;
   roughnessMap.repeat.set(repeatX, repeatY);
   roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.anisotropy = 4;
   return { map, bumpMap, roughnessMap };
 }
 
@@ -2982,6 +3179,9 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     const minHandGeo = makeSpadeHandGeo(0.44, 1.46, 1.68, 2.02, 0.072, 0.036, 0.105);
     const bossGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.14, 12);
     bossGeo.rotateX(Math.PI / 2);
+    const bossCollarGeo = new THREE.TorusGeometry(0.205, 0.032, 8, 24);
+    const handPivotWasherGeo = new THREE.CylinderGeometry(0.125, 0.14, 0.035, 12);
+    handPivotWasherGeo.rotateX(Math.PI / 2);
 
     const clockFaces = [
       { pos: [0, 37.0, 3.98], rotY: 0 },
@@ -3043,6 +3243,10 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       const hourHand = new THREE.Mesh(hourHandGeo, mats.jetBlack);
       hourHand.userData.dynamic = true;
       hourPivot.add(hourHand);
+      const hourWasher = new THREE.Mesh(handPivotWasherGeo, mats.polishedBronze);
+      hourWasher.position.z = 0.022;
+      hourWasher.userData.dynamic = true;
+      hourPivot.add(hourWasher);
       faceGroup.add(hourPivot);
 
       const minPivot = new THREE.Group();
@@ -3051,12 +3255,19 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       const minHand = new THREE.Mesh(minHandGeo, mats.jetBlack);
       minHand.userData.dynamic = true;
       minPivot.add(minHand);
+      const minWasher = new THREE.Mesh(handPivotWasherGeo, mats.polishedBronze);
+      minWasher.position.z = 0.022;
+      minWasher.userData.dynamic = true;
+      minPivot.add(minWasher);
       faceGroup.add(minPivot);
 
-      // Raised bronze center boss
+      // Raised bronze center boss + thin brass center collar ring
       const boss = new THREE.Mesh(bossGeo, mats.bronze);
       boss.position.z = 0.14;
       faceGroup.add(boss);
+      const bossCollar = new THREE.Mesh(bossCollarGeo, mats.polishedBronze);
+      bossCollar.position.z = 0.175;
+      faceGroup.add(bossCollar);
 
       mcgrawClockHands.push({ hourPivot, minPivot });
       tower.add(faceGroup);
@@ -9418,7 +9629,10 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     microProps.name = 'CentralCampusMicroProps';
 
     // 1. Weathered bronze historical plaques on stone plinths (strictly DEM/paving grounded)
-    const addBronzePlaque = (px, pz, rotY, lift = 0) => {
+    const gPlaqueFrame = new THREE.BoxGeometry(0.54, 0.04, 0.38);
+    const gPlaquePlate = new THREE.BoxGeometry(0.48, 0.016, 0.32);
+    const gPlaqueStud = new THREE.CylinderGeometry(0.014, 0.016, 0.018, 8);
+    const addBronzePlaque = (px, pz, rotY, lift = 0, title = 'CORNELL HERITAGE', subtitle = 'HISTORIC CAMPUS MARKER', year = 'EST. 1865') => {
       const py = ctx.getHeight(px, pz) + lift;
       const g = new THREE.Group();
       g.position.set(px, py, pz);
@@ -9427,21 +9641,26 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       addBox(g, 0.72, 0.65, 0.56, mats.granite, 0, -0.18, 0);
       addBox(g, 0.56, 0.88, 0.42, mats.limestone, 0, 0.54, 0);
       addBox(g, 0.62, 0.08, 0.48, mats.stoneTrim, 0, 1.0, 0);
-      // Angled cast-bronze plaque lectern plate
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.04, 0.38), mats.statueBronze);
-      plate.position.set(0, 1.09, 0.02);
-      plate.rotation.x = 0.42;
-      enableShadows(plate, true, true);
-      g.add(plate);
-      const border = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.02, 0.32), mats.bellBronze);
-      border.position.set(0, 1.115, 0.026);
-      border.rotation.x = 0.42;
-      enableShadows(border, false, true);
-      g.add(border);
+      // Angled cast-bronze plaque lectern assembly with engraved plate & 4 corner studs
+      const lectern = new THREE.Group();
+      lectern.position.set(0, 1.09, 0.02);
+      lectern.rotation.x = 0.42;
+      addShared(lectern, gPlaqueFrame, mats.statueBronze, 0, 0, 0, true, true);
+      const tex = makeBronzePlaqueTexture(title, subtitle, year);
+      const faceMat = tex
+        ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.58 })
+        : mats.bellBronze;
+      addShared(lectern, gPlaquePlate, faceMat, 0, 0.025, 0, false, true);
+      for (const sx of [-0.235, 0.235]) {
+        for (const sz of [-0.155, 0.155]) {
+          addShared(lectern, gPlaqueStud, mats.bellBronze, sx, 0.024, sz, false, false);
+        }
+      }
+      g.add(lectern);
       microProps.add(g);
     };
-    addBronzePlaque(-41.2, 37.8, 0.65, 0);        // McGraw Tower / Uris Terrace historical marker
-    addBronzePlaque(-66.4, 145.1, Math.PI / 2, 0); // Willard Straight Hall porch plaque
+    addBronzePlaque(-41.2, 37.8, 0.65, 0, 'MCGRAW TOWER & URIS', 'LIBRARY SLOPE TERRACE', 'EST. 1891');
+    addBronzePlaque(-66.4, 145.1, Math.PI / 2, 0, 'WILLARD STRAIGHT HALL', 'CORNELL STUDENT UNION', 'EST. 1925');
     // Open ornamental wrought-iron courtyard gate leaves pinned open beside Willard Straight / Ho Plaza west porch (clear >= 3.6m)
     for (const side of [-1, 1]) {
       const gxP = -67.8;
@@ -9476,8 +9695,8 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       void ringMx;
       void ringMz;
     }
-    addBronzePlaque(-31.6, 128.0, Math.PI / 2, 0.24); // Ho Plaza spine marker (matches +0.24m cobble lift)
-    addBronzePlaque(-12.4, -46.0, -0.35, 0);       // Arts Quad south walkway plaque
+    addBronzePlaque(-31.6, 128.0, Math.PI / 2, 0.24, 'HO PLAZA COMMONS', 'CENTRAL CAMPUS SPINE', 'DEDICATED 1991'); // matches +0.24m cobble lift
+    addBronzePlaque(-12.4, -46.0, -0.35, 0, 'ARTS QUADRANGLE', 'HISTORIC CORNELL CORE', 'EST. 1868');
 
     // 2. Stone bollards with catenary-draped bronze TubeGeometry chains & McGraw Tower NE bluestone threshold
     const rimBollards = [
@@ -9705,6 +9924,19 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
     const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
     const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+    const gBenchArmTop = new THREE.BoxGeometry(0.062, 0.038, 0.42);
+    const gBenchArmFront = new THREE.BoxGeometry(0.05, 0.18, 0.05);
+    const gBenchStretcher = new THREE.BoxGeometry(1.48, 0.042, 0.042);
+    const gBenchCenterRib = new THREE.BoxGeometry(0.055, 0.06, 0.44);
+    const gPlanterToe = new THREE.BoxGeometry(0.94, 0.09, 0.94);
+    const gPlanterBody = new THREE.BoxGeometry(0.84, 0.56, 0.84);
+    const gPlanterPanelFB = new THREE.BoxGeometry(0.56, 0.34, 0.032);
+    const gPlanterPanelLR = new THREE.BoxGeometry(0.032, 0.34, 0.56);
+    const gPlanterRim = new THREE.BoxGeometry(0.96, 0.09, 0.96);
+    const gPlanterSoil = new THREE.BoxGeometry(0.74, 0.05, 0.74);
+    const gHeritageFrame = new THREE.BoxGeometry(0.60, 0.05, 0.40);
+    const gHeritagePlate = new THREE.BoxGeometry(0.54, 0.018, 0.34);
+    const gHeritageStud = new THREE.CylinderGeometry(0.015, 0.017, 0.018, 8);
 
     const gCheekToe = new THREE.BoxGeometry(0.10, 0.10, 1.0);
     const gCopingReveal = new THREE.BoxGeometry(0.36, 0.025, 1.0);
@@ -9800,21 +10032,25 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       addBox(g, 0.84, footH, 0.64, mats.llenrocStone, 0, (baseY + 0.14 + botY) * 0.5, 0, true, true);
       addBox(g, 0.62, 0.86, 0.46, mats.llenrocStone, 0, baseY + 0.56, 0, true, true);
       addBox(g, 0.70, 0.09, 0.54, mats.limestone, 0, baseY + 1.02, 0, false, true);
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.05, 0.40), mats.darkBronze);
-      frame.position.set(0, baseY + 1.12, 0.02);
-      frame.rotation.x = 0.46;
-      enableShadows(frame, true, true);
-      g.add(frame);
-      const faceTex = typeof ctx.makeSignTexture === 'function'
-        ? ctx.makeSignTexture(legend, '#2b1e14', '#edd5a0', 512, 160)
-        : null;
+      const lectern = new THREE.Group();
+      lectern.position.set(0, baseY + 1.12, 0.02);
+      lectern.rotation.x = 0.46;
+      addShared(lectern, gHeritageFrame, mats.darkBronze, 0, 0, 0, true, true);
+      const parts = String(legend).split('·').map((s) => s.trim()).filter(Boolean);
+      const pTitle = parts[0] || legend;
+      const pSub = parts.length > 2 ? parts[1] : (parts[1] && !/\d{4}/.test(parts[1]) ? parts[1] : 'HISTORIC CORNELL LANDMARK');
+      const pYear = parts.length > 2 ? parts[2] : (parts[1] && /\d{4}/.test(parts[1]) ? parts[1] : 'EST. 1865');
+      const faceTex = makeBronzePlaqueTexture(pTitle, pSub, pYear);
       const faceMat = faceTex
-        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.44, metalness: 0.55 })
+        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.42, metalness: 0.58 })
         : mats.polishedBronze;
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.02, 0.34), faceMat);
-      plate.position.set(0, baseY + 1.148, 0.032);
-      plate.rotation.x = 0.46;
-      g.add(plate);
+      addShared(lectern, gHeritagePlate, faceMat, 0, 0.030, 0, false, true);
+      for (const sx of [-0.265, 0.265]) {
+        for (const sz of [-0.165, 0.165]) {
+          addShared(lectern, gHeritageStud, mats.polishedBronze, sx, 0.029, sz, false, false);
+        }
+      }
+      g.add(lectern);
       r9Craft.add(g);
     };
 
@@ -9865,7 +10101,11 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
         addShared(g, gBenchLeg, mats.darkBronze, lx, padTop + 0.24, 0.02, true, true);
         const bp = addShared(g, gBenchBackPost, mats.darkBronze, lx, padTop + 0.68, -0.22, false, true);
         bp.rotation.x = -0.18;
+        addShared(g, gBenchArmFront, mats.bronze, lx, padTop + 0.57, 0.20, false, true);
+        addShared(g, gBenchArmTop, mats.bronze, lx, padTop + 0.67, 0.0, false, true);
       }
+      addShared(g, gBenchStretcher, mats.darkBronze, 0, padTop + 0.16, -0.02, false, true);
+      addShared(g, gBenchCenterRib, mats.darkBronze, 0, padTop + 0.44, 0.02, false, true);
       for (let s = 0; s < 3; s++) {
         addShared(g, gBenchSlat, mats.benchWood, 0, padTop + 0.48, -0.12 + s * 0.145, true, true);
       }
@@ -9873,11 +10113,16 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
         const bSlat = addShared(g, gBenchSlat, mats.benchWood, 0, padTop + 0.69 + b * 0.16, -0.23 - b * 0.03, true, true);
         bSlat.rotation.x = Math.PI / 2 - 0.18;
       }
-      // Flanking carved limestone courtyard planters with seasonal foliage & bloom clusters
+      // Flanking carved limestone courtyard planters with stepped plinth toe, recessed panel reveals & seasonal foliage
       for (const px of [-1.58, 1.58]) {
-        addBox(g, 0.86, 0.62, 0.86, mats.limestone, px, padTop + 0.31, 0, true, true);
-        addBox(g, 0.96, 0.09, 0.96, mats.stoneTrim, px, padTop + 0.65, 0, false, true);
-        addBox(g, 0.74, 0.05, 0.74, planterSoilMat, px, padTop + 0.66, 0, false, true);
+        addShared(g, gPlanterToe, mats.granite, px, padTop + 0.045, 0, false, true);
+        addShared(g, gPlanterBody, mats.limestone, px, padTop + 0.34, 0, true, true);
+        for (const s of [-1, 1]) {
+          addShared(g, gPlanterPanelFB, mats.stoneDark, px, padTop + 0.35, s * 0.415, false, true);
+          addShared(g, gPlanterPanelLR, mats.stoneDark, px + s * 0.415, padTop + 0.35, 0, false, true);
+        }
+        addShared(g, gPlanterRim, mats.stoneTrim, px, padTop + 0.65, 0, false, true);
+        addShared(g, gPlanterSoil, planterSoilMat, px, padTop + 0.67, 0, false, true);
         const leafC = addShared(g, gLeafMain, seasonalPlanterLeafMat, px, padTop + 0.86, 0, true, true);
         leafC.scale.set(1.05, 0.78, 1.05);
         addShared(g, gLeafSide, seasonalPlanterLeafMat, px - 0.22, padTop + 0.79, 0.18, false, true);

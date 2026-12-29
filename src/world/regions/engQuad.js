@@ -368,7 +368,94 @@ function makeEngBrushedMetalMaps(w = 128, h = 128, repX = 2, repY = 2) {
   return { bumpMap, roughnessMap };
 }
 
-function makeEngMasonryMaps(style = 'stone', w = 128, h = 128, repX = 3, repY = 3) {
+function makeEngBronzePlaqueTexture(title, subtitle = '', year = '') {
+  if (typeof document === 'undefined') return null;
+  const W = 512;
+  const H = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+
+  c.fillStyle = '#241a12';
+  c.fillRect(0, 0, W, H);
+
+  let seed = 1868;
+  for (let i = 0; i < title.length; i++) seed = (seed * 31 + title.charCodeAt(i)) >>> 0;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed & 0xffff) / 0xffff;
+  };
+  for (let i = 0; i < 220; i++) {
+    const gx = rand() * W;
+    const gy = rand() * H;
+    const gr = 2 + rand() * 7;
+    c.fillStyle = i % 2 === 0 ? 'rgba(232,203,136,0.035)' : 'rgba(10,6,3,0.10)';
+    c.beginPath();
+    c.arc(gx, gy, gr, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  c.strokeStyle = '#e8cb88';
+  c.lineWidth = 6;
+  c.strokeRect(14, 14, W - 28, H - 28);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.72)';
+  c.lineWidth = 2.5;
+  c.strokeRect(26, 26, W - 52, H - 52);
+
+  for (const rx of [36, W - 36]) {
+    for (const ry of [36, H - 36]) {
+      c.beginPath();
+      c.arc(rx, ry, 7, 0, Math.PI * 2);
+      c.fillStyle = '#c8a35a';
+      c.fill();
+      c.lineWidth = 1.5;
+      c.strokeStyle = '#4a3520';
+      c.stroke();
+      c.beginPath();
+      c.arc(rx - 1.5, ry - 1.5, 2.2, 0, Math.PI * 2);
+      c.fillStyle = '#f8e5b2';
+      c.fill();
+    }
+  }
+
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#d7b56d';
+  c.font = 'bold 17px Georgia, "Times New Roman", serif';
+  c.fillText('CORNELL ENGINEERING', W / 2, 58);
+  c.strokeStyle = 'rgba(232, 203, 136, 0.55)';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(W * 0.26, 76);
+  c.lineTo(W * 0.74, 76);
+  c.stroke();
+
+  const titleFontSize = title.length > 26 ? 25 : title.length > 18 ? 30 : 35;
+  c.fillStyle = '#f4dfa8';
+  c.font = `bold ${titleFontSize}px Georgia, "Times New Roman", serif`;
+  c.fillText(title, W / 2, subtitle ? 148 : 168, W - 88);
+
+  if (subtitle) {
+    c.fillStyle = '#dfc382';
+    c.font = '21px Georgia, "Times New Roman", serif';
+    c.fillText(subtitle, W / 2, 204, W - 96);
+  }
+  if (year) {
+    c.fillStyle = '#e8cb88';
+    c.font = 'bold 19px Georgia, "Times New Roman", serif';
+    c.fillText(year, W / 2, 252, W - 120);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeEngMasonryMaps(style = 'stone', w = 256, h = 256, repX = 3, repY = 3) {
   if (typeof document === 'undefined') return { bumpMap: null, roughnessMap: null };
   const bc = document.createElement('canvas');
   bc.width = w;
@@ -385,55 +472,83 @@ function makeEngMasonryMaps(style = 'stone', w = 128, h = 128, repX = 3, repY = 
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
+  const scale = Math.max(1, Math.round(w / 128));
 
   if (style === 'concrete') {
     bg.fillStyle = '#848484';
     bg.fillRect(0, 0, w, h);
     rg.fillStyle = '#d4d4d4';
     rg.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 32) {
-      bg.fillStyle = '#585858';
-      bg.fillRect(0, y, w, 2);
+    const seamStep = 32 * scale;
+    for (let y = 0; y < h; y += seamStep) {
+      bg.fillStyle = '#4e4e4e';
+      bg.fillRect(0, y, w, 2 * scale);
+      bg.fillStyle = '#a8a8a8';
+      bg.fillRect(0, y + 2 * scale, w, scale);
       rg.fillStyle = '#ececec';
-      rg.fillRect(0, y, w, 2);
+      rg.fillRect(0, y, w, 2 * scale);
     }
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 420; i++) {
       const px = Math.floor(rand() * w);
       const py = Math.floor(rand() * h);
-      const bv = 96 + Math.floor(rand() * 64);
+      const bv = 92 + Math.floor(rand() * 68);
       bg.fillStyle = `rgb(${bv},${bv},${bv})`;
       bg.fillRect(px, py, 2, 2);
-      const rv = 186 + Math.floor(rand() * 54);
+      const rv = 184 + Math.floor(rand() * 56);
       rg.fillStyle = `rgb(${rv},${rv},${rv})`;
       rg.fillRect(px, py, 3, 2);
     }
     // Form-tie dimples
-    for (let ty = 16; ty < h; ty += 32) {
-      for (let tx = 24; tx < w; tx += 64) {
-        bg.fillStyle = '#383838';
-        bg.fillRect(tx, ty, 3, 3);
+    for (let ty = 16 * scale; ty < h; ty += seamStep) {
+      for (let tx = 24 * scale; tx < w; tx += 64 * scale) {
+        bg.fillStyle = '#343434';
+        bg.fillRect(tx, ty, 3 * scale, 3 * scale);
       }
     }
   } else {
-    const courseH = style === 'brick' ? 16 : 32;
-    const blockW = style === 'brick' ? 32 : 64;
-    bg.fillStyle = '#2e2e2e';
+    const courseH = (style === 'brick' ? 16 : 32) * scale;
+    const blockW = (style === 'brick' ? 32 : 64) * scale;
+    const joint = Math.max(2, Math.round(1.6 * scale));
+    const bevel = Math.max(1.5, 1.3 * scale);
+    // Recessed mortar joints
+    bg.fillStyle = '#242424';
     bg.fillRect(0, 0, w, h);
-    rg.fillStyle = '#f2f2f2';
+    rg.fillStyle = '#f4f4f4';
     rg.fillRect(0, 0, w, h);
     for (let row = 0; row * courseH < h; row++) {
       const y = row * courseH;
       const off = (row % 2) * Math.floor(blockW * 0.5);
       for (let x = -blockW; x < w + blockW; x += blockW) {
-        const bv = 132 + Math.floor(rand() * 52);
+        const bx = x + off + joint;
+        const by = y + joint;
+        const bw = blockW - joint * 1.5;
+        const bh = courseH - joint * 1.5;
+        const bv = 138 + Math.floor(rand() * 56);
         bg.fillStyle = `rgb(${bv},${bv},${bv})`;
-        bg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
+        bg.fillRect(bx, by, bw, bh);
+        // Chamfered top/left highlight & bottom/right shadow bevels
+        bg.fillStyle = 'rgb(242,242,242)';
+        bg.fillRect(bx, by, bw, bevel);
+        bg.fillRect(bx, by, bevel, bh);
+        bg.fillStyle = 'rgb(96,96,96)';
+        bg.fillRect(bx, by + bh - bevel, bw, bevel);
+        bg.fillRect(bx + bw - bevel, by, bevel, bh);
         const rv = style === 'brick'
           ? 176 + Math.floor(rand() * 44)
           : 162 + Math.floor(rand() * 48);
         rg.fillStyle = `rgb(${rv},${rv},${rv})`;
-        rg.fillRect(x + off + 2, y + 2, blockW - 3, courseH - 3);
+        rg.fillRect(bx, by, bw, bh);
       }
+    }
+    // Fine micro-pitting grain
+    for (let i = 0; i < 280; i++) {
+      const px = Math.floor(rand() * w);
+      const py = Math.floor(rand() * h);
+      const ps = 1 + Math.floor(rand() * 3);
+      bg.fillStyle = i % 3 === 0 ? 'rgba(64,64,64,0.28)' : 'rgba(232,232,232,0.18)';
+      bg.fillRect(px, py, ps, ps);
+      rg.fillStyle = i % 3 === 0 ? 'rgba(235,235,235,0.22)' : 'rgba(155,155,155,0.18)';
+      rg.fillRect(px, py, ps, ps);
     }
   }
 
@@ -443,6 +558,7 @@ function makeEngMasonryMaps(style = 'stone', w = 128, h = 128, repX = 3, repY = 
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repX, repY);
+    t.anisotropy = 4;
   }
   return { bumpMap, roughnessMap };
 }
@@ -2310,13 +2426,36 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   enableShadows(step2Bevel, false, true);
   sundial.add(step2Bevel);
 
-  // Bronze dedication plaque on the north face of the pedestal (dusk/night responsive)
-  const plaqueMat = createSignMaterial(ctx, 'CORSON SUNDIAL', '#2c241b', '#e5c17b', 256, 64, 0.12);
-  nightEmissives.push({ mat: plaqueMat, day: 0.12, night: 0.75 });
-  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.34), plaqueMat);
-  plaque.position.set(0, 0.88, -2.35);
-  plaque.rotation.y = Math.PI;
-  sundial.add(plaque);
+  // Engraved cast-bronze dedication plaque on the north face of the pedestal in beveled frame with 4 corner studs
+  const plaqueTex = makeEngBronzePlaqueTexture('CORSON SUNDIAL', 'ENGINEERING QUADRANGLE', "42°26'N 76°29'W");
+  const plaqueMat = new THREE.MeshStandardMaterial({
+    color: plaqueTex ? 0xffffff : 0x8c6d36,
+    map: plaqueTex,
+    emissive: new THREE.Color(0x5c441e),
+    emissiveMap: plaqueTex || undefined,
+    emissiveIntensity: 0.12,
+    roughness: 0.40,
+    metalness: 0.58,
+  });
+  nightEmissives.push({ mat: plaqueMat, day: 0.12, night: 0.72 });
+  const plaqueGroup = new THREE.Group();
+  plaqueGroup.position.set(0, 0.88, -2.36);
+  plaqueGroup.rotation.y = Math.PI;
+  const plaqueFrame = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.54, 0.05), shared.steelDark);
+  plaqueGroup.add(plaqueFrame);
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 0.46), plaqueMat);
+  plaque.position.z = 0.030;
+  plaqueGroup.add(plaque);
+  const pStudGeo = new THREE.CylinderGeometry(0.016, 0.018, 0.022, 8);
+  pStudGeo.rotateX(Math.PI / 2);
+  for (const sx of [-0.57, 0.57]) {
+    for (const sy of [-0.22, 0.22]) {
+      const st = new THREE.Mesh(pStudGeo, shared.steelDark);
+      st.position.set(sx, sy, 0.028);
+      plaqueGroup.add(st);
+    }
+  }
+  sundial.add(plaqueGroup);
 
   // 4 inlaid cardinal compass medallions (N/E/S/W) on the outer plaza rings
   const bronzeMat = new THREE.MeshStandardMaterial({
@@ -2395,62 +2534,92 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
 
   let dialFaceTex = null;
   if (typeof document !== 'undefined') {
-    const ds = 512;
+    const ds = 1024;
     const canvas = document.createElement('canvas');
     canvas.width = ds;
     canvas.height = ds;
     const c2d = canvas.getContext('2d');
     if (c2d) {
       const r = ds / 2;
-      c2d.fillStyle = '#c9ccd0';
+      const bgGrad = c2d.createRadialGradient(r, r, r * 0.08, r, r, r);
+      bgGrad.addColorStop(0, '#d8dadf');
+      bgGrad.addColorStop(0.75, '#c6c9ce');
+      bgGrad.addColorStop(1, '#aeb2b8');
+      c2d.fillStyle = bgGrad;
       c2d.beginPath();
-      c2d.arc(r, r, r - 2, 0, Math.PI * 2);
+      c2d.arc(r, r, r - 4, 0, Math.PI * 2);
       c2d.fill();
-      // Aged bronze outer & inner chapter rings
+
+      // Aged bronze outer & inner chapter rings + subtle gilt inner fillet
       c2d.strokeStyle = '#6f5528';
-      c2d.lineWidth = 14;
+      c2d.lineWidth = 26;
       c2d.beginPath();
-      c2d.arc(r, r, r - 12, 0, Math.PI * 2);
+      c2d.arc(r, r, r - 22, 0, Math.PI * 2);
       c2d.stroke();
-      c2d.lineWidth = 4;
+      c2d.lineWidth = 7;
       c2d.beginPath();
-      c2d.arc(r, r, r - 76, 0, Math.PI * 2);
+      c2d.arc(r, r, r - 150, 0, Math.PI * 2);
       c2d.stroke();
-      // Roman numerals around chapter ring
+      c2d.strokeStyle = '#b48c44';
+      c2d.lineWidth = 3.5;
+      c2d.beginPath();
+      c2d.arc(r, r, r - 164, 0, Math.PI * 2);
+      c2d.stroke();
+
+      // 72 radial degree ticks (every 5°) around outer chapter ring
+      for (let di = 0; di < 72; di++) {
+        const da = (di / 72) * Math.PI * 2 - Math.PI / 2;
+        const isMajor = di % 6 === 0;
+        const inner = isMajor ? r - 64 : r - 48;
+        c2d.strokeStyle = isMajor ? '#2c2214' : '#5e4924';
+        c2d.lineWidth = isMajor ? 5 : 2.2;
+        c2d.beginPath();
+        c2d.moveTo(r + Math.cos(da) * inner, r + Math.sin(da) * inner);
+        c2d.lineTo(r + Math.cos(da) * (r - 36), r + Math.sin(da) * (r - 36));
+        c2d.stroke();
+      }
+
+      // Crisp serif Roman numerals around chapter ring
       const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
-      c2d.fillStyle = '#241e15';
-      c2d.font = '700 32px Georgia, serif';
+      c2d.fillStyle = '#201a12';
+      c2d.font = 'bold 64px Georgia, "Times New Roman", serif';
       c2d.textAlign = 'center';
       c2d.textBaseline = 'middle';
       for (let hi = 0; hi < 12; hi++) {
         const ha = (hi / 12) * Math.PI * 2 - Math.PI / 2;
-        c2d.fillText(romans[hi], r + Math.cos(ha) * (r - 45), r + Math.sin(ha) * (r - 45));
+        c2d.fillText(romans[hi], r + Math.cos(ha) * (r - 104), r + Math.sin(ha) * (r - 104));
       }
-      // Figure-8 solar analemma curve across inner dial
+
+      // Engraved figure-8 solar analemma curve across inner dial
       c2d.strokeStyle = '#8b2323';
-      c2d.lineWidth = 4.5;
+      c2d.lineWidth = 8;
       c2d.beginPath();
-      for (let step = 0; step <= 64; step++) {
-        const th = (step / 64) * Math.PI * 2;
-        const ax = r + Math.sin(th * 2) * 38;
-        const ay = r - Math.sin(th) * 112;
+      for (let step = 0; step <= 96; step++) {
+        const th = (step / 96) * Math.PI * 2;
+        const ax = r + Math.sin(th * 2) * 76;
+        const ay = r - Math.sin(th) * 224;
         if (step === 0) c2d.moveTo(ax, ay);
         else c2d.lineTo(ax, ay);
       }
       c2d.stroke();
-      // Compass crosshairs & Ithaca latitude engraving
+
+      // Compass crosshairs & Cornell Corson Sundial latitude/longitude inscription
       c2d.strokeStyle = '#6f5528';
-      c2d.lineWidth = 2.5;
+      c2d.lineWidth = 4.5;
       c2d.beginPath();
-      c2d.moveTo(r, 82);
-      c2d.lineTo(r, ds - 82);
-      c2d.moveTo(82, r);
-      c2d.lineTo(ds - 82, r);
+      c2d.moveTo(r, 168);
+      c2d.lineTo(r, ds - 168);
+      c2d.moveTo(168, r);
+      c2d.lineTo(ds - 168, r);
       c2d.stroke();
-      c2d.fillStyle = '#4e3c1e';
-      c2d.font = '700 16px sans-serif';
-      c2d.fillText('42.45° N · 76.48° W', r, ds - 96);
+      c2d.fillStyle = '#3c2e16';
+      c2d.font = 'bold 28px Georgia, "Times New Roman", serif';
+      c2d.fillText("42°26'N 76°29'W · CORSON SUNDIAL", r, ds - 208);
+
       dialFaceTex = new THREE.CanvasTexture(canvas);
+      dialFaceTex.colorSpace = THREE.SRGBColorSpace;
+      dialFaceTex.anisotropy = 8;
+      dialFaceTex.needsUpdate = true;
     }
   }
   const dialFaceMat = new THREE.MeshStandardMaterial({
@@ -4328,6 +4497,19 @@ export function buildRegion(ctx) {
     const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
     const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
     const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+    const gBenchArmTop = new THREE.BoxGeometry(0.062, 0.038, 0.42);
+    const gBenchArmFront = new THREE.BoxGeometry(0.05, 0.18, 0.05);
+    const gBenchStretcher = new THREE.BoxGeometry(1.48, 0.042, 0.042);
+    const gBenchCenterRib = new THREE.BoxGeometry(0.055, 0.06, 0.44);
+    const gPlanterToe = new THREE.BoxGeometry(0.94, 0.09, 0.94);
+    const gPlanterBody = new THREE.BoxGeometry(0.84, 0.56, 0.84);
+    const gPlanterPanelFB = new THREE.BoxGeometry(0.56, 0.34, 0.032);
+    const gPlanterPanelLR = new THREE.BoxGeometry(0.032, 0.34, 0.56);
+    const gPlanterRim = new THREE.BoxGeometry(0.96, 0.09, 0.96);
+    const gPlanterSoil = new THREE.BoxGeometry(0.74, 0.05, 0.74);
+    const gPlaqueFrameE = new THREE.BoxGeometry(0.60, 0.05, 0.40);
+    const gPlaquePlateE = new THREE.BoxGeometry(0.54, 0.018, 0.34);
+    const gPlaqueStudE = new THREE.CylinderGeometry(0.015, 0.017, 0.018, 8);
 
     const addSharedE = (parent, geo, m, x, y, z, cast = false) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -4415,12 +4597,31 @@ export function buildRegion(ctx) {
       addBox(g, 0.84, footH, 0.64, shared.bluestone, 0, (baseY + 0.14 + botY) * 0.5, 0, true, true);
       addBox(g, 0.62, 0.86, 0.46, shared.bluestone, 0, baseY + 0.56, 0, true, true);
       addBox(g, 0.70, 0.09, 0.54, shared.limestone, 0, baseY + 1.02, 0, false, true);
-      const frame = addBox(g, 0.60, 0.05, 0.40, shared.steelDark, 0, baseY + 1.12, 0.02, true, true);
-      frame.rotation.x = 0.46;
-      const faceMat = createSignMaterial(ctx, legend, '#2b1e14', '#edd5a0', 512, 160, 0.12);
+      const lectern = new THREE.Group();
+      lectern.position.set(0, baseY + 1.12, 0.02);
+      lectern.rotation.x = 0.46;
+      addSharedE(lectern, gPlaqueFrameE, shared.steelDark, 0, 0, 0, true);
+      const parts = String(legend).split('·').map((s) => s.trim()).filter(Boolean);
+      const pTitle = parts[0] || legend;
+      const pSub = parts.length > 1 ? parts[1] : 'CORNELL ENGINEERING QUAD';
+      const faceTex = makeEngBronzePlaqueTexture(pTitle, pSub, 'CORNELL UNIVERSITY');
+      const faceMat = new THREE.MeshStandardMaterial({
+        color: faceTex ? 0xffffff : 0x8c6d36,
+        map: faceTex,
+        emissive: new THREE.Color(0x5c441e),
+        emissiveMap: faceTex || undefined,
+        emissiveIntensity: 0.10,
+        roughness: 0.42,
+        metalness: 0.58,
+      });
       nightEmissives.push({ mat: faceMat, day: 0.10, night: 0.58 });
-      const plate = addBox(g, 0.54, 0.02, 0.34, faceMat, 0, baseY + 1.148, 0.032, false, false);
-      plate.rotation.x = 0.46;
+      addSharedE(lectern, gPlaquePlateE, faceMat, 0, 0.030, 0, false);
+      for (const sx of [-0.265, 0.265]) {
+        for (const sz of [-0.165, 0.165]) {
+          addSharedE(lectern, gPlaqueStudE, engBronzeTrimMat, sx, 0.029, sz, false);
+        }
+      }
+      g.add(lectern);
       r9Eng.add(g);
     };
 
@@ -4465,7 +4666,11 @@ export function buildRegion(ctx) {
         addSharedE(g, gBenchLeg, shared.steelDark, lx, padTop + 0.24, 0.02, true);
         const bp = addSharedE(g, gBenchBackPost, shared.steelDark, lx, padTop + 0.68, -0.22, false);
         bp.rotation.x = -0.18;
+        addSharedE(g, gBenchArmFront, shared.steelDark, lx, padTop + 0.57, 0.20, false);
+        addSharedE(g, gBenchArmTop, shared.steelDark, lx, padTop + 0.67, 0.0, false);
       }
+      addSharedE(g, gBenchStretcher, shared.steelDark, 0, padTop + 0.16, -0.02, false);
+      addSharedE(g, gBenchCenterRib, shared.steelDark, 0, padTop + 0.44, 0.02, false);
       for (let s = 0; s < 3; s++) {
         addSharedE(g, gBenchSlat, shared.warmWood, 0, padTop + 0.48, -0.12 + s * 0.145, true);
       }
@@ -4474,9 +4679,14 @@ export function buildRegion(ctx) {
         bSlat.rotation.x = Math.PI / 2 - 0.18;
       }
       for (const px of [-1.58, 1.58]) {
-        addBox(g, 0.86, 0.62, 0.86, shared.limestone, px, padTop + 0.31, 0, true, true);
-        addBox(g, 0.96, 0.09, 0.96, shared.bluestone, px, padTop + 0.65, 0, false, true);
-        addBox(g, 0.74, 0.05, 0.74, engPlanterSoilMat, px, padTop + 0.66, 0, false, true);
+        addSharedE(g, gPlanterToe, shared.bluestone, px, padTop + 0.045, 0, false);
+        addSharedE(g, gPlanterBody, shared.limestone, px, padTop + 0.34, 0, true);
+        for (const s of [-1, 1]) {
+          addSharedE(g, gPlanterPanelFB, shared.bluestone, px, padTop + 0.35, s * 0.415, false);
+          addSharedE(g, gPlanterPanelLR, shared.bluestone, px + s * 0.415, padTop + 0.35, 0, false);
+        }
+        addSharedE(g, gPlanterRim, shared.bluestone, px, padTop + 0.65, 0, false);
+        addSharedE(g, gPlanterSoil, engPlanterSoilMat, px, padTop + 0.67, 0, false);
         const leafC = addSharedE(g, gLeafMain, engSeasonalLeafMat, px, padTop + 0.86, 0, true);
         leafC.scale.set(1.05, 0.78, 1.05);
         addSharedE(g, gLeafSide, engSeasonalLeafMat, px - 0.22, padTop + 0.79, 0.18, false);

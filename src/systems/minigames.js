@@ -142,6 +142,35 @@ function createRadialGlowTexture() {
   return tex;
 }
 
+function createDashedRingTexture() {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    const half = size * 0.5;
+    const segments = 12;
+    const step = (Math.PI * 2) / segments;
+    const arcLen = step * 0.58;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.lineWidth = half * 0.26;
+    ctx.lineCap = 'butt';
+    for (let i = 0; i < segments; i++) {
+      const a0 = i * step;
+      ctx.beginPath();
+      ctx.arc(half, half, half * 0.9, a0, a0 + arcLen);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
 function createPumpkinMesh(scale = 1.0) {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
@@ -191,6 +220,7 @@ export class MinigameManager {
     // Shared procedural VFX textures (zero PointLights)
     this._beamTex = createVerticalFadeTexture();
     this._glowTex = createRadialGlowTexture();
+    this._reticleTex = createDashedRingTexture();
 
     // Precomputed OSM building polygon AABBs for deterministic waypoint/chevron grounding
     this._buildingPolys = this._buildBuildingFootprints();
@@ -753,6 +783,7 @@ export class MinigameManager {
     this._burstPool = [];
     this._cpPulsePhase = 0;
     this._cpRingPhase = 0;
+    this._cpReticlePhase = 0;
     for (let i = 0; i < BURST_POOL_SIZE; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: '#ffffff',
@@ -1128,10 +1159,30 @@ export class MinigameManager {
     const cpGroup = new THREE.Group();
     cpGroup.visible = false;
 
+    // Grounded dark contrast halo ring so gold/white rings stay legible over bright snow and limestone
+    const cpHaloGeo = new THREE.RingGeometry(2.45, 4.85, 36);
+    cpHaloGeo.rotateX(-Math.PI / 2);
+    const cpHalo = new THREE.Mesh(
+      cpHaloGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#0d1016',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      })
+    );
+    cpHalo.position.y = 0.08;
+    cpGroup.add(cpHalo);
+
     const cpInnerGeo = new THREE.RingGeometry(2.6, 3.3, 32);
     cpInnerGeo.rotateX(-Math.PI / 2);
     const cpOuterGeo = new THREE.RingGeometry(3.8, 4.7, 36);
     cpOuterGeo.rotateX(-Math.PI / 2);
+    const cpReticleGeo = new THREE.RingGeometry(2.05, 2.55, 36);
+    cpReticleGeo.rotateX(-Math.PI / 2);
     const cpBeamGeo = new THREE.CylinderGeometry(0.85, 1.65, 42, 16, 1, true);
     cpBeamGeo.translate(0, 21, 0);
 
@@ -1147,6 +1198,21 @@ export class MinigameManager {
     );
     cpInner.position.y = 0.16;
     cpGroup.add(cpInner);
+
+    // Counter-rotating dashed inner reticle ring that tightens & accelerates with proximity
+    const cpReticleRing = new THREE.Mesh(
+      cpReticleGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        map: this._reticleTex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      })
+    );
+    cpReticleRing.position.y = 0.18;
+    cpGroup.add(cpReticleRing);
 
     const cpOuter = new THREE.Mesh(
       cpOuterGeo,
@@ -1222,18 +1288,34 @@ export class MinigameManager {
         fog: false,
       })
     );
+    // Crisp inner white accent torus rim so elevated hoops stand out against bright sky and sunset bloom
+    const cpAerialRimGeo = new THREE.TorusGeometry(3.88, 0.085, 8, 32);
+    const cpAerialRim = new THREE.Mesh(
+      cpAerialRimGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    cpAerialGate.add(cpAerialRim);
     cpAerialGate.visible = false;
     cpGroup.add(cpAerialGate);
 
     this.scene.add(cpGroup);
     this._checkpointBeacon = {
       group: cpGroup,
+      halo: cpHalo,
       inner: cpInner,
+      reticleRing: cpReticleRing,
       outer: cpOuter,
       beam: cpBeam,
       crown: cpCrown,
       pulseRing: cpPulseRing,
       aerialGate: cpAerialGate,
+      aerialRim: cpAerialRim,
     };
 
     // Subtle preview ring for the upcoming checkpoint
@@ -1614,6 +1696,7 @@ export class MinigameManager {
       const tintHex = isFinal ? FINAL_GATE_COLOR : '#ffd166';
       const beamHex = isFinal ? FINAL_GATE_COLOR : '#ffb703';
       cp.inner.material.color.set(isFinal ? FINAL_GATE_COLOR : '#ffffff');
+      cp.reticleRing.material.color.set(isFinal ? FINAL_GATE_COLOR : '#ffffff');
       cp.outer.material.color.set(tintHex);
       cp.beam.material.color.set(beamHex);
       cp.crown.material.color.set(tintHex);
@@ -2115,15 +2198,19 @@ export class MinigameManager {
         const isFinalGate = this.challenge.checkpointIdx === cps.length - 1;
         const lockRange = isFinalGate ? 35 : 32;
         const prox = hitDist < lockRange ? (1 - hitDist / lockRange) : 0;
-        // Accumulated phases keep the pulse even while its rate changes with distance
+        // Accumulated phases keep the pulse & reticle smooth even while rates change with distance
         this._cpPulsePhase = (this._cpPulsePhase + dt * (4.2 + prox * (isFinalGate ? 8 : 3.8))) % (Math.PI * 2);
         this._cpRingPhase = (this._cpRingPhase + dt * (0.9 + prox * (isFinalGate ? 1.1 : 0.45))) % 1;
+        this._cpReticlePhase = (this._cpReticlePhase + dt * (1.35 + prox * (isFinalGate ? 4.2 : 2.6))) % (Math.PI * 2);
         const beat = Math.sin(this._cpPulsePhase);
         const pulse = 1 + beat * (0.16 + prox * 0.08);
         const cp = this._checkpointBeacon;
         cp.outer.scale.setScalar(pulse);
         cp.outer.material.opacity = 0.72 + prox * 0.20;
         cp.inner.rotation.z = t * 1.1;
+        cp.reticleRing.rotation.y = -this._cpReticlePhase;
+        cp.reticleRing.scale.setScalar(1.06 - prox * 0.24);
+        cp.reticleRing.material.opacity = 0.62 + prox * 0.34;
         cp.beam.rotation.y = -t * 0.6;
         cp.crown.rotation.y = t * 1.2;
         cp.crown.position.y = CHECKPOINT_CROWN_Y + Math.sin(t * 2.2) * 0.6;
@@ -2133,9 +2220,11 @@ export class MinigameManager {
         cp.beam.material.opacity = isFinalGate ? 0.6 + beat * 0.08 + prox * 0.15 : 0.45;
 
         const u = this._cpRingPhase;
+        const fadeIn = u < 0.12 ? (u / 0.12) : 1;
+        const smoothIn = fadeIn * fadeIn * (3 - 2 * fadeIn);
         cp.pulseRing.scale.setScalar(0.85 + u * 0.80);
         cp.pulseRing.position.y = 0.2 + u * 4.3;
-        cp.pulseRing.material.opacity = (1 - u) * (0.72 + prox * 0.20);
+        cp.pulseRing.material.opacity = smoothIn * (1 - u) * (0.72 + prox * 0.20);
 
         if (cp.aerialGate.visible) {
           cp.aerialGate.rotation.y = Math.atan2(dx, dz);

@@ -712,12 +712,34 @@ export class MinigameManager {
     );
     group.add(outer);
 
+    // 3 pre-allocated concentric chime resonance rings animated while a carillon concert is active (0 PointLights, zero-GC)
+    const resGeo = new THREE.RingGeometry(1.12, 1.38, 32);
+    resGeo.rotateX(-Math.PI / 2);
+    const resonanceRings = [];
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i === 1 ? '#fff1c1' : '#ffd97d',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(resGeo, mat);
+      mesh.position.y = 0.06;
+      mesh.visible = false;
+      group.add(mesh);
+      resonanceRings.push({ mesh, mat });
+    }
+
     this.scene.add(group);
     this._chimesPad = {
       group,
       inner,
       blackRing,
       outer,
+      resonanceRings,
+      resonanceBlend: 0,
       x,
       y,
       z,
@@ -1863,19 +1885,52 @@ export class MinigameManager {
       const visible = !anyMissionActive && distSq <= BEACON_CULL_DIST_SQ;
       cp.group.visible = visible;
       if (visible) {
-        const pulse = 1 + Math.sin(t * 3.1) * 0.14;
+        let activeChimes = this.audio?.getActiveChimesInfo?.();
+        const onCooldown = t < cp.cooldownUntil && !activeChimes;
+        const pulseSpeed = activeChimes ? 4.4 : (onCooldown ? 1.8 : 3.1);
+        const pulseAmp = activeChimes ? 0.18 : (onCooldown ? 0.06 : 0.14);
+        const pulse = 1 + Math.sin(t * pulseSpeed) * pulseAmp;
         cp.outer.scale.setScalar(pulse);
-        cp.inner.rotation.z = t * 0.8;
-        cp.blackRing.rotation.z = -t * 0.5;
+        cp.outer.material.opacity = activeChimes ? 0.86 : (onCooldown ? 0.34 : 0.68);
+        cp.inner.rotation.z = t * (activeChimes ? 1.25 : 0.8);
+        cp.blackRing.rotation.z = -t * (activeChimes ? 0.78 : 0.5);
+
         const loreAudioClear = t >= (this._lastLoreAudioTime ?? -Infinity) + 1.2;
-        if (t >= cp.cooldownUntil && loreAudioClear && distSq < 4.5 * 4.5 && Math.abs(pPos.y - cp.y) < 8 && !this.audio?.getActiveChimesInfo?.()) {
-          const songTitle = this.audio?.playChimes?.(undefined, 0.82) || 'Cornell Chimes';
+        if (t >= cp.cooldownUntil && loreAudioClear && distSq < 4.5 * 4.5 && Math.abs(pPos.y - cp.y) < 8 && !activeChimes) {
+          const returnedTitle = this.audio?.playChimes?.(undefined, 0.82);
           const startedInfo = this.audio?.getActiveChimesInfo?.();
+          activeChimes = startedInfo;
+          const songTitle = startedInfo?.title || returnedTitle || 'Cornell Chimes';
           const concertLock = startedInfo ? Math.max(25.0, startedInfo.durationSec + 2.0) : 25.0;
           cp.cooldownUntil = t + concertLock;
           this._triggerBurst(cp.x, cp.y, cp.z, '#ffffff');
           this.hud.addChat('CHIMES', `McGraw Tower Chimes live concert: "${songTitle}" ringing across campus!`, true);
-          this.hud.showBanner('MCGRAW TOWER CHIMES', 'LIVE CARILLON CONCERT', '21 bronze bells ringing across Cayuga Lake');
+          this.hud.showBanner('MCGRAW TOWER CHIMES', songTitle.toUpperCase(), '21 bronze bells ringing across Cayuga Lake');
+        }
+
+        // Synchronized concentric chime resonance rings during active carillon concerts, fading smoothly on cooldown
+        const resTarget = activeChimes ? 1 : 0;
+        const resAlpha = dt > 0 ? (1 - Math.exp(-3.2 * Math.min(dt, 0.1))) : 1;
+        cp.resonanceBlend += (resTarget - cp.resonanceBlend) * resAlpha;
+        if (cp.resonanceBlend < 0.004 && resTarget === 0) cp.resonanceBlend = 0;
+
+        const resTime = activeChimes ? activeChimes.elapsedSec : t;
+        const rings = cp.resonanceRings;
+        if (rings) {
+          const showRes = cp.resonanceBlend > 0.004;
+          for (let r = 0; r < rings.length; r++) {
+            const ring = rings[r];
+            ring.mesh.visible = showRes;
+            if (!showRes) {
+              ring.mat.opacity = 0;
+              continue;
+            }
+            const phase = (((resTime * 0.48) + r / rings.length) % 1 + 1) % 1;
+            const expand = 1.0 + phase * 2.85;
+            ring.mesh.scale.setScalar(expand);
+            ring.mesh.position.y = 0.06 + phase * 0.44;
+            ring.mat.opacity = Math.sin(phase * Math.PI) * 0.56 * cp.resonanceBlend;
+          }
         }
       }
     }

@@ -326,6 +326,8 @@ export class AudioEngine {
     this.chimeEchoLp = null;
     this.chimeEchoFeedback = null;
     this.chimeEchoWet = null;
+    this.chimeOcclusionLp = null;
+    this.chimeMasterGain = null;
     this._chimesNowPlaying = null;
     this.vehOsc = null;
     this.vehFilter = null;
@@ -376,6 +378,8 @@ export class AudioEngine {
       season: this.season,
       acousticProfile: 'campus',
       gorgeEchoWet: 0,
+      chimesActive: false,
+      chimesGorgeDuck: 1,
     };
 
     this._bindGestureUnlock();
@@ -446,6 +450,15 @@ export class AudioEngine {
     this.gorgeEchoDelay.connect(this.gorgeEchoLp);
     this.gorgeEchoLp.connect(this.gorgeEchoFeedback).connect(this.gorgeEchoDelay);
     this.gorgeEchoLp.connect(this.gorgeEchoWet).connect(output);
+
+    // Dedicated McGraw Chimes output bus routed around gorgeEchoDelay (preserves chimeEchoDelay/chimeEchoDelay2 valley tail without double-reverb)
+    this.chimeOcclusionLp = c.createBiquadFilter();
+    this.chimeOcclusionLp.type = 'lowpass';
+    this.chimeOcclusionLp.frequency.value = 18000;
+    this.chimeOcclusionLp.Q.value = 0.7;
+    this.chimeMasterGain = c.createGain();
+    this.chimeMasterGain.gain.value = this.enabled ? 1 : 0;
+    this.chimeOcclusionLp.connect(this.chimeMasterGain).connect(output);
   }
 
   _setupContinuous() {
@@ -700,7 +713,7 @@ export class AudioEngine {
     this.chimeEchoLp.connect(this.chimeEchoFeedback);
     this.chimeEchoFeedback.connect(this.chimeEchoDelay);
     this.chimeEchoLp.connect(this.chimeEchoWet);
-    this.chimeEchoWet.connect(this.masterGain);
+    this.chimeEchoWet.connect(this.chimeOcclusionLp || this.masterGain);
 
     // 6. Subtle continuous vehicle motion foley bus (zero per-frame node allocations)
     this.vehOsc = this.ctx.createOscillator();
@@ -863,6 +876,16 @@ export class AudioEngine {
       } else {
         this._smoothParam(mg, this.enabled ? 1 : 0, now, 0.04);
       }
+      if (this.chimeMasterGain) {
+        const cmg = this.chimeMasterGain.gain;
+        if (typeof cmg.cancelScheduledValues === 'function') cmg.cancelScheduledValues(now);
+        if (typeof cmg.setValueAtTime === 'function') cmg.setValueAtTime(cmg.value, now);
+        if (typeof cmg.linearRampToValueAtTime === 'function') {
+          cmg.linearRampToValueAtTime(this.enabled ? 1 : 0, now + 0.08);
+        } else {
+          this._smoothParam(cmg, this.enabled ? 1 : 0, now, 0.04);
+        }
+      }
       if (!this.enabled) {
         if (this.vehGain) this._smoothParam(this.vehGain.gain, 0, now, 0.04);
         if (this.vehRollGain) this._smoothParam(this.vehRollGain.gain, 0, now, 0.04);
@@ -928,6 +951,9 @@ export class AudioEngine {
   getSoundscapeState() {
     this._soundscapeState.enabled = this.enabled;
     this._soundscapeState.season = this._getEffectiveSeason();
+    const active = Boolean(this.getActiveChimesInfo());
+    this._soundscapeState.chimesActive = active;
+    if (!active) this._soundscapeState.chimesGorgeDuck = 1;
     return this._soundscapeState;
   }
 
@@ -1138,12 +1164,23 @@ export class AudioEngine {
     const dz = (Number.isFinite(playerPos.z) ? playerPos.z : 0) - MCGRAW_TOWER_Z;
     const dist = Math.hypot(dx, dz);
     const distNorm = Math.max(0, Math.min(1, dist / 360));
+    const gorgeWeight = this._soundscapeState?.weights?.gorge || 0;
+    const canyonDepth = gorgeWeight > 0.45 ? smooth01(0.45, 0.95, gorgeWeight) : 0;
+
     const wetTarget = 0.16 + distNorm * (0.48 - 0.16);
     const fbTarget = 0.20 + distNorm * (0.42 - 0.20);
-    const lpTarget = 2600 - distNorm * (2600 - 980);
+    const lpTarget = (2600 - distNorm * (2600 - 980)) * (1 - 0.22 * canyonDepth);
     this._smoothParam(this.chimeEchoWet.gain, wetTarget, now, 0.25);
     this._smoothParam(this.chimeEchoFeedback.gain, fbTarget, now, 0.25);
     this._smoothParam(this.chimeEchoLp.frequency, lpTarget, now, 0.25);
+
+    if (this.chimeOcclusionLp) {
+      // Subtle canyon-wall lowpass attenuation on distant chimes when deep inside Fall Creek / Cascadilla Gorge
+      const occAmt = canyonDepth * (0.45 + 0.55 * distNorm);
+      const occFreq = 18000 * Math.pow(1950 / 18000, occAmt);
+      this._smoothParam(this.chimeOcclusionLp.frequency, occFreq, now, 0.35);
+    }
+
     if (this._activeChimeBus && this.getActiveChimesInfo()) {
       const dryTarget = this._chimeDryGainForDist(dist, this._activeChimeIsAuto);
       this._smoothParam(this._activeChimeBus.gain, dryTarget, now, 0.25);
@@ -1178,15 +1215,16 @@ export class AudioEngine {
     const playerPos = typeof window !== 'undefined' ? window.__CORNELL__?.player?.pos : null;
     const distM = playerPos ? this._updateChimesAcousticDistance(playerPos, now) : 0;
 
-    // Route multi-phrase concerts through a trackable bus so retriggering crossfades cleanly over 0.12s
+    // Route multi-phrase concerts through a trackable bus bypassing gorgeEchoDelay so retriggering crossfades cleanly over 0.12s
+    const chimeDest = this.chimeOcclusionLp || this.masterGain;
     const isConcert = isAutoConcert || score.length > 4;
-    let targetBus = this.masterGain;
+    let targetBus = chimeDest;
     if (isConcert) {
       this._fadeBus(this._activeChimeBus, now, 0.12);
       const concertBus = this.ctx.createGain();
       const dryGain = this._chimeDryGainForDist(distM, isAutoConcert);
       concertBus.gain.setValueAtTime(dryGain, now);
-      concertBus.connect(this.masterGain);
+      concertBus.connect(chimeDest);
       if (this.chimeEchoIn) concertBus.connect(this.chimeEchoIn);
       this._activeChimeBus = concertBus;
       this._activeChimeIsAuto = isAutoConcert;
@@ -1252,8 +1290,8 @@ export class AudioEngine {
     }
 
     const namedTitle = CHIMES_TITLES.get(score);
+    const resolvedTitle = namedTitle || (typeof titleHint === 'string' && titleHint) || 'McGraw Tower Chimes';
     if (isConcert || namedTitle || (typeof titleHint === 'string' && titleHint)) {
-      const resolvedTitle = namedTitle || (typeof titleHint === 'string' && titleHint) || 'McGraw Tower Chimes';
       const totalDur = Math.max(1.5, (cursor - now) + 2.6);
       this._chimesNowPlaying = {
         title: resolvedTitle,
@@ -1263,7 +1301,7 @@ export class AudioEngine {
       };
     }
 
-    return isAutoConcert ? namedTitle : undefined;
+    return resolvedTitle;
   }
 
   _fadeBus(bus, now, sec) {
@@ -2203,14 +2241,24 @@ export class AudioEngine {
       );
       this._zonePresenceDuck = 1 - 0.34 * zonePresence;
 
+      const activeChimesInfo = this.getActiveChimesInfo();
+      const chimeDist = playerPos
+        ? Math.hypot((Number.isFinite(playerPos.x) ? playerPos.x : 0) - MCGRAW_TOWER_X, (Number.isFinite(playerPos.z) ? playerPos.z : 0) - MCGRAW_TOWER_Z)
+        : (activeChimesInfo?.distanceM ?? 0);
+      const chimeAudibility = activeChimesInfo
+        ? Math.max(0.15, Math.min(1, 1 / (1 + Math.max(0, chimeDist - 55) / 165)))
+        : 0;
+      const chimesGorgeDuck = 1 - 0.28 * chimeAudibility;
+      const gorgeFilterTrim = 1 - 0.22 * chimeAudibility;
+
       if (this.gorgeGain) {
         const gorgeCurve = equalPower(gorgeWeight);
-        const targetGorge = Math.min(0.086, 0.075 * gorgeCurve * water.gorge);
+        const targetGorge = Math.min(0.086, 0.075 * gorgeCurve * water.gorge * chimesGorgeDuck);
         this._smoothParam(this.gorgeGain.gain, targetGorge, nowCtx, 0.35);
         if (this.gorgeFilter) {
-          // Air absorption: crisp 1150 Hz spray within 35 m, muffled 420 Hz rumble by 180 m
+          // Air absorption: crisp 1150 Hz spray within 35 m, muffled 420 Hz rumble by 180 m, trimmed gently when chimes ring
           const far = smooth01(35, 180, gorgeMinDist);
-          this._smoothParam(this.gorgeFilter.frequency, 1150 * Math.pow(420 / 1150, far) * waterBright, nowCtx, 0.35);
+          this._smoothParam(this.gorgeFilter.frequency, 1150 * Math.pow(420 / 1150, far) * waterBright * gorgeFilterTrim, nowCtx, 0.35);
           if (this.gorgeBandpass) this._smoothParam(this.gorgeBandpass.frequency, 420 * waterBright, nowCtx, 0.35);
         }
       }
@@ -2388,6 +2436,8 @@ export class AudioEngine {
           ? 'collegetown'
           : (gardenAcoustics > 0.35 ? 'garden' : (quadAcoustics > 0.35 ? 'open-quad' : 'campus')));
       st.gorgeEchoWet = echoWet;
+      st.chimesActive = Boolean(activeChimesInfo);
+      st.chimesGorgeDuck = chimesGorgeDuck;
       st.weights.gorge = gorgeWeight;
       st.weights.lake = effectiveLakeWeight;
       st.weights.collegetown = townWeight;

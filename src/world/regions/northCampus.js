@@ -1379,20 +1379,75 @@ export function buildRegion(ctx) {
     });
   }
 
-  // 3-step bluestone stoop + brushed-steel railings, grounded at the door threshold
+  const STOOP_GEO = {
+    plate: new THREE.CylinderGeometry(0.062, 0.076, 0.044, 8),
+    post: new THREE.CylinderGeometry(0.026, 0.026, 1.0, 6),
+    topRail: new THREE.BoxGeometry(0.056, 0.056, 1.16),
+    kneeRail: new THREE.BoxGeometry(0.034, 0.034, 1.10),
+    retHoriz: new THREE.BoxGeometry(0.044, 0.044, 0.16),
+    retVert: new THREE.CylinderGeometry(0.022, 0.022, 0.40, 6),
+    retCap: new THREE.SphereGeometry(0.028, 6, 5),
+    nosing: new THREE.BoxGeometry(1.0, 0.048, 0.47),
+  };
+
+  // 3-step bluestone stoop + crafted brushed-steel railings, grounded at the door threshold
   function addStoop(parent, px, py, pz, rotY, width = 4.2, stepMat = mat.bluestone, railMat = mat.steel) {
     const st = new THREE.Group();
     st.position.set(px, py, pz);
     st.rotation.y = rotY;
     for (let s = 0; s < 3; s++) {
       const h = 0.18 * (3 - s);
-      addBox(st, width - s * 0.12, h + 0.6, 0.42, stepMat, 0, h / 2 - 0.3, 0.21 + s * 0.42, true);
+      const sw = width - s * 0.12;
+      addBox(st, sw, h + 0.6, 0.42, stepMat, 0, h / 2 - 0.3, 0.21 + s * 0.42, true);
+      // Overhanging bluestone step nosing lip
+      const nose = new THREE.Mesh(STOOP_GEO.nosing, stepMat);
+      nose.scale.set(sw + 0.06, 1, 1);
+      nose.position.set(0, h - 0.018, 0.23 + s * 0.42);
+      nose.receiveShadow = true;
+      st.add(nose);
     }
+    const postSpecs = [
+      { z: 0.15, baseY: 0.54, topY: 1.44 },
+      { z: 0.65, baseY: 0.36, topY: 1.26 },
+      { z: 1.15, baseY: 0.18, topY: 1.08 },
+    ];
     for (const sx of [-width / 2 + 0.18, width / 2 - 0.18]) {
-      const rail = addBox(st, 0.06, 0.06, 1.1, railMat, sx, 1.26, 0.65, false);
+      for (const ps of postSpecs) {
+        const pH = ps.topY - (ps.baseY - 0.06);
+        const post = new THREE.Mesh(STOOP_GEO.post, railMat);
+        post.scale.set(1, pH, 1);
+        post.position.set(sx, (ps.baseY - 0.06 + ps.topY) * 0.5, ps.z);
+        st.add(post);
+        // Stainless/steel base escutcheon plate seated flush on tread
+        const plate = new THREE.Mesh(STOOP_GEO.plate, railMat);
+        plate.position.set(sx, ps.baseY + 0.022, ps.z);
+        plate.receiveShadow = true;
+        st.add(plate);
+      }
+      const rail = new THREE.Mesh(STOOP_GEO.topRail, railMat);
+      rail.position.set(sx, 1.26, 0.65);
       rail.rotation.x = 0.345;
-      addCyl(st, 0.025, 0.025, 0.9, 6, railMat, sx, 0.99, 0.15, false);
-      addCyl(st, 0.025, 0.025, 0.9, 6, railMat, sx, 0.63, 1.15, false);
+      st.add(rail);
+      // Intermediate sloped knee-rail
+      const knee = new THREE.Mesh(STOOP_GEO.kneeRail, railMat);
+      knee.position.set(sx, 0.86, 0.65);
+      knee.rotation.x = 0.345;
+      st.add(knee);
+      // Horizontal top & bottom return bends
+      for (const [rz, ry, endZ] of [[0.07, 1.44, 0.0], [1.23, 1.08, 1.30]]) {
+        const rhTop = new THREE.Mesh(STOOP_GEO.retHoriz, railMat);
+        rhTop.position.set(sx, ry, rz);
+        st.add(rhTop);
+        const rhKnee = new THREE.Mesh(STOOP_GEO.retHoriz, railMat);
+        rhKnee.position.set(sx, ry - 0.40, rz);
+        st.add(rhKnee);
+        const rv = new THREE.Mesh(STOOP_GEO.retVert, railMat);
+        rv.position.set(sx, ry - 0.20, endZ);
+        st.add(rv);
+        const rc = new THREE.Mesh(STOOP_GEO.retCap, railMat);
+        rc.position.set(sx, ry, endZ);
+        st.add(rc);
+      }
     }
     parent.add(st);
     return st;
@@ -3098,12 +3153,17 @@ export function buildRegion(ctx) {
       patio.rotation.y = front.rotY;
       addBox(patio, 16.5, 1.5, 7.2, mat.bluestone, 0, -0.68, 0, true);
       addBox(patio, 16.8, 0.16, 7.5, mat.limestone, 0, 0.08, 0, false);
-      // Low limestone perimeter seat wall along outer edge + patinated bluestone coping & stone bollards
-      addBox(patio, 14.0, 0.52, 0.55, mat.limestone, 0, 0.34, 3.45, true);
-      addBox(patio, 14.3, 0.1, 0.68, mat.bluestone, 0, 0.64, 3.45, false);
+      // Low limestone perimeter seat wall with recessed shadow-reveal base course,
+      // chamfered overhanging bluestone coping & stepped bronze collar rings on stone bollards
+      addBox(patio, 13.86, 0.08, 0.44, mat.charcoal, 0, 0.20, 3.45, false);
+      addBox(patio, 14.0, 0.44, 0.55, mat.limestone, 0, 0.46, 3.45, true);
+      addBox(patio, 14.20, 0.045, 0.63, mat.bluestone, 0, 0.70, 3.45, false);
+      addBox(patio, 14.36, 0.065, 0.72, mat.bluestone, 0, 0.75, 3.45, false);
       for (const bx of [-7.9, 7.9]) {
         addCyl(patio, 0.18, 0.22, 0.96, 8, mat.limestone, bx, 0.54, 3.45, true);
-        addCyl(patio, 0.2, 0.2, 0.08, 8, mat.darkBronze, bx, 1.05, 3.45, false);
+        addCyl(patio, 0.215, 0.215, 0.05, 8, mat.darkBronze, bx, 1.02, 3.45, false);
+        addCyl(patio, 0.19, 0.19, 0.055, 8, mat.darkBronze, bx, 1.07, 3.45, false);
+        addCyl(patio, 0.145, 0.175, 0.035, 8, mat.darkBronze, bx, 1.115, 3.45, false);
       }
       morrison.add(patio);
       for (const [uOff, nOff, umbMat] of [
@@ -3481,12 +3541,31 @@ export function buildRegion(ctx) {
     deck.position.set(deckX, deckY, deckZ);
     deck.rotation.y = deckRot; // +Z faces east across Beebe Lake & Triphammer Falls
     addBox(deck, 14.4, 4.8, 6.2, mat.llenroc, 0, -2.3, 0, true);
+    // Limestone coping fascia wrapping the Llenroc stone retaining plinth edge
+    addBox(deck, 14.76, 0.14, 0.34, mat.limestone, 0, 0.01, 3.08, false);
+    addBox(deck, 14.76, 0.14, 0.34, mat.limestone, 0, 0.01, -3.08, false);
+    addBox(deck, 0.34, 0.14, 6.50, mat.limestone, -7.22, 0.01, 0, false);
+    addBox(deck, 0.34, 0.14, 6.50, mat.limestone, 7.22, 0.01, 0, false);
     addBox(deck, 14.8, 0.26, 6.6, mat.timber, 0, 0.16, 0, true);
-    // Waterside brushed-aluminum & warm timber overlook railing (+Z edge)
-    addBox(deck, 14.4, 0.1, 0.1, mat.timberWarm, 0, 1.26, 3.12, false);
-    addBox(deck, 14.4, 0.07, 0.07, mat.aluminum, 0, 0.76, 3.12, false);
+    // Finger-Lakes lodge waterside balustrade (+Z edge): timber top cap, bronze under-bevel, 4 cable rails & base shoes
+    addBox(deck, 14.52, 0.09, 0.15, mat.timberWarm, 0, 1.28, 3.12, false);
+    addBox(deck, 14.40, 0.045, 0.09, mat.darkBronze, 0, 1.21, 3.12, false);
+    const tangCableGeo = new THREE.BoxGeometry(14.36, 0.022, 0.022);
+    for (const cy of [0.48, 0.68, 0.88, 1.08]) {
+      const cable = new THREE.Mesh(tangCableGeo, mat.aluminum);
+      cable.position.set(0, cy, 3.12);
+      deck.add(cable);
+    }
+    const tangPostGeo = new THREE.BoxGeometry(0.08, 0.94, 0.08);
+    const tangShoeGeo = new THREE.BoxGeometry(0.16, 0.055, 0.16);
     for (let rx = -6.8; rx <= 6.81; rx += 2.26) {
-      addBox(deck, 0.08, 1.08, 0.08, mat.darkBronze, rx, 0.72, 3.12, false);
+      const post = new THREE.Mesh(tangPostGeo, mat.darkBronze);
+      post.position.set(rx, 0.76, 3.12);
+      deck.add(post);
+      const shoe = new THREE.Mesh(tangShoeGeo, mat.darkBronze);
+      shoe.position.set(rx, 0.315, 3.12);
+      shoe.receiveShadow = true;
+      deck.add(shoe);
     }
     // 3 outdoor patio tables with Cornell Carnelian Red & crisp white umbrellas
     for (const [tx, umb] of [[-3.1, mat.carnelian], [-0.3, mat.crispWhite], [2.4, mat.carnelian]]) {
@@ -7356,6 +7435,14 @@ export function buildRegion(ctx) {
   const northAmberHaloDusk = new THREE.Color(0xff8e28);
   const northBridgeSpriteBase = new THREE.Color(0xffd28a);
   const northBridgeSpriteDusk = new THREE.Color(0xff9a34);
+  const northWarmWinBase = new THREE.Color(0xffb347);
+  const northWarmWinDusk = new THREE.Color(0xff8018);
+  const northAtriumBase = new THREE.Color(0xffc96b);
+  const northAtriumDusk = new THREE.Color(0xff8c24);
+  const northInteriorBase = new THREE.Color(0xffb340);
+  const northInteriorDusk = new THREE.Color(0xff7e16);
+  const northFuertesBase = new THREE.Color(0xff9f38);
+  const northFuertesDusk = new THREE.Color(0xff7414);
 
   animatables.push({
     update(t, dt = 0.016, state = {}) {
@@ -7422,8 +7509,13 @@ export function buildRegion(ctx) {
       mat.warmHalo.color.copy(northWarmHaloBase).lerp(northWarmHaloDusk, duskWarmth * 0.65);
       mat.amberHalo.color.copy(northAmberHaloBase).lerp(northAmberHaloDusk, duskWarmth * 0.65);
       bridgeLanternSpriteMat.color.copy(northBridgeSpriteBase).lerp(northBridgeSpriteDusk, duskWarmth * 0.65);
-      mat.warmWindow.emissiveIntensity = lerpTo(mat.warmWindow.emissiveIntensity, 0.04 + (0.96 - 0.04) * glow);
-      mat.atriumGlass.emissiveIntensity = lerpTo(mat.atriumGlass.emissiveIntensity, 0.04 + (0.86 - 0.04) * glow);
+      mat.warmWindow.emissive.copy(northWarmWinBase).lerp(northWarmWinDusk, duskWarmth * 0.65);
+      mat.atriumGlass.emissive.copy(northAtriumBase).lerp(northAtriumDusk, duskWarmth * 0.65);
+      mat.interiorGlow.emissive.copy(northInteriorBase).lerp(northInteriorDusk, duskWarmth * 0.65);
+      const warmWinTarget = glow <= 0.62 ? 0.04 + (0.62 - 0.04) * duskSeg : 0.62 + (0.96 - 0.62) * nightSeg;
+      const atriumTarget = glow <= 0.62 ? 0.04 + (0.56 - 0.04) * duskSeg : 0.56 + (0.86 - 0.56) * nightSeg;
+      mat.warmWindow.emissiveIntensity = lerpTo(mat.warmWindow.emissiveIntensity, warmWinTarget);
+      mat.atriumGlass.emissiveIntensity = lerpTo(mat.atriumGlass.emissiveIntensity, atriumTarget);
       mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.18 + (1.42 - 0.18) * glow);
       mat.interiorGlow.emissiveIntensity = lerpTo(mat.interiorGlow.emissiveIntensity, 0.18 + (1.12 - 0.18) * glow);
       mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.12 + (1.48 - 0.12) * glow);
@@ -7436,6 +7528,7 @@ export function buildRegion(ctx) {
       const bridgeCrestTarget = glow <= 0.62 ? 0.04 + (0.52 - 0.04) * duskSeg : 0.52 + (0.88 - 0.52) * nightSeg;
       bridgeCrestAccentMat.emissiveIntensity = lerpTo(bridgeCrestAccentMat.emissiveIntensity, bridgeCrestTarget);
       if (fuertesSlitGlowMat) {
+        fuertesSlitGlowMat.emissive.copy(northFuertesBase).lerp(northFuertesDusk, duskWarmth * 0.65);
         fuertesSlitGlowMat.emissiveIntensity = lerpTo(fuertesSlitGlowMat.emissiveIntensity, 0.06 + (1.05 - 0.06) * glow);
       }
       const signTarget = 0.16 + (0.88 - 0.16) * glow;

@@ -22,6 +22,25 @@ const PALETTE = {
   labCyan: 0x7ce8ff,
 };
 
+const ENG_RAIL_GEO = {
+  plate: new THREE.CylinderGeometry(0.062, 0.076, 0.044, 8),
+  post: new THREE.BoxGeometry(0.055, 1.0, 0.055),
+  barX: new THREE.BoxGeometry(1.0, 0.056, 0.056),
+  kneeX: new THREE.BoxGeometry(1.0, 0.034, 0.034),
+  barZ: new THREE.BoxGeometry(0.056, 0.056, 1.0),
+  kneeZ: new THREE.BoxGeometry(0.034, 0.034, 1.0),
+  retHorizX: new THREE.BoxGeometry(0.16, 0.044, 0.044),
+  retHorizZ: new THREE.BoxGeometry(0.044, 0.044, 0.16),
+  retVert: new THREE.CylinderGeometry(0.022, 0.022, 0.40, 6),
+  retCap: new THREE.SphereGeometry(0.028, 6, 5),
+  stepNosing: new THREE.BoxGeometry(6.28, 0.048, 0.55),
+  gorgePost: new THREE.BoxGeometry(0.058, 1.08, 0.058),
+  gorgeShoe: new THREE.BoxGeometry(0.15, 0.055, 0.15),
+  gorgeTopRail: new THREE.BoxGeometry(1.0, 0.036, 0.088),
+  gorgeCable: new THREE.BoxGeometry(1.0, 0.022, 0.022),
+  gorgeCoping: new THREE.BoxGeometry(1.0, 0.34, 0.48),
+};
+
 function createSignMaterial(ctx, text, bg, fg, w = 512, h = 128, emissiveIntensity = 0.55) {
   w = Math.max(w, Math.ceil(text.length * Math.round(h * 0.36) * 0.6 + 48));
   let tex = null;
@@ -777,7 +796,14 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     roughness: 0.15,
     metalness: 0.2,
   });
-  nightEmissives.push({ mat: coolGlassGlowMat, day: 0.1, night: 0.92 });
+  nightEmissives.push({
+    mat: coolGlassGlowMat,
+    day: 0.1,
+    night: 0.92,
+    baseEmissive: new THREE.Color(PALETTE.coolGlow),
+    duskEmissive: new THREE.Color(0xffbd78),
+    duskWeight: 0.45,
+  });
 
   const precastColMat = new THREE.MeshStandardMaterial({
     color: 0xc9c6be,
@@ -1264,7 +1290,13 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     roughness: 0.2,
     metalness: 0.1,
   });
-  nightEmissives.push({ mat: warmSoffitCoveMat, day: 0.1, night: 1.0 });
+  nightEmissives.push({
+    mat: warmSoffitCoveMat,
+    day: 0.1,
+    night: 1.0,
+    baseEmissive: new THREE.Color(PALETTE.warmGlow),
+    duskEmissive: new THREE.Color(0xff841c),
+  });
   // Two recessed linear LED soffit light coves flanking the central beacon strip
   addBox(cantileverGroup, 22.8, 0.14, 0.42, warmSoffitCoveMat, -0.4, -0.26, -7.8, false, false);
   addBox(cantileverGroup, 22.8, 0.14, 0.42, coolGlassGlowMat, -0.4, -0.26, 7.8, false, false);
@@ -1469,16 +1501,49 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     }
     g.add(cisMed);
   }
-  // Brushed-steel handrails stepping down the amphitheater
+  // Crafted brushed-steel handrails stepping down the amphitheater (base plates, knee-rail, mid stanchion & return loops)
   for (const rz of [-7.2, 1.5, 10.2]) {
     const top = gy(-34.0, rz);
     const bot = gy(-36.6, rz);
     const r0 = top + 1.26 + 0.9;
     const r1 = bot + 0.42 + 0.9;
-    const rail = addBox(g, Math.hypot(2.6, r0 - r1), 0.06, 0.06, steelRail, -35.3, (r0 + r1) / 2, rz, false, false);
-    rail.rotation.z = Math.atan2(r0 - r1, 2.6);
-    addBox(g, 0.06, 0.92, 0.06, steelRail, -34.0, r0 - 0.46, rz, false, false);
-    addBox(g, 0.06, 0.92, 0.06, steelRail, -36.6, r1 - 0.46, rz, false, false);
+    const rMid = (r0 + r1) * 0.5;
+    const spanLen = Math.hypot(2.6, r0 - r1);
+    const slopeAng = Math.atan2(r0 - r1, 2.6);
+    const rail = new THREE.Mesh(ENG_RAIL_GEO.barX, steelRail);
+    rail.scale.set(spanLen + 0.08, 1, 1);
+    rail.position.set(-35.3, rMid, rz);
+    rail.rotation.z = slopeAng;
+    g.add(rail);
+    const knee = new THREE.Mesh(ENG_RAIL_GEO.kneeX, steelRail);
+    knee.scale.set(spanLen + 0.02, 1, 1);
+    knee.position.set(-35.3, rMid - 0.40, rz);
+    knee.rotation.z = slopeAng;
+    g.add(knee);
+    for (const [px, pyTop] of [[-34.0, r0], [-35.3, rMid], [-36.6, r1]]) {
+      const post = new THREE.Mesh(ENG_RAIL_GEO.post, steelRail);
+      post.scale.set(1, 0.96, 1);
+      post.position.set(px, pyTop - 0.48, rz);
+      g.add(post);
+      const plate = new THREE.Mesh(ENG_RAIL_GEO.plate, steelRail);
+      plate.position.set(px, pyTop - 0.88, rz);
+      plate.receiveShadow = true;
+      g.add(plate);
+    }
+    for (const [rxOff, ryEnd, endX] of [[-33.92, r0, -33.84], [-36.68, r1, -36.76]]) {
+      const rhTop = new THREE.Mesh(ENG_RAIL_GEO.retHorizX, steelRail);
+      rhTop.position.set(rxOff, ryEnd, rz);
+      g.add(rhTop);
+      const rhKnee = new THREE.Mesh(ENG_RAIL_GEO.retHorizX, steelRail);
+      rhKnee.position.set(rxOff, ryEnd - 0.40, rz);
+      g.add(rhKnee);
+      const rv = new THREE.Mesh(ENG_RAIL_GEO.retVert, steelRail);
+      rv.position.set(endX, ryEnd - 0.20, rz);
+      g.add(rv);
+      const rc = new THREE.Mesh(ENG_RAIL_GEO.retCap, steelRail);
+      rc.position.set(endX, ryEnd, rz);
+      g.add(rc);
+    }
   }
   // 10-loop stainless inverted-U bike corral along the plaza edge
   for (let bIdx = 0; bIdx < 10; bIdx++) {
@@ -3343,25 +3408,79 @@ function buildPerimeterBuildings(ctx, shared, nightEmissives, animatedRefs) {
 
     // Sunk granite landing pad (extends 1.8m below grade so no corner ever floats on slopes)
     addBox(pg, 8.4, 2.2, 3.2, shared.bluestone, 0, -0.78, -0.6, false, true);
-    // 3 granite entrance steps stepping down toward +Z
+    // 3 granite entrance steps with subtle tread nosing lips stepping down toward +Z
     for (let s = 0; s < 3; s++) {
       const sz = 1.2 + s * 0.48;
       const topY = 0.32 - (s + 1) * 0.11;
       const gAt = gy(0, sz);
       const stepH = Math.max(0.28, topY - (gAt - 0.55));
       addBox(pg, 6.2, stepH, 0.5, shared.limestone, 0, topY - stepH / 2, sz, false, true);
+      const nosing = new THREE.Mesh(ENG_RAIL_GEO.stepNosing, shared.limestone);
+      nosing.position.set(0, topY - 0.018, sz + 0.025);
+      nosing.receiveShadow = true;
+      pg.add(nosing);
     }
-    // Brushed-steel handrails flanking the steps (bottom post grounded dynamically to local terrain)
+    // Crafted brushed-steel handrails flanking the steps (base plates, knee-rail, mid stanchion & return loops)
     for (const rx of [-2.9, 2.9]) {
       const topPostTop = 1.22;
       const botG = gy(rx, 2.45);
       const botPostTop = Math.max(botG + 0.86, 0.84);
       const botPostBot = Math.min(botG - 0.14, -0.02);
       const botPostH = Math.max(0.88, botPostTop - botPostBot);
-      const rail = addBox(pg, 0.055, 0.055, Math.hypot(1.6, topPostTop - botPostTop), steelRail, rx, (topPostTop + botPostTop) / 2, 1.65, false, false);
-      rail.rotation.x = Math.atan2(topPostTop - botPostTop, 1.6);
-      addBox(pg, 0.055, 0.88, 0.055, steelRail, rx, topPostTop - 0.44, 0.85, false, false);
-      addBox(pg, 0.055, botPostH, 0.055, steelRail, rx, botPostBot + botPostH / 2, 2.45, false, false);
+      const midPostTop = (topPostTop + botPostTop) * 0.5;
+      const railSpan = Math.hypot(1.6, topPostTop - botPostTop);
+      const railSlope = Math.atan2(topPostTop - botPostTop, 1.6);
+      const rail = new THREE.Mesh(ENG_RAIL_GEO.barZ, steelRail);
+      rail.scale.set(1, 1, railSpan + 0.08);
+      rail.position.set(rx, midPostTop, 1.65);
+      rail.rotation.x = railSlope;
+      pg.add(rail);
+      const knee = new THREE.Mesh(ENG_RAIL_GEO.kneeZ, steelRail);
+      knee.scale.set(1, 1, railSpan + 0.02);
+      knee.position.set(rx, midPostTop - 0.40, 1.65);
+      knee.rotation.x = railSlope;
+      pg.add(knee);
+      // Top, mid-run, and bottom stanchions with stainless base escutcheon plates
+      const topPost = new THREE.Mesh(ENG_RAIL_GEO.post, steelRail);
+      topPost.scale.set(1, 0.94, 1);
+      topPost.position.set(rx, topPostTop - 0.47, 0.85);
+      pg.add(topPost);
+      const topPlate = new THREE.Mesh(ENG_RAIL_GEO.plate, steelRail);
+      topPlate.position.set(rx, 0.342, 0.85);
+      topPlate.receiveShadow = true;
+      pg.add(topPlate);
+      const midPostH = Math.max(0.65, midPostTop - 0.02);
+      const midPost = new THREE.Mesh(ENG_RAIL_GEO.post, steelRail);
+      midPost.scale.set(1, midPostH, 1);
+      midPost.position.set(rx, 0.02 + midPostH * 0.5, 1.65);
+      pg.add(midPost);
+      const midPlate = new THREE.Mesh(ENG_RAIL_GEO.plate, steelRail);
+      midPlate.position.set(rx, 0.122, 1.65);
+      midPlate.receiveShadow = true;
+      pg.add(midPlate);
+      const botPost = new THREE.Mesh(ENG_RAIL_GEO.post, steelRail);
+      botPost.scale.set(1, botPostH, 1);
+      botPost.position.set(rx, botPostBot + botPostH * 0.5, 2.45);
+      pg.add(botPost);
+      const botPlate = new THREE.Mesh(ENG_RAIL_GEO.plate, steelRail);
+      botPlate.position.set(rx, Math.max(botG, -0.01) + 0.022, 2.45);
+      botPlate.receiveShadow = true;
+      pg.add(botPlate);
+      // Top & bottom return loops
+      for (const [rzOff, ryEnd, endZ] of [[0.77, topPostTop, 0.69], [2.53, botPostTop, 2.61]]) {
+        const rhTop = new THREE.Mesh(ENG_RAIL_GEO.retHorizZ, steelRail);
+        rhTop.position.set(rx, ryEnd, rzOff);
+        pg.add(rhTop);
+        const rhKnee = new THREE.Mesh(ENG_RAIL_GEO.retHorizZ, steelRail);
+        rhKnee.position.set(rx, ryEnd - 0.40, rzOff);
+        pg.add(rhKnee);
+        const rv = new THREE.Mesh(ENG_RAIL_GEO.retVert, steelRail);
+        rv.position.set(rx, ryEnd - 0.20, endZ);
+        pg.add(rv);
+        const rc = new THREE.Mesh(ENG_RAIL_GEO.retCap, steelRail);
+        rc.position.set(rx, ryEnd, endZ);
+        pg.add(rc);
+      }
     }
     // Flanking limestone planters with evergreen shrubs
     for (const plX of [-3.6, 3.6]) {
@@ -3780,7 +3899,13 @@ function buildEngQuadHallFacadesAndRooftops(ctx, shared, nightEmissives, animate
     roughness: 0.16,
     metalness: 0.32,
   });
-  nightEmissives.push({ mat: interiorGlassGlowMat, day: 0.12, night: 0.92 });
+  nightEmissives.push({
+    mat: interiorGlassGlowMat,
+    day: 0.12,
+    night: 0.92,
+    baseEmissive: new THREE.Color(0xffc97d),
+    duskEmissive: new THREE.Color(0xff8620),
+  });
 
   const sampleMaxH = (pts) => {
     let m = -Infinity;
@@ -4822,6 +4947,9 @@ export function buildRegion(ctx) {
           ? item.day + (sunsetVal - item.day) * duskSeg
           : sunsetVal + (item.night - sunsetVal) * nightSeg;
         item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * blend;
+        if (item.baseEmissive && item.duskEmissive) {
+          item.mat.emissive.copy(item.baseEmissive).lerp(item.duskEmissive, duskWarmth * (item.duskWeight ?? 0.65));
+        }
       }
       shared.warmHalo.opacity += (0.19 * glow - shared.warmHalo.opacity) * blend;
       shared.ivoryHalo.opacity += (0.18 * glow - shared.ivoryHalo.opacity) * blend;
@@ -5106,7 +5234,13 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
     roughness: 0.25,
     metalness: 0.08,
   });
-  nightEmissives.push({ mat: warmLobbyGlowMat, day: 0.12, night: 0.98 });
+  nightEmissives.push({
+    mat: warmLobbyGlowMat,
+    day: 0.12,
+    night: 0.98,
+    baseEmissive: new THREE.Color(PALETTE.warmGlow),
+    duskEmissive: new THREE.Color(0xff8218),
+  });
   const bowersCoveMat = new THREE.MeshStandardMaterial({
     color: 0xffe4be,
     emissive: 0xffc67a,
@@ -5115,7 +5249,14 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
     metalness: 0.06,
     userData: { keepPBR: true, noBake: true },
   });
-  nightEmissives.push({ mat: bowersCoveMat, day: 0.04, sunset: 0.56, night: 0.92 });
+  nightEmissives.push({
+    mat: bowersCoveMat,
+    day: 0.04,
+    sunset: 0.56,
+    night: 0.92,
+    baseEmissive: new THREE.Color(0xffc67a),
+    duskEmissive: new THREE.Color(0xff8620),
+  });
 
   const shrubMat = new THREE.MeshStandardMaterial({ color: 0x2f6835, roughness: 0.85 });
   const shrubGeo = new THREE.DodecahedronGeometry(0.68, 0);
@@ -5932,18 +6073,72 @@ function buildRhodesAndGrummanRearFacades(ctx, shared, nightEmissives, animatedR
   addBox(g, 7.2, 0.28, 2.8, alumMullionMat, 240.0, rhRearY + 3.6, 535.2, true, false);
   addBox(g, 7.3, 0.1, 2.9, shared.carnelian, 240.0, rhRearY + 3.42, 535.2, false, false);
   addBox(g, 9.6, 2.4, 3.4, shared.bluestone, 240.0, rhRearY - 1.05, 535.6, false, true);
-  // Gorge-overlook brushed-steel safety railing along Rhodes south walkway
-  for (let rx = 224; rx <= 256; rx += 4.0) {
-    const ry = ctx.getHeight(rx, 538.4);
-    addBox(g, 0.06, 1.08, 0.06, alumMullionMat, rx, ry + 0.48, 538.4, false, false);
-    if (rx < 256) {
-      const ny = ctx.getHeight(rx + 4.0, 538.4);
-      const midY = (ry + ny) * 0.5;
-      const topBar = addBox(g, Math.hypot(4.0, ny - ry), 0.06, 0.06, alumMullionMat, rx + 2.0, midY + 0.98, 538.4, false, false);
-      topBar.rotation.z = Math.atan2(ny - ry, 4.0);
-      const midBar = addBox(g, Math.hypot(4.0, ny - ry), 0.04, 0.04, alumMullionMat, rx + 2.0, midY + 0.52, 538.4, false, false);
-      midBar.rotation.z = Math.atan2(ny - ry, 4.0);
+  // Cornell gorge-edge balustrade along Rhodes south walkway: 2m-spaced stanchions & cast-steel shoes (InstancedMesh),
+  // 3 tensioned stainless cable tiers, flat brushed-steel top grip rail & bluestone edge coping border
+  {
+    const gorgeXs = [];
+    for (let rx = 224; rx <= 256; rx += 2.0) gorgeXs.push(rx);
+    const gorgeYs = gorgeXs.map((rx) => ctx.getHeight(rx, 538.4));
+    const postInst = new THREE.InstancedMesh(ENG_RAIL_GEO.gorgePost, alumMullionMat, gorgeXs.length);
+    const shoeInst = new THREE.InstancedMesh(ENG_RAIL_GEO.gorgeShoe, shared.steelDark, gorgeXs.length);
+    const gDummy = new THREE.Object3D();
+    for (let i = 0; i < gorgeXs.length; i++) {
+      gDummy.position.set(gorgeXs[i], gorgeYs[i] + 0.50, 538.4);
+      gDummy.rotation.set(0, 0, 0);
+      gDummy.scale.set(1, 1, 1);
+      gDummy.updateMatrix();
+      postInst.setMatrixAt(i, gDummy.matrix);
+      gDummy.position.set(gorgeXs[i], gorgeYs[i] + 0.075, 538.4);
+      gDummy.updateMatrix();
+      shoeInst.setMatrixAt(i, gDummy.matrix);
     }
+    postInst.instanceMatrix.needsUpdate = true;
+    shoeInst.instanceMatrix.needsUpdate = true;
+    shoeInst.receiveShadow = true;
+    g.add(postInst);
+    g.add(shoeInst);
+
+    const spanCount = gorgeXs.length - 1;
+    const topRailInst = new THREE.InstancedMesh(ENG_RAIL_GEO.gorgeTopRail, alumMullionMat, spanCount);
+    const copingInst = new THREE.InstancedMesh(ENG_RAIL_GEO.gorgeCoping, shared.bluestone, spanCount);
+    const cableInst = new THREE.InstancedMesh(ENG_RAIL_GEO.gorgeCable, alumMullionMat, spanCount * 3);
+    const cableOffsets = [0.34, 0.56, 0.78];
+    let cIdx = 0;
+    for (let i = 0; i < spanCount; i++) {
+      const x0 = gorgeXs[i];
+      const y0 = gorgeYs[i];
+      const y1 = gorgeYs[i + 1];
+      const mx = x0 + 1.0;
+      const midY = (y0 + y1) * 0.5;
+      const spanLen = Math.hypot(2.0, y1 - y0) + 0.04;
+      const slopeAng = Math.atan2(y1 - y0, 2.0);
+      gDummy.position.set(mx, midY + 1.03, 538.4);
+      gDummy.rotation.set(0, 0, slopeAng);
+      gDummy.scale.set(spanLen, 1, 1);
+      gDummy.updateMatrix();
+      topRailInst.setMatrixAt(i, gDummy.matrix);
+
+      gDummy.position.set(mx, midY - 0.11, 538.4);
+      gDummy.rotation.set(0, 0, slopeAng);
+      gDummy.scale.set(spanLen + 0.02, 1, 1);
+      gDummy.updateMatrix();
+      copingInst.setMatrixAt(i, gDummy.matrix);
+
+      for (const co of cableOffsets) {
+        gDummy.position.set(mx, midY + co, 538.4);
+        gDummy.rotation.set(0, 0, slopeAng);
+        gDummy.scale.set(spanLen, 1, 1);
+        gDummy.updateMatrix();
+        cableInst.setMatrixAt(cIdx++, gDummy.matrix);
+      }
+    }
+    topRailInst.instanceMatrix.needsUpdate = true;
+    copingInst.instanceMatrix.needsUpdate = true;
+    copingInst.receiveShadow = true;
+    cableInst.instanceMatrix.needsUpdate = true;
+    g.add(topRailInst);
+    g.add(copingInst);
+    g.add(cableInst);
   }
 
   // --------------------------------------------------------------------------

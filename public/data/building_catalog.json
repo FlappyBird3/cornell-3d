@@ -88,7 +88,8 @@
     "windowStyle": "classical_tall",
     "interiorPalette": "dorm",
     "weathering": 0.77,
-    "roofMaterial": "terracotta"
+    "roofMaterial": "terracotta",
+    "hasQuoins": true
   },
   "Academic Surge Facility A": {
     "hasDormers": false,
@@ -325,7 +326,8 @@
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
     "weathering": 0.77,
-    "nightOccupancy": 0.7
+    "nightOccupancy": 0.7,
+    "hasQuoins": true
   },
   "Appel Commons": {
     "hasDormers": false,
@@ -431,7 +433,7 @@
     "roofColor": "#494f59",
     "roofStyle": "gothic_steep",
     "stories": 3,
-    "trimColor": "#a69c8e",
+    "trimColor": "#c4b9a8",
     "wallColor": "#8b4037",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
@@ -518,7 +520,8 @@
     "wallColor": "#98463a",
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
-    "weathering": 0.68
+    "weathering": 0.68,
+    "hasQuoins": true
   },
   "Beta Theta Pi Fraternity": {
     "hasButtresses": true,
@@ -864,7 +867,8 @@
     "windowStyle": "brick_punched",
     "interiorPalette": "dorm",
     "weathering": 0.56,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.76,
+    "hasQuoins": true
   },
   "Clara Dickson Hall Loading Dock": {
     "hasDormers": false,
@@ -1298,7 +1302,8 @@
     "interiorPalette": "historic",
     "weathering": 0.77,
     "hasRustication": true,
-    "nightOccupancy": 0.44
+    "nightOccupancy": 0.44,
+    "hasQuoins": true
   },
   "Fischell Band Center": {
     "hasCanopy": true,
@@ -1819,7 +1824,8 @@
     "wallColor": "#94493b",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.77
+    "weathering": 0.77,
+    "hasQuoins": true
   },
   "Kappa Alpha Theta Sorority": {
     "hasChimneys": true,
@@ -1835,7 +1841,8 @@
     "windowStyle": "classical_tall",
     "interiorPalette": "dorm",
     "weathering": 0.77,
-    "roofMaterial": "terracotta"
+    "roofMaterial": "terracotta",
+    "hasQuoins": true
   },
   "Kappa Delta": {
     "hasChimneys": true,
@@ -1963,7 +1970,8 @@
     "wallColor": "#9c493b",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.77
+    "weathering": 0.77,
+    "hasQuoins": true
   },
   "Kinzelberg Hall": {
     "hasDormers": false,
@@ -2538,7 +2546,8 @@
     "interiorPalette": "lab",
     "weathering": 0.68,
     "nightOccupancy": 0.58,
-    "roofWeathering": 0.8
+    "roofWeathering": 0.8,
+    "hasQuoins": true
   },
   "Olin Library": {
     "hasDormers": false,
@@ -3795,7 +3804,8 @@
     "windowStyle": "tudor_brick",
     "interiorPalette": "dorm",
     "weathering": 0.3,
-    "nightOccupancy": 0.72
+    "nightOccupancy": 0.72,
+    "hasQuoins": true
   },
   "Zeta Beta Tau": {
     "hasChimneys": true,

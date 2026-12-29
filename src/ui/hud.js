@@ -150,7 +150,12 @@ const COMPASS_SPAN = 150;
 const COMPASS_TAPE_START = -90;
 const COMPASS_TAPE_DEG = 540;
 const COMPASS_PIP_LIMIT = 71;
-const MINIMAP_SCALE = 0.24;
+const MINIMAP_SIZE = 158; // logical CSS px
+const MINIMAP_SCALE = 0.206; // logical px per metre
+const MINIMAP_CONE_HALF = 28 * (Math.PI / 180);
+const MINIMAP_CARDINALS = [0, Math.PI / 2, Math.PI]; // E, S, W in canvas angles
+const SEARCH_PAGE_STEP = 8;
+const SEARCH_NATIVE_ENTER = '.search-chip, .search-region-chip, .search-clear, .search-reset-btn, .modal-close, #search-detail-tp';
 const TOUR_AUTO_SECONDS = 10;
 const DEFAULT_ZONE = { id: 'cornell', name: 'Cornell University', sub: 'Ithaca, New York · East Hill' };
 
@@ -1571,7 +1576,7 @@ export class CampusHUD {
       }
     });
     this._el.photoResetBtn?.addEventListener('click', () => {
-      this._resetPhotoSliders();
+      this._resetPhotoControls();
       this._el.photoResetBtn.blur();
     });
 
@@ -1742,6 +1747,19 @@ export class CampusHUD {
         this.togglePhotoMode(false);
         return;
       }
+      if (this._searchOpen) {
+        this._handleSearchKey(e);
+        return;
+      }
+      if (this.photoMode && e.code === 'Digit0' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const el = document.activeElement;
+        // A focused FOV/Exposure slider is not text entry, so 0 still resets from there
+        if (el?.tagName !== 'INPUT' || el.type === 'range') {
+          e.preventDefault();
+          if (!e.repeat) this._resetPhotoControls();
+          return;
+        }
+      }
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
       // Leave browser shortcuts (Cmd/Ctrl+R, F, P, T, L, M...) alone
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1840,9 +1858,7 @@ export class CampusHUD {
           this.playSelectedChimes(this.selectedChimeId, { announce: false });
         }
       } else if (e.code === 'Escape') {
-        if (this._searchOpen) {
-          this.closeSearchPalette();
-        } else if (this.photoMode) {
+        if (this.photoMode) {
           this.togglePhotoMode(false);
         } else if (this.tourActive) {
           this.stopTour();
@@ -1914,39 +1930,58 @@ export class CampusHUD {
       });
     });
 
-    const handlePaletteKey = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        this.closeSearchPalette();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        this._moveSearchSelection(1);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        this._moveSearchSelection(-1);
-      } else if (e.key === 'Enter') {
-        if (document.activeElement?.id === 'search-detail-tp') return;
-        e.preventDefault();
-        const active = this._searchMatches[this._searchActiveIdx];
-        if (active) this.teleportToBuilding(active);
-      } else if (e.key === 'Tab') {
-        e.preventDefault();
-        const idx = SEARCH_CATEGORIES.indexOf(this._searchCategory);
-        const dir = e.shiftKey ? -1 : 1;
-        const nextIdx = (idx + dir + SEARCH_CATEGORIES.length) % SEARCH_CATEGORIES.length;
-        this._setSearchCategory(SEARCH_CATEGORIES[nextIdx]);
-        searchInput.focus();
-      }
-    };
-
-    searchInput.addEventListener('keydown', handlePaletteKey);
+    // Focusable so clicks on empty modal areas keep key events inside the dialog
+    searchModal.tabIndex = -1;
     searchModal.addEventListener('keydown', (e) => {
-      if (e.target === searchInput) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        this.closeSearchPalette();
-      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') return;
+      e.stopPropagation();
+      this._handleSearchKey(e);
     });
+  }
+
+  _handleSearchKey(e) {
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const { searchInput } = this._el;
+    const inInput = e.target === searchInput;
+    switch (e.key) {
+      case 'Escape':
+        this.closeSearchPalette();
+        break;
+      case 'ArrowDown':
+        this._moveSearchSelection(1);
+        break;
+      case 'ArrowUp':
+        this._moveSearchSelection(-1);
+        break;
+      case 'PageDown':
+        this._moveSearchSelection(SEARCH_PAGE_STEP, false);
+        break;
+      case 'PageUp':
+        this._moveSearchSelection(-SEARCH_PAGE_STEP, false);
+        break;
+      case 'Home':
+      case 'End':
+        // Shift+Home/End keeps its native text selection
+        if (inInput && e.shiftKey) return;
+        this._setSearchSelection(e.key === 'Home' ? 0 : this._searchMatches.length - 1);
+        break;
+      case 'Enter': {
+        if (e.target?.closest?.(SEARCH_NATIVE_ENTER)) return;
+        const active = this._searchMatches[this._searchActiveIdx];
+        if (active && !e.repeat) this.teleportToBuilding(active);
+        break;
+      }
+      case 'Tab': {
+        if (!inInput) return;
+        const len = SEARCH_CATEGORIES.length;
+        const idx = SEARCH_CATEGORIES.indexOf(this._searchCategory);
+        this._setSearchCategory(SEARCH_CATEGORIES[(idx + (e.shiftKey ? -1 : 1) + len) % len]);
+        break;
+      }
+      default:
+        return;
+    }
+    e.preventDefault();
   }
 
   _setSearchCategory(cat) {
@@ -2082,6 +2117,7 @@ export class CampusHUD {
     searchModal.style.display = 'flex';
     searchBtn?.classList.add('active');
     searchBtn?.setAttribute('aria-pressed', 'true');
+    this._searchActiveIdx = 0;
     this._ensureBuildingCatalog();
     this._renderSearchResults();
     searchInput.focus();
@@ -2094,24 +2130,53 @@ export class CampusHUD {
     if (this._el.searchModal) this._el.searchModal.style.display = 'none';
     this._el.searchBtn?.classList.remove('active');
     this._el.searchBtn?.setAttribute('aria-pressed', 'false');
+    this._syncSearchAria();
     this._el.searchInput?.blur();
     this._blurInsideModal(this._el.searchModal);
   }
 
-  _moveSearchSelection(delta) {
+  _moveSearchSelection(delta, wrap = true) {
     const len = this._searchMatches.length;
     if (!len) return;
-    this._searchActiveIdx = (this._searchActiveIdx + delta + len) % len;
+    const next = this._searchActiveIdx + delta;
+    this._setSearchSelection(wrap ? (next + len) % len : Math.max(0, Math.min(len - 1, next)));
+  }
+
+  _setSearchSelection(idx, { scroll = true } = {}) {
+    const entry = this._searchMatches[idx];
     const rows = this._el.searchResults?.children;
-    if (rows) {
-      for (let i = 0; i < rows.length; i++) {
-        const active = i === this._searchActiveIdx;
-        rows[i].classList.toggle('active', active);
-        rows[i].setAttribute('aria-selected', String(active));
-        if (active) rows[i].scrollIntoView({ block: 'nearest' });
-      }
+    if (!entry || !rows) return;
+    const prevRow = rows[this._searchActiveIdx];
+    const row = rows[idx];
+    const rowHadFocus = Boolean(document.activeElement?.classList?.contains('search-row'));
+    prevRow?.classList.remove('active');
+    prevRow?.setAttribute('aria-selected', 'false');
+    this._searchActiveIdx = idx;
+    row?.classList.add('active');
+    row?.setAttribute('aria-selected', 'true');
+    if (scroll) {
+      if (rowHadFocus) row?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: 'nearest' });
     }
-    this._renderSearchDetail(this._searchMatches[this._searchActiveIdx]);
+    this._syncSearchAria();
+    this._renderSearchDetail(entry);
+  }
+
+  _syncSearchAria() {
+    const input = this._el.searchInput;
+    if (!input) return;
+    const hasOptions = this._searchOpen && this._searchMatches.length > 0;
+    input.setAttribute('aria-expanded', String(hasOptions));
+    if (hasOptions) input.setAttribute('aria-activedescendant', `search-opt-${this._searchActiveIdx}`);
+    else input.removeAttribute('aria-activedescendant');
+  }
+
+  // Rebuilding a panel destroys its focused child, so hand focus back to the search field
+  _clearSearchPanel(panel) {
+    if (this._searchOpen && panel.contains(document.activeElement)) {
+      this._el.searchInput?.focus({ preventScroll: true });
+    }
+    panel.textContent = '';
   }
 
   _appendHighlighted(parent, text, query) {
@@ -2176,7 +2241,8 @@ export class CampusHUD {
       searchCount.textContent = `${this._searchMatches.length} / ${this.buildingIndex.length}`;
     }
 
-    searchResults.textContent = '';
+    this._syncSearchAria();
+    this._clearSearchPanel(searchResults);
     if (!scored.length) {
       const empty = document.createElement('div');
       empty.className = 'search-empty';
@@ -2219,6 +2285,7 @@ export class CampusHUD {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = `search-row${i === this._searchActiveIdx ? ' active' : ''}`;
+      row.id = `search-opt-${i}`;
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', String(i === this._searchActiveIdx));
 
@@ -2249,17 +2316,13 @@ export class CampusHUD {
       row.appendChild(top);
       row.appendChild(meta);
 
-      row.addEventListener('mouseenter', () => {
-        if (this._searchActiveIdx === i) return;
-        const prevRow = searchResults.children[this._searchActiveIdx];
-        if (prevRow) {
-          prevRow.classList.remove('active');
-          prevRow.setAttribute('aria-selected', 'false');
-        }
-        this._searchActiveIdx = i;
-        row.classList.add('active');
-        row.setAttribute('aria-selected', 'true');
-        this._renderSearchDetail(entry);
+      // Require real pointer motion: keyboard scrolling slides rows under a resting cursor
+      row.addEventListener('mousemove', (e) => {
+        if (this._searchActiveIdx === i || (!e.movementX && !e.movementY)) return;
+        this._setSearchSelection(i, { scroll: false });
+      });
+      row.addEventListener('focus', () => {
+        if (this._searchActiveIdx !== i) this._setSearchSelection(i, { scroll: false });
       });
       row.addEventListener('click', () => {
         this.teleportToBuilding(entry);
@@ -2268,13 +2331,17 @@ export class CampusHUD {
       frag.appendChild(row);
     }
     searchResults.appendChild(frag);
+    searchResults.scrollTop = 0;
+    if (this._searchActiveIdx > 0) {
+      searchResults.children[this._searchActiveIdx]?.scrollIntoView({ block: 'nearest' });
+    }
     this._renderSearchDetail(this._searchMatches[this._searchActiveIdx] || null);
   }
 
   _renderSearchDetail(entry) {
     const panel = this._el.searchDetail;
     if (!panel) return;
-    panel.textContent = '';
+    this._clearSearchPanel(panel);
 
     if (!entry) {
       const empty = document.createElement('div');
@@ -2949,8 +3016,8 @@ export class CampusHUD {
     if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
-    const w = canvas.width;
-    const h = canvas.height;
+    const w = MINIMAP_SIZE;
+    const h = MINIMAP_SIZE;
     const mx = ((clientX - rect.left) / rect.width) * w;
     const my = ((clientY - rect.top) / rect.height) * h;
     const cx = w * 0.5;
@@ -3026,18 +3093,15 @@ export class CampusHUD {
     });
   }
 
-  _drawMinimap(activeMissionWp) {
-    const ctx = this.miniCtx;
-    const w = this.miniCanvas.width;
-    const h = this.miniCanvas.height;
-    const cx = w * 0.5;
-    const cy = h * 0.5;
-    const r = w * 0.46;
+  _ensureMinimapResolution() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const px = Math.round(MINIMAP_SIZE * dpr);
+    if (this.miniCanvas.width !== px) this.miniCanvas.width = px;
+    if (this.miniCanvas.height !== px) this.miniCanvas.height = px;
+    this.miniCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
 
-    ctx.clearRect(0, 0, w, h);
-    ctx.save();
-
-    // Hexagonal clip (matching GT Simulator's signature hex minimap in Cornell Red/Black/White)
+  _traceMinimapHex(ctx, cx, cy, r) {
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI / 3) * i - Math.PI / 2;
@@ -3047,6 +3111,52 @@ export class CampusHUD {
       else ctx.lineTo(px, py);
     }
     ctx.closePath();
+  }
+
+  _drawMinimapHeading(ctx, cx, cy, r) {
+    if (!this._miniConeGrad) {
+      this._miniConeGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r * 0.86);
+      this._miniConeGrad.addColorStop(0, 'rgba(229, 37, 43, 0.22)');
+      this._miniConeGrad.addColorStop(1, 'rgba(229, 37, 43, 0)');
+    }
+    ctx.fillStyle = this._miniConeGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r * 0.86, -Math.PI / 2 - MINIMAP_CONE_HALF, -Math.PI / 2 + MINIMAP_CONE_HALF);
+    ctx.closePath();
+    ctx.fill();
+
+    // E/S/W ticks slide along the hex rim as the map turns; #minimap-n marks north
+    const sector = Math.PI / 3;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (const base of MINIMAP_CARDINALS) {
+      const a = base + this.player.camYaw;
+      const offset = (((a + Math.PI / 2) % sector) + sector) % sector - sector / 2;
+      const rim = (r * Math.cos(sector / 2)) / Math.cos(offset);
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      ctx.moveTo(cx + c * (rim - 9), cy + s * (rim - 9));
+      ctx.lineTo(cx + c * (rim - 4), cy + s * (rim - 4));
+    }
+    ctx.stroke();
+  }
+
+  _drawMinimap(activeMissionWp) {
+    this._ensureMinimapResolution();
+    const ctx = this.miniCtx;
+    const w = MINIMAP_SIZE;
+    const h = MINIMAP_SIZE;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const r = w * 0.46;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+
+    // Hexagonal clip (matching GT Simulator's signature hex minimap in Cornell Red/Black/White)
+    this._traceMinimapHex(ctx, cx, cy, r);
     ctx.fillStyle = '#0c0d11';
     ctx.fill();
     ctx.clip();
@@ -3096,7 +3206,7 @@ export class CampusHUD {
       const bx = (b.c[0] - px0) * scale;
       const bz = (b.c[1] - pz0) * scale;
       if (Math.abs(bx) > r + 15 || Math.abs(bz) > r + 15) continue;
-      ctx.fillRect(bx - 2.5, bz - 2.5, 5, 5);
+      ctx.fillRect(bx - 2.15, bz - 2.15, 4.3, 4.3);
     }
 
     // Guided tour stops & route line
@@ -3155,6 +3265,8 @@ export class CampusHUD {
 
     ctx.restore();
 
+    this._drawMinimapHeading(ctx, cx, cy, r);
+
     // Teleport arrival pulse ring (500 ms)
     if (this._miniPulseAt) {
       const elapsed = performance.now() - this._miniPulseAt;
@@ -3212,17 +3324,14 @@ export class CampusHUD {
     ctx.restore();
 
     // Outer hex border in Cornell Red & White
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i - Math.PI / 2;
-      const px = cx + r * Math.cos(a);
-      const py = cy + r * Math.sin(a);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
+    this._traceMinimapHex(ctx, cx, cy, r);
     ctx.strokeStyle = '#B31B1B';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    this._traceMinimapHex(ctx, cx, cy, r - 2.1);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+    ctx.lineWidth = 1;
     ctx.stroke();
   }
 
@@ -3245,6 +3354,7 @@ export class CampusHUD {
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
+    this._syncPhotoResetUI();
     if (persist) writeStorage(PHOTO_FILTER_KEY, next);
   }
 
@@ -3260,6 +3370,7 @@ export class CampusHUD {
     this.photoVignette = next;
     document.body.dataset.photoVignette = next ? 'on' : 'off';
     this._syncPhotoVignetteUI();
+    this._syncPhotoResetUI();
     if (persist) writeStorage(PHOTO_VIGNETTE_KEY, next ? '1' : '0');
     return next;
   }
@@ -3279,6 +3390,7 @@ export class CampusHUD {
     if (this._el.photoFovVal) this._el.photoFovVal.textContent = `${fov}°`;
     if (this._el.photoExposure) this._el.photoExposure.value = exp.toFixed(2);
     if (this._el.photoExposureVal) this._el.photoExposureVal.textContent = exp.toFixed(2);
+    this._syncPhotoResetUI();
   }
 
   _applyPhotoCameraSettings(camera, renderer) {
@@ -3293,18 +3405,55 @@ export class CampusHUD {
     }
   }
 
-  _resetPhotoSliders() {
+  _photoDefaultFov() {
+    const fov = Number.isFinite(this._photoSavedFov) ? this._photoSavedFov : 58;
+    return Math.max(32, Math.min(82, Math.round(fov)));
+  }
+
+  _photoDefaultExposure() {
     const weatherExp = this.weather?.getExposureState?.()?.current;
-    const baseFov = Number.isFinite(this._photoSavedFov) ? this._photoSavedFov : 58;
-    const baseExp = Number.isFinite(this._photoSavedExposure)
+    const exp = Number.isFinite(this._photoSavedExposure)
       ? this._photoSavedExposure
       : (Number.isFinite(weatherExp) ? weatherExp : 1.08);
-    this.photoFov = Math.max(32, Math.min(82, Math.round(baseFov)));
-    this.photoExposure = Math.max(0.65, Math.min(1.55, Number(baseExp.toFixed(2))));
+    return Math.max(0.65, Math.min(1.55, Number(exp.toFixed(2))));
+  }
+
+  _isPhotoDirty() {
+    return (
+      this.photoFilter !== 'natural' ||
+      !this.photoVignette ||
+      Math.abs(this.photoFov - this._photoDefaultFov()) > 0.01 ||
+      Math.abs(this.photoExposure - this._photoDefaultExposure()) > 0.001
+    );
+  }
+
+  _syncPhotoResetUI() {
+    const btn = this._el?.photoResetBtn;
+    if (!btn) return;
+    const dirty = this._isPhotoDirty();
+    btn.classList.toggle('is-dirty', dirty);
+    btn.setAttribute('aria-disabled', String(!dirty));
+  }
+
+  _resetPhotoControls() {
+    this.photoFov = this._photoDefaultFov();
+    this.photoExposure = this._photoDefaultExposure();
+    this.setPhotoFilter('natural');
+    this.setPhotoVignette(true);
     this._syncPhotoSlidersUI();
-    if (this.photoMode) {
-      this._applyPhotoCameraSettings(this._lastCamera, this._lastRenderer || window.__CORNELL__?.renderer);
+    if (!this.photoMode) return;
+    this._applyPhotoCameraSettings(this._lastCamera, this._lastRenderer || window.__CORNELL__?.renderer);
+    const toast = document.getElementById('photo-toast');
+    if (toast) {
+      toast.textContent = 'Photo controls reset';
+      toast.classList.add('show');
+      clearTimeout(this._photoToastTimer);
+      this._photoToastTimer = setTimeout(() => toast.classList.remove('show'), 1600);
     }
+  }
+
+  _resetPhotoSliders() {
+    this._resetPhotoControls();
   }
 
   togglePhotoMode(force) {

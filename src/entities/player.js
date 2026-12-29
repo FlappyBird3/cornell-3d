@@ -58,11 +58,24 @@ const MODE_SHORT_LABEL = {
 const SLOPE_HALF_SPAN = {
   walk: 0.65,
   jetpack: 0.65,
-  bike: 1.1,
-  dragon: 1.1,
-  car: 1.8,
-  tcat: 3.1,
 };
+
+// Tire contact patches in metres from the vehicle origin (fallback for model.wheelbase in models.js)
+const VEHICLE_WHEELBASE = {
+  bike:   { halfTrack: 0.35, frontZ: 0.58, rearZ: 0.58 },
+  car:    { halfTrack: 0.90, frontZ: 1.32, rearZ: 1.28 },
+  tcat:   { halfTrack: 1.20, frontZ: 2.75, rearZ: 2.55 },
+  dragon: { halfTrack: 0.42, frontZ: 0.92, rearZ: 0.86 },
+};
+
+const VEHICLE_PITCH_MAX = 0.46;
+const VEHICLE_ROLL_MAX = 0.34;
+const STEP_ABSORB_MAX = 0.65;
+const STEP_OFFSET_MAX = 0.55;
+const HOVER_CEILING_AGL = 138;
+const IDLE_LOOK_DELAY = 1.6;
+const BLINK_DURATION = 0.14;
+const NOZZLE_GIMBAL_MAX = 0.16;
 
 const FOV_BOOST_MAX = {
   walk: 3,
@@ -171,6 +184,11 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : (v > hi ? hi : v);
 }
 
+// Hip angle that shortens the bear's 0.34 m thigh + 0.46 m shank by `lift` with the ankle under the hip
+function stepHipAngle(lift) {
+  return lift > 0 ? Math.sqrt(lift * 3.38) * (lift / (lift + 0.006)) : 0;
+}
+
 export class PlayerController {
   constructor(scene, camera, terrain, audio) {
     this.scene = scene;
@@ -267,7 +285,36 @@ export class PlayerController {
     // Slope, banking, suspension & squash-and-stretch state
     this._pitch = 0;
     this._roll = 0;
-    this._slope = { pitch: 0, roll: 0 };
+    this._slope = { pitch: 0, roll: 0, fwdGrade: 0, latGrade: 0 };
+    this._avgWheelY = this.pos.y;
+    this._wheelPlaneOffset = 0;
+
+    // Visual step damping & per-foot stair IK state
+    this._prevGroundY = this.pos.y;
+    this._stepSmoothY = 0;
+    this._fwdGrade = 0;
+    this._footLiftL = 0;
+    this._footLiftR = 0;
+    this._pelvisDrop = 0;
+
+    // Jetpack altitude-hold state
+    this._hoverHoldY = 0;
+    this._hoverLocked = false;
+
+    // Idle look-around, blink & weight-shift state
+    this._idleTimer = 0;
+    this._idleSeed = 0x2f6e2b1;
+    this._idleBlend = 0;
+    this._idleGlance = { yaw: 0, pitch: 0, tilt: 0, shift: 0, curious: 0, easeYaw: 0, easePitch: 0, easeTilt: 0 };
+    this._idleRamp = 0;
+    this._idleLookYaw = 0;
+    this._idleLookPitch = 0;
+    this._idleLookTilt = 0;
+    this._idleLookHold = 0;
+    this._idleShift = 0;
+    this._idleCurious = 0;
+    this._blinkTimer = 3.2;
+    this._blinkPhase = 0;
     this._prevSlopePitch = 0;
     this._prevSpeed = 0;
     this._yawVel = 0;
@@ -338,6 +385,7 @@ export class PlayerController {
       this.root.add(m.group);
     }
     this.models.bear.group.visible = true;
+    this._browBaseY = this.models.bear.brows?.length ? this.models.bear.brows[0].position.y : 0;
     this._shoulderBaseY = this.models.bear.leftArm ? this.models.bear.leftArm.position.y : 0;
 
     // Enhance Touchdown Bear with ear references, Cornell knit scarf & 4-outfit wardrobe
@@ -2223,8 +2271,167 @@ export class PlayerController {
     const hL = this.terrain.getHeight(x - rightX * halfSpan, z - rightZ * halfSpan);
 
     const span2 = halfSpan * 2;
+    this._slope.fwdGrade = (hF - hB) / span2;
+    this._slope.latGrade = (hR - hL) / span2;
     this._slope.pitch = clamp(Math.atan2(hF - hB, span2), -0.38, 0.38);
     this._slope.roll = clamp(Math.atan2(hR - hL, span2), -0.28, 0.28);
+  }
+
+  // Fit a plane through the terrain under the FL, FR, RL & RR tire contact patches
+  _sampleFourWheelPlane(x, z, yaw, wb) {
+    const fwdX = -Math.sin(yaw);
+    const fwdZ = -Math.cos(yaw);
+    const sideX = Math.cos(yaw) * wb.halfTrack;
+    const sideZ = -Math.sin(yaw) * wb.halfTrack;
+    const frontX = x + fwdX * wb.frontZ;
+    const frontZ = z + fwdZ * wb.frontZ;
+    const rearX = x - fwdX * wb.rearZ;
+    const rearZ = z - fwdZ * wb.rearZ;
+
+    const hFL = this.terrain.getHeight(frontX - sideX, frontZ - sideZ);
+    const hFR = this.terrain.getHeight(frontX + sideX, frontZ + sideZ);
+    const hRL = this.terrain.getHeight(rearX - sideX, rearZ - sideZ);
+    const hRR = this.terrain.getHeight(rearX + sideX, rearZ + sideZ);
+
+    const rise = ((hFL + hFR) - (hRL + hRR)) * 0.5;
+    const tilt = ((hFR + hRR) - (hFL + hRL)) * 0.5;
+    const length = wb.frontZ + wb.rearZ;
+    const track = wb.halfTrack * 2;
+    this._slope.fwdGrade = rise / length;
+    this._slope.latGrade = tilt / track;
+    this._slope.pitch = clamp(Math.atan2(rise, length), -VEHICLE_PITCH_MAX, VEHICLE_PITCH_MAX);
+    this._slope.roll = clamp(Math.atan2(tilt, track), -VEHICLE_ROLL_MAX, VEHICLE_ROLL_MAX);
+    // Mean wheel height, shifted from the wheel centroid back to the vehicle origin
+    this._avgWheelY = (hFL + hFR + hRL + hRR) * 0.25
+      - this._slope.fwdGrade * (wb.frontZ - wb.rearZ) * 0.5;
+  }
+
+  _resetGroundSmoothing(groundY) {
+    this._prevGroundY = groundY;
+    this._stepSmoothY = 0;
+    this._wheelPlaneOffset = 0;
+    this._footLiftL = 0;
+    this._footLiftR = 0;
+    this._pelvisDrop = 0;
+    this._hoverLocked = false;
+  }
+
+  // Deterministic pseudo-random value in [0, 1) for idle glances and blinks
+  _idleRand() {
+    this._idleSeed = (Math.imul(this._idleSeed, 1664525) + 1013904223) >>> 0;
+    return this._idleSeed / 4294967296;
+  }
+
+  _updateIdleMotion(dt, active) {
+    const g = this._idleGlance;
+    if (active) {
+      this._idleTimer += dt;
+    } else {
+      this._idleTimer = 0;
+      this._idleLookHold = 0;
+      this._blinkTimer = Math.max(this._blinkTimer, 1.2);
+    }
+    const engaged = this._idleTimer > IDLE_LOOK_DELAY;
+
+    if (engaged) {
+      this._idleLookHold -= dt;
+      if (this._idleLookHold <= 0) {
+        this._idleLookHold = 1.8 + this._idleRand() * 2.0;
+        g.yaw = (this._idleRand() * 2 - 1) * 0.34;
+        g.pitch = -0.08 + this._idleRand() * 0.22;
+        g.tilt = (this._idleRand() * 2 - 1) * 0.07;
+        g.shift = (this._idleRand() * 2 - 1) * 0.026;
+        g.curious = Math.abs(g.yaw) > 0.14 || g.pitch > 0.05 ? 1 : 0;
+      }
+      this._blinkTimer -= dt;
+      if (this._blinkTimer <= 0 && this._blinkPhase <= 0) {
+        this._blinkTimer = 3.2 + this._idleRand() * 3.3;
+        this._blinkPhase = BLINK_DURATION;
+      }
+    }
+
+    // Smoothstep ramp fades every idle offset in and out without a velocity kick
+    this._idleRamp = clamp(this._idleRamp + (engaged ? dt / 0.6 : -dt / 0.35), 0, 1);
+    this._idleBlend = this._idleRamp * this._idleRamp * (3 - 2 * this._idleRamp);
+
+    // Two-stage easing so each glance accelerates and settles like a real head turn
+    const look = 1 - Math.exp(-8 * dt);
+    g.easeYaw += (g.yaw - g.easeYaw) * look;
+    g.easePitch += (g.pitch - g.easePitch) * look;
+    g.easeTilt += (g.tilt - g.easeTilt) * look;
+    this._idleLookYaw += (g.easeYaw - this._idleLookYaw) * look;
+    this._idleLookPitch += (g.easePitch - this._idleLookPitch) * look;
+    this._idleLookTilt += (g.easeTilt - this._idleLookTilt) * look;
+    this._idleCurious += (g.curious - this._idleCurious) * look;
+    this._idleShift += (g.shift - this._idleShift) * (1 - Math.exp(-2.2 * dt));
+
+    // A blink already in progress always finishes, so the eyes never stick or pop open
+    this._blinkPhase = Math.max(0, this._blinkPhase - dt);
+    const lid = Math.sin((this._blinkPhase / BLINK_DURATION) * Math.PI);
+    const { eyes, brows } = this.models.bear;
+    if (eyes) {
+      for (let i = 0; i < eyes.length; i++) eyes[i].scale.y = 1 - lid * 0.88;
+    }
+    if (brows) {
+      const browY = this._browBaseY + this._idleCurious * this._idleBlend * 0.008 - lid * 0.003;
+      for (let i = 0; i < brows.length; i++) brows[i].position.y = browY;
+    }
+  }
+
+  // Damped height of each foot's terrain above the lower foot, plus the hip drop that keeps both planted
+  _updateFootPlacement(dt, strideAmt) {
+    let liftL = 0;
+    let liftR = 0;
+    let drop = 0;
+    if (this.mode === 'walk' && this.grounded) {
+      const fwdX = -Math.sin(this.yaw);
+      const fwdZ = -Math.cos(this.yaw);
+      const sideX = Math.cos(this.yaw) * 0.16;
+      const sideZ = -Math.sin(this.yaw) * 0.16;
+      const reach = Math.sin(this.animTime) * 0.22 * strideAmt;
+      const groundY = this.pos.y;
+      // The root already rolls partway onto the side slope
+      const rollRise = Math.tan(this._roll) * 0.16;
+      const dL = clamp(
+        this.terrain.getHeight(this.pos.x - sideX - fwdX * reach, this.pos.z - sideZ - fwdZ * reach) - groundY + rollRise,
+        -0.22, 0.28
+      );
+      const dR = clamp(
+        this.terrain.getHeight(this.pos.x + sideX + fwdX * reach, this.pos.z + sideZ + fwdZ * reach) - groundY - rollRise,
+        -0.22, 0.28
+      );
+      drop = Math.max(0, -Math.min(dL, dR));
+      liftL = Math.max(0, dL + drop);
+      liftR = Math.max(0, dR + drop);
+    }
+    const damp = 1 - Math.exp(-18 * dt);
+    this._footLiftL += (liftL - this._footLiftL) * damp;
+    this._footLiftR += (liftR - this._footLiftR) * damp;
+    this._pelvisDrop += (drop - this._pelvisDrop) * damp;
+  }
+
+  _updateNozzleGimbal(dt, t, forward, turn, isFlying) {
+    const b = this.models.bear;
+    if (!b.nozzleL || !b.nozzleR) return;
+    let pitch = 0;
+    let yawDiff = 0;
+    let roll = 0;
+    if (isFlying) {
+      // Exhaust vectors aft (-rotX) under forward thrust and ahead (+rotX) under air-brake
+      pitch = this._isAirBraking ? 0.15 : -forward * 0.11;
+      yawDiff = turn * 0.05;
+      roll = turn * 0.12;
+      const hoverTrim = clamp(1 - this._jetpackAirspeedNorm * 4, 0, 1);
+      pitch += Math.sin(t * 3.1) * 0.022 * hoverTrim;
+      roll += Math.sin(t * 2.3 + 0.8) * 0.022 * hoverTrim;
+    }
+    const damp = 1 - Math.exp(-11 * dt);
+    const max = NOZZLE_GIMBAL_MAX;
+    const rz = clamp(roll, -max, max);
+    b.nozzleL.rotation.x += (clamp(pitch + yawDiff, -max, max) - b.nozzleL.rotation.x) * damp;
+    b.nozzleR.rotation.x += (clamp(pitch - yawDiff, -max, max) - b.nozzleR.rotation.x) * damp;
+    b.nozzleL.rotation.z += (rz - b.nozzleL.rotation.z) * damp;
+    b.nozzleR.rotation.z += (rz - b.nozzleR.rotation.z) * damp;
   }
 
   _bindInput() {
@@ -2340,6 +2547,7 @@ export class PlayerController {
       if (this.mode === 'walk' && this.grounded) {
         this.vy = 8.2;
         this.grounded = false;
+        this._stepSmoothY = 0;
         this._coyoteTimer = 0;
         this._jumpBufferTimer = 0;
         this._sinceJump = 0;
@@ -2401,6 +2609,7 @@ export class PlayerController {
     this._driftSlip = 0;
     this._landFlex = 0;
     this._landFlexVel = 0;
+    this._resetGroundSmoothing(this.pos.y);
     for (const m of Object.values(this.models)) {
       if (m.bodyGroup) {
         m.bodyGroup.position.y = 0;
@@ -2638,6 +2847,7 @@ export class PlayerController {
     this._driftSlip = 0;
     this._landFlex = 0;
     this._landFlexVel = 0;
+    this._resetGroundSmoothing(y);
     this._torsoYaw = 0;
     this._prevSlopePitch = 0;
     this._slopePosture = 0;
@@ -2669,6 +2879,16 @@ export class PlayerController {
     const isFlying = this.mode === 'jetpack' && !this.grounded;
     const isWalking = this.grounded && absSpd > 0.35;
     const isIdle = this.grounded && !isWalking;
+
+    this._updateIdleMotion(
+      dt,
+      isIdle && forward === 0 && turn === 0 && !this._emote.active && this._emote.blend < 0.05
+    );
+    this._updateFootPlacement(dt, strideAmt);
+    this._updateNozzleGimbal(dt, t, forward, turn, isFlying);
+    const idleBlend = this._idleBlend * (1 - this._emote.blend);
+    const hipLiftL = stepHipAngle(this._footLiftL);
+    const hipLiftR = stepHipAngle(this._footLiftR);
 
     // Signed travel grade: > 0 climbing, < 0 descending, whichever way the bear faces
     const travelDir = this.speed < 0 ? -1 : 1;
@@ -2709,9 +2929,9 @@ export class PlayerController {
     } else if (this.grounded) {
       // Idle breathing bob
       targetBobY = Math.sin(t * 2.3) * 0.012;
-      targetBearRoll = Math.sin(t * 1.2) * 0.015;
+      targetBearRoll = Math.sin(t * 1.2) * 0.015 + this._idleShift * idleBlend;
     }
-    targetBobY -= this._landFlex * 0.16;
+    targetBobY -= this._landFlex * 0.16 + this._pelvisDrop;
     b.group.position.y += (targetBobY - b.group.position.y) * damp10;
     b.group.rotation.z += (targetBearRoll - b.group.rotation.z) * damp8;
 
@@ -2831,8 +3051,8 @@ export class PlayerController {
         b.rightArm.rotation.x = -s * swing + idleArm + armDrive;
         b.rightArm.rotation.z += (flare - b.rightArm.rotation.z) * damp8;
       }
-      if (b.leftLeg) b.leftLeg.rotation.x = -s * legSwing + hipFwd + Math.max(0, leftLift) * climbThigh;
-      if (b.rightLeg) b.rightLeg.rotation.x = s * legSwing + hipFwd + Math.max(0, -leftLift) * climbThigh;
+      if (b.leftLeg) b.leftLeg.rotation.x = -s * legSwing + hipFwd + Math.max(0, leftLift) * climbThigh + hipLiftL;
+      if (b.rightLeg) b.rightLeg.rotation.x = s * legSwing + hipFwd + Math.max(0, -leftLift) * climbThigh + hipLiftR;
 
       if (isWalking) {
         const kneeSwingAmp = (boost ? 0.88 : 0.56) * (1 + climb * 0.28);
@@ -2847,17 +3067,31 @@ export class PlayerController {
         targetLeftElbow = baseElbow + Math.max(0, s) * pumpAmp * strideAmt + this._landFlex * 0.30;
         targetRightElbow = baseElbow + Math.max(0, -s) * pumpAmp * strideAmt + this._landFlex * 0.30;
       }
+
+      // Uneven footing: the higher foot folds hip & knee so its sole stays under the hip
+      targetLeftKnee -= hipLiftL * 1.74;
+      targetRightKnee -= hipLiftR * 1.74;
     }
 
     if (b.leftKnee) b.leftKnee.rotation.x += (targetLeftKnee - b.leftKnee.rotation.x) * damp12;
     if (b.rightKnee) b.rightKnee.rotation.x += (targetRightKnee - b.rightKnee.rotation.x) * damp12;
+    if (b.leftFoot && b.rightFoot) {
+      // Ankles level the sneakers against the leg fold, then tilt them onto the local grade
+      const planted = this.mode === 'walk' && this.grounded;
+      const gradeX = planted ? clamp(this._slope.pitch * 0.7, -0.26, 0.26) : 0;
+      const gradeZ = planted ? clamp((this._slope.roll - this._roll) * 0.6, -0.16, 0.16) : 0;
+      b.leftFoot.rotation.x += ((planted ? hipLiftL * 0.74 : 0) + gradeX - b.leftFoot.rotation.x) * damp12;
+      b.rightFoot.rotation.x += ((planted ? hipLiftR * 0.74 : 0) + gradeX - b.rightFoot.rotation.x) * damp12;
+      b.leftFoot.rotation.z += (gradeZ - b.leftFoot.rotation.z) * damp12;
+      b.rightFoot.rotation.z += (gradeZ - b.rightFoot.rotation.z) * damp12;
+    }
     if (b.leftElbow) b.leftElbow.rotation.x += (targetLeftElbow - b.leftElbow.rotation.x) * damp12;
     if (b.rightElbow) b.rightElbow.rotation.x += (targetRightElbow - b.rightElbow.rotation.x) * damp12;
 
     // 4. Expressive head look-into-turn & pitch
     if (b.head) {
       // Turn input leads immediately; the smoothed yaw velocity carries the look through the arc
-      const idleHeadYaw = (Math.sin(t * 0.43) * 0.11 + Math.sin(t * 1.15) * 0.04) * this._breath;
+      const idleHeadYaw = (Math.sin(t * 0.43) * 0.11 + Math.sin(t * 1.15) * 0.04) * this._breath * (1 - idleBlend * 0.75);
       const targetHeadYaw = clamp(turn * 0.27 + this._yawVel * 0.075, -0.52, 0.52) + idleHeadYaw;
       let targetHeadPitch = 0;
       if (isFlying) {
@@ -2870,9 +3104,9 @@ export class PlayerController {
       }
       this._headYaw += (targetHeadYaw - this._headYaw) * damp10;
       this._headPitch += (targetHeadPitch - this._headPitch) * damp8;
-      b.head.rotation.y = this._headYaw;
-      b.head.rotation.x = this._headPitch;
-      b.head.rotation.z += (0 - b.head.rotation.z) * damp8;
+      b.head.rotation.y = this._headYaw + this._idleLookYaw * idleBlend;
+      b.head.rotation.x = this._headPitch + this._idleLookPitch * idleBlend;
+      b.head.rotation.z += (this._idleLookTilt * idleBlend - b.head.rotation.z) * damp8;
     }
 
     // 4b. Interactive mascot emotes ('wave' & 'cheer') blended smoothly over base pose
@@ -2962,6 +3196,9 @@ export class PlayerController {
     const idleWiggle = (!isWalking && !isFlying) ? Math.max(0, Math.sin(t * 3.1) - 0.82) * 0.14 : 0;
     for (let i = 0; i < this._bearEars.length; i++) {
       const e = this._bearEars[i];
+      // The ear on the side being looked at perks up while the other relaxes
+      const glanceSide = clamp(-this._idleLookYaw * 3, -1, 1) * e.side;
+      const curiousEar = this._idleCurious * idleBlend * (0.45 + glanceSide * 0.55);
       const sideWave = Math.sin(t * 11 + e.side * 1.2) * (isWalking ? 0.012 : 0.004);
       const perk = this._earBounce * 0.03 + sprintPerk * 0.25 + (e.side > 0 ? idleWiggle * 0.15 : 0);
       e.mesh.position.y = e.baseY + perk + sideWave;
@@ -2969,8 +3206,8 @@ export class PlayerController {
       if (e.isPivot) {
         const earWiggleRot = e.side > 0 ? idleWiggle * 0.45 : 0;
         const jumpSplay = clamp(-this.vy * 0.014, -0.16, 0.18) + this._landFlex * 0.22;
-        e.mesh.rotation.z = this._earSwayZ + e.side * (jumpSplay - this._earBounce * 0.12 - earWiggleRot);
-        e.mesh.rotation.x = earPitchLag + Math.sin(t * 8.5 + e.side * 1.1) * (0.02 + ambientWind * 0.05);
+        e.mesh.rotation.z = this._earSwayZ + e.side * (jumpSplay - this._earBounce * 0.12 - earWiggleRot - curiousEar * 0.10);
+        e.mesh.rotation.x = earPitchLag + Math.sin(t * 8.5 + e.side * 1.1) * (0.02 + ambientWind * 0.05) - curiousEar * 0.07;
       }
     }
 
@@ -3136,7 +3373,10 @@ export class PlayerController {
       brakingAir = airBrake && !this.grounded;
       const targetVx = brakingAir ? 0 : fwdX * forward * maxSpd;
       const targetVz = brakingAir ? 0 : fwdZ * forward * maxSpd;
-      const horizDamp = Math.min(1, dt * (brakingAir ? 12.5 : 5.0));
+      const stationKeeping = !this.grounded && !jumpUp && !descend && !brakingAir && Math.abs(forward) < 0.05;
+      const coastSpd = Math.hypot(this.vel.x, this.vel.z);
+      const holdDrag = stationKeeping ? 1.8 * clamp(1 - coastSpd / 3.5, 0, 1) : 0;
+      const horizDamp = Math.min(1, dt * (brakingAir ? 12.5 : 5.0 + holdDrag));
       this.vel.x += (targetVx - this.vel.x) * horizDamp;
       this.vel.z += (targetVz - this.vel.z) * horizDamp;
 
@@ -3157,11 +3397,30 @@ export class PlayerController {
         targetVy = 0;
         thrust = boost ? 0.95 : 0.65;
       }
-      this.vy += (targetVy - this.vy) * Math.min(1, dt * (brakingAir ? 10.5 : 5.5));
 
-      // Ground-effect soft-landing cushion & forward slope-skim anticipation
       const preGroundY = this.terrain.getHeight(this.pos.x, this.pos.z);
       const preAlt = Math.max(0, this.pos.y - preGroundY);
+      if (!stationKeeping) {
+        this._hoverLocked = false;
+      } else if (!this._hoverLocked && Math.abs(this.vy) < 1.8) {
+        // Aim where the remaining climb or sink will coast to, so the hold never doubles back
+        this._hoverLocked = true;
+        this._hoverHoldY = this.pos.y + this.vy / 3.2 - Math.sin(t * 2.1) * 0.12;
+      }
+      if (wasGrounded && !jumpUp && !descend && Math.abs(forward) < 0.05) {
+        // Rest on the ground after landing until thrust is applied again
+        this.vy = -0.5;
+      } else if (this._hoverLocked) {
+        // PD altitude hold following a slow micro-bob
+        this._hoverHoldY = Math.min(this._hoverHoldY, preGroundY + HOVER_CEILING_AGL);
+        const holdErr = this._hoverHoldY + Math.sin(t * 2.1) * 0.12 - this.pos.y;
+        const holdVel = Math.cos(t * 2.1) * 0.252;
+        this.vy += (clamp(holdErr, -3, 3) * 2.4 + (holdVel - this.vy) * 3.2) * sdt;
+      } else {
+        this.vy += (targetVy - this.vy) * Math.min(1, dt * (brakingAir ? 10.5 : 5.5));
+      }
+
+      // Ground-effect soft-landing cushion & forward slope-skim anticipation
       if (!brakingAir && !descend && this.vy < -3 && preAlt < 3.2) {
         this.vy += (-2.5 - this.vy) * Math.min(1, dt * 7.5);
       }
@@ -3214,6 +3473,10 @@ export class PlayerController {
         this.pos.y = 340;
         if (this.vy > 0) this.vy = 0;
       }
+      if (this.grounded) this._hoverLocked = false;
+      this._prevGroundY = groundY;
+      this._stepSmoothY *= Math.exp(-15 * dt);
+      this._wheelPlaneOffset = 0;
       this.altitude = Math.max(0, this.pos.y - groundY);
       this.speed = Math.hypot(this.vel.x, this.vel.z);
       const rawJpAccel = (this.speed - this._prevSpeed) / Math.max(dt, 0.001);
@@ -3482,6 +3745,7 @@ export class PlayerController {
         this._jumpBufferTimer = 0;
         this._sinceJump = 0;
         didJump = true;
+        this._stepSmoothY = 0;
         this._squashY = 1.16;
         this._squashVel = 1.25;
         this._earBounce = 1.0;
@@ -3526,12 +3790,33 @@ export class PlayerController {
       // Terrain slope alignment + second-order spring-damped vehicle suspension & two-wheeler lean
       const accelRate = (this.speed - this._prevSpeed) / Math.max(dt, 0.001);
       this._accelRate += (accelRate - this._accelRate) * (1 - Math.exp(-10.0 * dt));
-      const orientDamp = 1 - Math.exp(-9.0 * dt);
+      const fourWheeled = this.mode === 'car' || this.mode === 'tcat';
+      const orientDamp = 1 - Math.exp(-(fourWheeled ? 14.0 : 9.0) * dt);
       const suspCfg = VEHICLE_SUSP_CONFIG[this.mode];
+      this._stepSmoothY *= Math.exp(-(isVehicle ? 18 : 15) * dt);
 
       if (this.grounded) {
         this._prevSlopePitch = this._slope.pitch;
-        this._sampleTerrainSlope(this.pos.x, this.pos.z, this.yaw, SLOPE_HALF_SPAN[this.mode] || 1.0);
+        const prevFwdGrade = this._fwdGrade;
+        if (isVehicle) {
+          const wb = this.models[this.mode].wheelbase || VEHICLE_WHEELBASE[this.mode];
+          this._sampleFourWheelPlane(this.pos.x, this.pos.z, this.yaw, wb);
+        } else {
+          this._sampleTerrainSlope(this.pos.x, this.pos.z, this.yaw, SLOPE_HALF_SPAN.walk);
+        }
+
+        // Walking averages the grade over several treads so stairs read as a ramp
+        const { fwdGrade, latGrade } = this._slope;
+        this._fwdGrade += (fwdGrade - this._fwdGrade) * (isVehicle ? 1 : 1 - Math.exp(-8 * dt));
+        // Absorb only the height change the local grade does not explain, so steady hills add no lag
+        if (wasGrounded && !didJump) {
+          const slipYaw = this._driftSlip * 0.72;
+          const gradeRise = this.speed * dt
+            * ((this._fwdGrade + prevFwdGrade) * 0.5 * Math.cos(slipYaw) + latGrade * Math.sin(slipYaw));
+          const step = clamp(groundY - this._prevGroundY - gradeRise, -STEP_ABSORB_MAX, STEP_ABSORB_MAX);
+          this._stepSmoothY = clamp(this._stepSmoothY - step, -STEP_OFFSET_MAX, STEP_OFFSET_MAX);
+        }
+
         let slopePitchWeight = 1.0;
         let slopeRollWeight = 1.0;
         let bankRoll = 0;
@@ -3545,7 +3830,7 @@ export class PlayerController {
           bankRoll = clamp(this._yawVel * 0.145 * normSpd, -0.36, 0.36);
         }
 
-        const targetPitch = clamp(this._slope.pitch * slopePitchWeight, -0.42, 0.42);
+        const targetPitch = clamp(this._slope.pitch * slopePitchWeight, -VEHICLE_PITCH_MAX, VEHICLE_PITCH_MAX);
         const targetRoll = clamp(this._slope.roll * slopeRollWeight + bankRoll, -0.42, 0.42);
         this._pitch += (targetPitch - this._pitch) * orientDamp;
         this._roll += (targetRoll - this._roll) * orientDamp;
@@ -3589,6 +3874,10 @@ export class PlayerController {
           this._suspHeave = clamp(this._suspHeave + this._suspHeaveVel * sdt, -suspCfg.heaveMax, suspCfg.heaveMax * 0.75);
         }
       }
+
+      const planeTarget = fourWheeled && this.grounded ? clamp(this._avgWheelY - groundY, -0.18, 0.32) : 0;
+      this._wheelPlaneOffset += (planeTarget - this._wheelPlaneOffset) * (1 - Math.exp(-14 * dt));
+      this._prevGroundY = groundY;
 
       // Reactive brake lights across vehicles (car, TCAT, bike rear reflector, dragon tail glow)
       if (this.mode === 'car' || this.mode === 'tcat' || this.mode === 'bike' || this.mode === 'dragon') {
@@ -3684,7 +3973,8 @@ export class PlayerController {
     this.pos.x = Math.max(this.terrain.xMin + 25, Math.min(this.terrain.xMax - 25, this.pos.x));
     this.pos.z = Math.max(this.terrain.zMin + 25, Math.min(this.terrain.zMax - 25, this.pos.z));
 
-    this.root.position.copy(this.pos);
+    const visualY = this.pos.y + this._stepSmoothY;
+    this.root.position.set(this.pos.x, visualY + this._wheelPlaneOffset, this.pos.z);
     this.root.rotation.y = this.yaw;
     this.root.rotation.x = this._pitch;
     this.root.rotation.z = this._roll;
@@ -3856,7 +4146,7 @@ export class PlayerController {
       const eyeH = FIRST_PERSON_EYE_Y[this.mode] || 1.82;
       this._desiredCam.set(
         this.pos.x + camRightX * this._headBobSway,
-        this.pos.y + eyeH + this._headBobY - this._camDip * 0.35,
+        visualY + eyeH + this._headBobY - this._camDip * 0.35,
         this.pos.z + camRightZ * this._headBobSway
       );
       const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.55;
@@ -3882,12 +4172,12 @@ export class PlayerController {
 
       this._desiredCam.set(
         this.pos.x + Math.sin(this.camYaw) * horiz + camRightX * (0.92 + this._strideBobX),
-        this.pos.y + vert + this._strideBobY - this._camDip * 0.45,
+        visualY + vert + this._strideBobY - this._camDip * 0.45,
         this.pos.z + Math.cos(this.camYaw) * horiz + camRightZ * (0.92 + this._strideBobX)
       );
       this._resolveTerrainCameraClearance(
         this.pos.x + camRightX * 0.58,
-        this.pos.y + 1.85,
+        visualY + 1.85,
         this.pos.z + camRightZ * 0.58,
         1.35,
         dt,
@@ -3912,7 +4202,7 @@ export class PlayerController {
 
       this._lookTarget.set(
         this.pos.x - Math.sin(this.camYaw) * 3.0 + this._camVelLead.x * 0.65 + camRightX * (0.58 - this._camLatShift * 0.55 + this._strideBobX * 0.65),
-        this.pos.y + 1.85 + this._strideBobY * 0.65 + this._camVelLead.y * 0.6 - this._camDip * 0.7,
+        visualY + 1.85 + this._strideBobY * 0.65 + this._camVelLead.y * 0.6 - this._camDip * 0.7,
         this.pos.z - Math.cos(this.camYaw) * 3.0 + this._camVelLead.z * 0.65 + camRightZ * (0.58 - this._camLatShift * 0.55 + this._strideBobX * 0.65)
       );
       const lK = 110;
@@ -3932,12 +4222,12 @@ export class PlayerController {
 
       this._desiredCam.set(
         this.pos.x + Math.sin(this.camYaw) * horiz - camRightX * this._camLatShift * 0.35 + camRightX * this._strideBobX,
-        this.pos.y + vert + this._strideBobY - this._camDip * 0.5,
+        visualY + vert + this._strideBobY - this._camDip * 0.5,
         this.pos.z + Math.cos(this.camYaw) * horiz - camRightZ * this._camLatShift * 0.35 + camRightZ * this._strideBobX
       );
       this._resolveTerrainCameraClearance(
         this.pos.x,
-        this.pos.y + 2.2,
+        visualY + 2.2,
         this.pos.z,
         1.65,
         dt,
@@ -3950,6 +4240,10 @@ export class PlayerController {
       this._camPosVel.x += ((this._desiredCam.x - this.camera.position.x) * pK - this._camPosVel.x * pD) * sdt;
       this._camPosVel.y += ((this._desiredCam.y - this.camera.position.y) * pK - this._camPosVel.y * pD) * sdt;
       this._camPosVel.z += ((this._desiredCam.z - this.camera.position.z) * pK - this._camPosVel.z * pD) * sdt;
+      // Ease the descent near the clearance floor instead of stopping dead on it
+      const floorGap = this.camera.position.y - 1.25
+        - this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45);
+      this._camPosVel.y = Math.max(this._camPosVel.y, -Math.max(0, floorGap) * 5);
       this.camera.position.x += this._camPosVel.x * sdt;
       this.camera.position.y += this._camPosVel.y * sdt;
       this.camera.position.z += this._camPosVel.z * sdt;
@@ -3962,7 +4256,7 @@ export class PlayerController {
 
       this._lookTarget.set(
         this.pos.x + this._camVelLead.x - camRightX * this._camLatShift * 0.75 + camRightX * this._strideBobX * 0.65,
-        this.pos.y + 2.2 + this._strideBobY * 0.65 + this._camVelLead.y - this._camDip,
+        visualY + 2.2 + this._strideBobY * 0.65 + this._camVelLead.y - this._camDip,
         this.pos.z + this._camVelLead.z - camRightZ * this._camLatShift * 0.75 + camRightZ * this._strideBobX * 0.65
       );
       const lK = 92;

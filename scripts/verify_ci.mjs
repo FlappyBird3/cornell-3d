@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_ERRORS_PER_CHECK = 5;
 const MAX_JS_CHUNK_BYTES = 900 * 1000;
+const MAX_NON_THREE_JS_CHUNK_BYTES = 450 * 1000;
 const MAX_APP_ENTRY_JS_BYTES = 100 * 1000;
 const MAX_TOTAL_JS_BYTES = 3500 * 1000;
 const MAX_CSS_BYTES = 80 * 1000;
@@ -435,6 +436,77 @@ async function verifyData() {
       }
       weather.apply();
 
+      const auditSceneFiniteness = (phase, checkGeometries) => {
+        scene.updateMatrixWorld(true);
+        let objects = 0;
+        let instances = 0;
+        let geometries = 0;
+        const checkedGeos = checkGeometries ? new Set() : null;
+        scene.traverse((obj) => {
+          objects++;
+          const p = obj.position;
+          const s = obj.scale;
+          const q = obj.quaternion;
+          const m = obj.matrixWorld?.elements;
+          if (
+            !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z) ||
+            !Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z) ||
+            !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z) || !Number.isFinite(q.w)
+          ) {
+            fail(`non-finite local transform on ${obj.type} "${obj.name || 'unnamed'}" (${phase})`);
+          } else if (m) {
+            for (let i = 0; i < 16; i++) {
+              if (!Number.isFinite(m[i])) {
+                fail(`non-finite matrixWorld[${i}] on ${obj.type} "${obj.name || 'unnamed'}" (${phase})`);
+                break;
+              }
+            }
+          }
+          if (obj.isInstancedMesh && obj.instanceMatrix?.array) {
+            const arr = obj.instanceMatrix.array;
+            const count = Math.min(obj.count, Math.floor(arr.length / 16));
+            instances += count;
+            const len = count * 16;
+            for (let i = 0; i < len; i++) {
+              if (!Number.isFinite(arr[i])) {
+                fail(
+                  `non-finite instanceMatrix on InstancedMesh "${obj.name || 'unnamed'}" at instance ${Math.floor(i / 16)} (${phase})`
+                );
+                break;
+              }
+            }
+          }
+          if (checkGeometries && (obj.isMesh || obj.isLine || obj.isPoints) && obj.geometry?.attributes?.position?.array) {
+            const geo = obj.geometry;
+            if (!checkedGeos.has(geo)) {
+              checkedGeos.add(geo);
+              geometries++;
+              const posAttr = geo.attributes.position;
+              const arr = posAttr.array;
+              const itemSize = posAttr.itemSize || 3;
+              for (let i = 0; i < arr.length; i++) {
+                if (!Number.isFinite(arr[i])) {
+                  fail(
+                    `non-finite position attribute on ${obj.type} "${obj.name || 'unnamed'}" at vertex ${Math.floor(i / itemSize)} (${phase})`
+                  );
+                  break;
+                }
+              }
+            }
+          }
+        });
+        return { objects, instances, geometries };
+      };
+
+      const initialAudit = auditSceneFiniteness('post-build', true);
+
+      const assertTelemetryNum = (obj, getter, field, pred, tag) => {
+        const v = obj?.[field];
+        if (!Number.isFinite(v) || (pred && !pred(v))) {
+          fail(`${getter}.${field} invalid (${v}) at ${tag}`);
+        }
+      };
+
       const qualities = ['high', 'med', 'eco'];
       const weathers = ['clear', 'rain', 'winter'];
       const seasons = ['spring', 'autumn', 'winter'];
@@ -472,6 +544,36 @@ async function verifyData() {
               ) {
                 fail(`non-finite lighting value at ${tag}`);
               }
+
+              const exp = weather.getExposureState();
+              assertTelemetryNum(exp, 'getExposureState()', 'current', (v) => v > 0 && v < 5, tag);
+              assertTelemetryNum(exp, 'getExposureState()', 'target', (v) => v > 0 && v < 5, tag);
+              assertTelemetryNum(exp, 'getExposureState()', 'gorgeFactor', (v) => v >= 0 && v <= 1, tag);
+
+              const sh = weather.getShadowStats();
+              assertTelemetryNum(sh, 'getShadowStats()', 'mapSize', (v) => v > 0, tag);
+              assertTelemetryNum(sh, 'getShadowStats()', 'frustumHalf', (v) => v > 0, tag);
+              assertTelemetryNum(sh, 'getShadowStats()', 'texelSize', (v) => v > 0, tag);
+              assertTelemetryNum(sh, 'getShadowStats()', 'bias', null, tag);
+              assertTelemetryNum(sh, 'getShadowStats()', 'normalBias', null, tag);
+              assertTelemetryNum(sh, 'getShadowStats()', 'radius', (v) => v >= 0, tag);
+
+              const atmo = weather.getAtmosphereTelemetry();
+              if (!isNonEmptyString(atmo?.timeLabel)) {
+                fail(`getAtmosphereTelemetry().timeLabel invalid (${atmo?.timeLabel}) at ${tag}`);
+              }
+              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'timeHours', (v) => v >= 0 && v <= 24, tag);
+              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'rainWetness', (v) => v >= 0 && v <= 1, tag);
+              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'sunShaftStrength', (v) => v >= 0, tag);
+              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'cloudDapple', (v) => v > 0, tag);
+              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'valleyMistOpacity', (v) => v >= 0, tag);
+              assertTelemetryNum(atmo, 'getAtmosphereTelemetry()', 'fogAltitudeScale', (v) => v > 0, tag);
+
+              const postFx = weather.getPostFxProfile();
+              assertTelemetryNum(postFx, 'getPostFxProfile()', 'bloomStrength', (v) => v >= 0, tag);
+              assertTelemetryNum(postFx, 'getPostFxProfile()', 'bloomRadius', (v) => v >= 0, tag);
+              assertTelemetryNum(postFx, 'getPostFxProfile()', 'bloomThreshold', (v) => v >= 0, tag);
+
               const wState = weather.getState();
               for (let i = 0; i < animatables.length; i++) {
                 const a = animatables[i];
@@ -486,6 +588,8 @@ async function verifyData() {
           }
         }
       }
+
+      const finalAudit = auditSceneFiniteness('post-sweep', false);
 
       let hemiCount = 0;
       let dirCount = 0;
@@ -505,7 +609,7 @@ async function verifyData() {
 
       for (const issue of consoleIssues) fail(issue);
 
-      return `${stateCount} states swept, 0 Point/Spot/RectArea lights`;
+      return `${stateCount} states swept, ${finalAudit.objects} objects / ${finalAudit.instances} instances / ${initialAudit.geometries} geometries audited, 0 Point/Spot/RectArea lights`;
     } finally {
       if (server) await server.close();
       console.warn = prevWarn;
@@ -568,15 +672,24 @@ async function verifyBuild() {
     const hasAppEntry = js.some((f) => f.startsWith('index-'));
     if (!hasAppEntry) fail('no index-*.js application entry bundle');
     if (!js.some((f) => f.startsWith('three-'))) fail('no three-*.js vendor chunk');
-    if (!js.some((f) => f.startsWith('world-regions-'))) fail('no world-regions-*.js chunk');
+    const regionChunks = js.filter((f) => f.startsWith('world-regions-'));
+    if (regionChunks.length < 3) fail(`expected >= 3 world-regions-*.js chunks, got ${regionChunks.length}`);
     const sectorChunks = js.filter((f) => f.startsWith('world-sectors-'));
     if (sectorChunks.length < 2) fail(`expected >= 2 world-sectors-*.js chunks, got ${sectorChunks.length}`);
-    for (const prefix of ['app-ui-', 'app-systems-', 'app-entities-', 'world-core-']) {
+    for (const prefix of [
+      'app-ui-',
+      'app-systems-',
+      'app-entities-',
+      'world-core-',
+      'world-streetscape-',
+      'world-regions-central-',
+    ]) {
       if (!js.some((f) => f.startsWith(prefix))) fail(`no ${prefix}*.js chunk`);
     }
     if (!css.length) fail('no .css bundle');
     for (const f of [...js, ...css]) requireNonEmptyFile(`dist/assets/${f}`, fail);
     let maxBytes = 0;
+    let maxNonThreeBytes = 0;
     let totalJsBytes = 0;
     for (const f of js) {
       const size = fs.statSync(path.join(dir, f)).size;
@@ -584,6 +697,12 @@ async function verifyBuild() {
       if (size > maxBytes) maxBytes = size;
       if (size > MAX_JS_CHUNK_BYTES) {
         fail(`${f} is ${(size / 1000).toFixed(1)} kB (limit: ${MAX_JS_CHUNK_BYTES / 1000} kB)`);
+      }
+      if (!f.startsWith('three-')) {
+        if (size > maxNonThreeBytes) maxNonThreeBytes = size;
+        if (size > MAX_NON_THREE_JS_CHUNK_BYTES) {
+          fail(`${f} is ${(size / 1000).toFixed(1)} kB (non-three limit: ${MAX_NON_THREE_JS_CHUNK_BYTES / 1000} kB)`);
+        }
       }
       const isAppEntry = f.startsWith('index-');
       if (isAppEntry && size > MAX_APP_ENTRY_JS_BYTES) {
@@ -600,7 +719,7 @@ async function verifyBuild() {
     if (totalCssBytes > MAX_CSS_BYTES) {
       fail(`total CSS is ${(totalCssBytes / 1000).toFixed(1)} kB (limit: ${MAX_CSS_BYTES / 1000} kB)`);
     }
-    return `${js.length} js (max ${(maxBytes / 1000).toFixed(1)} kB, total ${(totalJsBytes / 1000).toFixed(1)} kB), ${css.length} css (total ${(totalCssBytes / 1000).toFixed(1)} kB)`;
+    return `${js.length} js (max ${(maxBytes / 1000).toFixed(1)} kB, max non-three ${(maxNonThreeBytes / 1000).toFixed(1)} kB, total ${(totalJsBytes / 1000).toFixed(1)} kB), ${css.length} css (total ${(totalCssBytes / 1000).toFixed(1)} kB)`;
   });
 
   await check('dist/data files', (fail) => {

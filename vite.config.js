@@ -35,7 +35,10 @@ export default defineConfig({
           const norm = id.replace(/\\/g, '/');
           if (norm.includes('/node_modules/three/')) return 'three';
           if (norm.includes('/src/world/regions/')) {
-            if (/\/src\/world\/regions\/(?:centralCampus|westCollegetown|engQuad)\.js$/.test(norm)) {
+            if (/\/src\/world\/regions\/centralCampus\.js$/.test(norm)) {
+              return 'world-regions-central';
+            }
+            if (/\/src\/world\/regions\/(?:westCollegetown|engQuad)\.js$/.test(norm)) {
               return 'world-regions-core';
             }
             return 'world-regions-outer';
@@ -50,7 +53,10 @@ export default defineConfig({
           if (norm.includes('/src/ui/')) return 'app-ui';
           if (norm.includes('/src/systems/') || norm.includes('/src/data/')) return 'app-systems';
           if (norm.includes('/src/entities/')) return 'app-entities';
-          if (/\/src\/world\/(terrain|campusBuilder|streetscape|optimizer)\.js$/.test(norm)) {
+          if (/\/src\/world\/streetscape\.js$/.test(norm)) {
+            return 'world-streetscape';
+          }
+          if (/\/src\/world\/(terrain|campusBuilder|optimizer)\.js$/.test(norm)) {
             return 'world-core';
           }
         },

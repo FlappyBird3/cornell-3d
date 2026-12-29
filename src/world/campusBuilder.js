@@ -423,24 +423,26 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     }
   };
 
-  // Shared proud window sill helper: 2px sunlit top bevel (bVal 250), dark drip undercut (bVal 34) & 5-7px cast-shadow gradient
-  const paintSill = (x, y, w, h, color = trimHex, shadowH = 6) => {
+  // Shared proud window sill helper: 2px sunlit top bevel (bVal 252), deep drip undercut (bVal 24) & cast-shadow AO gradient
+  const paintSill = (x, y, w, h, color = trimHex, shadowH = 7) => {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = 'rgba(255,252,244,0.34)';
+    ctx.fillStyle = 'rgba(255,252,244,0.38)';
     ctx.fillRect(x, y, w, 2);
-    paintPBR(x, y + 2, w, Math.max(1, h - 2), 242, 214);
-    paintPBR(x, y, w, 2, 250, 208);
+    paintPBR(x, y + 2, w, Math.max(1, h - 2), 244, 214);
+    paintPBR(x, y, w, 2, 252, 206);
     const underY = y + h;
-    ctx.fillStyle = 'rgba(0,0,0,0.56)';
-    ctx.fillRect(x, underY, w, 2);
-    paintPBR(x, underY, w, 2, 34, 240);
+    ctx.fillStyle = 'rgba(0,0,0,0.68)';
+    ctx.fillRect(x, underY, w, 2.5);
+    paintPBR(x, underY, w, 2.5, 24, 242);
+    paintPBR(x, underY + 2.5, w, 2, 112, 236);
     const sGrad = ctx.createLinearGradient(0, underY + 2, 0, underY + 2 + shadowH);
-    sGrad.addColorStop(0, 'rgba(0,0,0,0.42)');
+    sGrad.addColorStop(0, 'rgba(0,0,0,0.54)');
+    sGrad.addColorStop(0.45, 'rgba(0,0,0,0.22)');
     sGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = sGrad;
     ctx.fillRect(x, underY + 2, w, shadowH);
-    maskEmissiveRect(x, y, w, h + 2);
+    maskEmissiveRect(x, y, w, h + 3);
   };
 
   // Shared proud mullion/muntin/transom helper: height 208-228 with 1.5-2px sunlit top/left bevel, shadow edge & roughness >= 140
@@ -515,27 +517,38 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
     ctx.closePath();
     ctx.fill();
 
-    // Deep 3D recessed shadow reveal under lintel and along side jambs
-    const topSh = Math.max(5, h * 0.14);
-    const sideSh = Math.max(2.5, w * 0.085);
+    // Deep 3D recessed shadow reveal under lintel and along side jambs with smooth AO falloff
+    const topSh = Math.max(6.5, h * 0.17);
+    const sideSh = Math.max(3.5, w * 0.11);
     const topGrad = ctx.createLinearGradient(x, y, x, y + topSh);
-    topGrad.addColorStop(0, `rgba(0, 0, 0, ${Math.min(0.68, deepReveal + 0.18)})`);
-    topGrad.addColorStop(1, 'rgba(0, 0, 0, 0.06)');
+    topGrad.addColorStop(0, `rgba(0, 0, 0, ${Math.min(0.80, deepReveal + 0.30)})`);
+    topGrad.addColorStop(0.38, `rgba(0, 0, 0, ${Math.min(0.46, deepReveal * 0.92)})`);
+    topGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = topGrad;
     ctx.fillRect(x, y, w, topSh);
-    ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.54, deepReveal * 0.8)})`;
+    const leftGrad = ctx.createLinearGradient(x, y, x + sideSh, y);
+    leftGrad.addColorStop(0, `rgba(0, 0, 0, ${Math.min(0.68, deepReveal + 0.20)})`);
+    leftGrad.addColorStop(0.5, `rgba(0, 0, 0, ${Math.min(0.30, deepReveal * 0.62)})`);
+    leftGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = leftGrad;
     ctx.fillRect(x, y, sideSh, h);
-    ctx.fillRect(x + w - sideSh * 0.65, y, sideSh * 0.65, h);
+    const rightW = sideSh * 0.78;
+    const rightGrad = ctx.createLinearGradient(x + w, y, x + w - rightW, y);
+    rightGrad.addColorStop(0, `rgba(0, 0, 0, ${Math.min(0.56, deepReveal + 0.08)})`);
+    rightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = rightGrad;
+    ctx.fillRect(x + w - rightW, y, rightW, h);
     // Faint sky bounce highlight along bottom interior sill edge
     ctx.fillStyle = 'rgba(220, 235, 250, 0.15)';
     ctx.fillRect(x, y + h - 2, w, 2);
 
-    // PBR: deeply recessed window glass (~38) & glossy sky-reflective roughness (~36; blinds ~56 so whole pane stays <0.30 glass)
-    bctx.fillStyle = 'rgb(38,38,38)';
+    // PBR: deeply recessed window glass (~36) with strong inner-reveal bump drop (~14) & glossy sky-reflective roughness (~36)
+    bctx.fillStyle = 'rgb(36,36,36)';
     bctx.fillRect(x, y, w, h);
-    bctx.fillStyle = 'rgb(22,22,22)';
-    bctx.fillRect(x, y, w, Math.max(2.5, topSh * 0.55));
-    bctx.fillRect(x, y, Math.max(2, sideSh * 0.65), h);
+    bctx.fillStyle = 'rgb(14,14,14)';
+    bctx.fillRect(x, y, w, Math.max(3.5, topSh * 0.65));
+    bctx.fillRect(x, y, Math.max(2.5, sideSh * 0.70), h);
+    bctx.fillRect(x + w - Math.max(2, sideSh * 0.50), y, Math.max(2, sideSh * 0.50), h);
 
     rctx.fillStyle = 'rgb(36,36,36)';
     rctx.fillRect(x, y, w, h);
@@ -993,15 +1006,24 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         const gy = r * fH + (fH - winH) * 0.56;
 
         // Cast shadow under Gothic pointed hood mold & projecting sill
-        ctx.fillStyle = 'rgba(0,0,0,0.44)';
+        ctx.fillStyle = 'rgba(0,0,0,0.58)';
         ctx.beginPath();
-        ctx.moveTo(gx - 15, gy + winH + 17);
-        ctx.lineTo(gx - 15, gy + groupW * 0.48 + 4);
-        ctx.quadraticCurveTo(gx - 15, gy - 9, cx, gy - 13);
-        ctx.quadraticCurveTo(gx + groupW + 15, gy - 9, gx + groupW + 15, gy + groupW * 0.48 + 4);
-        ctx.lineTo(gx + groupW + 15, gy + winH + 17);
+        ctx.moveTo(gx - 16, gy + winH + 18);
+        ctx.lineTo(gx - 16, gy + groupW * 0.48 + 5);
+        ctx.quadraticCurveTo(gx - 16, gy - 8, cx, gy - 12);
+        ctx.quadraticCurveTo(gx + groupW + 16, gy - 8, gx + groupW + 16, gy + groupW * 0.48 + 5);
+        ctx.lineTo(gx + groupW + 16, gy + winH + 18);
         ctx.closePath();
         ctx.fill();
+        bctx.fillStyle = 'rgb(34,34,34)';
+        bctx.beginPath();
+        bctx.moveTo(gx - 15, gy + winH + 14);
+        bctx.lineTo(gx - 15, gy + groupW * 0.48 + 4);
+        bctx.quadraticCurveTo(gx - 15, gy - 9, cx, gy - 13);
+        bctx.quadraticCurveTo(gx + groupW + 15, gy - 9, gx + groupW + 15, gy + groupW * 0.48 + 4);
+        bctx.lineTo(gx + groupW + 15, gy + winH + 14);
+        bctx.closePath();
+        bctx.fill();
 
         // Bold carved limestone Gothic pointed hood mold & surround
         const traceHood = (target) => {
@@ -1016,19 +1038,44 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillStyle = trimHex;
         traceHood(ctx);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255,250,240,0.28)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(255,250,240,0.34)';
+        ctx.lineWidth = 1.8;
         traceHood(ctx);
         ctx.stroke();
-        bctx.fillStyle = 'rgb(242,242,242)';
+        bctx.fillStyle = 'rgb(246,246,246)';
         traceHood(bctx);
         bctx.fill();
         rctx.fillStyle = 'rgb(216,216,216)';
         traceHood(rctx);
         rctx.fill();
 
-        // Carved limestone sill with proud top bevel (248), drip undercut (42) & cast-shadow gradient
-        paintSill(gx - 14, gy + winH + 2, groupW + 28, 9, trimHex, 7);
+        // Recessed Gothic tracery spandrel AO & carved quatrefoil/oculus shadow above paired lancets
+        const traceSpandrel = (target) => {
+          target.beginPath();
+          target.moveTo(gx - 4, gy + groupW * 0.34);
+          target.quadraticCurveTo(gx - 4, gy - 8, cx, gy - 12);
+          target.quadraticCurveTo(gx + groupW + 4, gy - 8, gx + groupW + 4, gy + groupW * 0.34);
+          target.closePath();
+        };
+        ctx.fillStyle = 'rgba(14,16,20,0.42)';
+        traceSpandrel(ctx);
+        ctx.fill();
+        bctx.fillStyle = 'rgb(112,112,112)';
+        traceSpandrel(bctx);
+        bctx.fill();
+        ctx.strokeStyle = trimHex;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(cx, gy - 1, Math.max(4, groupW * 0.085), 0, Math.PI * 2);
+        ctx.stroke();
+        bctx.strokeStyle = 'rgb(232,232,232)';
+        bctx.lineWidth = 2.0;
+        bctx.beginPath();
+        bctx.arc(cx, gy - 1, Math.max(4, groupW * 0.085), 0, Math.PI * 2);
+        bctx.stroke();
+
+        // Carved limestone sill with proud top bevel (252), drip undercut (24) & cast-shadow gradient
+        paintSill(gx - 14, gy + winH + 2, groupW + 28, 9, trimHex, 8);
 
         // Paired tall Gothic pointed-arch lancets with deep leaded charcoal glass
         const lancetW = (groupW - 10) * 0.5;
@@ -1050,10 +1097,13 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
             target.closePath();
           };
 
-          // Outer dark chamfered stone reveal border
-          ctx.fillStyle = 'rgba(20, 22, 26, 0.55)';
-          traceLancet(ctx, -2);
+          // Outer dark chamfered stone reveal border with recessed bump bevel
+          ctx.fillStyle = 'rgba(12, 14, 18, 0.72)';
+          traceLancet(ctx, -2.5);
           ctx.fill();
+          bctx.fillStyle = 'rgb(28,28,28)';
+          traceLancet(bctx, -2.5);
+          bctx.fill();
 
           ctx.save();
           ectx.save();
@@ -1130,22 +1180,28 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         const bh = fH * 0.52;
         const bx = cx - bw * 0.5;
         const by = r * fH + (fH - bh) * 0.56;
-        // Heavy Tudor drip hood mold with deep drop shadow, limestone surround & proud sill
-        ctx.fillStyle = 'rgba(0,0,0,0.48)';
-        ctx.fillRect(bx - 13, by - 2, bw + 26, 6);
-        ctx.fillStyle = trimHex;
-        ctx.fillRect(bx - 13, by - 12, bw + 26, 10);
-        ctx.fillStyle = 'rgba(255,250,240,0.32)';
-        ctx.fillRect(bx - 13, by - 12, bw + 26, 2);
+        // Heavy Tudor drip hood mold with deep underside AO gradient, limestone surround & proud sill
         ctx.fillStyle = trimHex;
         ctx.fillRect(bx - 8, by - 2, bw + 16, bh + 6);
-        paintPBR(bx - 13, by - 12, bw + 26, 10, 248, 214);
-        paintPBR(bx - 13, by - 2, bw + 26, 2.5, 42, 236);
-        paintPBR(bx - 8, by - 2, bw + 16, bh + 6, 234, 218);
-        paintSill(bx - 11, by + bh + 2, bw + 22, 8, trimHex, 6);
-        // Dark recessed casement frame
-        ctx.fillStyle = '#1f2328';
-        ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+        paintPBR(bx - 8, by - 2, bw + 16, bh + 6, 236, 218);
+        const tudorHoodAO = ctx.createLinearGradient(0, by - 2, 0, by + 5);
+        tudorHoodAO.addColorStop(0, 'rgba(0,0,0,0.68)');
+        tudorHoodAO.addColorStop(0.5, 'rgba(0,0,0,0.34)');
+        tudorHoodAO.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = tudorHoodAO;
+        ctx.fillRect(bx - 14, by - 2, bw + 28, 7);
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(bx - 13, by - 12, bw + 26, 10);
+        ctx.fillStyle = 'rgba(255,250,240,0.36)';
+        ctx.fillRect(bx - 13, by - 12, bw + 26, 2);
+        paintPBR(bx - 13, by - 12, bw + 26, 10, 250, 214);
+        paintPBR(bx - 13, by - 2, bw + 26, 3, 24, 240);
+        paintSill(bx - 11, by + bh + 2, bw + 22, 8, trimHex, 7);
+        // Dark recessed casement frame with crisp inner-reveal bump drop
+        ctx.fillStyle = '#14181d';
+        ctx.fillRect(bx - 2.5, by - 2.5, bw + 5, bh + 5);
+        bctx.fillStyle = 'rgb(28,28,28)';
+        bctx.fillRect(bx - 2.5, by - 2.5, bw + 5, bh + 5);
 
         const lit = litLevel(r * 11 + col * 13);
         const lamp = lampColors[(r * 2 + col * 3) % lampColors.length];
@@ -1193,11 +1249,11 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         const archR = winW * 0.5;
 
         // Cast shadow behind semicircular arch surround & sill
-        ctx.fillStyle = 'rgba(0,0,0,0.42)';
+        ctx.fillStyle = 'rgba(0,0,0,0.56)';
         ctx.beginPath();
-        ctx.arc(cx, archCy + 2.5, archR + 14, Math.PI, 0);
-        ctx.lineTo(wx + winW + 14, wy + winH + 16);
-        ctx.lineTo(wx - 14, wy + winH + 16);
+        ctx.arc(cx, archCy + 3, archR + 15, Math.PI, 0);
+        ctx.lineTo(wx + winW + 15, wy + winH + 17);
+        ctx.lineTo(wx - 15, wy + winH + 17);
         ctx.closePath();
         ctx.fill();
 
@@ -1212,59 +1268,69 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillStyle = trimHex;
         traceArchSurround(ctx);
         ctx.fill();
-        bctx.fillStyle = 'rgb(238,238,238)';
+        bctx.fillStyle = 'rgb(242,242,242)';
         traceArchSurround(bctx);
         bctx.fill();
         rctx.fillStyle = 'rgb(218,218,218)';
         traceArchSurround(rctx);
         rctx.fill();
 
-        // Alternating radial voussoir stones around the semicircular arch with deeply carved joints
+        // Alternating radial voussoir stones around the semicircular arch with deeply carved mortar joints
         const nVous = 9;
         for (let v = 0; v < nVous; v++) {
           const a0 = Math.PI + (v / nVous) * Math.PI;
           const a1 = Math.PI + ((v + 1) / nVous) * Math.PI;
-          ctx.fillStyle = (v % 2 === 0) ? 'rgba(0,0,0,0.16)' : 'rgba(255,250,240,0.18)';
+          ctx.fillStyle = (v % 2 === 0) ? 'rgba(0,0,0,0.22)' : 'rgba(255,250,240,0.24)';
           ctx.beginPath();
           ctx.arc(cx, archCy, archR + 12, a0, a1);
           ctx.arc(cx, archCy, archR + 1, a1, a0, true);
           ctx.closePath();
           ctx.fill();
-          // Radial mortar joint
-          ctx.strokeStyle = 'rgba(0,0,0,0.42)';
-          ctx.lineWidth = 1.4;
+          // Deep radial mortar joint (albedo + bump)
+          ctx.strokeStyle = 'rgba(0,0,0,0.62)';
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.moveTo(cx + Math.cos(a0) * (archR + 1), archCy + Math.sin(a0) * (archR + 1));
-          ctx.lineTo(cx + Math.cos(a0) * (archR + 12), archCy + Math.sin(a0) * (archR + 12));
+          ctx.lineTo(cx + Math.cos(a0) * (archR + 12.5), archCy + Math.sin(a0) * (archR + 12.5));
           ctx.stroke();
-          bctx.strokeStyle = 'rgb(44,44,44)';
-          bctx.lineWidth = 1.8;
+          bctx.strokeStyle = 'rgb(26,26,26)';
+          bctx.lineWidth = 2.1;
           bctx.beginPath();
           bctx.moveTo(cx + Math.cos(a0) * (archR + 1), archCy + Math.sin(a0) * (archR + 1));
-          bctx.lineTo(cx + Math.cos(a0) * (archR + 12), archCy + Math.sin(a0) * (archR + 12));
+          bctx.lineTo(cx + Math.cos(a0) * (archR + 12.5), archCy + Math.sin(a0) * (archR + 12.5));
           bctx.stroke();
         }
-        // Raised central keystone
-        const traceKeystone = (target) => {
+        // Raised central keystone with crisp bevel shadow & top highlight
+        const traceKeystone = (target, ox = 0, oy = 0) => {
           target.beginPath();
-          target.moveTo(cx - 7, wy - 15);
-          target.lineTo(cx + 7, wy - 15);
-          target.lineTo(cx + 5, wy + 2);
-          target.lineTo(cx - 5, wy + 2);
+          target.moveTo(cx - 7 + ox, wy - 15 + oy);
+          target.lineTo(cx + 7 + ox, wy - 15 + oy);
+          target.lineTo(cx + 5 + ox, wy + 2 + oy);
+          target.lineTo(cx - 5 + ox, wy + 2 + oy);
           target.closePath();
         };
+        ctx.fillStyle = 'rgba(0,0,0,0.52)';
+        traceKeystone(ctx, 1.5, 2.2);
+        ctx.fill();
         ctx.fillStyle = trimHex;
         traceKeystone(ctx);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.42)';
-        ctx.lineWidth = 1.2;
+        ctx.fillStyle = 'rgba(255,252,244,0.34)';
+        ctx.fillRect(cx - 6.5, wy - 15, 13, 2);
+        ctx.strokeStyle = 'rgba(0,0,0,0.58)';
+        ctx.lineWidth = 1.4;
+        traceKeystone(ctx);
         ctx.stroke();
-        bctx.fillStyle = 'rgb(248,248,248)';
+        bctx.fillStyle = 'rgb(252,252,252)';
         traceKeystone(bctx);
         bctx.fill();
+        bctx.strokeStyle = 'rgb(28,28,28)';
+        bctx.lineWidth = 1.6;
+        traceKeystone(bctx);
+        bctx.stroke();
 
-        // Projecting sandstone sill with proud bevel (248), drip undercut (42) & cast-shadow gradient
-        paintSill(wx - 13, wy + winH + 2, winW + 26, 8, trimHex, 7);
+        // Projecting sandstone sill with proud bevel (252), drip undercut (24) & cast-shadow gradient
+        paintSill(wx - 13, wy + winH + 2, winW + 26, 8, trimHex, 8);
 
         const lit = litLevel(r * 7 + col * 11);
         const lamp = lampColors[(r * 3 + col * 2) % lampColors.length];
@@ -1277,10 +1343,13 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           target.closePath();
         };
 
-        // Deep recessed inner arch shadow rim
-        ctx.fillStyle = 'rgba(18, 20, 24, 0.55)';
-        traceArch(ctx, -2);
+        // Deep recessed inner arch shadow rim (albedo + bump)
+        ctx.fillStyle = 'rgba(12, 14, 18, 0.72)';
+        traceArch(ctx, -2.5);
         ctx.fill();
+        bctx.fillStyle = 'rgb(24,24,24)';
+        traceArch(bctx, -2.5);
+        bctx.fill();
 
         ctx.save();
         ectx.save();
@@ -1299,16 +1368,26 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         fillGlass(wx, wy, winW, winH, '#51697c', '#1a2733', lit, {
           emissiveColor: lamp,
           inset: 1,
-          deepReveal: 0.44,
+          deepReveal: 0.48,
           sheenAlpha: 0.14,
         });
 
-        // Curved shadow soffit under the stone arch
-        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-        ctx.lineWidth = 5;
+        // Dual-pass curved shadow soffit AO under the stone arch
+        ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+        ctx.lineWidth = 9.5;
         ctx.beginPath();
         ctx.arc(cx, archCy, archR - 1, Math.PI, 0);
         ctx.stroke();
+        ctx.strokeStyle = 'rgba(0,0,0,0.68)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(cx, archCy, archR - 1, Math.PI, 0);
+        ctx.stroke();
+        bctx.strokeStyle = 'rgb(14,14,14)';
+        bctx.lineWidth = 4.0;
+        bctx.beginPath();
+        bctx.arc(cx, archCy, archR - 1, Math.PI, 0);
+        bctx.stroke();
 
         // Stone center mullion, springing-line transom & radial fanlight spokes with crisp proud relief
         paintMullion(cx - 2.5, wy, 5, winH, trimHex, 224, 174, false);
@@ -1600,9 +1679,14 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         const wx = cx - winW * 0.5;
         const wy = r * fH + (fH - winH) * 0.52;
 
-        // Splayed limestone jack-arch lintel with deep radial joints & cast shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.40)';
-        ctx.fillRect(wx - 6, wy - 2, winW + 12, 3.5);
+        // Splayed limestone jack-arch lintel with deep underside AO, radial joints & crisp keystone contrast
+        const jackAO = ctx.createLinearGradient(0, wy - 2, 0, wy + 4);
+        jackAO.addColorStop(0, 'rgba(0,0,0,0.66)');
+        jackAO.addColorStop(0.5, 'rgba(0,0,0,0.32)');
+        jackAO.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = jackAO;
+        ctx.fillRect(wx - 7, wy - 2, winW + 14, 6);
+        paintPBR(wx - 6, wy - 2, winW + 12, 2.5, 24, 240);
         const traceJackArch = (target) => {
           target.beginPath();
           target.moveTo(wx - 7, wy - 10);
@@ -1614,18 +1698,18 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         ctx.fillStyle = trimHex;
         traceJackArch(ctx);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255,250,240,0.26)';
-        ctx.fillRect(wx - 7, wy - 10, winW + 14, 1.5);
-        bctx.fillStyle = 'rgb(240,240,240)';
+        ctx.fillStyle = 'rgba(255,250,240,0.32)';
+        ctx.fillRect(wx - 7, wy - 10, winW + 14, 1.8);
+        bctx.fillStyle = 'rgb(244,244,244)';
         traceJackArch(bctx);
         bctx.fill();
         rctx.fillStyle = 'rgb(218,218,218)';
         traceJackArch(rctx);
         rctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,0.36)';
-        ctx.lineWidth = 1.2;
-        bctx.strokeStyle = 'rgb(46,46,46)';
-        bctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(0,0,0,0.56)';
+        ctx.lineWidth = 1.4;
+        bctx.strokeStyle = 'rgb(26,26,26)';
+        bctx.lineWidth = 1.8;
         for (let s = 1; s < 5; s++) {
           const sx = wx - 4 + ((winW + 8) * s) / 5;
           const tx = sx + (sx - cx) * 0.08;
@@ -1638,17 +1722,23 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           bctx.lineTo(tx, wy - 10);
           bctx.stroke();
         }
-        // Raised central keystone with highlight & bevel shadow
+        // Raised central keystone with drop shadow, top highlight & carved bevel border
+        ctx.fillStyle = 'rgba(0,0,0,0.50)';
+        ctx.fillRect(cx - 4, wy - 11, 11, 12.5);
         ctx.fillStyle = trimHex;
         ctx.fillRect(cx - 5, wy - 13, 10, 12);
-        ctx.fillStyle = 'rgba(255,250,240,0.30)';
+        ctx.fillStyle = 'rgba(255,252,244,0.38)';
         ctx.fillRect(cx - 5, wy - 13, 10, 2);
-        ctx.strokeStyle = 'rgba(0,0,0,0.38)';
+        ctx.strokeStyle = 'rgba(0,0,0,0.56)';
+        ctx.lineWidth = 1.3;
         ctx.strokeRect(cx - 5, wy - 13, 10, 12);
-        paintPBR(cx - 5, wy - 13, 10, 12, 248, 214);
+        paintPBR(cx - 5, wy - 13, 10, 12, 252, 212);
+        bctx.strokeStyle = 'rgb(28,28,28)';
+        bctx.lineWidth = 1.4;
+        bctx.strokeRect(cx - 5, wy - 13, 10, 12);
 
-        // Projecting limestone sill with proud top bevel (248), drip undercut (42) & cast-shadow gradient
-        paintSill(wx - 7, wy + winH + 1, winW + 14, 7, trimHex, 6);
+        // Projecting limestone sill with proud top bevel (252), drip undercut (24) & cast-shadow gradient
+        paintSill(wx - 7, wy + winH + 1, winW + 14, 7, trimHex, 7);
 
         // Crisp white wood window casing
         ctx.fillStyle = '#ede8dc';
@@ -1715,10 +1805,22 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
         const wx = cx - winW * 0.5;
         const wy = r * fH + (fH - winH) * 0.58;
 
+        // Molded limestone architrave surround with outer/inner contact AO
+        ctx.fillStyle = 'rgba(0,0,0,0.36)';
+        ctx.fillRect(wx - 5, wy - 3, winW + 13.5, winH + 7);
+        ctx.fillStyle = trimHex;
+        ctx.fillRect(wx - 6, wy - 4, winW + 12, winH + 6);
+        paintPBR(wx - 6, wy - 4, winW + 12, winH + 6, 236, 218);
+
         // Bold triangular classical pediment with shaded tympanum on piano nobile floor, molded cornice hood on others
         if (r === 1) {
-          ctx.fillStyle = 'rgba(0,0,0,0.38)';
-          ctx.fillRect(wx - 15, wy - 6, winW + 30, 6);
+          const pedAO = ctx.createLinearGradient(0, wy - 6, 0, wy + 2);
+          pedAO.addColorStop(0, 'rgba(0,0,0,0.66)');
+          pedAO.addColorStop(0.5, 'rgba(0,0,0,0.30)');
+          pedAO.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = pedAO;
+          ctx.fillRect(wx - 16, wy - 6, winW + 32, 8);
+          paintPBR(wx - 15, wy - 6, winW + 30, 2.5, 24, 240);
           const tracePed = (target) => {
             target.beginPath();
             target.moveTo(wx - 15, wy - 6);
@@ -1729,7 +1831,7 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
           ctx.fillStyle = trimHex;
           tracePed(ctx);
           ctx.fill();
-          bctx.fillStyle = 'rgb(246,246,246)';
+          bctx.fillStyle = 'rgb(250,250,250)';
           tracePed(bctx);
           bctx.fill();
           rctx.fillStyle = 'rgb(216,216,216)';
@@ -1743,37 +1845,41 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
             target.lineTo(wx + winW + 7, wy - 9);
             target.closePath();
           };
-          ctx.fillStyle = 'rgba(0,0,0,0.24)';
+          ctx.fillStyle = 'rgba(0,0,0,0.38)';
           traceTymp(ctx);
           ctx.fill();
-          bctx.fillStyle = 'rgb(156,156,156)';
+          bctx.fillStyle = 'rgb(126,126,126)';
           traceTymp(bctx);
           bctx.fill();
         } else {
-          ctx.fillStyle = 'rgba(0,0,0,0.36)';
-          ctx.fillRect(wx - 13, wy - 4, winW + 26, 5);
+          const hoodAO = ctx.createLinearGradient(0, wy - 4, 0, wy + 3);
+          hoodAO.addColorStop(0, 'rgba(0,0,0,0.64)');
+          hoodAO.addColorStop(0.5, 'rgba(0,0,0,0.28)');
+          hoodAO.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = hoodAO;
+          ctx.fillRect(wx - 14, wy - 4, winW + 28, 7);
           ctx.fillStyle = trimHex;
           ctx.fillRect(wx - 13, wy - 13, winW + 26, 9);
-          ctx.fillStyle = 'rgba(255,250,240,0.28)';
+          ctx.fillStyle = 'rgba(255,250,240,0.34)';
           ctx.fillRect(wx - 13, wy - 13, winW + 26, 2);
-          paintPBR(wx - 13, wy - 13, winW + 26, 9, 244, 216);
-          paintPBR(wx - 13, wy - 4, winW + 26, 2, 44, 236);
+          paintPBR(wx - 13, wy - 13, winW + 26, 9, 248, 216);
+          paintPBR(wx - 13, wy - 4, winW + 26, 2.5, 24, 240);
         }
 
-        // Molded limestone architrave surround & proud sill with carved bracket consoles + drip undercut
-        ctx.fillStyle = trimHex;
-        ctx.fillRect(wx - 6, wy - 4, winW + 12, winH + 6);
-        paintPBR(wx - 6, wy - 4, winW + 12, winH + 6, 234, 218);
-        paintSill(wx - 11, wy + winH + 2, winW + 22, 9, trimHex, 7);
+        // Proud sill with carved bracket consoles + drip undercut
+        paintSill(wx - 11, wy + winH + 2, winW + 22, 9, trimHex, 8);
         // Sill brackets (consoles) with cast shadow
-        ctx.fillStyle = 'rgba(0,0,0,0.34)';
-        ctx.fillRect(wx - 7, wy + winH + 19, 7, 3);
-        ctx.fillRect(wx + winW, wy + winH + 19, 7, 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.46)';
+        ctx.fillRect(wx - 7, wy + winH + 19, 8, 3.5);
+        ctx.fillRect(wx + winW, wy + winH + 19, 8, 3.5);
         ctx.fillStyle = trimHex;
         ctx.fillRect(wx - 7, wy + winH + 13, 7, 6);
         ctx.fillRect(wx + winW, wy + winH + 13, 7, 6);
-        paintPBR(wx - 7, wy + winH + 13, 7, 6, 240, 218);
-        paintPBR(wx + winW, wy + winH + 13, 7, 6, 240, 218);
+        paintPBR(wx - 7, wy + winH + 13, 7, 6, 242, 218);
+        paintPBR(wx + winW, wy + winH + 13, 7, 6, 242, 218);
+        // Inner architrave reveal shadow border
+        ctx.fillStyle = 'rgba(14,16,20,0.56)';
+        ctx.fillRect(wx - 2, wy - 2, winW + 4, winH + 3);
 
         const lit = litLevel(r * 11 + col * 17);
         const blindFrac = ((r * 2 + col) % 3 === 0) ? 0.25 : 0;
@@ -3332,7 +3438,7 @@ export class CampusBuilder {
                diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, fresnel * 0.36);`;
 
     const porosityKey = isMetalClad ? 'm' : (isPorousStoneBrick ? 'p' : 's');
-    mat.customProgramCacheKey = () => `cornell-facade-interior-v3-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}`;
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v4-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -3407,31 +3513,74 @@ export class CampusBuilder {
                vec3 pFloor = ${pal.floor};
                vec3 roomCol = pWall;
                float luminaire = 0.0;
+               float deskLamp = 0.0;
 
                if (tZ <= tX && tZ <= tY) {
-                 // Back wall with bookshelf/desk silhouette & subtle framed wall panel
+                 // Back wall: upper ceiling-lamp downward cone, multi-hue bookshelf rows, desk/chair/desk-lamp silhouettes & corner AO
                  roomCol = pWall * 0.88;
-                 if (hitPos.y < 0.34) {
-                   float deskMask = step(0.14, hitPos.x) * step(hitPos.x, 0.86);
-                   roomCol = mix(roomCol, pFloor * 0.72, deskMask * 0.65);
-                 } else if (h3 > ${pal.shelfProb} && hitPos.y < 0.76) {
-                   float shelfBar = step(0.74, fract(hitPos.y * 7.5));
-                   float bookVar = 0.62 + 0.38 * sin(hitPos.x * 26.0 + h1 * 12.0);
-                   roomCol = mix(roomCol * bookVar, pFloor * 0.62, shelfBar * ${pal.shelfStrength});
+                 float upperConeDist = length(vec2((hitPos.x - 0.5) * 1.45, (1.0 - hitPos.y) * 1.15));
+                 float upperCone = exp(-upperConeDist * upperConeDist * 3.8) * smoothstep(0.32, 0.96, hitPos.y);
+                 roomCol += ${pal.lamp} * (upperCone * 0.16);
+                 if (hitPos.y < 0.36) {
+                   float deskL = mix(0.08, 0.24, h2);
+                   float deskR = mix(0.76, 0.92, h1);
+                   float deskH = mix(0.22, 0.30, h3);
+                   float deskTop = step(deskL, hitPos.x) * step(hitPos.x, deskR) * step(deskH - 0.045, hitPos.y) * step(hitPos.y, deskH);
+                   float deskUnder = step(deskL + 0.04, hitPos.x) * step(hitPos.x, deskR - 0.04) * step(hitPos.y, deskH - 0.045);
+                   roomCol = mix(roomCol, pFloor * 0.76, deskTop * 0.74);
+                   roomCol = mix(roomCol, pFloor * 0.44, deskUnder * 0.58);
+                   if (h2 > 0.26) {
+                     float chairX = mix(0.32, 0.68, fract(h1 * 3.1 + h3 * 1.7));
+                     float chairBack = step(abs(hitPos.x - chairX), 0.085) * step(0.06, hitPos.y) * step(hitPos.y, deskH + 0.055);
+                     roomCol = mix(roomCol, pFloor * 0.34, chairBack * 0.68);
+                   }
+                   if (h1 > 0.34) {
+                     float dlX = h3 > 0.5 ? (deskL + 0.11) : (deskR - 0.11);
+                     float dlDist = length(vec2((hitPos.x - dlX) * 2.4, (hitPos.y - (deskH + 0.04)) * 2.8));
+                     deskLamp = exp(-dlDist * dlDist * 4.5) * 0.62;
+                     roomCol = mix(roomCol, vec3(1.0, 0.88, 0.64), deskLamp * 0.55);
+                   }
+                 } else if (h3 > ${pal.shelfProb} && hitPos.y < 0.80) {
+                   float shelfRow = floor(hitPos.y * 7.5);
+                   float shelfFracY = fract(hitPos.y * 7.5);
+                   float shelfLedge = step(0.76, shelfFracY);
+                   float stileX = fract(hitPos.x * 3.0);
+                   float shelfStile = clamp(step(0.92, stileX) + step(stileX, 0.06), 0.0, 1.0);
+                   float spineSlot = hitPos.x * 22.0 + shelfRow * 3.7;
+                   float spineIdx = floor(spineSlot);
+                   float spineSeed = facadeHash21(cellId + vec2(spineIdx, shelfRow * 5.3));
+                   float spineH = mix(0.56, 0.74, facadeHash21(cellId + vec2(spineIdx * 1.7, shelfRow * 9.1)));
+                   float isBook = step(shelfFracY, spineH) * step(0.08, fract(spineSlot));
+                   vec3 spineCol = spineSeed < 0.25 ? vec3(0.46, 0.18, 0.19)
+                                 : (spineSeed < 0.50 ? vec3(0.18, 0.26, 0.40)
+                                 : (spineSeed < 0.75 ? vec3(0.66, 0.50, 0.24)
+                                 : vec3(0.80, 0.75, 0.64)));
+                   spineCol *= mix(0.80, 1.12, fract(spineSeed * 7.3));
+                   vec3 bayCol = mix(roomCol * 0.66, spineCol, isBook * 0.72);
+                   float woodFrame = clamp(shelfLedge + shelfStile, 0.0, 1.0);
+                   roomCol = mix(bayCol, pFloor * 0.56, woodFrame * ${pal.shelfStrength});
                  } else if (hitPos.y > 0.54 && hitPos.y < 0.82 && hitPos.x > 0.24 && hitPos.x < 0.76) {
-                   roomCol *= 1.09;
+                   float frameEdge = clamp(step(hitPos.x, 0.27) + step(0.73, hitPos.x) + step(hitPos.y, 0.57) + step(0.79, hitPos.y), 0.0, 1.0);
+                   roomCol = mix(roomCol * 1.09, pFloor * 0.62, frameEdge * 0.45);
                  }
+                 float backCornerAO = mix(0.68, 1.0, smoothstep(0.0, 0.14, hitPos.x)) * mix(0.68, 1.0, smoothstep(0.0, 0.14, 1.0 - hitPos.x));
+                 float floorCeilAO = mix(0.76, 1.0, smoothstep(0.0, 0.12, hitPos.y)) * mix(0.80, 1.0, smoothstep(0.0, 0.12, 1.0 - hitPos.y));
+                 roomCol *= backCornerAO * floorCeilAO;
                } else if (tY <= tX && tY < tZ) {
                  if (rDir.y > 0.0) {
-                   roomCol = pCeil;
-                   float inLight = step(abs(hitPos.x - 0.5), ${pal.trofferW}) * step(abs(depthNorm - 0.48), ${pal.trofferD});
-                   luminaire = inLight;
-                   roomCol = mix(roomCol, vec3(1.0, 0.96, 0.88), inLight * 0.65);
+                   roomCol = pCeil * 0.90;
+                   vec2 lampDelta = vec2((hitPos.x - 0.5) / max(${pal.trofferW}, 0.12), (depthNorm - 0.48) / max(${pal.trofferD}, 0.12));
+                   float lampRad = length(lampDelta);
+                   float lampCore = smoothstep(1.05, 0.22, lampRad);
+                   float ceilBounce = exp(-lampRad * lampRad * 0.42) * 0.34;
+                   luminaire = clamp(lampCore + ceilBounce * 0.35, 0.0, 1.0);
+                   roomCol = mix(roomCol, vec3(1.0, 0.95, 0.84), clamp(lampCore * 0.72 + ceilBounce, 0.0, 0.88));
                  } else {
                    roomCol = pFloor * (0.85 + 0.15 * sin(hitPos.x * 18.0));
                  }
                } else {
-                 roomCol = pWall * mix(0.92, 0.66, depthNorm);
+                 float sideEdgeAO = mix(0.78, 1.0, smoothstep(0.0, 0.14, hitPos.y)) * mix(0.82, 1.0, smoothstep(0.0, 0.12, 1.0 - hitPos.y));
+                 roomCol = pWall * mix(0.92, 0.62, depthNorm) * sideEdgeAO;
                }
 
                float roomAO = mix(0.96, 0.54, depthNorm * 0.75) * mix(0.72, 1.0, smoothstep(0.0, 0.14, cellUv.y));
@@ -3452,8 +3601,9 @@ export class CampusBuilder {
 
                vec3 lampTint = mix(${pal.lamp}, (h3 > 0.58 ? vec3(0.84, 0.92, 1.0) : vec3(1.0, 0.76, 0.42)), ${pal.lampVar});
                float roomLit = smoothstep(${pal.litLow}, ${pal.litHigh}, h1);
-               float glowScale = (${pal.baseGlow} + 0.92 * roomLit + 0.75 * luminaire + 0.65 * clerestory) * (1.0 - ${pal.blindDim} * inBlind);
-               facadeGlassEmissive = roomCol * lampTint * glowScale * uNightGlow;${glassFresnelGlsl}
+               float lampCoreBoost = smoothstep(0.55, 0.98, luminaire);
+               float glowScale = (${pal.baseGlow} + 0.78 * roomLit + 0.52 * luminaire + 0.38 * lampCoreBoost + 0.36 * deskLamp + 0.55 * clerestory) * (1.0 - ${pal.blindDim} * inBlind);
+               facadeGlassEmissive = min(roomCol * lampTint * glowScale, vec3(1.18)) * uNightGlow;${glassFresnelGlsl}
              } else {
                // Non-glass masonry micro-weathering: porosity-aware rain darkening, multi-frequency runoff streaks & splash plinths
                float streakA = sin(vFacadeWorldPos.x * 1.15 + vFacadeWorldPos.z * 1.05) * 0.5 + 0.5;
@@ -4388,7 +4538,7 @@ export class CampusBuilder {
         hedge: new THREE.MeshLambertMaterial({ color: '#2f5c30' }),
         hvac: new THREE.MeshLambertMaterial({ color: '#889098' }),
         plaqueBronze: new THREE.MeshStandardMaterial({ color: '#2d2620', roughness: 0.44, metalness: 0.52 }),
-        roofFlash: new THREE.MeshStandardMaterial({ color: '#2e333a', roughness: 0.48, metalness: 0.55, side: THREE.DoubleSide }),
+        roofFlash: new THREE.MeshStandardMaterial({ color: '#3b3d3a', roughness: 0.42, metalness: 0.64, side: THREE.DoubleSide }),
         chimneyBrick: new THREE.MeshLambertMaterial({ color: '#8e4638' }),
         flueClay: new THREE.MeshStandardMaterial({ color: '#8c4a36', roughness: 0.86, metalness: 0.04 }),
         louverDark: new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.72, metalness: 0.25 }),
@@ -5087,8 +5237,15 @@ export class CampusBuilder {
         roofMesh.receiveShadow = true;
         this.group.add(roofMesh);
 
-        // Metal eave/verge drip-edge flashing along pitched gothic_steep & mansard eaves (reuses dm.roofFlash)
-        if (roofStyle === 'gothic_steep' || roofStyle === 'mansard') {
+        // Metal eave/verge drip-edge gutter flashing along pitched gothic_steep, mansard, and historic hip/gable slate & copper eaves (reuses dm.roofFlash)
+        const pitchedRoofKind = (spec.roofMaterial === 'terracotta' || spec.roofMaterial === 'metal' || spec.roofMaterial === 'copper' || spec.roofMaterial === 'slate' || spec.roofMaterial === 'flat')
+          ? spec.roofMaterial
+          : (isCopperHex(roofColor) ? 'copper' : (roofStyle === 'barrel' || roofStyle === 'modern_cantilever' ? 'metal' : (isTerracottaHex(roofColor) ? 'terracotta' : 'slate')));
+        if (
+          roofStyle === 'gothic_steep' ||
+          roofStyle === 'mansard' ||
+          ((roofStyle === 'hip' || roofStyle === 'gable') && (pitchedRoofKind === 'slate' || pitchedRoofKind === 'copper'))
+        ) {
           const eaveFlashGeo = new THREE.ExtrudeGeometry(shape, {
             depth: 0.08,
             bevelEnabled: true,
@@ -7086,12 +7243,15 @@ export class CampusBuilder {
              float rMica = pow(abs(sin(vRoofWorldPos.x * 2.9 + vRoofWorldPos.z * 3.1) * cos(vRoofWorldPos.z * 2.7 - vRoofWorldPos.y * 3.4)), 4.0);
              float rSoot = smoothstep(0.35, 0.82, rPat1 * rPat2);
              float rMoss = smoothstep(0.62, 0.90, rPat1 * (1.0 - rPat2 * 0.4));
+             float rFlashWisp = smoothstep(0.76, 0.96, abs(sin((vRoofWorldPos.x - vRoofWorldPos.z) * 0.24)) * (0.55 + 0.45 * rPat2)) * smoothstep(0.28, 0.88, vRoofWorldNormal.y);
              diffuseColor.rgb *= mix(0.92, 1.07, rCourse);
              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.78, 0.82), rSoot * 0.42);
-             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.31, 0.21), rMoss * 0.24);`;
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.31, 0.21), rMoss * 0.24);
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.54, 0.48), rFlashWisp * 0.18);`;
       patinaRoughGlsl = `
              roughnessFactor = clamp(roughnessFactor - rMica * 0.20, 0.30, 0.96);
-             roughnessFactor = mix(roughnessFactor, 0.94, rMoss * 0.35);`;
+             roughnessFactor = mix(roughnessFactor, 0.94, rMoss * 0.35);
+             roughnessFactor = mix(roughnessFactor, 0.76, rFlashWisp * 0.20);`;
     } else if (kind === 'terracotta') {
       patinaColorGlsl = `
              float rKiln1 = sin(vRoofWorldPos.x * 0.32 + vRoofWorldPos.z * 0.27) * cos(vRoofWorldPos.z * 0.29 - vRoofWorldPos.x * 0.21) * 0.5 + 0.5;
@@ -7114,11 +7274,15 @@ export class CampusBuilder {
       patinaColorGlsl = `
              float rPat1 = sin(vRoofWorldPos.x * 0.18 + vRoofWorldPos.z * 0.15) * cos(vRoofWorldPos.z * 0.21 - vRoofWorldPos.x * 0.13) * 0.5 + 0.5;
              float rPat2 = sin(vRoofWorldPos.x * 0.65 + vRoofWorldPos.z * 0.52) * 0.5 + 0.5;
-             float rRunoff = smoothstep(0.40, 0.86, sin(vRoofWorldPos.x * 1.1 - vRoofWorldPos.z * 0.9) * 0.5 + 0.5) * smoothstep(0.2, 0.9, fract(vRoofWorldPos.y * 0.12));
-             float rVerd = clamp(smoothstep(0.30, 0.78, rPat1 * 0.7 + rPat2 * 0.3) + rRunoff * 0.28, 0.0, 1.0);
-             diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.06, 0.92, 0.80), mix(diffuseColor.rgb, vec3(0.42, 0.74, 0.66), 0.42), rVerd);`;
+             float rEaveBand = 1.0 - smoothstep(0.08, 0.76, fract(vRoofWorldPos.y * 0.16));
+             float rRunoff = smoothstep(0.38, 0.86, sin(vRoofWorldPos.x * 1.15 - vRoofWorldPos.z * 0.95) * 0.5 + 0.5) * (0.45 + 0.55 * rEaveBand);
+             float rSeam = pow(abs(sin((vRoofWorldPos.x * 0.85 + vRoofWorldPos.z * 0.52) * 3.0)), 12.0);
+             float rVerd = clamp(smoothstep(0.28, 0.76, rPat1 * 0.62 + rPat2 * 0.38) * (0.58 + 0.42 * rEaveBand) + rRunoff * 0.34 - rSeam * 0.35, 0.0, 1.0);
+             vec3 burnishedCopper = diffuseColor.rgb * vec3(1.10, 0.95, 0.82) + vec3(0.07, 0.05, 0.03) * rSeam;
+             vec3 verdigrisCol = mix(diffuseColor.rgb, vec3(0.36, 0.72, 0.63), 0.54);
+             diffuseColor.rgb = mix(burnishedCopper, verdigrisCol, rVerd);`;
       patinaRoughGlsl = `
-             roughnessFactor = mix(roughnessFactor * 0.80, min(0.95, roughnessFactor + 0.14), rVerd);`;
+             roughnessFactor = clamp(mix(roughnessFactor * 0.76, min(0.95, roughnessFactor + 0.18), rVerd) - rSeam * 0.24, 0.18, 0.96);`;
     } else if (kind === 'flat') {
       patinaColorGlsl = `
              float rPat1 = sin(vRoofWorldPos.x * 0.16 + vRoofWorldPos.z * 0.19) * cos(vRoofWorldPos.z * 0.13 - vRoofWorldPos.x * 0.22) * 0.5 + 0.5;
@@ -7131,7 +7295,7 @@ export class CampusBuilder {
              float rPat1 = sin(vRoofWorldPos.x * 0.22 + vRoofWorldPos.z * 0.18) * 0.5 + 0.5;
              diffuseColor.rgb *= mix(0.93, 1.05, rPat1);`;
     }
-    mat.customProgramCacheKey = () => `cornell-roof-weather-v3-${kind}`;
+    mat.customProgramCacheKey = () => `cornell-roof-weather-v4-${kind}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
       shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;

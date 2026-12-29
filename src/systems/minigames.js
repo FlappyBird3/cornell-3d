@@ -11,6 +11,9 @@ const LOUIES_BEST_STORAGE_KEY = 'cornell3d_louies_best_v1';
 const MEDAL_LABELS = { gold: 'GOLD MEDAL', silver: 'SILVER MEDAL', bronze: 'BRONZE MEDAL' };
 const MEDAL_COLORS = { gold: '#f2c14e', silver: '#d7dde5', bronze: '#c98246' };
 const CONFETTI_CAP = 160;
+const BURST_POOL_SIZE = 6;
+const FINAL_GATE_COLOR = '#f2c14e';
+const PACE_COLORS = { ahead: '#3ee88a', neutral: '#fff3d1', behind: '#ff7b54' };
 
 // Static quad study-group table & bench footprints ([x, z, clearanceRadius]) kept clear of beacons & trigger pads
 const STUDY_PROP_EXCLUSIONS = [
@@ -711,7 +714,9 @@ export class MinigameManager {
     const burstGeo = new THREE.RingGeometry(0.9, 1.55, 28);
     burstGeo.rotateX(-Math.PI / 2);
     this._burstPool = [];
-    for (let i = 0; i < 3; i++) {
+    this._cpPulsePhase = 0;
+    this._cpRingPhase = 0;
+    for (let i = 0; i < BURST_POOL_SIZE; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: '#ffffff',
         side: THREE.DoubleSide,
@@ -723,21 +728,39 @@ export class MinigameManager {
       const mesh = new THREE.Mesh(burstGeo, mat);
       mesh.visible = false;
       this.scene.add(mesh);
-      this._burstPool.push({ mesh, mat, age: 0, duration: 0.6, active: false });
+      this._burstPool.push({ mesh, mat, age: 0, duration: 0.6, scale: 1, active: false });
     }
   }
 
-  _triggerBurst(x, y, z, colorHex = '#ff4d5a') {
-    let slot = this._burstPool.find((b) => !b.active);
-    if (!slot) slot = this._burstPool[0];
+  _triggerBurst(x, y, z, colorHex = '#ff4d5a', scale = 1, duration = 0.6) {
+    // Reuse a free ring, else the one closest to finishing
+    let slot = this._burstPool[0];
+    for (const b of this._burstPool) {
+      if (!b.active) { slot = b; break; }
+      if (b.age / b.duration > slot.age / slot.duration) slot = b;
+    }
     slot.active = true;
     slot.age = 0;
-    slot.duration = 0.6;
+    slot.duration = duration;
+    slot.scale = scale;
     slot.mat.color.set(colorHex);
     slot.mat.opacity = 0.92;
     slot.mesh.position.set(x, y + 0.25, z);
-    slot.mesh.scale.setScalar(1);
+    slot.mesh.scale.setScalar(scale);
     slot.mesh.visible = true;
+  }
+
+  _triggerCheckpointBurst(pos, aheadOfPar) {
+    const color = aheadOfPar === null ? PACE_COLORS.neutral : (aheadOfPar ? PACE_COLORS.ahead : PACE_COLORS.behind);
+    this._triggerBurst(pos.x, pos.y + 0.12, pos.z, aheadOfPar ? FINAL_GATE_COLOR : color, 0.75, 0.32);
+    this._triggerBurst(pos.x, pos.y, pos.z, color, 1.7, 0.75);
+  }
+
+  _triggerFinishBurst(pos, medal) {
+    const color = MEDAL_COLORS[medal];
+    this._triggerBurst(pos.x, pos.y + 0.5, pos.z, '#ffffff', 0.7, 0.3);
+    this._triggerBurst(pos.x, pos.y + 0.25, pos.z, color, 1.3, 0.7);
+    this._triggerBurst(pos.x, pos.y, pos.z, color, 2.2, 1.1);
   }
 
   _updateBursts(dt) {
@@ -751,7 +774,7 @@ export class MinigameManager {
         continue;
       }
       const easeOut = 1 - Math.pow(1 - p, 2);
-      slot.mesh.scale.setScalar(1 + easeOut * 4.2);
+      slot.mesh.scale.setScalar(slot.scale * (1 + easeOut * 4.2));
       slot.mat.opacity = (1 - p) * 0.9;
     }
   }
@@ -1484,8 +1507,9 @@ export class MinigameManager {
     const isFinal = this.challenge.checkpointIdx === cps.length - 1;
     if (cur) {
       const cp = this._checkpointBeacon;
-      const tintHex = isFinal ? '#22c55e' : '#ffd166';
-      const beamHex = isFinal ? '#22c55e' : '#ffb703';
+      const tintHex = isFinal ? FINAL_GATE_COLOR : '#ffd166';
+      const beamHex = isFinal ? FINAL_GATE_COLOR : '#ffb703';
+      cp.inner.material.color.set(isFinal ? FINAL_GATE_COLOR : '#ffffff');
       cp.outer.material.color.set(tintHex);
       cp.beam.material.color.set(beamHex);
       cp.crown.material.color.set(tintHex);
@@ -1516,7 +1540,7 @@ export class MinigameManager {
           const uz = dz / horizDist;
           const yaw = Math.atan2(ux, uz);
           const nextIsFinal = (this.challenge.checkpointIdx + 1) === cps.length - 1;
-          const sightColor = nextIsFinal ? '#22c55e' : '#ffd166';
+          const sightColor = nextIsFinal ? FINAL_GATE_COLOR : '#ffd166';
           const isAerialLink = cur.isAerial || next.isAerial;
           for (let i = 0; i < this._nextSightline.chevrons.length; i++) {
             const dist = 6 + i * 4;
@@ -1621,7 +1645,7 @@ export class MinigameManager {
       tintHex = '#ef3340';
     } else if (this.challenge.active) {
       const isFinal = this.challenge.checkpointIdx === this.challenge.checkpoints.length - 1;
-      tintHex = isFinal ? '#22c55e' : '#ffd166';
+      tintHex = isFinal ? FINAL_GATE_COLOR : '#ffd166';
     }
     if (this._guideArrow.tintHex !== tintHex) {
       this._guideArrow.tintHex = tintHex;
@@ -1843,7 +1867,7 @@ export class MinigameManager {
           this.heist.searchlights.forEach((s) => { s.pivot.visible = false; });
           this._objectiveBeacon.group.visible = false;
           this._triggerBurst(this.heist.targetPos.x, this.heist.targetPos.y, this.heist.targetPos.z, '#ff6d00');
-          this._triggerBurst(pPos.x, pPos.y, pPos.z, MEDAL_COLORS.gold);
+          this._triggerFinishBurst(pPos, 'gold');
           this._triggerConfetti(pPos.x, pPos.y, pPos.z, 'gold');
 
           const secs = this.heist.timer.toFixed(1);
@@ -1856,7 +1880,7 @@ export class MinigameManager {
             `PLANTED IN ${secs}s`,
             `The 1997 Pumpkin now crowns McGraw Tower! Go Big Red! [${pbNote}]${badgeNote}`
           );
-          const lead = this.audio.playFanfare?.('gold') || 0;
+          const lead = this.audio.playFanfare?.('gold', pbNote === 'NEW BEST!') || 0;
           this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99], 0.8, lead * 0.85);
           this._syncHeistStatus();
         }
@@ -1891,7 +1915,7 @@ export class MinigameManager {
         const secs = this.louiesRun.timer.toFixed(1);
         const pbNote = this._recordBest(this.louiesRun, Number(secs));
         const tier = pbNote === 'NEW BEST!' ? 'gold' : 'silver';
-        this._triggerBurst(pPos.x, pPos.y, pPos.z, MEDAL_COLORS[tier]);
+        this._triggerFinishBurst(pPos, tier);
         this._triggerConfetti(pPos.x, pPos.y, pPos.z, tier);
         writeStorage(LOUIES_BEST_STORAGE_KEY, this.louiesRun.bestSec);
         this.hud.addChat('LOUIES', `Fresh Cajun fries & chicken parm sub served in ${secs}s (${pbNote})!`, true);
@@ -1901,7 +1925,7 @@ export class MinigameManager {
           `ORDER UP IN ${secs}s`,
           `Cajun fries & milkshake secured before 3 AM! [${pbNote}]${badgeNote}`
         );
-        this.audio.playFanfare?.(tier);
+        this.audio.playFanfare?.(tier, pbNote === 'NEW BEST!');
         this.hud.updateMissionCard({ active: false });
       } else {
         this.hud.updateMissionCard({
@@ -1928,9 +1952,14 @@ export class MinigameManager {
         const hitDist = cur.isAerial ? fullDist : horizDist;
 
         // Animate active checkpoint, proximity surge, rising pulse ring, aerial gate & next sightline
-        const prox = hitDist < 32 ? (1 - hitDist / 32) : 0;
-        const pulseFreq = 4.2 + prox * 3.8;
-        const pulse = 1 + Math.sin(t * pulseFreq) * (0.16 + prox * 0.08);
+        const isFinalGate = this.challenge.checkpointIdx === cps.length - 1;
+        const lockRange = isFinalGate ? 35 : 32;
+        const prox = hitDist < lockRange ? (1 - hitDist / lockRange) : 0;
+        // Accumulated phases keep the pulse even while its rate changes with distance
+        this._cpPulsePhase = (this._cpPulsePhase + dt * (4.2 + prox * (isFinalGate ? 8 : 3.8))) % (Math.PI * 2);
+        this._cpRingPhase = (this._cpRingPhase + dt * (0.9 + prox * (isFinalGate ? 1.1 : 0.45))) % 1;
+        const beat = Math.sin(this._cpPulsePhase);
+        const pulse = 1 + beat * (0.16 + prox * 0.08);
         const cp = this._checkpointBeacon;
         cp.outer.scale.setScalar(pulse);
         cp.outer.material.opacity = 0.72 + prox * 0.20;
@@ -1939,7 +1968,11 @@ export class MinigameManager {
         cp.crown.rotation.y = t * 1.2;
         cp.crown.position.y = CHECKPOINT_CROWN_Y + Math.sin(t * 2.2) * 0.6;
 
-        const u = (t * (0.9 + prox * 0.45)) % 1;
+        cp.crown.scale.setScalar(isFinalGate ? 1.4 + beat * (0.1 + prox * 0.12) : 1);
+        cp.crown.material.opacity = isFinalGate ? 0.9 + beat * 0.1 : 0.82;
+        cp.beam.material.opacity = isFinalGate ? 0.6 + beat * 0.08 + prox * 0.15 : 0.45;
+
+        const u = this._cpRingPhase;
         cp.pulseRing.scale.setScalar(0.85 + u * 0.80);
         cp.pulseRing.position.y = 0.2 + u * 4.3;
         cp.pulseRing.material.opacity = (1 - u) * (0.72 + prox * 0.20);
@@ -1963,7 +1996,8 @@ export class MinigameManager {
         }
 
         if (hitDist < cur.radius && (!cur.isAerial || Math.abs(pPos.y - cur.pos.y) < cur.radius + 4)) {
-          this._triggerBurst(cur.pos.x, cur.pos.y, cur.pos.z, '#ffd166');
+          const aheadOfPar = cur.parShare > 0 ? (this.challenge.timer <= cfg.parSec * cur.parShare) : null;
+          this._triggerCheckpointBurst(cur.pos, aheadOfPar);
           this.challenge.checkpointIdx++;
 
           if (this.challenge.checkpointIdx >= cps.length) {
@@ -1982,7 +2016,7 @@ export class MinigameManager {
             const parNote = beatPar ? `PAR ${cfg.parSec}s BEATEN` : `PAR ${cfg.parSec}s`;
             const pbNote = isNewBest ? ' · NEW BEST!' : ` · BEST ${prevBest.toFixed(1)}s`;
 
-            this._triggerBurst(pPos.x, pPos.y, pPos.z, MEDAL_COLORS[medal]);
+            this._triggerFinishBurst(pPos, medal);
             this._triggerConfetti(pPos.x, pPos.y, pPos.z, medal);
             this._deactivateAllMissions({ setCooldown: true });
             this.hud.updateMissionCard({ active: false });
@@ -1998,7 +2032,7 @@ export class MinigameManager {
               `${cfg.victoryLore} [${medalNote} · ${parNote}${pbNote}]${badgeNote}`,
               5200
             );
-            const lead = this.audio.playFanfare?.(medal) || 0;
+            const lead = this.audio.playFanfare?.(medal, isNewBest) || 0;
             this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25], 0.8, lead * 0.85);
             return;
           }
@@ -2007,8 +2041,7 @@ export class MinigameManager {
 
           // Advance to next checkpoint
           this._syncChallengeBeacons();
-          const aheadOfPar = cur.parShare > 0 ? (this.challenge.timer <= cfg.parSec * cur.parShare) : null;
-          this.audio.playCheckpoint?.(this.challenge.checkpointIdx, aheadOfPar);
+          this.audio.playCheckpoint?.(this.challenge.checkpointIdx, aheadOfPar, this.challenge.checkpointIdx === cps.length - 1);
           const nextCp = cps[this.challenge.checkpointIdx];
           if (cfg.autoJetpack && nextCp?.isAerial && this.player.mode !== 'jetpack') {
             this.player.setMode('jetpack');

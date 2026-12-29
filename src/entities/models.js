@@ -738,36 +738,41 @@ export function createTouchdownBear() {
     cuff.position.y = -0.30;
     knee.add(cuff);
 
-    // Red & White Sneaker (bottom of sole at local y = -0.46 => world y = 0)
+    // Ankle sub-pivot lets the sneaker tilt with the local step grade
+    const foot = new THREE.Group();
+    foot.position.set(0, -0.34, 0);
+    knee.add(foot);
+
+    // Red & White Sneaker (bottom of sole at knee-local y = -0.46 => world y = 0)
     const sole = new THREE.Mesh(
       new THREE.BoxGeometry(0.165, 0.045, 0.31),
       whiteMat
     );
-    sole.position.set(0, -0.4375, -0.045);
-    knee.add(sole);
+    sole.position.set(0, -0.0975, -0.045);
+    foot.add(sole);
 
     const upper = new THREE.Mesh(
       new THREE.BoxGeometry(0.155, 0.095, 0.27),
       redHoodieMat
     );
-    upper.position.set(0, -0.37, -0.035);
-    knee.add(upper);
+    upper.position.set(0, -0.03, -0.035);
+    foot.add(upper);
 
     const toeCap = new THREE.Mesh(
       new THREE.SphereGeometry(0.078, 12, 10),
       whiteMat
     );
     toeCap.scale.set(0.98, 0.62, 0.95);
-    toeCap.position.set(0, -0.375, -0.155);
-    knee.add(toeCap);
+    toeCap.position.set(0, -0.035, -0.155);
+    foot.add(toeCap);
 
     const tongue = new THREE.Mesh(
       new THREE.BoxGeometry(0.085, 0.03, 0.09),
       whiteMat
     );
-    tongue.position.set(0, -0.315, -0.075);
+    tongue.position.set(0, 0.025, -0.075);
     tongue.rotation.x = 0.25;
-    knee.add(tongue);
+    foot.add(tongue);
 
     // Side sneaker stripes
     for (const s of [-1, 1]) {
@@ -775,11 +780,11 @@ export function createTouchdownBear() {
         new THREE.BoxGeometry(0.008, 0.035, 0.14),
         whiteMat
       );
-      stripe.position.set(s * 0.08, -0.37, -0.03);
-      knee.add(stripe);
+      stripe.position.set(s * 0.08, -0.03, -0.03);
+      foot.add(stripe);
     }
 
-    return { leg, knee };
+    return { leg, knee, foot };
   }
 
   const leftLegRig = buildLeg(-1);
@@ -788,6 +793,8 @@ export function createTouchdownBear() {
   const rightLeg = rightLegRig.leg;
   const leftKnee = leftLegRig.knee;
   const rightKnee = rightLegRig.knee;
+  const leftFoot = leftLegRig.foot;
+  const rightFoot = rightLegRig.foot;
   group.add(leftLeg, rightLeg);
 
   // --- TORSO: Carnelian Red Cornell Hoodie (y = 0.80 .. 1.48) ---
@@ -1059,20 +1066,27 @@ export function createTouchdownBear() {
   head.add(smile);
 
   // Expressive eyes with crisp white catchlights
+  const eyes = [];
+  const brows = [];
   for (const s of [-1, 1]) {
+    // Eye + glint share a pivot at the eye centre so blinks squash both together
+    const eyeGroup = new THREE.Group();
+    eyeGroup.position.set(s * 0.105, 0.34, -0.232);
+    head.add(eyeGroup);
+    eyes.push(eyeGroup);
+
     const eye = new THREE.Mesh(
       new THREE.SphereGeometry(0.034, 12, 10),
       noseMat
     );
-    eye.position.set(s * 0.105, 0.34, -0.232);
-    head.add(eye);
+    eyeGroup.add(eye);
 
     const glint = new THREE.Mesh(
       new THREE.SphereGeometry(0.011, 8, 8),
       whiteMat
     );
-    glint.position.set(s * 0.095, 0.352, -0.26);
-    head.add(glint);
+    glint.position.set(s * -0.01, 0.012, -0.028);
+    eyeGroup.add(glint);
 
     const brow = new THREE.Mesh(
       new THREE.BoxGeometry(0.068, 0.018, 0.02),
@@ -1081,6 +1095,7 @@ export function createTouchdownBear() {
     brow.position.set(s * 0.105, 0.40, -0.23);
     brow.rotation.z = -s * 0.14;
     head.add(brow);
+    brows.push(brow);
   }
 
   // --- INTERACTIVE JETPACK strapped to Touchdown's back ---
@@ -1266,6 +1281,8 @@ export function createTouchdownBear() {
   );
 
   const flames = [];
+  const nozzles = [];
+  const NOZZLE_PIVOT_Y = -0.2;
   for (const s of [-1, 1]) {
     const cx = s * 0.145;
 
@@ -1345,13 +1362,19 @@ export function createTouchdownBear() {
     nozzleCollar.position.set(cx, -0.195, 0.03);
     jetpackGroup.add(nozzleCollar);
 
+    // Gimbal pivot carrying the nozzle, vanes, rim, throat & flame
+    const nozzlePivot = new THREE.Group();
+    nozzlePivot.position.set(cx, NOZZLE_PIVOT_Y, 0.03);
+    jetpackGroup.add(nozzlePivot);
+    nozzles.push(nozzlePivot);
+
     // Tapered thruster nozzle
     const nozzle = new THREE.Mesh(
       new THREE.CylinderGeometry(0.058, 0.086, 0.14, 14),
       gunmetalMat
     );
-    nozzle.position.set(cx, -0.26, 0.03);
-    jetpackGroup.add(nozzle);
+    nozzle.position.set(0, -0.26 - NOZZLE_PIVOT_Y, 0);
+    nozzlePivot.add(nozzle);
 
     // 4 radial thruster cooling vanes per nozzle
     for (let v = 0; v < 4; v++) {
@@ -1361,12 +1384,12 @@ export function createTouchdownBear() {
         gunmetalMat
       );
       vane.position.set(
-        cx + Math.cos(ang) * 0.076,
-        -0.265,
-        0.03 + Math.sin(ang) * 0.076
+        Math.cos(ang) * 0.076,
+        -0.265 - NOZZLE_PIVOT_Y,
+        Math.sin(ang) * 0.076
       );
       vane.rotation.y = -ang + Math.PI / 2;
-      jetpackGroup.add(vane);
+      nozzlePivot.add(vane);
     }
 
     const nozzleRim = new THREE.Mesh(
@@ -1374,8 +1397,8 @@ export function createTouchdownBear() {
       blackMat
     );
     nozzleRim.rotation.x = Math.PI / 2;
-    nozzleRim.position.set(cx, -0.33, 0.03);
-    jetpackGroup.add(nozzleRim);
+    nozzleRim.position.set(0, -0.33 - NOZZLE_PIVOT_Y, 0);
+    nozzlePivot.add(nozzleRim);
 
     // Warm-amber emissive inner nozzle throat ring
     const nozzleThroat = new THREE.Mesh(
@@ -1383,19 +1406,20 @@ export function createTouchdownBear() {
       nozzleThroatMat
     );
     nozzleThroat.rotation.x = Math.PI / 2;
-    nozzleThroat.position.set(cx, -0.322, 0.03);
+    nozzleThroat.position.set(0, -0.322 - NOZZLE_PIVOT_Y, 0);
     nozzleThroat.userData.noShadow = true;
-    jetpackGroup.add(nozzleThroat);
+    nozzlePivot.add(nozzleThroat);
 
     // Plasma flame cone (initially hidden, scaled dynamically when flying)
     const flame = createFlameCone({ radius: 0.072, height: 0.56 });
-    flame.position.set(cx, -0.33, 0.03);
+    flame.position.set(0, -0.33 - NOZZLE_PIVOT_Y, 0);
     flame.visible = false;
-    jetpackGroup.add(flame);
+    nozzlePivot.add(flame);
     flames.push(flame);
   }
 
   const [flameL, flameR] = flames;
+  const [nozzleL, nozzleR] = nozzles;
 
   enableShadows(group);
 
@@ -1413,7 +1437,13 @@ export function createTouchdownBear() {
     rightLeg,
     leftKnee,
     rightKnee,
+    leftFoot,
+    rightFoot,
+    eyes,
+    brows,
     jetpackGroup,
+    nozzleL,
+    nozzleR,
     flameL,
     flameR,
   };
@@ -2321,6 +2351,7 @@ export function createCarModel() {
     headlights,
     taillights,
     reverseLights,
+    wheelbase: { halfTrack: 0.90, frontZ: 1.32, rearZ: 1.28 },
   };
 }
 
@@ -2903,6 +2934,7 @@ export function createTcatBusModel() {
     headlights,
     taillights,
     reverseLights,
+    wheelbase: { halfTrack: 1.20, frontZ: 2.75, rearZ: 2.55 },
   };
 }
 

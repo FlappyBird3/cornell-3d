@@ -42,9 +42,9 @@ function makeSignTexture(text, bg = '#B31B1B', fg = '#FFFFFF', w = 512, h = 128)
 }
 
 const QUALITY_PRESETS = {
-  high: { dprCap: 1.75, cameraFar: 1450, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 1.0, msaaSamples: 4 },
-  med: { dprCap: 1.25, cameraFar: 1400, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 0.78, msaaSamples: 0 },
-  eco: { dprCap: 1.0, cameraFar: 1320, shadowMoveDistSq: 9.0, sectorCullInterval: 10, postFx: false, bloomScale: 0.0, msaaSamples: 0 },
+  high: { dprCap: 1.75, dprMin: 1.0, cameraFar: 1450, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 1.0, msaaSamples: 4 },
+  med: { dprCap: 1.25, dprMin: 0.85, cameraFar: 1400, shadowMoveDistSq: 4.0, sectorCullInterval: 6, postFx: true, bloomScale: 0.78, msaaSamples: 0 },
+  eco: { dprCap: 1.0, dprMin: 0.75, cameraFar: 1320, shadowMoveDistSq: 9.0, sectorCullInterval: 10, postFx: false, bloomScale: 0.0, msaaSamples: 0 },
 };
 
 function normalizeQualityTier(tier) {
@@ -80,10 +80,21 @@ async function init() {
   let qualityTier = 'med';
   let activeQuality = QUALITY_PRESETS[qualityTier];
 
+  const quantizeDpr = (v) => Math.round(v * 100) / 100;
+  const getDprMax = () => quantizeDpr(Math.min(window.devicePixelRatio || 1, activeQuality.dprCap));
+  const getDprMin = () => quantizeDpr(Math.min(activeQuality.dprMin, getDprMax()));
+  let adaptiveDprEnabled = true;
+  let adaptiveDpr = getDprMax();
+  let adaptiveDprEmaMs = 0;
+  let adaptiveDprHighFrames = 0;
+  let adaptiveDprLowFrames = 0;
+  let adaptiveDprLastChangeMs = -Infinity;
+  let adaptiveDprAdjustments = 0;
+
   setBootProgress(35, 'Sculpting Libe Slope, Fall Creek & Beebe Lake...');
   const canvas = document.getElementById('c');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, activeQuality.dprCap));
+  renderer.setPixelRatio(adaptiveDpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -310,12 +321,45 @@ async function init() {
   minigames = new MinigameManager(scene, terrain, player, hud, audio, anchors);
   hud.setFoundEggsRef(minigames.foundEggs);
 
+  const applyAdaptiveDpr = (nextDpr, countAdjustment = false) => {
+    const maxDpr = getDprMax();
+    const minDpr = getDprMin();
+    const clamped = quantizeDpr(THREE.MathUtils.clamp(nextDpr, minDpr, maxDpr));
+    adaptiveDpr = clamped;
+    if (Math.abs(renderer.getPixelRatio() - clamped) > 0.001) {
+      renderer.setPixelRatio(clamped);
+      resizePostFx();
+      if (countAdjustment) adaptiveDprAdjustments++;
+      return true;
+    }
+    return false;
+  };
+
+  const resetAdaptiveDpr = () => {
+    adaptiveDpr = getDprMax();
+    adaptiveDprEmaMs = 0;
+    adaptiveDprHighFrames = 0;
+    adaptiveDprLowFrames = 0;
+    adaptiveDprLastChangeMs = -Infinity;
+  };
+
+  const setAdaptiveDprEnabled = (enabled) => {
+    adaptiveDprEnabled = Boolean(enabled);
+    adaptiveDprHighFrames = 0;
+    adaptiveDprLowFrames = 0;
+    if (!adaptiveDprEnabled) {
+      applyAdaptiveDpr(getDprMax(), false);
+    }
+    return adaptiveDprEnabled;
+  };
+
   const setQuality = (tier) => {
     const norm = normalizeQualityTier(tier);
     if (!norm) return qualityTier;
     qualityTier = norm;
     activeQuality = QUALITY_PRESETS[norm];
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, activeQuality.dprCap));
+    resetAdaptiveDpr();
+    renderer.setPixelRatio(adaptiveDpr);
     syncPostFx();
     camera.far = activeQuality.cameraFar;
     camera.updateProjectionMatrix();
@@ -621,8 +665,18 @@ async function init() {
   let frameMsCount = 0;
   let frameHitchCount = 0;
   const getFramePacingStats = () => {
+    const maxDpr = getDprMax();
+    const minDpr = getDprMin();
+    const adaptiveDprStats = {
+      enabled: adaptiveDprEnabled,
+      current: quantizeDpr(renderer.getPixelRatio()),
+      min: minDpr,
+      max: maxDpr,
+      emaFrameMs: Number(adaptiveDprEmaMs.toFixed(2)),
+      adjustments: adaptiveDprAdjustments,
+    };
     if (frameMsCount === 0) {
-      return { avgFrameMs: 0, p95FrameMs: 0, hitchCount: frameHitchCount };
+      return { avgFrameMs: 0, p95FrameMs: 0, hitchCount: frameHitchCount, adaptiveDpr: adaptiveDprStats };
     }
     let sum = 0;
     for (let i = 0; i < frameMsCount; i++) {
@@ -637,6 +691,7 @@ async function init() {
       avgFrameMs: Number((sum / frameMsCount).toFixed(2)),
       p95FrameMs: Number(view[p95Idx].toFixed(2)),
       hitchCount: frameHitchCount,
+      adaptiveDpr: adaptiveDprStats,
     };
   };
 
@@ -656,6 +711,7 @@ async function init() {
     getQuality,
     setPostFxEnabled,
     isPostFxEnabled,
+    setAdaptiveDprEnabled,
     getSoundscape: () => audio.getSoundscapeState?.() ?? null,
     toggleFlyover,
     startFlyover,
@@ -737,10 +793,15 @@ async function init() {
     const width = window.innerWidth;
     const height = window.innerHeight;
     if (width <= 0 || height <= 0) return;
-    const dpr = Math.min(window.devicePixelRatio, activeQuality.dprCap);
+    const maxDpr = getDprMax();
+    const minDpr = getDprMin();
+    const dpr = adaptiveDprEnabled
+      ? quantizeDpr(THREE.MathUtils.clamp(adaptiveDpr, minDpr, maxDpr))
+      : maxDpr;
+    adaptiveDpr = dpr;
     renderer.getSize(viewportSize);
     const sizeChanged = viewportSize.x !== width || viewportSize.y !== height;
-    const dprChanged = renderer.getPixelRatio() !== dpr;
+    const dprChanged = Math.abs(renderer.getPixelRatio() - dpr) > 0.001;
     if (!sizeChanged && !dprChanged) return;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -762,7 +823,11 @@ async function init() {
 
   let lastFrameMs = null;
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) lastFrameMs = null;
+    if (!document.hidden) {
+      lastFrameMs = null;
+      adaptiveDprHighFrames = 0;
+      adaptiveDprLowFrames = 0;
+    }
   });
   const perfInfo = { dt: 0, renderer };
   let elapsed = 0;
@@ -800,6 +865,36 @@ async function init() {
     }
     elapsed += dt;
     frameCount++;
+
+    if (hadPrevFrame && !isTabResumeSpike && rawFrameMs > 0 && frameCount > 30) {
+      adaptiveDprEmaMs = adaptiveDprEmaMs === 0
+        ? rawFrameMs
+        : adaptiveDprEmaMs + (rawFrameMs - adaptiveDprEmaMs) * 0.12;
+      if (adaptiveDprEnabled) {
+        if (adaptiveDprEmaMs > 21.5) {
+          adaptiveDprHighFrames++;
+          adaptiveDprLowFrames = 0;
+          if (adaptiveDprHighFrames >= 45 && (nowMs - adaptiveDprLastChangeMs) >= 2000) {
+            if (applyAdaptiveDpr(adaptiveDpr - 0.10, true)) {
+              adaptiveDprLastChangeMs = nowMs;
+            }
+            adaptiveDprHighFrames = 0;
+          }
+        } else if (adaptiveDprEmaMs < 14.5) {
+          adaptiveDprLowFrames++;
+          adaptiveDprHighFrames = 0;
+          if (adaptiveDprLowFrames >= 120 && (nowMs - adaptiveDprLastChangeMs) >= 3000) {
+            if (applyAdaptiveDpr(adaptiveDpr + 0.05, true)) {
+              adaptiveDprLastChangeMs = nowMs;
+            }
+            adaptiveDprLowFrames = 0;
+          }
+        } else {
+          adaptiveDprHighFrames = 0;
+          adaptiveDprLowFrames = 0;
+        }
+      }
+    }
 
     let activeAnchor = player.pos;
     if (flyoverActive) {

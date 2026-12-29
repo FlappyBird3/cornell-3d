@@ -590,6 +590,10 @@ export class CampusHUD {
     const savedPhotoVignette = readStorage(PHOTO_VIGNETTE_KEY);
     this.photoVignette = savedPhotoVignette === null ? true : savedPhotoVignette === '1';
     this.photoGrid = readStorage(PHOTO_GRID_KEY) === '1';
+    this._photoUiHidden = false;
+    this._photoHideHintTimer = null;
+    this._mapHoverChallenge = null;
+    this._mapHoverEgg = null;
     this._gpsX = NaN;
     this._gpsZ = NaN;
     this._initCompass();
@@ -673,6 +677,10 @@ export class CampusHUD {
       mapViewport: byId('campus-map-viewport'),
       mapCanvas: byId('campus-map-canvas'),
       mapHover: byId('campus-map-hover'),
+      mapTip: byId('campus-map-tip'),
+      mapTipKicker: byId('campus-map-tip')?.querySelector('.map-pin-tip-kicker') || null,
+      mapTipTitle: byId('campus-map-tip')?.querySelector('.map-pin-tip-title') || null,
+      mapTipMeta: byId('campus-map-tip')?.querySelector('.map-pin-tip-meta') || null,
       mapDiscLabel: byId('map-discovery-label'),
       mapDiscFill: byId('map-discovery-fill'),
       mapPassportLabel: byId('map-passport-label'),
@@ -711,6 +719,8 @@ export class CampusHUD {
       photoGridBtn: byId('btn-photo-grid'),
       photoBar: byId('photo-bar'),
       photoToast: byId('photo-toast'),
+      photoHideUiBtn: byId('btn-photo-hide-ui'),
+      photoHideHint: byId('photo-hide-hint'),
       photoFov: byId('photo-fov'),
       photoFovVal: byId('photo-fov-val'),
       photoExposure: byId('photo-exposure'),
@@ -1763,6 +1773,15 @@ export class CampusHUD {
     this._el.photoPostFxBtn?.addEventListener('click', () => {
       this._handlePostFxToggle(true);
     });
+    this._el.photoHideUiBtn?.addEventListener('click', () => {
+      this.setPhotoUiHidden(!this._photoUiHidden);
+      this._el.photoHideUiBtn.blur();
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (this.photoMode && this._photoUiHidden && e.clientY >= window.innerHeight * 0.82) {
+        this._showPhotoHideHint(1500);
+      }
+    }, { passive: true });
     document.getElementById('btn-exit-photo')?.addEventListener('click', () => {
       this.togglePhotoMode(false);
     });
@@ -2086,7 +2105,12 @@ export class CampusHUD {
           this._toggleHelpModal();
         }
       } else if (e.code === 'KeyH') {
-        if (this.player.mode === 'car' || this.player.mode === 'tcat' || this.player.mode === 'bike') {
+        if (this.photoMode) {
+          if (!e.repeat) {
+            e.preventDefault();
+            this.setPhotoUiHidden(!this._photoUiHidden);
+          }
+        } else if (this.player.mode === 'car' || this.player.mode === 'tcat' || this.player.mode === 'bike') {
           this.audio.playHorn();
         } else {
           this.playSelectedChimes(this.selectedChimeId, { announce: false });
@@ -3774,11 +3798,47 @@ export class CampusHUD {
     this._resetPhotoControls();
   }
 
+  _clearPhotoHideHint() {
+    if (this._photoHideHintTimer) {
+      clearTimeout(this._photoHideHintTimer);
+      this._photoHideHintTimer = null;
+    }
+    this._el.photoHideHint?.classList.remove('show');
+  }
+
+  _showPhotoHideHint(durationMs = 2200) {
+    const el = this._el.photoHideHint;
+    if (!el || !this.photoMode || !this._photoUiHidden) return;
+    el.textContent = 'UI HIDDEN · PRESS H TO SHOW · ESC EXIT';
+    el.classList.add('show');
+    if (this._photoHideHintTimer) clearTimeout(this._photoHideHintTimer);
+    this._photoHideHintTimer = setTimeout(() => {
+      this._photoHideHintTimer = null;
+      el.classList.remove('show');
+    }, durationMs);
+  }
+
+  setPhotoUiHidden(hidden) {
+    const next = Boolean(hidden) && this.photoMode;
+    this._photoUiHidden = next;
+    document.body.classList.toggle('photo-ui-hidden', next);
+    if (this._el.photoHideUiBtn) {
+      this._el.photoHideUiBtn.classList.toggle('active', next);
+      this._el.photoHideUiBtn.setAttribute('aria-pressed', String(next));
+    }
+    if (next) {
+      this._showPhotoHideHint(2200);
+    } else {
+      this._clearPhotoHideHint();
+    }
+  }
+
   togglePhotoMode(force) {
     const wasPhoto = this.photoMode;
     const next = typeof force === 'boolean' ? force : !this.photoMode;
     this.photoMode = next;
     document.body.classList.toggle('photo-mode', next);
+    this.setPhotoUiHidden(false);
     if (this._el.photoBtn) {
       this._el.photoBtn.classList.toggle('active', next);
       this._el.photoBtn.setAttribute('aria-pressed', String(next));
@@ -3837,6 +3897,7 @@ export class CampusHUD {
   }
 
   capturePostcard() {
+    this._clearPhotoHideHint();
     document.body.classList.add('photo-capturing');
     try {
       this._renderPostcard();
@@ -4375,7 +4436,14 @@ export class CampusHUD {
         chip.setAttribute('aria-pressed', String(this._mapLayers[layer]));
         if (layer === 'passport' && !this._mapLayers.passport) {
           this._mapHoverPassport = null;
+        } else if (layer === 'landmarks' && !this._mapLayers.landmarks) {
+          this._mapHoverLandmark = null;
+        } else if (layer === 'challenges' && !this._mapLayers.challenges) {
+          this._mapHoverChallenge = null;
+        } else if (layer === 'lore' && !this._mapLayers.lore) {
+          this._mapHoverEgg = null;
         }
+        this._hideCampusMapTip();
       });
     });
 
@@ -4398,6 +4466,7 @@ export class CampusHUD {
     // Wheel zoom around cursor
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      this._hideCampusMapTip();
       const before = this._mapClientToWorld(e.clientX, e.clientY);
       if (!before) return;
       const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
@@ -4414,6 +4483,7 @@ export class CampusHUD {
     // Drag-to-pan & click-anywhere teleport
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      this._hideCampusMapTip();
       canvas.setPointerCapture?.(e.pointerId);
       this._mapDrag = {
         pointerId: e.pointerId,
@@ -4459,15 +4529,52 @@ export class CampusHUD {
       this._mapHoverWorld = null;
       this._mapHoverLandmark = null;
       this._mapHoverPassport = null;
+      this._mapHoverChallenge = null;
+      this._mapHoverEgg = null;
+      this._hideCampusMapTip();
       if (this._el.mapHover) {
         this._setText('mapHover', 'Click anywhere to teleport · Drag to pan · Scroll to zoom');
       }
     });
   }
 
+  _hideCampusMapTip() {
+    const tip = this._el?.mapTip;
+    if (!tip) return;
+    tip.classList.remove('show');
+    tip.setAttribute('aria-hidden', 'true');
+  }
+
+  _showCampusMapTip(sx, sy, rectW, rectH, kicker, title, meta) {
+    const tip = this._el?.mapTip;
+    if (!tip) return;
+    if (this._el.mapTipKicker) this._el.mapTipKicker.textContent = kicker || '';
+    if (this._el.mapTipTitle) this._el.mapTipTitle.textContent = title || '';
+    if (this._el.mapTipMeta) this._el.mapTipMeta.textContent = meta || '';
+    tip.classList.add('show');
+    tip.setAttribute('aria-hidden', 'false');
+    const tipW = tip.offsetWidth || 180;
+    const tipH = tip.offsetHeight || 52;
+    const pad = 8;
+    const gap = 14;
+    let left = sx + gap;
+    let top = sy - tipH - gap;
+    if (left + tipW > rectW - pad) left = sx - tipW - gap;
+    if (top < pad) top = sy + gap;
+    left = Math.max(pad, Math.min(rectW - tipW - pad, left));
+    top = Math.max(pad, Math.min(rectH - tipH - pad, top));
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+  }
+
   _setMapRegion(regionId, { pan = true } = {}) {
     const region = CAMPUS_REGIONS.find((r) => r.id === regionId) || CAMPUS_REGIONS[0];
     this._mapRegion = region.id;
+    this._mapHoverLandmark = null;
+    this._mapHoverPassport = null;
+    this._mapHoverChallenge = null;
+    this._mapHoverEgg = null;
+    this._hideCampusMapTip();
     this._el.mapRegionFilters?.querySelectorAll('.map-region-pill').forEach((pill) => {
       const active = pill.dataset.mapRegion === this._mapRegion;
       pill.classList.toggle('active', active);
@@ -4545,6 +4652,7 @@ export class CampusHUD {
 
   _findPassportNearClient(sx, sy, rectW, rectH) {
     if (!this._mapLayers.passport) return null;
+    const activeRegion = this._mapRegion || 'all';
     const scale = this._getMapPixelsPerMeter();
     const cx = rectW * 0.5;
     const cy = rectH * 0.5;
@@ -4552,6 +4660,7 @@ export class CampusHUD {
     let bestD = 18;
     for (let i = 0; i < PASSPORT_STAMPS.length; i++) {
       const s = PASSPORT_STAMPS[i];
+      if (activeRegion !== 'all' && regionForZoneId(zoneAt(s.x, s.z)?.id, s.x, s.z) !== activeRegion) continue;
       const lx = cx + (s.x - this._mapCenterX) * scale;
       const ly = cy + (s.z - this._mapCenterZ) * scale;
       const d = Math.hypot(lx - sx, ly - sy);
@@ -4565,6 +4674,7 @@ export class CampusHUD {
 
   _findLandmarkNearClient(sx, sy, rectW, rectH) {
     if (!this._mapLayers.landmarks || !this._mapLandmarks?.length) return null;
+    const activeRegion = this._mapRegion || 'all';
     const scale = this._getMapPixelsPerMeter();
     const cx = rectW * 0.5;
     const cy = rectH * 0.5;
@@ -4572,12 +4682,59 @@ export class CampusHUD {
     let bestD = 16;
     for (let i = 0; i < this._mapLandmarks.length; i++) {
       const lm = this._mapLandmarks[i];
+      if (activeRegion !== 'all' && lm.regionGroup !== activeRegion) continue;
       const lx = cx + (lm.cx - this._mapCenterX) * scale;
       const ly = cy + (lm.cz - this._mapCenterZ) * scale;
       const d = Math.hypot(lx - sx, ly - sy);
       if (d < bestD) {
         bestD = d;
         best = lm;
+      }
+    }
+    return best;
+  }
+
+  _findChallengeNearClient(sx, sy, rectW, rectH) {
+    if (!this._mapLayers.challenges) return null;
+    const activeRegion = this._mapRegion || 'all';
+    const scale = this._getMapPixelsPerMeter();
+    const cx = rectW * 0.5;
+    const cy = rectH * 0.5;
+    let best = null;
+    let bestD = 9.5;
+    for (let i = 0; i < CORNELL_CHALLENGES.length; i++) {
+      const ch = CORNELL_CHALLENGES[i];
+      const cp0 = ch.checkpoints?.[0];
+      if (!cp0) continue;
+      if (activeRegion !== 'all' && regionForZoneId(zoneAt(cp0.x, cp0.z)?.id, cp0.x, cp0.z) !== activeRegion) continue;
+      const lx = cx + (cp0.x - this._mapCenterX) * scale;
+      const ly = cy + (cp0.z - this._mapCenterZ) * scale;
+      const d = Math.hypot(lx - sx, ly - sy);
+      if (d < bestD) {
+        bestD = d;
+        best = ch;
+      }
+    }
+    return best;
+  }
+
+  _findLoreEggNearClient(sx, sy, rectW, rectH) {
+    if (!this._mapLayers.lore) return null;
+    const activeRegion = this._mapRegion || 'all';
+    const scale = this._getMapPixelsPerMeter();
+    const cx = rectW * 0.5;
+    const cy = rectH * 0.5;
+    let best = null;
+    let bestD = 7.5;
+    for (let i = 0; i < CORNELL_EASTER_EGGS.length; i++) {
+      const egg = CORNELL_EASTER_EGGS[i];
+      if (activeRegion !== 'all' && regionForZoneId(zoneAt(egg.x, egg.z)?.id, egg.x, egg.z) !== activeRegion) continue;
+      const lx = cx + (egg.x - this._mapCenterX) * scale;
+      const ly = cy + (egg.z - this._mapCenterZ) * scale;
+      const d = Math.hypot(lx - sx, ly - sy);
+      if (d < bestD) {
+        bestD = d;
+        best = egg;
       }
     }
     return best;
@@ -4591,8 +4748,16 @@ export class CampusHUD {
     this._mapHoverPassport = hitPass;
     if (hitPass) {
       this._mapHoverLandmark = null;
+      this._mapHoverChallenge = null;
+      this._mapHoverEgg = null;
       const status = this.passportStamps?.[hitPass.id] ? 'STAMPED' : 'UNSTAMPED';
       const playerDist = Math.round(Math.hypot(hitPass.x - this.player.pos.x, hitPass.z - this.player.pos.z));
+      this._showCampusMapTip(
+        pt.sx, pt.sy, pt.rectW, pt.rectH,
+        `PASSPORT · ${hitPass.code}`,
+        hitPass.name,
+        `${status} · ${playerDist} m · Click to teleport`
+      );
       if (this._el.mapHover) {
         this._setText('mapHover', `PASSPORT ${hitPass.code} · ${hitPass.name} (${status}) · ${playerDist} m · Click to teleport`);
       }
@@ -4601,26 +4766,83 @@ export class CampusHUD {
 
     const hitLm = this._findLandmarkNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
     this._mapHoverLandmark = hitLm;
+    if (hitLm) {
+      this._mapHoverChallenge = null;
+      this._mapHoverEgg = null;
+      const playerDist = Math.round(Math.hypot(hitLm.cx - this.player.pos.x, hitLm.cz - this.player.pos.z));
+      const zone = zoneAt(hitLm.cx, hitLm.cz);
+      const regionName = zone ? zone.name : (hitLm.region || 'Cornell Campus');
+      this._showCampusMapTip(
+        pt.sx, pt.sy, pt.rectW, pt.rectH,
+        `LANDMARK · ${regionName}`,
+        hitLm.name,
+        `${playerDist} m · Click to teleport`
+      );
+      if (this._el.mapHover) {
+        this._setText('mapHover', `${regionName} · Near ${hitLm.name} · ${playerDist} m away · Click to teleport to ${hitLm.name}`);
+      }
+      return;
+    }
+
+    const hitCh = this._findChallengeNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
+    this._mapHoverChallenge = hitCh;
+    if (hitCh) {
+      this._mapHoverEgg = null;
+      const cp0 = hitCh.checkpoints[0];
+      const stats = window.__CORNELL__?.minigames?.getChallengeStats?.();
+      const chStat = stats?.challenges?.find((c) => c.id === hitCh.id) || null;
+      const medalLabel = chStat?.medal ? chStat.medal.toUpperCase() : 'OPEN';
+      const bestText = Number.isFinite(chStat?.bestSec) ? `BEST ${chStat.bestSec.toFixed(1)}s` : 'NO TIME';
+      const playerDist = Math.round(Math.hypot(cp0.x - this.player.pos.x, cp0.z - this.player.pos.z));
+      this._showCampusMapTip(
+        pt.sx, pt.sy, pt.rectW, pt.rectH,
+        `CHALLENGE · ${medalLabel}`,
+        hitCh.title,
+        `PAR ${hitCh.parSec}s · ${bestText} · ${playerDist} m · Click to teleport`
+      );
+      if (this._el.mapHover) {
+        this._setText('mapHover', `CHALLENGE · ${hitCh.title} (PAR ${hitCh.parSec}s · ${medalLabel}) · ${playerDist} m · Click to teleport`);
+      }
+      return;
+    }
+
+    const hitEgg = this._findLoreEggNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
+    this._mapHoverEgg = hitEgg;
+    if (hitEgg) {
+      const found = Boolean(this.foundEggsRef?.has(hitEgg.id));
+      const status = found ? 'FOUND' : 'UNDISCOVERED';
+      const title = found ? hitEgg.title : '???';
+      const playerDist = Math.round(Math.hypot(hitEgg.x - this.player.pos.x, hitEgg.z - this.player.pos.z));
+      this._showCampusMapTip(
+        pt.sx, pt.sy, pt.rectW, pt.rectH,
+        `LORE · ${status}`,
+        title,
+        `${playerDist} m · ${found ? 'Discovered Easter Egg' : 'Explore nearby to discover'}`
+      );
+      if (this._el.mapHover) {
+        this._setText('mapHover', `LORE · ${title} (${status}) · ${playerDist} m · Click to teleport`);
+      }
+      return;
+    }
+
+    this._hideCampusMapTip();
 
     const zone = zoneAt(pt.worldX, pt.worldZ);
     const regionName = zone ? zone.name : 'Cornell Campus';
-    let nearest = hitLm;
-    let nearestD = hitLm ? 0 : 95;
-    if (!nearest) {
-      for (let i = 0; i < this.buildingIndex.length; i++) {
-        const b = this.buildingIndex[i];
-        const d = Math.hypot(b.cx - pt.worldX, b.cz - pt.worldZ);
-        if (d < nearestD) {
-          nearestD = d;
-          nearest = b;
-        }
+    let nearest = null;
+    let nearestD = 95;
+    for (let i = 0; i < this.buildingIndex.length; i++) {
+      const b = this.buildingIndex[i];
+      const d = Math.hypot(b.cx - pt.worldX, b.cz - pt.worldZ);
+      if (d < nearestD) {
+        nearestD = d;
+        nearest = b;
       }
     }
     const playerDist = Math.round(Math.hypot(pt.worldX - this.player.pos.x, pt.worldZ - this.player.pos.z));
     const bldgText = nearest ? ` · Near ${nearest.name}` : '';
-    const actionText = hitLm ? ` · Click to teleport to ${hitLm.name}` : ' · Click to teleport';
     if (this._el.mapHover) {
-      this._setText('mapHover', `${regionName}${bldgText} · ${playerDist} m away${actionText}`);
+      this._setText('mapHover', `${regionName}${bldgText} · ${playerDist} m away · Click to teleport`);
     }
   }
 
@@ -4650,6 +4872,20 @@ export class CampusHUD {
       this._miniPulseAt = performance.now();
       this.closeCampusMap();
       this.addChat('MAP', `Teleported to ${hitLm.name} (${hitLm.region}, ${dist} m).`, true);
+      return;
+    }
+
+    const hitCh = this._findChallengeNearClient(pt.sx, pt.sy, pt.rectW, pt.rectH);
+    if (hitCh?.checkpoints?.[0]) {
+      const cp0 = hitCh.checkpoints[0];
+      const tx = cp0.x + 3.5;
+      const tz = cp0.z + 3.5;
+      const dist = Math.round(Math.hypot(tx - this.player.pos.x, tz - this.player.pos.z));
+      this.player.camPitch = 0.24;
+      this.player.teleport(tx, tz, this.player.camYaw);
+      this._miniPulseAt = performance.now();
+      this.closeCampusMap();
+      this.addChat('CHALLENGE', `Teleported to ${hitCh.title} start pad (${dist} m).`, true);
       return;
     }
 
@@ -4818,6 +5054,12 @@ export class CampusHUD {
     if (!this._mapOpen && this._el.mapModal?.style.display === 'none') return;
     this._mapOpen = false;
     this._mapDrag = null;
+    this._mapHoverWorld = null;
+    this._mapHoverLandmark = null;
+    this._mapHoverPassport = null;
+    this._mapHoverChallenge = null;
+    this._mapHoverEgg = null;
+    this._hideCampusMapTip();
     this._el.mapViewport?.classList.remove('dragging');
     this._blurInsideModal(this._el.mapModal);
     if (this._el.mapModal) this._el.mapModal.style.display = 'none';
@@ -4902,11 +5144,24 @@ export class CampusHUD {
         const sy = toScreenY(egg.z);
         if (sx < -10 || sx > cssW + 10 || sy < -10 || sy > cssH + 10) continue;
         const found = foundSet.has(egg.id);
+        const hovered = this._mapHoverEgg === egg;
         const inRegion = activeRegion === 'all' || regionForZoneId(zoneAt(egg.x, egg.z)?.id, egg.x, egg.z) === activeRegion;
         ctx.save();
-        ctx.globalAlpha = inRegion ? 1 : 0.22;
+        ctx.globalAlpha = (hovered || inRegion) ? 1 : 0.22;
+        if (hovered) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, 7.5, 0, Math.PI * 2);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(sx, sy, 9.2, 0, Math.PI * 2);
+          ctx.strokeStyle = '#E5252B';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
         ctx.beginPath();
-        ctx.arc(sx, sy, found ? 3 : 3.5 + pulse * 1.2, 0, Math.PI * 2);
+        ctx.arc(sx, sy, hovered ? 4.8 : (found ? 3 : 3.5 + pulse * 1.2), 0, Math.PI * 2);
         ctx.fillStyle = found ? 'rgba(110, 231, 183, 0.65)' : '#fbbf24';
         ctx.fill();
         ctx.strokeStyle = '#09090b';
@@ -4928,14 +5183,27 @@ export class CampusHUD {
         const sy = toScreenY(cp0.z);
         if (sx < -16 || sx > cssW + 16 || sy < -16 || sy > cssH + 16) continue;
         const col = medalColors[medalById.get(ch.id)] || '#38bdf8';
+        const hovered = this._mapHoverChallenge === ch;
         const inRegion = activeRegion === 'all' || regionForZoneId(zoneAt(cp0.x, cp0.z)?.id, cp0.x, cp0.z) === activeRegion;
         ctx.save();
-        ctx.globalAlpha = inRegion ? 1 : 0.22;
+        ctx.globalAlpha = (hovered || inRegion) ? 1 : 0.22;
+        if (hovered) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, 9.2, 0, Math.PI * 2);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(sx, sy, 11.2, 0, Math.PI * 2);
+          ctx.strokeStyle = '#E5252B';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
         ctx.fillStyle = col;
         ctx.strokeStyle = '#09090b';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+        ctx.arc(sx, sy, hovered ? 6.8 : 5.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#09090b';

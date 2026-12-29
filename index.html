@@ -60,9 +60,9 @@
       <div class="loc-foot">
         <div class="loc-gps" id="loc-gps">42.44800° N &nbsp;76.48460° W</div>
         <div class="loc-pills">
-          <button type="button" id="loc-regions-pill" title="Regions discovered — open Full-Screen Campus Map (M)">REGIONS 0/19</button>
-          <button type="button" id="loc-records-pill" title="Challenge medals &amp; badges — open Records (J)">MEDALS 0/8</button>
-          <button type="button" id="loc-passport-pill" title="Cornell Campus Passport — open Stamp Book (K)">PASSPORT 0/12</button>
+          <button type="button" id="loc-regions-pill" data-tooltip="Campus Map · 0/19 Regions (M)" aria-label="Regions discovered 0 of 19 — open Campus Map (M)">REGIONS 0/19</button>
+          <button type="button" id="loc-records-pill" data-tooltip="Records &amp; Badges · 0/8 Medals (J)" aria-label="Challenge medals 0 of 8 — open Records (J)">MEDALS 0/8</button>
+          <button type="button" id="loc-passport-pill" data-tooltip="Campus Passport · 0/12 Stamps (K)" aria-label="Campus Passport 0 of 12 stamps — open Stamp Book (K)">PASSPORT 0/12</button>
         </div>
       </div>
     </div>
@@ -100,27 +100,27 @@
     <!-- Top-Right Tour, Photo & Settings Toggle & Drawer (Zero Keybinds Needed) -->
     <div id="settings-wrap">
       <div class="top-right-btns">
-        <button type="button" id="btn-search" title="Search 230+ Cornell Buildings (/)">
+        <button type="button" id="btn-search" data-tooltip="Search 230+ Buildings (/)" aria-label="Search 230+ Cornell Buildings (/)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke-linecap="round"/></svg>
           <span>SEARCH</span>
           <kbd class="top-kbd">/</kbd>
         </button>
-        <button type="button" id="btn-tour" title="Guided Campus Tour (G)">
+        <button type="button" id="btn-tour" data-tooltip="Guided Campus Tour (G)" aria-label="Guided Campus Tour (G)">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="currentColor" fill-opacity="0.25"/></svg>
           <span>TOUR</span>
           <kbd class="top-kbd">G</kbd>
         </button>
-        <button type="button" id="btn-flyover" title="Cinematic Campus Flyover Reel (O)" aria-pressed="false">
+        <button type="button" id="btn-flyover" data-tooltip="Cinematic Flyover Reel (O)" aria-label="Cinematic Campus Flyover Reel (O)" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="19.5" cy="8.6" r="1.4" fill="currentColor" stroke="none"/></svg>
           <span>FLYOVER</span>
           <kbd class="top-kbd">O</kbd>
         </button>
-        <button type="button" id="btn-photo" title="Photo Mode & Postcard (F / Shift+P)" aria-pressed="false">
+        <button type="button" id="btn-photo" data-tooltip="Photo Mode &amp; Postcard (F)" aria-label="Photo Mode and Postcard (F / Shift+P)" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           <span>PHOTO</span>
           <kbd class="top-kbd">F</kbd>
         </button>
-        <button type="button" id="btn-settings" title="Settings" aria-expanded="false" aria-controls="settings-drawer">
+        <button type="button" id="btn-settings" data-tooltip="Environment &amp; Actions" aria-label="Settings" aria-expanded="false" aria-controls="settings-drawer">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>SETTINGS</span>
         </button>
@@ -624,10 +624,10 @@
     </div>
 
     <!-- Lore / Easter Eggs Modal -->
-    <div class="modal-backdrop" id="eggs-modal" style="display:none">
+    <div class="modal-backdrop" id="eggs-modal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="eggs-modal-title">
       <div class="modal-box">
         <div class="modal-head">
-          <span>CORNELL EASTER EGGS &amp; r/CORNELL LORE</span>
+          <span id="eggs-modal-title">CORNELL EASTER EGGS &amp; r/CORNELL LORE</span>
           <button type="button" class="modal-close" id="eggs-close" aria-label="Close Easter Eggs Modal">✕</button>
         </div>
         <div class="eggs-list" id="eggs-list"></div>
@@ -766,8 +766,8 @@
         <button type="button" class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)"><span>EXIT</span><kbd class="photo-kbd">ESC</kbd></button>
       </div>
     </div>
-    <div id="photo-flash"></div>
-    <div id="photo-toast"></div>
+    <div id="photo-flash" aria-hidden="true"></div>
+    <div id="photo-toast" role="status" aria-live="polite" aria-atomic="true"></div>
     <div id="photo-hide-hint" role="status" aria-live="polite"></div>
   </div>
 

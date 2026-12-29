@@ -465,6 +465,7 @@ export class WeatherSystem {
       rainWetness: 0,
       sunShaftStrength: 0,
       rainbowStrength: 0,
+      lightningStrength: 0,
       cloudDapple: 1.0,
       valleyMistOpacity: 0,
       fogAltitudeScale: 1.0,
@@ -525,7 +526,7 @@ export class WeatherSystem {
     this.fireflyCount = 260;
     this.fireflyMesh = null;
     // Non-strobing rainstorm sheet-lightning state (0 PointLights/SpotLights/RectAreaLights)
-    this._lightningCooldown = 8 + Math.random() * 6;
+    this._lightningCooldown = 16 + Math.random() * 14;
     this._lightningAge = -1;
     this._lightningDuration = 0.24;
     this._lightningStrength = 0;
@@ -718,6 +719,8 @@ export class WeatherSystem {
       uRidgeColorFar: { value: new THREE.Color('#80505f') },
       uRidgeStrength: { value: 0.94 },
       uRainbowStrength: { value: 0.0 },
+      uLightningStrength: { value: 0.0 },
+      uLightningDir: { value: new THREE.Vector3(-0.62, 0.24, -0.75).normalize() },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,
@@ -756,6 +759,8 @@ export class WeatherSystem {
         uniform vec3 uRidgeColorFar;
         uniform float uRidgeStrength;
         uniform float uRainbowStrength;
+        uniform float uLightningStrength;
+        uniform vec3 uLightningDir;
         varying vec3 vWorldDir;
 
         float skyHash(vec2 c) {
@@ -906,9 +911,16 @@ export class WeatherSystem {
             col += uSunGlowColor * rays * shaftGate * uSunShaftStrength;
           }
 
-          float antiCos = max(dot(dir, -sunNorm), 0.0);
-          float antiBand = smoothstep(-0.02, 0.14, h) * (1.0 - smoothstep(0.14, 0.42, h));
-          col += vec3(0.82, 0.46, 0.62) * uAntiSolarStrength * pow(antiCos, 2.2) * antiBand;
+          // Layered anti-solar antitwilight arch: cool slate-indigo Earth's shadow below warm Belt of Venus
+          if (uAntiSolarStrength > 0.002) {
+            float antiLowSun = 1.0 - smoothstep(0.06, 0.36, max(sunNorm.y, 0.0));
+            float antiCos = max(dot(dir, -sunNorm), 0.0);
+            float earthShadowBand = smoothstep(-0.02, 0.025, h) * (1.0 - smoothstep(0.045, 0.115, h)) * pow(antiCos, 1.8);
+            float earthShadowMix = min(earthShadowBand * antiLowSun * 0.38 * uAntiSolarStrength, 0.38);
+            col = mix(col, vec3(0.16, 0.22, 0.38), earthShadowMix);
+            float beltBand = smoothstep(0.035, 0.125, h) * (1.0 - smoothstep(0.145, 0.35, h)) * pow(antiCos, 2.4);
+            col += vec3(0.90, 0.46, 0.58) * uAntiSolarStrength * antiLowSun * beltBand;
+          }
 
           // Subtle Cayuga zenith Milky Way galactic dust band on clear nights
           if (uNightBandStrength > 0.002 && h > 0.05) {
@@ -953,6 +965,23 @@ export class WeatherSystem {
             deckCol += uSunGlowColor * (uSunGlowStrength * 0.85 + 0.18) * silverLining;
             deckCol += vec3(0.56, 0.72, 0.96) * pow(sunCos, 4.0) * uMoonSheen * 0.35 * (1.0 - alto.y * 0.5);
             col = mix(col, deckCol, clamp(deckMask * uCloudDeckStrength, 0.0, 0.88));
+          }
+          // Localized distant storm-cell sheet-lightning cloud-scatter lobe (0 dynamic lights)
+          if (uLightningStrength > 0.002 && h > 0.01) {
+            vec3 lDir = normalize(uLightningDir);
+            float lCos = max(dot(dir, lDir), 0.0);
+            float broadGlow = pow(lCos, 5.0);
+            float tightCore = pow(lCos, 22.0);
+            vec2 stormCloud = altocumulusLayer(dir);
+            float cloudMod = 0.35 + 0.65 * (stormCloud.x * 0.60 + stormCloud.y * 0.40);
+            float elevGate = smoothstep(0.01, 0.14, h) * (1.0 - smoothstep(0.38, 0.72, h));
+            float lobe = (broadGlow * 0.52 + tightCore * 0.68) * cloudMod * elevGate;
+            vec3 flashCol = mix(
+              vec3(0.56, 0.66, 0.95),
+              vec3(0.84, 0.90, 1.0),
+              clamp(tightCore * 0.85 + stormCloud.y * 0.25, 0.0, 1.0)
+            );
+            col += flashCol * lobe * uLightningStrength;
           }
           // Subtle post-rain Ithaca rainbow arc around the 42-deg anti-solar cone (occluded by horizon ridges)
           if (uRainbowStrength > 0.002 && h > 0.0) {
@@ -1525,6 +1554,10 @@ export class WeatherSystem {
     this._atmosphereTelemetry.sunShaftStrength = Number.isFinite(shaft) ? shaft : 0;
     const rainbow = Number.isFinite(this._rainbowStrength) ? Math.max(0, Math.min(1, this._rainbowStrength)) : 0;
     this._atmosphereTelemetry.rainbowStrength = rainbow;
+    const lightningRaw = this.skyUniforms?.uLightningStrength?.value;
+    this._atmosphereTelemetry.lightningStrength = Number.isFinite(lightningRaw)
+      ? Math.max(0, Math.min(1, lightningRaw))
+      : 0;
     this._atmosphereTelemetry.cloudDapple = Number.isFinite(this._cloudDapple) ? this._cloudDapple : 1.0;
     this._atmosphereTelemetry.valleyMistOpacity = Number.isFinite(this._valleyMistOpacity) ? this._valleyMistOpacity : 0;
     const fogAltScale = this._fogAltitudeScale();
@@ -1613,9 +1646,15 @@ export class WeatherSystem {
           float sunHotspot = pow(sunCos, 128.0) * 1.85;
           col += uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter + sunHotspot);
 
-          float antiCos = max(dot(dir, -sunNorm), 0.0);
-          float antiBand = smoothstep(-0.02, 0.14, h) * (1.0 - smoothstep(0.14, 0.42, h));
-          col += vec3(0.82, 0.46, 0.62) * uAntiSolarStrength * pow(antiCos, 2.2) * antiBand;
+          if (uAntiSolarStrength > 0.002) {
+            float antiLowSun = 1.0 - smoothstep(0.06, 0.36, max(sunNorm.y, 0.0));
+            float antiCos = max(dot(dir, -sunNorm), 0.0);
+            float earthShadowBand = smoothstep(-0.02, 0.025, h) * (1.0 - smoothstep(0.045, 0.115, h)) * pow(antiCos, 1.8);
+            float earthShadowMix = min(earthShadowBand * antiLowSun * 0.38 * uAntiSolarStrength, 0.38);
+            col = mix(col, vec3(0.16, 0.22, 0.38), earthShadowMix);
+            float beltBand = smoothstep(0.035, 0.125, h) * (1.0 - smoothstep(0.145, 0.35, h)) * pow(antiCos, 2.4);
+            col += vec3(0.90, 0.46, 0.58) * uAntiSolarStrength * antiLowSun * beltBand;
+          }
 
           gl_FragColor = vec4(col, 1.0);
         }
@@ -2048,15 +2087,22 @@ export class WeatherSystem {
       }
       this._postFxProfile.bloomStrength = this._baseBloomStrength;
     }
+    if (this.skyUniforms?.uLightningStrength) {
+      this.skyUniforms.uLightningStrength.value = 0;
+    }
     this._lightningActive = false;
     this._lightningAge = -1;
     this._thunderTimer = -1;
-    this._lightningCooldown = 8 + Math.random() * 6;
+    this._lightningCooldown = 16 + Math.random() * 14;
   }
 
   _updateLightning(dt) {
     if (this.weather !== 'rain') {
-      if (this._lightningActive || this._thunderTimer >= 0) {
+      if (
+        this._lightningActive ||
+        this._thunderTimer >= 0 ||
+        (this.skyUniforms?.uLightningStrength?.value ?? 0) > 0
+      ) {
         this._resetLightningState();
       }
       return;
@@ -2078,6 +2124,9 @@ export class WeatherSystem {
         if (this.skyUniforms) {
           this.skyUniforms.uMidColor.value.copy(this._baseSkyMid);
           this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon);
+          if (this.skyUniforms.uLightningStrength) {
+            this.skyUniforms.uLightningStrength.value = 0;
+          }
           this._syncHorizonFog();
         }
         this.hemi.intensity = this._baseHemiIntensity;
@@ -2097,28 +2146,39 @@ export class WeatherSystem {
         const env = Math.min(1.0, (pulse1 + pulse2) * fadeOut) * this._lightningStrength;
 
         if (this.skyUniforms) {
-          this.skyUniforms.uMidColor.value.copy(this._baseSkyMid).lerp(this._lightningTint, env * 0.42);
-          this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon).lerp(this._lightningTint, env * 0.48);
+          this.skyUniforms.uMidColor.value.copy(this._baseSkyMid).lerp(this._lightningTint, env * 0.18);
+          this.skyUniforms.uHorizonColor.value.copy(this._baseSkyHorizon).lerp(this._lightningTint, env * 0.22);
+          if (this.skyUniforms.uLightningStrength) {
+            this.skyUniforms.uLightningStrength.value = Math.max(0, Math.min(1, env));
+          }
           this._syncHorizonFog();
         }
-        this.hemi.intensity = this._baseHemiIntensity + env * 0.82;
-        this.sun.intensity = this._baseSunIntensity + env * 1.08;
+        this.hemi.intensity = this._baseHemiIntensity + env * 0.48;
+        this.sun.intensity = this._baseSunIntensity + env * 0.56;
         if (this.cloudMat) {
-          this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity + env * 0.60;
+          this.cloudMat.emissiveIntensity = this._baseCloudEmissiveIntensity + env * 0.36;
         }
         // env already carries _lightningStrength
-        this._postFxProfile.bloomStrength = this._baseBloomStrength + env * 0.18;
+        this._postFxProfile.bloomStrength = this._baseBloomStrength + env * 0.10;
       }
       return;
     }
 
     this._lightningCooldown -= dt;
     if (this._lightningCooldown <= 0) {
-      this._lightningCooldown = 10 + Math.random() * 8;
-      this._lightningDuration = 0.22 + Math.random() * 0.04;
-      this._lightningStrength = 0.55 + Math.random() * 0.30;
+      this._lightningCooldown = 16 + Math.random() * 14;
+      this._lightningDuration = 0.24 + Math.random() * 0.06;
+      this._lightningStrength = 0.48 + Math.random() * 0.32;
       this._lightningAge = 0;
       this._lightningActive = true;
+      if (this.skyUniforms?.uLightningDir) {
+        const az = Math.random() * Math.PI * 2;
+        const elevY = 0.16 + Math.random() * 0.16;
+        const horiz = Math.sqrt(Math.max(0.01, 1 - elevY * elevY));
+        this.skyUniforms.uLightningDir.value
+          .set(Math.cos(az) * horiz, elevY, Math.sin(az) * horiz)
+          .normalize();
+      }
       this._thunderIntensity = Math.min(1.0, 0.50 + this._lightningStrength * 0.50);
       this._thunderTimer = 0.7 + (1.0 - this._lightningStrength) * 1.6;
     }
@@ -3289,6 +3349,9 @@ export class WeatherSystem {
       this._lightningActive = false;
       this._lightningAge = -1;
       this._thunderTimer = -1;
+      if (this.skyUniforms?.uLightningStrength) {
+        this.skyUniforms.uLightningStrength.value = 0;
+      }
     }
 
     const maxLights = qCfg.maxNightLights;

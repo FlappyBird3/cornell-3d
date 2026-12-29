@@ -389,6 +389,11 @@ async function init() {
       colorBaked: 0,
       geometriesDisposed: 0,
       customShaderPreserved: 0,
+      mergedBuckets: 0,
+      fallbackUnmerged: 0,
+      estimatedVertexBytes: 0,
+      estimatedVertexKB: 0,
+      drawCallReduction: 0,
     };
     for (const g of groups) {
       const st = g.userData?.optimizerStats;
@@ -405,7 +410,12 @@ async function init() {
       totals.colorBaked += st.colorBaked ?? 0;
       totals.geometriesDisposed += st.geometriesDisposed ?? 0;
       totals.customShaderPreserved += st.customShaderPreserved ?? 0;
+      totals.mergedBuckets += st.mergedBuckets ?? 0;
+      totals.fallbackUnmerged += st.fallbackUnmerged ?? 0;
+      totals.estimatedVertexBytes += st.estimatedVertexBytes ?? 0;
+      totals.drawCallReduction += st.drawCallReduction ?? 0;
     }
+    totals.estimatedVertexKB = Math.round((totals.estimatedVertexBytes / 1024) * 10) / 10;
     return totals;
   };
 
@@ -741,6 +751,7 @@ async function init() {
         timeLabel: weather.getTimeLabel?.() || '',
         rainWetness: 0,
         sunShaftStrength: 0,
+        lightningStrength: 0,
       };
       return {
         drawCalls: renderer.info.render.calls,
@@ -780,6 +791,7 @@ async function init() {
           timeLabel: atmo.timeLabel,
           rainWetness: atmo.rainWetness,
           sunShaftStrength: atmo.sunShaftStrength,
+          lightningStrength: atmo.lightningStrength ?? 0,
           cloudDapple: atmo.cloudDapple ?? 1.0,
           duskEmissiveCurve: weather.getState().duskEmissiveCurve ?? 0,
         },

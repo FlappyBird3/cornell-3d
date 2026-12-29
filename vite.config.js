@@ -38,19 +38,30 @@ export default defineConfig({
             if (/\/src\/world\/regions\/centralCampus\.js$/.test(norm)) {
               return 'world-regions-central';
             }
-            if (/\/src\/world\/regions\/(?:westCollegetown|engQuad)\.js$/.test(norm)) {
-              return 'world-regions-core';
+            if (/\/src\/world\/regions\/northCampus\.js$/.test(norm)) {
+              return 'world-regions-north';
             }
-            return 'world-regions-outer';
+            if (/\/src\/world\/regions\/agQuadAthletics\.js$/.test(norm)) {
+              return 'world-regions-ag';
+            }
+            if (/\/src\/world\/regions\/westCollegetown\.js$/.test(norm)) {
+              return 'world-regions-west';
+            }
+            if (/\/src\/world\/regions\/engQuad\.js$/.test(norm)) {
+              return 'world-regions-eng';
+            }
+            return 'world-regions-misc';
           }
           if (norm.includes('/src/world/sectors/sector_')) {
             const m = norm.match(/sector_(?:sv_)?(\d+)/);
             const n = m ? Number(m[1]) : 0;
-            if (n < 35) return 'world-sectors-a';
-            if (n < 75) return 'world-sectors-b';
-            return 'world-sectors-c';
+            if (n < 25) return 'world-sectors-a';
+            if (n < 47) return 'world-sectors-b';
+            if (n < 78) return 'world-sectors-c';
+            return 'world-sectors-d';
           }
           if (norm.includes('/src/ui/')) return 'app-ui';
+          if (/\/src\/systems\/weather\.js$/.test(norm)) return 'app-weather';
           if (norm.includes('/src/systems/') || norm.includes('/src/data/')) return 'app-systems';
           if (norm.includes('/src/entities/')) return 'app-entities';
           if (/\/src\/world\/streetscape\.js$/.test(norm)) {

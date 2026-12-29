@@ -2864,6 +2864,19 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     addBox(tower, 9.1, 0.28, 9.1, mats.stoneAO, 0, 2.12, 0);
     addBox(tower, 8.8, 1.0, 8.8, mats.stoneTrim, 0, 2.5, 0);
     addBox(tower, 7.82, 0.36, 7.82, mats.stoneAO, 0, 3.16, 0);
+    // Subtle dusk-responsive warm limestone uplight accent strips tucked into recessed AO collar (0 PointLights)
+    const towerUplightMat = new THREE.MeshStandardMaterial({
+      color: 0xffd79a,
+      emissive: 0xffa947,
+      emissiveIntensity: 0.04,
+      roughness: 0.35,
+      metalness: 0.12,
+    });
+    nightEmissiveMats.push({ mat: towerUplightMat, day: 0.02, sunset: 0.62, night: 1.05 });
+    for (const side of [-1, 1]) {
+      addBox(tower, 6.4, 0.06, 0.12, towerUplightMat, 0, 3.37, side * 3.88, false, false);
+      addBox(tower, 0.12, 0.06, 6.4, towerUplightMat, side * 3.88, 3.37, 0, false, false);
+    }
 
     // Main Romanesque stone shaft (y + 2.5m to y + 34m) with size-consistent ashlar UVs
     addScaledBox(tower, 7.6, 31.5, 7.6, mats.stoneBuff, 0, 18.25, 0, 2.4);
@@ -3848,6 +3861,52 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       const basketX = bx + 0.7;
       const basketZ = bz - 0.5;
       addShared(sunsetLawn, basketGeo, mats.benchWood, basketX, ctx.getHeight(basketX, basketZ) + 0.18, basketZ);
+    }
+    // Terrain-conforming low Llenroc rim curb along west edge of SlopeTopSunsetLawn (x = -80.8, z = 29..44, sunk >= 0.35m)
+    const rimCurbSegs = 15;
+    for (let i = 0; i < rimCurbSegs; i++) {
+      const z0 = 29.0 + (i / rimCurbSegs) * 15.0;
+      const z1 = 29.0 + ((i + 1) / rimCurbSegs) * 15.0;
+      const zm = (z0 + z1) * 0.5;
+      const h0 = ctx.getHeight(-80.8, z0);
+      const h1 = ctx.getHeight(-80.8, z1);
+      const hm = ctx.getHeight(-80.8, zm);
+      const minH = Math.min(h0, h1, hm);
+      const topY = hm + 0.22;
+      const botY = minH - 0.38;
+      const segH = Math.max(0.6, topY - botY);
+      const segLen = (z1 - z0) + 0.04;
+      const slopeAng = Math.atan2(h1 - h0, z1 - z0);
+      const curbMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, segH, segLen), mats.llenrocStone);
+      curbMesh.position.set(-80.8, (topY + botY) * 0.5, zm);
+      curbMesh.rotation.x = -slopeAng;
+      enableShadows(curbMesh, true, true);
+      sunsetLawn.add(curbMesh);
+      const capMesh = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, segLen + 0.02), mats.stoneTrim);
+      capMesh.position.set(-80.8, topY + 0.04, zm);
+      capMesh.rotation.x = -slopeAng;
+      enableShadows(capMesh, false, true);
+      sunsetLawn.add(capMesh);
+    }
+    // 2 grounded weathered-bronze Cayuga sunset binocular viewfinder pedestals facing west (-X)
+    const vfPostGeo = new THREE.CylinderGeometry(0.065, 0.095, 1.18, 10);
+    const vfCollarGeo = new THREE.CylinderGeometry(0.14, 0.17, 0.12, 10);
+    const vfBarrelGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.38, 10);
+    for (const vz of [33.5, 39.0]) {
+      const vx = -80.4;
+      const vy = ctx.getHeight(vx, vz);
+      const vf = new THREE.Group();
+      vf.position.set(vx, vy, vz);
+      addBox(vf, 0.62, 0.56, 0.62, mats.granite, 0, -0.14, 0);
+      addBox(vf, 0.68, 0.08, 0.68, mats.stoneTrim, 0, 0.16, 0, false, true);
+      addShared(vf, vfCollarGeo, mats.bronze, 0, 0.25, 0);
+      addShared(vf, vfPostGeo, mats.darkBronze, 0, 0.84, 0);
+      addBox(vf, 0.16, 0.14, 0.26, mats.bronze, 0, 1.46, 0);
+      for (const bz of [-0.075, 0.075]) {
+        const barrel = addShared(vf, vfBarrelGeo, mats.polishedBronze, -0.06, 1.54, bz, true, false);
+        barrel.rotation.z = Math.PI / 2 - 0.12;
+      }
+      sunsetLawn.add(vf);
     }
     group.add(sunsetLawn);
 
@@ -5403,6 +5462,69 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     enableShadows(terraceBulbs, false, false);
     wsh.add(terraceBulbs);
 
+    // Ivy Terrace micro-detail: (1) carved limestone corbel brackets under western parapet coping
+    {
+      const corbelCount = 15;
+      const corbelInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.24, 0.16), mats.stoneTrim, corbelCount);
+      const cDummy = new THREE.Object3D();
+      for (let i = 0; i < corbelCount; i++) {
+        cDummy.position.set(-20.42, 1.18, -12.6 + i * 1.8);
+        cDummy.rotation.set(0, 0, 0);
+        cDummy.scale.set(1, 1, 1);
+        cDummy.updateMatrix();
+        corbelInst.setMatrixAt(i, cDummy.matrix);
+      }
+      corbelInst.instanceMatrix.needsUpdate = true;
+      corbelInst.computeBoundingSphere();
+      enableShadows(corbelInst, false, true);
+      wsh.add(corbelInst);
+    }
+    // (2) Bronze-collar dusk parapet lanterns capping the 4 string-light posts (0 PointLights)
+    const pLanternCollarGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.08, 8);
+    const pLanternCapGeo = new THREE.ConeGeometry(0.14, 0.12, 8);
+    for (const pz of lightPoleZ) {
+      addShared(wsh, pLanternCollarGeo, mats.bronze, -20.2, 1.48, pz, false, false);
+      addShared(wsh, pLanternCollarGeo, mats.bronze, -20.2, 4.46, pz, false, false);
+      addHaloSphere(wsh, 0.11, mats.lampGlow, -20.2, 4.58, pz, 1, 1.15, 1, 10, 8);
+      addHaloSphere(wsh, 0.42, warmHaloMat, -20.2, 4.58, pz, 1, 1, 1, 10, 8);
+      addShared(wsh, pLanternCapGeo, mats.darkBronze, -20.2, 4.74, pz, false, false);
+    }
+    // (3) Weathered terracotta/limestone boxwood urns flanking terrace door bays (door bays z = +-(4.1..6.3) strictly clear)
+    const urnBaseGeo = new THREE.BoxGeometry(0.46, 0.14, 0.46);
+    const urnBowlGeo = new THREE.CylinderGeometry(0.24, 0.14, 0.46, 10);
+    const urnRimGeo = new THREE.CylinderGeometry(0.27, 0.24, 0.07, 10);
+    const urnBushGeo = new THREE.DodecahedronGeometry(0.28, 1);
+    for (const uz of [-6.55, -3.85, 3.85, 6.55]) {
+      addShared(wsh, urnBaseGeo, mats.stoneTrim, -12.75, 0.47, uz);
+      addShared(wsh, urnBowlGeo, mats.roofTerracotta, -12.75, 0.77, uz);
+      addShared(wsh, urnRimGeo, mats.stoneTrim, -12.75, 1.03, uz, false, true);
+      addShared(wsh, urnBushGeo, mats.foliageMain, -12.75, 1.24, uz);
+    }
+    // (4) Tabletop café micro-detail (mugs, menus, brass dusk candle lanterns) flush at y=1.14 (tables) and y=1.54 (bar)
+    const mugGeo = new THREE.CylinderGeometry(0.042, 0.036, 0.095, 8);
+    const menuGeo = new THREE.BoxGeometry(0.18, 0.018, 0.24);
+    const candleBaseGeo = new THREE.CylinderGeometry(0.048, 0.056, 0.03, 8);
+    const candleGlassGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.11, 8);
+    const candleCapGeo = new THREE.ConeGeometry(0.052, 0.045, 8);
+    const addCafeCandle = (cx, surfaceY, cz) => {
+      addShared(wsh, candleBaseGeo, mats.polishedBronze, cx, surfaceY + 0.015, cz, false, false);
+      addShared(wsh, candleGlassGeo, mats.lampGlow, cx, surfaceY + 0.085, cz, false, false);
+      addShared(wsh, candleCapGeo, mats.darkBronze, cx, surfaceY + 0.162, cz, false, false);
+    };
+    for (const tz of [-10, -7.4, 7.4, 10]) {
+      addCafeCandle(-16.6, 1.14, tz);
+      addShared(wsh, mugGeo, mats.crispWhite, -16.82, 1.14 + 0.0475, tz - 0.18, false, false);
+      addShared(wsh, mugGeo, mats.crispWhite, -16.38, 1.14 + 0.0475, tz + 0.20, false, false);
+      const m = addShared(wsh, menuGeo, tz > 0 ? mats.carnelian : mats.crispWhite, -16.42, 1.14 + 0.009, tz - 0.22, false, false);
+      m.rotation.y = tz > 0 ? 0.22 : -0.18;
+    }
+    for (const bz of [-2.6, 0, 2.6]) {
+      addCafeCandle(-19.52, 1.54, bz);
+      addShared(wsh, mugGeo, mats.crispWhite, -19.44, 1.54 + 0.0475, bz + 0.55, false, false);
+      const bm = addShared(wsh, menuGeo, mats.carnelian, -19.46, 1.54 + 0.009, bz - 0.48, false, false);
+      bm.rotation.y = 0.14;
+    }
+
     // "HO PLAZA" monument sign on the plaza forecourt (grounded to exact terrain!)
     const hoSignY = ctx.getHeight(x + 18.5, z - 5.5) - y;
     const hoSignGroup = new THREE.Group();
@@ -5772,6 +5894,61 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       facing: '-X',
     });
     addCampusBench(sage, mats.benchWood, mats.darkBronze, -17.5, ctx.getHeight(x - 17.5, z + 5.2) - y, 5.2, Math.PI / 2);
+
+    // West Gothic approach: terrain-draped bluestone forecourt apron, paired Llenroc gate piers w/ dusk lanterns & heritage lectern
+    {
+      const sageApronMat = mats.granite.clone();
+      sageApronMat.polygonOffset = true;
+      sageApronMat.polygonOffsetFactor = -2;
+      sageApronMat.polygonOffsetUnits = -2;
+      const apronGeo = makeDrapedPlaneGeo(ctx.getHeight, 4.8, 6.4, 6, 8, x - 20.6, z, 0.12);
+      const apronMesh = new THREE.Mesh(apronGeo, sageApronMat);
+      apronMesh.position.set(-x, -y, -z);
+      apronMesh.receiveShadow = true;
+      sage.add(apronMesh);
+
+      const pierCapGeo = new THREE.ConeGeometry(0.58, 0.46, 4);
+      const cageBarGeo = new THREE.BoxGeometry(0.025, 0.34, 0.025);
+      for (const pz of [-2.8, 2.8]) {
+        const px = -19.2;
+        const py = ctx.getHeight(x + px, z + pz) - y;
+        addBox(sage, 0.84, 0.72, 0.84, mats.stoneDark, px, py - 0.24, pz);
+        addBox(sage, 0.74, 2.05, 0.74, mats.llenrocStone, px, py + 1.14, pz);
+        addBox(sage, 0.86, 0.16, 0.86, mats.stoneTrim, px, py + 2.24, pz);
+        const cap = addShared(sage, pierCapGeo, mats.limestone, px, py + 2.55, pz);
+        cap.rotation.y = Math.PI / 4;
+        // Iron-caged amber dusk lantern (0 PointLights)
+        addBox(sage, 0.32, 0.06, 0.32, mats.darkBronze, px, py + 2.81, pz, false, false);
+        addHaloSphere(sage, 0.12, mats.lampGlow, px, py + 3.02, pz, 1, 1.25, 1, 10, 8);
+        addHaloSphere(sage, 0.52, warmHaloMat, px, py + 3.02, pz, 1, 1, 1, 10, 8);
+        for (const [ox, oz] of [[-0.13, -0.13], [0.13, -0.13], [-0.13, 0.13], [0.13, 0.13]]) {
+          addShared(sage, cageBarGeo, mats.darkBronze, px + ox, py + 3.01, pz + oz, false, false);
+        }
+        const lRoof = addShared(sage, pierCapGeo, mats.darkBronze, px, py + 3.28, pz, false, false);
+        lRoof.scale.set(0.45, 0.5, 0.45);
+        lRoof.rotation.y = Math.PI / 4;
+      }
+
+      // Weathered bronze heritage lectern plaque facing Ho Plaza / Arts Quad walkway
+      const lx = -20.2;
+      const lz = -3.4;
+      const ly = ctx.getHeight(x + lx, z + lz) - y;
+      const lectern = new THREE.Group();
+      lectern.position.set(lx, ly, lz);
+      lectern.rotation.y = -Math.PI / 2;
+      addBox(lectern, 0.56, 0.52, 0.46, mats.granite, 0, -0.14, 0);
+      addCyl(lectern, 0.06, 0.08, 0.96, 8, mats.darkBronze, 0, 0.58, 0);
+      const board = new THREE.Group();
+      board.position.set(0, 1.08, 0);
+      board.rotation.x = 0.52;
+      addBox(board, 0.72, 0.05, 0.48, mats.bronze, 0, 0, 0);
+      const sagePlaqueMat = makeSignMaterial(ctx, 'SAGE CHAPEL · 1875', '#3b2e1e', '#e7c98f', 512, 256);
+      const plaqueFace = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.02, 0.40), sagePlaqueMat);
+      plaqueFace.position.set(0, 0.032, 0);
+      board.add(plaqueFace);
+      lectern.add(board);
+      sage.add(lectern);
+    }
 
     // Slender Gothic steeple rising from the crossing with belfry louvres, polychrome bands & corner pinnacles
     addBox(sage, 4.6, 17.5, 4.6, mats.brickRed, -4.5, 9.5, -8.5);
@@ -8525,6 +8702,43 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     makeTerrainRing(5.18, 5.62, 36, 0.17, mats.limestone);
     makeTerrainRing(1.22, 1.44, 24, 0.16, mats.stoneTrim);
 
+    // 4 cast-bronze cardinal compass medallions (N/E/S/W at 0, 90, 180, 270 deg, flush on limestone ring r=5.4m, top at getHeight+0.185)
+    const compassDiscGeo = new THREE.CylinderGeometry(0.17, 0.18, 0.03, 16);
+    const compassPtrGeo = new THREE.BoxGeometry(0.045, 0.014, 0.18);
+    for (const cAng of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
+      const cx = 15.0 + Math.cos(cAng) * 5.4;
+      const cz = -145.0 + Math.sin(cAng) * 5.4;
+      const cy = ctx.getHeight(cx, cz);
+      addShared(quadPolish, compassDiscGeo, mats.bronze, cx, cy + 0.17, cz, false, true);
+      const ptr = addShared(quadPolish, compassPtrGeo, mats.polishedBronze, cx, cy + 0.186, cz, false, false);
+      ptr.rotation.y = -cAng + Math.PI / 2;
+    }
+
+    // Weathered granite threshold curb headers at the 3 Stone Row aprons (Morrill, McGraw Hall, White Hall)
+    for (const [ax0, ax1, az] of [
+      [-47.2, -41.5, -70.5],
+      [-45.2, -41.8, -160.2],
+      [-52.5, -43.0, -250.3],
+    ]) {
+      const len = ax1 - ax0;
+      const mx = (ax0 + ax1) * 0.5;
+      for (const side of [-1, 1]) {
+        const cz = az + side * 2.42;
+        const h0 = ctx.getHeight(ax0, cz);
+        const h1 = ctx.getHeight(ax1, cz);
+        const hm = ctx.getHeight(mx, cz);
+        const topY = hm + 0.22;
+        const botY = Math.min(h0, h1, hm) - 0.32;
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(len + 0.1, Math.max(0.46, topY - botY), 0.28), mats.granite);
+        curb.position.set(mx, (topY + botY) * 0.5, cz);
+        curb.rotation.z = Math.atan2(h1 - h0, len);
+        enableShadows(curb, false, true);
+        quadPolish.add(curb);
+      }
+      const eh = ctx.getHeight(ax1, az);
+      addBox(quadPolish, 0.34, 0.48, 4.9, mats.granite, ax1 + 0.12, eh - 0.04, az, false, true);
+    }
+
     // 4 low carved granite seating plinths placed diagonally at +/-45 deg around (15, -145)
     // completely clear of the east-west white Ezra/A.D. White footprints and diagonal bluestone paths
     const plinthAngles = [Math.PI / 4, (3 * Math.PI) / 4, -(3 * Math.PI) / 4, -Math.PI / 4];
@@ -8984,13 +9198,14 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     addBronzePlaque(-31.6, 128.0, Math.PI / 2, 0.24); // Ho Plaza spine marker (matches +0.24m cobble lift)
     addBronzePlaque(-12.4, -46.0, -0.35, 0);       // Arts Quad south walkway plaque
 
-    // 2. Stone bollards with draped bronze chain accents along the McGraw-Uris terrace rim
+    // 2. Stone bollards with catenary-draped bronze TubeGeometry chains & McGraw Tower NE bluestone threshold
     const rimBollards = [
       [-45.2, 39.2],
       [-42.8, 37.6],
       [-40.4, 36.0],
       [-38.0, 34.4],
     ];
+    const shackleGeo = new THREE.TorusGeometry(0.045, 0.014, 6, 10);
     for (let i = 0; i < rimBollards.length; i++) {
       const [bx, bz] = rimBollards[i];
       const by = ctx.getHeight(bx, bz);
@@ -9000,20 +9215,39 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       if (i < rimBollards.length - 1) {
         const [nx, nz] = rimBollards[i + 1];
         const ny = ctx.getHeight(nx, nz);
-        const mx = (bx + nx) * 0.5;
-        const mz = (bz + nz) * 0.5;
-        const my = (by + ny) * 0.5 + 0.74;
-        const span = Math.hypot(nx - bx, nz - bz);
+        const pts = [];
+        for (let s = 0; s <= 8; s++) {
+          const t = s / 8;
+          const cx = bx + (nx - bx) * t;
+          const cz = bz + (nz - bz) * t;
+          const cy = (by + (ny - by) * t) + 0.80 - 4 * 0.14 * t * (1 - t);
+          pts.push(new THREE.Vector3(cx, cy, cz));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const chainMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.022, 6, false), mats.darkBronze);
+        enableShadows(chainMesh, false, true);
+        microProps.add(chainMesh);
         const yaw = Math.atan2(nx - bx, nz - bz);
-        const pitch = Math.atan2(ny - by, span);
-        const chain = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, span), mats.darkBronze);
-        chain.position.set(mx, my, mz);
-        chain.rotation.order = 'YXZ';
-        chain.rotation.y = yaw;
-        chain.rotation.x = -pitch;
-        enableShadows(chain, false, true);
-        microProps.add(chain);
+        for (const [sx, sy, sz] of [[bx, by + 0.80, bz], [nx, ny + 0.80, nz]]) {
+          const sh = addShared(microProps, shackleGeo, mats.polishedBronze, sx, sy, sz, false, false);
+          sh.rotation.y = yaw;
+        }
       }
+    }
+    // Terrain-draped bluestone semicircular viewing threshold at McGraw Tower NE approach (-31.5, 42.5)
+    {
+      const semiGeo = new THREE.CircleGeometry(3.4, 24, -Math.PI * 0.75, Math.PI);
+      semiGeo.rotateX(-Math.PI / 2);
+      const sPos = semiGeo.attributes.position;
+      for (let i = 0; i < sPos.count; i++) {
+        const wx = sPos.getX(i) - 31.5;
+        const wz = sPos.getZ(i) + 42.5;
+        sPos.setXYZ(i, wx, ctx.getHeight(wx, wz) + 0.12, wz);
+      }
+      semiGeo.computeVertexNormals();
+      const semiMesh = new THREE.Mesh(semiGeo, quadBluestoneMat || mats.granite);
+      semiMesh.receiveShadow = true;
+      microProps.add(semiMesh);
     }
 
     // 3. Grounded Olin Library book-drop & Ho Plaza campus bulletin kiosk

@@ -2658,6 +2658,13 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
   const colors = useAO ? [] : null;
 
   const n = pts.length;
+  if (n < 3) {
+    const emptyGeo = new THREE.BufferGeometry();
+    emptyGeo.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+    emptyGeo.setAttribute('normal', new THREE.Float32BufferAttribute([], 3));
+    emptyGeo.setAttribute('uv', new THREE.Float32BufferAttribute([], 2));
+    return emptyGeo;
+  }
   // Determine polygon centroid & winding so normals ALWAYS point outward
   let area = 0;
   let cx = 0, cz = 0;
@@ -2671,8 +2678,10 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
   cx /= n;
   cz /= n;
   const flip = area < 0;
+  const woundPts = flip ? pts.slice().reverse() : pts;
 
   const clampC = (v) => Math.max(0.4, Math.min(1.12, v));
+  const clampFinalC = (v) => Math.max(0.32, Math.min(1.12, v));
   const [tR, tG, tB] = tintRgb;
   const tintC = (c) => [clampC(c[0] * tR), clampC(c[1] * tG), clampC(c[2] * tB)];
   const wStrength = Math.max(0.2, Math.min(1.0, Number.isFinite(weathering) ? weathering : 0.55));
@@ -2698,6 +2707,52 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
     Math.max(0.55, 1.0 - 0.42 * topBlend),
   ];
 
+  // Precompute per-vertex concave (re-entrant) courtyard corner AO on consistently wound polygon
+  const neutralCorner = [1.0, 1.0, 1.0];
+  const cornerConcaveT = useAO ? new Float32Array(n) : null;
+  const cornerRgb = useAO ? new Array(n) : null;
+  if (useAO) {
+    const minTurn = 0.35; // ~20 deg re-entrant turn threshold
+    const maxTurn = 1.65; // ~95 deg courtyard corner saturation
+    const maxDepth = 0.16 + 0.06 * wStrength; // cornerAO ~0.82..0.78 at 90deg+ concave corners
+    for (let i = 0; i < n; i++) {
+      const prev = woundPts[(i - 1 + n) % n];
+      const curr = woundPts[i];
+      const next = woundPts[(i + 1) % n];
+      const inX = curr[0] - prev[0];
+      const inZ = curr[1] - prev[1];
+      const outX = next[0] - curr[0];
+      const outZ = next[1] - curr[1];
+      const inLen = Math.hypot(inX, inZ);
+      const outLen = Math.hypot(outX, outZ);
+      let concaveT = 0;
+      if (inLen > 1e-4 && outLen > 1e-4) {
+        const ux0 = inX / inLen;
+        const uz0 = inZ / inLen;
+        const ux1 = outX / outLen;
+        const uz1 = outZ / outLen;
+        const cross = ux0 * uz1 - uz0 * ux1;
+        const dot = Math.max(-1, Math.min(1, ux0 * ux1 + uz0 * uz1));
+        const turnAngle = Math.atan2(-cross, dot);
+        if (Number.isFinite(turnAngle) && turnAngle > minTurn) {
+          const t = Math.max(0, Math.min(1, (turnAngle - minTurn) / (maxTurn - minTurn)));
+          concaveT = t * t * (3 - 2 * t);
+        }
+      }
+      cornerConcaveT[i] = concaveT;
+      if (concaveT > 0.01) {
+        const cMul = 1.0 - maxDepth * concaveT;
+        cornerRgb[i] = [
+          cMul * (1.0 - 0.03 * concaveT),
+          cMul * (1.0 - 0.02 * concaveT),
+          cMul * (1.0 + 0.02 * concaveT),
+        ];
+      } else {
+        cornerRgb[i] = neutralCorner;
+      }
+    }
+  }
+
   const hBot = useAO ? Math.min(2.2, height * 0.26) : 0;
   const hTop = useAO ? Math.min(0.88, height * 0.12) : 0;
   const strips = useAO
@@ -2712,14 +2767,13 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
 
   let uAcc = uOffset;
   for (let i = 0; i < n; i++) {
-    const p0 = pts[i];
-    const p1 = pts[(i + 1) % n];
-    const [x0, z0] = flip ? p1 : p0;
-    const [x1, z1] = flip ? p0 : p1;
+    const iNext = (i + 1) % n;
+    const [x0, z0] = woundPts[i];
+    const [x1, z1] = woundPts[iNext];
     const dx = x1 - x0;
     const dz = z1 - z0;
     const segLen = Math.hypot(dx, dz);
-    if (segLen < 0.2) continue;
+    if (!Number.isFinite(segLen) || segLen < 0.2) continue;
 
     // Guaranteed outward normal (verified against centroid)
     let nx = dz / segLen;
@@ -2731,34 +2785,75 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
       nz = -nz;
     }
 
-    const u0 = uAcc / tileW;
-    const u1 = (uAcc + segLen) / tileW;
-    uAcc += segLen;
+    // Subdivide long edges touching concave corners so courtyard AO falls off tightly (~2.6m)
+    const isConcave0 = useAO && cornerConcaveT[i] > 0.01;
+    const isConcave1 = useAO && cornerConcaveT[iNext] > 0.01;
+    const cRgb0 = useAO ? cornerRgb[i] : neutralCorner;
+    const cRgb1 = useAO ? cornerRgb[iNext] : neutralCorner;
+    let subSegs;
+    if (useAO && segLen > 3.0 && (isConcave0 || isConcave1)) {
+      const retFrac = Math.min(2.6, segLen * 0.28) / segLen;
+      if (isConcave0 && isConcave1) {
+        subSegs = [
+          { t0: 0, t1: retFrac, c0: cRgb0, c1: neutralCorner },
+          { t0: retFrac, t1: 1 - retFrac, c0: neutralCorner, c1: neutralCorner },
+          { t0: 1 - retFrac, t1: 1, c0: neutralCorner, c1: cRgb1 },
+        ];
+      } else if (isConcave0) {
+        subSegs = [
+          { t0: 0, t1: retFrac, c0: cRgb0, c1: neutralCorner },
+          { t0: retFrac, t1: 1, c0: neutralCorner, c1: neutralCorner },
+        ];
+      } else {
+        subSegs = [
+          { t0: 0, t1: 1 - retFrac, c0: neutralCorner, c1: neutralCorner },
+          { t0: 1 - retFrac, t1: 1, c0: neutralCorner, c1: cRgb1 },
+        ];
+      }
+    } else {
+      subSegs = [{ t0: 0, t1: 1, c0: cRgb0, c1: cRgb1 }];
+    }
 
-    for (const s of strips) {
-      positions.push(
-        x0, s.yA, z0,
-        x1, s.yA, z1,
-        x1, s.yB, z1,
-        x0, s.yA, z0,
-        x1, s.yB, z1,
-        x0, s.yB, z0
-      );
-      for (let k = 0; k < 6; k++) normals.push(nx, 0, nz);
-      uvs.push(u0, s.vA, u1, s.vA, u1, s.vB, u0, s.vA, u1, s.vB, u0, s.vB);
-      if (colors) {
-        const [rA, gA, bA] = s.cA;
-        const [rB, gB, bB] = s.cB;
-        colors.push(
-          rA, gA, bA,
-          rA, gA, bA,
-          rB, gB, bB,
-          rA, gA, bA,
-          rB, gB, bB,
-          rB, gB, bB
+    for (const seg of subSegs) {
+      const sx0 = x0 + dx * seg.t0;
+      const sz0 = z0 + dz * seg.t0;
+      const sx1 = x0 + dx * seg.t1;
+      const sz1 = z0 + dz * seg.t1;
+      const su0 = (uAcc + segLen * seg.t0) / tileW;
+      const su1 = (uAcc + segLen * seg.t1) / tileW;
+      const [c0r, c0g, c0b] = seg.c0;
+      const [c1r, c1g, c1b] = seg.c1;
+
+      for (const s of strips) {
+        positions.push(
+          sx0, s.yA, sz0,
+          sx1, s.yA, sz1,
+          sx1, s.yB, sz1,
+          sx0, s.yA, sz0,
+          sx1, s.yB, sz1,
+          sx0, s.yB, sz0
         );
+        for (let k = 0; k < 6; k++) normals.push(nx, 0, nz);
+        uvs.push(su0, s.vA, su1, s.vA, su1, s.vB, su0, s.vA, su1, s.vB, su0, s.vB);
+        if (colors) {
+          const [rA, gA, bA] = s.cA;
+          const [rB, gB, bB] = s.cB;
+          const rA0 = clampFinalC(rA * c0r), gA0 = clampFinalC(gA * c0g), bA0 = clampFinalC(bA * c0b);
+          const rA1 = clampFinalC(rA * c1r), gA1 = clampFinalC(gA * c1g), bA1 = clampFinalC(bA * c1b);
+          const rB0 = clampFinalC(rB * c0r), gB0 = clampFinalC(gB * c0g), bB0 = clampFinalC(bB * c0b);
+          const rB1 = clampFinalC(rB * c1r), gB1 = clampFinalC(gB * c1g), bB1 = clampFinalC(bB * c1b);
+          colors.push(
+            rA0, gA0, bA0,
+            rA1, gA1, bA1,
+            rB1, gB1, bB1,
+            rA0, gA0, bA0,
+            rB1, gB1, bB1,
+            rB0, gB0, bB0
+          );
+        }
       }
     }
+    uAcc += segLen;
   }
 
   const geo = new THREE.BufferGeometry();
@@ -3362,7 +3457,7 @@ export class CampusBuilder {
   }
 
   _getFacadeMaterial(wallHex, trimHex, windowStyle, interiorPalette = 'academic', nightOccupancy = null) {
-    const paletteKey = (interiorPalette === 'historic' || interiorPalette === 'library' || interiorPalette === 'academic' || interiorPalette === 'lab' || interiorPalette === 'dorm' || interiorPalette === 'studio')
+    const paletteKey = (interiorPalette === 'historic' || interiorPalette === 'library' || interiorPalette === 'student_center' || interiorPalette === 'academic' || interiorPalette === 'lab' || interiorPalette === 'dorm' || interiorPalette === 'studio')
       ? interiorPalette
       : 'academic';
     const occNum = Number.isFinite(nightOccupancy)
@@ -3447,7 +3542,32 @@ export class CampusBuilder {
         warmCut: '0.45',
         neutralCut: '0.80',
         coolCut: '0.90',
-        clerestory: '0.0',
+        clerestory: '0.44',
+        clerestoryCol: 'vec3(1.00, 0.78, 0.44)',
+      },
+      student_center: {
+        wall: 'vec3(0.76, 0.64, 0.49)',
+        ceil: 'vec3(0.90, 0.82, 0.70)',
+        floor: 'vec3(0.32, 0.22, 0.14)',
+        lamp: 'vec3(1.00, 0.76, 0.40)',
+        shelfProb: '0.32',
+        shelfStrength: '0.54',
+        trofferW: '0.24',
+        trofferD: '0.24',
+        blindProb: '0.18',
+        curtainProb: '0.18',
+        blindMax: '0.34',
+        blindCol: 'vec3(0.88, 0.80, 0.68)',
+        curtainCol: 'vec3(0.86, 0.75, 0.60)',
+        blindNightMix: '0.40',
+        blindDim: '0.24',
+        unoccGlow: '0.10',
+        defaultOcc: 0.84,
+        warmCut: '0.54',
+        neutralCut: '0.84',
+        coolCut: '0.92',
+        clerestory: '0.52',
+        clerestoryCol: 'vec3(1.00, 0.78, 0.44)',
       },
       historic: {
         wall: 'vec3(0.62, 0.54, 0.44)',
@@ -3471,6 +3591,7 @@ export class CampusBuilder {
         neutralCut: '0.75',
         coolCut: '0.85',
         clerestory: '0.0',
+        clerestoryCol: 'vec3(1.00, 0.82, 0.52)',
       },
       dorm: {
         wall: 'vec3(0.76, 0.67, 0.56)',
@@ -3494,6 +3615,7 @@ export class CampusBuilder {
         neutralCut: '0.60',
         coolCut: '0.75',
         clerestory: '0.0',
+        clerestoryCol: 'vec3(1.00, 0.82, 0.52)',
       },
       lab: {
         wall: 'vec3(0.74, 0.86, 0.90)',
@@ -3517,6 +3639,7 @@ export class CampusBuilder {
         neutralCut: '0.40',
         coolCut: '0.90',
         clerestory: '0.0',
+        clerestoryCol: 'vec3(0.95, 0.98, 1.00)',
       },
       studio: {
         wall: 'vec3(0.84, 0.85, 0.84)',
@@ -3540,6 +3663,7 @@ export class CampusBuilder {
         neutralCut: '0.55',
         coolCut: '0.90',
         clerestory: '0.58',
+        clerestoryCol: 'vec3(0.95, 0.98, 1.00)',
       },
       academic: {
         wall: 'vec3(0.71, 0.68, 0.62)',
@@ -3563,6 +3687,7 @@ export class CampusBuilder {
         neutralCut: '0.68',
         coolCut: '0.86',
         clerestory: '0.0',
+        clerestoryCol: 'vec3(1.00, 0.84, 0.56)',
       },
     };
     const pKey = palettePresets[interiorPalette] ? interiorPalette : 'academic';
@@ -3680,7 +3805,7 @@ export class CampusBuilder {
                diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, fresnel * 0.36);`;
 
     const porosityKey = isMetalClad ? 'm' : (isPorousStoneBrick ? 'p' : 's');
-    mat.customProgramCacheKey = () => `cornell-facade-interior-v6-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v7-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -3863,9 +3988,10 @@ export class CampusBuilder {
                  }
                }
 
-               // Studio upper-band north-lit clerestory skylight glow (0.0 for non-studio palettes)
+               // Upper-band clerestory & atrium skylight glow (cool north-lit for studio, warm amber-gold for library & student_center)
                float clerestory = smoothstep(0.68, 0.88, cellUv.y) * ${pal.clerestory};
-               roomCol = mix(roomCol, vec3(0.95, 0.98, 1.00), clerestory * 0.55);
+               vec3 clerestoryCol = ${pal.clerestoryCol};
+               roomCol = mix(roomCol, clerestoryCol, clerestory * 0.58);
 
                // 4-tier occupied lamp spectrum: warm incandescent (2700K), neutral study (3600K), cool monitor/lab (5600K), dim bedside (2400K)
                vec3 occLampTint = h4 < ${pal.warmCut}
@@ -3884,9 +4010,10 @@ export class CampusBuilder {
                float unoccFallback = ${pal.unoccGlow} * (0.76 + 0.48 * h3);
                float occIntensity = (0.64 + 0.46 * h3 + 0.50 * luminaire + 0.36 * lampCoreBoost + 0.42 * deskLamp + 0.55 * clerestory) * tierGain;
                float treatmentDim = (1.0 - ${pal.blindDim} * inBlind) * (1.0 - 0.32 * inCurtain);
-               vec3 unoccCol = roomCol * vec3(0.56, 0.66, 0.82) * unoccFallback;
-               vec3 occCol = roomCol * occLampTint * occIntensity * treatmentDim + occLampTint * vec3(1.0, 0.84, 0.62) * (curtainBleed * 0.42);
-               facadeGlassEmissive = min(mix(unoccCol, occCol, isOccupied), vec3(1.22)) * clamp(uNightGlow, 0.0, 1.25);${glassFresnelGlsl}
+               vec3 clerestoryGlow = clerestoryCol * (clerestory * (0.28 + 0.24 * isOccupied) * treatmentDim);
+               vec3 unoccCol = roomCol * vec3(0.56, 0.66, 0.82) * unoccFallback + clerestoryGlow * 0.55;
+               vec3 occCol = roomCol * occLampTint * occIntensity * treatmentDim + occLampTint * vec3(1.0, 0.84, 0.62) * (curtainBleed * 0.42) + clerestoryGlow;
+               facadeGlassEmissive = min(mix(unoccCol, occCol, isOccupied), vec3(1.28)) * clamp(uNightGlow, 0.0, 1.25);${glassFresnelGlsl}
              } else {
                // Non-glass masonry micro-weathering: rustication, cornice/sill contact AO, sunlit bounce tint & rain porosity
                vec3 wN = normalize(vFacadeWorldNormal);
@@ -4897,6 +5024,7 @@ export class CampusBuilder {
         }),
         doorBrass: new THREE.MeshStandardMaterial({ color: '#b8944f', roughness: 0.30, metalness: 0.82 }),
       };
+      this._patchRoofFlashMaterial(this._detailMats.roofFlash);
     }
     return this._detailMats;
   }
@@ -5612,8 +5740,8 @@ export class CampusBuilder {
           this.group.add(eaveFlash);
         }
 
-        // Dark metal ridge flashing cap along convex hip/gable/gothic_steep crests matching createPitchedRoofGeometry
-        if (roofStyle === 'hip' || roofStyle === 'gable' || roofStyle === 'gothic_steep') {
+        // Dark metal ridge & upper-deck flashing caps across convex hip/gable/gothic_steep, concave pitched, and mansard roofs
+        if (roofStyle === 'hip' || roofStyle === 'gable' || roofStyle === 'gothic_steep' || roofStyle === 'mansard') {
           let rcx = 0, rcz = 0;
           for (const [px, pz] of b.p) { rcx += px; rcz += pz; }
           rcx /= b.p.length;
@@ -5623,7 +5751,8 @@ export class CampusBuilder {
           const bcx = (minX + maxX) * 0.5;
           const bcz = (minZ + maxZ) * 0.5;
           const isConcave = isNonConvexRoofPolygon(b.p, rcx, rcz, bcx, bcz, roofStyle);
-          if (!isConcave) {
+          const eaveBaseY = eaveY + 0.68;
+          if (!isConcave && roofStyle !== 'mansard') {
             const ridgeFactor = roofStyle === 'gable' ? 0.42 : 0.28;
             const ridgeHalf = Math.max(0, Math.abs(spanX - spanZ) * ridgeFactor);
             const alongX = spanX >= spanZ;
@@ -5632,9 +5761,44 @@ export class CampusBuilder {
               new THREE.BoxGeometry(alongX ? ridgeLen : 0.30, 0.18, alongX ? 0.30 : ridgeLen),
               dm.roofFlash
             );
-            ridgeCap.position.set(rcx, eaveY + 0.68 + ridgeH + 0.06, rcz);
+            ridgeCap.position.set(rcx, eaveBaseY + ridgeH + 0.06, rcz);
             ridgeCap.castShadow = true;
             this.group.add(ridgeCap);
+          } else {
+            // Perimeter upper-deck ridge/cornice flashing strips matching createPitchedRoofGeometry's stepped-deck or mansard cap elevation
+            let deckPts;
+            let flashY;
+            if (isConcave) {
+              deckPts = b.p;
+              flashY = eaveBaseY + Math.min(2.6, ridgeH * 0.48) + 0.05;
+            } else {
+              // Convex mansard upper deck matches createPitchedRoofGeometry's 0.45m overhang tapered 22% inward
+              deckPts = b.p.map(([px, pz]) => {
+                const dx = px - rcx;
+                const dz = pz - rcz;
+                const d = Math.hypot(dx, dz) || 1;
+                const ex = px + (dx / d) * 0.45;
+                const ez = pz + (dz / d) * 0.45;
+                return [rcx + (ex - rcx) * 0.78, rcz + (ez - rcz) * 0.78];
+              });
+              flashY = eaveBaseY + ridgeH + 0.05;
+            }
+            const dn = deckPts.length;
+            for (let pi = 0; pi < dn; pi++) {
+              const [x0, z0] = deckPts[pi];
+              const [x1, z1] = deckPts[(pi + 1) % dn];
+              const edx = x1 - x0;
+              const edz = z1 - z0;
+              const elen = Math.hypot(edx, edz);
+              if (!Number.isFinite(elen) || elen < 0.35) continue;
+              const deckFlash = new THREE.Mesh(
+                new THREE.BoxGeometry(0.24, 0.10, elen + 0.14),
+                dm.roofFlash
+              );
+              deckFlash.position.set((x0 + x1) * 0.5, flashY + (pi % 2) * 0.004, (z0 + z1) * 0.5);
+              deckFlash.rotation.y = Math.atan2(edx, edz);
+              this.group.add(deckFlash);
+            }
           }
         }
       }
@@ -7768,6 +7932,72 @@ export class CampusBuilder {
     };
   }
 
+  // Crisp metallic grazing sky-rim & directional sun specular glint on roof ridge caps, parapet flashings & drip edges
+  _patchRoofFlashMaterial(mat) {
+    mat.userData.keepShaderHook = true;
+    mat.userData.noBake = true;
+    mat.customProgramCacheKey = () => 'cornell-roof-flash-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
+      shader.uniforms.uSunGlint = this._facadeUniforms.uSunGlint;
+      shader.uniforms.uSkyTop = this._facadeUniforms.uSkyTop;
+      shader.uniforms.uSkyHorizon = this._facadeUniforms.uSkyHorizon;
+      shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
+      shader.uniforms.uSnowAmount = this._facadeUniforms.uSnowAmount;
+      shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
+      shader.vertexShader =
+        'varying vec3 vFlashWorldPos;\nvarying vec3 vFlashWorldNormal;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vFlashWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vFlashWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+      shader.fragmentShader =
+        `uniform vec3 uSunDir;
+         uniform float uSunGlint;
+         uniform vec3 uSkyTop;
+         uniform vec3 uSkyHorizon;
+         uniform float uRainWet;
+         uniform float uSnowAmount;
+         uniform float uNightGlow;
+         varying vec3 vFlashWorldPos;
+         varying vec3 vFlashWorldNormal;\n` +
+        shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `{
+             float rfNLen = length(vFlashWorldNormal);
+             vec3 rfN = rfNLen > 1e-4 ? (vFlashWorldNormal / rfNLen) : vec3(0.0, 1.0, 0.0);
+             if (!gl_FrontFacing) rfN = -rfN;
+             vec3 rfVVec = cameraPosition - vFlashWorldPos;
+             float rfVLen = length(rfVVec);
+             vec3 rfV = rfVLen > 1e-4 ? (rfVVec / rfVLen) : vec3(0.0, 1.0, 0.0);
+             vec3 rfL = normalize(uSunDir);
+             vec3 rfHVec = rfL + rfV;
+             float rfHLen = length(rfHVec);
+             vec3 rfH = rfHLen > 1e-4 ? (rfHVec / rfHLen) : rfN;
+             float rfNdotV = clamp(dot(rfN, rfV), 0.0, 1.0);
+             float rfNdotL = clamp(dot(rfN, rfL), 0.0, 1.0);
+             float rfNdotH = clamp(dot(rfN, rfH), 0.0, 1.0);
+             float rfFresnel = pow(1.0 - rfNdotV, 3.4);
+             float rfSeam = 0.86 + 0.14 * sin((vFlashWorldPos.x + vFlashWorldPos.z) * 14.0 + vFlashWorldPos.y * 6.0);
+             float rfSnowDamp = 1.0 - clamp(uSnowAmount, 0.0, 1.0) * 0.72;
+             float rfNightDamp = mix(1.0, 0.18, clamp(uNightGlow, 0.0, 1.0));
+             float rfWetBoost = 1.0 + clamp(uRainWet, 0.0, 1.0) * 0.48;
+             vec3 rfSkyCol = mix(uSkyHorizon, uSkyTop, clamp(0.28 + 0.52 * rfN.y, 0.0, 1.0));
+             vec3 rfRim = rfSkyCol * rfFresnel * (0.34 + 0.18 * clamp(uRainWet, 0.0, 1.0)) * rfSeam * rfSnowDamp * rfNightDamp;
+             float rfTight = pow(rfNdotH, 96.0);
+             float rfBroad = pow(rfNdotH, 24.0);
+             float rfSunGate = smoothstep(0.02, 0.24, rfL.y) * smoothstep(0.0, 0.18, rfNdotL);
+             vec3 rfSunCol = mix(vec3(1.00, 0.95, 0.86), vec3(1.00, 0.78, 0.54), clamp(uNightGlow * 1.4, 0.0, 1.0));
+             vec3 rfGlint = rfSunCol * (rfTight * 0.85 + rfBroad * 0.22) * rfSeam * rfSunGate * clamp(uSunGlint * 1.85, 0.0, 1.2) * rfWetBoost * rfSnowDamp * rfNightDamp;
+             outgoingLight += rfRim + rfGlint;
+           }
+           #include <opaque_fragment>`
+        );
+    };
+  }
+
   // Crisp ground-contact AO band, upper drip-shadow crease, rain capillary splash & winter snow-bank seam on building plinths
   _patchPlinthAo(mat) {
     mat.userData.keepPBR = true;
@@ -7941,7 +8171,10 @@ export class CampusBuilder {
         this._detailMats.sconceGlow.emissiveIntensity = 1.25 * duskBlend + (1.85 - 1.25) * nightBlend;
       }
       if (this._detailMats.skylightGlass) {
-        this._detailMats.skylightGlass.emissiveIntensity = 0.48 * duskBlend + (0.72 - 0.48) * nightBlend;
+        this._tmpColorA.set('#ffc16b');
+        this._tmpColorB.set('#ffd796');
+        this._detailMats.skylightGlass.emissive.copy(this._tmpColorA).lerp(this._tmpColorB, nightBlend * 0.65);
+        this._detailMats.skylightGlass.emissiveIntensity = 0.56 * duskBlend + (0.82 - 0.56) * nightBlend;
       }
       if (this._detailMats.vestibuleInterior) {
         this._tmpColorA.set('#ffb152');

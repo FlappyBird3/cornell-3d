@@ -442,11 +442,17 @@ export class CampusHUD {
     this.postFxEnabled = storedPostFx === null ? true : storedPostFx === '1';
     this._postFxSynced = false;
     this.selectedChimeId = 'alma';
+    this._chimesToastTimer = null;
+    this._chimesToastActive = false;
+    this._chimesToastStartedAt = 0;
+    this._chimesToastDuration = 7.5;
+    this._lastAudioChimeStartedAt = 0;
 
     // Guided Campus Tour & Interactive Minimap state
     this.tourActive = false;
     this.tourIdx = 0;
     this.tourAuto = false;
+    this.tourPaused = false;
     this._tourAutoElapsed = 0;
     this._tourTargetPitch = null;
     this._tourDots = [];
@@ -749,6 +755,10 @@ export class CampusHUD {
       ftGearLbl: byId('ft-gear-lbl'),
       ftGear: byId('ft-gear'),
       chimesStatus: byId('chimes-now-playing'),
+      chimesToast: byId('chimes-toast'),
+      chimesToastTitle: byId('chimes-toast-title'),
+      chimesToastSub: byId('chimes-toast-sub'),
+      chimesToastFill: byId('chimes-toast-fill'),
       settingsBtn: byId('btn-settings'),
       settingsDrawer: byId('settings-drawer'),
       settingsWrap: byId('settings-wrap'),
@@ -790,6 +800,7 @@ export class CampusHUD {
 
   _setSettingsOpen(open) {
     const { settingsDrawer, settingsBtn } = this._el;
+    if (!open) this._blurInsideModal(settingsDrawer);
     settingsDrawer.style.display = open ? 'block' : 'none';
     settingsBtn.classList.toggle('open', open);
     settingsBtn.setAttribute('aria-expanded', String(open));
@@ -896,6 +907,16 @@ export class CampusHUD {
     }
   }
 
+  _hasOpenModalOrSettings() {
+    if (this._searchOpen || this._mapOpen || this._recordsOpen || this._passportOpen) return true;
+    if (this._el.settingsDrawer && this._el.settingsDrawer.style.display !== 'none') return true;
+    const eggs = document.getElementById('eggs-modal');
+    if (eggs && eggs.style.display && eggs.style.display !== 'none') return true;
+    const help = document.getElementById('help-modal');
+    if (help && help.style.display && help.style.display !== 'none') return true;
+    return false;
+  }
+
   _closeAllModals(except = null) {
     this._setSettingsOpen(false);
     if (except !== 'search') this.closeSearchPalette();
@@ -974,17 +995,40 @@ export class CampusHUD {
 
     // Cards grow dynamically with alert bars and wrapped text, so sibling panels track their bottom edges
     if (typeof ResizeObserver !== 'undefined') {
-      const { missionCard, telBadge, locCard, campusChat } = this._el;
-      if (missionCard && telBadge) {
+      const { missionCard, telBadge, chimesToast, locCard, campusChat } = this._el;
+      if (missionCard && (telBadge || chimesToast)) {
         new ResizeObserver(() => {
-          telBadge.style.setProperty('--mission-bottom', `${missionCard.offsetTop + missionCard.offsetHeight}px`);
+          const bottom = `${Math.ceil(missionCard.offsetTop + missionCard.offsetHeight)}px`;
+          if (telBadge) telBadge.style.setProperty('--mission-bottom', bottom);
+          if (chimesToast) chimesToast.style.setProperty('--mission-bottom', bottom);
         }).observe(missionCard);
+      }
+      if (telBadge && chimesToast) {
+        new ResizeObserver(() => {
+          if (telBadge.offsetHeight > 0) {
+            chimesToast.style.setProperty('--telemetry-bottom', `${Math.ceil(telBadge.offsetTop + telBadge.offsetHeight)}px`);
+          }
+        }).observe(telBadge);
       }
       if (locCard && campusChat) {
         new ResizeObserver(() => {
           campusChat.style.setProperty('--loc-bottom', `${locCard.offsetTop + locCard.offsetHeight}px`);
         }).observe(locCard);
       }
+    }
+    window.addEventListener('resize', () => this._syncChimesAnchor());
+  }
+
+  _syncChimesAnchor() {
+    const { missionCard, telBadge, chimesToast } = this._el;
+    if (!chimesToast) return;
+    if (missionCard && missionCard.offsetHeight > 0) {
+      const mBottom = Math.ceil(missionCard.getBoundingClientRect().bottom);
+      chimesToast.style.setProperty('--mission-bottom', `${mBottom}px`);
+    }
+    if (telBadge && telBadge.offsetHeight > 0) {
+      const tBottom = Math.ceil(telBadge.getBoundingClientRect().bottom);
+      chimesToast.style.setProperty('--telemetry-bottom', `${tBottom}px`);
     }
   }
 
@@ -993,6 +1037,13 @@ export class CampusHUD {
     this._perfMs = 0;
     this._telemetryAt = 0;
     this._el.telBadge.style.display = on ? '' : 'none';
+    document.body.classList.toggle('telemetry-open', Boolean(on));
+    if (on && this._el.telBadge && this._el.chimesToast && this._el.telBadge.offsetHeight > 0) {
+      this._el.chimesToast.style.setProperty(
+        '--telemetry-bottom',
+        `${this._el.telBadge.offsetTop + this._el.telBadge.offsetHeight}px`
+      );
+    }
     this._setButtonLabel(this._el.telBtn, on ? 'Telemetry: ON' : 'Telemetry: OFF');
     this._el.telBtn.setAttribute('aria-pressed', String(on));
     if (persist) writeStorage(TELEMETRY_KEY, on ? '1' : '0');
@@ -1119,10 +1170,59 @@ export class CampusHUD {
     }
   }
 
+  _chimesDurationSec(song) {
+    if (!song || !Array.isArray(song.notes) || song.notes.length === 0) return 7.5;
+    let total = 0;
+    for (let i = 0; i < song.notes.length; i++) {
+      total += Number(song.notes[i]?.dur) || 0.35;
+    }
+    return Math.max(5.5, Math.min(16, total + 1.0));
+  }
+
+  _formatChimesSub(subText) {
+    if (subText) return subText;
+    const pos = this.player?.pos;
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
+      const dist = Math.round(Math.hypot(pos.x - MCGRAW_X, pos.z - MCGRAW_Z));
+      if (dist >= 35) return `McGraw Tower · ${dist} m · 21-Bell Carillon`;
+    }
+    return 'McGraw Tower · 21-Bell Carillon';
+  }
+
+  showChimesToast(title, durationSec = 7.5, subText) {
+    const toast = this._el.chimesToast;
+    if (!toast) return;
+    this._syncChimesAnchor();
+    const dur = (Number.isFinite(durationSec) && durationSec > 0.5) ? durationSec : 7.5;
+    this._setText('chimesToastTitle', title || "Far Above Cayuga's Waters");
+    this._setText('chimesToastSub', this._formatChimesSub(subText));
+    if (this._el.chimesToastFill) {
+      this._setStyle('chimesToastFill', 'transform', 'scaleX(0)');
+    }
+    this._chimesToastActive = true;
+    this._chimesToastStartedAt = performance.now();
+    this._chimesToastDuration = dur;
+    toast.classList.add('show');
+    clearTimeout(this._chimesToastTimer);
+    this._chimesToastTimer = setTimeout(() => this.hideChimesToast(), Math.round(dur * 1000));
+  }
+
+  hideChimesToast() {
+    clearTimeout(this._chimesToastTimer);
+    this._chimesToastTimer = null;
+    this._chimesToastActive = false;
+    this._el.chimesToast?.classList.remove('show');
+  }
+
   playSelectedChimes(id = this.selectedChimeId, { announce = false } = {}) {
     const song = CHIMES_SONGS[id] || CHIMES_SONGS.alma;
     this._syncChimesUI(song.id);
     this.audio?.playChimes?.(song.notes);
+    const activeInfo = this.audio?.getActiveChimesInfo?.();
+    if (activeInfo?.startedAt) {
+      this._lastAudioChimeStartedAt = activeInfo.startedAt;
+    }
+    this.showChimesToast(song.title, this._chimesDurationSec(song));
     if (announce) {
       this.addChat('CHIMES', `McGraw Tower ringing: ${song.title}.`, true);
     }
@@ -1452,8 +1552,22 @@ export class CampusHUD {
       e.currentTarget?.blur?.();
     });
     document.getElementById('btn-tour-auto')?.addEventListener('click', (e) => {
-      this.toggleTourAuto();
+      this.toggleTourPause();
       e.currentTarget?.blur?.();
+    });
+    this._el.tourCard?.addEventListener('keydown', (e) => {
+      if (!this.tourActive || this.photoMode) return;
+      if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.player?.keys) this.player.keys.ArrowLeft = false;
+        this.prevTourStop();
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.player?.keys) this.player.keys.ArrowRight = false;
+        this.nextTourStop();
+      }
     });
 
     // Cinematic Flyover Reel toggle & exit buttons
@@ -1752,6 +1866,21 @@ export class CampusHUD {
     // Building Search Command Palette triggers & local keyboard navigation
     this._bindSearchPalette();
 
+    // Capture-phase Tour keyboard guards so Space / Left / Right never leak into player movement
+    window.addEventListener('keydown', (e) => {
+      if (!this.tourActive || this.photoMode || e.metaKey || e.ctrlKey || e.altKey) return;
+      const activeEl = document.activeElement;
+      const tag = activeEl?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space' && !this._hasOpenModalOrSettings()) {
+        if (tag === 'BUTTON') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.player?.keys) this.player.keys.Space = false;
+        if (!e.repeat) this.toggleTourPause();
+      }
+    }, true);
+
     // Global hotkeys
     window.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
@@ -1813,6 +1942,7 @@ export class CampusHUD {
       } else if (e.code === 'BracketLeft') {
         if (this.tourActive) {
           e.preventDefault();
+          e.stopPropagation();
           this.prevTourStop();
         } else if (this.photoMode) {
           e.preventDefault();
@@ -1821,6 +1951,7 @@ export class CampusHUD {
       } else if (e.code === 'BracketRight') {
         if (this.tourActive) {
           e.preventDefault();
+          e.stopPropagation();
           this.nextTourStop();
         } else if (this.photoMode) {
           e.preventDefault();
@@ -1878,10 +2009,14 @@ export class CampusHUD {
       } else if (e.code === 'Escape') {
         if (this.photoMode) {
           this.togglePhotoMode(false);
+        } else if (this._hasOpenModalOrSettings()) {
+          this._closeAllModals();
         } else if (this.tourActive) {
           this.stopTour();
+        } else if (window.__CORNELL__?.isFlyoverActive?.()) {
+          window.__CORNELL__.stopFlyover?.();
+          this._syncFlyoverUI(false);
         }
-        this._closeAllModals();
       }
     });
   }
@@ -2957,12 +3092,17 @@ export class CampusHUD {
   }
 
   _syncTourAutoUI() {
+    const paused = Boolean(this.tourPaused || !this.tourAuto);
     if (this._el.tourAutoBtn) {
-      this._setText('tourAutoBtn', this.tourAuto ? 'AUTO: ON' : 'AUTO: OFF');
-      this._el.tourAutoBtn.classList.toggle('active', this.tourAuto);
-      this._el.tourAutoBtn.setAttribute('aria-pressed', String(this.tourAuto));
+      this._setText('tourAutoBtn', paused ? '▶ RESUME' : '⏸ PAUSE');
+      this._el.tourAutoBtn.classList.toggle('active', !paused);
+      this._el.tourAutoBtn.classList.toggle('paused', paused);
+      this._el.tourAutoBtn.setAttribute('aria-pressed', String(paused));
+      this._el.tourAutoBtn.setAttribute('aria-label', paused ? 'Resume Guided Tour' : 'Pause Guided Tour');
     }
-    if (!this.tourAuto && this._el.tourProgressFill) {
+    this._el.tourCard?.classList.toggle('paused', this.tourActive && paused);
+    this._el.tourProgressFill?.classList.toggle('paused', this.tourActive && paused);
+    if (!this.tourActive && this._el.tourProgressFill) {
       this._setStyle('tourProgressFill', 'transform', 'scaleX(0)');
     }
   }
@@ -2971,6 +3111,8 @@ export class CampusHUD {
     this._stopFlyoverIfActive();
     this._closeAllModals();
     this.tourActive = true;
+    this.tourAuto = true;
+    this.tourPaused = false;
     this._tourAutoElapsed = 0;
     document.body.classList.add('tour-active');
     this._el.tourBtn?.classList.add('active');
@@ -2990,7 +3132,21 @@ export class CampusHUD {
     this.player.teleport(stop.x, stop.z, stop.yaw);
     this._tourTargetPitch = stop.pitch;
     if (stop.chimes && this.audio?.playChimes) {
-      this.audio.playChimes();
+      const rawTitle = this.audio.playChimes();
+      const activeInfo = this.audio?.getActiveChimesInfo?.();
+      if (activeInfo?.startedAt) {
+        this._lastAudioChimeStartedAt = activeInfo.startedAt;
+      }
+      const titleMap = {
+        'Alma Mater': "Far Above Cayuga's Waters",
+        'Evening Song': 'Cornell Evening Song',
+        'Jennie McGraw Rag': 'Jennie McGraw Rag',
+      };
+      const displayTitle = activeInfo?.title || titleMap[rawTitle] || rawTitle || "Far Above Cayuga's Waters";
+      const dur = (Number.isFinite(activeInfo?.duration) && activeInfo.duration > 0.5)
+        ? activeInfo.duration
+        : ((Number.isFinite(activeInfo?.durationSec) && activeInfo.durationSec > 0.5) ? activeInfo.durationSec : 9.5);
+      this.showChimesToast(displayTitle, dur, 'McGraw Tower · 21-Bell Carillon');
     }
     this._setText('tourStep', `STOP ${next + 1} / ${total}`);
     this._setText('tourTitle', stop.title);
@@ -3017,8 +3173,10 @@ export class CampusHUD {
 
   stopTour() {
     if (!this.tourActive) return;
+    this._blurInsideModal(this._el.tourCard);
     this.tourActive = false;
     this.tourAuto = false;
+    this.tourPaused = false;
     this._tourAutoElapsed = 0;
     this._tourTargetPitch = null;
     document.body.classList.remove('tour-active');
@@ -3028,10 +3186,15 @@ export class CampusHUD {
     this._syncTourAutoUI();
   }
 
-  toggleTourAuto() {
-    this.tourAuto = !this.tourAuto;
-    this._tourAutoElapsed = 0;
+  toggleTourPause() {
+    if (!this.tourActive) return;
+    this.tourPaused = !this.tourPaused;
+    this.tourAuto = !this.tourPaused;
     this._syncTourAutoUI();
+  }
+
+  toggleTourAuto() {
+    this.toggleTourPause();
   }
 
   _minimapClientToWorld(clientX, clientY) {
@@ -3900,10 +4063,10 @@ export class CampusHUD {
         k.KeyW || k.KeyA || k.KeyS || k.KeyD ||
         k.ArrowUp || k.ArrowDown || k.ArrowLeft || k.ArrowRight
       );
-      if (!this.player.dragging && !moving) {
+      if (!this.tourPaused && !this.player.dragging && !moving) {
         this.player.camYaw += dt * 0.11;
       }
-      if (this.tourAuto && !this.photoMode) {
+      if (this.tourAuto && !this.tourPaused && !this.photoMode) {
         this._tourAutoElapsed += dt;
         const ratio = Math.min(1, this._tourAutoElapsed / TOUR_AUTO_SECONDS);
         if (this._el.tourProgressFill) {
@@ -3913,6 +4076,21 @@ export class CampusHUD {
           this.nextTourStop();
         }
       }
+    }
+
+    // Live McGraw Chimes Now-Playing badge polling (zero-alloc) & progress bar
+    const chimeInfo = this.audio?.getActiveChimesInfo?.();
+    if (chimeInfo && chimeInfo.startedAt && chimeInfo.startedAt !== this._lastAudioChimeStartedAt) {
+      this._lastAudioChimeStartedAt = chimeInfo.startedAt;
+      const dur = (Number.isFinite(chimeInfo.duration) && chimeInfo.duration > 0.5)
+        ? chimeInfo.duration
+        : ((Number.isFinite(chimeInfo.durationSec) && chimeInfo.durationSec > 0.5) ? chimeInfo.durationSec : 8.5);
+      const sub = chimeInfo.subText || (chimeInfo.source === 'hourly' ? 'McGraw Tower · Top-of-Hour Carillon' : undefined);
+      this.showChimesToast(chimeInfo.title || "Far Above Cayuga's Waters", dur, sub);
+    }
+    if (this._chimesToastActive && this._el.chimesToastFill) {
+      const ratio = Math.min(1, Math.max(0, (performance.now() - this._chimesToastStartedAt) / (this._chimesToastDuration * 1000)));
+      this._setStyle('chimesToastFill', 'transform', `scaleX(${ratio.toFixed(4)})`);
     }
 
     // Live GPS coordinates

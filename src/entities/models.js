@@ -1854,6 +1854,7 @@ export function createBikeModel() {
     bodyGroup,
     steerGroup,
     wheels: bikeWheels,
+    wheelbase: { halfTrack: 0.35, frontZ: 0.58, rearZ: 0.58 },
   };
 }
 
@@ -3568,6 +3569,7 @@ export function createDragonRocketModel() {
     group,
     bodyGroup,
     wheels: dragonWheels,
+    wheelbase: { halfTrack: 0.42, frontZ: 0.92, rearZ: 0.86 },
     flameL,
     flameR,
   };

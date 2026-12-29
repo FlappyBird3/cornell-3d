@@ -4345,6 +4345,13 @@ export function buildRegion(ctx) {
       const tierYs = [3.4, 5.7, 8.0, towerH - 0.9];
       for (const ty of tierYs) {
         addBox(bridge, 4.1, 0.34, 0.34, mat.charcoal, 0, ty, tz, true);
+        // Riveted steel gusset plates & diagonal corner brackets at portal cross-beam joints
+        for (const gx of [-1.56, 1.56]) {
+          const gSign = Math.sign(gx);
+          addBox(bridge, 0.38, 0.38, 0.48, mat.jetBlack, gx, ty - 0.14, tz, false);
+          const brk = addBox(bridge, 0.48, 0.11, 0.20, mat.charcoal, gx - gSign * 0.16, ty - 0.36, tz, false);
+          brk.rotation.z = gSign * 0.78;
+        }
       }
       // 3 vertical tiers of diagonal lattice X-bracing
       for (let tIdx = 0; tIdx < tierYs.length - 1; tIdx++) {
@@ -4535,6 +4542,75 @@ export function buildRegion(ctx) {
     bridge.add(suspSign);
 
     group.add(bridge);
+
+    // Grounded bluestone gorge-rim viewing balcony bump-out east of south approach at (-19.5, -409.5)
+    {
+      const bx = -19.5;
+      const bz = -409.5;
+      const bw = 4.2;
+      const bd = 2.6;
+      const cornerHs = [
+        getH(bx, bz),
+        getH(bx - bw * 0.5, bz - bd * 0.5),
+        getH(bx + bw * 0.5, bz - bd * 0.5),
+        getH(bx - bw * 0.5, bz + bd * 0.5),
+        getH(bx + bw * 0.5, bz + bd * 0.5),
+      ];
+      const minCornerH = Math.min(...cornerHs);
+      const maxCornerH = Math.max(...cornerHs);
+      const balTopY = Math.max(maxCornerH + 0.14, deckY - 0.2);
+      const footBotY = minCornerH - 3.8;
+      const footH = Math.max(4.0, (balTopY - 0.22) - footBotY);
+
+      const bal = new THREE.Group();
+      bal.position.set(bx, balTopY, bz);
+      addBox(bal, bw - 0.2, footH, bd - 0.2, mat.llenroc, 0, (footBotY - balTopY) + footH * 0.5, 0, true);
+      addBox(bal, bw, 0.24, bd, mat.bluestone, 0, -0.12, 0, true);
+      addBox(bal, bw + 0.16, 0.10, bd + 0.16, mat.limestone, 0, -0.02, 0, false);
+
+      // Black-steel 4-cable safety railing along north, east, and west gorge edges
+      const railYs = [1.32, 1.02, 0.70, 0.36];
+      for (let ri = 0; ri < railYs.length; ri++) {
+        const ry = railYs[ri];
+        const rMat = ri === 0 ? mat.jetBlack : mat.steel;
+        const th = ri === 0 ? 0.08 : 0.04;
+        addBox(bal, bw - 0.16, th, th, rMat, 0, ry, -bd * 0.5 + 0.10, false);
+        for (const sx of [-bw * 0.5 + 0.10, bw * 0.5 - 0.10]) {
+          addBox(bal, th, th, bd - 0.16, rMat, sx, ry, 0, false);
+        }
+      }
+      for (const px of [-bw * 0.5 + 0.10, -0.7, 0.7, bw * 0.5 - 0.10]) {
+        addBox(bal, 0.075, 1.32, 0.075, mat.jetBlack, px, 0.66, -bd * 0.5 + 0.10, false);
+      }
+      for (const sx of [-bw * 0.5 + 0.10, bw * 0.5 - 0.10]) {
+        addBox(bal, 0.075, 1.32, 0.075, mat.jetBlack, sx, 0.66, bd * 0.5 - 0.10, false);
+      }
+
+      // Warm-timber viewing bench facing the lower Fall Creek cascade at (-10, -435)
+      const vBench = new THREE.Group();
+      vBench.position.set(-0.65, 0, 0.45);
+      vBench.rotation.y = -0.34;
+      addBox(vBench, 1.85, 0.08, 0.50, mat.timberWarm, 0, 0.48, 0, true);
+      addBox(vBench, 1.85, 0.36, 0.06, mat.timberWarm, 0, 0.76, 0.24, true);
+      for (const lx of [-0.74, 0.74]) {
+        addBox(vBench, 0.08, 0.48, 0.46, mat.jetBlack, lx, 0.24, 0, false);
+      }
+      bal.add(vBench);
+
+      // Angled dark-bronze gorge geology plaque
+      const geoLect = new THREE.Group();
+      geoLect.position.set(1.25, 0, -0.82);
+      geoLect.rotation.y = 0.22;
+      addCyl(geoLect, 0.045, 0.06, 0.94, 8, mat.jetBlack, 0, 0.47, 0, false);
+      const geoPlaque = makeSignPanel(0.84, 0.42, 'FALL CREEK GORGE · DEVONIAN SHALE', '#2a2117', '#ebd39e', 448, 160, mat.darkBronze);
+      geoPlaque.position.set(0, 0.98, 0);
+      geoPlaque.rotation.x = -0.56;
+      geoLect.add(geoPlaque);
+      bal.add(geoLect);
+
+      group.add(bal);
+    }
+
     anchors.suspensionBridge = new THREE.Vector3(x, deckY + 3, z);
     return { yMid, deckY };
   }
@@ -4554,6 +4630,17 @@ export function buildRegion(ctx) {
       // Stepped Ithaca shale gorge ledges (sunk 4m into gorge floor)
       addBox(cascade, width + 5.5, dropH + 4.0, 6.0, mat.gorgeStone, 0, (dropH - 4.0) / 2, -3.2, true);
       addBox(cascade, width + 3.2, dropH * 0.55 + 3.0, 4.4, mat.gorgeStone, 0, (dropH * 0.55 - 3.0) / 2, -1.0, true);
+      // Darkened wet-sheen Devonian shale overhang ledges & damp collar above plunge pool
+      const wetShaleMat = new THREE.MeshStandardMaterial({
+        color: 0x2a2d32,
+        roughness: 0.28,
+        metalness: 0.08,
+      });
+      addBox(cascade, width + 4.0, 1.05, 1.45, wetShaleMat, 0, dropH - 0.55, 0.35, true);
+      addBox(cascade, width + 3.6, 1.45, 1.10, wetShaleMat, 0, 0.72, 0.65, false);
+      for (const sx of [-(width * 0.5 + 1.1), width * 0.5 + 1.1]) {
+        addBox(cascade, 1.9, dropH * 0.65, 2.2, wetShaleMat, sx, dropH * 0.32, 0.55, true);
+      }
 
       // Shimmering white-cyan waterfall sheets
       for (let i = 0; i < sheetCount; i++) {
@@ -4570,6 +4657,29 @@ export function buildRegion(ctx) {
       const pool = new THREE.Mesh(new THREE.CylinderGeometry(width * 0.68, width * 0.72, 0.35, 12), mat.lakeWater);
       pool.position.set(0, -0.1, 3.6);
       cascade.add(pool);
+
+      // Instanced mossy creek-bed boulders grounded around plunge pool perimeter (clear of waterfall sheets)
+      {
+        const bCount = 12;
+        const mossyMat = new THREE.MeshStandardMaterial({ color: 0x3b4838, roughness: 0.52, metalness: 0.04 });
+        const bInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.75, 0), mossyMat, bCount);
+        const bDummy = new THREE.Object3D();
+        const pRad = width * 0.68;
+        for (let bi = 0; bi < bCount; bi++) {
+          const ang = -0.35 + (bi / (bCount - 1)) * (Math.PI + 0.70);
+          const rr = pRad * (0.94 + (bi % 3) * 0.10);
+          const bxP = Math.cos(ang) * rr;
+          const bzP = 3.6 + Math.sin(ang) * rr * 0.86;
+          const sc = 0.72 + (bi % 4) * 0.22;
+          bDummy.position.set(bxP, -0.08 + (bi % 2) * 0.12, bzP);
+          bDummy.rotation.set(bi * 0.5, bi * 1.1, 0.2);
+          bDummy.scale.set(sc * 1.25, sc * 0.62, sc);
+          bDummy.updateMatrix();
+          bInst.setMatrixAt(bi, bDummy.matrix);
+        }
+        bInst.instanceMatrix.needsUpdate = true;
+        cascade.add(bInst);
+      }
 
       for (let i = 0; i < 4; i++) {
         const fx = -width * 0.38 + (i / 3) * (width * 0.76);
@@ -4678,6 +4788,14 @@ export function buildRegion(ctx) {
     const strapTransforms = [];
     const boltPositions = [];
     const kneeTransforms = [];
+    const soffitGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xffd596,
+      emissive: 0xffad42,
+      emissiveIntensity: 0.16,
+      roughness: 0.32,
+      metalness: 0.08,
+    });
+    signMaterials.push(soffitGlowMat);
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs;
       const t1 = (i + 1) / segs;
@@ -4694,6 +4812,17 @@ export function buildRegion(ctx) {
       plank.rotation.x = tilt;
       const rib = addBox(bridge, 2.8, 0.78, len, mat.limestone, 0, (y0 + y1) / 2 - 0.54, (z0 + z1) / 2, true);
       rib.rotation.x = tilt;
+      // Weathered timber deck-plank end-cap fascia boards along x = ±1.80
+      for (const fx of [-1.80, 1.80]) {
+        const fascia = addBox(bridge, 0.08, 0.32, len, mat.timberDark, fx, (y0 + y1) / 2, (z0 + z1) / 2, false);
+        fascia.rotation.x = tilt;
+      }
+      // Subtle dusk-responsive warm under-arch reflection glow strips tucked along central arch soffit (0 PointLights)
+      if (i >= 3 && i <= segs - 4) {
+        const tm = (t0 + t1) * 0.5;
+        const glowStrip = addBox(bridge, 2.1, 0.05, len * 0.92, soffitGlowMat, 0, yDeck(tm) - 0.96, (z0 + z1) / 2, false);
+        glowStrip.rotation.x = tilt;
+      }
 
       // Iron strap-plates with bolt bosses at each deck-rib joint + diagonal timber knee-braces beneath deck overhang
       for (const side of [-1, 1]) {
@@ -4814,6 +4943,18 @@ export function buildRegion(ctx) {
     }
     beebe.add(bridge);
 
+    // Paired Llenroc stone trailhead bollards with Cornell Botanic Gardens orange-blaze bands at both Sackett approach ends
+    for (const dir of [-1, 1]) {
+      const bz = sz + dir * (span / 2 + 4.0);
+      for (const bxOff of [-2.15, 2.15]) {
+        const bx = sx + bxOff;
+        const by = getH(bx, bz);
+        addBox(beebe, 0.42, 1.38, 0.42, mat.llenroc, bx, by + 0.28, bz, true);
+        addBox(beebe, 0.45, 0.18, 0.45, mat.trailBlaze, bx, by + 0.78, bz, false);
+        addBox(beebe, 0.48, 0.10, 0.48, mat.limestone, bx, by + 1.02, bz, false);
+      }
+    }
+
     // Sackett Footbridge trailhead signs on both dry banks (North Campus & Botanic Gardens)
     addMonumentSign(beebe, sx - 4.8, sz - span / 2 - 3.5, 0.18, 'SACKETT FOOTBRIDGE · BEEBE LAKE TRAIL', '#2B2B2B', '#FFFFFF', 4.6);
     addMonumentSign(beebe, sx + 4.8, sz + span / 2 + 3.5, Math.PI - 0.15, 'CORNELL BOTANIC GARDENS · SACKETT BRIDGE', '#2B2B2B', '#FFFFFF', 4.8);
@@ -4834,6 +4975,28 @@ export function buildRegion(ctx) {
       const cx = Math.cos(ang) * 3.7;
       const cz = Math.sin(ang) * 3.7;
       addCyl(gazebo, 0.15, 0.17, 3.3, 8, mat.crispWhite, cx, 2.05, cz, true);
+      // Crisp white wooden lattice corner knee-brackets under the Carnelian roof eaves
+      const tanX = -Math.sin(ang);
+      const tanZ = Math.cos(ang);
+      for (const side of [-1, 1]) {
+        const kb = addBox(gazebo, 0.08, 0.62, 0.10, mat.crispWhite, cx + tanX * side * 0.28, 3.38, cz + tanZ * side * 0.28, false);
+        kb.rotation.y = -ang;
+        kb.rotation.x = side * 0.72;
+      }
+      // Octagonal cedar perimeter bench inside the columns (leaving bay 0 open for entry)
+      if (i > 0) {
+        const nextAng = ((i + 1) / 8) * Math.PI * 2;
+        const midAng = (ang + nextAng) * 0.5;
+        const bx = Math.cos(midAng) * 3.18;
+        const bz = Math.sin(midAng) * 3.18;
+        const segW = 2 * 3.18 * Math.sin(Math.PI / 8) - 0.16;
+        const seat = addBox(gazebo, segW, 0.08, 0.48, mat.timberWarm, bx, 0.92, bz, true);
+        seat.rotation.y = -midAng + Math.PI / 2;
+        const back = addBox(gazebo, segW, 0.34, 0.06, mat.timberWarm, Math.cos(midAng) * 3.40, 1.18, Math.sin(midAng) * 3.40, false);
+        back.rotation.y = -midAng + Math.PI / 2;
+        const leg = addBox(gazebo, 0.14, 0.42, 0.42, mat.crispWhite, bx, 0.68, bz, false);
+        leg.rotation.y = -midAng + Math.PI / 2;
+      }
     }
     const gRoof = new THREE.Mesh(new THREE.ConeGeometry(4.85, 2.7, 8), mat.carnelian);
     gRoof.position.y = 5.05;
@@ -4885,6 +5048,19 @@ export function buildRegion(ctx) {
         for (const sxB of [-0.78, 0.78]) addBox(deck, 0.08, 0.5, 0.52, mat.weatherSteel, bx + sxB, 0.48, -0.82, false);
       }
       addLampPost(deck, 3.25, 0.28, -1.65, 3.8);
+      // Weathered-bronze binocular viewfinder pedestal facing across Beebe Lake
+      {
+        const vf = new THREE.Group();
+        vf.position.set(2.05, 0.28, 1.42);
+        addCyl(vf, 0.16, 0.20, 0.12, 8, mat.darkBronze, 0, 0.06, 0, false);
+        addCyl(vf, 0.06, 0.085, 1.08, 8, mat.darkBronze, 0, 0.62, 0, true);
+        addBox(vf, 0.24, 0.12, 0.16, mat.darkBronze, 0, 1.20, 0, false);
+        for (const bx of [-0.07, 0.07]) {
+          const b = addCyl(vf, 0.048, 0.06, 0.36, 8, mat.darkBronze, bx, 1.28, 0.06, false);
+          b.rotation.x = Math.PI / 2 - 0.12;
+        }
+        deck.add(vf);
+      }
       beebe.add(deck);
     }
 
@@ -4933,7 +5109,86 @@ export function buildRegion(ctx) {
       for (const sxB of [-0.82, 0.82]) addBox(japes, 0.08, 0.5, 0.52, mat.darkBronze, 2.5 + sxB, 0.48, -1.22, false);
       addLampPost(japes, 3.85, 0.28, -2.1, 3.8);
 
+      // Coiled mooring rope & crossed wooden canoe paddles leaning against the Japes Lodge canoe rack
+      {
+        const ropeGeo = new THREE.TorusGeometry(0.22, 0.042, 6, 14);
+        for (let r = 0; r < 3; r++) {
+          const coil = new THREE.Mesh(ropeGeo, mat.timberWarm);
+          coil.position.set(0.55, 0.32 + r * 0.072, -1.55);
+          coil.rotation.x = Math.PI / 2;
+          japes.add(coil);
+        }
+        for (const [tiltZ, ox] of [[0.24, 0.22], [-0.24, 0.48]]) {
+          const paddle = new THREE.Group();
+          paddle.position.set(ox, 0.98, -0.78);
+          paddle.rotation.z = tiltZ;
+          paddle.rotation.x = -0.18;
+          addCyl(paddle, 0.022, 0.022, 1.48, 6, mat.timberWarm, 0, 0, 0, false);
+          addBox(paddle, 0.17, 0.46, 0.028, mat.timberWarm, 0, -0.52, 0, false);
+          addBox(paddle, 0.175, 0.09, 0.032, mat.carnelian, 0, -0.68, 0, false);
+          japes.add(paddle);
+        }
+      }
+
       beebe.add(japes);
+    }
+
+    // Shoreline cattail/reed clusters (InstancedMesh) & 6 weathered fallen driftwood logs strictly on dry bank contours
+    {
+      const reedAnchors = [
+        [510, -474], [526, -475], [542, -476], [566, -475], [600, -474], [626, -471],
+        [654, -468], [685, -462], [718, -452], [752, -438], [786, -422], [818, -404],
+        [842, -404], [816, -350], [842, -350], [770, -342], [720, -334], [660, -330],
+        [616, -329], [574, -329], [540, -332], [505, -336],
+      ];
+      const stalksPerCluster = 3;
+      const reedCount = reedAnchors.length * stalksPerCluster;
+      const stalkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.032, 1.25, 5), mat.foliageDark || mat.moss || mat.timberDark, reedCount);
+      const headInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.042, 0.042, 0.24, 6), mat.timberDark, reedCount);
+      const rDummy = new THREE.Object3D();
+      let ri = 0;
+      for (const [rx, rz] of reedAnchors) {
+        const baseH = getH(rx, rz);
+        for (let k = 0; k < stalksPerCluster; k++) {
+          const ox = (k - 1) * 0.26;
+          const oz = ((k * 7) % 3 - 1) * 0.22;
+          const h = 0.85 + ((ri * 5) % 4) * 0.14;
+          rDummy.position.set(rx + ox, baseH + 0.52 * h, rz + oz);
+          rDummy.rotation.set(((k % 2) - 0.5) * 0.16, k * 1.1, (k - 1) * 0.12);
+          rDummy.scale.set(1, h, 1);
+          rDummy.updateMatrix();
+          stalkInst.setMatrixAt(ri, rDummy.matrix);
+          rDummy.position.set(rx + ox, baseH + 1.06 * h, rz + oz);
+          rDummy.scale.set(1, 1, 1);
+          rDummy.updateMatrix();
+          headInst.setMatrixAt(ri, rDummy.matrix);
+          ri++;
+        }
+      }
+      stalkInst.instanceMatrix.needsUpdate = true;
+      headInst.instanceMatrix.needsUpdate = true;
+      beebe.add(stalkInst);
+      beebe.add(headInst);
+
+      // 6 weathered fallen driftwood logs grounded on dry north/south bank contours
+      const logSpots = [
+        [518, -475, 2.8, 0.25],
+        [632, -470, 3.2, -0.32],
+        [744, -442, 2.6, 0.48],
+        [818, -349, 2.9, -0.18],
+        [648, -330, 3.1, 0.22],
+        [562, -330, 2.7, -0.28],
+      ];
+      for (const [lx, lz, lLen, lRot] of logSpots) {
+        const ly = getH(lx, lz);
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, lLen, 7), mat.timberDark);
+        log.position.set(lx, ly + 0.12, lz);
+        log.rotation.z = Math.PI / 2;
+        log.rotation.y = lRot;
+        log.castShadow = true;
+        log.receiveShadow = true;
+        beebe.add(log);
+      }
     }
 
     // 3c. Five Beebe Lake Natural Area Orange-Blaze Trailhead Posts with Directional Plaques
@@ -6380,11 +6635,13 @@ export function buildRegion(ctx) {
         s.mesh.scale.x = 0.96 + 0.06 * Math.cos(t * (flowSpeed * 0.8) + s.phase);
       }
 
-      // 2. Rising gorge & spillway mist puffs
+      // 2. Rising gorge & spillway mist puffs with bounded lateral wind-drift modulation
       for (const p of mistPuffs) {
         const cycle = ((t * (isRain ? 0.55 : 0.36) + p.phase) % 1 + 1) % 1;
+        const driftScale = isRain ? 0.58 : 0.38;
         p.mesh.position.y = p.baseY + cycle * p.riseH;
-        p.mesh.position.x = p.baseX + Math.sin(t * 1.1 + p.phase) * 0.45;
+        p.mesh.position.x = p.baseX + Math.sin(t * 1.1 + p.phase) * 0.45 + Math.sin(t * 0.52 + p.phase * 0.7) * driftScale;
+        p.mesh.position.z = p.baseZ + Math.cos(t * 0.74 + p.phase * 1.3) * driftScale;
         const sc = 0.55 + Math.sin(cycle * Math.PI) * 1.15;
         p.mesh.scale.setScalar(sc);
       }

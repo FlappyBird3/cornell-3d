@@ -244,6 +244,21 @@
       <div class="tel-cell"><span class="tel-lbl">ALT</span><span class="tel-val"><span id="tel-agl">0 m</span> <span class="tel-unit">AGL</span></span><span class="tel-unit" id="tel-msl">-- m MSL</span></div>
     </div>
 
+    <!-- Live McGraw Tower Chimes Now-Playing Toast -->
+    <div id="chimes-toast" role="status" aria-live="polite" aria-atomic="true">
+      <div class="chimes-toast-row">
+        <span class="chimes-toast-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </span>
+        <div class="chimes-toast-copy">
+          <div class="chimes-toast-kicker">MCGRAW CHIMES · NOW PLAYING</div>
+          <span id="chimes-toast-title">Far Above Cayuga's Waters</span>
+          <span id="chimes-toast-sub">McGraw Tower · 21-Bell Carillon</span>
+        </div>
+      </div>
+      <div class="chimes-toast-bar"><div id="chimes-toast-fill"></div></div>
+    </div>
+
     <!-- Left Campus Chat -->
     <div id="campus-chat">
       <div class="chat-header">
@@ -309,21 +324,21 @@
       <div class="tour-head">
         <div class="tour-head-left">
           <span class="tour-kicker">GUIDED CAMPUS TOUR</span>
-          <span class="tour-step" id="tour-step">STOP 1 / 8</span>
+          <span class="tour-step" id="tour-step" aria-live="polite" aria-atomic="true">STOP 1 / 8</span>
         </div>
-        <div class="tour-dots" id="tour-dots"></div>
+        <div class="tour-dots" id="tour-dots" role="group" aria-label="Tour Stops"></div>
         <button type="button" class="tour-close" id="btn-tour-close" title="Exit Guided Tour (Esc)" aria-label="Exit Guided Tour">✕</button>
       </div>
       <div class="tour-body">
-        <div class="tour-title" id="tour-title">McGraw Tower</div>
+        <div class="tour-title" id="tour-title" aria-live="polite" aria-atomic="true">McGraw Tower</div>
         <div class="tour-meta" id="tour-meta">Built 1891 · 173 ft · Central Campus</div>
         <div class="tour-story" id="tour-story"></div>
       </div>
       <div class="tour-progress-wrap"><div id="tour-progress-fill"></div></div>
       <div class="tour-foot">
-        <button type="button" class="tour-btn" id="btn-tour-prev" title="Previous Stop ([)">◀ PREV</button>
-        <button type="button" class="tour-btn" id="btn-tour-auto" title="Toggle Auto-Advance">AUTO: OFF</button>
-        <button type="button" class="tour-btn primary" id="btn-tour-next" title="Next Stop (])">NEXT ▶</button>
+        <button type="button" class="tour-btn" id="btn-tour-prev" title="Previous Stop ([ / ←)">◀ PREV</button>
+        <button type="button" class="tour-btn" id="btn-tour-auto" data-role="tour-pause" aria-pressed="false" title="Pause / Resume Tour (Space)">⏸ PAUSE</button>
+        <button type="button" class="tour-btn primary" id="btn-tour-next" title="Next Stop (] / →)">NEXT ▶</button>
         <button type="button" class="tour-btn" id="btn-tour-exit" title="Exit Guided Tour (Esc)">EXIT</button>
       </div>
     </div>

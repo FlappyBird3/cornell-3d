@@ -274,6 +274,8 @@ export class AudioEngine {
     this._passingBusDist = 0;
     this._busWasDwelling = new Uint8Array(4);
     this._lastBusAirBrakeTime = -Infinity;
+    this._cyclistBellCooldowns = new Float64Array(16);
+    this._lastCyclistBellTime = -Infinity;
     this._altAboveGround = 0;
     this.lakeGain = null;
     this.lakeFilter = null;
@@ -298,6 +300,12 @@ export class AudioEngine {
     this._surfCacheWeather = '';
     this._surfCacheResult = 'grass';
     this.chimeEchoIn = null;
+    this.chimeEchoDelay = null;
+    this.chimeEchoDelay2 = null;
+    this.chimeEchoLp = null;
+    this.chimeEchoFeedback = null;
+    this.chimeEchoWet = null;
+    this._chimesNowPlaying = null;
     this.vehOsc = null;
     this.vehFilter = null;
     this.vehGain = null;
@@ -605,24 +613,31 @@ export class AudioEngine {
       .connect(this.masterGain);
     this.passingBusSrc.start();
 
-    // 5. Reusable McGraw Tower acoustic echo bus (0.26s delay + 1800Hz lowpass + 0.28 feedback)
+    // 5. Reusable McGraw Tower distance-reactive acoustic echo bus (0.26s + 0.41s valley tail)
     this.chimeEchoIn = this.ctx.createGain();
     this.chimeEchoIn.gain.value = 1.0;
-    const echoDelay = this.ctx.createDelay(1.0);
-    echoDelay.delayTime.value = 0.26;
-    const echoLp = this.ctx.createBiquadFilter();
-    echoLp.type = 'lowpass';
-    echoLp.frequency.value = 1800;
-    const echoFeedback = this.ctx.createGain();
-    echoFeedback.gain.value = 0.28;
-    const echoWet = this.ctx.createGain();
-    echoWet.gain.value = 0.28;
-    this.chimeEchoIn.connect(echoDelay);
-    echoDelay.connect(echoLp);
-    echoLp.connect(echoFeedback);
-    echoFeedback.connect(echoDelay);
-    echoLp.connect(echoWet);
-    echoWet.connect(this.masterGain);
+    this.chimeEchoDelay = this.ctx.createDelay(1.0);
+    this.chimeEchoDelay.delayTime.value = 0.26;
+    this.chimeEchoDelay2 = this.ctx.createDelay(1.0);
+    this.chimeEchoDelay2.delayTime.value = 0.41;
+    const echoTap2Gain = this.ctx.createGain();
+    echoTap2Gain.gain.value = 0.55;
+    this.chimeEchoLp = this.ctx.createBiquadFilter();
+    this.chimeEchoLp.type = 'lowpass';
+    this.chimeEchoLp.frequency.value = 1800;
+    this.chimeEchoFeedback = this.ctx.createGain();
+    this.chimeEchoFeedback.gain.value = 0.28;
+    this.chimeEchoWet = this.ctx.createGain();
+    this.chimeEchoWet.gain.value = 0.28;
+    this.chimeEchoIn.connect(this.chimeEchoDelay);
+    this.chimeEchoIn.connect(this.chimeEchoDelay2);
+    this.chimeEchoDelay.connect(this.chimeEchoLp);
+    this.chimeEchoDelay2.connect(echoTap2Gain);
+    echoTap2Gain.connect(this.chimeEchoLp);
+    this.chimeEchoLp.connect(this.chimeEchoFeedback);
+    this.chimeEchoFeedback.connect(this.chimeEchoDelay);
+    this.chimeEchoLp.connect(this.chimeEchoWet);
+    this.chimeEchoWet.connect(this.masterGain);
 
     // 6. Subtle continuous vehicle motion foley bus (zero per-frame node allocations)
     this.vehOsc = this.ctx.createOscillator();
@@ -1042,13 +1057,47 @@ export class AudioEngine {
     return score;
   }
 
-  playChimes(notes, gainScale = 1, delaySec = 0) {
+  _updateChimesAcousticDistance(playerPos, now) {
+    if (!playerPos || !this.chimeEchoWet || !this.chimeEchoFeedback || !this.chimeEchoLp) return 0;
+    const dx = (Number.isFinite(playerPos.x) ? playerPos.x : 0) - MCGRAW_TOWER_X;
+    const dz = (Number.isFinite(playerPos.z) ? playerPos.z : 0) - MCGRAW_TOWER_Z;
+    const dist = Math.hypot(dx, dz);
+    const distNorm = Math.max(0, Math.min(1, dist / 360));
+    const wetTarget = 0.18 + distNorm * (0.56 - 0.18);
+    const fbTarget = 0.22 + distNorm * (0.46 - 0.22);
+    const lpTarget = 2600 - distNorm * (2600 - 950);
+    this._smoothParam(this.chimeEchoWet.gain, wetTarget, now, 0.25);
+    this._smoothParam(this.chimeEchoFeedback.gain, fbTarget, now, 0.25);
+    this._smoothParam(this.chimeEchoLp.frequency, lpTarget, now, 0.25);
+    return dist;
+  }
+
+  getActiveChimesInfo() {
+    const info = this._chimesNowPlaying;
+    if (!info) return null;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const elapsedSec = (nowMs - info.startedAt) / 1000;
+    if (elapsedSec < 0 || elapsedSec > info.durationSec) return null;
+    return {
+      title: info.title,
+      startedAt: info.startedAt,
+      durationSec: info.durationSec,
+      elapsedSec,
+      remainingSec: Math.max(0, info.durationSec - elapsedSec),
+      distanceM: info.distanceM,
+    };
+  }
+
+  playChimes(notes, gainScale = 1, delaySec = 0, titleHint = null) {
     if (!this._ensure()) return;
     const now = this.ctx.currentTime;
     const scale = Math.max(0.02, Math.min(1.2, gainScale));
     const isAutoConcert = notes === undefined || notes === null;
     const score = isAutoConcert ? this._selectChimesScore() : notes;
     if (!score || !score.length) return;
+
+    const playerPos = typeof window !== 'undefined' ? window.__CORNELL__?.player?.pos : null;
+    const distM = playerPos ? this._updateChimesAcousticDistance(playerPos, now) : 0;
 
     // Route multi-phrase concerts through a trackable bus so retriggering crossfades cleanly over 0.12s
     const isConcert = isAutoConcert || score.length > 4;
@@ -1121,7 +1170,19 @@ export class AudioEngine {
       }
     }
 
-    return isAutoConcert ? CHIMES_TITLES.get(score) : undefined;
+    const namedTitle = CHIMES_TITLES.get(score);
+    if (isConcert || namedTitle || (typeof titleHint === 'string' && titleHint)) {
+      const resolvedTitle = namedTitle || (typeof titleHint === 'string' && titleHint) || 'McGraw Tower Chimes';
+      const totalDur = Math.max(1.5, (cursor - now) + 2.6);
+      this._chimesNowPlaying = {
+        title: resolvedTitle,
+        startedAt: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+        durationSec: totalDur,
+        distanceM: Math.round(distM),
+      };
+    }
+
+    return isAutoConcert ? namedTitle : undefined;
   }
 
   _fadeBus(bus, now, sec) {
@@ -1523,6 +1584,74 @@ export class AudioEngine {
     this._soundscapeState.weights.passingBus = weight;
   }
 
+  _playPassingCyclistBell(prox) {
+    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    const now = this.ctx.currentTime;
+    const p = Math.max(0.15, Math.min(1, Number.isFinite(prox) ? prox : 0.5));
+    const peak = Math.min(0.055, 0.016 + 0.036 * p);
+    const hitOffsets = [0, 0.115];
+    for (let h = 0; h < hitOffsets.length; h++) {
+      const t0 = now + hitOffsets[h];
+      const strikeGain = h === 0 ? peak : peak * 0.82;
+
+      const osc1 = this.ctx.createOscillator();
+      const g1 = this.ctx.createGain();
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(2150, t0);
+      g1.gain.setValueAtTime(0.0001, t0);
+      g1.gain.exponentialRampToValueAtTime(strikeGain, t0 + 0.004);
+      g1.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.36);
+      osc1.connect(g1).connect(this.masterGain);
+      osc1.start(t0);
+      osc1.stop(t0 + 0.38);
+
+      const osc2 = this.ctx.createOscillator();
+      const g2 = this.ctx.createGain();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(4320, t0);
+      g2.gain.setValueAtTime(0.0001, t0);
+      g2.gain.exponentialRampToValueAtTime(strikeGain * 0.38, t0 + 0.003);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+      osc2.connect(g2).connect(this.masterGain);
+      osc2.start(t0);
+      osc2.stop(t0 + 0.24);
+    }
+  }
+
+  // Nearest approaching campus cyclist within 16 m triggers a gentle, anti-spam metallic bicycle bell
+  _updatePassingCyclists(playerPos, _dt, now, inBikeMode) {
+    const cyclists = globalThis.__CORNELL_CYCLISTS__;
+    if (!cyclists || !cyclists.length || inBikeMode || this._altAboveGround >= 12) return;
+    if (now - this._lastCyclistBellTime < 10.0) return;
+
+    let nearest = -1;
+    let minDist = 16.0;
+    for (let i = 0; i < cyclists.length; i++) {
+      if (i < this._cyclistBellCooldowns.length && now < this._cyclistBellCooldowns[i]) continue;
+      const c = cyclists[i];
+      if (!c || c.speed <= 2.2) continue;
+      const dx = playerPos.x - c.x;
+      const dy = playerPos.y - c.y;
+      const dz = playerPos.z - c.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d >= minDist || d < 0.25) continue;
+      const horiz = Math.hypot(dx, dz) || 1;
+      const closing = (c.vx * dx + c.vz * dz) / horiz;
+      if (closing > 1.2) {
+        minDist = d;
+        nearest = i;
+      }
+    }
+    if (nearest >= 0) {
+      const prox = Math.max(0, Math.min(1, 1 - minDist / 16.0));
+      this._playPassingCyclistBell(prox);
+      this._lastCyclistBellTime = now;
+      if (nearest < this._cyclistBellCooldowns.length) {
+        this._cyclistBellCooldowns[nearest] = now + 22.0;
+      }
+    }
+  }
+
   updateAmbient(playerPos, dt) {
     const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
     if (cornell && !cornell.audio) cornell.audio = this;
@@ -1786,6 +1915,8 @@ export class AudioEngine {
     }
 
     this._updatePassingBus(playerPos, dt, nowCtx, cornell?.player?.mode === 'tcat');
+    this._updatePassingCyclists(playerPos, dt, nowCtx, cornell?.player?.mode === 'bike');
+    this._updateChimesAcousticDistance(playerPos, nowCtx);
 
     // 2. Soft throttled campus ambient life (spring songbirds, Arts/Ag Quad & Botanic Garden chorus, sparser autumn birds, silent in winter)
     this._lifeTimer -= dt;

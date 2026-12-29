@@ -602,6 +602,10 @@ export function optimizeStaticGroup(
       colorBaked,
       geometriesDisposed: 0,
       customShaderPreserved,
+      mergedBuckets: 0,
+      fallbackUnmerged: 0,
+      estimatedVertexBytes: 0,
+      drawCallReduction: 0,
     };
     return rootGroup;
   }
@@ -668,10 +672,10 @@ export function optimizeStaticGroup(
       const norm = normalizeGeometry(c.obj.geometry, c.obj.matrixWorld, needsUV);
       if (c.bakeColor) {
         const count = norm.attributes.position.count;
-        const colors = new Uint16Array(count * 3);
-        const r = Math.round(c.bakeColor.r * 65535);
-        const g = Math.round(c.bakeColor.g * 65535);
-        const b = Math.round(c.bakeColor.b * 65535);
+        const colors = new Uint8Array(count * 3);
+        const r = Math.max(0, Math.min(255, Math.round(c.bakeColor.r * 255)));
+        const g = Math.max(0, Math.min(255, Math.round(c.bakeColor.g * 255)));
+        const b = Math.max(0, Math.min(255, Math.round(c.bakeColor.b * 255)));
         for (let i = 0; i < colors.length; i += 3) {
           colors[i] = r;
           colors[i + 1] = g;
@@ -725,10 +729,24 @@ export function optimizeStaticGroup(
 
   let outputMeshes = 0;
   let outputShadowCasters = instancedShadowCasters;
+  let mergedBuckets = 0;
+  let fallbackUnmerged = 0;
+  let estimatedVertexBytes = 0;
 
   const addStaticMesh = (geom, bucket) => {
     geom.computeBoundingSphere();
     geom.computeBoundingBox();
+
+    if (geom.attributes) {
+      for (const attr of Object.values(geom.attributes)) {
+        if (attr?.array?.byteLength) {
+          estimatedVertexBytes += attr.array.byteLength;
+        }
+      }
+    }
+    if (geom.index?.array?.byteLength) {
+      estimatedVertexBytes += geom.index.array.byteLength;
+    }
 
     const mesh = new THREE.Mesh(geom, bucket.material);
     mesh.castShadow = bucket.castShadow;
@@ -759,14 +777,18 @@ export function optimizeStaticGroup(
       if (bucket.geoms.length > 1) {
         for (const g of bucket.geoms) g.dispose();
       }
+      mergedBuckets++;
       addStaticMesh(merged, bucket);
     } else {
       // Safe fallback: never silently drop meshes if mergeGeometries fails
+      fallbackUnmerged++;
       for (const g of bucket.geoms) {
         addStaticMesh(g, bucket);
       }
     }
   }
+
+  const drawCallReduction = Math.max(0, candidates.length - outputMeshes);
 
   rootGroup.userData.optimizerStats = {
     inputMeshes: candidates.length,
@@ -781,6 +803,10 @@ export function optimizeStaticGroup(
     colorBaked,
     geometriesDisposed,
     customShaderPreserved,
+    mergedBuckets,
+    fallbackUnmerged,
+    estimatedVertexBytes,
+    drawCallReduction,
   };
 
   return rootGroup;

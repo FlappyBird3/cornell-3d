@@ -225,8 +225,19 @@ function materialKey(mat, castShadow, receiveShadow) {
   const hasPerMatUniforms = Boolean(
     mat.uniforms || mat.userData?.uniforms || mat.userData?.shaderUniforms || mat.userData?.shader
   );
-  const shaderHook = (typeof mat.customProgramCacheKey === 'function' && mat.customProgramCacheKey !== BASE_PROGRAM_CACHE_KEY)
-    ? `${mat.customProgramCacheKey()}#fn${hasCustomCompile ? getShaderHookFnId(mat.onBeforeCompile) : 0}${hasPerMatUniforms ? `#${mat.uuid}` : ''}`
+  let rawProgramCacheKey = '';
+  if (typeof mat.customProgramCacheKey === 'function' && mat.customProgramCacheKey !== BASE_PROGRAM_CACHE_KEY) {
+    try {
+      const k = mat.customProgramCacheKey();
+      if (k !== undefined && k !== null && String(k).length > 0) {
+        rawProgramCacheKey = String(k);
+      }
+    } catch { /* fall back to uuid */ }
+  } else if (typeof mat.customProgramCacheKey === 'string' && mat.customProgramCacheKey.length > 0) {
+    rawProgramCacheKey = mat.customProgramCacheKey;
+  }
+  const shaderHook = rawProgramCacheKey
+    ? `${rawProgramCacheKey}#fn${hasCustomCompile ? getShaderHookFnId(mat.onBeforeCompile) : 0}${hasPerMatUniforms ? `#${mat.uuid}` : ''}`
     : (hasCustomShaderHook(mat) ? mat.uuid : 'std');
 
   return [
@@ -272,11 +283,11 @@ function flipNonIndexedWinding(geom) {
   const pos = geom.attributes.position;
   if (!pos || pos.count < 3) return;
   const triVertCount = pos.count - (pos.count % 3);
-  const attrNames = ['position', 'normal', 'uv', 'color'];
+  const attrNames = Object.keys(geom.attributes);
 
   for (const name of attrNames) {
     const attr = geom.attributes[name];
-    if (!attr) continue;
+    if (!attr || !attr.array) continue;
     const itemSize = attr.itemSize;
     const arr = attr.array;
     for (let i = 0; i < triVertCount; i += 3) {
@@ -292,23 +303,25 @@ function flipNonIndexedWinding(geom) {
   }
 }
 
-function normalizeGeometry(geom, matrixWorld, needsUV = true) {
+function normalizeGeometry(geom, matrixWorld, needsUV = true, preserveCustomAttrs = false) {
   const g = geom.index ? geom.toNonIndexed() : geom.clone();
   try {
-    return normalizeClonedGeometry(g, matrixWorld, needsUV);
+    return normalizeClonedGeometry(g, matrixWorld, needsUV, preserveCustomAttrs);
   } catch (err) {
     g.dispose();
     throw err;
   }
 }
 
-function normalizeClonedGeometry(g, matrixWorld, needsUV) {
+function normalizeClonedGeometry(g, matrixWorld, needsUV, preserveCustomAttrs = false) {
   const isMirrored = matrixWorld.determinant() < 0;
   g.applyMatrix4(matrixWorld);
 
-  for (const attr of Object.keys(g.attributes)) {
-    if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && attr !== 'color') {
-      g.deleteAttribute(attr);
+  if (!preserveCustomAttrs) {
+    for (const attr of Object.keys(g.attributes)) {
+      if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && attr !== 'color') {
+        g.deleteAttribute(attr);
+      }
     }
   }
 
@@ -510,9 +523,17 @@ export function optimizeStaticGroup(
       if (isMaterialProtectedFromDispose(mat)) continue;
       if ((inputMatUsage.get(mat) || 0) !== 1) continue;
       try {
+        const cachedFast = lambertCache.get(mat);
         mat.dispose();
         lambertCache.delete(mat);
         disposedMats.add(mat);
+        if (cachedFast && cachedFast !== mat && !retainedMats.has(cachedFast) && !disposedMats.has(cachedFast)) {
+          try {
+            cachedFast.dispose();
+            optimizerCachedMaterials.delete(cachedFast);
+            disposedMats.add(cachedFast);
+          } catch { /* ignore */ }
+        }
       } catch { /* ignore */ }
     }
     return disposedMats.size;
@@ -664,7 +685,21 @@ export function optimizeStaticGroup(
     const colorAttr = obj.geometry.attributes.color;
     const vcTag = bakeColor ? 'bake|' : colorAttr ? `vc${colorAttr.itemSize}|` : 'vc0|';
     const matIdTag = bakeColor ? `${mat.uuid}|` : '';
-    const baseKey = `ro${renderOrder}|${vcTag}${matIdTag}${materialKey(mat, castShadow, receiveShadow)}`;
+    let customAttrTag = '';
+    if (preserveShader) {
+      const extraAttrs = [];
+      for (const attrName of Object.keys(obj.geometry.attributes)) {
+        if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv' && attrName !== 'color') {
+          const a = obj.geometry.attributes[attrName];
+          extraAttrs.push(`${attrName}:${a?.itemSize ?? 0}`);
+        }
+      }
+      if (extraAttrs.length > 0) {
+        extraAttrs.sort();
+        customAttrTag = `ca[${extraAttrs.join(',')}]|`;
+      }
+    }
+    const baseKey = `ro${renderOrder}|${vcTag}${customAttrTag}${matIdTag}${materialKey(mat, castShadow, receiveShadow)}`;
 
     tmpCenter.copy(obj.geometry.boundingSphere.center).applyMatrix4(obj.matrixWorld);
     const cx = Number.isFinite(tmpCenter.x) ? tmpCenter.x : 0;
@@ -685,6 +720,7 @@ export function optimizeStaticGroup(
     candidates.push({
       obj,
       mat,
+      preserveShader,
       castShadow,
       receiveShadow,
       renderOrder,
@@ -787,7 +823,7 @@ export function optimizeStaticGroup(
 
     let norm = null;
     try {
-      norm = normalizeGeometry(c.obj.geometry, c.obj.matrixWorld, needsUV);
+      norm = normalizeGeometry(c.obj.geometry, c.obj.matrixWorld, needsUV, c.preserveShader);
       if (c.bakeColor) {
         const count = norm.attributes.position.count;
         const colors = new Uint8Array(count * 3);
@@ -908,6 +944,7 @@ export function optimizeStaticGroup(
       if (bucket.geoms.length > 1) {
         for (const g of bucket.geoms) g.dispose();
       }
+      bucket.geoms.length = 0;
       mergedBuckets++;
       addStaticMesh(merged, bucket);
     } else {
@@ -916,6 +953,7 @@ export function optimizeStaticGroup(
       for (const g of bucket.geoms) {
         addStaticMesh(g, bucket);
       }
+      bucket.geoms.length = 0;
     }
   }
 

@@ -120,7 +120,7 @@ const CARILLON_PARTIALS = [
 
 const MCGRAW_TOWER_X = -36.35;
 const MCGRAW_TOWER_Z = 47.79;
-const VALID_SEASONS = new Set(['spring', 'autumn', 'winter']);
+const VALID_SEASONS = new Set(['spring', 'summer', 'autumn', 'winter']);
 const CHIMES_TITLES = new Map([
   [CHIMES_ALMA_MATER, 'Alma Mater'],
   [CHIMES_EVENING_SONG, 'Evening Song'],
@@ -232,14 +232,19 @@ function pointNearSegment2D(px, pz, x0, z0, x1, z1, radius) {
 
 const DAY_BIRD_LEVEL = 0.62; // steady daytime chorus relative to the dawn peak
 const CRICKET_BED_MAX = 0.0055;
-const BIRD_SEASON = { spring: 1.0, autumn: 0.8, winter: 0 };
-const CRICKET_SEASON = { spring: 0.85, autumn: 1.0, winter: 0 };
-// Seasonal water: gain multipliers and filter brightness (spring meltwater, winter icy hush)
+const BIRD_SEASON = { spring: 1.0, summer: 0.95, autumn: 0.8, winter: 0 };
+const CRICKET_SEASON = { spring: 0.85, summer: 1.12, autumn: 1.0, winter: 0 };
+// Seasonal water: gain multipliers and filter brightness (spring meltwater, warm summer flow, winter icy hush)
 const WATER_SEASON = {
   spring: { gorge: 1.28, lake: 1.15, bright: 1.16 },
+  summer: { gorge: 0.95, lake: 1.05, bright: 1.04 },
   autumn: { gorge: 1.0, lake: 1.0, bright: 1.0 },
   winter: { gorge: 0.62, lake: 0.25, bright: 0.62 },
 };
+const FOLIAGE_SEASON = { spring: 0.9, summer: 1.05, autumn: 1.15, winter: 0.18 };
+const PINE_SEASON = { spring: 0.92, summer: 0.96, autumn: 1.0, winter: 1.05 };
+const MURMUR_SEASON = { spring: 1.0, summer: 0.92, autumn: 1.0, winter: 0.55 };
+const QUAD_BREEZE_SEASON = { spring: 1.0, summer: 0.94, autumn: 1.05, winter: 0.32 };
 
 function smooth01(a, b, v) {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
@@ -256,7 +261,7 @@ function resolveTimeHours(weather) {
 export class AudioEngine {
   constructor() {
     this.enabled = true;
-    this.season = 'autumn'; // 'spring' | 'autumn' | 'winter'
+    this.season = 'autumn'; // 'spring' | 'summer' | 'autumn' | 'winter'
     this._seasonExplicit = false;
     this.ctx = null;
     this.masterGain = null;
@@ -355,6 +360,18 @@ export class AudioEngine {
     this._ambientCheckAccum = 0;
     this._gorgeCheckAccum = 0;
     this._zoneSmooth = { gorge: 0, lake: 0, collegetown: 0, quad: 0, garden: 0, murmur: 0, pine: 0, campus: 1 };
+    this._seasonSmooth = {
+      birdMult: BIRD_SEASON.autumn,
+      cricketMult: CRICKET_SEASON.autumn,
+      waterGorge: WATER_SEASON.autumn.gorge,
+      waterLake: WATER_SEASON.autumn.lake,
+      waterBright: WATER_SEASON.autumn.bright,
+      foliageWeight: FOLIAGE_SEASON.autumn,
+      pineWeight: PINE_SEASON.autumn,
+      murmurMult: MURMUR_SEASON.autumn,
+      quadBreezeMult: QUAD_BREEZE_SEASON.autumn,
+      eveningCalm: 0,
+    };
     this._zonePresenceDuck = 1;
     this._lifeTimer = 2.8 + Math.random() * 2.5;
     this._hawkTimer = 12 + Math.random() * 15;
@@ -776,19 +793,39 @@ export class AudioEngine {
     return h < 12 ? 1 - smooth01(4.5, 6.5, h) : smooth01(18.5, 21, h);
   }
 
-  // Crossfades dawn chorus -> daytime birds -> dusk overlap -> night crickets from the continuous clock
+  _stepSeasonSmooth(weather, dt) {
+    const stepDt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.5)) : 0;
+    const alpha = stepDt > 0 ? 1 - Math.exp(-stepDt / 1.4) : 0;
+    if (alpha <= 0) return;
+    const season = this._getEffectiveSeason();
+    const water = WATER_SEASON[season] || WATER_SEASON.autumn;
+    const h = resolveTimeHours(weather);
+    const rawEvening = smooth01(17.0, 20.8, h);
+    const ss = this._seasonSmooth;
+    ss.birdMult += ((BIRD_SEASON[season] ?? 0) - ss.birdMult) * alpha;
+    ss.cricketMult += ((CRICKET_SEASON[season] ?? 0) - ss.cricketMult) * alpha;
+    ss.waterGorge += (water.gorge - ss.waterGorge) * alpha;
+    ss.waterLake += (water.lake - ss.waterLake) * alpha;
+    ss.waterBright += (water.bright - ss.waterBright) * alpha;
+    ss.foliageWeight += ((FOLIAGE_SEASON[season] ?? 1.0) - ss.foliageWeight) * alpha;
+    ss.pineWeight += ((PINE_SEASON[season] ?? 1.0) - ss.pineWeight) * alpha;
+    ss.murmurMult += ((MURMUR_SEASON[season] ?? 1.0) - ss.murmurMult) * alpha;
+    ss.quadBreezeMult += ((QUAD_BREEZE_SEASON[season] ?? 1.0) - ss.quadBreezeMult) * alpha;
+    ss.eveningCalm += (rawEvening - ss.eveningCalm) * alpha;
+  }
+
+  // Crossfades dawn chorus -> daytime birds -> golden-hour overlap -> evening crickets from the continuous clock
   _updateLifeWeights(weather) {
     const h = resolveTimeHours(weather);
     this._timeHours = h;
-    const season = this._getEffectiveSeason();
     const dry = weather?.weather === 'rain' ? 0 : Math.max(0, 1 - this._rainLevel / 0.05);
     const dawn = smooth01(4.4, 5.4, h) * (1 - smooth01(7.25, 8.25, h));
-    const daylight = smooth01(4.4, 5.4, h) * (1 - smooth01(17.5, 19.75, h));
-    const night = h < 12 ? 1 - smooth01(4.5, 6, h) : smooth01(17.75, 20, h);
-    const birdMult = (BIRD_SEASON[season] ?? 0) * dry;
+    const daylight = smooth01(4.4, 5.4, h) * (1 - smooth01(17.0, 20.2, h));
+    const night = h < 12 ? 1 - smooth01(4.5, 6.0, h) : smooth01(17.4, 20.8, h);
+    const birdMult = this._seasonSmooth.birdMult * dry;
     this._dawnChorus = dawn * birdMult;
     this._soundscapeState.weights.birdChorus = daylight * (DAY_BIRD_LEVEL + (1 - DAY_BIRD_LEVEL) * dawn) * birdMult;
-    this._soundscapeState.weights.crickets = night * (CRICKET_SEASON[season] ?? 0) * dry;
+    this._soundscapeState.weights.crickets = night * this._seasonSmooth.cricketMult * dry;
   }
 
   _applyWindBus(now) {
@@ -813,6 +850,9 @@ export class AudioEngine {
       } else if (season === 'autumn') {
         breezeGain = 0.012 + breezeWave * 0.0045;
         breezeFreq = 355 + Math.sin(this._breezePhase * 0.7) * 75; // 280-430 Hz crisp leaf-rustling breeze
+      } else if (season === 'summer') {
+        breezeGain = 0.0105 + breezeWave * 0.0038;
+        breezeFreq = 290 + Math.sin(this._breezePhase * 0.7) * 50; // 240-340 Hz warm summer foliage breeze
       } else {
         breezeGain = 0.011 + breezeWave * 0.004;
       }
@@ -2095,6 +2135,7 @@ export class AudioEngine {
   updateAmbient(playerPos, dt) {
     const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
     if (cornell && !cornell.audio) cornell.audio = this;
+    this._stepSeasonSmooth(cornell?.weather, dt);
     this._updateLifeWeights(cornell?.weather);
     if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !playerPos) return;
 
@@ -2128,9 +2169,10 @@ export class AudioEngine {
       const altAboveGround = Math.max(0, playerPos.y - (groundY + 4));
       this._altAboveGround = altAboveGround;
       const zoneAltAtten = 1 / (1 + altAboveGround / 45);
-      const water = WATER_SEASON[season] || WATER_SEASON.autumn;
+      const ss = this._seasonSmooth;
+      const eveningAmt = ss.eveningCalm;
       const nightAmt = this._nightness();
-      const waterBright = water.bright * (1 + 0.1 * nightAmt); // still night air carries more detail
+      const waterBright = ss.waterBright * (1 + 0.1 * nightAmt); // still night air carries more detail
 
       if (this.cricketBedGain) {
         const swell = 0.82 + 0.18 * Math.sin(this._breezePhase * 1.9 + 0.7);
@@ -2172,7 +2214,7 @@ export class AudioEngine {
         if (d < lakeMinDist) lakeMinDist = d;
       }
       const rawLakeWeight = lakeMinDist < 230
-        ? Math.min(1, (1 - smooth01(0, 230, lakeMinDist)) * zoneAltAtten * water.lake)
+        ? Math.min(1, (1 - smooth01(0, 230, lakeMinDist)) * zoneAltAtten * ss.waterLake)
         : 0;
 
       // Collegetown café / College Ave street hum (radius 235m, smooth continuous night curve)
@@ -2253,7 +2295,7 @@ export class AudioEngine {
 
       if (this.gorgeGain) {
         const gorgeCurve = equalPower(gorgeWeight);
-        const targetGorge = Math.min(0.086, 0.075 * gorgeCurve * water.gorge * chimesGorgeDuck);
+        const targetGorge = Math.min(0.086, 0.075 * gorgeCurve * ss.waterGorge * chimesGorgeDuck);
         this._smoothParam(this.gorgeGain.gain, targetGorge, nowCtx, 0.35);
         if (this.gorgeFilter) {
           // Air absorption: crisp 1150 Hz spray within 35 m, muffled 420 Hz rumble by 180 m, trimmed gently when chimes ring
@@ -2292,22 +2334,22 @@ export class AudioEngine {
         this._smoothParam(this.townFilter.frequency, townFreq, nowCtx, 0.35);
       }
 
-      // Spatial open-quad & Botanic Garden organic breeze swells (attenuated in winter, heavy rain, high altitude & mute)
+      // Spatial open-quad & Botanic Garden organic breeze swells (attenuated in winter, twilight calm, heavy rain & mute)
       if (this.quadBreezeGain) {
         const weatherType = cornell?.weather?.weather || 'clear';
         const rainAtten = weatherType === 'rain' ? 0.18 : Math.max(0.18, 1 - this._rainLevel * 2.2);
-        const seasonAtten = season === 'winter' ? 0.32 : (season === 'autumn' ? 1.05 : 1.0);
+        const twilightCalm = 1 - 0.32 * eveningAmt;
         const openCurve = equalPower(Math.max(quadWeight, gardenWeight));
         const swellA = 0.5 + 0.5 * Math.sin(this._breezePhase * 0.52 + 0.9);
         const swellB = 0.5 + 0.5 * Math.sin(this._breezePhase * 1.13 + 2.1);
         const gust = 0.42 + 0.58 * swellA * (0.68 + 0.32 * swellB);
         const targetBreeze = this.enabled
-          ? Math.min(0.010, 0.0092 * openCurve * seasonAtten * rainAtten * gust)
+          ? Math.min(0.010, 0.0092 * openCurve * ss.quadBreezeMult * twilightCalm * rainAtten * gust)
           : 0;
         this._lastQuadBreezeTarget = targetBreeze;
         this._smoothParam(this.quadBreezeGain.gain, targetBreeze, nowCtx, 0.45);
         if (this.quadBreezeFilter) {
-          const breezeFreq = 460 + 320 * (0.5 * swellA + 0.5 * swellB);
+          const breezeFreq = (460 + 320 * (0.5 * swellA + 0.5 * swellB)) * (1 - 0.14 * eveningAmt);
           this._smoothParam(this.quadBreezeFilter.frequency, breezeFreq, nowCtx, 0.4);
         }
       }
@@ -2317,7 +2359,7 @@ export class AudioEngine {
         const weatherType = cornell?.weather?.weather || 'clear';
         const isRainingNow = this._rainLevel >= 0.08 || weatherType === 'rain';
         const h = this._timeHours;
-        const dayCurve = smooth01(7.0, 10.5, h) * (1 - smooth01(16.5, 20.0, h));
+        const dayCurve = smooth01(7.0, 10.5, h) * (1 - smooth01(17.0, 20.8, h));
         let rawMurmurProx = 0;
         if (this.enabled && dayCurve > 0.001 && !isRainingNow) {
           for (let i = 0; i < CAMPUS_MURMUR_ANCHORS.length; i++) {
@@ -2335,10 +2377,10 @@ export class AudioEngine {
         const murmurCurve = equalPower(zs.murmur);
         let targetMurmur = 0;
         if (this.enabled && murmurCurve > 0.0005) {
-          const seasonMult = season === 'winter' ? 0.55 : 1.0;
+          const murmurEveningCalm = 1 - 0.35 * eveningAmt;
           const swell = 0.78 + 0.22 * Math.sin(this._breezePhase * 0.85 + 0.6);
           const chimesDuck = this.getActiveChimesInfo() ? 0.65 : 1.0;
-          targetMurmur = Math.min(0.015, 0.014 * murmurCurve * zoneAltAtten * dayCurve * seasonMult * swell * chimesDuck);
+          targetMurmur = Math.min(0.015, 0.014 * murmurCurve * zoneAltAtten * dayCurve * ss.murmurMult * murmurEveningCalm * swell * chimesDuck);
         }
         this._smoothParam(this.murmurGain.gain, targetMurmur, nowCtx, 0.42);
         if (this.murmurFilter) {
@@ -2361,16 +2403,16 @@ export class AudioEngine {
           const horiz = 1 - canopyMinDist / 175;
           canopyWeight = horiz * horiz;
         }
-        const foliageWeight = season === 'autumn' ? 1.15 : (season === 'spring' ? 0.9 : 0.18);
         const canopyAltAtten = 1 / (1 + altAboveGround / 22);
         const gustNorm = 0.5 + 0.5 * Math.sin(this._breezePhase * 1.15 + 0.4) * (0.72 + 0.28 * Math.sin(this._breezePhase * 2.15 + 1.3));
         const breezeMult = 0.52 + 0.48 * gustNorm;
         const combinedProx = Math.max(quadWeight, canopyWeight * canopyAltAtten);
-        const targetLeaf = Math.min(0.017, 0.0145 * combinedProx * foliageWeight * breezeMult * rainAtten * canopyAltAtten);
+        const targetLeaf = Math.min(0.017, 0.0145 * combinedProx * ss.foliageWeight * breezeMult * rainAtten * canopyAltAtten);
         this._lastLeafRustleTarget = targetLeaf;
         this._smoothParam(this.leafRustleGain.gain, targetLeaf, nowCtx, 0.36);
         if (this.leafRustleFilter) {
-          const leafFreq = 2100 + 1300 * gustNorm; // 2100-3400 Hz seasonal canopy shimmer
+          const eveningWarmth = 1 - 0.24 * eveningAmt;
+          const leafFreq = (2100 + 1300 * gustNorm) * eveningWarmth; // warmer evening canopy register
           this._smoothParam(this.leafRustleFilter.frequency, leafFreq, nowCtx, 0.32);
         }
       }
@@ -2390,18 +2432,18 @@ export class AudioEngine {
       if (this.pineWindGain) {
         const weatherType = cornell?.weather?.weather || 'clear';
         const rainAtten = weatherType === 'rain' ? 0.20 : Math.max(0.20, 1 - this._rainLevel * 2.1);
-        const pineSeason = season === 'winter' ? 1.05 : (season === 'autumn' ? 1.0 : 0.92);
         const pineCurve = equalPower(zs.pine);
         const pineSwellA = 0.5 + 0.5 * Math.sin(this._breezePhase * 0.67 + 1.45);
         const pineSwellB = 0.5 + 0.5 * Math.sin(this._breezePhase * 1.41 + 3.05);
         const pineGust = 0.44 + 0.56 * pineSwellA * (0.64 + 0.36 * pineSwellB);
         const targetPine = this.enabled
-          ? Math.min(0.014, 0.0132 * pineCurve * pineSeason * rainAtten * pineGust)
+          ? Math.min(0.014, 0.0132 * pineCurve * ss.pineWeight * rainAtten * pineGust)
           : 0;
         this._lastPineWindTarget = targetPine;
         this._smoothParam(this.pineWindGain.gain, targetPine, nowCtx, 0.42);
         if (this.pineWindFilter) {
-          const pineFreq = 920 + 700 * (0.58 * pineSwellA + 0.42 * pineSwellB); // 920-1620 Hz breathy evergreen sigh
+          const pineEveningWarmth = 1 - 0.20 * eveningAmt;
+          const pineFreq = (920 + 700 * (0.58 * pineSwellA + 0.42 * pineSwellB)) * pineEveningWarmth; // warmer evening evergreen sigh
           this._smoothParam(this.pineWindFilter.frequency, pineFreq, nowCtx, 0.38);
         }
       }
@@ -2486,15 +2528,15 @@ export class AudioEngine {
       const weatherType = cornell?.weather?.weather || 'clear';
       const { birdChorus, crickets, quad, garden } = this._soundscapeState.weights;
       const total = weatherType === 'winter' ? 0 : birdChorus + crickets;
-      const inGarden = grounded && birdChorus > 0.25 && garden > 0.25 && (season === 'spring' || season === 'autumn');
+      const inGarden = grounded && birdChorus > 0.25 && garden > 0.25 && (season === 'spring' || season === 'summer' || season === 'autumn');
       const inLushQuad = grounded && birdChorus > 0.3 && quad > 0.2;
       const interval = inGarden
-        ? (season === 'spring' ? (1.20 + Math.random() * 0.95) : (2.9 + Math.random() * 2.2))
+        ? (season === 'spring' ? (1.20 + Math.random() * 0.95) : (season === 'summer' ? (1.65 + Math.random() * 1.25) : (2.9 + Math.random() * 2.2)))
         : (inLushQuad
-          ? (season === 'spring' ? (1.55 + Math.random() * 1.20) : (1.9 + Math.random() * 1.5))
+          ? (season === 'spring' ? (1.55 + Math.random() * 1.20) : (season === 'summer' ? (1.75 + Math.random() * 1.35) : (1.9 + Math.random() * 1.5)))
           : (season === 'spring'
             ? (2.5 + Math.random() * 2.3)
-            : (season === 'autumn' ? (5.0 + Math.random() * 4.2) : (3.5 + Math.random() * 3.0))));
+            : (season === 'summer' ? (3.1 + Math.random() * 2.6) : (season === 'autumn' ? (5.0 + Math.random() * 4.2) : (3.5 + Math.random() * 3.0)))));
       this._lifeTimer = interval / (1 + 0.7 * this._dawnChorus);
       if (grounded && total > 0.03) {
         // Dusk and dawn overlap: each voice is picked in proportion to its current weight

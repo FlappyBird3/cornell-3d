@@ -4508,11 +4508,17 @@ export function buildStreetscape(ctx) {
         s.tx = cx;
         s.tz = cz;
         s.speed = 3.5 + sqRand() * 1.5;
+        s.dashDist = Math.max(0.5, Math.hypot(cx - s.x, cz - s.z));
+        s.arcSign = sqRand() < 0.5 ? 1 : -1;
+        s.arcAmp = 0.22 + sqRand() * 0.34;
         return;
       }
       s.tx = s.hx;
       s.tz = s.hz;
       s.speed = 4.0;
+      s.dashDist = Math.max(0.5, Math.hypot(s.hx - s.x, s.hz - s.z));
+      s.arcSign = sqRand() < 0.5 ? 1 : -1;
+      s.arcAmp = 0.24;
     };
 
     const squirrels = homeAnchors.map(([hx, hz, quad]) => {
@@ -4532,6 +4538,13 @@ export function buildStreetscape(ctx) {
         v: 0,
         pitch: 0,
         lift: 0,
+        roll: 0,
+        dashDist: 2.0,
+        arcSign: sqRand() < 0.5 ? 1 : -1,
+        arcAmp: 0.28,
+        scanYaw: 0,
+        scanTarget: 0,
+        scanTimer: 0.25,
       };
       return s;
     });
@@ -4540,27 +4553,42 @@ export function buildStreetscape(ctx) {
     sqDummy.rotation.order = 'YXZ';
 
     const updateSquirrels = (elapsed, dt) => {
-      const stepDt = Math.min(dt || 0, 0.1);
-      const t = elapsed || 0;
+      const stepDt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0;
+      const t = Number.isFinite(elapsed) ? elapsed : 0;
       const yawAlpha = 1 - Math.exp(-10 * stepDt);
       const poseAlpha = 1 - Math.exp(-8 * stepDt);
+      const scanAlpha = 1 - Math.exp(-18 * stepDt);
       for (let i = 0; i < SQ_COUNT; i++) {
         const s = squirrels[i];
         let pitchTarget = 0;
         let liftTarget = 0;
+        let rollTarget = 0;
 
         if (s.mode === 'dash') {
+          s.scanTarget = 0;
           const dx = s.tx - s.x;
           const dz = s.tz - s.z;
           const dist = Math.hypot(dx, dz);
+          let dirX = 0;
+          let dirZ = 1;
           if (dist > 1e-4) {
-            let dYaw = Math.atan2(dx, dz) - s.yaw;
+            const ux = dx / dist;
+            const uz = dz / dist;
+            // Subtle curved arc-dash lateral sway that tapers cleanly to 0 at target
+            const prog = Math.max(0, Math.min(1, 1 - dist / Math.max(0.5, s.dashDist)));
+            const swayAngle = s.arcSign * s.arcAmp * Math.cos(prog * Math.PI) * Math.min(1, dist * 0.5);
+            const ca = Math.cos(swayAngle);
+            const sa = Math.sin(swayAngle);
+            dirX = ux * ca - uz * sa;
+            dirZ = ux * sa + uz * ca;
+            let dYaw = Math.atan2(dirX, dirZ) - s.yaw;
             dYaw -= Math.PI * 2 * Math.round(dYaw / (Math.PI * 2));
             s.yaw += dYaw * yawAlpha;
             // Hold back until roughly facing the target, then accelerate and brake over the last metre or so
             const facing = Math.max(0.12, Math.cos(dYaw));
             const vCap = Math.min(s.speed * facing, Math.sqrt(2 * 9 * dist) + 0.15);
             s.v = Math.min(vCap, s.v + 12 * stepDt);
+            rollTarget = -swayAngle * 0.35 * (s.v / Math.max(0.1, s.speed));
           }
           const step = s.v * stepDt;
           if (dist <= step || dist < 0.02) {
@@ -4570,9 +4598,9 @@ export function buildStreetscape(ctx) {
             s.mode = 'pause';
             s.timer = 1.2 + sqRand() * 2.3;
           } else {
-            s.x += (dx / dist) * step;
-            s.z += (dz / dist) * step;
-            s.phase += stepDt * (5 + 9 * (s.v / s.speed));
+            s.x += dirX * step;
+            s.z += dirZ * step;
+            s.phase += stepDt * (5 + 9 * (s.v / Math.max(0.1, s.speed)));
             pitchTarget = 0.08;
           }
         } else {
@@ -4580,13 +4608,28 @@ export function buildStreetscape(ctx) {
           if (s.mode === 'alert') {
             pitchTarget = -0.7;
             liftTarget = 0.06;
+            s.scanTimer -= stepDt;
+            if (s.scanTimer <= 0) {
+              s.scanTarget = (s.scanTarget >= 0 ? -1 : 1) * (0.35 + sqRand() * 0.45);
+              s.scanTimer = 0.22 + sqRand() * 0.28;
+            }
+            rollTarget = s.scanYaw * 0.14;
           } else {
-            pitchTarget = 0.25 * Math.max(0, Math.sin(t * 9.0 + s.phase));
+            s.scanTarget = 0;
+            // Rhythmic tail-bob foraging pause cadence
+            const nibble = Math.max(0, Math.sin(t * 7.5 + s.phase));
+            const tailBob = Math.sin(t * 14.5 + s.phase * 1.7);
+            const bobGate = 0.5 + 0.5 * Math.sin(t * 2.1 + s.phase * 0.8);
+            pitchTarget = 0.26 * nibble * bobGate + 0.06 * tailBob * (1 - bobGate);
+            liftTarget = 0.015 * Math.max(0, tailBob) * bobGate;
+            rollTarget = Math.sin(t * 3.8 + s.phase) * 0.05 * bobGate;
           }
           if (s.timer <= 0) {
-            if (s.mode === 'pause' && sqRand() < 0.2) {
+            if (s.mode === 'pause' && sqRand() < 0.24) {
               s.mode = 'alert';
-              s.timer = 1.0;
+              s.timer = 1.0 + sqRand() * 0.65;
+              s.scanTimer = 0.12;
+              s.scanTarget = (sqRand() < 0.5 ? 1 : -1) * (0.4 + sqRand() * 0.35);
             } else {
               pickTarget(s);
               s.mode = 'dash';
@@ -4596,14 +4639,16 @@ export function buildStreetscape(ctx) {
 
         s.pitch += (pitchTarget - s.pitch) * poseAlpha;
         s.lift += (liftTarget - s.lift) * poseAlpha;
+        s.roll += (rollTarget - s.roll) * poseAlpha;
+        s.scanYaw += (s.scanTarget - s.scanYaw) * scanAlpha;
         // Bounding gait: height and nose-up/nose-down arc both fade with speed
-        const gait = s.v / s.speed;
+        const gait = s.v / Math.max(0.1, s.speed);
         const hop = (0.5 - 0.5 * Math.cos(s.phase * 2)) * 0.12 * gait;
         const hopPitch = -Math.sin(s.phase * 2) * 0.2 * gait;
 
         const y = getHeight(s.x, s.z) + 0.02 + s.lift + hop;
         sqDummy.position.set(s.x, y, s.z);
-        sqDummy.rotation.set(s.pitch + hopPitch, s.yaw, 0);
+        sqDummy.rotation.set(s.pitch + hopPitch, s.yaw + s.scanYaw, s.roll);
         sqDummy.updateMatrix();
         squirrelMesh.setMatrixAt(i, sqDummy.matrix);
       }
@@ -4661,34 +4706,70 @@ export function buildStreetscape(ctx) {
       const hide = w?.timePreset === 'night' || w?.weather === 'rain';
       raptorMesh.visible = !hide;
       if (hide) return;
-      const t = el || 0;
+      const t = Number.isFinite(el) ? el : 0;
       for (let i = 0; i < 16; i++) {
         const b = birds[i];
         const th = b[6] + b[7] * t;
         const ct = Math.cos(th), st = Math.sin(th);
-        let x, y, z, yaw, roll, fl, pitch = 0;
+        let x, y, z, yaw, roll, fl, fold = 0, pitch = 0;
         if (b[0]) {
-          x = b[1] + Math.sin(t * 0.032 + b[6]) * 8 + ct * b[3];
-          z = b[2] + Math.cos(t * 0.027 + b[6]) * 8 + st * b[4];
-          y = b[5] + Math.sin(t * 0.11 + b[6]) * 5;
-          // Analytic velocity of the drifting thermal circle
-          const vx = Math.cos(t * 0.032 + b[6]) * 0.256 - st * b[3] * b[7];
-          const vz = -Math.sin(t * 0.027 + b[6]) * 0.216 + ct * b[4] * b[7];
-          const climb = Math.cos(t * 0.11 + b[6]);
-          const dy = climb * 0.55;
+          // Subtle elliptic + figure-8 thermal drift
+          const driftT1 = t * 0.032 + b[6];
+          const driftT2 = t * 0.064 + b[9];
+          const ellipX = b[3] * (1 + 0.12 * Math.sin(b[9]));
+          const ellipZ = b[4] * (1 - 0.10 * Math.cos(b[9]));
+          x = b[1] + Math.sin(driftT1) * 9.5 + Math.sin(driftT2) * 3.8 + ct * ellipX;
+          z = b[2] + Math.cos(driftT1 * 0.85) * 8.5 + Math.sin(driftT2 * 0.5 + 0.9) * 3.2 + st * ellipZ;
+          y = b[5] + Math.sin(t * 0.11 + b[6]) * 4.5 + Math.sin(t * 0.055 + b[9]) * 2.2;
+          // Analytic velocity of the elliptic/figure-8 drifting thermal
+          const vx = Math.cos(driftT1) * 0.304 + Math.cos(driftT2) * 0.2432 - st * ellipX * b[7];
+          const vz = -Math.sin(driftT1 * 0.85) * 0.2312 + Math.cos(driftT2 * 0.5 + 0.9) * 0.1024 + ct * ellipZ * b[7];
+          const dy = Math.cos(t * 0.11 + b[6]) * 0.495 + Math.cos(t * 0.055 + b[9]) * 0.121;
+          const climbNorm = Math.max(-1, Math.min(1, dy / 0.62));
+          const spd = Math.max(1e-3, Math.hypot(vx, vz));
           yaw = Math.atan2(vx, vz);
-          pitch = -Math.atan2(dy, Math.hypot(vx, vz)) * 1.4;
-          roll = Math.sign(b[7]) * (0.33 + 0.07 * climb + 0.025 * Math.sin(t * 0.6 + b[9]));
-          const u = (t + b[9]) % b[8];
-          fl = 0.16 + (u < 1.5 ? Math.sin(u * Math.PI * 4) * 0.45 * Math.sin(u * Math.PI / 1.5) : 0);
+          pitch = -Math.atan2(dy, spd) * 1.35;
+          roll = Math.sign(b[7]) * (0.31 + 0.08 * climbNorm + 0.035 * Math.sin(t * 0.55 + b[9]));
+          // Varied per-bird flap-burst cadences + climb-vs-glide wing dihedral/tuck modulation
+          const burstDur = 1.25 + (i % 3) * 0.25;
+          const flapHz = 2.0 + (i % 3) * 0.22;
+          const rawMod = (t + b[9]) % b[8];
+          const u = rawMod < 0 ? rawMod + b[8] : rawMod;
+          const dihedral = 0.15 + 0.08 * climbNorm;
+          const flapBurst = u < burstDur
+            ? Math.sin(u * Math.PI * 2 * flapHz) * 0.44 * Math.sin((u / burstDur) * Math.PI)
+            : 0;
+          fl = dihedral + flapBurst;
+          fold = u < burstDur ? 0.04 : Math.max(0, Math.min(0.24, 0.02 + 0.18 * Math.max(0, -climbNorm)));
           d.scale.setScalar(2.2);
         } else {
+          // Staggered flock undulation + curvature-matched bank roll + 1.5-2s glide pauses between flap bursts
           x = b[1] + ct * b[3];
           z = b[2] + st * b[4];
-          y = b[5] + Math.sin(t * 0.35 + b[9]) * 2.2;
-          yaw = Math.atan2(-b[3] * st * b[7], b[4] * ct * b[7]);
-          roll = Math.sign(b[7]) * 0.18;
-          fl = Math.sin(t * Math.PI * 2 * b[8] + b[9]) * 0.6;
+          y = b[5] + Math.sin(t * 0.42 + b[9]) * 2.4 + Math.sin(t * 0.95 + b[9] * 1.6) * 0.7;
+          const vx = -b[3] * st * b[7];
+          const vz = b[4] * ct * b[7];
+          const ax = -b[3] * ct * b[7] * b[7];
+          const az = -b[4] * st * b[7] * b[7];
+          const spd = Math.max(1e-3, Math.hypot(vx, vz));
+          const dy = Math.cos(t * 0.42 + b[9]) * 1.008 + Math.cos(t * 0.95 + b[9] * 1.6) * 0.665;
+          const latAccel = (vx * az - vz * ax) / spd;
+          yaw = Math.atan2(vx, vz);
+          pitch = -Math.atan2(dy, spd) * 0.85;
+          roll = Math.max(-0.42, Math.min(0.42, latAccel * 0.28)) + Math.sin(t * 0.8 + b[9]) * 0.04;
+          const cycle = 4.2 + (i % 5) * 0.35;
+          const glideDur = 1.55 + (i % 4) * 0.14;
+          const flapDur = cycle - glideDur;
+          const rawMod = (t + b[9] * 1.7) % cycle;
+          const u = rawMod < 0 ? rawMod + cycle : rawMod;
+          let flapEnv = 0;
+          if (u < flapDur) {
+            const rampIn = Math.min(1, u / 0.22);
+            const rampOut = Math.min(1, (flapDur - u) / 0.22);
+            flapEnv = Math.min(rampIn, rampOut);
+          }
+          fl = 0.12 * (1 - flapEnv) + Math.sin(t * Math.PI * 2 * b[8] + b[9]) * 0.62 * flapEnv;
+          fold = 0.14 * (1 - flapEnv);
           d.scale.setScalar(1.1);
         }
         d.position.set(x, y, z);
@@ -4696,7 +4777,7 @@ export function buildStreetscape(ctx) {
         d.updateMatrix();
         raptorMesh.setMatrixAt(i, d.matrix);
         rWing[i * 2] = fl;
-        rWing[i * 2 + 1] = 0;
+        rWing[i * 2 + 1] = fold;
       }
       raptorMesh.instanceMatrix.needsUpdate = true;
       raptorWing.needsUpdate = true;
@@ -4720,7 +4801,13 @@ export function buildStreetscape(ctx) {
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2 + rnd() * 0.5, r = 0.5 + rnd() * 1.65;
         const gx = hx + Math.cos(a) * r, gz = hz + Math.sin(a) * r, gy = getHeight(gx, gz) + off;
-        m.push({ i: fi * 8 + k, gx, gy, gz, x: gx, y: gy, z: gz, sx: gx, sy: gy, sz: gz, tx: gx, tz: gz, ht: 1.5 + rnd() * 4, hp: 1, yaw: rnd() * 6.28, ph: rnd() * 6.28, dl: (k / 7) * 0.34, alt: 9 + rnd() * 4, or: 8.2 + rnd() * 1.8, oa: a });
+        m.push({
+          i: fi * 8 + k, gx, gy, gz, x: gx, y: gy, z: gz, sx: gx, sy: gy, sz: gz, tx: gx, tz: gz,
+          ht: 1.5 + rnd() * 4, hp: 1, yaw: rnd() * 6.28, ph: rnd() * 6.28, dl: (k / 7) * 0.34,
+          alt: 9 + rnd() * 4, or: 8.2 + rnd() * 1.8, oa: a,
+          lookT: 1.2 + rnd() * 3.0, lookYaw: 0, lookTarget: 0,
+          ruffleT: 3.5 + rnd() * 6.0, ruffleP: 1,
+        });
       }
       return { hx, hz, hy, off, cd, st: 0, tm: 0, m }; // st: 0=ground,1=flush,2=circle,3=land
     });
@@ -4740,7 +4827,9 @@ export function buildStreetscape(ctx) {
         return;
       }
       pigMesh.visible = true;
-      const sdt = Math.min(dt || 0, 0.1), t = el || 0;
+      const sdt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0;
+      const t = Number.isFinite(el) ? el : 0;
+      const lookAlpha = 1 - Math.exp(-16 * sdt);
       const pp = typeof window !== 'undefined' ? window.__CORNELL__?.player?.pos : null;
       for (const fl of flocks) {
         const dh = pp ? Math.hypot(pp.x - fl.hx, pp.z - fl.hz) : 999;
@@ -4751,6 +4840,7 @@ export function buildStreetscape(ctx) {
           for (let k = 0; k < 8; k++) {
             const b = fl.m[k];
             b.sx = b.x; b.sy = b.y; b.sz = b.z; b.oa = fa + (k - 3.5) * 0.24;
+            b.lookYaw = 0; b.lookTarget = 0; b.ruffleP = 1;
           }
           window.__CORNELL__?.audio?.playWingFlutter?.();
         } else if (fl.st === 1) {
@@ -4768,19 +4858,47 @@ export function buildStreetscape(ctx) {
           let pi = 0, ro = 0, flap = 0, fold = 1;
           if (fl.st === 0) {
             if (b.hp < 1) {
-              b.hp = Math.min(1, b.hp + sdt * 3.8);
+              b.hp = Math.min(1, b.hp + sdt * 3.6);
               b.x = b.sx + (b.tx - b.sx) * b.hp;
               b.z = b.sz + (b.tz - b.sz) * b.hp;
-              b.y = getHeight(b.x, b.z) + fl.off + Math.sin(b.hp * Math.PI) * 0.14;
+              b.y = getHeight(b.x, b.z) + fl.off + Math.sin(b.hp * Math.PI) * 0.11;
+              // Rhythmic pigeon head-bob stride
+              pi = Math.sin(b.hp * Math.PI * 2) * 0.24;
+              b.lookTarget = 0;
+              b.lookYaw += (b.lookTarget - b.lookYaw) * lookAlpha;
             } else {
               if ((b.ht -= sdt) <= 0) {
-                b.ht = 2.2 + rnd() * 4.5;
-                const ha = rnd() * 6.28, nx = b.x + Math.cos(ha) * 0.3, nz = b.z + Math.sin(ha) * 0.3;
+                b.ht = 2.0 + rnd() * 4.2;
+                const ha = rnd() * 6.28, nx = b.x + Math.cos(ha) * 0.34, nz = b.z + Math.sin(ha) * 0.34;
                 if (Math.hypot(nx - fl.hx, nz - fl.hz) < 2.2) {
                   b.sx = b.x; b.sz = b.z; b.tx = nx; b.tz = nz; b.yaw = Math.atan2(nx - b.x, nz - b.z); b.hp = 0;
                 }
               }
-              pi = Math.max(0, Math.sin(t * 6.5 + b.ph)) * 0.42;
+              // Occasional quick look-around yaw turns
+              if ((b.lookT -= sdt) <= 0) {
+                if (Math.abs(b.lookTarget) > 0.05) {
+                  b.lookTarget = 0;
+                  b.lookT = 1.4 + rnd() * 2.8;
+                } else {
+                  b.lookTarget = (rnd() < 0.5 ? 1 : -1) * (0.35 + rnd() * 0.55);
+                  b.lookT = 0.35 + rnd() * 0.45;
+                }
+              }
+              b.lookYaw += (b.lookTarget - b.lookYaw) * lookAlpha;
+              const peckGate = Math.max(0, 1 - Math.abs(b.lookYaw) * 1.4);
+              pi = Math.max(0, Math.sin(t * 6.8 + b.ph) * (0.65 + 0.35 * Math.sin(t * 2.3 + b.ph))) * 0.44 * peckGate;
+              ro = b.lookYaw * 0.12;
+              // Brief wing-ruffle flicks in pWing
+              if (b.ruffleP < 1) {
+                b.ruffleP = Math.min(1, b.ruffleP + sdt * 2.8);
+                const rfEnv = Math.sin(b.ruffleP * Math.PI);
+                fold = 1 - 0.55 * rfEnv;
+                flap = Math.sin(b.ruffleP * Math.PI * 4) * 0.42 * rfEnv;
+                ro += Math.sin(b.ruffleP * Math.PI * 4) * 0.09 * rfEnv;
+              } else if ((b.ruffleT -= sdt) <= 0) {
+                b.ruffleP = 0;
+                b.ruffleT = 4.5 + rnd() * 7.5;
+              }
             }
           } else if (fl.st === 1) {
             const u = Math.max(0, Math.min(1, (fl.tm - b.dl) / 1.2));
@@ -4789,7 +4907,8 @@ export function buildStreetscape(ctx) {
               const nx = b.sx + (fl.hx + Math.cos(b.oa) * b.or - b.sx) * sm;
               const ny = b.sy + (fl.hy + b.alt - b.sy) * sm;
               const nz = b.sz + (fl.hz + Math.sin(b.oa) * b.or - b.sz) * sm;
-              b.yaw = Math.atan2(nx - b.x, nz - b.z); b.x = nx; b.y = ny; b.z = nz;
+              if (Math.hypot(nx - b.x, nz - b.z) > 1e-4) b.yaw = Math.atan2(nx - b.x, nz - b.z);
+              b.x = nx; b.y = ny; b.z = nz;
               fold = Math.max(0, 1 - u * 4.5);
               flap = Math.sin(t * Math.PI * 18 + b.ph) * 0.9;
               pi = -0.35 * (1 - u);
@@ -4803,16 +4922,23 @@ export function buildStreetscape(ctx) {
             ro = 0.25; fold = 0;
             flap = Math.sin(t * Math.PI * 15 + b.ph) * 0.72;
           } else {
-            const u = Math.max(0, Math.min(1, (fl.tm - b.dl) / 1.5)), sm = u * u * (3 - 2 * u);
-            const nx = b.sx + (b.gx - b.sx) * sm, ny = b.sy + (b.gy - b.sy) * sm, nz = b.sz + (b.gz - b.sz) * sm;
-            if (u < 0.98) b.yaw = Math.atan2(nx - b.x, nz - b.z);
+            // Flared landing deceleration pitch arc
+            const u = Math.max(0, Math.min(1, (fl.tm - b.dl) / 1.5));
+            const sm = u * u * (3 - 2 * u);
+            const decel = 1 - Math.pow(1 - u, 2.4);
+            const flareLift = Math.sin(Math.max(0, Math.min(1, (u - 0.45) / 0.55)) * Math.PI) * 0.35;
+            const nx = b.sx + (b.gx - b.sx) * decel;
+            const ny = b.sy + (b.gy - b.sy) * sm + flareLift;
+            const nz = b.sz + (b.gz - b.sz) * decel;
+            if (u < 0.95 && Math.hypot(nx - b.x, nz - b.z) > 1e-4) b.yaw = Math.atan2(nx - b.x, nz - b.z);
             b.x = nx; b.y = ny; b.z = nz;
-            fold = u > 0.8 ? (u - 0.8) * 5 : 0;
-            flap = Math.sin(t * Math.PI * 16 + b.ph) * 0.65 * (1 - fold);
-            pi = 0.22 * (1 - u);
+            const flareBell = Math.sin(Math.max(0, Math.min(1, (u - 0.38) / 0.62)) * Math.PI);
+            fold = u > 0.84 ? (u - 0.84) / 0.16 : 0;
+            flap = Math.sin(t * Math.PI * (16 + 4 * flareBell) + b.ph) * (0.62 + 0.22 * flareBell) * (1 - fold);
+            pi = 0.26 * (1 - u) * (1 - flareBell) - 0.52 * flareBell;
           }
           d.position.set(b.x, b.y, b.z);
-          d.rotation.set(pi, b.yaw, ro);
+          d.rotation.set(pi, b.yaw + (fl.st === 0 ? b.lookYaw : 0), ro);
           d.scale.setScalar(0.34);
           d.updateMatrix();
           pigMesh.setMatrixAt(b.i, d.matrix);

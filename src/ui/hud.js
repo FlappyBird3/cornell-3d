@@ -926,6 +926,8 @@ export class CampusHUD {
     const total = CAMPUS_ZONES.length;
     const text = `REGIONS ${found}/${total}`;
     this._setText('regionsPill', text);
+    this._el.regionsPill?.setAttribute('data-tooltip', `Campus Map · ${found}/${total} Regions (M)`);
+    this._el.regionsPill?.setAttribute('aria-label', `Regions discovered ${found} of ${total} — open Campus Map (M)`);
     if (this._el.mapDiscLabel) this._setText('mapDiscLabel', text);
     if (this._el.mapDiscFill) {
       this._setStyle('mapDiscFill', 'transform', `scaleX(${(found / Math.max(1, total)).toFixed(4)})`);
@@ -942,6 +944,108 @@ export class CampusHUD {
     modal?.querySelector('.modal-close')?.focus({ preventScroll: true });
   }
 
+  _getActiveModal() {
+    if (this._searchOpen && this._el.searchModal) return this._el.searchModal;
+    if (this._mapOpen && this._el.mapModal) return this._el.mapModal;
+    if (this._recordsOpen && this._el.recordsModal) return this._el.recordsModal;
+    if (this._passportOpen && this._el.passportModal) return this._el.passportModal;
+    const eggs = document.getElementById('eggs-modal');
+    if (eggs && eggs.style.display && eggs.style.display !== 'none') return eggs;
+    const help = document.getElementById('help-modal');
+    if (help && help.style.display && help.style.display !== 'none') return help;
+    return null;
+  }
+
+  _getModalFocusables(modal) {
+    if (!modal) return [];
+    const nodes = modal.querySelectorAll(
+      'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    const out = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (el.hidden || el.getAttribute('aria-hidden') === 'true' || el.closest('[inert]')) continue;
+      const style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
+      if (typeof el.getBoundingClientRect === 'function') {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+      }
+      out.push(el);
+    }
+    return out;
+  }
+
+  _trapModalTab(e, modal) {
+    if (e.key !== 'Tab' || e.metaKey || e.ctrlKey || e.altKey || !modal) return false;
+    const focusables = this._getModalFocusables(modal);
+    if (!focusables.length) {
+      e.preventDefault();
+      return true;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (!modal.contains(active)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus({ preventScroll: true });
+      return true;
+    }
+    if (e.shiftKey) {
+      if (active === first || active === modal) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+        return true;
+      }
+    } else if (active === last) {
+      e.preventDefault();
+      first.focus({ preventScroll: true });
+      return true;
+    }
+    return false;
+  }
+
+  _captureModalReturnFocus(modal, trigger = null) {
+    if (this._modalReturnFocus && this._modalReturnFocus.isConnected && !this._modalReturnFocus.closest?.('.modal-backdrop')) {
+      return;
+    }
+    const candidate = trigger || document.activeElement;
+    if (
+      candidate &&
+      candidate !== document.body &&
+      candidate !== document.documentElement &&
+      candidate.isConnected &&
+      (!modal || !modal.contains(candidate)) &&
+      !candidate.closest?.('.modal-backdrop')
+    ) {
+      this._modalReturnFocus = candidate;
+    } else {
+      this._modalReturnFocus = null;
+    }
+  }
+
+  _restoreModalFocus() {
+    const ret = this._modalReturnFocus;
+    this._modalReturnFocus = null;
+    if (
+      !ret ||
+      !ret.isConnected ||
+      ret === document.body ||
+      ret.disabled ||
+      ret.hidden ||
+      ret.closest?.('[inert]') ||
+      ret.closest?.('[aria-hidden="true"]') ||
+      typeof ret.focus !== 'function'
+    ) {
+      return;
+    }
+    if (typeof ret.getBoundingClientRect === 'function') {
+      const r = ret.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) return;
+    }
+    ret.focus({ preventScroll: true });
+  }
+
   _blurInsideModal(modal) {
     if (
       modal &&
@@ -954,37 +1058,28 @@ export class CampusHUD {
   }
 
   _hasOpenModalOrSettings() {
-    if (this._searchOpen || this._mapOpen || this._recordsOpen || this._passportOpen) return true;
     if (this._settingsOpen) return true;
-    const eggs = document.getElementById('eggs-modal');
-    if (eggs && eggs.style.display && eggs.style.display !== 'none') return true;
-    const help = document.getElementById('help-modal');
-    if (help && help.style.display && help.style.display !== 'none') return true;
-    return false;
+    return Boolean(this._getActiveModal());
   }
 
   _closeAllModals(except = null) {
+    const restore = except === null;
     this._setSettingsOpen(false);
-    if (except !== 'search') this.closeSearchPalette();
-    if (except !== 'map') this.closeCampusMap();
-    if (except !== 'records') this.closeRecordsModal();
-    if (except !== 'passport') this.closePassportModal();
-    if (except !== 'eggs') {
-      const m = document.getElementById('eggs-modal');
-      if (m) {
-        this._blurInsideModal(m);
-        m.style.display = 'none';
-      }
-    }
+    if (except !== 'search') this.closeSearchPalette({ restoreFocus: false });
+    if (except !== 'map') this.closeCampusMap({ restoreFocus: false });
+    if (except !== 'records') this.closeRecordsModal({ restoreFocus: false });
+    if (except !== 'passport') this.closePassportModal({ restoreFocus: false });
+    if (except !== 'eggs') this.closeEggsModal({ restoreFocus: false });
     if (except !== 'help') {
       const m = document.getElementById('help-modal');
       if (m && m.style.display === 'flex') {
-        this._toggleHelpModal(false);
+        this._toggleHelpModal(false, null, { restoreFocus: false });
       } else if (m) {
         this._blurInsideModal(m);
         m.style.display = 'none';
       }
     }
+    if (restore) this._restoreModalFocus();
   }
 
   _syncTimeOfDayUI(fromSlider = false) {
@@ -1455,8 +1550,7 @@ export class CampusHUD {
       this._el.outfitQuickBtn.blur();
     });
     this._el.helpQuickBtn?.addEventListener('click', () => {
-      this._toggleHelpModal();
-      this._el.helpQuickBtn.blur();
+      this._toggleHelpModal(undefined, this._el.helpQuickBtn);
     });
     document.querySelectorAll('.hint-chip[data-hint-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1874,23 +1968,19 @@ export class CampusHUD {
     this._setMapRegion(this._mapRegion, { pan: false });
     document.getElementById('btn-teleport')?.addEventListener('click', () => this.openCampusMap());
     this._el.regionsPill.addEventListener('click', () => {
-      // Drop focus so Space (jump) doesn't re-open the map
-      this._el.regionsPill.blur();
-      this.openCampusMap();
+      this.openCampusMap(this._el.regionsPill);
     });
     document.getElementById('teleport-close')?.addEventListener('click', () => this.closeCampusMap());
 
     // Challenge Records, Medals & Badges modal
     this._el.recordsPill?.addEventListener('click', () => {
-      this._el.recordsPill.blur();
-      this.openRecordsModal();
+      this.openRecordsModal(this._el.recordsPill);
     });
     document.getElementById('btn-records-menu')?.addEventListener('click', () => this.openRecordsModal());
 
     // Cornell Campus Passport Stamp Book modal
     this._el.passportPill?.addEventListener('click', () => {
-      this._el.passportPill.blur();
-      this.openPassportModal();
+      this.openPassportModal(this._el.passportPill);
     });
     document.getElementById('btn-passport-menu')?.addEventListener('click', () => this.openPassportModal());
     this._el.passportClose?.addEventListener('click', () => this.closePassportModal());
@@ -1926,38 +2016,18 @@ export class CampusHUD {
 
     // Lore / Easter Eggs modal
     const eggsModal = document.getElementById('eggs-modal');
-    if (eggsModal) {
-      eggsModal.setAttribute('role', 'dialog');
-      eggsModal.setAttribute('aria-modal', 'true');
-      eggsModal.setAttribute('aria-label', 'Cornell Lore and Easter Eggs');
-    }
     const eggsBtn = document.getElementById('btn-eggs');
     eggsBtn?.addEventListener('click', () => {
-      eggsBtn.blur();
-      if (this.photoMode) return;
-      this._closeAllModals('eggs');
-      this._clearHeldMovementKeys();
-      this._renderEggsModal();
-      eggsModal.style.display = 'flex';
-      this._focusModalClose(eggsModal);
+      this.openEggsModal(eggsBtn);
     });
     document.getElementById('eggs-close')?.addEventListener('click', () => {
-      this._blurInsideModal(eggsModal);
-      eggsModal.style.display = 'none';
+      this.closeEggsModal();
     });
 
     // Help modal
     const helpModal = document.getElementById('help-modal');
-    if (helpModal && !helpModal.hasAttribute('role')) {
-      helpModal.setAttribute('role', 'dialog');
-      helpModal.setAttribute('aria-modal', 'true');
-      if (!helpModal.hasAttribute('aria-labelledby')) {
-        helpModal.setAttribute('aria-label', 'Controls and Help');
-      }
-    }
     const helpBtn = document.getElementById('btn-help');
     helpBtn?.addEventListener('click', () => {
-      helpBtn.blur();
       this._toggleHelpModal(true);
     });
     document.getElementById('help-close')?.addEventListener('click', () => {
@@ -1967,10 +2037,7 @@ export class CampusHUD {
     // Close modals on backdrop click
     tpModal?.addEventListener('click', (e) => { if (e.target === tpModal) this.closeCampusMap(); });
     eggsModal?.addEventListener('click', (e) => {
-      if (e.target === eggsModal) {
-        this._blurInsideModal(eggsModal);
-        eggsModal.style.display = 'none';
-      }
+      if (e.target === eggsModal) this.closeEggsModal();
     });
     helpModal?.addEventListener('click', (e) => {
       if (e.target === helpModal) this._toggleHelpModal(false);
@@ -2028,6 +2095,18 @@ export class CampusHUD {
       if (this._searchOpen) {
         this._handleSearchKey(e);
         return;
+      }
+      const activeModal = this._getActiveModal();
+      if (activeModal) {
+        if (e.key === 'Tab') {
+          this._trapModalTab(e, activeModal);
+          return;
+        }
+        if (e.key === 'Escape' || e.code === 'Escape') {
+          e.preventDefault();
+          this._closeAllModals();
+          return;
+        }
       }
       if (this.photoMode && e.code === 'Digit0' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         const el = document.activeElement;
@@ -2176,9 +2255,8 @@ export class CampusHUD {
     }
 
     searchBtn?.addEventListener('click', () => {
-      searchBtn.blur();
       if (this._searchOpen) this.closeSearchPalette();
-      else this.openSearchPalette();
+      else this.openSearchPalette(searchBtn);
     });
     searchMenuBtn?.addEventListener('click', () => {
       searchMenuBtn.blur();
@@ -2261,11 +2339,14 @@ export class CampusHUD {
         break;
       }
       case 'Tab': {
-        if (!inInput) return;
-        const len = SEARCH_CATEGORIES.length;
-        const idx = SEARCH_CATEGORIES.indexOf(this._searchCategory);
-        this._setSearchCategory(SEARCH_CATEGORIES[(idx + (e.shiftKey ? -1 : 1) + len) % len]);
-        break;
+        if (inInput) {
+          const len = SEARCH_CATEGORIES.length;
+          const idx = SEARCH_CATEGORIES.indexOf(this._searchCategory);
+          this._setSearchCategory(SEARCH_CATEGORIES[(idx + (e.shiftKey ? -1 : 1) + len) % len]);
+          break;
+        }
+        this._trapModalTab(e, this._el.searchModal);
+        return;
       }
       default:
         return;
@@ -2394,11 +2475,12 @@ export class CampusHUD {
     return 0;
   }
 
-  openSearchPalette() {
+  openSearchPalette(trigger = null) {
     if (this.photoMode) return;
     const { searchModal, searchBtn, searchInput } = this._el;
     if (!searchModal || !searchInput) return;
 
+    this._captureModalReturnFocus(searchModal, trigger);
     this._closeAllModals('search');
     this._clearHeldMovementKeys();
 
@@ -2413,7 +2495,7 @@ export class CampusHUD {
     searchInput.select();
   }
 
-  closeSearchPalette() {
+  closeSearchPalette({ restoreFocus = true } = {}) {
     if (!this._searchOpen && this._el.searchModal?.style.display === 'none') return;
     this._searchOpen = false;
     if (this._el.searchModal) this._el.searchModal.style.display = 'none';
@@ -2422,6 +2504,7 @@ export class CampusHUD {
     this._syncSearchAria();
     this._el.searchInput?.blur();
     this._blurInsideModal(this._el.searchModal);
+    if (restoreFocus) this._restoreModalFocus();
   }
 
   _moveSearchSelection(delta, wrap = true) {
@@ -2900,11 +2983,7 @@ export class CampusHUD {
         this._stopFlyoverIfActive();
         if (this.tourActive) this.stopTour();
         this.player.teleport(egg.x, egg.z + 8, 0);
-        const eggsModal = document.getElementById('eggs-modal');
-        if (eggsModal) {
-          this._blurInsideModal(eggsModal);
-          eggsModal.style.display = 'none';
-        }
+        this.closeEggsModal();
       });
       list.appendChild(row);
     }
@@ -2984,7 +3063,26 @@ export class CampusHUD {
     }
   }
 
-  _toggleHelpModal(force) {
+  openEggsModal(trigger = null) {
+    const eggsModal = document.getElementById('eggs-modal');
+    if (this.photoMode || !eggsModal) return;
+    this._captureModalReturnFocus(eggsModal, trigger);
+    this._closeAllModals('eggs');
+    this._clearHeldMovementKeys();
+    this._renderEggsModal();
+    eggsModal.style.display = 'flex';
+    this._focusModalClose(eggsModal);
+  }
+
+  closeEggsModal({ restoreFocus = true } = {}) {
+    const eggsModal = document.getElementById('eggs-modal');
+    if (!eggsModal || eggsModal.style.display === 'none') return;
+    this._blurInsideModal(eggsModal);
+    eggsModal.style.display = 'none';
+    if (restoreFocus) this._restoreModalFocus();
+  }
+
+  _toggleHelpModal(force, trigger = null, { restoreFocus = true } = {}) {
     const helpModal = document.getElementById('help-modal');
     if (!helpModal) return;
     const isOpen = helpModal.style.display === 'flex';
@@ -2992,16 +3090,11 @@ export class CampusHUD {
     if (!next) {
       this._blurInsideModal(helpModal);
       helpModal.style.display = 'none';
-      const ret = this._helpReturnFocus;
-      this._helpReturnFocus = null;
-      if (ret && ret.isConnected && ret !== document.body && typeof ret.focus === 'function') {
-        ret.focus({ preventScroll: true });
-      }
+      if (restoreFocus) this._restoreModalFocus();
       return;
     }
     if (this.photoMode) return;
-    const prev = document.activeElement;
-    this._helpReturnFocus = (prev && prev !== document.body && !helpModal.contains(prev)) ? prev : null;
+    this._captureModalReturnFocus(helpModal, trigger);
     this._closeAllModals('help');
     this._clearHeldMovementKeys();
     helpModal.style.display = 'flex';
@@ -3989,6 +4082,17 @@ export class CampusHUD {
       this._photoSavedFov = null;
       this._photoSavedExposure = null;
       this._photoExposureManual = false;
+      clearTimeout(this._photoFlashTimer);
+      clearTimeout(this._photoPulseTimer);
+      clearTimeout(this._photoSnapTimer);
+      document.getElementById('photo-flash')?.classList.remove('flash');
+      document.body.classList.remove('photo-shutter-pulse');
+      const snapBtn = document.getElementById('btn-snap-photo');
+      if (snapBtn) {
+        snapBtn.classList.remove('snapped');
+        const snapLbl = snapBtn.querySelector('span');
+        if (snapLbl) snapLbl.textContent = 'SNAP PNG';
+      }
       this._wakeQuickHints({ restartTimer: true });
     }
   }
@@ -4142,12 +4246,30 @@ export class CampusHUD {
     a.click();
     document.body.removeChild(a);
 
-    // Shutter flash & toast confirmation
+    // Shutter flash, corner-bracket pulse, SNAP PNG confirmation & toast
     const flash = document.getElementById('photo-flash');
     if (flash) {
+      clearTimeout(this._photoFlashTimer);
       flash.classList.remove('flash');
       void flash.offsetWidth;
       flash.classList.add('flash');
+      this._photoFlashTimer = setTimeout(() => flash.classList.remove('flash'), 280);
+    }
+    clearTimeout(this._photoPulseTimer);
+    document.body.classList.remove('photo-shutter-pulse');
+    void document.body.offsetWidth;
+    document.body.classList.add('photo-shutter-pulse');
+    this._photoPulseTimer = setTimeout(() => document.body.classList.remove('photo-shutter-pulse'), 240);
+    const snapBtn = document.getElementById('btn-snap-photo');
+    if (snapBtn) {
+      clearTimeout(this._photoSnapTimer);
+      snapBtn.classList.add('snapped');
+      const snapLbl = snapBtn.querySelector('span');
+      if (snapLbl) snapLbl.textContent = 'SAVED';
+      this._photoSnapTimer = setTimeout(() => {
+        snapBtn.classList.remove('snapped');
+        if (snapLbl) snapLbl.textContent = 'SNAP PNG';
+      }, 650);
     }
     const toast = document.getElementById('photo-toast');
     if (toast) {
@@ -5161,9 +5283,10 @@ export class CampusHUD {
     });
   }
 
-  openCampusMap() {
+  openCampusMap(trigger = null) {
     if (this.photoMode || !this._el.mapModal) return;
     if (this.tourActive) this.stopTour();
+    this._captureModalReturnFocus(this._el.mapModal, trigger);
     this._closeAllModals('map');
     this._clearHeldMovementKeys();
     this._syncTeleportBadges();
@@ -5178,7 +5301,7 @@ export class CampusHUD {
     this._focusModalClose(this._el.mapModal);
   }
 
-  closeCampusMap() {
+  closeCampusMap({ restoreFocus = true } = {}) {
     if (!this._mapOpen && this._el.mapModal?.style.display === 'none') return;
     this._mapOpen = false;
     this._mapDrag = null;
@@ -5191,6 +5314,7 @@ export class CampusHUD {
     this._el.mapViewport?.classList.remove('dragging');
     this._blurInsideModal(this._el.mapModal);
     if (this._el.mapModal) this._el.mapModal.style.display = 'none';
+    if (restoreFocus) this._restoreModalFocus();
   }
 
   _drawCampusMap(activeMissionWp) {
@@ -5516,10 +5640,13 @@ export class CampusHUD {
     const completed = stats ? stats.completedCount : 0;
     const total = stats ? stats.totalChallenges : CORNELL_CHALLENGES.length;
     this._setText('recordsPill', `MEDALS ${completed}/${total}`);
+    this._el.recordsPill.setAttribute('data-tooltip', `Records & Badges · ${completed}/${total} Medals (J)`);
+    this._el.recordsPill.setAttribute('aria-label', `Challenge medals ${completed} of ${total} — open Records (J)`);
   }
 
-  openRecordsModal() {
+  openRecordsModal(trigger = null) {
     if (this.photoMode || !this._el.recordsModal) return;
+    this._captureModalReturnFocus(this._el.recordsModal, trigger);
     this._closeAllModals('records');
     this._clearHeldMovementKeys();
     this._recordsOpen = true;
@@ -5528,7 +5655,7 @@ export class CampusHUD {
     this._focusModalClose(this._el.recordsModal);
   }
 
-  closeRecordsModal() {
+  closeRecordsModal({ restoreFocus = true } = {}) {
     if (!this._recordsOpen && this._el.recordsModal?.style.display === 'none') return;
     this._recordsOpen = false;
     clearTimeout(this._resetConfirmTimer);
@@ -5538,6 +5665,7 @@ export class CampusHUD {
     }
     this._blurInsideModal(this._el.recordsModal);
     if (this._el.recordsModal) this._el.recordsModal.style.display = 'none';
+    if (restoreFocus) this._restoreModalFocus();
   }
 
   _renderRecordsModal() {
@@ -5723,7 +5851,11 @@ export class CampusHUD {
 
   _updatePassportPill() {
     if (!this._el?.passportPill) return;
-    this._setText('passportPill', `PASSPORT ${this._getPassportCount()}/${PASSPORT_STAMPS.length}`);
+    const count = this._getPassportCount();
+    const total = PASSPORT_STAMPS.length;
+    this._setText('passportPill', `PASSPORT ${count}/${total}`);
+    this._el.passportPill.setAttribute('data-tooltip', `Campus Passport · ${count}/${total} Stamps (K)`);
+    this._el.passportPill.setAttribute('aria-label', `Campus Passport ${count} of ${total} stamps — open Stamp Book (K)`);
   }
 
   _checkPassportProximity(pos) {
@@ -5805,8 +5937,9 @@ export class CampusHUD {
     }, durationMs);
   }
 
-  openPassportModal() {
+  openPassportModal(trigger = null) {
     if (this.photoMode || !this._el?.passportModal) return;
+    this._captureModalReturnFocus(this._el.passportModal, trigger);
     this._closeAllModals('passport');
     this._clearHeldMovementKeys();
     this._passportOpen = true;
@@ -5815,11 +5948,12 @@ export class CampusHUD {
     this._focusModalClose(this._el.passportModal);
   }
 
-  closePassportModal() {
+  closePassportModal({ restoreFocus = true } = {}) {
     if (!this._passportOpen && this._el?.passportModal?.style.display === 'none') return;
     this._passportOpen = false;
     this._blurInsideModal(this._el?.passportModal);
     if (this._el?.passportModal) this._el.passportModal.style.display = 'none';
+    if (restoreFocus) this._restoreModalFocus();
   }
 
   _renderPassportModal() {

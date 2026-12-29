@@ -874,6 +874,33 @@ body.flyover-active #tour-card {
   color: #fff;
   border-color: #ffffff8c;
 }
+[data-tooltip] { position: relative; }
+[data-tooltip]:is(:hover, :focus-visible) { z-index: 2; }
+[data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 65;
+  padding: 4px 8px;
+  background: var(--panel-solid);
+  border: 1px solid #ffffff38;
+  border-top: 2px solid #e5252b;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px #000000b8;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.top-right-btns > [data-tooltip]::before { left: auto; right: 0; }
+:is([data-tooltip]:hover, [data-tooltip]:focus-visible)::before { opacity: 1; transform: translateY(0); }
+#btn-settings.open::before { opacity: 0; }
 
 /* Continuous Time-of-Day Scrubber */
 .tod-scrubber {
@@ -2137,6 +2164,13 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   cursor: pointer;
 }
 .modal-close:hover { background: var(--red); border-color: var(--red); }
+.modal-close:focus-visible {
+  background: var(--red);
+  border-color: #fff;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px #e5252b99;
+}
 
 .teleport-grid {
   display: grid;
@@ -3044,7 +3078,7 @@ kbd {
 }
 
 /* Cornell Red keyboard focus-visible rings & tactile active press on interactive HUD controls */
-:is(#ui button, .modal-box :is(button, input, select, [tabindex]), #chat-input, #building-search-input, #tod-slider, #photo-fov, #photo-exposure):focus-visible {
+:is(#ui button, .modal-box :is(button, a, input, select, [tabindex]), #chat-input, #building-search-input, #tod-slider, #photo-fov, #photo-exposure):focus-visible {
   outline: 2px solid #e5252b;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
@@ -3152,6 +3186,15 @@ body.photo-mode #credit {
   height: 18px;
   border: 0 solid #ffffffb8;
   filter: drop-shadow(0 1px 2px #0009);
+  transition: border-color .16s ease-out;
+}
+body.photo-shutter-pulse #photo-frame-corners {
+  inset: 14px;
+  transition: inset .16s cubic-bezier(.22, 1, .36, 1);
+}
+body.photo-shutter-pulse #photo-frame-corners span {
+  border-color: #fff;
+  filter: drop-shadow(0 0 6px #e5252bcc);
 }
 #photo-frame-corners :nth-child(1) { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
 #photo-frame-corners :nth-child(2) { top: 0; right: 0; border-width: 1.5px 1.5px 0 0; }
@@ -3415,19 +3458,25 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   box-shadow: 0 0 14px #b31b1b99;
 }
 .photo-btn.primary:hover { background: #e5252b; }
+#btn-snap-photo.snapped {
+  background: #1c7c48;
+  border-color: #ffffffd6;
+  box-shadow: 0 0 14px #22c55e80;
+}
 #photo-flash {
   position: fixed;
   inset: 0;
-  background: #ffffff;
+  background: radial-gradient(circle at 50% 50%, #fffaf0f5 0%, #fff6e8b8 46%, #0c0a0e66 100%);
   opacity: 0;
   pointer-events: none;
   z-index: 60;
 }
 #photo-flash.flash {
-  animation: photoShutter 280ms ease-out forwards;
+  animation: photoShutter 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 @keyframes photoShutter {
-  0% { opacity: 0.85; }
+  0% { opacity: 0.56; }
+  35% { opacity: 0.32; }
   100% { opacity: 0; }
 }
 #photo-toast,
@@ -3989,6 +4038,9 @@ body.photo-capturing :is(#photo-bar, #photo-frame-corners, #photo-status-pill, #
   :is(.photo-btn, .photo-mood-btn, .photo-filter-btn, .map-chip, .map-ctrl-btn, .map-region-pill) { min-height: 32px; font-size: 9px; }
 }
 
+@media (max-width: 768px), (pointer: coarse) {
+  [data-tooltip]::before { display: none; }
+}
 @media (pointer: coarse) {
   .modal-close { min-width: 40px; min-height: 40px; }
   :is(.top-right-btns > button, .qc-btn, .map-chip, .map-ctrl-btn, .map-region-pill, .tour-btn, .set-action, .help-hints-btn) { min-height: 38px; padding: 6px 10px; }
@@ -4020,7 +4072,10 @@ body.photo-capturing :is(#photo-bar, #photo-frame-corners, #photo-status-pill, #
   #passport-toast.complete.show::after,
   #photo-flash.flash {
     animation: none !important;
+    opacity: 0.16;
+    transition: opacity 160ms linear !important;
   }
+  body.photo-shutter-pulse #photo-frame-corners { inset: 18px; }
   #center-banner,
   #chimes-toast,
   #discovery-toast,
@@ -4036,7 +4091,9 @@ body.photo-capturing :is(#photo-bar, #photo-frame-corners, #photo-status-pill, #
   #photo-frame-corners,
   #photo-status-pill,
   #photo-bar,
-  #photo-hide-hint {
+  #photo-hide-hint,
+  [data-tooltip]::before {
     transition: opacity 0.01ms linear !important;
   }
+  [data-tooltip]::before { transform: none !important; }
 }

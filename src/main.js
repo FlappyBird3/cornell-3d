@@ -138,7 +138,8 @@ async function init() {
   const weather = new WeatherSystem(scene, terrain, campus);
   if (typeof weather.initEnvironment === 'function') weather.initEnvironment(renderer);
   // Release GPU objects while their own context is current; deleting them after restore is a GL error
-  canvas.addEventListener('webglcontextlost', () => {
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
     weather.releaseEnvironment();
     disposePostFx();
   });
@@ -180,8 +181,16 @@ async function init() {
   };
 
   const disposePostFx = () => {
-    composer?.dispose();
-    bloomPass?.materialHighPassFilter.dispose(); // not covered by UnrealBloomPass.dispose()
+    if (composer) {
+      for (let i = 0; i < composer.passes.length; i++) {
+        const pass = composer.passes[i];
+        if (pass && pass !== bloomPass && pass !== outputPass && typeof pass.dispose === 'function') {
+          pass.dispose();
+        }
+      }
+      composer.dispose();
+    }
+    bloomPass?.materialHighPassFilter?.dispose(); // not covered by UnrealBloomPass.dispose()
     bloomPass?.dispose();
     outputPass?.dispose();
     postFxTarget?.dispose();
@@ -784,6 +793,100 @@ async function init() {
     };
   };
 
+  const getDebugStats = () => {
+    const expState = weather.getExposureState?.() || {
+      current: renderer.toneMappingExposure,
+      target: renderer.toneMappingExposure,
+      gorgeFactor: 0,
+    };
+    const shadowStats = weather.getShadowStats?.() || {
+      mapSize: weather.sun?.shadow?.mapSize?.x || 0,
+      frustumHalf: 0,
+      texelSize: 0,
+      bias: weather.sun?.shadow?.bias || 0,
+      normalBias: weather.sun?.shadow?.normalBias || 0,
+      radius: weather.sun?.shadow?.radius || 0,
+    };
+    const atmo = weather.getAtmosphereTelemetry?.() || {
+      weather: weather.weather,
+      season: weather.season,
+      timeHours: weather.timeHours,
+      timeLabel: weather.getTimeLabel?.() || '',
+      rainWetness: 0,
+      sunShaftStrength: 0,
+      rainbowStrength: 0,
+      solarHaloStrength: 0,
+      groundBounceWarmth: 0,
+      lightningStrength: 0,
+      cloudDapple: 1.0,
+      valleyMistOpacity: 0,
+      fogAltitudeScale: 1.0,
+      weatherTransition: 0,
+      stormCloudDarkening: 0,
+      moonRimGlow: 0,
+      moonHorizonGlow: 0,
+      ridgeAlpenglow: 0,
+    };
+    const duskEmissiveCurve = weather.getState().duskEmissiveCurve;
+    return {
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      quality: qualityTier,
+      postFxActive: isPostFxActive(),
+      pixelRatio: renderer.getPixelRatio(),
+      shadowMapSize: weather.sun?.shadow?.mapSize?.x || 0,
+      exposure: {
+        current: expState.current,
+        target: expState.target,
+        gorgeFactor: expState.gorgeFactor,
+      },
+      postFx: {
+        active: isPostFxActive(),
+        enabled: postFxEnabled,
+        msaaSamples: postFxTarget ? postFxSamples : 0,
+        hdrHalfFloat: Boolean(postFxTarget && postFxTarget.texture.type === THREE.HalfFloatType),
+        bloomStrength: bloomPass ? bloomPass.strength : 0,
+        bloomRadius: bloomPass ? bloomPass.radius : 0,
+        bloomThreshold: bloomPass ? bloomPass.threshold : 0,
+      },
+      shadow: {
+        mapSize: shadowStats.mapSize,
+        frustumHalf: shadowStats.frustumHalf,
+        texelSize: shadowStats.texelSize,
+        bias: shadowStats.bias,
+        normalBias: shadowStats.normalBias,
+        radius: shadowStats.radius,
+      },
+      atmosphere: {
+        weather: atmo.weather,
+        season: atmo.season,
+        timeHours: Number.isFinite(atmo.timeHours) ? atmo.timeHours : 0,
+        timeLabel: atmo.timeLabel,
+        rainWetness: Number.isFinite(atmo.rainWetness) ? atmo.rainWetness : 0,
+        sunShaftStrength: Number.isFinite(atmo.sunShaftStrength) ? atmo.sunShaftStrength : 0,
+        rainbowStrength: Number.isFinite(atmo.rainbowStrength) ? atmo.rainbowStrength : 0,
+        solarHaloStrength: Number.isFinite(atmo.solarHaloStrength) ? atmo.solarHaloStrength : 0,
+        groundBounceWarmth: Number.isFinite(atmo.groundBounceWarmth) ? atmo.groundBounceWarmth : 0,
+        lightningStrength: Number.isFinite(atmo.lightningStrength) ? atmo.lightningStrength : 0,
+        cloudDapple: Number.isFinite(atmo.cloudDapple) ? atmo.cloudDapple : 1.0,
+        valleyMistOpacity: Number.isFinite(atmo.valleyMistOpacity) ? atmo.valleyMistOpacity : 0,
+        fogAltitudeScale: Number.isFinite(atmo.fogAltitudeScale) ? atmo.fogAltitudeScale : 1.0,
+        weatherTransition: Number.isFinite(atmo.weatherTransition) ? atmo.weatherTransition : 0,
+        stormCloudDarkening: Number.isFinite(atmo.stormCloudDarkening) ? atmo.stormCloudDarkening : 0,
+        moonRimGlow: Number.isFinite(atmo.moonRimGlow) ? atmo.moonRimGlow : 0,
+        moonHorizonGlow: Number.isFinite(atmo.moonHorizonGlow) ? atmo.moonHorizonGlow : 0,
+        ridgeAlpenglow: Number.isFinite(atmo.ridgeAlpenglow) ? atmo.ridgeAlpenglow : 0,
+        duskEmissiveCurve: Number.isFinite(duskEmissiveCurve) ? duskEmissiveCurve : 0,
+      },
+      framePacing: getFramePacingStats(),
+      optimizer: getOptimizerSummary(),
+      distanceCulling: distanceCuller.getStats(),
+      runtimeErrors,
+    };
+  };
+
   // Expose debug & perf hook for inspection
   window.__CORNELL__ = {
     player,
@@ -807,83 +910,8 @@ async function init() {
     stopFlyover,
     isFlyoverActive,
     getFlyoverState,
-    getStats: () => {
-      const expState = weather.getExposureState?.() || {
-        current: renderer.toneMappingExposure,
-        target: renderer.toneMappingExposure,
-        gorgeFactor: 0,
-      };
-      const shadowStats = weather.getShadowStats?.() || {
-        mapSize: weather.sun?.shadow?.mapSize?.x || 0,
-        frustumHalf: 0,
-        texelSize: 0,
-        bias: weather.sun?.shadow?.bias || 0,
-        normalBias: weather.sun?.shadow?.normalBias || 0,
-        radius: weather.sun?.shadow?.radius || 0,
-      };
-      const atmo = weather.getAtmosphereTelemetry?.() || {
-        weather: weather.weather,
-        season: weather.season,
-        timeHours: weather.timeHours,
-        timeLabel: weather.getTimeLabel?.() || '',
-        rainWetness: 0,
-        sunShaftStrength: 0,
-        lightningStrength: 0,
-        weatherTransition: 0,
-      };
-      return {
-        drawCalls: renderer.info.render.calls,
-        triangles: renderer.info.render.triangles,
-        geometries: renderer.info.memory.geometries,
-        textures: renderer.info.memory.textures,
-        quality: qualityTier,
-        postFxActive: isPostFxActive(),
-        pixelRatio: renderer.getPixelRatio(),
-        shadowMapSize: weather.sun?.shadow?.mapSize?.x || 0,
-        exposure: {
-          current: expState.current,
-          target: expState.target,
-          gorgeFactor: expState.gorgeFactor,
-        },
-        postFx: {
-          active: isPostFxActive(),
-          enabled: postFxEnabled,
-          msaaSamples: postFxTarget ? postFxSamples : 0,
-          hdrHalfFloat: Boolean(postFxTarget && postFxTarget.texture.type === THREE.HalfFloatType),
-          bloomStrength: bloomPass ? bloomPass.strength : 0,
-          bloomRadius: bloomPass ? bloomPass.radius : 0,
-          bloomThreshold: bloomPass ? bloomPass.threshold : 0,
-        },
-        shadow: {
-          mapSize: shadowStats.mapSize,
-          frustumHalf: shadowStats.frustumHalf,
-          texelSize: shadowStats.texelSize,
-          bias: shadowStats.bias,
-          normalBias: shadowStats.normalBias,
-          radius: shadowStats.radius,
-        },
-        atmosphere: {
-          weather: atmo.weather,
-          season: atmo.season,
-          timeHours: atmo.timeHours,
-          timeLabel: atmo.timeLabel,
-          rainWetness: atmo.rainWetness,
-          sunShaftStrength: atmo.sunShaftStrength,
-          solarHaloStrength: atmo.solarHaloStrength ?? 0,
-          groundBounceWarmth: atmo.groundBounceWarmth ?? 0,
-          lightningStrength: atmo.lightningStrength ?? 0,
-          cloudDapple: atmo.cloudDapple ?? 1.0,
-          weatherTransition: atmo.weatherTransition ?? 0,
-          stormCloudDarkening: atmo.stormCloudDarkening ?? 0,
-          moonRimGlow: atmo.moonRimGlow ?? 0,
-          duskEmissiveCurve: weather.getState().duskEmissiveCurve ?? 0,
-        },
-        framePacing: getFramePacingStats(),
-        optimizer: getOptimizerSummary(),
-        distanceCulling: distanceCuller.getStats(),
-        runtimeErrors,
-      };
-    },
+    getStats: getDebugStats,
+    getDebugStats,
   };
 
   const viewportSize = new THREE.Vector2();

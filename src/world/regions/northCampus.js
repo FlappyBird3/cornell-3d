@@ -667,6 +667,27 @@ function patchNorthGlassShader(mat, variant = 'day') {
   mat.needsUpdate = true;
 }
 
+// Box whose top edge is beveled inward by c (coping stones, curb blocks)
+function makeChamferCapGeo(w, h, d, c = 0.05) {
+  const box = new THREE.BoxGeometry(w, h, d, 1, 2, 1);
+  const p = box.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > h * 0.25) {
+      p.setX(i, p.getX(i) - Math.sign(p.getX(i)) * c);
+      p.setZ(i, p.getZ(i) - Math.sign(p.getZ(i)) * c);
+    }
+  }
+  const geo = box.toNonIndexed();
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Wrought-iron cresting baluster with an integral spear tip (unit height, base at y = 0)
+const CREST_PICKET_GEO = new THREE.LatheGeometry(
+  [[0.022, 0], [0.022, 0.7], [0.052, 0.77], [0.03, 0.84], [0.001, 1]].map(([r, h]) => new THREE.Vector2(r, h)),
+  5
+);
+
 /**
  * CORNELL SIMULATOR — North Campus & Fall Creek Gorge Region
  * Coordinates in meters relative to Arts Quad origin (lat 42.4480, lon -76.4846).
@@ -1199,7 +1220,13 @@ export function buildRegion(ctx) {
       roughness: 0.94,
       metalness: 0.02,
     }),
-    darkGlass: new THREE.MeshStandardMaterial({ color: 0x2a3440, roughness: 0.18, metalness: 0.55 }),
+    darkGlass: new THREE.MeshStandardMaterial({
+      color: 0x2a3440,
+      emissive: 0xffb347,
+      emissiveIntensity: 0.03,
+      roughness: 0.18,
+      metalness: 0.55,
+    }),
     salmonBrick: new THREE.MeshStandardMaterial({
       color: 0xbf866a,
       map: pbrBrick.map,
@@ -1238,6 +1265,36 @@ export function buildRegion(ctx) {
   patchNorthStoneWeather(mat.llenroc, 'llenroc');
   patchNorthStoneWeather(mat.bluestone, 'bluestone');
   patchNorthBronzePatinaShader(mat.darkBronze, 'darkBronze', 0.30);
+  patchNorthGlassShader(mat.darkGlass, 'gothic');
+
+  const crestFinialGeo = new THREE.LatheGeometry(
+    [[0.09, 0], [0.09, 0.95], [0.17, 1.03], [0.07, 1.12], [0.16, 1.3], [0.05, 1.46], [0.001, 1.85]]
+      .map(([r, h]) => new THREE.Vector2(r, h)),
+    8
+  );
+  // Gothic ridge cresting: saddle cap, twin rails, instanced spear balusters & end finials
+  function addRidgeCrest(parent, x0, z0, x1, z1, ridgeY, h = 0.72) {
+    const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const mx = (x0 + x1) / 2;
+    const mz = (z0 + z1) / 2;
+    for (const [w, t, y] of [[0.3, 0.2, -0.03], [0.06, 0.06, 0.16], [0.06, 0.06, 0.06 + h * 0.68]]) {
+      addBox(parent, alongX ? len : w, t, alongX ? w : len, mat.darkBronze, mx, ridgeY + y, mz, false);
+    }
+    const n = Math.max(3, Math.round(len / 0.4));
+    const inst = new THREE.InstancedMesh(CREST_PICKET_GEO, mat.darkBronze, n - 1);
+    const m = new THREE.Matrix4();
+    for (let i = 1; i < n; i++) {
+      m.makeScale(1, h, 1).setPosition(x0 + ((x1 - x0) * i) / n, ridgeY + 0.05, z0 + ((z1 - z0) * i) / n);
+      inst.setMatrixAt(i - 1, m);
+    }
+    parent.add(inst);
+    for (const [fx, fz] of [[x0, z0], [x1, z1]]) {
+      const fin = new THREE.Mesh(crestFinialGeo, mat.darkBronze);
+      fin.position.set(fx, ridgeY - 0.1, fz);
+      parent.add(fin);
+    }
+  }
 
   function cleanPoly(pts) {
     const out = [];
@@ -2008,6 +2065,8 @@ export function buildRegion(ctx) {
     addBox(risley, 34.2, 0.14, 16.2, mat.gorgeStone, 0, 13.72, -2.5, false);
     addBox(risley, 34.4, 0.65, 16.4, mat.limestone, 0, 14.1, -2.5, true);
     addGableRoof(risley, 16.6, 6.2, 34.4, mat.slateRoof, 0, 14.4, -2.5, false);
+    // Three runs broken around the ridge chimneys at x = +/-8.5
+    for (const [x0, x1] of [[-16.9, -9.9], [-7.1, 7.1], [9.9, 16.9]]) addRidgeCrest(risley, x0, -2.5, x1, -2.5, 20.6);
 
     // Projecting East & West Tudor wings forming a shallow courtyard
     const wingBargeSlope = Math.atan2(5.0, 4.95);
@@ -2481,6 +2540,7 @@ export function buildRegion(ctx) {
       addBox(gate, 2.85, gateWallH, 2.8, mat.limestone, 3.38, gateWallH / 2 - 2.5, 1.4, true);
       addBox(gate, 4.0, Math.max(4.8, gateWallH - 6.1), 2.8, mat.limestone, 0, 6.1 + Math.max(4.8, gateWallH - 6.1) / 2 - 2.5, 1.4, true);
       addGableRoof(gate, 10.2, 5.2, 2.95, mat.limestone, 0, wallTop - gy + 1.0, 1.4);
+      addRidgeCrest(gate, 0, 0.1, 0, 2.15, wallTop - gy + 6.2, 0.62);
 
       // Horizontal Gothic limestone cornice band & trefoil relief frieze across gatehouse
       addBox(gate, 10.3, 0.42, 3.1, mat.limestone, 0, wallTop - gy + 0.92, 1.42, true);
@@ -4100,8 +4160,56 @@ export function buildRegion(ctx) {
     addBench(ncre, -10.0, -12.0, -Math.PI / 2);
 
     // Central NCRE bluestone gathering plaza, Llenroc timber seat walls, benches, planters & emissive lamps
-    addBox(ncre, 14.0, 1.2, 14.0, mat.bluestone, 0, -0.52, 0, true);
-    addBox(ncre, 14.6, 0.22, 14.6, mat.limestone, 0, -0.02, 0, false);
+    // Paving follows the courtyard's cross slope: each piece is draped on the terrain at its own lift
+    const drapeNCRE = (geo, material, px, py, pz) => {
+      geo.translate(px, py, pz);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        pos.setY(i, pos.getY(i) + getH(cx + pos.getX(i), cz + pos.getZ(i)) - cy);
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.receiveShadow = true;
+      ncre.add(mesh);
+    };
+    drapeNCRE(new THREE.BoxGeometry(14.0, 1.2, 14.0, 14, 1, 14), mat.bluestone, 0, -0.5, 0);
+    // Inlaid limestone soldier-course frame (0.018 above the bluestone), corner curb blocks & compass ring
+    const ncreJoints = [];
+    for (const side of [-1, 1]) {
+      drapeNCRE(new THREE.BoxGeometry(14.6, 1.2, 0.7, 14, 1, 1), mat.limestone, 0, -0.482, side * 6.95);
+      drapeNCRE(new THREE.BoxGeometry(0.7, 1.2, 13.2, 1, 1, 14), mat.limestone, side * 6.95, -0.482, 0);
+      for (let i = -10; i <= 10; i++) {
+        ncreJoints.push([i * 0.62, side * 6.95, 0], [side * 6.95, i * 0.62, Math.PI / 2]);
+      }
+    }
+    const ncreJointInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.022, 0.016, 0.68), mat.gorgeStone, ncreJoints.length);
+    const ncreDummy = new THREE.Object3D();
+    ncreJoints.forEach(([jx, jz, r], i) => {
+      ncreDummy.position.set(jx, getH(cx + jx, cz + jz) - cy + 0.118, jz);
+      ncreDummy.rotation.y = r;
+      ncreDummy.updateMatrix();
+      ncreJointInst.setMatrixAt(i, ncreDummy.matrix);
+    });
+    ncre.add(ncreJointInst);
+    const ncreCurbGeo = makeChamferCapGeo(0.86, 0.9, 0.86, 0.07);
+    for (const qx of [-6.95, 6.95]) {
+      for (const qz of [-6.95, 6.95]) {
+        const curb = new THREE.Mesh(ncreCurbGeo, mat.limestone);
+        curb.position.set(qx, getH(cx + qx, cz + qz) - cy - 0.16, qz);
+        curb.receiveShadow = true;
+        ncre.add(curb);
+      }
+    }
+    for (const [r0, r1, ringMat, lift] of [
+      [1.72, 2.2, mat.gorgeStone, 0.116], [1.6, 1.72, mat.darkBronze, 0.12], [2.2, 2.3, mat.darkBronze, 0.12],
+    ]) {
+      drapeNCRE(new THREE.RingGeometry(r0, r1, 40).rotateX(-Math.PI / 2), ringMat, 0, lift, 0);
+    }
+    for (let i = 0; i < 8; i++) {
+      const len = i % 2 ? 0.8 : 1.45;
+      const ray = new THREE.BoxGeometry(0.12, 0.03, len).translate(0, 0, len / 2).rotateY((i * Math.PI) / 4);
+      drapeNCRE(ray, i % 2 ? mat.limestone : mat.darkBronze, 0, i % 2 ? 0.103 : 0.107, 0);
+    }
     addLlenrocSeatWall(-9.6, 9.6, 5.4, Math.PI / 4);
     addLlenrocSeatWall(9.6, 9.6, 5.4, -Math.PI / 4);
     addLlenrocSeatWall(-9.6, -9.6, 5.4, -Math.PI / 4);
@@ -7439,6 +7547,8 @@ export function buildRegion(ctx) {
   const northWarmWinDusk = new THREE.Color(0xff8018);
   const northAtriumBase = new THREE.Color(0xffc96b);
   const northAtriumDusk = new THREE.Color(0xff8c24);
+  const northDarkGlassBase = new THREE.Color(0xffb347);
+  const northDarkGlassDusk = new THREE.Color(0xff841c);
   const northInteriorBase = new THREE.Color(0xffb340);
   const northInteriorDusk = new THREE.Color(0xff7e16);
   const northFuertesBase = new THREE.Color(0xff9f38);
@@ -7511,11 +7621,14 @@ export function buildRegion(ctx) {
       bridgeLanternSpriteMat.color.copy(northBridgeSpriteBase).lerp(northBridgeSpriteDusk, duskWarmth * 0.65);
       mat.warmWindow.emissive.copy(northWarmWinBase).lerp(northWarmWinDusk, duskWarmth * 0.65);
       mat.atriumGlass.emissive.copy(northAtriumBase).lerp(northAtriumDusk, duskWarmth * 0.65);
+      mat.darkGlass.emissive.copy(northDarkGlassBase).lerp(northDarkGlassDusk, duskWarmth * 0.65);
       mat.interiorGlow.emissive.copy(northInteriorBase).lerp(northInteriorDusk, duskWarmth * 0.65);
       const warmWinTarget = glow <= 0.62 ? 0.04 + (0.62 - 0.04) * duskSeg : 0.62 + (0.96 - 0.62) * nightSeg;
       const atriumTarget = glow <= 0.62 ? 0.04 + (0.56 - 0.04) * duskSeg : 0.56 + (0.86 - 0.56) * nightSeg;
       mat.warmWindow.emissiveIntensity = lerpTo(mat.warmWindow.emissiveIntensity, warmWinTarget);
       mat.atriumGlass.emissiveIntensity = lerpTo(mat.atriumGlass.emissiveIntensity, atriumTarget);
+      const darkGlassTarget = glow <= 0.62 ? 0.03 + (0.44 - 0.03) * duskSeg : 0.44 + (0.72 - 0.44) * nightSeg;
+      mat.darkGlass.emissiveIntensity = lerpTo(mat.darkGlass.emissiveIntensity, darkGlassTarget);
       mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.18 + (1.42 - 0.18) * glow);
       mat.interiorGlow.emissiveIntensity = lerpTo(mat.interiorGlow.emissiveIntensity, 0.18 + (1.12 - 0.18) * glow);
       mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.12 + (1.48 - 0.12) * glow);

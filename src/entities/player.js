@@ -227,6 +227,8 @@ export class PlayerController {
     this._camPitchVel = 0;
     this._orbitHoldTimer = 0;
     this._autoFollowRamp = 1;
+    this._idleOrbitTimer = 0;
+    this._idleAutoCenterRamp = 0;
     this.dragging = false;
     this.lastMouse = { x: 0, y: 0 };
     this._desiredCam = new THREE.Vector3();
@@ -409,6 +411,7 @@ export class PlayerController {
     this._beaniePom = null;
     this._beaniePomBaseY = 0.715;
     this._jumpCarrySpeed = 0;
+    this._landCarryTimer = 0;
     this._flameThrust = 0;
     this._exhaustToggle = 0;
     this._exhaustAccum = 0;
@@ -2920,6 +2923,8 @@ export class PlayerController {
       this.lastMouse.y = e.clientY;
       this._orbitHoldTimer = 2.2;
       this._autoFollowRamp = 0;
+      this._idleOrbitTimer = 0;
+      this._idleAutoCenterRamp = 0;
     });
     window.addEventListener('mouseup', () => { this.dragging = false; });
     window.addEventListener('mousemove', (e) => {
@@ -2943,9 +2948,13 @@ export class PlayerController {
       this._camPitchVel = this._camPitchVel * 0.45 + instPitchVel * 0.55;
       this._orbitHoldTimer = 2.2;
       this._autoFollowRamp = 0;
+      this._idleOrbitTimer = 0;
+      this._idleAutoCenterRamp = 0;
     });
     canvas.addEventListener('wheel', (e) => {
       this._targetCamZoom = Math.max(0.55, Math.min(2.2, this._targetCamZoom + e.deltaY * 0.0008));
+      this._idleOrbitTimer = 0;
+      this._idleAutoCenterRamp = 0;
     }, { passive: true });
 
     const clearInput = () => {
@@ -3094,6 +3103,8 @@ export class PlayerController {
     // Reset brake lights, steering, angular velocity, suspension & drift slip on mode switch
     this._coyoteTimer = 0;
     this._jumpBufferTimer = 0;
+    this._jumpCarrySpeed = 0;
+    this._landCarryTimer = 0;
     this._sinceJump = 0;
     this._jetpackDive = 0;
     this._jetpackAirspeedNorm = 0;
@@ -3355,6 +3366,8 @@ export class PlayerController {
     this._targetCamZoom = this.camZoom;
     this._orbitHoldTimer = 0;
     this._autoFollowRamp = 1;
+    this._idleOrbitTimer = 0;
+    this._idleAutoCenterRamp = 0;
     this._headBobY = 0;
     this._headBobSway = 0;
     this._fpStrideRoll = 0;
@@ -3752,6 +3765,13 @@ export class PlayerController {
         -0.38,
         0.28
       );
+    } else if (this.mode === 'walk' && !this.grounded) {
+      const airCarrySpd = Math.max(absSpd, Math.abs(this._jumpCarrySpeed));
+      const airCarryNorm = clamp((airCarrySpd - 4) / 14, 0, 1);
+      const airDir = this._jumpCarrySpeed !== 0 ? Math.sign(this._jumpCarrySpeed) : (this.speed < 0 ? -1 : 1);
+      const launchPitch = clamp(this.vy / 12, -0.45, 1) * 0.085 * airCarryNorm;
+      const sprintJumpLean = 0.145 * airCarryNorm;
+      targetSprintLean = clamp(-airDir * (sprintJumpLean + launchPitch), -0.26, 0.22);
     }
     // Cancel the root's terrain tilt, then lean uphill: into a climb, or back to brace a descent
     const leanGain = travelDir > 0 ? 1 : 0.5;
@@ -4206,6 +4226,8 @@ export class PlayerController {
       this.camYaw += this._camYawVel * dt;
       this._orbitHoldTimer = 2.2;
       this._autoFollowRamp = 0;
+      this._idleOrbitTimer = 0;
+      this._idleAutoCenterRamp = 0;
     } else if (!this.dragging) {
       const orbitDecay = Math.exp(-8.5 * dt);
       this._camYawVel *= orbitDecay;
@@ -4247,6 +4269,45 @@ export class PlayerController {
       } else {
         this._autoFollowRamp = Math.min(1, this._autoFollowRamp + dt / 0.8);
       }
+    }
+
+    const inPhotoMode = (typeof document !== 'undefined' && !!document.body?.classList?.contains('photo-mode'))
+      || (typeof window !== 'undefined' && !!window.__CORNELL__?.hud?.photoMode);
+    const isIdleHoriz = Math.abs(this.speed) <= 1.2
+      && Math.abs(turn) <= 0.05
+      && (this.mode !== 'jetpack' || Math.hypot(this.vel.x, this.vel.z) <= 1.2);
+    if (
+      this._orbitHoldTimer <= 0
+      && !this.dragging
+      && qOrbit === 0
+      && this.cameraMode !== 'firstPerson'
+      && !inPhotoMode
+      && isIdleHoriz
+    ) {
+      this._idleOrbitTimer += dt;
+      if (this._idleOrbitTimer >= 4.2) {
+        this._idleAutoCenterRamp = Math.min(1, this._idleAutoCenterRamp + dt / 1.6);
+        const ramp = this._idleAutoCenterRamp;
+        const yawDiff = Math.atan2(Math.sin(this.yaw - this.camYaw), Math.cos(this.yaw - this.camYaw));
+        if (Math.abs(yawDiff) <= 0.002) {
+          this.camYaw = this.yaw;
+          this._camYawVel = 0;
+        } else {
+          this.camYaw += yawDiff * Math.min(1, dt * 0.65 * ramp);
+        }
+        if (this._camPitchBlendTarget === null) {
+          const pitchDiff = 0.12 - this.camPitch;
+          if (Math.abs(pitchDiff) > 0.04) {
+            this.camPitch += pitchDiff * Math.min(1, dt * 0.45 * ramp);
+          } else if (Math.abs(pitchDiff) <= 0.002) {
+            this.camPitch = 0.12;
+            this._camPitchVel = 0;
+          }
+        }
+      }
+    } else {
+      this._idleOrbitTimer = 0;
+      this._idleAutoCenterRamp = 0;
     }
 
     const sdt = Math.min(dt, 0.05);
@@ -4846,6 +4907,13 @@ export class PlayerController {
       let targetSpeed = handbrake ? 0 : forward * dirMaxSpd * gradeScale;
       const isCounterSteer = forward !== 0 && absSpdPre > 0.3 && Math.sign(forward) !== Math.sign(this.speed);
       const inWalkJumpWindow = this.mode === 'walk' && this._jumpBufferTimer > 0 && this._coyoteTimer > 0;
+      if (isCounterSteer) {
+        this._landCarryTimer = 0;
+        this._jumpCarrySpeed = 0;
+      }
+      const isLandCarryActive = this.mode === 'walk' && this.grounded && this._landCarryTimer > 0
+        && !isCounterSteer && this._jumpCarrySpeed !== 0
+        && Math.sign(this._jumpCarrySpeed) === Math.sign(this.speed || this._jumpCarrySpeed);
       if (
         this.mode === 'walk' && !this.grounded && !isCounterSteer
         && this._jumpCarrySpeed !== 0
@@ -4853,6 +4921,13 @@ export class PlayerController {
         && Math.abs(targetSpeed) < Math.abs(this._jumpCarrySpeed)
       ) {
         targetSpeed = this._jumpCarrySpeed;
+      } else if (isLandCarryActive) {
+        const u = clamp(this._landCarryTimer / 0.24, 0, 1);
+        const landCarryBlend = u * u * (3 - 2 * u);
+        const blendedCarry = targetSpeed + (this._jumpCarrySpeed - targetSpeed) * landCarryBlend;
+        if (Math.abs(blendedCarry) > Math.abs(targetSpeed)) {
+          targetSpeed = blendedCarry;
+        }
       }
       let rate;
       if (isCounterSteer) {
@@ -4866,6 +4941,9 @@ export class PlayerController {
       } else if (this.mode === 'walk' && !this.grounded && Math.abs(targetSpeed) < absSpdPre) {
         // Gently ease down to carried air momentum instead of grounded decel bleed
         rate = cfg.accel * 0.25;
+      } else if (isLandCarryActive && Math.abs(targetSpeed) < absSpdPre) {
+        // Smooth landing stride continuity while carried horizontal speed eases into grounded control
+        rate = cfg.accel * 0.45;
       } else if (handbrake) {
         // Steering trades some braking for rear slip so the slide carries through the corner
         rate = hbCfg.decel + (hbCfg.steerDecel - hbCfg.decel) * Math.abs(turn);
@@ -4977,9 +5055,20 @@ export class PlayerController {
         if (this.mode === 'dragon') {
           this.vy = 18;
         } else if (this.mode === 'walk') {
-          const absSpd = Math.abs(this.speed);
-          this.vy = 10.5 + (boost ? clamp((absSpd - 12) / 8, 0, 1) * 1.6 : 0);
-          this._jumpCarrySpeed = this.speed * 0.92;
+          const takeoffAbsSpd = Math.max(Math.abs(this.speed), Math.abs(this._prevSpeed));
+          const sprintLiftNorm = clamp((takeoffAbsSpd - 12) / 8, 0, 1);
+          this.vy = 10.5 + sprintLiftNorm * 1.65;
+          const takeoffDir = this.speed !== 0 ? Math.sign(this.speed) : Math.sign(this._prevSpeed);
+          const carryBase = takeoffDir * takeoffAbsSpd;
+          const impulseMult = (boost || sprintLiftNorm > 0)
+            ? (1 + 0.03 * (boost ? Math.max(0.5, sprintLiftNorm) : sprintLiftNorm))
+            : 1;
+          if (impulseMult > 1 && takeoffDir !== 0) {
+            const boostedSpd = Math.min(cfg.sprintSpeed, takeoffAbsSpd * impulseMult);
+            this.speed = takeoffDir * Math.max(Math.abs(this.speed), boostedSpd);
+          }
+          this._jumpCarrySpeed = clamp(carryBase * 0.96 * impulseMult, -cfg.sprintSpeed, cfg.sprintSpeed);
+          this._landCarryTimer = 0;
         } else {
           this.vy = 10.5;
         }
@@ -5017,14 +5106,26 @@ export class PlayerController {
           this.vy = 0;
           this.grounded = true;
           this._sinceJump = 0;
-          this._jumpCarrySpeed = 0;
+          if (this.mode === 'walk' && Math.abs(this._jumpCarrySpeed) > 1.5) {
+            this._landCarryTimer = 0.24;
+          } else {
+            this._jumpCarrySpeed = 0;
+            this._landCarryTimer = 0;
+          }
         }
       } else {
         this.pos.y = groundY;
         this.vy = 0;
         this.grounded = true;
         this._sinceJump = 0;
-        this._jumpCarrySpeed = 0;
+        if (this._landCarryTimer > 0) {
+          this._landCarryTimer = Math.max(0, this._landCarryTimer - dt);
+          if (this._landCarryTimer <= 0) {
+            this._jumpCarrySpeed = 0;
+          }
+        } else {
+          this._jumpCarrySpeed = 0;
+        }
       }
       this.altitude = Math.max(0, this.pos.y - groundY);
 

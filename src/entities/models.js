@@ -395,19 +395,70 @@ function enableShadows(root) {
   });
 }
 
-function wrapChassisBody(group, wheels) {
-  const wheelSet = new Set(wheels);
+function wrapChassisBody(group, wheels, staticGroundNodes = []) {
+  const staticSet = new Set(wheels);
+  for (const node of staticGroundNodes) staticSet.add(node);
   const bodyGroup = new THREE.Group();
   bodyGroup.name = `${group.name || 'Vehicle'}Body`;
   const toMove = [];
   for (const child of group.children) {
-    if (!wheelSet.has(child)) toMove.push(child);
+    if (!staticSet.has(child)) toMove.push(child);
   }
   for (const child of toMove) {
     bodyGroup.add(child);
   }
   group.add(bodyGroup);
   return bodyGroup;
+}
+
+let _cachedContactShadowTex;
+function getContactShadowTexture() {
+  if (_cachedContactShadowTex !== undefined) return _cachedContactShadowTex;
+  _cachedContactShadowTex = makeCanvasTexture(128, 128, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const grad = ctx.createRadialGradient(cx, cy, w * 0.04, cx, cy, w * 0.5);
+    grad.addColorStop(0.0, 'rgba(6, 8, 12, 0.70)');
+    grad.addColorStop(0.42, 'rgba(8, 10, 14, 0.42)');
+    grad.addColorStop(0.75, 'rgba(10, 12, 16, 0.14)');
+    grad.addColorStop(1.0, 'rgba(10, 12, 16, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  });
+  return _cachedContactShadowTex;
+}
+
+let _cachedContactShadowMat;
+function getContactShadowMaterial() {
+  if (_cachedContactShadowMat) return _cachedContactShadowMat;
+  const tex = getContactShadowTexture();
+  _cachedContactShadowMat = new THREE.MeshBasicMaterial({
+    color: tex ? 0xffffff : 0x0a0c10,
+    ...(tex ? { map: tex } : { opacity: 0.30 }),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  return _cachedContactShadowMat;
+}
+
+let _cachedContactShadowGeo;
+function addContactShadowPlane(group, staticGroundNodes, x, z, width, length, y = 0.016) {
+  if (!_cachedContactShadowGeo) {
+    _cachedContactShadowGeo = new THREE.PlaneGeometry(1, 1);
+  }
+  const mesh = new THREE.Mesh(_cachedContactShadowGeo, getContactShadowMaterial());
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y, z);
+  mesh.scale.set(width, length, 1);
+  mesh.renderOrder = 1;
+  mesh.userData.noShadow = true;
+  group.add(mesh);
+  staticGroundNodes.push(mesh);
+  return mesh;
 }
 
 function createTube(p1, p2, radius, material, radialSegments = 10) {
@@ -2068,8 +2119,13 @@ export function createBikeModel() {
     bikeSuspUnits.push({ mesh: stanchionGroup, zSign: -1, xSign: s, gain: 2.0 });
   }
 
+  const bikeStaticGround = [];
+  addContactShadowPlane(group, bikeStaticGround, 0, frontZ, 0.24, 0.44, 0.016);
+  addContactShadowPlane(group, bikeStaticGround, 0, rearZ, 0.24, 0.44, 0.016);
+  addContactShadowPlane(group, bikeStaticGround, 0, 0.0, 0.52, 1.55, 0.014);
+
   const bikeWheels = [wF, wR];
-  const bodyGroup = wrapChassisBody(group, bikeWheels);
+  const bodyGroup = wrapChassisBody(group, bikeWheels, bikeStaticGround);
   enableShadows(group);
 
   return {
@@ -2236,6 +2292,7 @@ export function createCarModel() {
       metalness: 0.05,
       side: THREE.DoubleSide,
     });
+    const carWellBackingGeo = new THREE.CircleGeometry(wheelRadius + 0.055, 16, 0, Math.PI);
     for (const wz of [-1.32, 1.28]) {
       const arch = new THREE.Mesh(
         new THREE.TorusGeometry(wheelRadius + 0.065, 0.026, 8, 18, Math.PI),
@@ -2253,6 +2310,12 @@ export function createCarModel() {
       liner.position.set(s * 0.84, wheelRadius + 0.015, wz);
       liner.userData.noShadow = true;
       group.add(liner);
+
+      const wellBacking = new THREE.Mesh(carWellBackingGeo, carWellLinerMat);
+      wellBacking.rotation.y = Math.PI / 2;
+      wellBacking.position.set(s * 0.70, wheelRadius + 0.015, wz);
+      wellBacking.userData.noShadow = true;
+      group.add(wellBacking);
     }
 
     // Subtle rear rubber mudflap behind rear wheel
@@ -2891,7 +2954,13 @@ export function createCarModel() {
     }
   }
 
-  const bodyGroup = wrapChassisBody(group, wheels);
+  const carStaticGround = [];
+  for (const [wx, , wz] of wheelSpecs) {
+    addContactShadowPlane(group, carStaticGround, wx, wz, 0.44, 0.72, 0.016);
+  }
+  addContactShadowPlane(group, carStaticGround, 0, -0.02, 2.05, 4.15, 0.014);
+
+  const bodyGroup = wrapChassisBody(group, wheels, carStaticGround);
   enableShadows(group);
 
   return {
@@ -3216,6 +3285,7 @@ export function createTcatBusModel() {
     roughness: 0.28,
     metalness: 0.65,
   });
+  const tcatWellBackingGeo = new THREE.CircleGeometry(wheelRadius + 0.055, 16, 0, Math.PI);
   for (const s of [-1, 1]) {
     for (const wz of [-2.75, 2.55]) {
       const skirtArch = new THREE.Mesh(
@@ -3234,6 +3304,12 @@ export function createTcatBusModel() {
       wellLiner.position.set(s * 1.12, wheelRadius + 0.02, wz);
       wellLiner.userData.noShadow = true;
       group.add(wellLiner);
+
+      const wellBacking = new THREE.Mesh(tcatWellBackingGeo, tcatWellLinerMat);
+      wellBacking.rotation.y = Math.PI / 2;
+      wellBacking.position.set(s * 0.93, wheelRadius + 0.02, wz);
+      wellBacking.userData.noShadow = true;
+      group.add(wellBacking);
     }
 
     // Heavy black rubber rear splash mudflap with subtle silver reflective strip
@@ -3732,7 +3808,13 @@ export function createTcatBusModel() {
     }
   }
 
-  const bodyGroup = wrapChassisBody(group, wheels);
+  const tcatStaticGround = [];
+  for (const [wx, , wz] of wheelCoords) {
+    addContactShadowPlane(group, tcatStaticGround, wx, wz, 0.58, 0.98, 0.016);
+  }
+  addContactShadowPlane(group, tcatStaticGround, 0, -0.05, 2.85, 8.95, 0.014);
+
+  const bodyGroup = wrapChassisBody(group, wheels, tcatStaticGround);
   enableShadows(group);
 
   return {
@@ -4241,13 +4323,41 @@ export function createDragonRocketModel() {
   }
 
   const dragonArchGeo = new THREE.TorusGeometry(wheelRadius + 0.048, 0.016, 8, 20, Math.PI * 0.62);
-  for (const wz of [-0.92, 0.86]) {
+  const dragonShroudMat = new THREE.MeshStandardMaterial({
+    color: 0x121418,
+    roughness: 0.86,
+    metalness: 0.14,
+  });
+  const dragonShroudCrownGeo = new THREE.TorusGeometry(wheelRadius + 0.052, 0.026, 10, 22, Math.PI * 0.68);
+  const dragonShroudCheekGeo = new THREE.TorusGeometry(wheelRadius + 0.044, 0.014, 8, 18, Math.PI * 0.74);
+  const dragonHuggerSpecs = [
+    [-0.92, 4.4, 0.118],
+    [0.86, 5.6, 0.148],
+  ];
+  for (const [wz, crownScaleZ, cheekX] of dragonHuggerSpecs) {
     const hugger = new THREE.Mesh(dragonArchGeo, darkAnodizedMat);
     hugger.rotation.y = Math.PI / 2;
     hugger.rotation.z = Math.PI * 0.19;
     hugger.position.set(0, wheelRadius + 0.01, wz);
     hugger.userData.noShadow = true;
     group.add(hugger);
+
+    const shroudCrown = new THREE.Mesh(dragonShroudCrownGeo, dragonShroudMat);
+    shroudCrown.rotation.y = Math.PI / 2;
+    shroudCrown.rotation.z = Math.PI * 0.16;
+    shroudCrown.scale.set(1, 1, crownScaleZ);
+    shroudCrown.position.set(0, wheelRadius + 0.014, wz);
+    shroudCrown.userData.noShadow = true;
+    group.add(shroudCrown);
+
+    for (const s of [-1, 1]) {
+      const shroudCheek = new THREE.Mesh(dragonShroudCheekGeo, dragonShroudMat);
+      shroudCheek.rotation.y = Math.PI / 2;
+      shroudCheek.rotation.z = Math.PI * 0.13;
+      shroudCheek.position.set(s * cheekX, wheelRadius + 0.01, wz);
+      shroudCheek.userData.noShadow = true;
+      group.add(shroudCheek);
+    }
   }
 
   // Front & rear performance coilover struts (shared brushed-titanium + carnelian coil rings, 0 PointLights)
@@ -4278,8 +4388,13 @@ export function createDragonRocketModel() {
     dragonSuspUnits.push({ mesh: strut, zSign, xSign, gain: 2.3 });
   }
 
+  const dragonStaticGround = [];
+  addContactShadowPlane(group, dragonStaticGround, 0, -0.92, 0.42, 0.76, 0.016);
+  addContactShadowPlane(group, dragonStaticGround, 0, 0.86, 0.48, 0.80, 0.016);
+  addContactShadowPlane(group, dragonStaticGround, 0, -0.03, 0.88, 2.45, 0.014);
+
   const dragonWheels = [wF, wR];
-  const bodyGroup = wrapChassisBody(group, dragonWheels);
+  const bodyGroup = wrapChassisBody(group, dragonWheels, dragonStaticGround);
   enableShadows(group);
 
   return {

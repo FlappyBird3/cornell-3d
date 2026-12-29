@@ -78,7 +78,8 @@
     "interiorPalette": "student_center",
     "weathering": 0.3,
     "hasDisplayWindows": true,
-    "nightOccupancy": 0.8
+    "nightOccupancy": 0.8,
+    "hasStairwellGlow": true
   },
   "660 Stewart Coop": {
     "hasChimneys": true,
@@ -159,7 +160,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.3,
-    "nightOccupancy": 0.74
+    "nightOccupancy": 0.74,
+    "hasStairwellGlow": true
   },
   "Alpha Chi Omega": {
     "hasChimneys": true,
@@ -402,7 +404,9 @@
     "hasArcade": true,
     "hasRustication": true,
     "nightOccupancy": 0.66,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Balch Hall": {
     "hasButtresses": true,
@@ -423,7 +427,8 @@
     "hasArcade": true,
     "hasRustication": true,
     "nightOccupancy": 0.72,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasStairwellGlow": true
   },
   "Bard Hall": {
     "hasDormers": false,
@@ -546,7 +551,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.68,
     "hasQuoins": true,
-    "nightOccupancy": 0.7
+    "nightOccupancy": 0.7,
+    "hasStairwellGlow": true
   },
   "Beta Theta Pi Fraternity": {
     "hasButtresses": true,
@@ -599,7 +605,8 @@
     "roofMaterial": "metal",
     "nightOccupancy": 0.8,
     "roofWeathering": 0.25,
-    "hasSkylight": true
+    "hasSkylight": true,
+    "hasStairwellGlow": true
   },
   "Biotechnology Building": {
     "hasCanopy": true,
@@ -642,7 +649,8 @@
     "hasArcade": true,
     "hasRustication": true,
     "nightOccupancy": 0.68,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasStairwellGlow": true
   },
   "Bradfield Hall": {
     "hasDormers": false,
@@ -658,7 +666,9 @@
     "interiorPalette": "lab",
     "weathering": 0.48,
     "nightOccupancy": 0.58,
-    "roofWeathering": 0.8
+    "roofWeathering": 0.8,
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Breazzano Center": {
     "hasCanopy": true,
@@ -678,7 +688,8 @@
     "weathering": 0.2,
     "nightOccupancy": 0.55,
     "roofWeathering": 0.25,
-    "hasDisplayWindows": true
+    "hasDisplayWindows": true,
+    "hasStairwellGlow": true
   },
   "Bruckner Laboratory": {
     "hasDormers": false,
@@ -749,7 +760,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.3,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.76,
+    "hasStairwellGlow": true
   },
   "Carpenter Hall": {
     "hasCanopy": true,
@@ -789,7 +801,8 @@
     "hasArcade": true,
     "hasRustication": true,
     "nightOccupancy": 0.75,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasStairwellGlow": true
   },
   "Cayuga Lodge": {
     "hasChimneys": true,
@@ -906,7 +919,8 @@
     "weathering": 0.58,
     "nightOccupancy": 0.76,
     "hasQuoins": true,
-    "plinthStone": "sandstone"
+    "plinthStone": "sandstone",
+    "hasStairwellGlow": true
   },
   "Clara Dickson Hall Loading Dock": {
     "hasDormers": false,
@@ -1277,7 +1291,8 @@
     "interiorPalette": "student_center",
     "weathering": 0.38,
     "nightOccupancy": 0.7,
-    "hasDisplayWindows": true
+    "hasDisplayWindows": true,
+    "hasStairwellGlow": true
   },
   "Emerson Hall": {
     "hasDormers": false,
@@ -1326,7 +1341,8 @@
     "windowStyle": "midcentury_ribbon",
     "interiorPalette": "dorm",
     "weathering": 0.56,
-    "nightOccupancy": 0.65
+    "nightOccupancy": 0.65,
+    "hasStairwellGlow": true
   },
   "Fairview Manor": {
     "hasDormers": false,
@@ -1395,7 +1411,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.3,
-    "nightOccupancy": 0.72
+    "nightOccupancy": 0.72,
+    "hasStairwellGlow": true
   },
   "Founders Hall": {
     "hasButtresses": true,
@@ -1436,7 +1453,9 @@
     "interiorPalette": "lab",
     "weathering": 0.34,
     "nightOccupancy": 0.62,
-    "roofWeathering": 0.55
+    "roofWeathering": 0.55,
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Friedman Wrestling Center": {
     "hasCanopy": true,
@@ -1504,7 +1523,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.24,
     "nightOccupancy": 0.76,
-    "roofWeathering": 0.25
+    "roofWeathering": 0.25,
+    "hasStairwellGlow": true
   },
   "Ganędagǫ: Hall (west)": {
     "hasCanopy": true,
@@ -1522,7 +1542,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.24,
     "nightOccupancy": 0.76,
-    "roofWeathering": 0.25
+    "roofWeathering": 0.25,
+    "hasStairwellGlow": true
   },
   "George Jameson Hall": {
     "hasDormers": false,
@@ -1538,7 +1559,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.48,
     "nightOccupancy": 0.74,
-    "roofWeathering": 0.8
+    "roofWeathering": 0.8,
+    "hasStairwellGlow": true
   },
   "Goat House": {
     "hasDormers": false,
@@ -1639,7 +1661,8 @@
     "windowStyle": "tudor_brick",
     "interiorPalette": "dorm",
     "weathering": 0.3,
-    "nightOccupancy": 0.74
+    "nightOccupancy": 0.74,
+    "hasStairwellGlow": true
   },
   "Helen Newman Hall": {
     "hasCanopy": true,
@@ -1674,7 +1697,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.48,
     "nightOccupancy": 0.72,
-    "roofWeathering": 0.8
+    "roofWeathering": 0.8,
+    "hasStairwellGlow": true
   },
   "Hollister Hall;DeFrees Laboratory": {
     "hasDormers": false,
@@ -2243,7 +2267,8 @@
     "hasArcade": true,
     "hasRustication": true,
     "nightOccupancy": 0.68,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasStairwellGlow": true
   },
   "Malott Hall": {
     "hasCanopy": true,
@@ -2282,7 +2307,8 @@
     "nightOccupancy": 0.88,
     "roofWeathering": 0.55,
     "hasDisplayWindows": true,
-    "plinthStone": "limestone"
+    "plinthStone": "limestone",
+    "hasStairwellGlow": true
   },
   "Martha Van Rensselaer Hall": {
     "hasDormers": true,
@@ -2354,7 +2380,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.56,
     "nightOccupancy": 0.78,
-    "roofWeathering": 0.55
+    "roofWeathering": 0.55,
+    "hasStairwellGlow": true
   },
   "McClintock Hall": {
     "hasCanopy": true,
@@ -2391,7 +2418,8 @@
     "weathering": 0.88,
     "hasRustication": true,
     "nightOccupancy": 0.44,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasStairwellGlow": true
   },
   "McGraw Tower": {
     "hasDormers": false,
@@ -2408,7 +2436,9 @@
     "interiorPalette": "historic",
     "weathering": 0.89,
     "hasRustication": true,
-    "nightOccupancy": 0.65
+    "nightOccupancy": 0.65,
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Mennen Hall": {
     "hasButtresses": true,
@@ -2483,7 +2513,8 @@
     "weathering": 0.88,
     "hasRustication": true,
     "nightOccupancy": 0.42,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasStairwellGlow": true
   },
   "Morrison Dining": {
     "hasCanopy": true,
@@ -2539,7 +2570,9 @@
     "hasRustication": true,
     "nightOccupancy": 0.84,
     "hasDisplayWindows": true,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Newman Laboratory": {
     "hasDormers": false,
@@ -2592,7 +2625,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.82,
     "hasRustication": true,
-    "nightOccupancy": 0.66
+    "nightOccupancy": 0.66,
+    "hasStairwellGlow": true
   },
   "Noyes Community Recreation Center": {
     "hasDormers": false,
@@ -2625,7 +2659,8 @@
     "interiorPalette": "lab",
     "weathering": 0.48,
     "nightOccupancy": 0.64,
-    "roofWeathering": 0.8
+    "roofWeathering": 0.8,
+    "hasStairwellGlow": true
   },
   "Olin Hall": {
     "hasDormers": false,
@@ -2663,7 +2698,9 @@
     "roofMaterial": "copper",
     "nightOccupancy": 0.88,
     "hasDisplayWindows": true,
-    "plinthStone": "limestone"
+    "plinthStone": "limestone",
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Olive Tjaden Hall": {
     "hasDormers": true,
@@ -2799,7 +2836,8 @@
     "interiorPalette": "lab",
     "weathering": 0.26,
     "nightOccupancy": 0.72,
-    "roofWeathering": 0.25
+    "roofWeathering": 0.25,
+    "hasStairwellGlow": true
   },
   "Pi Kappa Alpha": {
     "hasChimneys": true,
@@ -2922,7 +2960,9 @@
     "interiorPalette": "dorm",
     "weathering": 0.82,
     "hasRustication": true,
-    "nightOccupancy": 0.74
+    "nightOccupancy": 0.74,
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Robert Purcell Community Center": {
     "hasDormers": false,
@@ -3048,7 +3088,9 @@
     "weathering": 0.86,
     "hasRustication": true,
     "nightOccupancy": 0.8,
-    "plinthStone": "sandstone"
+    "plinthStone": "sandstone",
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Savage Hall": {
     "hasDormers": false,
@@ -3203,7 +3245,8 @@
     "weathering": 0.81,
     "nightOccupancy": 0.72,
     "roofWeathering": 0.55,
-    "hasDisplayWindows": true
+    "hasDisplayWindows": true,
+    "hasStairwellGlow": true
   },
   "Sibley Hall": {
     "hasDormers": true,
@@ -3361,7 +3404,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.82,
     "hasRustication": true,
-    "nightOccupancy": 0.66
+    "nightOccupancy": 0.66,
+    "hasStairwellGlow": true
   },
   "Space Sciences Building": {
     "hasDormers": false,
@@ -3378,7 +3422,8 @@
     "interiorPalette": "lab",
     "weathering": 0.48,
     "nightOccupancy": 0.64,
-    "roofWeathering": 0.8
+    "roofWeathering": 0.8,
+    "hasStairwellGlow": true
   },
   "St. Luke Lutheran Church": {
     "hasButtresses": true,
@@ -3415,7 +3460,9 @@
     "weathering": 0.56,
     "nightOccupancy": 0.82,
     "roofWeathering": 0.55,
-    "hasSkylight": true
+    "hasSkylight": true,
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Stewart Little Co-op": {
     "hasChimneys": true,
@@ -3550,7 +3597,9 @@
     "interiorPalette": "dorm",
     "weathering": 0.38,
     "nightOccupancy": 0.82,
-    "roofWeathering": 0.55
+    "roofWeathering": 0.55,
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "The Student Agencies Building": {
     "hasCanopy": true,
@@ -3568,7 +3617,8 @@
     "weathering": 0.2,
     "roofWeathering": 0.25,
     "hasDisplayWindows": true,
-    "nightOccupancy": 0.75
+    "nightOccupancy": 0.75,
+    "hasStairwellGlow": true
   },
   "Theta Delta Chi Fraternity": {
     "hasChimneys": true,
@@ -3618,7 +3668,8 @@
     "windowStyle": "modern_panel",
     "interiorPalette": "dorm",
     "weathering": 0.24,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.76,
+    "hasStairwellGlow": true
   },
   "Triphammer Cooperative": {
     "hasDormers": true,
@@ -3685,7 +3736,8 @@
     "weathering": 0.52,
     "hasSolar": true,
     "nightOccupancy": 0.66,
-    "roofWeathering": 0.55
+    "roofWeathering": 0.55,
+    "hasStairwellGlow": true
   },
   "Uris Hall": {
     "hasDormers": false,
@@ -3722,7 +3774,9 @@
     "hasRustication": true,
     "nightOccupancy": 0.88,
     "hasDisplayWindows": true,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "Wait Ave Coop": {
     "hasChimneys": true,
@@ -3842,7 +3896,8 @@
     "weathering": 0.26,
     "roofMaterial": "metal",
     "nightOccupancy": 0.68,
-    "roofWeathering": 0.25
+    "roofWeathering": 0.25,
+    "hasStairwellGlow": true
   },
   "Weinhold Chilled Water Plant 1": {
     "hasDormers": false,
@@ -3910,7 +3965,8 @@
     "weathering": 0.86,
     "hasRustication": true,
     "nightOccupancy": 0.46,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasStairwellGlow": true
   },
   "Willard Straight Hall": {
     "hasButtresses": true,
@@ -3931,7 +3987,9 @@
     "hasRustication": true,
     "nightOccupancy": 0.86,
     "hasDisplayWindows": true,
-    "plinthStone": "bluestone"
+    "plinthStone": "bluestone",
+    "hasTowerAccent": true,
+    "hasStairwellGlow": true
   },
   "William T Keeton House": {
     "hasChimneys": true,
@@ -3948,7 +4006,8 @@
     "interiorPalette": "dorm",
     "weathering": 0.3,
     "nightOccupancy": 0.72,
-    "hasQuoins": true
+    "hasQuoins": true,
+    "hasStairwellGlow": true
   },
   "Zeta Beta Tau": {
     "hasChimneys": true,

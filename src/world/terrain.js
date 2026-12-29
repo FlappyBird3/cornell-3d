@@ -1727,7 +1727,7 @@ export class CampusTerrain {
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v13';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v14';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._terrainUniforms.uTime;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
@@ -1977,6 +1977,18 @@ export class CampusTerrain {
          if (turfMask > 0.005) {
            vec3 turfDetailTint = mix(vec3(0.92, 0.96, 0.93), vec3(1.08, 1.04, 0.94), turfDetail);
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uSeasonTint * turfDetailTint, turfMask);
+           // Natural slope-aspect micro-color tinting (+Z = South warm golden-olive, -Z = North / gorge-rim cool emerald)
+           vec2 slopeXZDir = normalize(vWorldNormal).xz;
+           float slopeHoriz = length(slopeXZDir);
+           float aspectMask = smoothstep(0.05, 0.38, slopeHoriz);
+           vec2 normXZ = slopeHoriz > 0.001 ? (slopeXZDir / slopeHoriz) : vec2(0.0);
+           float gorgeShade = smoothstep(0.18, 0.72, vCliff) * (1.0 - rockMask);
+           float aspectNoise = 0.68 + 0.64 * turfDetail;
+           float southWarm = clamp(normXZ.y, 0.0, 1.0) * aspectMask * (1.0 - gorgeShade * 0.5);
+           float northCool = clamp(clamp(-normXZ.y, 0.0, 1.0) * aspectMask + gorgeShade * 0.62, 0.0, 1.0);
+           vec3 southTint = mix(vec3(1.0), vec3(1.055, 1.025, 0.935), clamp(southWarm * aspectNoise, 0.0, 1.0));
+           vec3 northTint = mix(vec3(1.0), vec3(0.91, 1.02, 0.955), clamp(northCool * aspectNoise, 0.0, 1.0));
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * southTint * northTint, turfMask * (1.0 - uSnowBlend));
            if (turfMicroFade > 0.005) {
              float epsClump = 0.08;
              vec2 pClump = vWorldPos.xz * 1.85 + vec2(7.3, -4.1);
@@ -2109,6 +2121,9 @@ export class CampusTerrain {
          float shoulderGrit = 0.5;
          float shoulderFleck = 0.0;
          float curbWetPool = 0.0;
+         float slabApronMask = 0.0;
+         float slabJointMask = 0.0;
+         float slabJointWet = 0.0;
          if (shoulderMask > 0.005 && uSnowBlend < 0.99) {
            float sDryGate = 1.0 - uSnowBlend;
            float siltNoise = groundNoise(vWorldPos.xz * 0.52 + 6.4) * 0.58
@@ -2150,6 +2165,41 @@ export class CampusTerrain {
              diffuseColor.rgb *= 1.0 - thatchBand * (0.09 + 0.08 * edgeBladeAA);
              vec3 edgeTurfCol = mix(${glslColor('#486e36')}, ${glslColor('#5d8442')}, bladeFine) * uSeasonTint * mix(vec3(1.0), vec3(0.72, 0.75, 0.74), wetAmount);
              diffuseColor.rgb = mix(diffuseColor.rgb, edgeTurfCol, clamp(bladeFeath * (0.24 + 0.22 * edgeBladeAA), 0.0, 0.48));
+           }
+           // Subtle fwidth-anti-aliased concrete sidewalk slab-joint & curb-apron expansion seams
+           float apronZone = clamp(
+             (walkwaySlope * 0.78 + curbTransition * 0.72) * (0.55 + 0.45 * manicuredPathZone)
+             + shoulderMask * manicuredPathZone * 0.42,
+             0.0, 1.0
+           ) * (1.0 - rockMask) * sDryGate;
+           if (apronZone > 0.005 && tRoughDistFade > 0.005) {
+             vec2 slabSlopeXZ = vWorldNormal.xz;
+             float slabSlopeLen = length(slabSlopeXZ);
+             vec2 slabAcrossDir = slabSlopeLen > 0.005 ? (slabSlopeXZ / slabSlopeLen) : vec2(0.84, 0.54);
+             vec2 slabAlongDir = vec2(-slabAcrossDir.y, slabAcrossDir.x);
+             float slabAlong = dot(vWorldPos.xz, slabAlongDir);
+             float slabAcross = dot(vWorldPos.xz, slabAcrossDir);
+             float slabFootFade = 1.0 - smoothstep(0.05, 0.22, terrainFoot);
+             float slabCell = slabAlong / 1.8;
+             float slabPhase = slabCell * 6.2831853;
+             float fwTrans = max(fwidth(slabCell), 0.003);
+             float slabJointAA = strataFade(slabPhase * 2.0) * tRoughDistFade * slabFootFade * (1.0 - smoothstep(0.06, 0.18, fwTrans));
+             float distTrans = abs(fract(slabCell + 0.5) - 0.5);
+             float transJoint = (1.0 - smoothstep(max(0.0, 0.011 - fwTrans * 0.75), 0.011 + fwTrans * 1.35, distTrans)) * slabJointAA;
+             float curbCell = slabAcross / 1.6;
+             float curbPhase = curbCell * 6.2831853;
+             float fwLong = max(fwidth(curbCell), 0.003);
+             float curbSeamAA = strataFade(curbPhase * 2.0) * tRoughDistFade * slabFootFade * (1.0 - smoothstep(0.06, 0.18, fwLong));
+             float distLong = abs(fract(curbCell + 0.5) - 0.5);
+             float longSeam = (1.0 - smoothstep(max(0.0, 0.010 - fwLong * 0.75), 0.010 + fwLong * 1.35, distLong)) * curbSeamAA * (0.45 + 0.55 * curbTransition);
+             slabApronMask = apronZone * tRoughDistFade;
+             slabJointMask = clamp(max(transJoint, longSeam * 0.85), 0.0, 1.0) * slabApronMask;
+             diffuseColor.rgb *= 1.0 - slabJointMask * (0.08 + 0.04 * wetAmount);
+             if (wetAmount > 0.01) {
+               float jointPoolNoise = groundNoise(vWorldPos.xz * 1.15 + 7.4);
+               slabJointWet = slabJointMask * wetAmount * (0.55 + 0.45 * jointPoolNoise);
+               diffuseColor.rgb *= 1.0 - slabJointWet * 0.14;
+             }
            }
          }
          // Subtle fwidth-filtered step-edge contrast where steep gorge cliff rock meets flat trail shoulders
@@ -2265,8 +2315,17 @@ export class CampusTerrain {
            gRough = mix(gRough, mix(0.34, 0.50, shoulderGrit), shoulderFleck * 0.88);
            tBaseRough = mix(tBaseRough, gRough, shoulderMask * 0.90);
          }
-         float tWetMask = clamp(max(max(wetAmount * (0.55 + 0.45 * puddle), capillaryRim * 0.82), curbWetPool * 0.92), 0.0, 1.0);
-         float tWetRough = mix(0.32, 0.12, clamp(puddle * wetAmount + capillaryRim * 0.45 + curbWetPool * 0.68, 0.0, 1.0));
+         // Broom-finished concrete walkway/sidewalk shoulder aprons (0.76..0.84) vs matte slab-joint crevices (0.95..0.98)
+         if (slabApronMask > 0.005) {
+           float broomRough = mix(0.76, 0.84, shoulderGrit);
+           tBaseRough = mix(tBaseRough, broomRough, slabApronMask * 0.72);
+         }
+         if (slabJointMask > 0.005) {
+           float jointRough = mix(0.95, 0.98, shoulderGrit);
+           tBaseRough = mix(tBaseRough, jointRough, clamp(slabJointMask * 0.92, 0.0, 0.95));
+         }
+         float tWetMask = clamp(max(max(max(wetAmount * (0.55 + 0.45 * puddle), capillaryRim * 0.82), curbWetPool * 0.92), slabJointWet * 0.88), 0.0, 1.0);
+         float tWetRough = mix(0.32, 0.12, clamp(puddle * wetAmount + capillaryRim * 0.45 + curbWetPool * 0.68 + slabJointWet * 0.55, 0.0, 1.0));
          roughnessFactor = mix(tBaseRough, tWetRough, tWetMask);
          if (waterfallSprayMask > 0.005) {
            float sprayRough = mix(0.48, 0.34, clamp(wfSpray * (1.0 - cliffMossMask * 0.45), 0.0, 1.0));
@@ -3461,7 +3520,7 @@ export class CampusTerrain {
 
   _patchGorgeStoneMaterial(mat) {
     if (!mat) return;
-    mat.customProgramCacheKey = () => 'cornell-gorge-stone-wet-v6';
+    mat.customProgramCacheKey = () => 'cornell-gorge-stone-wet-v7';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uRainWet = this._terrainUniforms.uRainWet;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
@@ -3545,12 +3604,6 @@ export class CampusTerrain {
          diffuseColor.rgb *= strataTint * (1.0 + sLam * 0.09) * sReliefShade;
          diffuseColor.rgb *= 1.0 + sCourseBevel * sSunLit * (1.0 - stoneCrev * 0.75) * 0.22;
 
-         // Damp mossy top-ledge patina on upward-facing shale benches
-         float mossNoise = stoneNoise(vStoneWorldPos.xz * 0.85 + 3.4) * 0.62 + stoneNoise(vStoneWorldPos.xz * 2.1 - 7.1) * 0.38;
-         float mossMask = smoothstep(0.55, 0.90, stoneUp) * smoothstep(0.42, 0.78, mossNoise) * (1.0 - uSnowBlend);
-         vec3 mossCol = mix(${glslColor('#3a4e2c')}, ${glslColor('#4c5e35')}, mossNoise);
-         diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mossMask * (0.44 + 0.20 * stoneWet));
-
          // Lower-band capillary-rise wet darkening on shoreline cobbles and low gorge shale ledges (active even in clear weather)
          float sCapNoise = stoneNoise(vStoneWorldPos.xz * 1.45 + 6.7) * 0.65 + stoneNoise(vStoneWorldPos.xz * 3.4 - 2.3) * 0.35;
          float sLowBand = 1.0 - smoothstep(-0.28, 0.24 + 0.14 * stoneWet + (sCapNoise - 0.5) * 0.24, vStoneLocalY);
@@ -3558,6 +3611,33 @@ export class CampusTerrain {
          float stoneCapillary = sLowBand * sLowGorge * (1.0 - uSnowBlend * 0.88);
          if (stoneCapillary > 0.005) {
            diffuseColor.rgb *= mix(vec3(1.0), vec3(0.58, 0.62, 0.68) * (1.0 - 0.18 * stoneCrev), stoneCapillary);
+         }
+
+         // Creekside wet-moss splash collar (between waterline and upper faces) & mossy top-ledge patina
+         float mossNoise = stoneNoise(vStoneWorldPos.xz * 0.85 + 3.4) * 0.52
+           + stoneNoise(vStoneWorldPos.xz * 2.1 - 7.1) * 0.30
+           + stoneNoise(vStoneWorldPos.xz * 4.8 + vStoneWorldPos.y * 1.7 + 12.3) * 0.18;
+         float collarNoiseWarp = (sCapNoise - 0.5) * 0.18 + (mossNoise - 0.5) * 0.14;
+         float collarRise = smoothstep(-0.18, 0.06, vStoneLocalY + collarNoiseWarp);
+         float collarTop = 1.0 - smoothstep(0.20 + 0.10 * stoneWet, 0.52 + 0.08 * stoneWet, vStoneLocalY + collarNoiseWarp);
+         float northShade = smoothstep(-0.25, 0.65, -stoneN.z);
+         float facetUp = smoothstep(0.14, 0.78, stoneUp);
+         float crevGrip = smoothstep(0.15, 0.82, stoneCrev);
+         float collarWeight = clamp(0.28 + 0.38 * northShade + 0.42 * facetUp + 0.36 * crevGrip, 0.0, 1.0);
+         float creekMossBand = collarRise * collarTop * sLowGorge
+           * smoothstep(0.32, 0.76, mossNoise + 0.14 * crevGrip + 0.08 * northShade)
+           * collarWeight * (1.0 - uSnowBlend);
+         float upperMossMask = smoothstep(0.52, 0.88, stoneUp)
+           * smoothstep(0.40, 0.76, mossNoise + 0.08 * northShade + 0.10 * crevGrip)
+           * (1.0 - uSnowBlend);
+         float mossMask = clamp(max(upperMossMask, creekMossBand), 0.0, 1.0);
+         float mossBlend = clamp(upperMossMask * (0.50 + 0.18 * stoneWet) + creekMossBand * (0.68 + 0.16 * stoneWet), 0.0, 0.88);
+         if (mossBlend > 0.005) {
+           float mossDryness = clamp(mossNoise * 0.62 + (1.0 - creekMossBand * 0.65) * 0.38, 0.0, 1.0);
+           vec3 mossCol = mix(${glslColor('#233c1e')}, ${glslColor('#385428')}, mossDryness);
+           float mossMoisture = clamp(max(stoneWet, creekMossBand * 0.72 + stoneCapillary * 0.55), 0.0, 1.0);
+           mossCol *= mix(vec3(1.0), vec3(0.68, 0.73, 0.68), mossMoisture * 0.75);
+           diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mossBlend);
          }
 
          // Sparkling winter hoarfrost / frozen-spray shoreline rim on lower-band cobbles and gorge ledges
@@ -3572,9 +3652,9 @@ export class CampusTerrain {
            }
          }
 
-         // Rain-wet darkening along crevices and exposed faces
+         // Rain-wet darkening along crevices and exposed bare-rock faces
          if (stoneWet > 0.005) {
-           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.64, 0.69, 0.75) * (1.0 - 0.28 * stoneCrev), stoneWet);
+           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.64, 0.69, 0.75) * (1.0 - 0.28 * stoneCrev), stoneWet * (1.0 - mossBlend * 0.65));
          }
 
          // Winter rime-frost upward-edge whitening and frozen-seep ribs on gorge outcrops (coheres with frosted cliffs)
@@ -3625,6 +3705,10 @@ export class CampusTerrain {
          float sWetFilm = max(stoneWet, stoneCapillary * 0.85);
          float sWetRough = mix(0.18, 0.30, sGrainMix * 0.65 + stoneCrev * 0.35);
          roughnessFactor = mix(sDryRough, sWetRough, clamp(sWetFilm, 0.0, 1.0));
+         if (mossMask > 0.005) {
+           float mossRough = mix(0.64, 0.78, clamp(mossNoise * 0.65 + sGrainMix * 0.35, 0.0, 1.0));
+           roughnessFactor = mix(roughnessFactor, mossRough, clamp(mossMask * 0.90, 0.0, 0.92));
+         }
          if (stoneHoarfrost > 0.005) {
            roughnessFactor = mix(roughnessFactor, mix(0.32, 0.52, sGrainCoarse), stoneHoarfrost * 0.72);
          }
@@ -3635,7 +3719,7 @@ export class CampusTerrain {
 
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `float stoneGloss = max(stoneWet, stoneCapillary * 0.78);
+        `float stoneGloss = max(stoneWet, stoneCapillary * 0.78) * (1.0 - clamp(mossMask * 0.88, 0.0, 0.88));
          if (stoneGloss > 0.005) {
            vec3 sV = normalize(cameraPosition - vStoneWorldPos);
            vec3 sN = normalize(vStoneWorldNormal);

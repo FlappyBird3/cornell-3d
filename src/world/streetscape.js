@@ -1494,6 +1494,9 @@ export function buildStreetscape(ctx) {
           yInit: false,
           yaw: 0,
           yawInit: false,
+          yieldOffset: 0,
+          yieldPace: 1,
+          yieldLook: 0,
         });
         agentIdx++;
       }
@@ -1650,7 +1653,7 @@ export function buildStreetscape(ctx) {
       const tNow = elapsed || 0;
       const stepDt = Math.min(dt || 0, 0.1);
       const isRain = wState?.weather === 'rain';
-      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
+      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow' || wState?.season === 'winter';
       const weatherMult = isRain ? 1.24 : (isWinter ? 1.10 : 1.0);
       const hour = resolveCampusHour(wState);
       const isDawn = hour >= 5 && hour < 8;
@@ -1663,6 +1666,15 @@ export function buildStreetscape(ctx) {
       const paceAlpha = stepDt > 0 ? (1 - Math.exp(-4.0 * stepDt)) : 1;
       const leanAlpha = stepDt > 0 ? (1 - Math.exp(-5.0 * stepDt)) : 1;
       winterGearMesh.visible = isWinter;
+
+      // Walkers step aside for Touchdown Bear only while the player is on or near the ground
+      const player = typeof window !== 'undefined' ? window.__CORNELL__?.player : null;
+      const pPos = player?.pos;
+      const canYield = Boolean(pPos) && Number.isFinite(pPos.x) && Number.isFinite(pPos.z)
+        && (player.grounded === true || pPos.y - getHeight(pPos.x, pPos.z) <= 4.5);
+      const yieldRadius = player?.mode === 'walk' || player?.mode === 'jetpack' ? 5.2 : 7.5;
+      const yieldAlpha = stepDt > 0 ? (1 - Math.exp(-2.6 * stepDt)) : 0;
+      const yieldMaxStep = 1.2 * stepDt;
       let maxOpen = 0;
       let minOpen = 1;
       let toteIdx = 0;
@@ -1695,6 +1707,9 @@ export function buildStreetscape(ctx) {
         if (a.presence === 0) {
           a.yInit = false;
           a.yawInit = false;
+          a.yieldOffset = 0;
+          a.yieldPace = 1;
+          a.yieldLook = 0;
           torsoMesh.setMatrixAt(i, hiddenMatrix);
           headMesh.setMatrixAt(i, hiddenMatrix);
           winterGearMesh.setMatrixAt(i, hiddenMatrix);
@@ -1716,7 +1731,7 @@ export function buildStreetscape(ctx) {
         const carry = 1 - jog; // backpacks, totes & cups stay home on a dawn run
 
         const hurryNoUmb = isRain && !a.hasUmbrella ? 1.16 : 1.0;
-        const targetPace = (isGlancing ? 0.32 : 1 + (organicWave - 1) * (1 - 0.8 * jog)) * hurryNoUmb * rhythmPace;
+        const targetPace = (isGlancing ? 0.32 : 1 + (organicWave - 1) * (1 - 0.8 * jog)) * hurryNoUmb * rhythmPace * a.yieldPace;
         a.paceMult += (targetPace - a.paceMult) * paceAlpha;
 
         const step = (a.speed + (a.jogSpeed - a.speed) * jog) * weatherMult * a.paceMult * stepDt;
@@ -1762,8 +1777,34 @@ export function buildStreetscape(ctx) {
           }
         }
 
-        const x = seg.x0 + seg.ux * localD + nx * a.lateral;
-        const z = seg.z0 + seg.uz * localD + nz * a.lateral;
+        const baseX = seg.x0 + seg.ux * localD + nx * a.lateral;
+        const baseZ = seg.z0 + seg.uz * localD + nz * a.lateral;
+
+        // Gentle path-yield: sidestep along the path normal, away from the player
+        let yieldTarget = 0;
+        let paceTarget = 1;
+        let yieldNear = 0;
+        if (canYield) {
+          const awayX = baseX - pPos.x;
+          const awayZ = baseZ - pPos.z;
+          const distSq = awayX * awayX + awayZ * awayZ;
+          if (distSq < yieldRadius * yieldRadius) {
+            const closeness = 1 - Math.sqrt(distSq) / yieldRadius;
+            const across = awayX * nx + awayZ * nz;
+            // Near the centre line keep the side already chosen, so the walker never dithers
+            const sideRef = Math.abs(across) > 0.35
+              ? across
+              : (Math.abs(a.yieldOffset) > 0.05 ? a.yieldOffset : a.lateral);
+            yieldNear = smooth01(0, 0.55, closeness);
+            yieldTarget = (sideRef >= 0 ? 1.25 : -1.25) * yieldNear;
+            paceTarget = 1 - 0.32 * smooth01(0.4, 0.85, closeness);
+          }
+        }
+        const yieldStep = Math.max(-yieldMaxStep, Math.min(yieldMaxStep, (yieldTarget - a.yieldOffset) * yieldAlpha));
+        a.yieldOffset += yieldStep;
+        a.yieldPace += (paceTarget - a.yieldPace) * yieldAlpha;
+        const x = baseX + nx * a.yieldOffset;
+        const z = baseZ + nz * a.yieldOffset;
         if (presenceTarget > 0 && studentPosCount < studentPosX.length) {
           studentPosX[studentPosCount] = x;
           studentPosZ[studentPosCount] = z;
@@ -1782,7 +1823,9 @@ export function buildStreetscape(ctx) {
           a.slopeLean += (targetLean - a.slopeLean) * leanAlpha;
         }
 
-        const targetYaw = Math.atan2(seg.ux * a.dir, seg.uz * a.dir);
+        // Feet follow the sidestep direction instead of sliding sideways
+        const sidestep = stepDt > 0 ? yieldStep / Math.max(step, 0.9 * stepDt) : 0;
+        const targetYaw = Math.atan2(seg.ux * a.dir + nx * sidestep, seg.uz * a.dir + nz * sidestep);
         let turnDelta = 0;
         if (!a.yawInit || stepDt === 0) {
           a.yaw = targetYaw;
@@ -1812,7 +1855,18 @@ export function buildStreetscape(ctx) {
           + cornerLookBias
           + Math.max(-0.18, Math.min(0.18, turnDelta * 0.35))
           + (isGlancing ? (a.headBias >= 0 ? 0.14 : -0.14) : 0);
-        const headYaw = Math.max(-0.32, Math.min(0.32, rawHeadTurn));
+        let lookTarget = 0;
+        if (yieldNear > 0) {
+          let rel = Math.atan2(pPos.x - x, pPos.z - z) - yaw;
+          while (rel > Math.PI) rel -= Math.PI * 2;
+          while (rel < -Math.PI) rel += Math.PI * 2;
+          const inView = 1 - smooth01(1.7, 2.5, Math.abs(rel)); // no glance at a player walking behind
+          lookTarget = Math.max(-0.42, Math.min(0.42, rel)) * yieldNear * inView;
+        }
+        a.yieldLook += (lookTarget - a.yieldLook) * yieldAlpha;
+        const headYaw = Math.max(-0.42, Math.min(0.42,
+          Math.max(-0.32, Math.min(0.32, rawHeadTurn)) * (1 - Math.abs(a.yieldLook) / 0.42) + a.yieldLook
+        ));
         const headPitch = Math.sin(tNow * a.headFreq * 1.35 + a.headPhase) * 0.045
           + 0.02 + (a.hasUmbrella ? 0 : 0.14 * open);
 
@@ -2369,7 +2423,7 @@ export function buildStreetscape(ctx) {
     };
     const updateConversationClusters = (elapsed, dt, wState) => {
       const isRain = wState?.weather === 'rain';
-      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow';
+      const isWinter = wState?.weather === 'winter' || wState?.weather === 'snow' || wState?.season === 'winter';
       const visChanged = (cWinterMesh.visible !== isWinter) || (cUmbrellaMesh.visible !== isRain);
       cWinterMesh.visible = isWinter;
       cUmbrellaMesh.visible = isRain;
@@ -6563,6 +6617,442 @@ export function buildStreetscape(ctx) {
       ctx.animatables.push({ update: updateCafeDiners });
     }
     group.add(dinerGroup);
+  }
+
+  // =========================================================================
+  // Seasonal Campus Vignettes: spring hammocks & petals, autumn Homecoming banners, winter steam grates
+  // (footprints mirrored in STUDY_PROP_EXCLUSIONS, src/systems/minigames.js)
+  // =========================================================================
+  {
+    const seasonalVignettesGroup = new THREE.Group();
+    seasonalVignettesGroup.name = 'SeasonalVignettes';
+    seasonalVignettesGroup.userData.dynamic = true;
+    const springGroup = new THREE.Group();
+    springGroup.name = 'SpringVignettes';
+    const autumnGroup = new THREE.Group();
+    autumnGroup.name = 'AutumnVignettes';
+    const winterGroup = new THREE.Group();
+    winterGroup.name = 'WinterVignettes';
+    seasonalVignettesGroup.add(springGroup, autumnGroup, winterGroup);
+
+    const mergeParts = (parts) => {
+      const merged = mergeGeometries(parts, false);
+      for (const p of parts) p.dispose();
+      return merged;
+    };
+    const addInstanced = (parent, name, geo, mat, count, animated = false) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      mesh.name = name;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      if (animated) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      parent.add(mesh);
+      return mesh;
+    };
+    const vigDummy = new THREE.Object3D();
+    const vigColor = new THREE.Color();
+    const vigUp = new THREE.Vector3(0, 1, 0);
+    const vigNormal = new THREE.Vector3();
+    const vigSpin = new THREE.Quaternion();
+    // Seats vigDummy on the terrain at (x, z), tilted to the local slope and spun by yaw
+    const seatOnSlope = (x, z, lift, yaw) => {
+      const e = 0.6;
+      vigNormal.set(
+        getHeight(x - e, z) - getHeight(x + e, z),
+        2 * e,
+        getHeight(x, z - e) - getHeight(x, z + e)
+      ).normalize();
+      vigDummy.position.set(x, getHeight(x, z) + lift, z);
+      vigDummy.quaternion.setFromUnitVectors(vigUp, vigNormal).multiply(vigSpin.setFromAxisAngle(vigUp, yaw));
+    };
+
+    // --- Spring: quad hammocks [x, z, yaw, fabric tint] ---
+    const HAMMOCK_HALF = 2.1;
+    const HAMMOCK_HANG = 1.5;
+    const hammocks = [
+      [-10, -76, 0.35, '#ffffff'],
+      [34, -134, 1.2, '#bcd6ee'],
+      [514, -80, 0.15, '#ffffff'],
+      [618, -78, -0.4, '#cfe6bf'],
+    ].map(([x, z, yaw, tint], i) => {
+      const hx = Math.cos(yaw) * HAMMOCK_HALF;
+      const hz = -Math.sin(yaw) * HAMMOCK_HALF;
+      const y0 = getHeight(x - hx, z - hz);
+      const y1 = getHeight(x + hx, z + hz);
+      return {
+        x, z, yaw, tint, hx, hz, y0, y1,
+        y: (y0 + y1) / 2 + HAMMOCK_HANG,
+        tilt: Math.atan2(y1 - y0, HAMMOCK_HALF * 2),
+        phase: i * 1.7,
+      };
+    });
+
+    const postShaft = new THREE.CylinderGeometry(0.075, 0.095, 2.4, 8);
+    postShaft.translate(0, 0.6, 0);
+    const hammockPosts = addInstanced(springGroup, 'HammockPosts', postShaft, woodMat, hammocks.length * 2);
+    const capGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.06, 8);
+    capGeo.translate(0, 1.82, 0);
+    const eyeGeo = new THREE.TorusGeometry(0.085, 0.014, 5, 12);
+    eyeGeo.rotateX(Math.PI / 2);
+    eyeGeo.translate(0, HAMMOCK_HANG, 0);
+    const hammockHardware = addInstanced(
+      springGroup, 'HammockHardware', mergeParts([capGeo, eyeGeo]), brushedSteelMat, hammocks.length * 2
+    );
+    hammocks.forEach((h, i) => {
+      for (let side = 0; side < 2; side++) {
+        const s = side === 0 ? -1 : 1;
+        vigDummy.position.set(h.x + h.hx * s, side === 0 ? h.y0 : h.y1, h.z + h.hz * s);
+        vigDummy.rotation.set(0, h.yaw, 0);
+        vigDummy.scale.setScalar(1);
+        vigDummy.updateMatrix();
+        hammockPosts.setMatrixAt(i * 2 + side, vigDummy.matrix);
+        hammockHardware.setMatrixAt(i * 2 + side, vigDummy.matrix);
+      }
+    });
+
+    // Fabric hangs from the post-to-post axis (local x) as a catenary with gathered ends and cupped sides
+    const FABRIC_HALF = 1.32;
+    const slingWidth = (t) => 0.52 * (1 - 0.42 * Math.pow(Math.abs(t), 3));
+    const slingY = (t, v) => -0.98 + 0.66 * (Math.cosh(1.6 * t) - 1) / (Math.cosh(1.6) - 1)
+      + 0.17 * v * v * (1 - 0.6 * t * t);
+    const indexedSling = new THREE.PlaneGeometry(2, 2, 16, 8);
+    const slingPos = indexedSling.attributes.position;
+    for (let i = 0; i < slingPos.count; i++) {
+      const t = slingPos.getX(i);
+      const v = slingPos.getY(i);
+      slingPos.setXYZ(i, t * FABRIC_HALF, slingY(t, v), v * slingWidth(t));
+    }
+    indexedSling.computeVertexNormals();
+    const slingGeo = indexedSling.toNonIndexed();
+    indexedSling.dispose();
+    const slingUv = slingGeo.attributes.uv;
+    const slingCols = new Float32Array(slingUv.count * 3);
+    for (let i = 0; i < slingUv.count; i += 3) {
+      const band = Math.floor(((slingUv.getY(i) + slingUv.getY(i + 1) + slingUv.getY(i + 2)) / 3) * 8);
+      vigColor.set(band % 2 === 0 ? '#B31B1B' : '#f3efe4');
+      for (let k = 0; k < 3; k++) vigColor.toArray(slingCols, (i + k) * 3);
+    }
+    slingGeo.setAttribute('color', new THREE.BufferAttribute(slingCols, 3));
+    const hammockFabric = addInstanced(
+      springGroup,
+      'HammockFabric',
+      slingGeo,
+      new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      hammocks.length,
+      true
+    );
+    hammocks.forEach((h, i) => hammockFabric.setColorAt(i, vigColor.set(h.tint)));
+
+    const ropeParts = [];
+    const ropeFrom = new THREE.Vector3();
+    const ropeDir = new THREE.Vector3();
+    for (const s of [-1, 1]) {
+      for (const v of [-1, -0.5, 0, 0.5, 1]) {
+        ropeFrom.set(s * FABRIC_HALF, slingY(s, v), v * slingWidth(s));
+        ropeDir.set(s * (HAMMOCK_HALF - 0.09), 0, 0).sub(ropeFrom);
+        const len = ropeDir.length();
+        const rope = new THREE.CylinderGeometry(0.009, 0.009, len, 4);
+        rope.applyQuaternion(vigSpin.setFromUnitVectors(vigUp, ropeDir.normalize()));
+        rope.translate(ropeFrom.x + ropeDir.x * len / 2, ropeFrom.y + ropeDir.y * len / 2, ropeFrom.z + ropeDir.z * len / 2);
+        ropeParts.push(rope);
+      }
+    }
+    const hammockRopes = addInstanced(springGroup, 'HammockRopes', mergeParts(ropeParts), whiteMat, hammocks.length, true);
+
+    // --- Spring: fallen cherry-blossom petals along the Arts Quad & Ho Plaza lawn borders ---
+    const petalClusters = [
+      [-34, -80], [-36, -92], [-10, -156], [26, -164], [28, -60], [58, -36], [-2, -124], [8, -172],
+      [-19, 74], [-24, 195], [-4, 99], [-52, 178], [-10, 73], [-4, 188],
+    ];
+    const PETALS_PER_CLUSTER = 90;
+    const petalGeo = new THREE.CircleGeometry(0.06, 6);
+    petalGeo.scale(1, 0.68, 1);
+    petalGeo.rotateX(-Math.PI / 2);
+    const petalMesh = addInstanced(
+      springGroup,
+      'CherryBlossomPetals',
+      petalGeo,
+      new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+      petalClusters.length * PETALS_PER_CLUSTER
+    );
+    const petalTints = ['#f5b8c8', '#fbdde5', '#fff6f7', '#eea0b6'];
+    let petalSeed = 1868;
+    const petalRand = () => {
+      petalSeed = (petalSeed * 1664525 + 1013904223) >>> 0;
+      return petalSeed / 4294967296;
+    };
+    petalClusters.forEach(([cx, cz], c) => {
+      for (let i = 0; i < PETALS_PER_CLUSTER; i++) {
+        const n = c * PETALS_PER_CLUSTER + i;
+        const ang = petalRand() * Math.PI * 2;
+        const rad = Math.pow(petalRand(), 0.7) * 2.1;
+        seatOnSlope(cx + Math.cos(ang) * rad * 1.3, cz + Math.sin(ang) * rad, 0.035 + petalRand() * 0.025, petalRand() * 6.28);
+        vigDummy.scale.setScalar(0.75 + petalRand() * 0.6);
+        vigDummy.updateMatrix();
+        petalMesh.setMatrixAt(n, vigDummy.matrix);
+        petalMesh.setColorAt(n, vigColor.set(petalTints[Math.floor(petalRand() * petalTints.length)]));
+      }
+    });
+
+    // --- Autumn: Homecoming pennants on existing light posts [x, z, arm direction] ---
+    const pennantPosts = [
+      [-45, 87, 1], [-45, 109, 1], [-45, 131, 1], [-45, 153, 1], [-12, 87, -1], [-12, 153, -1],
+      [-28, -152, 1], [-28, -100, 1], [-28, -74, 1], [56, -178, -1], [56, -100, -1], [56, -74, -1],
+    ];
+    // Two back-to-back faces so the lettering reads correctly from both sides
+    const doubleFace = (w, h, vertical) => mergeParts([0, Math.PI].map((ry) => {
+      const face = vertical ? new THREE.PlaneGeometry(h, w) : new THREE.PlaneGeometry(w, h);
+      if (vertical) face.rotateZ(Math.PI / 2);
+      face.translate(0, -h / 2, 0.012);
+      face.rotateY(ry);
+      return face;
+    }));
+    const PENNANT_ARM_Y = 4.12;
+    const PENNANT_OFFSET = 0.46;
+    const pennantGeo = doubleFace(0.66, 1.5, true);
+    const makeBannerMat = (lines, bg, accent, text) => new THREE.MeshLambertMaterial({
+      map: createSignCanvas(lines, bg, accent, text),
+    });
+    const pennantMeshes = [
+      makeBannerMat(['CORNELL HOMECOMING', 'BIG RED'], '#B31B1B', '#f4f1ea', '#f4f1ea'),
+      makeBannerMat(['BIG RED', 'CORNELL HOMECOMING'], '#f4f1ea', '#B31B1B', '#B31B1B'),
+    ].map((mat, i) => addInstanced(autumnGroup, `HomecomingPennants${i}`, pennantGeo, mat, pennantPosts.length / 2, true));
+
+    const armRod = new THREE.CylinderGeometry(0.018, 0.018, 0.86, 6);
+    armRod.rotateZ(Math.PI / 2);
+    armRod.translate(0.41, 0, 0);
+    const armTip = new THREE.SphereGeometry(0.035, 8, 6);
+    armTip.translate(0.85, 0, 0);
+    const armClamp = new THREE.CylinderGeometry(0.085, 0.085, 0.09, 8);
+    const pennantArms = addInstanced(
+      autumnGroup, 'HomecomingPennantArms', mergeParts([armRod, armTip, armClamp]), ironMat, pennantPosts.length
+    );
+    const pennants = pennantPosts.map(([x, z, dir], i) => {
+      const y = getHeight(x, z) + PENNANT_ARM_Y;
+      vigDummy.position.set(x, y, z);
+      vigDummy.rotation.set(0, dir > 0 ? 0 : Math.PI, 0);
+      vigDummy.scale.setScalar(1);
+      vigDummy.updateMatrix();
+      pennantArms.setMatrixAt(i, vigDummy.matrix);
+      return { x: x + dir * PENNANT_OFFSET, y: y - 0.02, z, phase: i * 1.3 };
+    });
+
+    // --- Autumn: ceremonial Homecoming banner frame beside the Ho Plaza north entry ---
+    const frameX = -44;
+    const frameZ = 72;
+    const frameYaw = 0.7;
+    const FRAME_HALF = 1.85;
+    const frameSpanX = Math.cos(frameYaw) * FRAME_HALF;
+    const frameSpanZ = -Math.sin(frameYaw) * FRAME_HALF;
+    const frameFeet = [-1, 1].map((s) => getHeight(frameX + frameSpanX * s, frameZ + frameSpanZ * s));
+    const frameY = Math.max(frameFeet[0], frameFeet[1]);
+    const FRAME_TOP = 3.25;
+    const homecomingFrame = new THREE.Group();
+    homecomingFrame.name = 'HomecomingBannerFrame';
+    homecomingFrame.position.set(frameX, frameY, frameZ);
+    homecomingFrame.rotation.y = frameYaw;
+    const frameIron = [];
+    const frameStone = [];
+    const frameRed = [];
+    [-1, 1].forEach((s, i) => {
+      const foot = frameFeet[i] - frameY;
+      const post = new THREE.CylinderGeometry(0.055, 0.065, FRAME_TOP - foot, 10);
+      post.translate(s * FRAME_HALF, (FRAME_TOP + foot) / 2, 0);
+      frameIron.push(post);
+      const block = new THREE.BoxGeometry(0.62, 0.62, 0.78);
+      block.translate(s * FRAME_HALF, foot + 0.03, 0);
+      frameStone.push(block);
+      const finial = new THREE.SphereGeometry(0.12, 12, 9);
+      finial.translate(s * FRAME_HALF, FRAME_TOP + 0.09, 0);
+      frameRed.push(finial);
+    });
+    const beam = new THREE.CylinderGeometry(0.045, 0.045, FRAME_HALF * 2, 8);
+    beam.rotateZ(Math.PI / 2);
+    beam.translate(0, FRAME_TOP - 0.12, 0);
+    frameIron.push(beam);
+    for (const [parts, mat] of [[frameIron, ironMat], [frameStone, limestoneMat], [frameRed, redMat]]) {
+      const mesh = new THREE.Mesh(mergeParts(parts), mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      homecomingFrame.add(mesh);
+    }
+    const homecomingCloth = new THREE.Mesh(
+      doubleFace(3.4, 1.7, false),
+      makeBannerMat(['CORNELL HOMECOMING', 'WELCOME BACK, BIG RED', 'HO PLAZA'], '#B31B1B', '#f4f1ea', '#f4f1ea')
+    );
+    homecomingCloth.position.y = FRAME_TOP - 0.17;
+    homecomingCloth.castShadow = true;
+    homecomingFrame.add(homecomingCloth);
+    autumnGroup.add(homecomingFrame);
+
+    // --- Winter: steam-tunnel grates [x, z, yaw] with one shared plume mesh ---
+    const steamGrates = [[-19, 72, 0.1], [-46, 183, 0], [-50, 54, 0.5], [-12, 22, 0], [94, 364, 0]];
+    const curbParts = [];
+    for (const s of [-1, 1]) {
+      const long = new THREE.BoxGeometry(1.7, 0.4, 0.16);
+      long.translate(0, -0.17, s * 0.57);
+      const short = new THREE.BoxGeometry(0.16, 0.4, 0.98);
+      short.translate(s * 0.77, -0.17, 0);
+      curbParts.push(long, short);
+    }
+    const gratePit = new THREE.BoxGeometry(1.38, 0.3, 0.98);
+    gratePit.translate(0, -0.2, 0);
+    const barParts = [];
+    for (let i = 0; i < 11; i++) {
+      const bar = new THREE.BoxGeometry(0.045, 0.05, 0.98);
+      bar.translate(-0.6 + i * 0.12, 0, 0);
+      barParts.push(bar);
+    }
+    for (const bz of [-0.3, 0, 0.3]) {
+      const tie = new THREE.BoxGeometry(1.38, 0.035, 0.035);
+      tie.translate(0, -0.005, bz);
+      barParts.push(tie);
+    }
+    const grateMeshes = [
+      addInstanced(winterGroup, 'SteamGrateCurbs', mergeParts(curbParts), stoneMat, steamGrates.length),
+      addInstanced(
+        winterGroup, 'SteamGratePits', gratePit, new THREE.MeshLambertMaterial({ color: '#08090b' }), steamGrates.length
+      ),
+      addInstanced(winterGroup, 'SteamGrateBars', mergeParts(barParts), ironMat, steamGrates.length),
+    ];
+    const grateY = steamGrates.map(([x, z, yaw], i) => {
+      seatOnSlope(x, z, 0.08, yaw);
+      vigDummy.scale.setScalar(1);
+      vigDummy.updateMatrix();
+      for (const mesh of grateMeshes) mesh.setMatrixAt(i, vigDummy.matrix);
+      return vigDummy.position.y;
+    });
+
+    const puffCanvas = document.createElement('canvas');
+    puffCanvas.width = puffCanvas.height = 64;
+    const puffCtx = puffCanvas.getContext('2d');
+    const puffGrad = puffCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    puffGrad.addColorStop(0, 'rgba(255,255,255,0.85)');
+    puffGrad.addColorStop(0.45, 'rgba(255,255,255,0.38)');
+    puffGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    puffCtx.fillStyle = puffGrad;
+    puffCtx.fillRect(0, 0, 64, 64);
+
+    const PUFFS_PER_GRATE = 11;
+    const puffCount = steamGrates.length * PUFFS_PER_GRATE;
+    const puffGeo = new THREE.PlaneGeometry(1, 1);
+    const puffAlpha = new THREE.InstancedBufferAttribute(new Float32Array(puffCount), 1);
+    puffAlpha.setUsage(THREE.DynamicDrawUsage);
+    puffGeo.setAttribute('aPuffAlpha', puffAlpha);
+    const puffMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(puffCanvas),
+      transparent: true,
+      depthWrite: false,
+    });
+    // Camera-facing puffs with a per-instance fade
+    puffMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aPuffAlpha;\nvarying float vPuffAlpha;')
+        .replace(
+          '#include <project_vertex>',
+          `vPuffAlpha = aPuffAlpha;
+          vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+          mvPosition.xy += (instanceMatrix * vec4(position, 0.0)).xy;
+          gl_Position = projectionMatrix * mvPosition;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vPuffAlpha;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vPuffAlpha;');
+    };
+    puffMat.customProgramCacheKey = () => 'steam-grate-puff';
+    const puffMesh = addInstanced(winterGroup, 'SteamGratePlumes', puffGeo, puffMat, puffCount, true);
+    puffMesh.receiveShadow = false;
+    const puffs = [];
+    for (let i = 0; i < puffCount; i++) {
+      const n = i % PUFFS_PER_GRATE;
+      const g = Math.floor(i / PUFFS_PER_GRATE);
+      puffs.push({
+        x: steamGrates[g][0] + Math.sin(i * 2.4) * 0.42,
+        y: grateY[g],
+        z: steamGrates[g][1] + Math.cos(i * 3.7) * 0.26,
+        offset: (n + g * 0.37) / PUFFS_PER_GRATE,
+        rate: 0.2 + (i % 3) * 0.012,
+        phase: i * 2.1,
+      });
+    }
+    const steamDayCol = new THREE.Color('#c9d3de');
+    const steamSunsetCol = new THREE.Color('#c4b6b2');
+    const steamNightCol = new THREE.Color('#5d6673');
+
+    const updateSeasonalVignettes = (elapsed, _dt, wState) => {
+      const t = elapsed || 0;
+      const weather = wState?.weather;
+      const snowy = weather === 'winter' || weather === 'snow';
+      const isSpring = wState?.season === 'spring' && !snowy;
+      const isAutumn = wState?.season === 'autumn' && !snowy;
+      const isWinter = wState?.season === 'winter' || snowy;
+      springGroup.visible = isSpring;
+      autumnGroup.visible = isAutumn;
+      winterGroup.visible = isWinter;
+      const gust = weather === 'rain' ? 1.7 : 1.0;
+
+      if (isSpring) {
+        vigDummy.rotation.order = 'YZX';
+        vigDummy.scale.setScalar(1);
+        for (let i = 0; i < hammocks.length; i++) {
+          const h = hammocks[i];
+          const sway = (Math.sin(t * 1.15 + h.phase) * 0.075 + Math.sin(t * 0.47 + h.phase * 1.6) * 0.035) * gust;
+          vigDummy.position.set(h.x, h.y, h.z);
+          vigDummy.rotation.set(sway, h.yaw, h.tilt);
+          vigDummy.updateMatrix();
+          hammockFabric.setMatrixAt(i, vigDummy.matrix);
+          hammockRopes.setMatrixAt(i, vigDummy.matrix);
+        }
+        hammockFabric.instanceMatrix.needsUpdate = true;
+        hammockRopes.instanceMatrix.needsUpdate = true;
+      }
+
+      if (isAutumn) {
+        vigDummy.rotation.order = 'YXZ';
+        vigDummy.scale.setScalar(1);
+        for (let i = 0; i < pennants.length; i++) {
+          const p = pennants[i];
+          const sway = (Math.sin(t * 1.6 + p.phase) * 0.07 + Math.sin(t * 3.9 + p.phase * 1.7) * 0.025) * gust;
+          vigDummy.position.set(p.x, p.y, p.z);
+          vigDummy.rotation.set(sway, 0, 0);
+          vigDummy.updateMatrix();
+          pennantMeshes[i % 2].setMatrixAt(i >> 1, vigDummy.matrix);
+        }
+        pennantMeshes[0].instanceMatrix.needsUpdate = true;
+        pennantMeshes[1].instanceMatrix.needsUpdate = true;
+        homecomingCloth.rotation.x = (Math.sin(t * 1.25) * 0.045 + Math.sin(t * 2.9 + 0.8) * 0.018) * gust;
+      }
+
+      if (isWinter) {
+        const preset = wState?.timePreset;
+        puffMat.color.copy(preset === 'night' ? steamNightCol : (preset === 'sunset' ? steamSunsetCol : steamDayCol));
+        for (let i = 0; i < puffCount; i++) {
+          const p = puffs[i];
+          const life = (t * p.rate + p.offset) % 1;
+          const drift = life * life;
+          vigDummy.position.set(
+            p.x + drift * 0.95 + Math.sin(t * 0.9 + p.phase) * 0.16 * life,
+            p.y + 0.12 + life * 3.1,
+            p.z + drift * 0.4 + Math.cos(t * 0.75 + p.phase) * 0.14 * life
+          );
+          vigDummy.rotation.set(0, 0, p.phase + t * 0.18);
+          vigDummy.scale.setScalar(0.55 + life * 1.75);
+          vigDummy.updateMatrix();
+          puffMesh.setMatrixAt(i, vigDummy.matrix);
+          puffAlpha.array[i] = 0.72 * smooth01(0, 0.14, life) * (1 - smooth01(0.35, 1, life));
+        }
+        puffMesh.instanceMatrix.needsUpdate = true;
+        puffAlpha.needsUpdate = true;
+      }
+    };
+    // Seed every season's transforms once, then start hidden until the live weather state arrives
+    for (const season of ['spring', 'autumn', 'winter']) updateSeasonalVignettes(0, 0, { season });
+    updateSeasonalVignettes(0, 0, null);
+    if (Array.isArray(ctx.animatables)) {
+      ctx.animatables.push({ update: updateSeasonalVignettes });
+    }
+    group.add(seasonalVignettesGroup);
   }
 
   // =========================================================================

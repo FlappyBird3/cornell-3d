@@ -169,6 +169,14 @@ const CANOPY_ANCHORS = [
   [-185, 55],   // Libe Slope pines
   [795, -370],  // Cornell Botanic Gardens
 ];
+const PINE_GROVE_ANCHORS = [
+  [-185, 55],   // Libe Slope pines
+  [545, -345],  // Beebe Lake wooded south trail
+  [640, -455],  // Beebe Lake wooded north trail
+  [140, -340],  // Fall Creek gorge pine rim
+  [-40, 290],   // Cascadilla gorge pine rim
+  [855, -320],  // Botanic Gardens conifers
+];
 // Major campus bridges: [cx, cz, halfW, halfL]
 const CAMPUS_BRIDGES = [
   [-25, -435, 10, 26],     // Fall Creek Suspension Bridge
@@ -296,6 +304,9 @@ export class AudioEngine {
     this.leafRustleGain = null;
     this.leafRustleFilter = null;
     this._lastLeafRustleTarget = 0;
+    this.pineWindGain = null;
+    this.pineWindFilter = null;
+    this._lastPineWindTarget = 0;
     this._lastQuadBreezeTarget = 0;
     this.cricketBedGain = null;
     this.cricketBedFilter = null;
@@ -333,6 +344,7 @@ export class AudioEngine {
     this._windVertNorm = 0;
     this._breezePhase = 0;
     this._lakeWavePhase = 0;
+    this._lakeRipplePhase = 0;
     this._stepParity = 0;
     this._lastAirBrakeTime = -Infinity;
     this._lastWingFlutterTime = -Infinity;
@@ -340,7 +352,7 @@ export class AudioEngine {
     this._lastChimeHour = -1;
     this._ambientCheckAccum = 0;
     this._gorgeCheckAccum = 0;
-    this._zoneSmooth = { gorge: 0, lake: 0, collegetown: 0, quad: 0, garden: 0, murmur: 0, campus: 1 };
+    this._zoneSmooth = { gorge: 0, lake: 0, collegetown: 0, quad: 0, garden: 0, murmur: 0, pine: 0, campus: 1 };
     this._zonePresenceDuck = 1;
     this._lifeTimer = 2.8 + Math.random() * 2.5;
     this._hawkTimer = 12 + Math.random() * 15;
@@ -355,6 +367,7 @@ export class AudioEngine {
         collegetown: 0,
         quad: 0,
         garden: 0,
+        pine: 0,
         passingBus: 0,
         birdChorus: 0,
         crickets: 0,
@@ -582,6 +595,19 @@ export class AudioEngine {
     this.leafRustleGain.gain.value = 0;
     leafSrc.connect(this.leafRustleFilter).connect(this.leafRustleGain).connect(this.masterGain);
     leafSrc.start();
+
+    // 4e-i. Year-round evergreen pine-wind spatial whisper (~1180 Hz bandpass from shared _noiseBuf, 0 per-frame allocs)
+    const pineSrc = this.ctx.createBufferSource();
+    pineSrc.buffer = buf;
+    pineSrc.loop = true;
+    this.pineWindFilter = this.ctx.createBiquadFilter();
+    this.pineWindFilter.type = 'bandpass';
+    this.pineWindFilter.frequency.value = 1180;
+    this.pineWindFilter.Q.value = 1.15;
+    this.pineWindGain = this.ctx.createGain();
+    this.pineWindGain.gain.value = 0;
+    pineSrc.connect(this.pineWindFilter).connect(this.pineWindGain).connect(this.masterGain);
+    pineSrc.start();
 
     // 4e-ii. Night cricket-chorus shimmer: shared noise -> 4100 Hz bandpass -> cricketBedGain
     const cricketSrc = this.ctx.createBufferSource();
@@ -856,6 +882,7 @@ export class AudioEngine {
         if (this.townGain) this._smoothParam(this.townGain.gain, 0, now, 0.04);
         if (this.murmurGain) this._smoothParam(this.murmurGain.gain, 0, now, 0.04);
         if (this.leafRustleGain) this._smoothParam(this.leafRustleGain.gain, 0, now, 0.04);
+        if (this.pineWindGain) this._smoothParam(this.pineWindGain.gain, 0, now, 0.04);
         if (this.quadBreezeGain) this._smoothParam(this.quadBreezeGain.gain, 0, now, 0.04);
         if (this.cricketBedGain) this._smoothParam(this.cricketBedGain.gain, 0, now, 0.04);
         if (this.rainGain) this._smoothParam(this.rainGain.gain, 0, now, 0.04);
@@ -869,7 +896,7 @@ export class AudioEngine {
         }
         if (this.lakeGain) {
           const lw = this._soundscapeState.weights.lake;
-          this._smoothParam(this.lakeGain.gain, Math.min(0.042, 0.042 * lw), now, 0.18);
+          this._smoothParam(this.lakeGain.gain, Math.min(0.044, 0.043 * lw), now, 0.18);
         }
         if (this.townGain) {
           const tw = Math.sin(Math.max(0, Math.min(1, this._soundscapeState.weights.collegetown)) * Math.PI * 0.5);
@@ -877,6 +904,9 @@ export class AudioEngine {
         }
         if (this.leafRustleGain) {
           this._smoothParam(this.leafRustleGain.gain, this._lastLeafRustleTarget, now, 0.18);
+        }
+        if (this.pineWindGain) {
+          this._smoothParam(this.pineWindGain.gain, this._lastPineWindTarget, now, 0.18);
         }
         if (this.quadBreezeGain) {
           this._smoothParam(this.quadBreezeGain.gain, this._lastQuadBreezeTarget, now, 0.18);
@@ -2033,8 +2063,10 @@ export class AudioEngine {
     // 0. Gentle Cayuga breeze, Beebe Lake wave phase & rain-patter gust modulation (zero node allocations)
     this._breezePhase += dt * (2 * Math.PI * 0.14);
     if (this._breezePhase > Math.PI * 200) this._breezePhase -= Math.PI * 200;
-    this._lakeWavePhase += dt * (2 * Math.PI * 0.24);
+    this._lakeWavePhase += dt * (2 * Math.PI * 0.22);
     if (this._lakeWavePhase > Math.PI * 200) this._lakeWavePhase -= Math.PI * 200;
+    this._lakeRipplePhase += dt * (2 * Math.PI * 0.37);
+    if (this._lakeRipplePhase > Math.PI * 200) this._lakeRipplePhase -= Math.PI * 200;
     const nowCtx = this.ctx.currentTime;
     this._applyWindBus(nowCtx);
     if (this.rainPatterGain && this._rainLevel > 0.01) {
@@ -2183,16 +2215,23 @@ export class AudioEngine {
         }
       }
 
-      // Beebe Lake shoreline lapping water (~0.24 Hz wave modulation)
-      const lakeWave = 0.5 + 0.5 * Math.sin(this._lakeWavePhase);
+      // Beebe Lake shoreline lapping water: organic dual-wave swell (~0.22 Hz) + cross-ripple (~0.37 Hz) with asymmetric crest
+      const swellPrimary = Math.sin(this._lakeWavePhase);
+      const rippleSecondary = Math.sin(this._lakeRipplePhase + 1.15);
+      const rawLakeWave = Math.max(0, Math.min(1, 0.5 + 0.5 * ((swellPrimary + 0.38 * rippleSecondary) / 1.38)));
+      const lakeWave = Math.pow(rawLakeWave, 1.35);
+      const rippleShimmer = 0.5 + 0.5 * rippleSecondary;
       if (this.lakeGain) {
-        const targetLake = Math.min(0.042, 0.042 * effectiveLakeWeight * (0.68 + 0.32 * lakeWave));
-        this._smoothParam(this.lakeGain.gain, targetLake, nowCtx, 0.32);
+        const targetLake = Math.min(0.044, 0.043 * effectiveLakeWeight * (0.62 + 0.38 * lakeWave));
+        this._smoothParam(this.lakeGain.gain, targetLake, nowCtx, 0.30);
       }
       if (this.lakeFilter) {
-        const lakeFreq = (280 + 180 * lakeWave) * waterBright; // 280-460 Hz gentle shoreline lap, season-shifted
-        if (this.lakeLowpass) this._smoothParam(this.lakeLowpass.frequency, 620 * waterBright, nowCtx, 0.35);
-        this._smoothParam(this.lakeFilter.frequency, lakeFreq, nowCtx, 0.25);
+        const lakeFreq = (265 + 195 * lakeWave + 32 * rippleShimmer) * waterBright; // gentle shore-wash brightness sweep
+        if (this.lakeLowpass) {
+          const lpFreq = (560 + 185 * lakeWave + 45 * rippleShimmer) * waterBright;
+          this._smoothParam(this.lakeLowpass.frequency, lpFreq, nowCtx, 0.32);
+        }
+        this._smoothParam(this.lakeFilter.frequency, lakeFreq, nowCtx, 0.24);
       }
 
       if (this.townGain) {
@@ -2288,6 +2327,37 @@ export class AudioEngine {
         }
       }
 
+      // Year-round evergreen pine-wind spatial whisper near pine groves & gorge rims (stays audible in winter)
+      let pineMinDist = Infinity;
+      for (let i = 0; i < PINE_GROVE_ANCHORS.length; i++) {
+        const d = Math.hypot(playerPos.x - PINE_GROVE_ANCHORS[i][0], playerPos.z - PINE_GROVE_ANCHORS[i][1]);
+        if (d < pineMinDist) pineMinDist = d;
+      }
+      const pineAltAtten = 1 / (1 + altAboveGround / 28);
+      const rawPineWeight = pineMinDist < 165
+        ? (1 - smooth01(0, 165, pineMinDist)) * pineAltAtten
+        : 0;
+      zs.pine += (rawPineWeight - zs.pine) * zoneAlpha;
+      if (zs.pine < 0.0005 && rawPineWeight === 0) zs.pine = 0;
+      if (this.pineWindGain) {
+        const weatherType = cornell?.weather?.weather || 'clear';
+        const rainAtten = weatherType === 'rain' ? 0.20 : Math.max(0.20, 1 - this._rainLevel * 2.1);
+        const pineSeason = season === 'winter' ? 1.05 : (season === 'autumn' ? 1.0 : 0.92);
+        const pineCurve = equalPower(zs.pine);
+        const pineSwellA = 0.5 + 0.5 * Math.sin(this._breezePhase * 0.67 + 1.45);
+        const pineSwellB = 0.5 + 0.5 * Math.sin(this._breezePhase * 1.41 + 3.05);
+        const pineGust = 0.44 + 0.56 * pineSwellA * (0.64 + 0.36 * pineSwellB);
+        const targetPine = this.enabled
+          ? Math.min(0.014, 0.0132 * pineCurve * pineSeason * rainAtten * pineGust)
+          : 0;
+        this._lastPineWindTarget = targetPine;
+        this._smoothParam(this.pineWindGain.gain, targetPine, nowCtx, 0.42);
+        if (this.pineWindFilter) {
+          const pineFreq = 920 + 700 * (0.58 * pineSwellA + 0.42 * pineSwellB); // 920-1620 Hz breathy evergreen sigh
+          this._smoothParam(this.pineWindFilter.frequency, pineFreq, nowCtx, 0.38);
+        }
+      }
+
       // Acoustic character: warm stone-canyon slapback in gorges, street-canyon warmth in Collegetown, lush airy bloom in Botanic Gardens, crisp dry air on open quads
       const gorgeFactor = cornell?.weather?.getExposureState?.()?.gorgeFactor || 0;
       const gorgeAcoustics = Math.min(1, Math.max(gorgeWeight, gorgeFactor));
@@ -2323,6 +2393,7 @@ export class AudioEngine {
       st.weights.collegetown = townWeight;
       st.weights.quad = quadWeight;
       st.weights.garden = gardenWeight;
+      st.weights.pine = zs.pine;
       st.enabled = this.enabled;
       st.season = season;
 

@@ -1810,8 +1810,9 @@ export function createBikeModel() {
     color: 0xfff8e2,
     emissive: 0xffe6a8,
     emissiveIntensity: 1.65,
-    roughness: 0.12,
-    metalness: 0.08,
+    roughness: 0.07,
+    metalness: 0.16,
+    envMapIntensity: 1.75,
   });
   bikeHlMat.userData._baseEmissive = bikeHlMat.emissiveIntensity;
   const hlLens = new THREE.Mesh(
@@ -1827,8 +1828,9 @@ export function createBikeModel() {
     color: 0xf2f8ff,
     emissive: 0xdcf0ff,
     emissiveIntensity: 1.2,
-    roughness: 0.1,
-    metalness: 0.12,
+    roughness: 0.07,
+    metalness: 0.16,
+    envMapIntensity: 1.65,
   });
   bikeDrlMat.userData._baseEmissive = bikeDrlMat.emissiveIntensity;
   const bikeDrlRing = new THREE.Mesh(
@@ -1862,8 +1864,9 @@ export function createBikeModel() {
     color: 0xcc1616,
     emissive: 0xff1e1e,
     emissiveIntensity: 1.25,
-    roughness: 0.16,
-    metalness: 0.08,
+    roughness: 0.08,
+    metalness: 0.15,
+    envMapIntensity: 1.60,
   });
   bikeReflectorMat.userData._baseEmissive = bikeReflectorMat.emissiveIntensity;
   const reflector = new THREE.Mesh(
@@ -2616,32 +2619,36 @@ export function createCarModel() {
     color: 0xfff9e8,
     emissive: 0xffeac0,
     emissiveIntensity: 1.95,
-    roughness: 0.09,
-    metalness: 0.12,
+    roughness: 0.06,
+    metalness: 0.18,
+    envMapIntensity: 1.85,
   });
   hlMat.userData._baseEmissive = hlMat.emissiveIntensity;
   const drlMat = new THREE.MeshStandardMaterial({
     color: 0xf2f8ff,
     emissive: 0xdcf0ff,
     emissiveIntensity: 1.35,
-    roughness: 0.10,
-    metalness: 0.15,
+    roughness: 0.07,
+    metalness: 0.16,
+    envMapIntensity: 1.70,
   });
   drlMat.userData._baseEmissive = drlMat.emissiveIntensity;
   const tlMat = new THREE.MeshStandardMaterial({
     color: 0xd91818,
     emissive: 0xff1a16,
     emissiveIntensity: 1.65,
-    roughness: 0.14,
-    metalness: 0.1,
+    roughness: 0.08,
+    metalness: 0.15,
+    envMapIntensity: 1.65,
   });
   tlMat.userData._baseEmissive = tlMat.emissiveIntensity;
   const brakeCoreMat = new THREE.MeshStandardMaterial({
     color: 0xff261a,
     emissive: 0xff1a12,
     emissiveIntensity: 1.85,
-    roughness: 0.09,
-    metalness: 0.12,
+    roughness: 0.06,
+    metalness: 0.16,
+    envMapIntensity: 1.80,
   });
   brakeCoreMat.userData._baseEmissive = brakeCoreMat.emissiveIntensity;
   const amberSideMarkerMat = new THREE.MeshStandardMaterial({
@@ -2749,8 +2756,9 @@ export function createCarModel() {
     color: 0xb81414,
     emissive: 0xff1c16,
     emissiveIntensity: 0.48,
-    roughness: 0.13,
-    metalness: 0.1,
+    roughness: 0.08,
+    metalness: 0.15,
+    envMapIntensity: 1.60,
   });
   chmslMat.userData._baseEmissive = chmslMat.emissiveIntensity;
   const chmslBezel = new THREE.Mesh(
@@ -3425,18 +3433,29 @@ export function createTcatBusModel() {
     color: 0xfff8e6,
     emissive: 0xffebb8,
     emissiveIntensity: 1.9,
-    roughness: 0.1,
-    metalness: 0.08,
+    roughness: 0.07,
+    metalness: 0.16,
+    envMapIntensity: 1.75,
   });
   hlMat.userData._baseEmissive = hlMat.emissiveIntensity;
   const tlMat = new THREE.MeshStandardMaterial({
     color: 0xd91818,
     emissive: 0xff1a16,
     emissiveIntensity: 1.65,
-    roughness: 0.14,
-    metalness: 0.08,
+    roughness: 0.08,
+    metalness: 0.15,
+    envMapIntensity: 1.65,
   });
   tlMat.userData._baseEmissive = tlMat.emissiveIntensity;
+  const brakeCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xff261a,
+    emissive: 0xff1a12,
+    emissiveIntensity: 1.85,
+    roughness: 0.06,
+    metalness: 0.16,
+    envMapIntensity: 1.80,
+  });
+  brakeCoreMat.userData._baseEmissive = brakeCoreMat.emissiveIntensity;
   const amberMarkerMat = new THREE.MeshStandardMaterial({
     color: 0xffaa18,
     emissive: 0xff9810,
@@ -3477,6 +3496,16 @@ export function createTcatBusModel() {
     group.add(tl);
     taillights.push(tl);
 
+    // Recessed inner brake-optic core inside each rear taillight lens
+    const tlCore = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.28, 0.016),
+      brakeCoreMat
+    );
+    tlCore.position.set(s * 1.02, 1.06, 4.416);
+    tlCore.userData.noShadow = true;
+    group.add(tlCore);
+    taillights.push(tlCore);
+
     const rev = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), reverseMat);
     rev.position.set(s * 0.79, 0.93, 4.395);
     rev.userData.noShadow = true;
@@ -3489,8 +3518,9 @@ export function createTcatBusModel() {
     color: 0xb81414,
     emissive: 0xff1c16,
     emissiveIntensity: 0.5,
-    roughness: 0.13,
-    metalness: 0.08,
+    roughness: 0.08,
+    metalness: 0.15,
+    envMapIntensity: 1.60,
   });
   upperBrakeMat.userData._baseEmissive = upperBrakeMat.emissiveIntensity;
   const chmslHousing = new THREE.Mesh(
@@ -3509,6 +3539,15 @@ export function createTcatBusModel() {
   chmslBar.userData.noShadow = true;
   group.add(chmslBar);
   taillights.push(chmslBar);
+
+  const chmslCore = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.022, 0.014),
+    brakeCoreMat
+  );
+  chmslCore.position.set(0, 2.86, 4.414);
+  chmslCore.userData.noShadow = true;
+  group.add(chmslCore);
+  taillights.push(chmslCore);
 
   for (const s of [-1, 1]) {
     const cornerHousing = new THREE.Mesh(
@@ -3670,14 +3709,37 @@ export function createDragonRocketModel() {
     color: PALETTE.emeraldGlow,
     emissive: PALETTE.emeraldGlow,
     emissiveIntensity: 1.8,
-    roughness: 0.15,
+    roughness: 0.07,
+    metalness: 0.18,
+    envMapIntensity: 1.80,
   });
+  emeraldGlowMat.userData._baseEmissive = emeraldGlowMat.emissiveIntensity;
   const redNeonMat = new THREE.MeshStandardMaterial({
     color: 0xff2b2b,
     emissive: 0xff1e1e,
     emissiveIntensity: 1.9,
     roughness: 0.15,
   });
+  const brakeMat = new THREE.MeshStandardMaterial({
+    color: 0xd91818,
+    emissive: 0xff1a16,
+    emissiveIntensity: 1.65,
+    roughness: 0.07,
+    metalness: 0.16,
+    envMapIntensity: 1.70,
+  });
+  brakeMat.userData._baseEmissive = brakeMat.emissiveIntensity;
+  const brakeCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xff261a,
+    emissive: 0xff1a12,
+    emissiveIntensity: 1.85,
+    roughness: 0.06,
+    metalness: 0.17,
+    envMapIntensity: 1.85,
+  });
+  brakeCoreMat.userData._baseEmissive = brakeCoreMat.emissiveIntensity;
+  const headlights = [];
+  const taillights = [];
   const gunmetalMat = new THREE.MeshStandardMaterial({
     color: PALETTE.gunmetal,
     roughness: 0.3,
@@ -3801,7 +3863,9 @@ export function createDragonRocketModel() {
     dragonEye.position.set(s * 0.13, 0.06, -0.34);
     dragonEye.rotation.z = s * 0.28;
     dragonEye.rotation.y = -s * 0.25;
+    dragonEye.userData.noShadow = true;
     fairingGroup.add(dragonEye);
+    headlights.push(dragonEye);
   }
 
   // Dorsal emerald dragon-crest fins along the fairing spine
@@ -3945,6 +4009,36 @@ export function createDragonRocketModel() {
   tailCowling.rotation.x = 0.14;
   group.add(tailCowling);
 
+  // Dedicated rear brake-light optic bar & recessed inner core (decoupled from wheel redNeonMat)
+  const tailBrakeBezel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.30, 0.064, 0.036),
+    darkAnodizedMat
+  );
+  tailBrakeBezel.position.set(0, 0.855, 1.088);
+  tailBrakeBezel.rotation.x = 0.14;
+  tailBrakeBezel.userData.noShadow = true;
+  group.add(tailBrakeBezel);
+
+  const rearBrakeOptic = new THREE.Mesh(
+    new THREE.BoxGeometry(0.26, 0.044, 0.026),
+    brakeMat
+  );
+  rearBrakeOptic.position.set(0, 0.855, 1.102);
+  rearBrakeOptic.rotation.x = 0.14;
+  rearBrakeOptic.userData.noShadow = true;
+  group.add(rearBrakeOptic);
+  taillights.push(rearBrakeOptic);
+
+  const rearBrakeCore = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.020, 0.014),
+    brakeCoreMat
+  );
+  rearBrakeCore.position.set(0, 0.855, 1.112);
+  rearBrakeCore.rotation.x = 0.14;
+  rearBrakeCore.userData.noShadow = true;
+  group.add(rearBrakeCore);
+  taillights.push(rearBrakeCore);
+
   // Dark matte-charcoal inner rear fender shroud liner over rear wheel
   const rearShroudMat = new THREE.MeshStandardMaterial({
     color: 0x141518,
@@ -4076,6 +4170,8 @@ export function createDragonRocketModel() {
     group,
     bodyGroup,
     wheels: dragonWheels,
+    headlights,
+    taillights,
     wheelbase: { halfTrack: 0.42, frontZ: 0.92, rearZ: 0.86 },
     flameL,
     flameR,

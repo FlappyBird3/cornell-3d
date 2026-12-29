@@ -1477,8 +1477,9 @@ export function buildStreetscape(ctx) {
       return { count: loop.count, segs, totalLen, yOffset: loop.yOffset || 0 };
     });
 
-    // Dawn joggers per loop: Arts Quad Perimeter, North Campus and Beebe Lake South-Shore Trail
+    // Dawn & golden-hour joggers per loop: Arts Quad Perimeter, North Campus and Beebe Lake South-Shore Trail
     const joggersPerLoop = [0, 3, 0, 0, 0, 2, 4];
+    const JOG_WINDOWS = ['both', 'dawn', 'golden'];
 
     // Precompute crossing centers (5 road crosswalks + quad/plaza path crossings) for zero-GC curb-checks
     const extraCrossings = [
@@ -1508,6 +1509,7 @@ export function buildStreetscape(ctx) {
       return seed / 4294967296;
     };
     let agentIdx = 0;
+    let joggerOrd = 0;
     loops.forEach((loop, loopIdx) => {
       loopStarts.push(agentIdx);
       for (let i = 0; i < loop.count; i++) {
@@ -1517,6 +1519,21 @@ export function buildStreetscape(ctx) {
           : (tier < 0.80
             ? (1.35 + nextRand() * 0.40)    // commuters (~1.35-1.75 m/s)
             : (1.92 + nextRand() * 0.22));  // brisk walkers (~2.05 m/s)
+        const isJogger = i < joggersPerLoop[loopIdx];
+        const jogFrac = (agentIdx * 0.618034) % 1;
+        let jogWindow = 'none';
+        let jogSpeed = 3.1;
+        let recoveryBias = 0.16;
+        if (isJogger) {
+          jogWindow = JOG_WINDOWS[joggerOrd % 3];
+          const jogTier = (joggerOrd + loopIdx) % 3;
+          // 3 deterministic runner archetypes: easy (~2.65-2.85), tempo (~3.10-3.35), brisk stride (~3.45-3.70)
+          jogSpeed = jogTier === 0
+            ? (2.65 + jogFrac * 0.20)
+            : (jogTier === 1 ? (3.10 + jogFrac * 0.25) : (3.45 + jogFrac * 0.25));
+          recoveryBias = jogTier === 0 ? 0.26 : (jogTier === 1 ? 0.16 : 0.08);
+          joggerOrd++;
+        }
         agents.push({
           loop,
           loopIdx,
@@ -1535,14 +1552,19 @@ export function buildStreetscape(ctx) {
           hasUmbrella: (agentIdx % 5) !== 0, // 80% carry umbrellas in rain; 20% hurry hunched
           hasProp: (agentIdx % 2) === 0,     // 50% carry Cornell coffee cup on dry days
           hasTote: (agentIdx % 2) === 1 && (agentIdx % 10) !== 9, // ~40% shoulder a canvas tote (never with a cup)
-          isJogger: i < joggersPerLoop[loopIdx],
-          jogSpeed: 2.95 + ((agentIdx * 0.618034) % 1) * 0.3,
+          isJogger,
+          jogWindow,
+          jogSpeed,
+          jogEffortPhase: ((agentIdx * 0.7548776) % 1) * Math.PI * 2,
+          jogEffortFreq: 0.075 + ((agentIdx * 0.381966) % 1) * 0.055,
+          recoveryBias,
           jog: 0,
           activityRank: ((agentIdx + 0.5) * 0.618034) % 1, // evenly spread, so thinning hits every quad
           presence: 1,
           umbrellaOpen: 0,
           paceMult: 1,
           slopeLean: 0,
+          slopeGrade: 0,
           prevY: 0,
           yInit: false,
           yaw: 0,
@@ -1781,8 +1803,9 @@ export function buildStreetscape(ctx) {
       const weatherMult = isRain ? 1.24 : (isWinter ? 1.10 : 1.0);
       const hour = resolveCampusHour(wState);
       const isDawn = hour >= 5 && hour < 8;
+      const isGoldenJog = hour >= 16.5 && hour < 18.8;
       const isDaytime = hour >= 8 && hour < 17.5;
-      const jogTime = isDawn && !isRain && !isWinter;
+      const dryNonWinter = !isRain && !isWinter;
       const activeShare = isDaytime ? 1 : (isDawn ? 0.45 : (hour >= 17.5 && hour < 20 ? 1 - 0.7 * smooth01(17.5, 20, hour) : 0.30));
       const rhythmPace = isDaytime ? 1.08 : 1.0;
       const presenceAlpha = stepDt > 0 ? (1 - Math.exp(-3.5 * stepDt)) : 1;
@@ -1808,10 +1831,13 @@ export function buildStreetscape(ctx) {
       for (let i = 0; i < count; i++) {
         const a = agents[i];
 
+        const agentJogTime = a.isJogger && dryNonWinter
+          && ((isDawn && a.jogWindow !== 'golden') || (isGoldenJog && a.jogWindow !== 'dawn'));
+
         // Organic sinusoidal pace modulation + rare brief landmark/corner glance slowdown
         const organicWave = 1.0 + Math.sin(tNow * a.paceFreq + a.pacePhase) * 0.08;
         const glanceWave = Math.sin(tNow * 0.21 + a.glancePhase);
-        const isGlancing = !isRain && !(jogTime && a.isJogger) && glanceWave > 0.93;
+        const isGlancing = !isRain && !agentJogTime && glanceWave > 0.93;
         // Rain readiness 0..1 (~3.5/s, slightly staggered per student) drives umbrella, arm & cup poses
         const openRate = 2.9 + a.headPhase * 0.19;
         const openAlpha = stepDt > 0 ? (1 - Math.exp(-openRate * stepDt)) : 1;
@@ -1820,12 +1846,12 @@ export function buildStreetscape(ctx) {
         if (open > maxOpen) maxOpen = open;
         if (open < minOpen) minOpen = open;
 
-        const presenceTarget = (jogTime && a.isJogger) || a.activityRank < activeShare ? 1 : 0;
+        const presenceTarget = agentJogTime || a.activityRank < activeShare ? 1 : 0;
         a.presence += (presenceTarget - a.presence) * presenceAlpha;
         if (Math.abs(presenceTarget - a.presence) < 0.01) a.presence = presenceTarget;
         if (a.isJogger) {
-          a.jog += ((jogTime ? 1 : 0) - a.jog) * paceAlpha;
-          if (Math.abs((jogTime ? 1 : 0) - a.jog) < 0.005) a.jog = jogTime ? 1 : 0;
+          a.jog += ((agentJogTime ? 1 : 0) - a.jog) * paceAlpha;
+          if (Math.abs((agentJogTime ? 1 : 0) - a.jog) < 0.005) a.jog = agentJogTime ? 1 : 0;
           if (a.jog > maxJog) maxJog = a.jog;
         }
         if (a.presence === 0) {
@@ -1859,7 +1885,7 @@ export function buildStreetscape(ctx) {
 
         // Brief scenic pause-and-glance beats near quad centers & overlooks (zero-GC, paired buddies pause together)
         if (!a.isBuddyFollower) {
-          if (!isRain && !(jogTime && a.isJogger) && a.yieldPace > 0.9 && stepDt > 0) {
+          if (!isRain && !agentJogTime && a.yieldPace > 0.9 && stepDt > 0) {
             if (a.scenicPause > 0) {
               a.scenicPause = Math.max(0, a.scenicPause - stepDt);
             } else {
@@ -1876,7 +1902,7 @@ export function buildStreetscape(ctx) {
                 }
               }
             }
-          } else if (isRain || (jogTime && a.isJogger)) {
+          } else if (isRain || agentJogTime) {
             a.scenicPause = 0;
           }
         } else if (a.buddyIdx >= 0) {
@@ -1887,7 +1913,7 @@ export function buildStreetscape(ctx) {
         // Crosswalk curb-check: pause & glance left-then-right before crossing briskly (skipped for joggers & rain)
         let cwPaceMult = 1.0;
         let cwLookTarget = 0;
-        if (isRain || (jogTime && a.isJogger) || jog > 0.1) {
+        if (isRain || agentJogTime || jog > 0.1) {
           a.cwPhase = 0;
           a.cwTimer = 0;
         } else if (stepDt > 0) {
@@ -1925,9 +1951,26 @@ export function buildStreetscape(ctx) {
           }
         }
 
+        // Jogger interval effort (cruise, +12% tempo surge, ~0.62x walk-jog recovery breather) & terrain grade pacing
+        let surgeBlend = 0;
+        let recoveryBlend = 0;
+        let jogPaceFactor = 1.0;
+        if (jog > 0.001) {
+          const effortWave = Math.sin(tNow * a.jogEffortFreq + a.jogEffortPhase) * 0.72
+            + Math.sin(tNow * a.jogEffortFreq * 2.17 + a.jogEffortPhase * 1.3) * 0.28;
+          surgeBlend = smooth01(0.45, 0.92, effortWave);
+          const recThresh = -0.58 + a.recoveryBias;
+          recoveryBlend = 1 - smooth01(recThresh - 0.35, recThresh, effortWave);
+          const intervalPace = 1 + 0.12 * surgeBlend - 0.38 * recoveryBlend;
+          const uphillEase = Math.min(0.12, a.slopeLean * 1.25 + Math.max(0, a.slopeGrade) * 0.22);
+          const downhillBoost = Math.min(0.08, Math.max(0, -a.slopeGrade) * 0.45);
+          const gradePace = 1 - uphillEase + downhillBoost;
+          jogPaceFactor = 1 + (intervalPace * gradePace - 1) * jog;
+        }
+
         const hurryNoUmb = isRain && !a.hasUmbrella ? 1.16 : 1.0;
         const scenicPace = 1 - 0.78 * a.scenicBlend;
-        const targetPace = (isGlancing ? 0.32 : 1 + (organicWave - 1) * (1 - 0.8 * jog)) * scenicPace * hurryNoUmb * rhythmPace * a.yieldPace * cwPaceMult;
+        const targetPace = (isGlancing ? 0.32 : 1 + (organicWave - 1) * (1 - 0.8 * jog)) * jogPaceFactor * scenicPace * hurryNoUmb * rhythmPace * a.yieldPace * cwPaceMult;
         a.paceMult += (targetPace - a.paceMult) * paceAlpha;
 
         const step = (a.speed + (a.jogSpeed - a.speed) * jog) * weatherMult * a.paceMult * stepDt;
@@ -1935,7 +1978,8 @@ export function buildStreetscape(ctx) {
         if (a.dist >= a.loop.totalLen) a.dist -= a.loop.totalLen;
         else if (a.dist < 0) a.dist += a.loop.totalLen;
         // Radians per metre: runners cover more ground per stride but still cycle ~40% faster per second
-        a.phase += step * (a.strideFreq + (3.0 - a.strideFreq) * jog);
+        const jogStrideFreq = 3.0 + 0.55 * recoveryBlend - 0.14 * surgeBlend;
+        a.phase += step * (a.strideFreq + (jogStrideFreq - a.strideFreq) * jog);
 
         // Locate active segment
         const segs = a.loop.segs;
@@ -2042,6 +2086,7 @@ export function buildStreetscape(ctx) {
           a.prevY = y;
           const targetLean = Math.max(0, grade * 0.32);
           a.slopeLean += (targetLean - a.slopeLean) * leanAlpha;
+          a.slopeGrade += (grade - a.slopeGrade) * leanAlpha;
         }
 
         // Feet follow the sidestep direction instead of sliding sideways
@@ -2061,14 +2106,16 @@ export function buildStreetscape(ctx) {
         const yaw = a.yaw;
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
-        const paceScale = Math.min(1.18, Math.max(0.25, a.paceMult));
-        const bob = Math.abs(Math.sin(a.phase)) * (0.05 + 0.045 * jog) * paceScale;
-        const swing = Math.sin(a.phase) * (0.42 + 0.30 * jog) * paceScale;
+        const paceScale = Math.min(1.24, Math.max(0.25, a.paceMult));
+        const jogEffortAnim = 1 - 0.48 * recoveryBlend + 0.12 * surgeBlend;
+        const jogForm = jog * jogEffortAnim;
+        const bob = Math.abs(Math.sin(a.phase)) * (0.05 + 0.045 * jogForm) * paceScale;
+        const swing = Math.sin(a.phase) * (0.42 + 0.30 * jogForm) * paceScale;
 
         // Upper-body counter-rotating stride twist (±0.08 rad) and forward rain/uphill lean
         const torsoTwist = -Math.sin(a.phase) * 0.08 * paceScale;
         const rainLean = 0.03 + (a.hasUmbrella ? 0.02 : 0.11) * open;
-        const torsoLean = rainLean + a.slopeLean + 0.15 * jog;
+        const torsoLean = rainLean + a.slopeLean + 0.15 * jogForm;
 
         // Natural head turns (±0.32 rad) + corner anticipation + scenic & buddy glances
         const buddyGlance = a.buddyIdx >= 0 && glanceWave > 0.55 ? a.buddySide * 0.14 : 0;
@@ -2181,9 +2228,11 @@ export function buildStreetscape(ctx) {
         setPart(rightArmMesh, i, a, x, y, z);
         dummy.scale.set(1, 1, 1);
 
-        // Bent forearms pumping from each elbow while jogging
+        // Bent forearms pumping from each elbow while jogging (relaxed angle during walk-jog recovery)
         if (a.isJogger) {
           const elbowLen = 0.27;
+          const pumpTuck = 0.35 * (0.58 + 0.42 * jogEffortAnim);
+          const pumpInward = 0.28 * (0.68 + 0.32 * jogEffortAnim);
           for (let side = 1; side >= -1; side -= 2) {
             const pitch = side > 0 ? leftPitch : dryPitch;
             const fwd = -Math.sin(pitch) * elbowLen;
@@ -2192,7 +2241,7 @@ export function buildStreetscape(ctx) {
               y + 1.30 + bob - Math.cos(pitch) * elbowLen,
               z - sinY * shoulderOff * side + cosY * fwd
             );
-            dummy.rotation.set(pitch - 0.35, yaw - side * 0.28, 0);
+            dummy.rotation.set(pitch - pumpTuck, yaw - side * pumpInward, 0);
             dummy.scale.setScalar(jog);
             setPart(forearmMesh, forearmIdx++, a, x, y, z);
           }

@@ -1125,6 +1125,27 @@ function makeSignMaterial(ctx, text, bg, fg, w = 512, h = 128) {
   return mat;
 }
 
+const STEPS_RAIL_GEO = {
+  post: new THREE.CylinderGeometry(0.034, 0.034, 1.0, 6),
+  collar: new THREE.CylinderGeometry(0.064, 0.078, 0.048, 8),
+  bar: new THREE.BoxGeometry(1.0, 0.058, 0.058),
+  kneeBar: new THREE.BoxGeometry(1.0, 0.036, 0.036),
+  returnHoriz: new THREE.BoxGeometry(0.18, 0.046, 0.046),
+  returnVert: new THREE.CylinderGeometry(0.024, 0.024, 0.42, 6),
+  returnCap: new THREE.SphereGeometry(0.032, 6, 5),
+  unitBox: new THREE.BoxGeometry(1.0, 1.0, 1.0),
+};
+
+const CLASSICAL_BALUSTER_GEO = new THREE.LatheGeometry([
+  new THREE.Vector2(0.068, 0.0),
+  new THREE.Vector2(0.068, 0.10),
+  new THREE.Vector2(0.042, 0.18),
+  new THREE.Vector2(0.066, 0.42),
+  new THREE.Vector2(0.036, 0.72),
+  new THREE.Vector2(0.058, 0.88),
+  new THREE.Vector2(0.066, 1.0),
+], 8);
+
 function addStepsWithRails(parent, stepMat, railMat, {
   x = 0,
   y = 0,
@@ -1148,22 +1169,56 @@ function addStepsWithRails(parent, stepMat, railMat, {
     const treadX = stepD * (i + 0.5);
     // Sink bottom by 0.35m so steps never float on slight slopes
     addBox(g, stepD + 0.06, curH + 0.35, width, stepMat, treadX, curH / 2 - 0.175, 0);
+    // Subtle overhanging granite tread nosing lip
+    const nosing = new THREE.Mesh(STEPS_RAIL_GEO.unitBox, stepMat);
+    nosing.scale.set(stepD + 0.11, 0.052, width + 0.04);
+    nosing.position.set(treadX + 0.025, curH - 0.02, 0);
+    enableShadows(nosing, false, true);
+    g.add(nosing);
   }
 
-  // Metal handrails flanking both sides of the steps
+  // Crafted bronze handrails flanking both sides of the steps
   const railZ = width / 2 - 0.18;
   const slopeAngle = Math.atan2(height, run);
-  const railLen = Math.hypot(run, height) + 0.15;
+  const railLen = Math.hypot(run, height) + 0.14;
+  const treadYAt = (px) => stepH * (steps - Math.min(steps - 1, Math.max(0, Math.floor(px / stepD))));
+  const railYAt = (px) => height * (1 - px / run) + 0.88;
+  const postXs = [0.08, run * 0.5, run - 0.08];
   for (const rz of [-railZ, railZ]) {
-    // Top, mid, and bottom posts
-    addCyl(g, 0.035, 0.035, 0.95, 6, railMat, 0.08, height + 0.42, rz, false, false);
-    addCyl(g, 0.035, 0.035, 0.95, 6, railMat, run * 0.5, height * 0.5 + 0.42, rz, false, false);
-    addCyl(g, 0.035, 0.035, 0.95, 6, railMat, run - 0.08, 0.42, rz, false, false);
-    // Angled top bar
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.06, 0.06), railMat);
+    for (const px of postXs) {
+      const baseY = treadYAt(px);
+      const topY = railYAt(px);
+      const postH = Math.max(0.35, topY - (baseY - 0.08));
+      const post = new THREE.Mesh(STEPS_RAIL_GEO.post, railMat);
+      post.scale.set(1, postH, 1);
+      post.position.set(px, (baseY - 0.08 + topY) * 0.5, rz);
+      g.add(post);
+      // Cast-bronze circular base escutcheon collar seated flush on tread
+      addShared(g, STEPS_RAIL_GEO.collar, railMat, px, baseY + 0.024, rz, false, true);
+    }
+    // Angled top handrail bar
+    const bar = new THREE.Mesh(STEPS_RAIL_GEO.bar, railMat);
+    bar.scale.set(railLen, 1, 1);
     bar.position.set(run * 0.5, height * 0.5 + 0.88, rz);
     bar.rotation.z = -slopeAngle;
     g.add(bar);
+    // Parallel lower knee-rail bar
+    const knee = new THREE.Mesh(STEPS_RAIL_GEO.kneeBar, railMat);
+    knee.scale.set(railLen - 0.08, 1, 1);
+    knee.position.set(run * 0.5, height * 0.5 + 0.48, rz);
+    knee.rotation.z = -slopeAngle;
+    g.add(knee);
+    // Horizontal top & bottom handrail return loops
+    const topEndY = railYAt(0.08);
+    addShared(g, STEPS_RAIL_GEO.returnHoriz, railMat, -0.02, topEndY, rz, false, false);
+    addShared(g, STEPS_RAIL_GEO.returnHoriz, railMat, -0.02, topEndY - 0.40, rz, false, false);
+    addShared(g, STEPS_RAIL_GEO.returnVert, railMat, -0.10, topEndY - 0.20, rz, false, false);
+    addShared(g, STEPS_RAIL_GEO.returnCap, railMat, -0.10, topEndY, rz, false, false);
+    const botEndY = railYAt(run - 0.08);
+    addShared(g, STEPS_RAIL_GEO.returnHoriz, railMat, run + 0.02, botEndY, rz, false, false);
+    addShared(g, STEPS_RAIL_GEO.returnHoriz, railMat, run + 0.02, botEndY - 0.40, rz, false, false);
+    addShared(g, STEPS_RAIL_GEO.returnVert, railMat, run + 0.10, botEndY - 0.20, rz, false, false);
+    addShared(g, STEPS_RAIL_GEO.returnCap, railMat, run + 0.10, botEndY, rz, false, false);
   }
 
   parent.add(g);
@@ -3866,7 +3921,14 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       roughness: 0.22,
       metalness: 0.38,
     });
-    nightEmissiveMats.push({ mat: cockGlassMat, day: 0.12, sunset: 0.66, night: 0.98 });
+    nightEmissiveMats.push({
+      mat: cockGlassMat,
+      day: 0.12,
+      sunset: 0.66,
+      night: 0.98,
+      baseEmissive: new THREE.Color(0xffa845),
+      duskEmissive: new THREE.Color(0xff8018),
+    });
     const cockGlass = new THREE.Mesh(
       new THREE.CylinderGeometry(8.15, 8.15, 2.75, 24, 1, false, Math.PI * 0.74, Math.PI * 1.14),
       cockGlassMat
@@ -3937,16 +3999,35 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       const rz = Math.cos(a) * 8.55;
       railPts.push([rx, rz]);
       addCyl(cocktail, 0.04, 0.04, 0.85, 6, mats.darkBronze, rx, 4.78, rz, false, false);
+      // Cast-bronze base escutcheon collar at each terrace rail post
+      addShared(cocktail, STEPS_RAIL_GEO.collar, mats.darkBronze, rx, 4.49, rz, false, true);
     }
     for (let i = 0; i < railPts.length - 1; i++) {
       const [x0, z0] = railPts[i];
       const [x1, z1] = railPts[i + 1];
       const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.06;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, segLen), mats.darkBronze);
-      bar.position.set((x0 + x1) / 2, 5.2, (z0 + z1) / 2);
-      bar.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+      const segAng = Math.atan2(x1 - x0, z1 - z0);
+      const mx = (x0 + x1) / 2;
+      const mz = (z0 + z1) / 2;
+      const bar = new THREE.Mesh(STEPS_RAIL_GEO.unitBox, mats.darkBronze);
+      bar.scale.set(0.08, 0.07, segLen);
+      bar.position.set(mx, 5.2, mz);
+      bar.rotation.y = segAng;
       cocktail.add(bar);
-      addWroughtIronRail(cocktail, x0, z0, x1, z1, 4.46, 0.72, wroughtIronPickets, {
+      // Continuous chamfered limestone rim coping ring under the railing
+      const rimPlinth = new THREE.Mesh(STEPS_RAIL_GEO.unitBox, mats.limestone);
+      rimPlinth.scale.set(0.36, 0.10, segLen + 0.04);
+      rimPlinth.position.set(mx, 4.38, mz);
+      rimPlinth.rotation.y = segAng;
+      enableShadows(rimPlinth, false, true);
+      cocktail.add(rimPlinth);
+      const rimCoping = new THREE.Mesh(STEPS_RAIL_GEO.unitBox, mats.stoneTrim);
+      rimCoping.scale.set(0.46, 0.08, segLen + 0.08);
+      rimCoping.position.set(mx, 4.45, mz);
+      rimCoping.rotation.y = segAng;
+      enableShadows(rimCoping, false, true);
+      cocktail.add(rimCoping);
+      addWroughtIronRail(cocktail, x0, z0, x1, z1, 4.48, 0.70, wroughtIronPickets, {
         skipTopBar: true,
         skipPosts: true,
         finial: false,
@@ -5233,7 +5314,14 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       roughness: 0.2,
       metalness: 0.42,
     });
-    nightEmissiveMats.push({ mat: peiWarmGlass, day: 0.12, sunset: 0.72, night: 1.15 });
+    nightEmissiveMats.push({
+      mat: peiWarmGlass,
+      day: 0.12,
+      sunset: 0.72,
+      night: 1.15,
+      baseEmissive: new THREE.Color(0xffb964),
+      duskEmissive: new THREE.Color(0xff8620),
+    });
 
     // Tall vertical south/east core tower ("sewing machine" column) + Pei vertical reveal fins
     addBox(johnson, 14.0, 26.0, 12.0, mats.concrete, 2.0, 14.5, 9.5);
@@ -6683,17 +6771,54 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       steps: 4,
       facing: '-X',
     });
-    // Flanking limestone terrace balustrades, step cheek-wall pedestals, lanterns, planters & benches
+    // Flanking open classical Indiana-limestone terrace balustrades & recessed-panel cheek pedestals
     for (const bz of [-7.5, 7.5]) {
-      addBox(gsh, 0.48, 0.92, 3.0, mats.limestone, -3.35, 1.92, bz);
-      addBox(gsh, 0.62, 0.16, 3.2, mats.crispWhite, -3.35, 2.42, bz);
+      // Stepped plinth base rail
+      addBox(gsh, 0.56, 0.14, 3.08, mats.limestone, -3.35, 1.54, bz);
+      addBox(gsh, 0.44, 0.10, 3.00, mats.stoneTrim, -3.35, 1.66, bz);
+      // Recessed-panel end cheek pedestals
+      for (const ez of [-1.28, 1.28]) {
+        const pzEnd = bz + ez;
+        addBox(gsh, 0.48, 0.74, 0.48, mats.limestone, -3.35, 2.02, pzEnd);
+        addBox(gsh, 0.54, 0.64, 0.14, mats.stoneTrim, -3.35, 2.02, pzEnd - 0.18);
+        addBox(gsh, 0.54, 0.64, 0.14, mats.stoneTrim, -3.35, 2.02, pzEnd + 0.18);
+        addBox(gsh, 0.58, 0.08, 0.58, mats.stoneTrim, -3.35, 2.38, pzEnd);
+      }
+      // Shared-geometry classical balusters at 0.38m spacing
+      for (let oz = -0.95; oz <= 0.96; oz += 0.38) {
+        const bal = new THREE.Mesh(CLASSICAL_BALUSTER_GEO, mats.limestone);
+        bal.scale.set(1, 0.64, 1);
+        bal.position.set(-3.35, 1.70, bz + oz);
+        enableShadows(bal, true, true);
+        gsh.add(bal);
+      }
+      // Moulded overhanging cornice coping cap
+      addBox(gsh, 0.50, 0.07, 3.08, mats.stoneTrim, -3.35, 2.36, bz);
+      addBox(gsh, 0.64, 0.13, 3.22, mats.crispWhite, -3.35, 2.45, bz);
     }
     for (const pz of [-6.05, 6.05]) {
       const pedGround = ctx.getHeight(gx - 5.95, gz + pz) - gy;
-      addBox(gsh, 0.92, 1.65, 0.92, mats.limestone, -5.95, pedGround + 0.55, pz);
-      addBox(gsh, 1.08, 0.18, 1.08, mats.crispWhite, -5.95, pedGround + 1.44, pz);
-      addBox(gsh, 2.55, 0.95, 0.52, mats.limestone, -4.75, pedGround + 0.42, pz);
-      addBox(gsh, 2.65, 0.14, 0.64, mats.crispWhite, -4.75, pedGround + 0.94, pz);
+      // Corner newel pedestal with stepped plinth, recessed panels & moulded cornice cap
+      addBox(gsh, 1.06, 0.36, 1.06, mats.stoneTrim, -5.95, pedGround + 0.02, pz);
+      addBox(gsh, 0.86, 1.18, 0.86, mats.limestone, -5.95, pedGround + 0.75, pz);
+      addBox(gsh, 0.94, 1.06, 0.22, mats.stoneTrim, -5.95, pedGround + 0.75, pz - 0.35);
+      addBox(gsh, 0.94, 1.06, 0.22, mats.stoneTrim, -5.95, pedGround + 0.75, pz + 0.35);
+      addBox(gsh, 0.22, 1.06, 0.94, mats.stoneTrim, -6.30, pedGround + 0.75, pz);
+      addBox(gsh, 0.22, 1.06, 0.94, mats.stoneTrim, -5.60, pedGround + 0.75, pz);
+      addBox(gsh, 0.98, 0.08, 0.98, mats.stoneTrim, -5.95, pedGround + 1.36, pz);
+      addBox(gsh, 1.12, 0.15, 1.12, mats.crispWhite, -5.95, pedGround + 1.47, pz);
+      // Open classical cheek balustrade spanning from pedestal to portico terrace
+      addBox(gsh, 2.28, 0.44, 0.56, mats.limestone, -4.55, pedGround + 0.06, pz);
+      addBox(gsh, 2.20, 0.10, 0.44, mats.stoneTrim, -4.55, pedGround + 0.32, pz);
+      for (let bx = -5.32; bx <= -3.79; bx += 0.38) {
+        const bal = new THREE.Mesh(CLASSICAL_BALUSTER_GEO, mats.limestone);
+        bal.scale.set(1, 0.52, 1);
+        bal.position.set(bx, pedGround + 0.36, pz);
+        enableShadows(bal, true, true);
+        gsh.add(bal);
+      }
+      addBox(gsh, 2.24, 0.07, 0.52, mats.stoneTrim, -4.55, pedGround + 0.90, pz);
+      addBox(gsh, 2.38, 0.13, 0.66, mats.crispWhite, -4.55, pedGround + 0.99, pz);
     }
     addCampusLamp(gsh, mats.darkBronze, mats.lampGlow, -6.8, ctx.getHeight(gx - 6.8, gz - 6.8) - gy, -6.8);
     addCampusLamp(gsh, mats.darkBronze, mats.lampGlow, -6.8, ctx.getHeight(gx - 6.8, gz + 6.8) - gy, 6.8);
@@ -7941,7 +8066,14 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       roughness: 0.24,
       metalness: 0.08,
     });
-    nightEmissiveMats.push({ mat: storefrontMat, day: 0.15, sunset: 0.75, night: 1.15 });
+    nightEmissiveMats.push({
+      mat: storefrontMat,
+      day: 0.15,
+      sunset: 0.75,
+      night: 1.15,
+      baseEmissive: new THREE.Color(0xffe2b8),
+      duskEmissive: new THREE.Color(0xff9832),
+    });
     const addStorefront = (w, h, cy, cz, u0, u1) => {
       const geo = new THREE.PlaneGeometry(w, h);
       const uv = geo.attributes.uv;
@@ -10302,6 +10434,9 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
             ? item.day + (sunsetVal - item.day) * duskSeg
             : sunsetVal + (item.night - sunsetVal) * nightSeg;
           item.mat.emissiveIntensity += (target - item.mat.emissiveIntensity) * lerpAlpha;
+          if (item.baseEmissive && item.duskEmissive) {
+            item.mat.emissive.copy(item.baseEmissive).lerp(item.duskEmissive, duskWarmth * (item.duskWeight ?? 0.65));
+          }
         }
         const belfrySpriteTarget = glow <= 0.62 ? 0.22 * duskSeg : 0.22 + (0.36 - 0.22) * nightSeg;
         belfryGlowSpriteMat.opacity += (belfrySpriteTarget - belfryGlowSpriteMat.opacity) * lerpAlpha;

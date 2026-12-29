@@ -476,6 +476,7 @@ export class WeatherSystem {
       weatherTransition: 0,
       stormCloudDarkening: 0,
       moonRimGlow: 0,
+      ridgeAlpenglow: 0,
     };
     this._weatherWeights = {
       clear: this.weather === 'clear' ? 1 : 0,
@@ -492,6 +493,7 @@ export class WeatherSystem {
     this._groundBounceWarmth = 0;
     this._stormCloudDarkening = 0;
     this._moonRimGlow = 0;
+    this._ridgeAlpenglow = 0;
     const initClockMin = Math.round(normalizeHours(this.timeHours) * 60) % 1440;
     const initClockStr = formatHoursClock(this.timeHours);
     this._cachedClockMinute = initClockMin;
@@ -544,6 +546,10 @@ export class WeatherSystem {
     this._cValleyMist = new THREE.Color();
     this._cMistRim = new THREE.Color();
     this._cMoonMistTint = new THREE.Color('#a8c4ec');
+    this._cAlpenglowDawn = new THREE.Color('#e88f8e');
+    this._cAlpenglowDusk = new THREE.Color('#eb866e');
+    this._cPavementSheen = new THREE.Color();
+    this._cPavementNight = new THREE.Color('#476a9e');
     this._cClear = new THREE.Color();
     this._cRain = new THREE.Color();
     this._cWinter = new THREE.Color();
@@ -758,6 +764,8 @@ export class WeatherSystem {
       uRidgeColorNear: { value: new THREE.Color('#33263f') },
       uRidgeColorFar: { value: new THREE.Color('#80505f') },
       uRidgeStrength: { value: 0.94 },
+      uRidgeAlpenglowColor: { value: new THREE.Color('#eb866e') },
+      uRidgeAlpenglowStrength: { value: 0.0 },
       uRainbowStrength: { value: 0.0 },
       uStormDarken: { value: 0.0 },
       uLightningStrength: { value: 0.0 },
@@ -800,6 +808,8 @@ export class WeatherSystem {
         uniform vec3 uRidgeColorNear;
         uniform vec3 uRidgeColorFar;
         uniform float uRidgeStrength;
+        uniform vec3 uRidgeAlpenglowColor;
+        uniform float uRidgeAlpenglowStrength;
         uniform float uRainbowStrength;
         uniform float uStormDarken;
         uniform float uLightningStrength;
@@ -908,24 +918,33 @@ export class WeatherSystem {
           float distantMask = 1.0 - smoothstep(distantTop - 0.0013, distantTop + 0.0013, hEff);
           float farMask = 1.0 - smoothstep(farTop - 0.0011, farTop + 0.0011, hEff);
           float nearMask = 1.0 - smoothstep(nearTop - 0.0011, nearTop + 0.0011, hEff);
+          float alpenglowStr = clamp(uRidgeAlpenglowStrength, 0.0, 1.0);
+          float alpenglowAz = 1.0 - 0.55 * sunDot;
+          float distantAlpenglowCrest = exp(-max(distantTop - hEff, 0.0) * 115.0);
+          float farAlpenglowCrest = exp(-max(farTop - hEff, 0.0) * 130.0);
+          vec3 alpenglowDistant = uRidgeAlpenglowColor * alpenglowStr * alpenglowAz * (0.10 + 0.30 * distantAlpenglowCrest);
+          vec3 alpenglowFar = uRidgeAlpenglowColor * alpenglowStr * alpenglowAz * (0.06 + 0.20 * farAlpenglowCrest);
+          vec3 alpenglowHazeCol = mix(mistHazeCol, uRidgeAlpenglowColor, clamp(alpenglowStr * alpenglowAz * 0.42, 0.0, 0.45));
           vec3 distantCol = mix(uRidgeColorFar, mistHazeCol, 0.56)
             + rim * (0.14 + 0.24 * exp(-max(distantTop - hEff, 0.0) * 135.0))
-            + moonRim * (0.06 + 0.20 * exp(-max(distantTop - hEff, 0.0) * 145.0));
+            + moonRim * (0.06 + 0.20 * exp(-max(distantTop - hEff, 0.0) * 145.0))
+            + alpenglowDistant;
           vec3 farCol = mix(uRidgeColorFar, uHorizonColor, 0.22)
             + rim * (0.16 + 0.30 * exp(-max(farTop - hEff, 0.0) * 150.0))
-            + moonRim * (0.08 + 0.24 * exp(-max(farTop - hEff, 0.0) * 160.0));
+            + moonRim * (0.08 + 0.24 * exp(-max(farTop - hEff, 0.0) * 160.0))
+            + alpenglowFar;
           vec3 nearCol = uRidgeColorNear
             + rim * (0.07 + 0.20 * exp(-max(nearTop - hEff, 0.0) * 190.0))
             + moonRim * (0.04 + 0.16 * exp(-max(nearTop - hEff, 0.0) * 200.0));
           // Layered aerial-perspective valley haze between distant, far, and near Finger Lakes ridges
           float footHaze = smoothstep(0.012, -0.075, h);
-          float farValleyMist = exp(-max(hEff - (farTop - 0.016), 0.0) * 85.0) * (0.20 + 0.38 * uHorizonWarmth + 0.24 * uMoonSheen);
+          float farValleyMist = exp(-max(hEff - (farTop - 0.016), 0.0) * 85.0) * (0.20 + 0.38 * uHorizonWarmth + 0.24 * uMoonSheen + 0.18 * alpenglowStr * alpenglowAz);
           float nearValleyMist = exp(-max(hEff - (nearTop - 0.010), 0.0) * 105.0) * (0.14 + 0.32 * uHorizonWarmth + 0.18 * uMoonSheen);
-          distantCol = mix(distantCol, mistHazeCol, clamp(footHaze * 0.38 + farValleyMist * 0.55, 0.0, 0.85));
-          farCol = mix(farCol, mistHazeCol, clamp(footHaze * 0.50 + nearValleyMist * 0.60, 0.0, 0.85));
+          distantCol = mix(distantCol, alpenglowHazeCol, clamp(footHaze * 0.38 + farValleyMist * 0.55, 0.0, 0.85));
+          farCol = mix(farCol, mix(mistHazeCol, alpenglowHazeCol, 0.55), clamp(footHaze * 0.50 + nearValleyMist * 0.60, 0.0, 0.85));
           nearCol = mix(nearCol, mix(uHorizonColor, mistHazeCol, 0.45), footHaze * 0.62);
           col = mix(col, distantCol, distantMask * uRidgeStrength * 0.86);
-          col = mix(col, mistHazeCol, distantMask * farValleyMist * 0.36 * uRidgeStrength);
+          col = mix(col, alpenglowHazeCol, distantMask * farValleyMist * 0.36 * uRidgeStrength);
           col = mix(col, farCol, farMask * uRidgeStrength);
           col = mix(col, mistHazeCol, farMask * nearValleyMist * 0.30 * uRidgeStrength);
           col = mix(col, nearCol, nearMask * uRidgeStrength);
@@ -1617,6 +1636,7 @@ export class WeatherSystem {
     this._appliedEnvSeason = '';
     this._appliedEnvPreset = '';
     this._appliedEnvTier = '';
+    this._pendingEnvFinalize = false;
     this.scene.environment = null;
   }
 
@@ -1792,6 +1812,10 @@ export class WeatherSystem {
     const moonRimRaw = this._moonRimGlow;
     this._atmosphereTelemetry.moonRimGlow = Number.isFinite(moonRimRaw)
       ? Math.max(0, Math.min(1, moonRimRaw))
+      : 0;
+    const ridgeAlpenglowRaw = this.skyUniforms?.uRidgeAlpenglowStrength?.value ?? this._ridgeAlpenglow;
+    this._atmosphereTelemetry.ridgeAlpenglow = Number.isFinite(ridgeAlpenglowRaw)
+      ? Math.max(0, Math.min(1, ridgeAlpenglowRaw))
       : 0;
     return this._atmosphereTelemetry;
   }
@@ -2811,7 +2835,8 @@ export class WeatherSystem {
              float pNdotH = max(dot(pN, pH), 0.0);
              float pSpecBroad = pow(pNdotH, 24.0) * (0.28 + 0.22 * pWetRim + 0.16 * pWheelTrack);
              float pSpecTight = pow(pNdotH, 112.0) * (1.25 * pPuddle + 0.85 * pWheelTrack);
-             vec3 pGlintCol = mix(uHorizonColor, vec3(1.0), 0.45);
+             float pGraze = smoothstep(0.20, 0.90, 1.0 - pNdotV);
+             vec3 pGlintCol = mix(mix(uHorizonColor, vec3(1.0), 0.45), uSkySheen, 0.18 + 0.24 * pGraze);
              outgoingLight += pGlintCol * (pSpecBroad + pSpecTight) * uWetSheenStrength * uRainWet;
            }
            #include <opaque_fragment>`
@@ -2823,20 +2848,55 @@ export class WeatherSystem {
 
   _syncWetPavementState() {
     const isWinter = this.weather === 'winter' || this.season === 'winter';
-    const wet = isWinter ? 0 : this._rainWetness;
+    const wet = isWinter ? 0 : (Number.isFinite(this._rainWetness) ? Math.max(0, Math.min(1, this._rainWetness)) : 0);
+    const rainActive = isWinter ? 0 : (Number.isFinite(this._rainActive) ? Math.max(0, Math.min(1, this._rainActive)) : 0);
     if (this._pavementUniforms) {
       this._pavementUniforms.uRainWet.value = wet;
-      this._pavementUniforms.uRainActive.value = isWinter ? 0 : this._rainActive;
-      if (this.timePreset === 'night') {
-        this._pavementUniforms.uSkySheen.value.set('#3b5d94');
-        this._pavementUniforms.uWetSheenStrength.value = 0.16;
-      } else if (this.timePreset === 'sunset') {
-        this._pavementUniforms.uSkySheen.value.set(this.weather === 'rain' ? '#8c8184' : '#f5a673');
-        this._pavementUniforms.uWetSheenStrength.value = 0.34;
-      } else {
-        this._pavementUniforms.uSkySheen.value.set(this.weather === 'rain' ? '#7c93ab' : '#8ec5e8');
-        this._pavementUniforms.uWetSheenStrength.value = 0.28;
+      this._pavementUniforms.uRainActive.value = rainActive;
+      const su = this.skyUniforms;
+      const w = this._weatherWeights;
+      const wRain = w && Number.isFinite(w.rain) ? Math.max(0, Math.min(1, w.rain)) : (this.weather === 'rain' ? 1 : 0);
+      const mw = this._moodWeights;
+      const nightW = mw && Number.isFinite(mw.nightW) ? Math.max(0, Math.min(1, mw.nightW)) : (this.timePreset === 'night' ? 1 : 0);
+      const twilightW = mw && Number.isFinite(mw.twilightW) ? Math.max(0, Math.min(1, mw.twilightW)) : (this.timePreset === 'sunset' ? 1 : 0);
+      const hrs = normalizeHours(this.timeHours);
+      const dawnPeak = smoothstep01((hrs - 4.95) / 1.15) * (1.0 - smoothstep01((hrs - 6.85) / 1.6));
+      const duskPeak = smoothstep01((hrs - 15.85) / 1.8) * (1.0 - smoothstep01((hrs - 19.1) / 1.55));
+      const goldenPeak = Math.max(dawnPeak * 0.94, duskPeak);
+      const sunElev = Number.isFinite(this._sunDir?.y) ? Math.max(0, Math.min(1, this._sunDir.y)) : 0.35;
+
+      if (su) {
+        const stormDarken = Number.isFinite(su.uStormDarken?.value) ? Math.max(0, Math.min(1, su.uStormDarken.value)) : 0;
+        const moonSheen = Number.isFinite(su.uMoonSheen?.value) ? Math.max(0, Math.min(1, su.uMoonSheen.value)) : 0;
+        const sheen = this._pavementUniforms.uSkySheen.value;
+        sheen.copy(su.uMidColor.value)
+          .lerp(su.uZenithColor.value, 0.20 * (1.0 - twilightW * 0.5))
+          .lerp(su.uHorizonColor.value, 0.32 + 0.16 * goldenPeak);
+        const warmTint = goldenPeak * (1.0 - nightW) * (1.0 - wRain * 0.72) * 0.26;
+        if (warmTint > 0.001) {
+          sheen.lerp(su.uSunGlowColor.value, warmTint);
+        }
+        const overcastAmt = Math.max(0, Math.min(1, wRain * 0.42 + stormDarken * 0.28));
+        if (overcastAmt > 0.001) {
+          const luma = sheen.r * 0.2126 + sheen.g * 0.7152 + sheen.b * 0.0722;
+          this._cPavementSheen.setRGB(luma * 0.90, luma * 0.97, luma * 1.06);
+          sheen.lerp(this._cPavementSheen, overcastAmt * 0.65);
+          sheen.multiplyScalar(1.0 - overcastAmt * 0.18);
+        }
+        const lunarShift = Math.max(0, Math.min(0.65, nightW * 0.38 + moonSheen * 0.28));
+        if (lunarShift > 0.001) {
+          sheen.lerp(this._cPavementNight, lunarShift * 0.55);
+        }
+        if (!Number.isFinite(sheen.r) || !Number.isFinite(sheen.g) || !Number.isFinite(sheen.b)) {
+          sheen.set('#7c93ab');
+        }
       }
+
+      const rawSheenStrength =
+        (0.24 + 0.06 * sunElev + 0.10 * goldenPeak - 0.10 * nightW) * (1.0 - 0.18 * wRain);
+      this._pavementUniforms.uWetSheenStrength.value = Number.isFinite(rawSheenStrength)
+        ? Math.max(0.12, Math.min(0.38, rawSheenStrength))
+        : 0.24;
     }
     if (this.campus?.roadMaterial) {
       this.campus.roadMaterial.roughness = isWinter ? 0.82 : lerpNum(1.0, 0.36, wet);
@@ -3406,11 +3466,23 @@ export class WeatherSystem {
       this._blend3Hex(winterMoods.day.far, winterMoods.sunset.far, winterMoods.night.far, mw, this._cWinter);
       this._blend3ColorWeights(this._cClear, this._cRain, this._cWinter, wClear, wRain, wWinter, this.skyUniforms.uRidgeColorFar.value);
 
-      // Ridge strength
+      // Ridge strength & dawn/dusk Finger Lakes alpenglow
       const ridgeStrClear = lerpNum(a.ridgeStrength, b.ridgeStrength, t);
       const ridgeStrRain = rainMoods.day.ridge * mw.dayW + rainMoods.sunset.ridge * mw.twilightW + rainMoods.night.ridge * mw.nightW;
       const ridgeStrWinter = winterMoods.day.ridge * mw.dayW + winterMoods.sunset.ridge * mw.twilightW + winterMoods.night.ridge * mw.nightW;
       this.skyUniforms.uRidgeStrength.value = ridgeStrClear * wClear + ridgeStrRain * wRain + ridgeStrWinter * wWinter;
+
+      const alpenglowWeather = (wClear + 0.55 * wWinter) * (1.0 - stormDarken * 0.85);
+      const rawAlpenglow = goldenPeak * twilightFade * alpenglowWeather * 0.78;
+      const alpenglowStrength = Number.isFinite(rawAlpenglow) ? Math.max(0, Math.min(1, rawAlpenglow)) : 0;
+      this._ridgeAlpenglow = alpenglowStrength;
+      this.skyUniforms.uRidgeAlpenglowStrength.value = alpenglowStrength;
+      const dawnDuskDenom = dawnPeak + duskPeak;
+      const duskMix = dawnDuskDenom > 1e-4 ? duskPeak / dawnDuskDenom : (hrs >= 12 ? 1 : 0);
+      this.skyUniforms.uRidgeAlpenglowColor.value
+        .copy(this._cAlpenglowDawn)
+        .lerp(this._cAlpenglowDusk, duskMix)
+        .lerp(sunGlowColor, 0.22);
 
       // Cirrus color & strength
       lerpColorHex(a.cirrus, b.cirrus, t, this._cClear);
@@ -3456,6 +3528,7 @@ export class WeatherSystem {
       this._solarHaloStrength = Number.isFinite(solarHaloStrength) ? solarHaloStrength : 0.0;
       this.skyUniforms.uSolarHaloStrength.value = this._solarHaloStrength;
       this._updateRainbowStrength();
+      this._syncWetPavementState();
     }
 
     // Per-tier, texel-proportional & grazing-angle shadow tuning

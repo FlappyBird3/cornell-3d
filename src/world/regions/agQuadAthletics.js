@@ -933,7 +933,30 @@ function makeWindowGrid(parent, mat, countX, countY, spanX, spanY, winW, winH, d
 
 let activeSconceHaloMat = null;
 
-// Reusable grounded entrance stoop: stone steps + bronze/metal handrails + recessed double doors
+const AG_STOOP_GEO = {
+  collar: new THREE.CylinderGeometry(0.072, 0.088, 0.05, 8),
+  post: new THREE.CylinderGeometry(0.042, 0.046, 1.0, 6),
+  bar: new THREE.CylinderGeometry(0.038, 0.038, 1.0, 6),
+  kneeBar: new THREE.CylinderGeometry(0.024, 0.024, 1.0, 6),
+  retHoriz: new THREE.BoxGeometry(0.048, 0.048, 0.18),
+  retVert: new THREE.CylinderGeometry(0.024, 0.024, 0.42, 6),
+  retCap: new THREE.SphereGeometry(0.032, 6, 5),
+  unitBox: new THREE.BoxGeometry(1.0, 1.0, 1.0),
+};
+
+const AG_BALUSTER_GEO = new THREE.LatheGeometry([
+  new THREE.Vector2(0.068, 0.0),
+  new THREE.Vector2(0.068, 0.10),
+  new THREE.Vector2(0.042, 0.18),
+  new THREE.Vector2(0.066, 0.44),
+  new THREE.Vector2(0.036, 0.74),
+  new THREE.Vector2(0.058, 0.90),
+  new THREE.Vector2(0.066, 1.0),
+], 8);
+
+const SCHOELLKOPF_BALUSTER_GEO = new THREE.CylinderGeometry(0.095, 0.115, 0.82, 8);
+
+// Reusable grounded entrance stoop: stone steps + crafted bronze/metal handrails + recessed double doors
 function addEntranceStoop(parent, opts) {
   const {
     x = 0,
@@ -959,29 +982,57 @@ function addEntranceStoop(parent, opts) {
   g.rotation.y = rotY;
   const topY = steps * stepRise;
 
-  // Landing & stepped granite/limestone treads (extending +Z outward from wall at z=0)
+  // Landing & stepped granite/limestone treads with overhanging granite step nosings (extending +Z outward)
   const stoopSink = 2.2;
   for (let i = 0; i < steps; i++) {
-    const h = (steps - i) * stepRise + stoopSink; // sunk 2.2m into plinth/ground so no floating edge on slopes
+    const curTop = (steps - i) * stepRise;
+    const h = curTop + stoopSink; // sunk 2.2m into plinth/ground so no floating edge on slopes
     const d = 1.2 + i * stepRun;
-    placeMesh(g, new THREE.BoxGeometry(width + i * 0.25, h, stepRun + 0.12), stepMat, 0, h / 2 - stoopSink, d - stepRun / 2);
+    const sw = width + i * 0.25;
+    placeMesh(g, new THREE.BoxGeometry(sw, h, stepRun + 0.12), stepMat, 0, h / 2 - stoopSink, d - stepRun / 2);
+    const nose = placeMesh(g, AG_STOOP_GEO.unitBox, stepMat, 0, curTop - 0.02, d - stepRun / 2 + 0.025, false);
+    nose.scale.set(sw + 0.06, 0.052, stepRun + 0.17);
   }
   // Landing slab right outside door
   placeMesh(g, new THREE.BoxGeometry(width + 0.2, topY + stoopSink, 1.3), stepMat, 0, (topY + stoopSink) / 2 - stoopSink, 0.6);
 
-  // Metal / bronze handrails along left, right, and optional center
+  // Crafted metal/bronze handrails along left, right, and optional center
   const railXs = centerRail ? [-width / 2 + 0.25, 0, width / 2 - 0.25] : [-width / 2 + 0.25, width / 2 - 0.25];
   const runLen = steps * stepRun + 0.4;
   const slopeAngle = Math.atan2(topY, runLen);
   const railLen = Math.hypot(runLen, topY);
-  const postGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.96, 6);
-  const lowerPostGeo = new THREE.CylinderGeometry(0.045, 0.05, 1.56, 6);
-  const barGeo = new THREE.CylinderGeometry(0.04, 0.04, railLen, 6);
+  const midZ = 0.95 + runLen * 0.5;
+  const botZ = 0.95 + runLen;
   for (const rx of railXs) {
-    placeMesh(g, postGeo, railMat, rx, topY + 0.48, 0.95, false);
-    placeMesh(g, lowerPostGeo, railMat, rx, 0.18, 0.95 + runLen, false);
-    const bar = placeMesh(g, barGeo, railMat, rx, topY * 0.5 + 0.96, 0.95 + runLen * 0.5, false);
+    // Top, mid-run, and bottom stanchions with cast-bronze base escutcheon collars
+    const topPost = placeMesh(g, AG_STOOP_GEO.post, railMat, rx, topY + 0.48, 0.95, false);
+    topPost.scale.set(1, 0.96, 1);
+    placeMesh(g, AG_STOOP_GEO.collar, railMat, rx, topY + 0.025, 0.95, false);
+
+    const midPostH = 1.06;
+    const midPost = placeMesh(g, AG_STOOP_GEO.post, railMat, rx, topY * 0.5 + 0.96 - midPostH * 0.5, midZ, false);
+    midPost.scale.set(1, midPostH, 1);
+    placeMesh(g, AG_STOOP_GEO.collar, railMat, rx, topY * 0.5 + 0.025, midZ, false);
+
+    const botPost = placeMesh(g, AG_STOOP_GEO.post, railMat, rx, 0.18, botZ, false);
+    botPost.scale.set(1, 1.56, 1);
+    placeMesh(g, AG_STOOP_GEO.collar, railMat, rx, 0.025, botZ, false);
+
+    // Sloped top rail & parallel lower knee-rail
+    const bar = placeMesh(g, AG_STOOP_GEO.bar, railMat, rx, topY * 0.5 + 0.96, midZ, false);
+    bar.scale.set(1, railLen, 1);
     bar.rotation.x = Math.PI / 2 + slopeAngle;
+    const knee = placeMesh(g, AG_STOOP_GEO.kneeBar, railMat, rx, topY * 0.5 + 0.56, midZ, false);
+    knee.scale.set(1, railLen - 0.06, 1);
+    knee.rotation.x = Math.PI / 2 + slopeAngle;
+
+    // Top & bottom handrail return loops
+    for (const [rzOff, ryEnd, endZ] of [[0.86, topY + 0.96, 0.78], [botZ + 0.09, 0.96, botZ + 0.17]]) {
+      placeMesh(g, AG_STOOP_GEO.retHoriz, railMat, rx, ryEnd, rzOff, false);
+      placeMesh(g, AG_STOOP_GEO.retHoriz, railMat, rx, ryEnd - 0.40, rzOff, false);
+      placeMesh(g, AG_STOOP_GEO.retVert, railMat, rx, ryEnd - 0.20, endZ, false);
+      placeMesh(g, AG_STOOP_GEO.retCap, railMat, rx, ryEnd, endZ, false);
+    }
   }
 
   // Recessed entrance surround + double glazed doors + transom
@@ -4540,24 +4591,76 @@ export function buildRegion(ctx) {
       placeMesh(warren, new THREE.BoxGeometry(14.0, 0.25, 1.5), mats.limestone, wingX, wingGndY + 12.2, wingZ + 0.15);
     }
 
-    // Low Indiana-limestone courtyard balustrade walls with coping caps terminating cleanly inside Warren's open South approach lawn
-    for (const side of [-1, 1]) {
-      const bx = side * 23.5;
-      for (let bz = 6.0; bz <= 16.5; bz += 3.0) {
-        const bGnd = getH(wx + bx, wz + bz) - wy;
-        placeMesh(warren, new THREE.BoxGeometry(0.55, 1.15, 3.05), mats.limestone, bx, bGnd + 0.3, bz);
-        placeMesh(warren, new THREE.BoxGeometry(0.72, 0.16, 3.1), mats.creamStone, bx, bGnd + 0.94, bz);
+    // Articulated Beaux-Arts Indiana-limestone courtyard balustrades with instanced balusters,
+    // recessed-panel stone piers, overhanging chamfered creamStone coping & stepped pyramidal pier caps
+    {
+      const warrenBalMats = [];
+      const wDummy = new THREE.Object3D();
+      const addWarrenPier = (px, pz, gndY, size = 0.92, withPyramid = true) => {
+        placeMesh(warren, new THREE.BoxGeometry(size + 0.12, 0.72, size + 0.12), mats.limestone, px, gndY - 0.04, pz);
+        placeMesh(warren, new THREE.BoxGeometry(size - 0.08, 0.92, size - 0.08), mats.limestone, px, gndY + 0.74, pz);
+        placeMesh(warren, new THREE.BoxGeometry(size, 0.80, 0.18), mats.creamStone, px, gndY + 0.74, pz - (size * 0.5 - 0.09));
+        placeMesh(warren, new THREE.BoxGeometry(size, 0.80, 0.18), mats.creamStone, px, gndY + 0.74, pz + (size * 0.5 - 0.09));
+        placeMesh(warren, new THREE.BoxGeometry(0.18, 0.80, size), mats.creamStone, px - (size * 0.5 - 0.09), gndY + 0.74, pz);
+        placeMesh(warren, new THREE.BoxGeometry(0.18, 0.80, size), mats.creamStone, px + (size * 0.5 - 0.09), gndY + 0.74, pz);
+        placeMesh(warren, new THREE.BoxGeometry(size + 0.18, 0.12, size + 0.18), mats.creamStone, px, gndY + 1.24, pz);
+        if (withPyramid) {
+          placeMesh(warren, new THREE.BoxGeometry(size * 0.96, 0.09, size * 0.96), mats.creamStone, px, gndY + 1.345, pz);
+          placeMesh(warren, new THREE.BoxGeometry(size * 0.70, 0.09, size * 0.70), mats.limestone, px, gndY + 1.435, pz);
+          placeMesh(warren, new THREE.BoxGeometry(size * 0.42, 0.08, size * 0.42), mats.creamStone, px, gndY + 1.52, pz);
+        }
+      };
+      for (const side of [-1, 1]) {
+        const bx = side * 23.5;
+        // Side balustrade segments along z = 4.5..17.5 with intermediate pier at z = 11.2
+        addWarrenPier(bx, 11.2, getH(wx + bx, wz + 11.2) - wy, 0.78, false);
+        for (let bz = 6.0; bz <= 16.5; bz += 3.0) {
+          const bGnd = getH(wx + bx, wz + bz) - wy;
+          placeMesh(warren, new THREE.BoxGeometry(0.64, 0.76, 3.06), mats.limestone, bx, bGnd - 0.06, bz);
+          placeMesh(warren, new THREE.BoxGeometry(0.48, 0.10, 3.04), mats.creamStone, bx, bGnd + 0.34, bz);
+          placeMesh(warren, new THREE.BoxGeometry(0.54, 0.07, 3.06), mats.limestone, bx, bGnd + 0.90, bz);
+          placeMesh(warren, new THREE.BoxGeometry(0.74, 0.12, 3.12), mats.creamStone, bx, bGnd + 0.98, bz);
+          for (let oz = -1.12; oz <= 1.13; oz += 0.45) {
+            const zPos = bz + oz;
+            if (Math.abs(zPos - 11.2) < 0.48) continue;
+            wDummy.position.set(bx, bGnd + 0.38, zPos);
+            wDummy.rotation.set(0, 0, 0);
+            wDummy.scale.set(1, 0.52, 1);
+            wDummy.updateMatrix();
+            warrenBalMats.push(wDummy.matrix.clone());
+          }
+        }
+        // Corner pier + front return balustrade leaving central entry lawn wide open (|x| < 11)
+        const cGnd = getH(wx + bx, wz + 18.0) - wy;
+        addWarrenPier(bx, 18.0, cGnd, 0.96, true);
+        addWarrenPier(side * 17.25, 18.0, getH(wx + side * 17.25, wz + 18.0) - wy, 0.78, false);
+        for (let rx = 12.5; rx <= 22.0; rx += 3.15) {
+          const rGnd = getH(wx + side * rx, wz + 18.0) - wy;
+          placeMesh(warren, new THREE.BoxGeometry(3.20, 0.76, 0.64), mats.limestone, side * rx, rGnd - 0.06, 18.0);
+          placeMesh(warren, new THREE.BoxGeometry(3.18, 0.10, 0.48), mats.creamStone, side * rx, rGnd + 0.34, 18.0);
+          placeMesh(warren, new THREE.BoxGeometry(3.20, 0.07, 0.54), mats.limestone, side * rx, rGnd + 0.90, 18.0);
+          placeMesh(warren, new THREE.BoxGeometry(3.26, 0.12, 0.74), mats.creamStone, side * rx, rGnd + 0.98, 18.0);
+          for (let ox = -1.12; ox <= 1.13; ox += 0.45) {
+            const xPos = rx + ox;
+            if (Math.abs(xPos - 17.25) < 0.48 || xPos < 11.55 || xPos > 22.95) continue;
+            wDummy.position.set(side * xPos, rGnd + 0.38, 18.0);
+            wDummy.rotation.set(0, 0, 0);
+            wDummy.scale.set(1, 0.52, 1);
+            wDummy.updateMatrix();
+            warrenBalMats.push(wDummy.matrix.clone());
+          }
+        }
+        const endGnd = getH(wx + side * 11.0, wz + 18.0) - wy;
+        addWarrenPier(side * 11.0, 18.0, endGnd, 0.96, true);
       }
-      // Corner pier + front return balustrade leaving central entry lawn wide open (|x| < 11)
-      const cGnd = getH(wx + bx, wz + 18.0) - wy;
-      placeMesh(warren, new THREE.BoxGeometry(0.95, 1.45, 0.95), mats.creamStone, bx, cGnd + 0.45, 18.0);
-      for (let rx = 12.5; rx <= 22.0; rx += 3.15) {
-        const rGnd = getH(wx + side * rx, wz + 18.0) - wy;
-        placeMesh(warren, new THREE.BoxGeometry(3.2, 1.15, 0.55), mats.limestone, side * rx, rGnd + 0.3, 18.0);
-        placeMesh(warren, new THREE.BoxGeometry(3.25, 0.16, 0.72), mats.creamStone, side * rx, rGnd + 0.94, 18.0);
+      if (warrenBalMats.length > 0) {
+        const wBalInst = new THREE.InstancedMesh(AG_BALUSTER_GEO, mats.limestone, warrenBalMats.length);
+        warrenBalMats.forEach((m, idx) => wBalInst.setMatrixAt(idx, m));
+        wBalInst.instanceMatrix.needsUpdate = true;
+        wBalInst.castShadow = true;
+        wBalInst.receiveShadow = true;
+        warren.add(wBalInst);
       }
-      const endGnd = getH(wx + side * 11.0, wz + 18.0) - wy;
-      placeMesh(warren, new THREE.BoxGeometry(0.95, 1.45, 0.95), mats.creamStone, side * 11.0, endGnd + 0.45, 18.0);
     }
     addBikeRack(warren, 9.5, getH(wx + 9.5, wz + 9.2) - wy, 9.2, 0, 6, mats.steel, mats.concrete);
     anchors.warrenHall = new THREE.Vector3(wx, wy, wz + 5);
@@ -5172,14 +5275,33 @@ export function buildRegion(ctx) {
     addPlanter(smHall, -7.8, smNorthY + 0.05, -16.4, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
     addPlanter(smHall, 7.8, smNorthY + 0.05, -16.4, 2.0, 1.5, mats.limestone, mats.soil, mats.foliage);
 
-    // South field-facing Trophy Room arched windows (zero square light cutout!) & concrete balustrade terrace
+    // South field-facing Trophy Room arched windows (zero square light cutout!) & crafted balustrade terrace
     makeWindowGrid(smHall, mats.archedGlass, 5, 1, 32.0, 0, 2.6, 4.2, 0.3, 0, 7.4, 12.6, 0, mats.creamStone);
     const smSouthY = getH(smx, 347.5) - smy;
     placeMesh(smHall, new THREE.BoxGeometry(36.0, 2.6, 4.4), mats.concrete, 0, smSouthY - 0.4, 14.5);
-    placeMesh(smHall, new THREE.BoxGeometry(36.4, 0.26, 0.45), mats.creamStone, 0, smSouthY + 1.95, 16.5);
-    for (let bx = -17.0; bx <= 17.0; bx += 2.0) {
-      placeMesh(smHall, new THREE.BoxGeometry(0.24, 1.05, 0.24), mats.creamStone, bx, smSouthY + 1.35, 16.5, false);
+    // Continuous moulded bottom plinth rail
+    placeMesh(smHall, new THREE.BoxGeometry(36.2, 0.18, 0.50), mats.creamStone, 0, smSouthY + 0.98, 16.5);
+    placeMesh(smHall, new THREE.BoxGeometry(36.0, 0.08, 0.38), mats.limestone, 0, smSouthY + 1.10, 16.5);
+    // Denser chamfered balusters at 1.0m spacing via InstancedMesh
+    {
+      const smBalXs = [];
+      for (let bx = -17.0; bx <= 17.01; bx += 1.0) smBalXs.push(bx);
+      const smBalInst = new THREE.InstancedMesh(SCHOELLKOPF_BALUSTER_GEO, mats.creamStone, smBalXs.length);
+      const smDummy = new THREE.Object3D();
+      for (let i = 0; i < smBalXs.length; i++) {
+        smDummy.position.set(smBalXs[i], smSouthY + 1.54, 16.5);
+        smDummy.rotation.set(0, Math.PI / 8, 0);
+        smDummy.scale.set(1, 1, 1);
+        smDummy.updateMatrix();
+        smBalInst.setMatrixAt(i, smDummy.matrix);
+      }
+      smBalInst.instanceMatrix.needsUpdate = true;
+      smBalInst.receiveShadow = true;
+      smHall.add(smBalInst);
     }
+    // Stepped overhanging cornice cap
+    placeMesh(smHall, new THREE.BoxGeometry(36.2, 0.09, 0.42), mats.limestone, 0, smSouthY + 1.96, 16.5);
+    placeMesh(smHall, new THREE.BoxGeometry(36.6, 0.16, 0.58), mats.creamStone, 0, smSouthY + 2.07, 16.5);
     anchors.schoellkopfMemorial = new THREE.Vector3(smx, smy, smz - 16);
 
     // Grumman Squash Courts (1953) — Campus Rd North entrance vestibule & clerestory glazing
@@ -6906,6 +7028,14 @@ export function buildRegion(ctx) {
   const floodBeamDuskCol = new THREE.Color(0xffc46e);
   const arcadeSpriteBaseCol = new THREE.Color(0xffd28a);
   const arcadeSpriteDuskCol = new THREE.Color(0xff9a34);
+  const agNightWinBase = new THREE.Color(0xffd27d);
+  const agNightWinDusk = new THREE.Color(0xff841c);
+  const agMullionBase = new THREE.Color(0xffffff);
+  const agMullionDusk = new THREE.Color(0xffaa44);
+  const agArchedBase = new THREE.Color(0xffffff);
+  const agArchedDusk = new THREE.Color(0xffa63e);
+  const agBiotechBase = new THREE.Color(0x9be0d4);
+  const agBiotechDusk = new THREE.Color(0xffbd76);
 
   if (ctx && Array.isArray(ctx.animatables)) {
     ctx.animatables.push({
@@ -6964,6 +7094,10 @@ export function buildRegion(ctx) {
         agGlassUniforms.uRainWet.value += (wetTarget - agGlassUniforms.uRainWet.value) * lerpRate;
         agGlassUniforms.uDuskWarmth.value += (duskWarmth - agGlassUniforms.uDuskWarmth.value) * lerpRate;
         mats.warmLamp.emissive.copy(warmLampBaseCol).lerp(warmLampDuskCol, duskWarmth * 0.65);
+        mats.nightWindow.emissive.copy(agNightWinBase).lerp(agNightWinDusk, duskWarmth * 0.60);
+        mats.mullionGlass.emissive.copy(agMullionBase).lerp(agMullionDusk, duskWarmth * 0.60);
+        mats.archedGlass.emissive.copy(agArchedBase).lerp(agArchedDusk, duskWarmth * 0.60);
+        mats.biotechGreenGlass.emissive.copy(agBiotechBase).lerp(agBiotechDusk, duskWarmth * 0.60);
         sconceHaloMat.color.copy(sconceHaloBaseCol).lerp(sconceHaloDuskCol, duskWarmth * 0.65);
         arcadeLanternSpriteMat.color.copy(arcadeSpriteBaseCol).lerp(arcadeSpriteDuskCol, duskWarmth * 0.65);
         floodHaloMat.color.copy(floodHaloBaseCol).lerp(floodHaloDuskCol, duskWarmth * 0.45);
@@ -6971,10 +7105,14 @@ export function buildRegion(ctx) {
         const lerpEmissive = (mat, target) => {
           mat.emissiveIntensity += (target - mat.emissiveIntensity) * lerpRate;
         };
-        lerpEmissive(mats.nightWindow, 0.08 + (0.96 - 0.08) * glow);
-        lerpEmissive(mats.mullionGlass, 0.1 + (0.82 - 0.1) * glow);
-        lerpEmissive(mats.archedGlass, 0.1 + (0.78 - 0.1) * glow);
-        lerpEmissive(mats.biotechGreenGlass, 0.08 + (0.55 - 0.08) * glow);
+        const nightWinTarget = glow <= 0.62 ? 0.08 + (0.64 - 0.08) * duskSeg : 0.64 + (0.96 - 0.64) * nightSeg;
+        const mullionTarget = glow <= 0.62 ? 0.10 + (0.56 - 0.10) * duskSeg : 0.56 + (0.82 - 0.56) * nightSeg;
+        const archedTarget = glow <= 0.62 ? 0.10 + (0.54 - 0.10) * duskSeg : 0.54 + (0.78 - 0.54) * nightSeg;
+        const biotechTarget = glow <= 0.62 ? 0.08 + (0.36 - 0.08) * duskSeg : 0.36 + (0.55 - 0.36) * nightSeg;
+        lerpEmissive(mats.nightWindow, nightWinTarget);
+        lerpEmissive(mats.mullionGlass, mullionTarget);
+        lerpEmissive(mats.archedGlass, archedTarget);
+        lerpEmissive(mats.biotechGreenGlass, biotechTarget);
         lerpEmissive(mats.warmLamp, 0.18 + (1.42 - 0.18) * glow);
         lerpEmissive(mats.ledBank, 0.18 + (1.58 - 0.18) * glow);
         const pressFasciaTarget = glow <= 0.62 ? 0.04 + (0.50 - 0.04) * duskSeg : 0.50 + (0.86 - 0.50) * nightSeg;

@@ -1681,7 +1681,7 @@ if (isGlass > 0.01) {
   float lamp = exp(-dot(lampD, lampD) * 8.5) * roomLit;
   float roomDepth = (0.28 + 0.38 * backWall + 0.28 * ceiling - 0.14 * floorBand + 0.68 * lamp) * (0.26 + 0.84 * roomLit);
   float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(wN, wV), 0.0, 1.0), 4.0);
-  vec3 duskSky = mix(vec3(0.34, 0.50, 0.70), vec3(0.92, 0.52, 0.26), clamp(uNightGlow * 2.1 - uNightGlow * uNightGlow * 1.9, 0.0, 1.0));
+  vec3 duskSky = mix(vec3(0.36, 0.52, 0.72), vec3(0.95, 0.52, 0.24), clamp(uDuskWarmth * 0.92 + uNightGlow * 0.45 * (1.0 - uNightGlow), 0.0, 1.0));
   vec3 skyRefl = mix(duskSky, vec3(0.10, 0.16, 0.26), smoothstep(0.65, 1.0, uNightGlow));
   float wetBoost = 1.0 + uRainWet * 0.42;
   vec3 warmTint = mix(vec3(1.0, 0.80, 0.48), vec3(0.94, 0.70, 0.38), rHash2);
@@ -2826,26 +2826,39 @@ if (isGlass > 0.01) {
     }
     addCornellSign(group, -111.5, 38.5, Math.PI / 2, 'LIBE SLOPE · OVERLOOK');
 
-    // Low Llenroc stone parapet seat wall with Indiana limestone cap, AO drip strips & mortar pilasters (3 bay segments)
+    // Low Llenroc stone parapet seat wall with stepped plinth toe, bronze drip-edge reveal,
+    // Indiana limestone cap, mortar pilasters & chamfered bay-end pier caps (3 bay segments)
     const rimBays = [[46, 61], [64, 79], [82, 97]];
     const rimPilasterMatrices = [];
     const rimDummy = new THREE.Object3D();
+    const rimEndPierGeo = new THREE.BoxGeometry(0.78, 1.88, 0.78);
+    const rimEndPlinthGeo = new THREE.BoxGeometry(0.94, 0.92, 0.94);
+    const rimEndCrestCollarGeo = new THREE.BoxGeometry(0.84, 0.048, 0.84);
+    const rimEndCapLowGeo = new THREE.BoxGeometry(0.92, 0.10, 0.92);
+    const rimEndCapTopGeo = new THREE.BoxGeometry(0.76, 0.08, 0.76);
+    const rimEndFinialGeo = new THREE.BoxGeometry(0.52, 0.036, 0.52);
     for (const [zStart, zEnd] of rimBays) {
       const subSegs = 5;
       const dz = (zEnd - zStart) / subSegs;
       for (let s = 0; s < subSegs; s++) {
         const mz = zStart + (s + 0.5) * dz;
         const my = getH(-113.8, mz);
+        // Stepped Llenroc plinth toe course sunk cleanly into the slope
+        const toe = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.96, dz + 0.10), mat.llenroc);
+        toe.position.set(-113.8, my - 0.54, mz);
+        toe.receiveShadow = true;
+        group.add(toe);
         const wall = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.75, dz + 0.08), mat.llenroc);
         wall.position.set(-113.8, my - 0.32, mz);
         wall.castShadow = true;
         wall.receiveShadow = true;
         group.add(wall);
-        const drip = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.05, dz + 0.08), mat.charcoal);
+        // Bronze drip-edge reveal trim beneath the Indiana limestone cap
+        const drip = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.042, dz + 0.09), mat.bronze);
         drip.position.set(-113.8, my + 0.525, mz);
         group.add(drip);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.12, dz + 0.1), mat.limestone);
-        cap.position.set(-113.8, my + 0.6, mz);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.12, dz + 0.10), mat.limestone);
+        cap.position.set(-113.8, my + 0.60, mz);
         cap.receiveShadow = true;
         group.add(cap);
         if (s > 0) {
@@ -2857,6 +2870,16 @@ if (isGlass > 0.01) {
           rimDummy.updateMatrix();
           rimPilasterMatrices.push(rimDummy.matrix.clone());
         }
+      }
+      // Chamfered limestone pier caps with bronze crest collars at the 6 bay ends
+      for (const ez of [zStart, zEnd]) {
+        const ey = getH(-113.8, ez);
+        addShared(group, rimEndPlinthGeo, mat.llenroc, -113.8, ey - 0.52, ez, false, true);
+        addShared(group, rimEndPierGeo, mat.llenroc, -113.8, ey - 0.24, ez, true, true);
+        addShared(group, rimEndCrestCollarGeo, mat.bronze, -113.8, ey + 0.69, ez, false, false);
+        addShared(group, rimEndCapLowGeo, mat.limestone, -113.8, ey + 0.75, ez, false, true);
+        addShared(group, rimEndCapTopGeo, mat.limestone, -113.8, ey + 0.83, ez, false, true);
+        addShared(group, rimEndFinialGeo, mat.bronze, -113.8, ey + 0.885, ez, false, false);
       }
     }
     const rimPilasterInst = new THREE.InstancedMesh(
@@ -3767,10 +3790,23 @@ if (isGlass > 0.01) {
       landing.receiveShadow = true;
       plaza.add(landing);
 
-      // 3 Granite steps descending dynamically from landingTopY (local y = 0) down to front-edge DEM
+      // 3 Granite steps with bullnose limestone tread nosings descending dynamically to front-edge DEM
       const stepDrop = Math.max(0.36, landingTopY - frontAvgDEM);
       const riserH = stepDrop / 3;
       const stepBottomLocal = padBottomY - landingTopY;
+      if (!group.userData._westStoopGeo) {
+        group.userData._westStoopGeo = {
+          nosing: new THREE.BoxGeometry(3.86, 0.052, 0.49),
+          flange: new THREE.CylinderGeometry(0.066, 0.082, 0.048, 8),
+          post: new THREE.CylinderGeometry(0.034, 0.034, 1.0, 6),
+          railBar: new THREE.BoxGeometry(0.058, 0.058, 1.0),
+          kneeBar: new THREE.BoxGeometry(0.036, 0.036, 1.0),
+          retHoriz: new THREE.BoxGeometry(0.046, 0.046, 0.18),
+          retVert: new THREE.CylinderGeometry(0.024, 0.024, 0.42, 6),
+          retCap: new THREE.SphereGeometry(0.032, 6, 5),
+        };
+      }
+      const wsg = group.userData._westStoopGeo;
       for (let st = 0; st < 3; st++) {
         const treadTop = -(st + 0.5) * riserH;
         const treadH = Math.max(0.28, treadTop - stepBottomLocal);
@@ -3778,21 +3814,48 @@ if (isGlass > 0.01) {
         step.position.set(0, treadTop - treadH * 0.5, 1.6 + st * 0.42);
         step.receiveShadow = true;
         plaza.add(step);
+        addShared(plaza, wsg.nosing, mat.limestone, 0, treadTop - 0.02, 1.62 + st * 0.42, false, true);
       }
       const railSlope = Math.atan2(stepDrop, 1.24);
-      const railLen = Math.hypot(1.24, stepDrop);
+      const railLen = Math.hypot(1.24, stepDrop) + 0.10;
+      const midTreadTop = -1.5 * riserH;
+      const botTreadTop = -2.5 * riserH;
       for (const rx of [-1.85, 1.85]) {
-        const postTop = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.96, 6), mat.darkMetal);
-        postTop.position.set(rx, 0.46, 1.38);
-        plaza.add(postTop);
-        const botPostH = 0.96 + stepDrop;
-        const postBot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, botPostH, 6), mat.darkMetal);
-        postBot.position.set(rx, 0.46 - stepDrop * 0.5, 2.62);
-        plaza.add(postBot);
-        const handrail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, railLen), mat.darkMetal);
+        // Top, mid-run, and bottom stanchions with cast-iron base escutcheon flanges
+        const postSpecs = [
+          { z: 1.38, baseY: 0, topY: 0.94 },
+          { z: 2.00, baseY: midTreadTop, topY: 0.94 - stepDrop * 0.5 },
+          { z: 2.62, baseY: botTreadTop, topY: 0.94 - stepDrop },
+        ];
+        for (const ps of postSpecs) {
+          const pH = Math.max(0.42, ps.topY - (ps.baseY - 0.10));
+          const post = new THREE.Mesh(wsg.post, mat.darkMetal);
+          post.scale.set(1, pH, 1);
+          post.position.set(rx, (ps.baseY - 0.10 + ps.topY) * 0.5, ps.z);
+          plaza.add(post);
+          addShared(plaza, wsg.flange, mat.darkMetal, rx, ps.baseY + 0.024, ps.z, false, true);
+        }
+        // Sloped top handrail & parallel lower knee-rail
+        const handrail = new THREE.Mesh(wsg.railBar, mat.darkMetal);
+        handrail.scale.set(1, 1, railLen);
         handrail.position.set(rx, 0.94 - stepDrop * 0.5, 2.0);
         handrail.rotation.x = railSlope;
         plaza.add(handrail);
+        const kneeRail = new THREE.Mesh(wsg.kneeBar, mat.darkMetal);
+        kneeRail.scale.set(1, 1, railLen - 0.06);
+        kneeRail.position.set(rx, 0.54 - stepDrop * 0.5, 2.0);
+        kneeRail.rotation.x = railSlope;
+        plaza.add(kneeRail);
+        // Rounded handrail return ends at top & bottom
+        addShared(plaza, wsg.retHoriz, mat.darkMetal, rx, 0.94, 1.29, false, false);
+        addShared(plaza, wsg.retHoriz, mat.darkMetal, rx, 0.54, 1.29, false, false);
+        addShared(plaza, wsg.retVert, mat.darkMetal, rx, 0.74, 1.21, false, false);
+        addShared(plaza, wsg.retCap, mat.darkMetal, rx, 0.94, 1.21, false, false);
+        const botTopY = 0.94 - stepDrop;
+        addShared(plaza, wsg.retHoriz, mat.darkMetal, rx, botTopY, 2.71, false, false);
+        addShared(plaza, wsg.retHoriz, mat.darkMetal, rx, botTopY - 0.40, 2.71, false, false);
+        addShared(plaza, wsg.retVert, mat.darkMetal, rx, botTopY - 0.20, 2.79, false, false);
+        addShared(plaza, wsg.retCap, mat.darkMetal, rx, botTopY, 2.79, false, false);
       }
 
       group.add(plaza);
@@ -6081,17 +6144,48 @@ if (isGlass > 0.01) {
       slab.position.y = -slabH * 0.5;
       slab.receiveShadow = true;
       tGroup.add(slab);
-      // Low Vermont marble seat-curbs along north & outer terrace edges
-      const northCurb = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 0.12, 0.48, 0.46), mat.vermontMarble);
-      northCurb.position.set(0, 0.24, -tr.d * 0.5 + 0.23);
+      // Low Vermont marble seat-curbs with recessed dark-granite shadow-reveal base toe,
+      // overhanging chamfered Vermont marble coping caps & brushed-bronze skate-deterrent brackets
+      const skateBracketGeo = new THREE.BoxGeometry(0.055, 0.068, 0.14);
+      const northToe = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 0.02, 0.076, 0.38), mat.charcoal);
+      northToe.position.set(0, 0.038, -tr.d * 0.5 + 0.23);
+      tGroup.add(northToe);
+      const northCurb = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 0.12, 0.41, 0.46), mat.vermontMarble);
+      northCurb.position.set(0, 0.275, -tr.d * 0.5 + 0.23);
       northCurb.castShadow = true;
       northCurb.receiveShadow = true;
       tGroup.add(northCurb);
+      const northBevel = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 0.20, 0.042, 0.52), mat.vermontMarble);
+      northBevel.position.set(0, 0.495, -tr.d * 0.5 + 0.23);
+      tGroup.add(northBevel);
+      const northCap = new THREE.Mesh(new THREE.BoxGeometry(tr.w + 0.26, 0.054, 0.58), mat.vermontMarble);
+      northCap.position.set(0, 0.535, -tr.d * 0.5 + 0.23);
+      northCap.receiveShadow = true;
+      tGroup.add(northCap);
+      for (let bx = -7.0; bx <= 7.01; bx += 2.0) {
+        addShared(tGroup, skateBracketGeo, mat.bronze, bx, 0.555, -tr.d * 0.5 + 0.48, false, false);
+      }
       for (const side of [-1, 1]) {
-        const sideCurb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, tr.d), mat.vermontMarble);
-        sideCurb.position.set(side * (tr.w * 0.5 - 0.23), 0.24, 0);
+        const sx = side * (tr.w * 0.5 - 0.23);
+        const sideToe = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.076, tr.d - 0.08), mat.charcoal);
+        sideToe.position.set(sx, 0.038, 0);
+        tGroup.add(sideToe);
+        const sideCurb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.41, tr.d), mat.vermontMarble);
+        sideCurb.position.set(sx, 0.275, 0);
         sideCurb.castShadow = true;
+        sideCurb.receiveShadow = true;
         tGroup.add(sideCurb);
+        const sideBevel = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.042, tr.d + 0.08), mat.vermontMarble);
+        sideBevel.position.set(sx, 0.495, 0);
+        tGroup.add(sideBevel);
+        const sideCap = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.054, tr.d + 0.14), mat.vermontMarble);
+        sideCap.position.set(sx, 0.535, 0);
+        sideCap.receiveShadow = true;
+        tGroup.add(sideCap);
+        for (const bz of [-1.8, 0, 1.8]) {
+          const br = addShared(tGroup, skateBracketGeo, mat.bronze, side * (tr.w * 0.5 - 0.48), 0.555, bz, false, false);
+          br.rotation.y = Math.PI / 2;
+        }
         // Recessed warm evening accent strip tucked beneath inner edge of side Vermont marble seat-curb
         const sideStrip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.028, tr.d - 0.92), mat.lampGlobe);
         sideStrip.position.set(side * (tr.w * 0.5 - 0.47), 0.04, 0.22);
@@ -7778,6 +7872,14 @@ if (isGlass > 0.01) {
   const westLampGlobeDusk = new THREE.Color('#ff9d34');
   const westSpriteBase = new THREE.Color(0xffd28a);
   const westSpriteDusk = new THREE.Color(0xff9a34);
+  const westWarmGlowBase = new THREE.Color(0xffb84d);
+  const westWarmGlowDusk = new THREE.Color(0xff841c);
+  const westStorefrontBase = new THREE.Color(0xffbe55);
+  const westStorefrontDusk = new THREE.Color(0xff861e);
+  const westGothicBase = new THREE.Color(0xffd280);
+  const westGothicDusk = new THREE.Color(0xff8e24);
+  const westBrickStoreBase = new THREE.Color(0xffd080);
+  const westBrickStoreDusk = new THREE.Color(0xff8c22);
 
   if (Array.isArray(ctx.animatables)) {
     ctx.animatables.push({
@@ -7800,7 +7902,12 @@ if (isGlass > 0.01) {
         mat.lampHalo.color.copy(westLampHaloBase).lerp(westLampHaloDusk, duskWarmth * 0.65);
         mat.lampGlobe.emissive.copy(westLampGlobeBase).lerp(westLampGlobeDusk, duskWarmth * 0.65);
         warmGlowSpriteMat.color.copy(westSpriteBase).lerp(westSpriteDusk, duskWarmth * 0.65);
-        mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, 0.12 + (1.02 - 0.12) * glow);
+        mat.warmGlow.emissive.copy(westWarmGlowBase).lerp(westWarmGlowDusk, duskWarmth * 0.65);
+        storefrontGlowMat.emissive.copy(westStorefrontBase).lerp(westStorefrontDusk, duskWarmth * 0.65);
+        gothicFacadeMat.emissive.copy(westGothicBase).lerp(westGothicDusk, duskWarmth * 0.65);
+        brickStoreMat.emissive.copy(westBrickStoreBase).lerp(westBrickStoreDusk, duskWarmth * 0.65);
+        const warmGlowTarget = glow <= 0.62 ? 0.12 + (0.68 - 0.12) * duskSeg : 0.68 + (1.02 - 0.68) * nightSeg;
+        mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, warmGlowTarget);
         mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.18 + (1.42 - 0.18) * glow);
         const lampHaloTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.28 - 0.18) * nightSeg;
         mat.lampHalo.opacity = lerpTo(mat.lampHalo.opacity, lampHaloTarget);
@@ -7809,7 +7916,8 @@ if (isGlass > 0.01) {
         const cloisterTarget = glow <= 0.62 ? 0.04 + (0.52 - 0.04) * duskSeg : 0.52 + (0.86 - 0.52) * nightSeg;
         cloisterUplightMat.emissiveIntensity = lerpTo(cloisterUplightMat.emissiveIntensity, cloisterTarget);
         mat.festoonBulb.emissiveIntensity = lerpTo(mat.festoonBulb.emissiveIntensity, 0.12 + (1.48 - 0.12) * glow);
-        storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, 0.14 + (1.06 - 0.14) * glow);
+        const storefrontTarget = glow <= 0.62 ? 0.14 + (0.72 - 0.14) * duskSeg : 0.72 + (1.06 - 0.72) * nightSeg;
+        storefrontGlowMat.emissiveIntensity = lerpTo(storefrontGlowMat.emissiveIntensity, storefrontTarget);
         const interiorTarget = 0.14 + (0.92 - 0.14) * glow;
         cafeInteriorMats.cafe.emissiveIntensity = lerpTo(cafeInteriorMats.cafe.emissiveIntensity, interiorTarget);
         cafeInteriorMats.noodle.emissiveIntensity = lerpTo(cafeInteriorMats.noodle.emissiveIntensity, interiorTarget);

@@ -124,15 +124,21 @@ const TIRE_DUST_INTERVAL = 0.045;
 
 // Particle & landing-ring tints per surface condition: [r0, g0, b0, r1, g1, b1]
 const DUST_TINTS = {
-  spring: { rgb: [0.78, 0.72, 0.58, 0.85, 0.83, 0.74], ring: 0xe4dfcb },
-  autumn: { rgb: [0.83, 0.69, 0.50, 0.89, 0.81, 0.69], ring: 0xede0c8 },
-  snow:   { rgb: [0.97, 0.99, 1.00, 0.88, 0.93, 0.99], ring: 0xf2f7ff },
-  rain:   { rgb: [0.52, 0.61, 0.70, 0.40, 0.48, 0.57], ring: 0xb4c4d2 },
-  smoke:  { rgb: [0.90, 0.90, 0.92, 0.70, 0.71, 0.74], ring: 0xe6e6ea },
-  path:   { rgb: [0.84, 0.80, 0.72, 0.90, 0.87, 0.80], ring: 0xe6dfd1 },
-  road:   { rgb: [0.64, 0.65, 0.67, 0.74, 0.75, 0.77], ring: 0xc2c4c8 },
-  grass:  { rgb: [0.64, 0.62, 0.44, 0.72, 0.70, 0.54], ring: 0xc9c49e },
+  spring:    { rgb: [0.78, 0.72, 0.58, 0.85, 0.83, 0.74], ring: 0xe4dfcb },
+  autumn:    { rgb: [0.83, 0.69, 0.50, 0.89, 0.81, 0.69], ring: 0xede0c8 },
+  snow:      { rgb: [0.97, 0.99, 1.00, 0.88, 0.93, 0.99], ring: 0xf2f7ff },
+  rain:      { rgb: [0.58, 0.68, 0.78, 0.44, 0.53, 0.63], ring: 0xb4c4d2 },
+  rainMist:  { rgb: [0.72, 0.80, 0.88, 0.56, 0.65, 0.75], ring: 0xc8d8e6 },
+  leafMaple: { rgb: [0.82, 0.16, 0.12, 0.68, 0.12, 0.10], ring: 0xd1291f },
+  leafRust:  { rgb: [0.80, 0.34, 0.13, 0.64, 0.25, 0.10], ring: 0xcc5721 },
+  leafGold:  { rgb: [0.89, 0.68, 0.18, 0.75, 0.54, 0.14], ring: 0xe3ad2e },
+  smoke:     { rgb: [0.90, 0.90, 0.92, 0.70, 0.71, 0.74], ring: 0xe6e6ea },
+  path:      { rgb: [0.84, 0.80, 0.72, 0.90, 0.87, 0.80], ring: 0xe6dfd1 },
+  road:      { rgb: [0.64, 0.65, 0.67, 0.74, 0.75, 0.77], ring: 0xc2c4c8 },
+  grass:     { rgb: [0.64, 0.62, 0.44, 0.72, 0.70, 0.54], ring: 0xc9c49e },
 };
+
+const LEAF_TINT_KEYS = ['leafMaple', 'leafRust', 'leafGold'];
 
 const WHEEL_RADIUS = {
   bike: 0.36,
@@ -334,6 +340,10 @@ export class PlayerController {
     this._jpThroatBoostColor = new THREE.Color(0xffd268);
     this._jpThroatBoostEmissive = new THREE.Color(0xffa424);
     this._jpThroatScratch = new THREE.Color();
+    this._tlRunColor = new THREE.Color(0xc81014);
+    this._tlBrakeColor = new THREE.Color(0xff2c1a);
+    this._hlBaseColor = new THREE.Color();
+    this._hlBoostColor = new THREE.Color(0xfff6e0);
 
     // Idle look-around, blink & weight-shift state
     this._idleTimer = 0;
@@ -441,6 +451,7 @@ export class PlayerController {
     this._wasVehicleDecel = false;
     this._jetpackForwardBlend = 0;
     this._jetpackPitchVel = 0;
+    this._jetpackRollVel = 0;
     this._jetpackCamPitch = 0;
     this._jpShakeBlend = 0;
 
@@ -512,9 +523,10 @@ export class PlayerController {
     this._vehicleLights = null;
     this._initVehicleLighting();
 
-    // Cache default taillight emissiveIntensity for car & TCAT (including added brake bar)
+    // Cache default taillight emissiveIntensity for car, TCAT & dragon
     this._cacheTaillightDefaults(this.models.car);
     this._cacheTaillightDefaults(this.models.tcat);
+    this._cacheTaillightDefaults(this.models.dragon);
 
     // Optional carried pumpkin mount (for 1997 McGraw Tower Pumpkin Heist)
     this.carriedMount = new THREE.Group();
@@ -1390,6 +1402,12 @@ export class PlayerController {
       if (mat.userData._baseEmissive === undefined) {
         mat.userData._baseEmissive = mat.emissiveIntensity;
       }
+      if (mat.userData._baseEnvMapIntensity === undefined) {
+        mat.userData._baseEnvMapIntensity = Number.isFinite(mat.envMapIntensity) ? mat.envMapIntensity : 1.0;
+      }
+      if (mat.emissive && mat.userData._baseEmissiveHex === undefined) {
+        mat.userData._baseEmissiveHex = mat.emissive.getHex();
+      }
       if (!list.includes(mat)) list.push(mat);
     };
 
@@ -1490,21 +1508,30 @@ export class PlayerController {
       lights.tcatCabinMeshes.push(rearGlow);
     }
 
-    // Dragon Rocket: 1 sleek nose beam + discover emerald eyes & red neon rims/tail glow
+    // Dragon Rocket: 1 sleek nose beam + explicit emerald eyes & dedicated rear brake optic (wheel neon stays on neonMats)
     const dragon = this.models.dragon;
     if (dragon && dragon.group) {
       const dBeam = this._createHeadlightBeam(0.88, 6.2, 0, 0.84, -1.46);
       (dragon.bodyGroup || dragon.group).add(dBeam);
       lights.beams.dragon.push(dBeam);
 
+      const hasExplicitHl = !!(dragon.headlights && dragon.headlights.length);
+      const hasExplicitTl = !!(dragon.taillights && dragon.taillights.length);
+      if (hasExplicitHl) {
+        for (const hl of dragon.headlights) cacheMat(hl.material, lights.headlightMats.dragon);
+      }
+      if (hasExplicitTl) {
+        for (const tl of dragon.taillights) cacheMat(tl.material, lights.taillightMats.dragon);
+      }
+
       dragon.group.traverse((obj) => {
         if (!obj.isMesh || !obj.material || !obj.material.emissive) return;
         const hex = obj.material.emissive.getHex();
         if (hex === 0x1ce076) {
-          cacheMat(obj.material, lights.headlightMats.dragon);
+          if (!hasExplicitHl) cacheMat(obj.material, lights.headlightMats.dragon);
         } else if (hex === 0xff1e1e) {
           cacheMat(obj.material, lights.neonMats);
-          cacheMat(obj.material, lights.taillightMats.dragon);
+          if (!hasExplicitTl) cacheMat(obj.material, lights.taillightMats.dragon);
         }
       });
     }
@@ -1574,13 +1601,20 @@ export class PlayerController {
       }
     }
 
-    // Update headlight emissives with boost flare
+    // Update headlight emissives with boost flare & wet/dusk dielectric lens sheen
     const hlMats = L.headlightMats[mode];
     if (hlMats) {
       const hlFlare = 1 + 0.22 * this._highBeamFlare;
+      const hlSheen = 1 + 0.22 * rainWet + 0.14 * dusk + 0.16 * this._highBeamFlare;
+      const colorShift = 0.22 * this._highBeamFlare;
       for (let i = 0; i < hlMats.length; i++) {
         const m = hlMats[i];
         m.emissiveIntensity = (m.userData._baseEmissive ?? 1.8) * this._todGlowScale * hlFlare;
+        m.envMapIntensity = (m.userData._baseEnvMapIntensity ?? 1.65) * hlSheen;
+        if (m.emissive && m.userData._baseEmissiveHex !== undefined) {
+          this._hlBaseColor.setHex(m.userData._baseEmissiveHex);
+          m.emissive.copy(this._hlBaseColor).lerp(this._hlBoostColor, colorShift);
+        }
       }
     }
 
@@ -1588,9 +1622,11 @@ export class PlayerController {
     const drlMats = L.drlMats[mode];
     if (drlMats) {
       const drlScale = (0.85 + 0.45 * todNorm) * (1 + 0.14 * this._highBeamFlare);
+      const drlSheen = 1 + 0.18 * rainWet + 0.10 * dusk + 0.10 * this._highBeamFlare;
       for (let i = 0; i < drlMats.length; i++) {
         const m = drlMats[i];
         m.emissiveIntensity = (m.userData._baseEmissive ?? 1.35) * drlScale;
+        m.envMapIntensity = (m.userData._baseEnvMapIntensity ?? 1.65) * drlSheen;
       }
     }
 
@@ -1609,16 +1645,21 @@ export class PlayerController {
     this._brakeGlow += ((braking ? 1 : 0) - this._brakeGlow) * (1 - Math.exp(-brakeRate * dt));
     if (this._brakeGlow < 0.001 && !braking) this._brakeGlow = 0;
 
-    // Sharpened daytime (0.38) vs dusk/night (1.35) running tail & crisp 3.9 brake peak
+    // Sharpened daytime (0.38) vs dusk/night (1.35) running tail & crisp 3.9 brake peak + ruby-red brake shift
     const runningTail = 0.38 + (1.35 - 0.38) * todNorm;
     const tlMats = L.taillightMats[mode];
     if (tlMats) {
+      const tlSheen = 1 + 0.20 * rainWet + 0.12 * dusk + 0.12 * this._brakeGlow;
       for (let i = 0; i < tlMats.length; i++) {
         const m = tlMats[i];
         const baseRatio = clamp((m.userData._baseEmissive ?? 1.65) / 1.65, 0.35, 1.25);
         const base = runningTail * baseRatio;
         const peak = Math.max(base * 2.2, 3.9 * Math.max(0.85, baseRatio));
         m.emissiveIntensity = base + (peak - base) * this._brakeGlow;
+        m.envMapIntensity = (m.userData._baseEnvMapIntensity ?? 1.65) * tlSheen;
+        if (m.emissive) {
+          m.emissive.copy(this._tlRunColor).lerp(this._tlBrakeColor, this._brakeGlow);
+        }
       }
     }
 
@@ -1665,6 +1706,9 @@ export class PlayerController {
       const base = runningTail * baseRatio;
       const peak = Math.max(base * 2.2, 3.9 * Math.max(0.85, baseRatio));
       tl.material.emissiveIntensity = base + (peak - base) * glow;
+      if (tl.material.emissive) {
+        tl.material.emissive.copy(this._tlRunColor).lerp(this._tlBrakeColor, glow);
+      }
     }
   }
 
@@ -1969,21 +2013,46 @@ export class PlayerController {
     const tint = this._footSurface(x, z);
 
     if (tint === 'rain') {
-      const dropCount = (isSprint || isBrake) ? (4 + Math.floor(Math.random() * 3)) : 2;
+      const ground = this.audio?.classifySurface?.(x, z) || 'grass';
+      const isHard = ground === 'bluestone' || ground === 'road' || ground === 'bridge';
+      const dropCount = isHard
+        ? ((isSprint || isBrake) ? (5 + Math.floor(Math.random() * 3)) : 3)
+        : ((isSprint || isBrake) ? (3 + Math.floor(Math.random() * 2)) : 2);
+      const arcMin = isHard ? 1.85 : 1.15;
+      const arcSpan = isHard ? 1.15 : 0.75;
+      const beadScale = isHard ? 0.036 : 0.028;
       for (let i = 0; i < dropCount; i++) {
         this._spawnTintedParticle(
-          'rain',
+          isHard ? 'rainMist' : 'rain',
           x + (Math.random() - 0.5) * 0.12,
           y + Math.random() * 0.04,
           z + (Math.random() - 0.5) * 0.12,
-          this._exDir.x * (0.55 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.9,
-          1.6 + Math.random() * 1.0,
-          this._exDir.z * (0.55 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.9,
-          0.26 + Math.random() * 0.12,
-          0.035 + Math.random() * 0.025,
+          this._exDir.x * (0.55 + Math.random() * 0.65) + (Math.random() - 0.5) * (isHard ? 1.05 : 0.75),
+          arcMin + Math.random() * arcSpan,
+          this._exDir.z * (0.55 + Math.random() * 0.65) + (Math.random() - 0.5) * (isHard ? 1.05 : 0.75),
+          (isHard ? 0.27 : 0.22) + Math.random() * 0.11,
+          beadScale + Math.random() * 0.022,
           0.01,
-          11.5
+          isHard ? 12.2 : 10.8
         );
+      }
+      if (isHard) {
+        const mistCount = (isSprint || isBrake) ? 2 : 1;
+        for (let i = 0; i < mistCount; i++) {
+          this._spawnTintedParticle(
+            'rainMist',
+            x + (Math.random() - 0.5) * 0.14,
+            y + 0.03 + Math.random() * 0.03,
+            z + (Math.random() - 0.5) * 0.14,
+            this._exDir.x * (0.28 + Math.random() * 0.30) + (Math.random() - 0.5) * 0.38,
+            0.32 + Math.random() * 0.24,
+            this._exDir.z * (0.28 + Math.random() * 0.30) + (Math.random() - 0.5) * 0.38,
+            0.34 + Math.random() * 0.14,
+            0.14 * (0.75 + intensity * 0.4),
+            0.92 * (0.75 + intensity * 0.35),
+            1.2
+          );
+        }
       }
       return;
     }
@@ -1991,33 +2060,36 @@ export class PlayerController {
     if (tint === 'snow') {
       const puffCount = isBrake ? 4 : (isSprint ? 3 : (1 + (Math.random() < 0.5 ? 1 : 0)));
       for (let i = 0; i < puffCount; i++) {
+        const layerScale = (i & 1) === 0 ? 1.08 : 0.74;
         this._spawnTintedParticle(
           'snow',
-          x + (Math.random() - 0.5) * 0.14,
+          x + (Math.random() - 0.5) * 0.15,
           y + Math.random() * 0.05,
-          z + (Math.random() - 0.5) * 0.14,
-          this._exDir.x * (0.35 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.4,
-          (0.85 + Math.random() * 0.55) * (0.65 + intensity * 0.45),
-          this._exDir.z * (0.35 + Math.random() * 0.4) + (Math.random() - 0.5) * 0.4,
-          0.46 + Math.random() * 0.16,
-          0.21 * (0.75 + intensity * 0.45),
-          1.1 * (0.7 + intensity * 0.4)
+          z + (Math.random() - 0.5) * 0.15,
+          this._exDir.x * (0.32 + Math.random() * 0.42) + (Math.random() - 0.5) * 0.44,
+          (0.75 + Math.random() * 0.55) * (0.65 + intensity * 0.45),
+          this._exDir.z * (0.32 + Math.random() * 0.42) + (Math.random() - 0.5) * 0.44,
+          0.44 + Math.random() * 0.18,
+          0.19 * layerScale * (0.75 + intensity * 0.45),
+          1.05 * layerScale * (0.7 + intensity * 0.4),
+          0.45
         );
       }
       if (isSprint || isBrake) {
-        for (let i = 0; i < 2; i++) {
+        const clodCount = isBrake ? 3 : 2;
+        for (let i = 0; i < clodCount; i++) {
           this._spawnTintedParticle(
             'snow',
-            x + (Math.random() - 0.5) * 0.12,
-            y + 0.03,
-            z + (Math.random() - 0.5) * 0.12,
-            this._exDir.x * (0.5 + Math.random() * 0.6) + (Math.random() - 0.5) * 0.8,
-            1.5 + Math.random() * 0.8,
-            this._exDir.z * (0.5 + Math.random() * 0.6) + (Math.random() - 0.5) * 0.8,
-            0.34 + Math.random() * 0.1,
-            0.055 + Math.random() * 0.025,
-            0.02,
-            10.5
+            x + (Math.random() - 0.5) * 0.13,
+            y + 0.03 + Math.random() * 0.03,
+            z + (Math.random() - 0.5) * 0.13,
+            this._exDir.x * (0.55 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.85,
+            1.55 + Math.random() * 0.9,
+            this._exDir.z * (0.55 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.85,
+            0.34 + Math.random() * 0.12,
+            0.052 + Math.random() * 0.028,
+            0.015,
+            10.8
           );
         }
       }
@@ -2044,6 +2116,28 @@ export class PlayerController {
         grow * (0.7 + intensity * 0.5)
       );
     }
+
+    if (this._surfaceCondition() === 'autumn' && (tint === 'grass' || tint === 'path')) {
+      const leafCount = isBrake ? 4 : (isSprint ? 3 : 2);
+      for (let i = 0; i < leafCount; i++) {
+        const leafKey = LEAF_TINT_KEYS[(Math.random() * LEAF_TINT_KEYS.length) | 0];
+        const flutterX = (Math.random() - 0.5) * 1.15;
+        const flutterZ = (Math.random() - 0.5) * 1.15;
+        this._spawnTintedParticle(
+          leafKey,
+          x + (Math.random() - 0.5) * 0.16,
+          y + 0.03 + Math.random() * 0.05,
+          z + (Math.random() - 0.5) * 0.16,
+          this._exDir.x * (0.45 + Math.random() * 0.5) + flutterX,
+          0.95 + Math.random() * 0.75 * (0.7 + intensity * 0.45),
+          this._exDir.z * (0.45 + Math.random() * 0.5) + flutterZ,
+          0.52 + Math.random() * 0.24,
+          0.048 + Math.random() * 0.026,
+          0.015,
+          3.0 + Math.random() * 1.4
+        );
+      }
+    }
   }
 
   // Radial landing puffs from both contact sides, scaled by impact and carried along the travel direction
@@ -2057,26 +2151,51 @@ export class PlayerController {
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
     if (tint === 'rain') {
-      const dropCount = 5 + Math.round(power * 5);
+      const ground = this.audio?.classifySurface?.(this.pos.x, this.pos.z) || 'grass';
+      const isHard = ground === 'bluestone' || ground === 'road' || ground === 'bridge';
+      const dropCount = isHard ? (6 + Math.round(power * 6)) : (4 + Math.round(power * 4));
       for (let i = 0; i < dropCount; i++) {
         const side = (i & 1) === 0 ? -1 : 1;
         const ang = (i / dropCount) * Math.PI * 2 + Math.random() * 0.45;
         const cx = Math.cos(ang);
         const cz = Math.sin(ang);
-        const k = (1.2 + power * 2.2) * (0.7 + Math.random() * 0.5);
+        const k = ((isHard ? 1.35 : 0.95) + power * (isHard ? 2.4 : 1.7)) * (0.7 + Math.random() * 0.5);
         this._spawnTintedParticle(
-          'rain',
+          isHard ? 'rainMist' : 'rain',
           this.pos.x + rightX * side * half + cx * 0.14,
           this.pos.y + 0.06 + Math.random() * 0.05,
           this.pos.z + rightZ * side * half + cz * 0.14,
           cx * k + this.vel.x * 0.2,
-          1.7 + power * 1.1 + Math.random() * 0.7,
+          (isHard ? 1.9 : 1.25) + power * (isHard ? 1.25 : 0.85) + Math.random() * 0.7,
           cz * k + this.vel.z * 0.2,
-          0.28 + power * 0.12 + Math.random() * 0.08,
-          0.038 + Math.random() * 0.022,
+          (isHard ? 0.29 : 0.24) + power * 0.12 + Math.random() * 0.08,
+          (isHard ? 0.038 : 0.030) + Math.random() * 0.022,
           0.01,
-          11.5
+          isHard ? 12.2 : 10.8
         );
+      }
+      if (isHard) {
+        const mistCount = 2 + Math.round(power * 2);
+        for (let i = 0; i < mistCount; i++) {
+          const side = (i & 1) === 0 ? -1 : 1;
+          const ang = (i / mistCount) * Math.PI * 2 + Math.random() * 0.5;
+          const cx = Math.cos(ang);
+          const cz = Math.sin(ang);
+          const k = (0.7 + power * 1.1) * (0.7 + Math.random() * 0.4);
+          this._spawnTintedParticle(
+            'rainMist',
+            this.pos.x + rightX * side * half + cx * 0.14,
+            this.pos.y + 0.05 + Math.random() * 0.04,
+            this.pos.z + rightZ * side * half + cz * 0.14,
+            cx * k + this.vel.x * 0.16,
+            0.34 + power * 0.32 + Math.random() * 0.2,
+            cz * k + this.vel.z * 0.16,
+            0.36 + power * 0.14 + Math.random() * 0.1,
+            0.16 + power * 0.10,
+            1.05 + power * 0.45,
+            1.2
+          );
+        }
       }
       return;
     }
@@ -2086,19 +2205,67 @@ export class PlayerController {
       const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
       const cx = Math.cos(ang);
       const cz = Math.sin(ang);
-      const k = spd * (isSnow ? 0.5 : 0.7 + Math.random() * 0.5);
+      const k = spd * (isSnow ? (0.42 + Math.random() * 0.28) : (0.7 + Math.random() * 0.5));
+      const snowLayer = isSnow ? ((i & 1) === 0 ? 1.12 : 0.72) : 1;
       this._spawnTintedParticle(
         tint,
         this.pos.x + rightX * side * half + cx * 0.14,
         this.pos.y + 0.07 + Math.random() * 0.06,
         this.pos.z + rightZ * side * half + cz * 0.14,
         cx * k + this.vel.x * 0.22,
-        (isSnow ? 0.55 : 0.45) + power * 0.9 + Math.random() * 0.5,
+        (isSnow ? 0.52 : 0.45) + power * 0.9 + Math.random() * 0.5,
         cz * k + this.vel.z * 0.22,
         (isSnow ? 0.44 : 0.34) + power * 0.16 + Math.random() * 0.14,
-        (isSnow ? 0.23 : 0.18) + power * 0.14,
-        (isSnow ? 1.15 : 1.0) + power * 0.6
+        ((isSnow ? 0.21 : 0.18) + power * 0.13) * snowLayer,
+        ((isSnow ? 1.12 : 1.0) + power * 0.6) * snowLayer,
+        isSnow ? 0.45 : 0
       );
+    }
+    if (isSnow) {
+      const clodCount = 3 + Math.round(power * 3);
+      for (let i = 0; i < clodCount; i++) {
+        const side = (i & 1) === 0 ? -1 : 1;
+        const ang = (i / clodCount) * Math.PI * 2 + Math.random() * 0.5;
+        const cx = Math.cos(ang);
+        const cz = Math.sin(ang);
+        const k = (1.1 + power * 1.9) * (0.7 + Math.random() * 0.5);
+        this._spawnTintedParticle(
+          'snow',
+          this.pos.x + rightX * side * half + cx * 0.12,
+          this.pos.y + 0.06 + Math.random() * 0.04,
+          this.pos.z + rightZ * side * half + cz * 0.12,
+          cx * k + this.vel.x * 0.2,
+          1.55 + power * 1.1 + Math.random() * 0.7,
+          cz * k + this.vel.z * 0.2,
+          0.34 + power * 0.12 + Math.random() * 0.08,
+          0.052 + Math.random() * 0.028,
+          0.015,
+          10.8
+        );
+      }
+    } else if (this._surfaceCondition() === 'autumn' && (tint === 'grass' || tint === 'path')) {
+      const leafCount = 3 + Math.round(power * 3);
+      for (let i = 0; i < leafCount; i++) {
+        const leafKey = LEAF_TINT_KEYS[(Math.random() * LEAF_TINT_KEYS.length) | 0];
+        const side = (i & 1) === 0 ? -1 : 1;
+        const ang = (i / leafCount) * Math.PI * 2 + Math.random() * 0.55;
+        const cx = Math.cos(ang);
+        const cz = Math.sin(ang);
+        const k = (0.95 + power * 1.6) * (0.7 + Math.random() * 0.5);
+        this._spawnTintedParticle(
+          leafKey,
+          this.pos.x + rightX * side * half + cx * 0.15,
+          this.pos.y + 0.06 + Math.random() * 0.05,
+          this.pos.z + rightZ * side * half + cz * 0.15,
+          cx * k + this.vel.x * 0.18 + (Math.random() - 0.5) * 0.9,
+          1.0 + power * 0.9 + Math.random() * 0.65,
+          cz * k + this.vel.z * 0.18 + (Math.random() - 0.5) * 0.9,
+          0.54 + power * 0.18 + Math.random() * 0.2,
+          0.050 + Math.random() * 0.026,
+          0.015,
+          3.0 + Math.random() * 1.4
+        );
+      }
     }
   }
 
@@ -2939,6 +3106,7 @@ export class PlayerController {
     this._camCollReleaseT = 0;
     this._jetpackForwardBlend = 0;
     this._jetpackPitchVel = 0;
+    this._jetpackRollVel = 0;
     this._jpShakeBlend = 0;
     this._hoverLocked = false;
     this._hoverHoldErr = 0;
@@ -2978,6 +3146,7 @@ export class PlayerController {
     this._reverseCamPull = 0;
     this._setTaillightBrake(this.models.car, 0);
     this._setTaillightBrake(this.models.tcat, 0);
+    this._setTaillightBrake(this.models.dragon, 0);
     this._reverseGlow = 0;
     this._setReverseLights(this.models.car, 0);
     this._setReverseLights(this.models.tcat, 0);
@@ -3259,6 +3428,7 @@ export class PlayerController {
     this._jetpackAirspeedNorm = 0;
     this._jetpackForwardBlend = 0;
     this._jetpackPitchVel = 0;
+    this._jetpackRollVel = 0;
     this._jetpackCamPitch = 0;
     this._contrailAccum = 0;
     this.yaw = yaw;
@@ -4325,6 +4495,7 @@ export class PlayerController {
         this._jetpackForwardBlend += (0 - this._jetpackForwardBlend) * orientDamp;
         if (this._jetpackForwardBlend < 0.0005) this._jetpackForwardBlend = 0;
         this._jetpackPitchVel = 0;
+        this._jetpackRollVel = 0;
         this._contrailAccum = 0;
         this._sampleTerrainSlope(this.pos.x, this.pos.z, this.yaw, SLOPE_HALF_SPAN.jetpack);
         this._pitch += (this._slope.pitch * 0.45 - this._pitch) * orientDamp;
@@ -4363,19 +4534,25 @@ export class PlayerController {
           const minAllowedPitch = -0.25 + (-0.85 - (-0.25)) * altT;
           if (targetPitch < minAllowedPitch) targetPitch = minAllowedPitch;
         }
-        const maxRoll = 0.20 + 0.42 * airspeedNorm;
-        let targetRoll = clamp(this._yawVel * (0.35 + 0.65 * airspeedNorm) * 0.24, -maxRoll, maxRoll);
+        const cruiseAltFactor = smoothstep(2.2, 9.5, this.altitude);
+        const cruiseMaxRoll = clamp(0.20 + 0.42 * airspeedNorm, 0.20, 0.62);
+        const maxRoll = 0.14 + (cruiseMaxRoll - 0.14) * cruiseAltFactor;
+        const rollAuthority = (0.35 + 0.65 * airspeedNorm) * (0.55 + 0.45 * cruiseAltFactor);
+        let targetRoll = clamp(this._yawVel * rollAuthority * 0.24, -maxRoll, maxRoll);
         if (this._hoverLocked) {
           targetPitch += Math.sin(t * 1.85 + 0.4) * 0.018 + clamp(this._hoverHoldErr * 0.025, -0.025, 0.025);
           targetRoll += Math.sin(t * 1.45 + 1.7) * 0.022;
         }
-        // Critically damped pitch velocity integration (zero step pop, zero overshoot)
+        // Critically damped pitch & roll velocity integration (zero step pop, zero overshoot)
         const jpDt = Math.min(dt, 0.05);
         const jpOmega = 7.2;
         const pitchAcc = (targetPitch - this._pitch) * (jpOmega * jpOmega) - this._jetpackPitchVel * (2 * jpOmega);
         this._jetpackPitchVel += pitchAcc * jpDt;
         this._pitch = clamp(this._pitch + this._jetpackPitchVel * jpDt, -0.95, 0.45);
-        this._roll += (targetRoll - this._roll) * orientDamp;
+        const jpRollOmega = 6.2;
+        const rollAcc = (targetRoll - this._roll) * (jpRollOmega * jpRollOmega) - this._jetpackRollVel * (2 * jpRollOmega);
+        this._jetpackRollVel += rollAcc * jpDt;
+        this._roll = clamp(this._roll + this._jetpackRollVel * jpDt, -0.65, 0.65);
 
         const emitContrail = jpAirspeed3D > 38 || (Math.abs(this._roll) > 0.4 && jpAirspeed3D > 20);
         if (emitContrail) {
@@ -5520,8 +5697,15 @@ export class PlayerController {
     const canBankCam = this.mode === 'jetpack' || this.mode === 'dragon' || this.mode === 'bike';
     let targetCamRoll = 0;
     if (this.mode === 'jetpack') {
-      const jpMaxCamRoll = 0.045 + 0.045 * this._jetpackAirspeedNorm;
-      targetCamRoll = clamp(-turn * (0.3 + speedNorm * 0.7) * jpMaxCamRoll, -jpMaxCamRoll, jpMaxCamRoll);
+      if (!isPhotoMode) {
+        const jpMaxCamRoll = 0.045 + 0.045 * this._jetpackAirspeedNorm;
+        const turnBank = clamp(-turn * (0.3 + speedNorm * 0.7) * jpMaxCamRoll, -jpMaxCamRoll, jpMaxCamRoll);
+        const cruiseAltFactor = smoothstep(2.2, 9.5, this.altitude);
+        const horizonRoll = this.grounded
+          ? 0
+          : -this._roll * cruiseAltFactor * this._jetpackAirspeedNorm * 0.16;
+        targetCamRoll = clamp(turnBank * 0.55 + horizonRoll, -0.11, 0.11);
+      }
     } else if (canBankCam) {
       targetCamRoll = clamp(-turn * (0.3 + speedNorm * 0.7) * 0.045, -0.045, 0.045);
     }

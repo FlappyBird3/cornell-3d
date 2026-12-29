@@ -307,7 +307,10 @@ body.settings-open :is(#mission-card, #telemetry-badge, #passport-toast, #discov
   opacity: 0;
   transition: opacity 0.24s, transform 0.24s;
 }
-#lookat-pill.visible {
+#lookat-pill.visible,
+#center-banner.show,
+#photo-toast.show,
+#photo-hide-hint.show {
   opacity: 1;
   transform: translate(-50%, 0);
 }
@@ -445,7 +448,9 @@ body.flyover-active #tour-card {
   flex-direction: column;
   gap: 1px;
 }
-.lookat-kicker {
+.lookat-kicker,
+.discovery-kicker,
+.passport-toast-kicker {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -509,11 +514,18 @@ body.flyover-active #tour-card {
 }
 .top-right-btns > button:hover,
 .top-right-btns > button.active,
-#btn-settings.open {
+#btn-settings.open,
+.hint-chip:hover,
+.qc-btn:hover,
+.qc-btn.active {
   background: var(--red);
   border-color: #ffffff73;
 }
-.top-kbd {
+.top-kbd,
+.qc-kbd,
+.photo-kbd,
+.hint-kbd,
+.set-kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -529,18 +541,30 @@ body.flyover-active #tour-card {
   border: 1px solid var(--kbd-border);
 }
 .top-right-btns > button:hover .top-kbd,
-.top-right-btns > button.active .top-kbd {
+.top-right-btns > button.active .top-kbd,
+.hint-chip:hover .hint-kbd,
+.qc-btn:hover .qc-kbd,
+.qc-btn.active .qc-kbd,
+.set-action:hover .set-kbd,
+.set-action.active .set-kbd {
   color: #fff;
   background: #09090b73;
   border-color: #ffffff8c;
+}
+#settings-drawer,
+.campus-map-sidebar,
+.records-body,
+.help-sections,
+.search-results,
+.search-detail {
+  scrollbar-width: thin;
+  scrollbar-color: var(--red) transparent;
 }
 #settings-drawer {
   margin-top: 6px;
   width: 244px;
   max-height: calc(100vh - 144px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--red) transparent;
   background: var(--panel-solid);
   backdrop-filter: blur(12px);
   border: 1px solid #fff3;
@@ -570,21 +594,15 @@ body.flyover-active #tour-card {
   color: var(--muted);
   margin-bottom: 5px;
 }
-.set-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-.set-row-2 {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 4px;
-}
+.set-row,
+.set-row-2,
 .set-row-4 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
 }
+.set-row { grid-template-columns: repeat(3, 1fr); }
+.set-row-2 { grid-template-columns: repeat(2, 1fr); }
+.set-row-4 { grid-template-columns: repeat(4, 1fr); }
 .set-row-4 .env-btn {
   font-size: 9px;
   padding: 5px 2px;
@@ -629,32 +647,11 @@ body.flyover-active #tour-card {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.set-kbd {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 15px;
-  padding: 0 4px;
-  font-size: 9px;
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: #ffffffd6;
-  background: var(--kbd-bg);
-  border: 1px solid var(--kbd-border);
-}
+.set-kbd { flex-shrink: 0; letter-spacing: 0.02em; }
 .set-action:hover,
 .set-action.active {
   background: #b31b1b8c;
   border-color: #e5252b;
-}
-.set-action:hover .set-kbd,
-.set-action.active .set-kbd {
-  color: #fff;
-  border-color: #ffffff8c;
-  background: #09090b73;
 }
 .set-postfx-btn { margin-top: 5px; }
 .set-spawn-btn {
@@ -783,7 +780,8 @@ body.flyover-active #tour-card {
   border: 1px solid var(--border-red);
   padding: 2px 7px;
 }
-.mode-dot {
+.mode-dot,
+.live-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -855,7 +853,6 @@ body.flyover-active #tour-card {
   background: #b31b1b2e;
   border-color: #e5252b85;
 }
-.loc-pills > button:hover { background: var(--red); border-color: #e5252b; }
 .loc-pills > button:hover::after {
   color: #fff;
   border-color: #ffffff8c;
@@ -934,7 +931,6 @@ body.flyover-active #tour-card {
   transition: all 0.12s;
 }
 .tod-tick:hover { color: #fff; border-color: #ffffff5c; }
-.tod-tick.active { background: var(--red); border-color: #e5252b; color: #fff; }
 
 /* Top-Right Mission / Telemetry */
 .mission-kicker {
@@ -989,7 +985,9 @@ body.flyover-active #tour-card {
   pointer-events: none;
   transition: opacity 0.16s;
 }
-.tel-head {
+.tel-head,
+.tour-head,
+.map-side-lbl-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1124,7 +1122,9 @@ body.flyover-active #tour-card {
   transform: translateX(22px);
   transition: opacity 0.28s, transform 0.28s, visibility 0.28s, top 0.18s, right 0.18s;
 }
-#chimes-toast.show {
+#chimes-toast.show,
+#discovery-toast.show,
+#passport-toast.show {
   opacity: 1;
   visibility: visible;
   transform: translateX(0);
@@ -1289,13 +1289,6 @@ body.settings-open #chimes-toast {
   align-items: center;
   gap: 5px;
 }
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e5252b;
-  box-shadow: 0 0 6px #e5252b;
-}
 .chat-messages {
   display: flex;
   flex-direction: column;
@@ -1354,10 +1347,6 @@ body.settings-open #chimes-toast {
   opacity: 0;
   transition: opacity 0.45s, transform 0.45s;
   z-index: 15;
-}
-#center-banner.show {
-  opacity: 1;
-  transform: translate(-50%, 0);
 }
 .banner-pill {
   display: inline-block;
@@ -1420,17 +1409,6 @@ body.settings-open #chimes-toast {
   visibility: hidden;
   transform: translateX(24px);
   transition: opacity 0.3s, transform 0.3s, visibility 0.3s;
-}
-#discovery-toast.show {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(0);
-}
-.discovery-kicker {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  color: var(--red-text);
 }
 .discovery-title {
   margin-top: 2px;
@@ -1710,6 +1688,7 @@ body.tour-active #flight-telemetry-pill {
   height: 158px;
   display: block;
   cursor: crosshair;
+  touch-action: none;
 }
 .minimap-compass {
   position: absolute;
@@ -1763,12 +1742,6 @@ body.tour-active #flight-telemetry-pill {
   border-top: 2px solid #e5252b;
   box-shadow: 0 12px 34px #000000b8;
   padding: 10px 14px 11px;
-}
-.tour-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 .tour-head-left {
   display: flex;
@@ -1830,10 +1803,6 @@ body.tour-active #flight-telemetry-pill {
   cursor: pointer;
   flex-shrink: 0;
   transition: background 0.14s, border-color 0.14s;
-}
-.tour-close:hover {
-  background: var(--red);
-  border-color: #e5252b;
 }
 .tour-body {
   margin-top: 7px;
@@ -1977,29 +1946,7 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   cursor: pointer;
   transition: background 0.14s, border-color 0.14s, transform 0.1s;
 }
-.hint-chip:hover {
-  background: var(--red);
-  border-color: #ffffff73;
-}
-.hint-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 15px;
-  padding: 0 4px;
-  font-size: 9px;
-  line-height: 1;
-  font-weight: 700;
-  color: #ffffffe0;
-  background: var(--kbd-bg);
-  border: 1px solid var(--kbd-border);
-}
-.hint-chip:hover .hint-kbd {
-  color: #fff;
-  background: #09090b73;
-  border-color: #ffffff8c;
-}
+.hint-kbd { color: #ffffffe0; }
 #btn-hint-dismiss {
   display: inline-flex;
   align-items: center;
@@ -2015,10 +1962,22 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   cursor: pointer;
   transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.1s;
 }
-#btn-hint-dismiss:hover {
+.tod-tick.active,
+#btn-hint-dismiss:hover,
+.map-chip.active,
+.map-ctrl-btn.primary,
+.map-passport-btn.primary,
+.map-region-pill.active {
   background: var(--red);
   border-color: #e5252b;
   color: #fff;
+}
+.loc-pills > button:hover,
+.tour-close:hover,
+.map-precinct-btn:hover,
+.help-hints-btn:hover {
+  background: var(--red);
+  border-color: #e5252b;
 }
 
 /* Bottom-Center Mode / Vehicle Dock */
@@ -2220,6 +2179,7 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   width: 100%;
   height: 100%;
   display: block;
+  touch-action: none;
 }
 .map-layers,
 .map-controls {
@@ -2246,12 +2206,44 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
 }
 .map-chip:hover,
 .map-ctrl-btn:hover { color: #fff; border-color: #ffffff80; }
-.map-chip.active,
-.map-ctrl-btn.primary {
-  background: var(--red);
-  border-color: #e5252b;
-  color: #fff;
+.map-legend {
+  position: absolute;
+  left: 10px;
+  bottom: 42px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  max-width: calc(100% - 20px);
+  background: #09090de0;
+  border: 1px solid #ffffff29;
+  padding: 4px 9px;
+  backdrop-filter: blur(6px);
 }
+.map-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: 0;
+  padding: 1px 0;
+  color: #ffffffd9;
+  font: 700 9.5px/1.2 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+button.map-leg-item { cursor: pointer; transition: opacity 0.14s, color 0.14s; }
+button.map-leg-item:hover { color: #fff; }
+.map-leg-item.is-off { opacity: 0.38; text-decoration: line-through; }
+.leg-sw { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; line-height: 1; }
+.leg-lm, .leg-lr { width: 8px; height: 8px; }
+.leg-lm { background: #e5252b; border: 1.4px solid #fff; transform: rotate(45deg); }
+.leg-ch, .leg-pp { border-radius: 50%; font: 800 8px/1 var(--mono); }
+.leg-ch { width: 12px; height: 12px; background: linear-gradient(135deg, #38bdf8 50%, #f5c542 50%); color: #09090b; border: 1px solid #09090b; }
+.leg-pp { width: 13px; height: 13px; background: #b31b1b; color: #fff; border: 1.5px dashed #fbbf24; }
+.leg-lr { border-radius: 50%; background: #fbbf24; border: 1px solid #09090b; }
+.leg-you { border: 5px solid transparent; border-top: 0; border-bottom: 9px solid #fff; }
 #campus-map-hover {
   position: absolute;
   left: 10px;
@@ -2318,8 +2310,6 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   border-left: 1px solid #ffffff24;
   background: #0a0a0ef2;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--red) transparent;
 }
 .map-disc-card,
 .map-passport-card {
@@ -2348,11 +2338,6 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   color: #fff;
   border-color: #ffffff7a;
   background: #ffffff1f;
-}
-.map-passport-btn.primary {
-  background: var(--red);
-  border-color: #e5252b;
-  color: #fff;
 }
 .map-passport-btn.primary:hover:not(:disabled) {
   background: #e5252b;
@@ -2390,12 +2375,6 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   letter-spacing: 0.12em;
   color: var(--muted);
 }
-.map-side-lbl-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .map-tp-count {
   font-size: 9px;
   color: #ffffffb8;
@@ -2421,12 +2400,8 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   color: #fff;
   border-color: #ffffff6b;
 }
-.map-region-pill.active {
-  background: var(--red);
-  border-color: #e5252b;
-  color: #fff;
-}
-.map-precincts {
+.map-precincts,
+.sd-features {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
@@ -2441,7 +2416,6 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   cursor: pointer;
   transition: all 0.12s;
 }
-.map-precinct-btn:hover { background: var(--red); border-color: #e5252b; }
 .map-modal-box .teleport-grid {
   grid-template-columns: 1fr;
   gap: 6px;
@@ -2462,8 +2436,6 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--red) transparent;
 }
 .records-kpis {
   display: grid;
@@ -2635,8 +2607,6 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
   gap: 14px 18px;
   padding: 14px 16px 16px;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--red) transparent;
 }
 .help-section {
   display: flex;
@@ -2655,12 +2625,18 @@ body:is(.photo-mode, .flyover-active, .tour-active, .flight-hud-active) #quick-h
 .help-grid {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 6px 12px;
-  padding: 0;
+  gap: 0 12px;
   font-size: 11px;
   align-items: center;
 }
-.help-grid kbd,
+.help-grid > div {
+  padding: 5px 0;
+  border-bottom: 1px solid #ffffff12;
+  line-height: 1.35;
+}
+.help-grid > div:nth-last-child(-n+2) { border-bottom: none; }
+.help-grid > div:nth-child(odd) { white-space: nowrap; }
+.help-grid > div:nth-child(even) { color: #ffffffd6; }
 kbd {
   display: inline-flex;
   align-items: center;
@@ -2668,6 +2644,9 @@ kbd {
   min-height: 18px;
   background: var(--kbd-bg);
   border: 1px solid var(--kbd-border);
+  border-bottom: 2px solid #ffffff52;
+  box-shadow: 0 1px 0 #00000080;
+  border-radius: 2px;
   padding: 1px 6px;
   font-size: 10px;
   font-weight: 700;
@@ -2700,11 +2679,6 @@ kbd {
   white-space: nowrap;
   transition: background 0.14s, border-color 0.14s, transform 0.1s;
 }
-.help-hints-btn:hover {
-  background: var(--red);
-  border-color: #e5252b;
-}
-
 /* Building Search Command Palette */
 .search-box {
   width: min(820px, 94vw);
@@ -2852,8 +2826,6 @@ kbd {
 }
 .search-results {
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--red) transparent;
   border-right: 1px solid #ffffff1a;
   padding: 6px 0;
 }
@@ -2959,8 +2931,6 @@ kbd {
 }
 .search-detail {
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--red) transparent;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -3028,11 +2998,6 @@ kbd {
   border: 1px solid #ffffff73;
   flex-shrink: 0;
 }
-.sd-features {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
 .sd-notes {
   font-size: 11px;
   line-height: 1.48;
@@ -3087,6 +3052,7 @@ kbd {
   box-shadow: inset 0 0 0 2px #e5252b;
 }
 .tour-dot:focus-visible { outline: 2px solid #e5252b; outline-offset: 3px; background: #fff; box-shadow: var(--focus-ring); }
+#ui button, .modal-box button { touch-action: manipulation; }
 :is(.top-right-btns button, .qc-btn, .hint-chip, #btn-hint-dismiss, .env-btn, .set-action, .loc-pills button, .tour-btn, .modal-close, .help-hints-btn):active { transform: translateY(1px); }
 .dock-slot:active { transform: translateY(0); }
 
@@ -3121,11 +3087,6 @@ kbd {
   cursor: pointer;
   transition: all 0.14s;
 }
-.qc-btn:hover,
-.qc-btn.active {
-  background: var(--red);
-  border-color: #ffffff73;
-}
 .qc-btn.disabled,
 .qc-btn:disabled {
   opacity: 0.35;
@@ -3140,29 +3101,7 @@ kbd {
 .qc-btn:is(:hover, .active) :is(#cam-mode-val, #outfit-mode-val) {
   color: #fff;
 }
-.qc-kbd,
-.photo-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 4px;
-  min-width: 16px;
-  height: 15px;
-  font-size: 9px;
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: 0;
-  color: #ffffffd6;
-  background: var(--kbd-bg);
-  border: 1px solid var(--kbd-border);
-}
 .photo-kbd { letter-spacing: 0.04em; color: #ffffffe0; }
-.qc-btn:hover .qc-kbd,
-.qc-btn.active .qc-kbd {
-  color: #fff;
-  background: #09090b73;
-  border-color: #ffffff8c;
-}
 
 /* Photo Mode */
 body.photo-mode #ui > :not(#photo-bar, #photo-grid, #photo-frame-corners, #photo-flash, #photo-toast, #photo-hide-hint),
@@ -3497,11 +3436,6 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   font-weight: 600;
   letter-spacing: 0.06em;
 }
-#photo-toast.show,
-#photo-hide-hint.show {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
 #photo-hide-hint {
   bottom: calc(18px + var(--safe-bottom));
   z-index: 54;
@@ -3566,7 +3500,6 @@ body.photo-capturing :is(#photo-bar, #photo-frame-corners, #photo-hide-hint) {
   transform: translateX(26px);
   transition: opacity 0.28s, transform 0.28s, visibility 0.28s;
 }
-#passport-toast.show { opacity: 1; visibility: visible; transform: translateX(0); }
 #passport-toast.milestone { border-top-color: #f3c86b; box-shadow: 0 10px 30px #000000ad, 0 0 18px #f3c86b2e; }
 #passport-toast.complete {
   border-color: #f5c96a85;
@@ -3619,7 +3552,6 @@ body.photo-capturing :is(#photo-bar, #photo-frame-corners, #photo-hide-hint) {
 #passport-toast.complete .passport-toast-seal { border-color: #f5c96a; outline-color: #f5c96ad9; background: #f5c96a2e; color: #fff6dc; }
 #passport-toast.show .passport-toast-seal { animation: stampSlam 0.42s cubic-bezier(0.22,1,0.36,1) forwards; }
 .passport-toast-copy { min-width: 0; flex: 1; }
-.passport-toast-kicker { font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: var(--red-text); }
 #passport-toast.milestone .passport-toast-kicker { color: #f3c86b; }
 #passport-toast.complete .passport-toast-kicker { color: #f5c96a; }
 .passport-toast-title { margin-top: 2px; font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3877,6 +3809,7 @@ body.photo-capturing :is(#photo-bar, #photo-frame-corners, #photo-hide-hint) {
   body.flyover-active #mission-card { opacity: 0; visibility: hidden; }
   #flyover-pill { left: calc(50% + 140px); max-width: calc(100vw - 316px); }
   .map-controls { top: auto; bottom: 44px; right: 10px; }
+  .map-legend { bottom: 88px; gap: 3px 8px; padding: 3px 7px; }
   .photo-filters,
   .photo-sliders { padding-right: 0; border-right: none; }
   .photo-moods { gap: 4px; }
@@ -4053,6 +3986,15 @@ body.photo-capturing :is(#photo-bar, #photo-frame-corners, #photo-hide-hint) {
 }
 @media (max-width: 480px), (max-height: 580px) {
   :is(.photo-btn, .photo-mood-btn, .photo-filter-btn, .map-chip, .map-ctrl-btn, .map-region-pill) { min-height: 32px; font-size: 9px; }
+}
+
+@media (pointer: coarse) {
+  .modal-close { min-width: 40px; min-height: 40px; }
+  :is(.top-right-btns > button, .qc-btn, .map-chip, .map-ctrl-btn, .map-region-pill, .tour-btn, .set-action, .help-hints-btn) { min-height: 38px; padding: 6px 10px; }
+  .top-right-btns > button { min-width: 38px; }
+  :is(.env-btn, .loc-pills > button) { min-height: 36px; padding: 6px 9px; }
+  .map-leg-item { min-height: 30px; padding: 4px 2px; }
+  :is(.top-right-btns, #quick-controls, .map-layers, .map-controls, .map-region-pills, .loc-pills) { gap: 6px; }
 }
 
 @media (prefers-contrast: more) {

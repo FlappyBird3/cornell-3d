@@ -965,7 +965,9 @@ export class CampusHUD {
     }
     if (except !== 'help') {
       const m = document.getElementById('help-modal');
-      if (m) {
+      if (m && m.style.display === 'flex') {
+        this._toggleHelpModal(false);
+      } else if (m) {
         this._blurInsideModal(m);
         m.style.display = 'none';
       }
@@ -1933,10 +1935,12 @@ export class CampusHUD {
 
     // Help modal
     const helpModal = document.getElementById('help-modal');
-    if (helpModal) {
+    if (helpModal && !helpModal.hasAttribute('role')) {
       helpModal.setAttribute('role', 'dialog');
       helpModal.setAttribute('aria-modal', 'true');
-      helpModal.setAttribute('aria-label', 'Controls and Help');
+      if (!helpModal.hasAttribute('aria-labelledby')) {
+        helpModal.setAttribute('aria-label', 'Controls and Help');
+      }
     }
     const helpBtn = document.getElementById('btn-help');
     helpBtn?.addEventListener('click', () => {
@@ -1944,19 +1948,19 @@ export class CampusHUD {
       this._toggleHelpModal(true);
     });
     document.getElementById('help-close')?.addEventListener('click', () => {
-      this._blurInsideModal(helpModal);
-      helpModal.style.display = 'none';
+      this._toggleHelpModal(false);
     });
 
     // Close modals on backdrop click
     tpModal?.addEventListener('click', (e) => { if (e.target === tpModal) this.closeCampusMap(); });
-    [eggsModal, helpModal].forEach((m) => {
-      m?.addEventListener('click', (e) => {
-        if (e.target === m) {
-          this._blurInsideModal(m);
-          m.style.display = 'none';
-        }
-      });
+    eggsModal?.addEventListener('click', (e) => {
+      if (e.target === eggsModal) {
+        this._blurInsideModal(eggsModal);
+        eggsModal.style.display = 'none';
+      }
+    });
+    helpModal?.addEventListener('click', (e) => {
+      if (e.target === helpModal) this._toggleHelpModal(false);
     });
 
     // Interactive Campus Chat input
@@ -2933,9 +2937,16 @@ export class CampusHUD {
     if (!next) {
       this._blurInsideModal(helpModal);
       helpModal.style.display = 'none';
+      const ret = this._helpReturnFocus;
+      this._helpReturnFocus = null;
+      if (ret && ret.isConnected && ret !== document.body && typeof ret.focus === 'function') {
+        ret.focus({ preventScroll: true });
+      }
       return;
     }
     if (this.photoMode) return;
+    const prev = document.activeElement;
+    this._helpReturnFocus = (prev && prev !== document.body && !helpModal.contains(prev)) ? prev : null;
     this._closeAllModals('help');
     this._clearHeldMovementKeys();
     helpModal.style.display = 'flex';
@@ -4436,6 +4447,7 @@ export class CampusHUD {
           chip.classList.add('active');
           chip.setAttribute('aria-pressed', 'true');
         }
+        this._syncMapLegend();
       }
       const stampRegion = regionForZoneId(zoneAt(best.x, best.z)?.id, best.x, best.z);
       if (this._mapRegion !== 'all' && this._mapRegion !== stampRegion) {
@@ -4457,26 +4469,35 @@ export class CampusHUD {
 
     this._syncMapPassportCard();
 
-    // Layer toggle chips
-    document.querySelectorAll('[data-map-layer]').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        const layer = chip.dataset.mapLayer;
-        if (!(layer in this._mapLayers)) return;
-        this._mapLayers[layer] = !this._mapLayers[layer];
+    // Layer toggle chips & legend items
+    const toggleMapLayer = (layer) => {
+      if (!(layer in this._mapLayers)) return;
+      this._mapLayers[layer] = !this._mapLayers[layer];
+      const chip = document.querySelector(`[data-map-layer="${layer}"]`);
+      if (chip) {
         chip.classList.toggle('active', this._mapLayers[layer]);
         chip.setAttribute('aria-pressed', String(this._mapLayers[layer]));
-        if (layer === 'passport' && !this._mapLayers.passport) {
-          this._mapHoverPassport = null;
-        } else if (layer === 'landmarks' && !this._mapLayers.landmarks) {
-          this._mapHoverLandmark = null;
-        } else if (layer === 'challenges' && !this._mapLayers.challenges) {
-          this._mapHoverChallenge = null;
-        } else if (layer === 'lore' && !this._mapLayers.lore) {
-          this._mapHoverEgg = null;
-        }
-        this._hideCampusMapTip();
-      });
+      }
+      if (layer === 'passport' && !this._mapLayers.passport) {
+        this._mapHoverPassport = null;
+      } else if (layer === 'landmarks' && !this._mapLayers.landmarks) {
+        this._mapHoverLandmark = null;
+      } else if (layer === 'challenges' && !this._mapLayers.challenges) {
+        this._mapHoverChallenge = null;
+      } else if (layer === 'lore' && !this._mapLayers.lore) {
+        this._mapHoverEgg = null;
+      }
+      this._syncMapLegend();
+      this._hideCampusMapTip();
+      this._drawCampusMap(null);
+    };
+    document.querySelectorAll('[data-map-layer]').forEach((chip) => {
+      chip.addEventListener('click', () => toggleMapLayer(chip.dataset.mapLayer));
     });
+    document.querySelectorAll('#campus-map-legend [data-legend-layer]').forEach((item) => {
+      item.addEventListener('click', () => toggleMapLayer(item.dataset.legendLayer));
+    });
+    this._syncMapLegend();
 
     // Zoom & view controls
     document.getElementById('map-zoom-in')?.addEventListener('click', () => {
@@ -4550,7 +4571,8 @@ export class CampusHUD {
       this._mapDrag = null;
       viewport.classList.remove('dragging');
       canvas.releasePointerCapture?.(e.pointerId);
-      if (moved <= 5) {
+      const tapTol = e.pointerType === 'touch' ? 10 : 5;
+      if (moved <= tapTol) {
         this._handleCampusMapClick(e.clientX, e.clientY);
       }
     };
@@ -5065,6 +5087,14 @@ export class CampusHUD {
     return c;
   }
 
+  _syncMapLegend() {
+    document.querySelectorAll('#campus-map-legend [data-legend-layer]').forEach((el) => {
+      const on = Boolean(this._mapLayers?.[el.dataset.legendLayer]);
+      el.classList.toggle('is-off', !on);
+      el.setAttribute('aria-pressed', String(on));
+    });
+  }
+
   openCampusMap() {
     if (this.photoMode || !this._el.mapModal) return;
     if (this.tourActive) this.stopTour();
@@ -5073,6 +5103,7 @@ export class CampusHUD {
     this._syncTeleportBadges();
     this._updateRegionsPill();
     this._syncMapPassportCard();
+    this._syncMapLegend();
     this._setMapRegion(this._mapRegion, { pan: false });
     this._buildCampusMapCache();
     this._mapOpen = true;

@@ -16,7 +16,7 @@ const CONFETTI_SEASON_ACCENTS = {
   autumn: ['#f2c14e', '#d97236'],
   winter: ['#bfe4ff', '#e4edf5'],
 };
-const BURST_POOL_SIZE = 6;
+const BURST_POOL_SIZE = 10;
 const FINAL_GATE_COLOR = '#f2c14e';
 const PACE_COLORS = { ahead: '#3ee88a', neutral: '#fff3d1', behind: '#ff7b54' };
 
@@ -743,11 +743,11 @@ export class MinigameManager {
       const mesh = new THREE.Mesh(burstGeo, mat);
       mesh.visible = false;
       this.scene.add(mesh);
-      this._burstPool.push({ mesh, mat, age: 0, delay: 0, duration: 0.6, scale: 1, active: false });
+      this._burstPool.push({ mesh, mat, age: 0, delay: 0, duration: 0.6, scale: 1, baseY: 0, rise: 0, active: false });
     }
   }
 
-  _triggerBurst(x, y, z, colorHex = '#ff4d5a', scale = 1, duration = 0.6, delay = 0) {
+  _triggerBurst(x, y, z, colorHex = '#ff4d5a', scale = 1, duration = 0.6, delay = 0, rise = 0) {
     // Reuse a free ring, else the one closest to finishing
     let slot = this._burstPool[0];
     for (const b of this._burstPool) {
@@ -759,9 +759,11 @@ export class MinigameManager {
     slot.delay = delay > 0 ? delay : 0;
     slot.duration = duration;
     slot.scale = scale;
+    slot.baseY = y + 0.25;
+    slot.rise = rise > 0 ? rise : 0;
     slot.mat.color.set(colorHex);
     slot.mat.opacity = 0.92;
-    slot.mesh.position.set(x, y + 0.25, z);
+    slot.mesh.position.set(x, slot.baseY, z);
     slot.mesh.scale.setScalar(scale);
     slot.mesh.visible = slot.delay === 0;
   }
@@ -772,14 +774,18 @@ export class MinigameManager {
     this._triggerBurst(pos.x, pos.y, pos.z, color, 1.7, 0.75);
   }
 
-  _triggerFinishBurst(pos, medal, isImprovement = false) {
+  _triggerFinishBurst(pos, medal, isImprovement = false, isNewBest = isImprovement) {
     const color = MEDAL_COLORS[medal];
-    this._triggerBurst(pos.x, pos.y + 0.5, pos.z, '#ffffff', 0.7, 0.3);
-    this._triggerBurst(pos.x, pos.y + 0.25, pos.z, color, 1.3, 0.7);
-    this._triggerBurst(pos.x, pos.y, pos.z, color, 2.2, 1.1);
+    this._triggerBurst(pos.x, pos.y + 0.5, pos.z, '#ffffff', 0.72, 0.3, 0);
+    this._triggerBurst(pos.x, pos.y + 0.25, pos.z, color, 1.3, 0.68, 0.06);
+    this._triggerBurst(pos.x, pos.y, pos.z, color, 2.15, 1.05, 0.14);
+    if (isNewBest) {
+      // Rising golden PB crown ring on first record or personal best improvement
+      this._triggerBurst(pos.x, pos.y + 0.65, pos.z, '#ffd700', 2.7, 1.25, 0.22, 0.95);
+    }
     if (isImprovement) {
-      // Extra celebratory gold halo ring when beating a prior personal best
-      this._triggerBurst(pos.x, pos.y + 0.65, pos.z, '#ffd700', 2.85, 1.35);
+      // Extra high gold shimmer halo when beating a prior personal best
+      this._triggerBurst(pos.x, pos.y + 1.15, pos.z, '#fff0a0', 3.2, 1.45, 0.36, 1.35);
     }
   }
 
@@ -803,6 +809,9 @@ export class MinigameManager {
       }
       const easeOut = 1 - Math.pow(1 - p, 2);
       slot.mesh.scale.setScalar(slot.scale * (1 + easeOut * 4.2));
+      if (slot.rise > 0) {
+        slot.mesh.position.y = slot.baseY + easeOut * slot.rise;
+      }
       slot.mat.opacity = (1 - p) * 0.9;
     }
   }
@@ -856,7 +865,9 @@ export class MinigameManager {
       this._cfL[i] = 3.0 + Math.random() * 1.2;
       this._cfPh[i] = Math.random() * 6.28;
       const r = i / n;
-      const accentCol = (extraGold && (i & 3) === 0) ? '#ffd700' : accents[(i >> 1) & 1];
+      const accentCol = extraGold
+        ? ((i % 3) !== 0 ? ((i & 1) ? '#ffd700' : '#ffdf6b') : accents[(i >> 1) & 1])
+        : accents[(i >> 1) & 1];
       mesh.setColorAt(i, col.set(r < 0.42 ? '#B31B1B' : (r < whiteEnd ? '#ffffff' : accentCol)));
       d.position.set(px, py, pz);
       d.rotation.set(this._cfR[i3], this._cfR[i3 + 1], this._cfR[i3 + 2]);
@@ -1537,6 +1548,16 @@ export class MinigameManager {
     return { label: `BEST ${prevBest.toFixed(1)}s (+${diff.toFixed(1)}s)`, isNewBest: false, isImprovement: false, delta: diff };
   }
 
+  _pbBannerKicker(baseKicker, pb) {
+    if (pb.isImprovement) {
+      return `${baseKicker} · NEW PERSONAL BEST (-${Math.abs(pb.delta).toFixed(1)}s)`;
+    }
+    if (pb.isNewBest) {
+      return `${baseKicker} · FIRST RECORD SET`;
+    }
+    return baseKicker;
+  }
+
   _recordBest(run, elapsed) {
     const res = this._formatBestDelta(run.bestSec, elapsed);
     if (res.isNewBest) {
@@ -1949,18 +1970,18 @@ export class MinigameManager {
           this._triggerBurst(this.heist.targetPos.x, this.heist.targetPos.y, this.heist.targetPos.z, '#ff6d00');
           const secs = this.heist.timer.toFixed(1);
           const pb = this._recordBest(this.heist, Number(secs));
-          this._triggerFinishBurst(pPos, 'gold', pb.isImprovement);
+          this._triggerFinishBurst(pPos, 'gold', pb.isImprovement, pb.isNewBest);
           this._triggerConfetti(pPos.x, pPos.y, pPos.z, 'gold', pb.isImprovement);
           writeStorage(HEIST_BEST_STORAGE_KEY, { completed: true, bestSec: this.heist.bestSec });
           this.hud.addChat('SYSTEM', `PUMPKIN PLANTED ON MCGRAW TOWER in ${secs}s (${pb.label})! Cornell Daily Sun is writing a front-page story!`, true);
           const badgeNote = this._announceNewBadges();
           this.hud.showBanner(
-            'LEGENDARY PRANK COMPLETE',
+            this._pbBannerKicker('LEGENDARY PRANK COMPLETE', pb),
             `PLANTED IN ${secs}s`,
-            `The 1997 Pumpkin now crowns McGraw Tower! Go Big Red! [${pb.label}]${badgeNote}`
+            `The 1997 Pumpkin now crowns McGraw Tower! Go Big Red!${pb.isNewBest ? '' : ` [${pb.label}]`}${badgeNote}`
           );
           const lead = this.audio.playFanfare?.('gold', pb.isNewBest) || 0;
-          if (pb.isImprovement) this.audio.playRecordChime?.(true);
+          if (pb.isNewBest) this.audio.playRecordChime?.(pb.isImprovement);
           this.audio.playChimes([392, 440, 493.88, 523.25, 587.33, 659.25, 783.99], 0.76, lead * 0.85, 'McGraw Tower Victory Chimes');
           if (this._chimesPad) {
             this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 10.0);
@@ -1998,18 +2019,18 @@ export class MinigameManager {
         const secs = this.louiesRun.timer.toFixed(1);
         const pb = this._recordBest(this.louiesRun, Number(secs));
         const tier = pb.isNewBest ? 'gold' : 'silver';
-        this._triggerFinishBurst(pPos, tier, pb.isImprovement);
+        this._triggerFinishBurst(pPos, tier, pb.isImprovement, pb.isNewBest);
         this._triggerConfetti(pPos.x, pPos.y, pPos.z, tier, pb.isImprovement);
         writeStorage(LOUIES_BEST_STORAGE_KEY, this.louiesRun.bestSec);
         this.hud.addChat('LOUIES', `Fresh Cajun fries & chicken parm sub served in ${secs}s (${pb.label})!`, true);
         const badgeNote = this._announceNewBadges();
         this.hud.showBanner(
-          "LOUIE'S LUNCH",
+          this._pbBannerKicker("LOUIE'S LUNCH", pb),
           `ORDER UP IN ${secs}s`,
-          `Cajun fries & milkshake secured before 3 AM! [${pb.label}]${badgeNote}`
+          `Cajun fries & milkshake secured before 3 AM!${pb.isNewBest ? '' : ` [${pb.label}]`}${badgeNote}`
         );
         this.audio.playFanfare?.(tier, pb.isNewBest);
-        if (pb.isImprovement) this.audio.playRecordChime?.(true);
+        if (pb.isNewBest) this.audio.playRecordChime?.(pb.isImprovement);
         this.hud.updateMissionCard({ active: false });
       } else {
         this.hud.updateMissionCard({
@@ -2102,7 +2123,7 @@ export class MinigameManager {
             const pbNote = ` · ${pb.label}`;
 
             this._triggerBurst(pPos.x, pPos.y + 0.6, pPos.z, '#ffffff', 2.2, 0.12);
-            this._triggerFinishBurst(pPos, medal, pb.isImprovement);
+            this._triggerFinishBurst(pPos, medal, pb.isImprovement, pb.isNewBest);
             this._triggerConfetti(pPos.x, pPos.y, pPos.z, medal, pb.isImprovement);
             this._deactivateAllMissions({ setCooldown: true });
             this.hud.updateMissionCard({ active: false });
@@ -2113,13 +2134,13 @@ export class MinigameManager {
             );
             const badgeNote = this._announceNewBadges();
             this.hud.showBanner(
-              `${cfg.kicker} COMPLETE`,
+              this._pbBannerKicker(`${cfg.kicker} COMPLETE`, pb),
               `${cfg.victoryTitle} (${elapsed.toFixed(1)}s)`,
-              `${cfg.victoryLore} [${medalNote} · ${parNote}${pbNote}]${badgeNote}`,
+              `${cfg.victoryLore} [${medalNote} · ${parNote}${pb.isNewBest ? '' : pbNote}]${badgeNote}`,
               5200
             );
             const lead = this.audio.playFanfare?.(medal, pb.isNewBest) || 0;
-            if (pb.isImprovement) this.audio.playRecordChime?.(true);
+            if (pb.isNewBest) this.audio.playRecordChime?.(pb.isImprovement);
             this.audio.playChimes(cfg.chimes || [392, 440, 523.25, 659.25], 0.76, lead * 0.85, cfg.victoryTitle || 'Cornell Chimes');
             if (this._chimesPad) {
               this._chimesPad.cooldownUntil = Math.max(this._chimesPad.cooldownUntil, t + 10.0);

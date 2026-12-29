@@ -14,9 +14,9 @@ const PMREM_THROTTLE_MS = 150;
 const TIME_KEYFRAMES = [
   {
     hour: 0.0,
-    skyZenith: '#040812', skyMid: '#091124', skyHorizon: '#0e172c', fog: '#0e172c', fogDensity: 0.00054,
+    skyZenith: '#040814', skyMid: '#09132a', skyHorizon: '#0e1830', fog: '#0e1830', fogDensity: 0.00054,
     sunGlow: '#5d7fb8', sunGlowStrength: 0.20, sunColor: '#9ab9f5', sunIntensity: 1.12,
-    hemiSky: '#3b568a', hemiGround: '#171d2c', hemiIntensity: 0.72,
+    hemiSky: '#39568c', hemiGround: '#151c2c', hemiIntensity: 0.72,
     shadowBias: -0.00032, shadowNormalBias: 0.028, shadowRadius: 1.8,
     windowGlow: 1.22, starsOpacity: 0.98, antiSolarStrength: 0.0,
     ridgeNear: '#060b16', ridgeFar: '#0b1324', ridgeStrength: 0.92, cirrus: '#5c6f94', cirrusStrength: 0.16,
@@ -142,9 +142,9 @@ const TIME_KEYFRAMES = [
   },
   {
     hour: 22.5,
-    skyZenith: '#050915', skyMid: '#0b1429', skyHorizon: '#111c34', fog: '#111c34', fogDensity: 0.00052,
+    skyZenith: '#040814', skyMid: '#09132a', skyHorizon: '#101b33', fog: '#101b33', fogDensity: 0.00052,
     sunGlow: '#6c8ec9', sunGlowStrength: 0.22, sunColor: '#a8c6ff', sunIntensity: 1.22,
-    hemiSky: '#44629c', hemiGround: '#1b2233', hemiIntensity: 0.78,
+    hemiSky: '#39568c', hemiGround: '#151c2c', hemiIntensity: 0.78,
     shadowBias: -0.00032, shadowNormalBias: 0.028, shadowRadius: 1.8,
     windowGlow: 1.18, starsOpacity: 0.95, antiSolarStrength: 0.0,
     ridgeNear: '#070d1a', ridgeFar: '#0d1629', ridgeStrength: 0.92, cirrus: '#64779b', cirrusStrength: 0.18,
@@ -254,18 +254,18 @@ const TIME_PRESETS = {
   night: {
     clock: '22:30',
     sky: '#080e1f',
-    skyZenith: '#050915',
-    skyMid: '#0b1429',
-    skyHorizon: '#111c34',
-    fog: '#111c34',
+    skyZenith: '#040814',
+    skyMid: '#09132a',
+    skyHorizon: '#101b33',
+    fog: '#101b33',
     fogDensity: 0.00052,
     sunGlow: '#6c8ec9',
     sunGlowStrength: 0.22,
     sunColor: '#a8c6ff',
     sunIntensity: 1.22,
     sunPos: [-200, 320, -180],
-    hemiSky: '#44629c',
-    hemiGround: '#1b2233',
+    hemiSky: '#39568c',
+    hemiGround: '#151c2c',
     hemiIntensity: 0.78,
     shadowBias: -0.00032,
     shadowNormalBias: 0.028,
@@ -302,37 +302,43 @@ const SNOWFLAKE_MOODS = {
 
 const VALID_SEASONS = new Set(['spring', 'autumn', 'winter']);
 
-// Subtle per-season clear-sky atmospheric & Finger Lakes ridge grading
+// Subtle per-season clear-sky atmospheric, shadow-fill & Finger Lakes ridge grading
 const SEASON_PROFILES = {
   autumn: {
-    zenithTint: '#2b5ea8', zenithWeight: 0.14,
-    midTint: '#7a9ec9', midWeight: 0.12,
-    horizonTint: '#ebd1ad', horizonWeight: 0.22,
-    fogTint: '#e8cfa9', fogWeight: 0.20,
+    zenithTint: '#22539e', zenithWeight: 0.18,
+    midTint: '#6e94c4', midWeight: 0.14,
+    horizonTint: '#edd0a4', horizonWeight: 0.24,
+    fogTint: '#edd0a4', fogWeight: 0.22,
     sunTint: '#ffd99e', sunWeight: 0.16,
     sunGlowTint: '#ffbe70', sunGlowWeight: 0.20,
+    hemiSkyTint: '#a6b4d4', hemiSkyWeight: 0.22,
+    hemiGroundTint: '#594b3b', hemiGroundWeight: 0.26,
     ridgeNearDay: '#734427', ridgeFarDay: '#b07b58',
     ridgeNearSunset: '#4d262b', ridgeFarSunset: '#9c5646',
     ridgeWeight: 0.58,
   },
   spring: {
-    zenithTint: '#1c6bd4', zenithWeight: 0.18,
-    midTint: '#63b4eb', midWeight: 0.16,
-    horizonTint: '#cdece3', horizonWeight: 0.22,
-    fogTint: '#cceae0', fogWeight: 0.18,
+    zenithTint: '#1666d6', zenithWeight: 0.20,
+    midTint: '#5cb4eb', midWeight: 0.16,
+    horizonTint: '#d2eef0', horizonWeight: 0.24,
+    fogTint: '#d2eef0', fogWeight: 0.20,
     sunTint: '#fff9e6', sunWeight: 0.10,
     sunGlowTint: '#fff0c4', sunGlowWeight: 0.10,
+    hemiSkyTint: '#b0dcff', hemiSkyWeight: 0.22,
+    hemiGroundTint: '#4c6348', hemiGroundWeight: 0.26,
     ridgeNearDay: '#3e7356', ridgeFarDay: '#7fb3ad',
     ridgeNearSunset: '#36324d', ridgeFarSunset: '#7c6978',
     ridgeWeight: 0.52,
   },
   winter: {
-    zenithTint: '#365882', zenithWeight: 0.28,
-    midTint: '#7c9bbf', midWeight: 0.28,
-    horizonTint: '#d6e3f0', horizonWeight: 0.34,
-    fogTint: '#d4e2ef', fogWeight: 0.32,
+    zenithTint: '#2d5488', zenithWeight: 0.30,
+    midTint: '#7a9ec4', midWeight: 0.28,
+    horizonTint: '#d8e6f4', horizonWeight: 0.34,
+    fogTint: '#d8e6f4', fogWeight: 0.32,
     sunTint: '#e6f0ff', sunWeight: 0.26,
     sunGlowTint: '#dce9fa', sunGlowWeight: 0.24,
+    hemiSkyTint: '#bdd8f2', hemiSkyWeight: 0.32,
+    hemiGroundTint: '#8ea2b8', hemiGroundWeight: 0.38,
     ridgeNearDay: '#8a9eb5', ridgeFarDay: '#bacad9',
     ridgeNearSunset: '#7c6f88', ridgeFarSunset: '#b59ba6',
     ridgeWeight: 0.68,
@@ -667,6 +673,7 @@ export class WeatherSystem {
       uCloudShadowColor: { value: new THREE.Color('#4e3b5e') },
       uNightBandStrength: { value: 0.0 },
       uMoonSheen: { value: 0.0 },
+      uMoonHaloBoost: { value: 1.0 },
       uRidgeColorNear: { value: new THREE.Color('#33263f') },
       uRidgeColorFar: { value: new THREE.Color('#80505f') },
       uRidgeStrength: { value: 0.94 },
@@ -703,6 +710,7 @@ export class WeatherSystem {
         uniform vec3 uCloudShadowColor;
         uniform float uNightBandStrength;
         uniform float uMoonSheen;
+        uniform float uMoonHaloBoost;
         uniform vec3 uRidgeColorNear;
         uniform vec3 uRidgeColorFar;
         uniform float uRidgeStrength;
@@ -859,11 +867,15 @@ export class WeatherSystem {
             col += galCol * gGlow * uNightBandStrength;
           }
 
-          // Cool silver-blue moonlight atmospheric sheen around lunar disc & horizon mist
+          // Cool silver-indigo moonlight inner corona, horizon mist & subtle 22-degree ice halo
           if (uMoonSheen > 0.002) {
-            float moonGlow = (pow(sunCos, 6.0) * 0.13 + pow(sunCos, 24.0) * 0.18) * (0.42 + 0.58 * horizonBoost);
-            float moonHorizon = exp(-abs(h - 0.012) * 12.0) * pow(max(dot(flatDir, sunFlat), 0.0), 2.0) * 0.13;
-            col += vec3(0.58, 0.75, 0.98) * (moonGlow + moonHorizon) * uMoonSheen;
+            float moonInner = pow(sunCos, 32.0) * 0.20 + pow(sunCos, 9.0) * 0.10;
+            float moonGlow = moonInner * (0.44 + 0.56 * horizonBoost);
+            float haloDelta = sunCos - 0.927;
+            float halo22 = exp(-(haloDelta * haloDelta) / 0.00055) * 0.095 * uMoonHaloBoost * smoothstep(-0.02, 0.12, h);
+            float moonHorizon = exp(-abs(h - 0.012) * 12.0) * pow(max(dot(flatDir, sunFlat), 0.0), 2.0) * 0.12;
+            col += vec3(0.56, 0.72, 0.98) * (moonGlow + moonHorizon) * uMoonSheen;
+            col += vec3(0.68, 0.80, 0.98) * halo22 * uMoonSheen;
           }
 
           if (h > 0.05) {
@@ -2622,7 +2634,7 @@ export class WeatherSystem {
 
     const effectiveSeason = (this.weather === 'winter' || this.season === 'winter') ? 'winter' : this.season;
     const seasonProfile = SEASON_PROFILES[effectiveSeason] || SEASON_PROFILES.autumn;
-    const dayScale = 1.0 * mw.dayW + 0.72 * mw.twilightW + 0.18 * mw.nightW;
+    const dayScale = 1.0 * mw.dayW + 0.68 * mw.twilightW + 0.08 * mw.nightW;
 
     if (this.weather === 'clear') {
       zenithColor.lerp(this._cTmp.set(seasonProfile.zenithTint), seasonProfile.zenithWeight * dayScale);
@@ -2631,6 +2643,8 @@ export class WeatherSystem {
       fogColor.lerp(this._cTmp.set(seasonProfile.fogTint), seasonProfile.fogWeight * dayScale);
       sunColor.lerp(this._cTmp.set(seasonProfile.sunTint), seasonProfile.sunWeight * dayScale);
       sunGlowColor.lerp(this._cTmp.set(seasonProfile.sunGlowTint), seasonProfile.sunGlowWeight * dayScale);
+      hemiSky.lerp(this._cTmp.set(seasonProfile.hemiSkyTint), seasonProfile.hemiSkyWeight * dayScale);
+      hemiGround.lerp(this._cTmp.set(seasonProfile.hemiGroundTint), seasonProfile.hemiGroundWeight * dayScale);
     }
 
     if (this.weather === 'rain') {
@@ -2666,8 +2680,8 @@ export class WeatherSystem {
     this._updatePostFxProfile(mw, effectiveSeason);
 
     const hrs = this.timeHours;
-    const dawnPeak = smoothstep01((hrs - 5.25) / 1.0) * (1.0 - smoothstep01((hrs - 7.0) / 1.5));
-    const duskPeak = smoothstep01((hrs - 16.0) / 1.8) * (1.0 - smoothstep01((hrs - 19.25) / 1.0));
+    const dawnPeak = smoothstep01((hrs - 5.15) / 1.15) * (1.0 - smoothstep01((hrs - 6.85) / 1.6));
+    const duskPeak = smoothstep01((hrs - 16.0) / 1.8) * (1.0 - smoothstep01((hrs - 19.1) / 1.55));
     const daySubtle = smoothstep01((hrs - 7.0) / 2.0) * (1.0 - smoothstep01((hrs - 17.5) / 1.5));
     const goldenPeak = Math.max(dawnPeak * 0.88, duskPeak);
 
@@ -2683,11 +2697,12 @@ export class WeatherSystem {
       hemiIntensity *= 1.0 - 0.08 * keyContrast;
     }
 
-    // Seamless sun <-> moon celestial shadow handoff envelope around 5.5h and 20.5h (+/- 0.45h)
+    // Seamless sun <-> moon celestial shadow handoff envelope around 5.5h and 20.5h (+/- 0.60h)
     const minSwapDist = Math.min(Math.abs(hrs - 5.5), Math.abs(hrs - 20.5));
-    const handoffDip = 1.0 - smoothstep01(minSwapDist / 0.45);
-    sunIntensity *= (1.0 - 0.82 * handoffDip);
-    hemiIntensity += 0.11 * handoffDip;
+    const handoffDip = 1.0 - smoothstep01(minSwapDist / 0.60);
+    const handoffFade = 1.0 - handoffDip;
+    sunIntensity *= (1.0 - 0.84 * handoffDip);
+    hemiIntensity += 0.12 * handoffDip;
 
     const qCfg = WEATHER_QUALITY_TIERS[this._qualityTier] || WEATHER_QUALITY_TIERS.med;
     fogDensity *= qCfg.fogDensityScale;
@@ -2720,9 +2735,12 @@ export class WeatherSystem {
       this.skyUniforms.uSunDir.value.copy(this._sunDir);
       this.skyUniforms.uSunGlowColor.value.copy(sunGlowColor);
       this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
-      this.skyUniforms.uSunShaftStrength.value = Math.max(goldenPeak, daySubtle * 0.08) * weatherShaftScale * tierShaftScale * 0.45;
-      this.skyUniforms.uHorizonWarmth.value = Math.max(goldenPeak, daySubtle * 0.06) * weatherShaftScale * tierShaftScale * 0.55;
-      this.skyUniforms.uAntiSolarStrength.value = this.weather === 'clear' ? antiSolarStrength : 0.0;
+      const twilightFade = 1.0 - smoothstep01((mw.nightW - 0.55) / 0.40);
+      this.skyUniforms.uSunShaftStrength.value = Math.max(goldenPeak * handoffFade, daySubtle * 0.08) * weatherShaftScale * tierShaftScale * 0.45;
+      this.skyUniforms.uHorizonWarmth.value =
+        Math.max(goldenPeak * (0.35 + 0.65 * handoffFade), daySubtle * 0.06) * weatherShaftScale * tierShaftScale * 0.55 * twilightFade;
+      this.skyUniforms.uAntiSolarStrength.value =
+        this.weather === 'clear' ? antiSolarStrength * twilightFade * (0.45 + 0.55 * handoffFade) : 0.0;
       this._syncHorizonFog();
 
       if (this.weather === 'clear') {
@@ -2770,9 +2788,10 @@ export class WeatherSystem {
       this.skyUniforms.uNightBandStrength.value = this.weather === 'clear'
         ? smoothstep01((starsOpacity - 0.2) / 0.65) * 0.34
         : 0.0;
-      const moonVis = this.weather === 'clear' ? 1.0 : (this.weather === 'winter' ? 0.24 : 0.0);
+      const moonVis = this.weather === 'clear' ? 1.0 : (this.weather === 'winter' ? 0.30 : 0.0);
       this.skyUniforms.uMoonSheen.value =
-        moonVis * mw.nightW * (1.0 - handoffDip) * smoothstep01((starsOpacity - 0.25) / 0.55);
+        moonVis * mw.nightW * handoffFade * smoothstep01((starsOpacity - 0.22) / 0.55);
+      this.skyUniforms.uMoonHaloBoost.value = effectiveSeason === 'winter' ? 1.45 : 1.0;
     }
 
     // Dynamically tighten directional shadow depth bounds around sun distance per quality tier
@@ -2870,21 +2889,21 @@ export class WeatherSystem {
       const baseDiscOp = rainWeather
         ? (0.30 * (1.0 - mw.nightW) + 0.28 * mw.nightW)
         : (1.0 * (1.0 - mw.nightW) + 0.96 * mw.nightW);
-      this.sunDiscMat.opacity = baseDiscOp * (1.0 - 0.55 * handoffDip);
+      this.sunDiscMat.opacity = baseDiscOp * (1.0 - 0.92 * handoffDip);
 
-      const goldenHaloScale = goldenPeak * (1.0 - mw.nightW) * (1.0 - handoffDip) * weatherShaftScale * tierShaftScale;
+      const goldenHaloScale = goldenPeak * (1.0 - mw.nightW) * handoffFade * weatherShaftScale * tierShaftScale;
       lerpColorHex(a.innerHaloColor, b.innerHaloColor, t, this.sunInnerHaloMat.color);
       const innerBase = lerpNum(a.innerHaloOpacity, b.innerHaloOpacity, t);
-      this.sunInnerHaloMat.opacity = (clearWeather ? innerBase : (rainWeather ? innerBase * 0.24 : innerBase * 0.60)) * (1.0 - 0.45 * handoffDip);
+      this.sunInnerHaloMat.opacity = (clearWeather ? innerBase : (rainWeather ? innerBase * 0.24 : innerBase * 0.60)) * (1.0 - 0.85 * handoffDip);
       const innerScale = 210 + goldenHaloScale * 68;
       this.sunInnerHalo.scale.set(innerScale, innerScale, 1);
 
       lerpColorHex(a.outerHaloColor, b.outerHaloColor, t, this.sunHaloMat.color);
       const outerBase = lerpNum(a.outerHaloOpacity, b.outerHaloOpacity, t);
-      this.sunHaloMat.opacity = (clearWeather ? outerBase : (rainWeather ? outerBase * 0.22 : outerBase * 0.54)) * (1.0 - 0.45 * handoffDip);
+      this.sunHaloMat.opacity = (clearWeather ? outerBase : (rainWeather ? outerBase * 0.22 : outerBase * 0.54)) * (1.0 - 0.85 * handoffDip);
 
       if (this.sunStreakHalo && this.sunStreakHaloMat) {
-        const streakFactor = goldenPeak * (1.0 - mw.nightW) * (1.0 - handoffDip);
+        const streakFactor = goldenPeak * (1.0 - mw.nightW) * handoffFade;
         const streakOpacity = streakFactor * weatherShaftScale * tierShaftScale * 0.58;
         this.sunStreakHalo.visible = streakOpacity > 0.01;
         this.sunStreakHaloMat.color.copy(sunGlowColor);

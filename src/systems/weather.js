@@ -205,6 +205,9 @@ function lerpColorHex(hexA, hexB, t, out) {
 }
 
 const _tmpColorB = new THREE.Color();
+function _compareLightDist(a, b) {
+  return a.d2 - b.d2;
+}
 
 const TIME_PRESETS = {
   day: {
@@ -461,10 +464,31 @@ export class WeatherSystem {
       timeLabel: deriveTimeLabel(this.timeHours),
       rainWetness: 0,
       sunShaftStrength: 0,
+      rainbowStrength: 0,
       cloudDapple: 1.0,
       valleyMistOpacity: 0,
       fogAltitudeScale: 1.0,
     };
+    this._rainbowStrength = 0;
+    const initClockMin = Math.round(normalizeHours(this.timeHours) * 60) % 1440;
+    const initClockStr = formatHoursClock(this.timeHours);
+    this._cachedClockMinute = initClockMin;
+    this._cachedClockStr = initClockStr;
+    this._stateObj = {
+      weather: this.weather,
+      season: this.season,
+      timePreset: this.timePreset,
+      clock: initClockStr,
+      isNight: this.timePreset === 'night',
+      timeHours: this.timeHours,
+      timeOfDay: this.timeHours / 24,
+      timeLabel: deriveTimeLabel(this.timeHours),
+    };
+    this._envKeyBucket = -1;
+    this._envKeyWeather = '';
+    this._envKeySeason = '';
+    this._envKeyStr = '';
+    this._nightLightScratch = [];
     this._valleyMistOpacity = 0;
     this._currentEnvIntensity = 0.85;
     this._lastPmremAt = 0;
@@ -525,6 +549,14 @@ export class WeatherSystem {
     this._lightUp = new THREE.Vector3();
     this._shadowFocus = new THREE.Vector3();
     this._snappedTarget = new THREE.Vector3();
+    this._snappedTexelR = NaN;
+    this._snappedTexelU = NaN;
+    this._snappedTexelD = NaN;
+    this._snappedSunDirX = NaN;
+    this._snappedSunDirY = NaN;
+    this._snappedSunDirZ = NaN;
+    this._snappedSunDist = NaN;
+    this._snappedTexelSize = NaN;
     this._renderer = null;
     this._pmremGenerator = null;
     this._envScene = null;
@@ -677,6 +709,7 @@ export class WeatherSystem {
       uRidgeColorNear: { value: new THREE.Color('#33263f') },
       uRidgeColorFar: { value: new THREE.Color('#80505f') },
       uRidgeStrength: { value: 0.94 },
+      uRainbowStrength: { value: 0.0 },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,
@@ -714,6 +747,7 @@ export class WeatherSystem {
         uniform vec3 uRidgeColorNear;
         uniform vec3 uRidgeColorFar;
         uniform float uRidgeStrength;
+        uniform float uRainbowStrength;
         varying vec3 vWorldDir;
 
         float skyHash(vec2 c) {
@@ -761,34 +795,50 @@ export class WeatherSystem {
           return vec2(alpha, thickness);
         }
 
-        // Horizon ridges: integer harmonics of azimuth keep the skyline seamless behind West Hill (az = +-PI)
+        // Horizon ridges: 3 layered Finger Lakes silhouettes using integer azimuth harmonics for seamless wrap at +-PI
         vec3 blendRidges(vec3 col, vec3 dir, vec3 sunNorm) {
           float h = dir.y;
           float hEff = h + uAltitudeNorm * 0.028;
-          if (h > 0.07) return col;
+          if (h > 0.085) return col;
           vec2 flatDir = normalize(dir.xz + vec2(1e-5, 0.0));
           float az = atan(dir.z, dir.x);
           float basin = smoothstep(0.80, 0.99, dot(flatDir, vec2(-0.565, -0.825)));
           float west = smoothstep(-0.2, 0.8, dot(flatDir, vec2(-0.86, 0.51)));
+          float distantTop = 0.032 + 0.011 * west
+            + 0.0055 * sin(az * 2.0 + 1.3) + 0.0038 * sin(az * 5.0 + 0.4) + 0.0018 * sin(az * 11.0 + 2.9);
           float farTop = 0.021 + 0.013 * west
             + 0.0060 * sin(az * 3.0 + 0.6) + 0.0042 * sin(az * 7.0 + 2.1) + 0.0020 * sin(az * 16.0 + 4.0);
           float nearTop = 0.005 + 0.019 * west
             + 0.0050 * sin(az * 4.0 + 3.4) + 0.0036 * sin(az * 9.0 + 0.9) + 0.0014 * sin(az * 23.0 + 1.3)
             + 0.0006 * sin(az * 71.0);
+          distantTop *= 1.0 - 0.50 * basin;
           farTop *= 1.0 - 0.62 * basin;
           nearTop = mix(nearTop, -0.012, basin * 0.85);
 
-          float sunFacing = pow(max(dot(flatDir, normalize(sunNorm.xz + vec2(1e-5, 0.0))), 0.0), 9.0);
+          vec2 sunFlat = normalize(sunNorm.xz + vec2(1e-5, 0.0));
+          float sunDot = max(dot(flatDir, sunFlat), 0.0);
+          float sunFacing = pow(sunDot, 9.0);
+          float sunSide = pow(sunDot, 2.5);
           vec3 rim = uSunGlowColor * uSunGlowStrength * sunFacing;
+          vec3 warmHazeCol = mix(uHorizonColor, uSunGlowColor, clamp(uHorizonWarmth * (0.45 + 0.45 * sunSide), 0.0, 0.68));
+
+          float distantMask = 1.0 - smoothstep(distantTop - 0.0013, distantTop + 0.0013, hEff);
           float farMask = 1.0 - smoothstep(farTop - 0.0011, farTop + 0.0011, hEff);
           float nearMask = 1.0 - smoothstep(nearTop - 0.0011, nearTop + 0.0011, hEff);
-          vec3 farCol = mix(uRidgeColorFar, uHorizonColor, 0.22) + rim * (0.16 + 0.3 * exp(-max(farTop - hEff, 0.0) * 150.0));
-          vec3 nearCol = uRidgeColorNear + rim * (0.07 + 0.2 * exp(-max(nearTop - hEff, 0.0) * 190.0));
-          // Valley haze pools at the foot of the hills and hides the far clip edge of the lake
+          vec3 distantCol = mix(uRidgeColorFar, warmHazeCol, 0.56) + rim * (0.14 + 0.24 * exp(-max(distantTop - hEff, 0.0) * 135.0));
+          vec3 farCol = mix(uRidgeColorFar, uHorizonColor, 0.22) + rim * (0.16 + 0.30 * exp(-max(farTop - hEff, 0.0) * 150.0));
+          vec3 nearCol = uRidgeColorNear + rim * (0.07 + 0.20 * exp(-max(nearTop - hEff, 0.0) * 190.0));
+          // Layered aerial-perspective valley haze between distant, far, and near Finger Lakes ridges
           float footHaze = smoothstep(0.012, -0.075, h);
-          farCol = mix(farCol, uHorizonColor, footHaze * 0.5);
-          nearCol = mix(nearCol, uHorizonColor, footHaze * 0.62);
+          float farValleyMist = exp(-max(hEff - (farTop - 0.016), 0.0) * 85.0) * (0.20 + 0.38 * uHorizonWarmth);
+          float nearValleyMist = exp(-max(hEff - (nearTop - 0.010), 0.0) * 105.0) * (0.14 + 0.32 * uHorizonWarmth);
+          distantCol = mix(distantCol, warmHazeCol, clamp(footHaze * 0.38 + farValleyMist * 0.55, 0.0, 0.85));
+          farCol = mix(farCol, warmHazeCol, clamp(footHaze * 0.50 + nearValleyMist * 0.60, 0.0, 0.85));
+          nearCol = mix(nearCol, mix(uHorizonColor, warmHazeCol, 0.45), footHaze * 0.62);
+          col = mix(col, distantCol, distantMask * uRidgeStrength * 0.86);
+          col = mix(col, warmHazeCol, distantMask * farValleyMist * 0.36 * uRidgeStrength);
           col = mix(col, farCol, farMask * uRidgeStrength);
+          col = mix(col, warmHazeCol, farMask * nearValleyMist * 0.30 * uRidgeStrength);
           col = mix(col, nearCol, nearMask * uRidgeStrength);
           // Below-horizon valley mist band merges seamlessly into uHorizonColor
           float valleyMist = 1.0 - smoothstep(-0.09, 0.015, h);
@@ -895,6 +945,34 @@ export class WeatherSystem {
             deckCol += uSunGlowColor * (uSunGlowStrength * 0.85 + 0.18) * silverLining;
             deckCol += vec3(0.56, 0.72, 0.96) * pow(sunCos, 4.0) * uMoonSheen * 0.35 * (1.0 - alto.y * 0.5);
             col = mix(col, deckCol, clamp(deckMask * uCloudDeckStrength, 0.0, 0.88));
+          }
+          // Subtle post-rain Ithaca rainbow arc around the 42-deg anti-solar cone (occluded by horizon ridges)
+          if (uRainbowStrength > 0.002 && h > 0.0) {
+            float rbCos = dot(dir, -sunNorm);
+            // Primary bow centered near cos(42 deg) = 0.743 (red outer -> violet inner)
+            float rbBand = (rbCos - 0.736) / 0.028;
+            float rbEnv = exp(-pow((rbCos - 0.747) / 0.0155, 2.0));
+            float rCh = smoothstep(-0.08, 0.24, rbBand) * (1.0 - smoothstep(0.36, 0.68, rbBand));
+            float gCh = smoothstep(0.18, 0.48, rbBand) * (1.0 - smoothstep(0.62, 0.88, rbBand));
+            float bCh = smoothstep(0.46, 0.74, rbBand) * (1.0 - smoothstep(0.86, 1.12, rbBand));
+            vec3 primarySpec = vec3(
+              rCh * 1.05 + bCh * 0.22,
+              gCh * 0.96 + rCh * 0.16,
+              bCh * 1.05 + gCh * 0.12
+            ) * rbEnv;
+            // Faint 51-deg secondary bow (cos(51 deg) ~= 0.629, reversed spectral order)
+            float rb2Band = (0.646 - rbCos) / 0.032;
+            float rb2Env = exp(-pow((rbCos - 0.630) / 0.018, 2.0)) * 0.28;
+            float r2 = smoothstep(-0.08, 0.26, rb2Band) * (1.0 - smoothstep(0.38, 0.70, rb2Band));
+            float g2 = smoothstep(0.20, 0.50, rb2Band) * (1.0 - smoothstep(0.64, 0.90, rb2Band));
+            float b2 = smoothstep(0.48, 0.76, rb2Band) * (1.0 - smoothstep(0.88, 1.12, rb2Band));
+            vec3 secondarySpec = vec3(
+              r2 * 1.02 + b2 * 0.18,
+              g2 * 0.92 + r2 * 0.14,
+              b2 * 1.02 + g2 * 0.10
+            ) * rb2Env;
+            float rbHorizGate = smoothstep(0.0, 0.055, h) * (1.0 - smoothstep(0.55, 0.88, h));
+            col += (primarySpec + secondarySpec) * rbHorizGate * uRainbowStrength * 0.42;
           }
           col = blendRidges(col, dir, sunNorm);
 
@@ -1408,6 +1486,27 @@ export class WeatherSystem {
     return this._shadowStats;
   }
 
+  _updateRainbowStrength() {
+    const isNight = this.timePreset === 'night';
+    const effectiveSeason = (this.weather === 'winter' || this.season === 'winter') ? 'winter' : this.season;
+    let strength = 0.0;
+    if (this.weather === 'clear' && !isNight && effectiveSeason !== 'winter') {
+      const wetness = Number.isFinite(this._rainWetness) ? Math.max(0, Math.min(1, this._rainWetness)) : 0;
+      const rainActive = Number.isFinite(this._rainActive) ? Math.max(0, Math.min(1, this._rainActive)) : 0;
+      const postRain = wetness * (1.0 - rainActive);
+      const elev = Number.isFinite(this._sunDir?.y) ? this._sunDir.y : 0;
+      if (postRain > 0.001 && elev > 0.08 && elev < 0.52) {
+        const elevGate = smoothstep01((elev - 0.08) / 0.08) * (1.0 - smoothstep01((elev - 0.44) / 0.08));
+        strength = Math.max(0, Math.min(1, postRain * elevGate));
+      }
+    }
+    this._rainbowStrength = Number.isFinite(strength) ? strength : 0.0;
+    if (this.skyUniforms?.uRainbowStrength) {
+      this.skyUniforms.uRainbowStrength.value = this._rainbowStrength;
+    }
+    return this._rainbowStrength;
+  }
+
   getAtmosphereTelemetry() {
     this._atmosphereTelemetry.weather = this.weather;
     this._atmosphereTelemetry.season = this.season;
@@ -1416,6 +1515,8 @@ export class WeatherSystem {
     this._atmosphereTelemetry.rainWetness = Number.isFinite(this._rainWetness) ? this._rainWetness : 0;
     const shaft = this.skyUniforms?.uSunShaftStrength?.value;
     this._atmosphereTelemetry.sunShaftStrength = Number.isFinite(shaft) ? shaft : 0;
+    const rainbow = Number.isFinite(this._rainbowStrength) ? Math.max(0, Math.min(1, this._rainbowStrength)) : 0;
+    this._atmosphereTelemetry.rainbowStrength = rainbow;
     this._atmosphereTelemetry.cloudDapple = Number.isFinite(this._cloudDapple) ? this._cloudDapple : 1.0;
     this._atmosphereTelemetry.valleyMistOpacity = Number.isFinite(this._valleyMistOpacity) ? this._valleyMistOpacity : 0;
     const fogAltScale = this._fogAltitudeScale();
@@ -1517,7 +1618,17 @@ export class WeatherSystem {
 
   _getEnvCacheKey() {
     const bucket = (Math.round(this.timeHours * 2) / 2) % 24;
-    return `${bucket.toFixed(1)}|${this.weather}|${this.season}`;
+    if (
+      bucket !== this._envKeyBucket ||
+      this.weather !== this._envKeyWeather ||
+      this.season !== this._envKeySeason
+    ) {
+      this._envKeyBucket = bucket;
+      this._envKeyWeather = this.weather;
+      this._envKeySeason = this.season;
+      this._envKeyStr = `${bucket.toFixed(1)}|${this.weather}|${this.season}`;
+    }
+    return this._envKeyStr;
   }
 
   hasPendingEnvUpdate() {
@@ -2553,16 +2664,22 @@ export class WeatherSystem {
   }
 
   getState() {
-    return {
-      weather: this.weather,
-      season: this.season,
-      timePreset: this.timePreset,
-      clock: formatHoursClock(this.timeHours),
-      isNight: this.timePreset === 'night',
-      timeHours: this.timeHours,
-      timeOfDay: this.timeHours / 24,
-      timeLabel: deriveTimeLabel(this.timeHours),
-    };
+    const h = normalizeHours(this.timeHours);
+    const totalMin = Math.round(h * 60) % 1440;
+    if (totalMin !== this._cachedClockMinute) {
+      this._cachedClockMinute = totalMin;
+      this._cachedClockStr = formatHoursClock(h);
+    }
+    const s = this._stateObj;
+    s.weather = this.weather;
+    s.season = this.season;
+    s.timePreset = this.timePreset;
+    s.clock = this._cachedClockStr;
+    s.isNight = this.timePreset === 'night';
+    s.timeHours = this.timeHours;
+    s.timeOfDay = this.timeHours / 24;
+    s.timeLabel = deriveTimeLabel(this.timeHours);
+    return s;
   }
 
   _fogAltitudeScale() {
@@ -2792,6 +2909,7 @@ export class WeatherSystem {
       this.skyUniforms.uMoonSheen.value =
         moonVis * mw.nightW * handoffFade * smoothstep01((starsOpacity - 0.22) / 0.55);
       this.skyUniforms.uMoonHaloBoost.value = effectiveSeason === 'winter' ? 1.45 : 1.0;
+      this._updateRainbowStrength();
     }
 
     // Dynamically tighten directional shadow depth bounds around sun distance per quality tier
@@ -3083,24 +3201,33 @@ export class WeatherSystem {
     this._lightFrame = (this._lightFrame || 0) + 1;
     const maxLights = qCfg.maxNightLights;
     if ((isNight || this.timePreset === 'sunset') && this.nightLights.length > maxLights && (this._lightFrame === 1 || this._lightFrame % 12 === 0)) {
-      const scored = [];
+      const scratch = this._nightLightScratch;
+      let count = 0;
       for (let i = 0; i < this.nightLights.length; i++) {
         const l = this.nightLights[i];
         if (!l || !l.isLight || !l.position) continue;
         const dx = l.position.x - playerPos.x;
         const dz = l.position.z - playerPos.z;
-        scored.push({ l, d2: dx * dx + dz * dz });
+        let entry = scratch[count];
+        if (!entry) {
+          entry = { l: null, d2: 0 };
+          scratch[count] = entry;
+        }
+        entry.l = l;
+        entry.d2 = dx * dx + dz * dz;
+        count++;
       }
-      scored.sort((a, b) => a.d2 - b.d2);
-      for (let i = 0; i < scored.length; i++) {
-        scored[i].l.visible = i < maxLights;
+      scratch.length = count;
+      scratch.sort(_compareLightDist);
+      for (let i = 0; i < count; i++) {
+        scratch[i].l.visible = i < maxLights;
       }
     }
 
     const terrainGroundY = this.terrain?.getHeight ? this.terrain.getHeight(playerPos.x, playerPos.z) : 0;
     this._shadowFocus.set(playerPos.x, Math.min(playerPos.y, terrainGroundY + 12), playerPos.z);
 
-    // Light-space orthographic texel snapping eliminates shadow-edge swimming as the player moves
+    // Light-space orthographic texel snapping (right, up, and quantized depth) eliminates shadow-edge swimming
     this._sunDir.set(sunPos[0], sunPos[1], sunPos[2]).normalize();
     const refUp = Math.abs(this._sunDir.y) > 0.99 ? this._altUp : this._worldUp;
     this._lightRight.crossVectors(refUp, this._sunDir).normalize();
@@ -3109,23 +3236,48 @@ export class WeatherSystem {
     const mapSize = this.sun.shadow.mapSize.x || 1024;
     const frustumHalf = this._shadowFrustumHalf || WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
     const texelSize = (2 * frustumHalf) / mapSize;
-    const projR = Math.round(this._shadowFocus.dot(this._lightRight) / texelSize) * texelSize;
-    const projU = Math.round(this._shadowFocus.dot(this._lightUp) / texelSize) * texelSize;
-    const projD = this._shadowFocus.dot(this._sunDir);
+    const depthStep = texelSize * 2;
+    const sunDist = Math.hypot(sunPos[0], sunPos[1], sunPos[2]) || 450;
+    const texelR = Math.round(this._shadowFocus.dot(this._lightRight) / texelSize);
+    const texelU = Math.round(this._shadowFocus.dot(this._lightUp) / texelSize);
+    const texelD = Math.round(this._shadowFocus.dot(this._sunDir) / depthStep);
 
-    this._snappedTarget
-      .set(0, 0, 0)
-      .addScaledVector(this._lightRight, projR)
-      .addScaledVector(this._lightUp, projU)
-      .addScaledVector(this._sunDir, projD);
+    const sunTransformChanged =
+      Math.abs(this._sunDir.x - this._snappedSunDirX) > 1e-6 ||
+      Math.abs(this._sunDir.y - this._snappedSunDirY) > 1e-6 ||
+      Math.abs(this._sunDir.z - this._snappedSunDirZ) > 1e-6 ||
+      Math.abs(sunDist - this._snappedSunDist) > 1e-4 ||
+      Math.abs(texelSize - this._snappedTexelSize) > 1e-6;
 
-    this.sun.target.position.copy(this._snappedTarget);
-    this.sun.position.set(
-      this._snappedTarget.x + sunPos[0],
-      this._snappedTarget.y + sunPos[1],
-      this._snappedTarget.z + sunPos[2]
-    );
-    this.sun.target.updateMatrixWorld();
+    if (
+      sunTransformChanged ||
+      texelR !== this._snappedTexelR ||
+      texelU !== this._snappedTexelU ||
+      texelD !== this._snappedTexelD
+    ) {
+      this._snappedTexelR = texelR;
+      this._snappedTexelU = texelU;
+      this._snappedTexelD = texelD;
+      this._snappedSunDirX = this._sunDir.x;
+      this._snappedSunDirY = this._sunDir.y;
+      this._snappedSunDirZ = this._sunDir.z;
+      this._snappedSunDist = sunDist;
+      this._snappedTexelSize = texelSize;
+
+      const projR = texelR * texelSize;
+      const projU = texelU * texelSize;
+      const projD = texelD * depthStep;
+      this._snappedTarget
+        .set(0, 0, 0)
+        .addScaledVector(this._lightRight, projR)
+        .addScaledVector(this._lightUp, projU)
+        .addScaledVector(this._sunDir, projD);
+
+      this.sun.target.position.copy(this._snappedTarget);
+      this.sun.position.copy(this._snappedTarget).addScaledVector(this._sunDir, sunDist);
+      this.sun.target.updateMatrixWorld();
+      this.sun.updateMatrixWorld();
+    }
 
     this.skyUniforms.uTime.value = t;
     const clampedDt = Math.min(Math.max(Number.isFinite(dt) ? dt : 0, 0), 0.1);
@@ -3221,6 +3373,7 @@ export class WeatherSystem {
       }
       this._syncWetPavementState();
     }
+    this._updateRainbowStrength();
 
     // Keep sky dome & stars centered on the player
     if (this.skyDome) {

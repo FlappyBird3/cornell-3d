@@ -1902,6 +1902,50 @@ export function buildRegion(ctx) {
   for (const bz of [-5.6, 5.6]) {
     addBench(gatePlaza, -1.8, gateGy(-1.8, bz), bz, Math.PI / 2, mats.wood, mats.jetBlack);
   }
+  // Wrought-iron ticket-gate stanchion railings with instanced balusters grounded via gateGy
+  const gateRailZs = [-3.45, -1.15, 1.15, 3.45];
+  const balPerRun = 6;
+  const gateBalInst = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.025, 0.025, 1.15, 6),
+    mats.jetBlack,
+    gateRailZs.length * balPerRun
+  );
+  const gateCapInst = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.055, 6, 6),
+    mats.bronze,
+    gateRailZs.length * 2
+  );
+  const gDummy = new THREE.Object3D();
+  let gbIdx = 0;
+  let gcIdx = 0;
+  for (const rz of gateRailZs) {
+    const y0 = gateGy(0.1, rz) + 0.12;
+    const y1 = gateGy(1.8, rz) + 0.12;
+    const rLen = Math.hypot(1.7, y1 - y0);
+    const rSlope = Math.atan2(y1 - y0, 1.7);
+    for (const hOff of [0.22, 0.92]) {
+      const bar = placeMesh(gatePlaza, new THREE.BoxGeometry(rLen, 0.045, 0.045), mats.jetBlack, 0.95, (y0 + y1) * 0.5 + hOff, rz, false);
+      bar.rotation.z = rSlope;
+    }
+    for (let bi = 0; bi < balPerRun; bi++) {
+      const bx = 0.1 + (bi / (balPerRun - 1)) * 1.7;
+      const by = gateGy(bx, rz) + 0.12;
+      gDummy.position.set(bx, by + 0.36, rz);
+      gDummy.rotation.set(0, 0, 0);
+      gDummy.scale.set(bi === 0 || bi === balPerRun - 1 ? 1.45 : 1, 1, bi === 0 || bi === balPerRun - 1 ? 1.45 : 1);
+      gDummy.updateMatrix();
+      gateBalInst.setMatrixAt(gbIdx++, gDummy.matrix);
+      if (bi === 0 || bi === balPerRun - 1) {
+        gDummy.position.set(bx, by + 0.96, rz);
+        gDummy.scale.set(1, 1, 1);
+        gDummy.updateMatrix();
+        gateCapInst.setMatrixAt(gcIdx++, gDummy.matrix);
+      }
+    }
+  }
+  gateBalInst.instanceMatrix.needsUpdate = true;
+  gateCapInst.instanceMatrix.needsUpdate = true;
+  gatePlaza.add(gateBalInst, gateCapInst);
   const crescentGateSignMat = registerSign('SCHOELLKOPF CRESCENT', '#B31B1B', '#FFFFFF', 512, 96, 0.3);
   const gateSignY = gateGy(3.5, -5.2);
   placeMesh(gatePlaza, new THREE.BoxGeometry(0.45, 1.35, 3.4), mats.warmStone, 3.5, gateSignY + 0.45, -5.2);
@@ -1941,6 +1985,37 @@ export function buildRegion(ctx) {
   for (const sx of [-7.5, 7.5]) {
     placeMesh(sbGroup, new THREE.BoxGeometry(1.6, 2.4, 1.6), mats.darkConcrete, sx, 0.9, 0);
     placeMesh(sbGroup, new THREE.CylinderGeometry(0.38, 0.46, 11.5, 8), mats.steel, sx, 6.8, 0);
+  }
+  // Diagonal X-brace steel struts & horizontal tie-beams between the twin scoreboard piers
+  for (const tilt of [0.40, -0.40]) {
+    const brace = placeMesh(sbGroup, new THREE.BoxGeometry(16.1, 0.22, 0.22), mats.steel, 0, 5.6, 0, false);
+    brace.rotation.z = tilt;
+  }
+  placeMesh(sbGroup, new THREE.BoxGeometry(15.0, 0.24, 0.26), mats.steel, 0, 5.6, 0, false);
+  placeMesh(sbGroup, new THREE.BoxGeometry(15.0, 0.24, 0.26), mats.steel, 0, 8.65, 0, false);
+  placeMesh(sbGroup, new THREE.BoxGeometry(0.95, 0.95, 0.34), mats.steel, 0, 5.6, 0, false);
+  // Rear steel lattice maintenance catwalk & safety handrail at y=9.2
+  placeMesh(sbGroup, new THREE.BoxGeometry(19.6, 0.12, 1.15), mats.steel, 0, 9.2, -1.25);
+  for (let cx = -8; cx <= 8; cx += 4) {
+    placeMesh(sbGroup, new THREE.BoxGeometry(0.14, 0.32, 1.25), mats.steel, cx, 9.0, -1.18, false);
+  }
+  placeMesh(sbGroup, new THREE.BoxGeometry(19.6, 0.06, 0.06), mats.steel, 0, 10.25, -1.78, false);
+  placeMesh(sbGroup, new THREE.BoxGeometry(19.6, 0.05, 0.05), mats.steel, 0, 9.75, -1.78, false);
+  const catPostInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 1.06, 0.06), mats.steel, 11);
+  for (let pi = 0; pi < 11; pi++) {
+    gDummy.position.set(-9.5 + pi * 1.9, 9.73, -1.78);
+    gDummy.rotation.set(0, 0, 0);
+    gDummy.scale.set(1, 1, 1);
+    gDummy.updateMatrix();
+    catPostInst.setMatrixAt(pi, gDummy.matrix);
+  }
+  catPostInst.instanceMatrix.needsUpdate = true;
+  sbGroup.add(catPostInst);
+  // Flanked top-corner PA speaker-cabinet housings
+  for (const side of [-1, 1]) {
+    placeMesh(sbGroup, new THREE.BoxGeometry(1.4, 1.9, 1.1), mats.jetBlack, side * 10.95, 15.35, 0.2);
+    placeMesh(sbGroup, new THREE.BoxGeometry(1.18, 1.66, 0.10), mats.steel, side * 10.95, 15.35, 0.78, false);
+    placeMesh(sbGroup, new THREE.BoxGeometry(0.75, 0.22, 0.28), mats.steel, side * 10.25, 15.35, 0.0, false);
   }
   placeMesh(sbGroup, new THREE.BoxGeometry(20.5, 7.4, 1.3), mats.jetBlack, 0, 12.6, 0);
   placeMesh(sbGroup, new THREE.BoxGeometry(21.1, 0.55, 1.5), mats.carnelian, 0, 16.5, 0);
@@ -1990,6 +2065,13 @@ export function buildRegion(ctx) {
   });
   nightSignMaterials.push({ mat: sbScoreMat, day: 0.65, night: 1.15 });
   placeMesh(sbGroup, new THREE.BoxGeometry(18.6, 4.2, 0.18), sbScoreMat, 0, 11.5, 0.72, false);
+  // Crisp Carnelian & bronze bezel molding framing sbScoreMat (front & rear offset z=±0.74)
+  for (const fz of [0.74, -0.74]) {
+    placeMesh(sbGroup, new THREE.BoxGeometry(19.0, 0.18, 0.20), mats.carnelian, 0, 13.68, fz, false);
+    placeMesh(sbGroup, new THREE.BoxGeometry(19.0, 0.18, 0.20), mats.carnelian, 0, 9.32, fz, false);
+    placeMesh(sbGroup, new THREE.BoxGeometry(0.18, 4.54, 0.20), mats.bronze, -9.42, 11.5, fz, false);
+    placeMesh(sbGroup, new THREE.BoxGeometry(0.18, 4.54, 0.20), mats.bronze, 9.42, 11.5, fz, false);
+  }
 
   // Sideline team benches on West & East aprons
   for (const sx of [-28.5, 28.5]) {
@@ -2020,12 +2102,52 @@ export function buildRegion(ctx) {
   placeMesh(westStand, new THREE.BoxGeometry(11, 7.2, 40), mats.limestone, pressX, 14.5, 0);
   placeMesh(westStand, new THREE.BoxGeometry(11.6, 0.9, 40.6), mats.carnelian, pressX, 18.4, 0);
   placeMesh(westStand, new THREE.BoxGeometry(10.2, 0.6, 39.2), mats.slateRoof, pressX, 19.1, 0);
-  // Rooftop camera-deck safety rail
-  placeMesh(westStand, new THREE.BoxGeometry(0.12, 1.05, 36), mats.steel, pressX + 4.8, 19.9, 0, false);
-  // Panoramic mullioned broadcast windows facing East toward field
+  // Rooftop camera-platform tubular guardrails (top & mid rails + instanced stanchions)
+  placeMesh(westStand, new THREE.BoxGeometry(0.08, 0.08, 36.2), mats.steel, pressX + 4.8, 20.42, 0, false);
+  placeMesh(westStand, new THREE.BoxGeometry(0.06, 0.06, 36.2), mats.steel, pressX + 4.8, 19.92, 0, false);
+  for (const rz of [-18.0, 18.0]) {
+    placeMesh(westStand, new THREE.BoxGeometry(4.4, 0.08, 0.08), mats.steel, pressX + 2.6, 20.42, rz, false);
+    placeMesh(westStand, new THREE.BoxGeometry(4.4, 0.06, 0.06), mats.steel, pressX + 2.6, 19.92, rz, false);
+  }
+  const pbRailPosts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.035, 0.035, 1.05, 6), mats.steel, 13);
+  for (let pi = 0; pi < 13; pi++) {
+    gDummy.position.set(pressX + 4.8, 19.9, -18.0 + pi * 3.0);
+    gDummy.rotation.set(0, 0, 0);
+    gDummy.scale.set(1, 1, 1);
+    gDummy.updateMatrix();
+    pbRailPosts.setMatrixAt(pi, gDummy.matrix);
+  }
+  pbRailPosts.instanceMatrix.needsUpdate = true;
+  westStand.add(pbRailPosts);
+  // Corner limestone quoin blocks on all 4 vertical edges of the West Press Box
+  const quoinInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.68, 0.46, 0.68), mats.creamStone, 4 * 7);
+  let qIdx = 0;
+  for (const qx of [pressX - 5.42, pressX + 5.42]) {
+    for (const qz of [-19.92, 19.92]) {
+      for (let qi = 0; qi < 7; qi++) {
+        gDummy.position.set(qx, 11.4 + qi * 1.0, qz);
+        gDummy.rotation.set(0, 0, 0);
+        gDummy.scale.set(qi % 2 === 0 ? 1.15 : 0.85, 1, qi % 2 === 0 ? 0.85 : 1.15);
+        gDummy.updateMatrix();
+        quoinInst.setMatrixAt(qIdx++, gDummy.matrix);
+      }
+    }
+  }
+  quoinInst.instanceMatrix.needsUpdate = true;
+  westStand.add(quoinInst);
+  // Panoramic mullioned broadcast windows facing East toward field + vertical bronze pilaster accents & sun-visor brow
   placeMesh(westStand, new THREE.BoxGeometry(0.3, 3.2, 35), mats.mullionGlass, pressX + 5.55, 14.8, 0, false);
   for (let mi = -4; mi <= 4; mi++) {
     placeMesh(westStand, new THREE.BoxGeometry(0.38, 3.3, 0.22), mats.steel, pressX + 5.62, 14.8, mi * 4.2, false);
+  }
+  for (const bz of [-17.85, -8.4, 0, 8.4, 17.85]) {
+    placeMesh(westStand, new THREE.BoxGeometry(0.28, 3.65, 0.34), mats.bronze, pressX + 5.68, 14.8, bz, false);
+  }
+  const pbVisor = placeMesh(westStand, new THREE.BoxGeometry(1.35, 0.14, 36.2), mats.steel, pressX + 6.15, 16.55, 0);
+  pbVisor.rotation.z = -0.10;
+  for (let mi = -4; mi <= 4; mi++) {
+    const vb = placeMesh(westStand, new THREE.BoxGeometry(1.15, 0.10, 0.10), mats.steel, pressX + 5.95, 16.36, mi * 4.2, false);
+    vb.rotation.z = 0.24;
   }
   const pressSignMat = registerSign('SCHOELLKOPF FIELD', '#111111', '#FFFFFF', 512, 96, 0.35);
   placeMesh(westStand, new THREE.BoxGeometry(0.2, 1.5, 18), pressSignMat, pressX + 5.65, 11.8, 0, false);
@@ -2119,21 +2241,57 @@ export function buildRegion(ctx) {
   placeMesh(lynah, new THREE.BoxGeometry(0.35, 3.8, 22), mats.mullionGlass, -27.15, 12.2, 0, false);
   placeMesh(lynah, new THREE.BoxGeometry(0.35, 3.8, 22), mats.mullionGlass, 27.15, 12.2, 0, false);
 
-  // Carnelian Red fascia trim along roof eaves
+  // Carnelian Red fascia trim along roof eaves + galvanized snow-guard rails & vertical downspouts
   placeMesh(lynah, new THREE.BoxGeometry(55.2, 0.9, 0.6), mats.carnelian, 0, 9.5, 17.2);
   placeMesh(lynah, new THREE.BoxGeometry(55.2, 0.9, 0.6), mats.carnelian, 0, 9.5, -17.2);
+  const sgClipInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.10, 0.36, 0.22), mats.steel, 28);
+  const dsPipeInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.085, 0.085, 9.5, 8), mats.zinc, 14);
+  const dsElbowInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.20, 0.42), mats.zinc, 14);
+  let sgIdx = 0;
+  let dsIdx = 0;
+  for (const side of [-1, 1]) {
+    placeMesh(lynah, new THREE.BoxGeometry(54.6, 0.07, 0.07), mats.zinc, 0, 10.12, side * 17.52, false);
+    placeMesh(lynah, new THREE.BoxGeometry(54.6, 0.07, 0.07), mats.zinc, 0, 10.38, side * 17.46, false);
+    for (let ci = 0; ci < 14; ci++) {
+      gDummy.position.set(-26.0 + ci * 4.0, 10.22, side * 17.48);
+      gDummy.rotation.set(0, 0, 0);
+      gDummy.scale.set(1, 1, 1);
+      gDummy.updateMatrix();
+      sgClipInst.setMatrixAt(sgIdx++, gDummy.matrix);
+    }
+    for (let pi = -3; pi <= 3; pi++) {
+      gDummy.position.set(pi * 8 + 0.68, 4.95, side * 17.34);
+      gDummy.rotation.set(0, 0, 0);
+      gDummy.scale.set(1, 1, 1);
+      gDummy.updateMatrix();
+      dsPipeInst.setMatrixAt(dsIdx, gDummy.matrix);
+      gDummy.position.set(pi * 8 + 0.68, 0.24, side * 17.52);
+      gDummy.rotation.set(side * 0.35, 0, 0);
+      gDummy.updateMatrix();
+      dsElbowInst.setMatrixAt(dsIdx++, gDummy.matrix);
+    }
+  }
+  sgClipInst.instanceMatrix.needsUpdate = true;
+  dsPipeInst.instanceMatrix.needsUpdate = true;
+  dsElbowInst.instanceMatrix.needsUpdate = true;
+  lynah.add(sgClipInst, dsPipeInst, dsElbowInst);
 
   // Projecting West entrance lobby wing flanked by Lynah's signature twin vertical stair towers
   placeMesh(lynah, new THREE.BoxGeometry(6.8, 6.2, 18.5), mats.limestone, -29.8, 3.4, 0);
-  // Casement window strips flanking the entrance door surround (zero overlap)
-  placeMesh(lynah, new THREE.BoxGeometry(0.35, 2.2, 4.8), mats.mullionGlass, -33.25, 4.5, -5.8, false);
-  placeMesh(lynah, new THREE.BoxGeometry(0.35, 2.2, 4.8), mats.mullionGlass, -33.25, 4.5, 5.8, false);
+  // Casement window strips flanking the entrance door surround + carved limestone lintels & projecting sills
+  for (const wz of [-5.8, 5.8]) {
+    placeMesh(lynah, new THREE.BoxGeometry(0.35, 2.2, 4.8), mats.mullionGlass, -33.25, 4.5, wz, false);
+    placeMesh(lynah, new THREE.BoxGeometry(0.56, 0.26, 5.24), mats.creamStone, -33.34, 5.73, wz);
+    placeMesh(lynah, new THREE.BoxGeometry(0.64, 0.20, 5.32), mats.limestone, -33.38, 3.30, wz);
+  }
   placeMesh(lynah, new THREE.BoxGeometry(7.6, 0.65, 19.6), mats.carnelian, -29.8, 6.75, 0);
   for (const sz of [-11.4, 11.4]) {
     placeMesh(lynah, new THREE.BoxGeometry(5.6, 11.4, 4.6), mats.redBrick, -29.6, 5.9, sz);
     placeMesh(lynah, new THREE.BoxGeometry(6.0, 0.65, 5.0), mats.limestone, -29.6, 11.8, sz);
-    // Tall multi-paned stair tower glass strip
+    // Tall multi-paned stair tower glass strip + carved limestone lintel & sill
     placeMesh(lynah, new THREE.BoxGeometry(0.32, 7.8, 2.2), mats.mullionGlass, -32.45, 6.0, sz, false);
+    placeMesh(lynah, new THREE.BoxGeometry(0.52, 0.28, 2.66), mats.creamStone, -32.54, 10.04, sz);
+    placeMesh(lynah, new THREE.BoxGeometry(0.58, 0.22, 2.74), mats.limestone, -32.58, 1.99, sz);
   }
 
   // Grounded West entrance stoop (granite steps, bronze handrails, recessed glazed lobby doors, bike rack)
@@ -2158,7 +2316,25 @@ export function buildRegion(ctx) {
   const lynahRackY = getH(lynahX - 36.5, lynahZ - 11.5) - lynahY;
   addBikeRack(lynah, -36.5, lynahRackY, -11.5, Math.PI / 2, 6, mats.steel, mats.concrete);
   const lynahBenchY = getH(lynahX - 36.2, lynahZ + 11.5) - lynahY;
-  addBench(lynah, -36.2, lynahBenchY, 11.5, Math.PI / 2, mats.wood, mats.jetBlack);
+  // Grounded granite bench plinth sunk -0.35m below lynahBenchY
+  placeMesh(lynah, new THREE.BoxGeometry(1.12, 0.42, 2.48), mats.graniteStep, -36.2, lynahBenchY - 0.14, 11.5);
+  addBench(lynah, -36.2, lynahBenchY + 0.06, 11.5, Math.PI / 2, mats.wood, mats.jetBlack);
+  // Low wrought-iron ticket queue rail beside West entrance stoop
+  for (const qz of [4.65, 6.35]) {
+    const qy0 = getH(lynahX - 35.6, lynahZ + qz) - lynahY;
+    const qy1 = getH(lynahX - 38.4, lynahZ + qz) - lynahY;
+    const qLen = Math.hypot(2.8, qy1 - qy0);
+    const qSlope = Math.atan2(qy0 - qy1, 2.8);
+    const qTop = placeMesh(lynah, new THREE.BoxGeometry(qLen, 0.05, 0.05), mats.jetBlack, -37.0, (qy0 + qy1) * 0.5 + 0.90, qz, false);
+    qTop.rotation.z = qSlope;
+    const qMid = placeMesh(lynah, new THREE.BoxGeometry(qLen, 0.04, 0.04), mats.jetBlack, -37.0, (qy0 + qy1) * 0.5 + 0.48, qz, false);
+    qMid.rotation.z = qSlope;
+    for (const qx of [-35.6, -37.0, -38.4]) {
+      const py = getH(lynahX + qx, lynahZ + qz) - lynahY;
+      placeMesh(lynah, new THREE.CylinderGeometry(0.032, 0.036, 1.22, 6), mats.jetBlack, qx, py + 0.34, qz, false);
+      placeMesh(lynah, new THREE.SphereGeometry(0.052, 6, 6), mats.bronze, qx, py + 0.96, qz, false);
+    }
+  }
 
   // Glowing "LYNAH RINK · BIG RED HOCKEY" banner on West entrance
   const lynahBannerMat = registerSign('LYNAH RINK · BIG RED HOCKEY', '#B31B1B', '#FFFFFF', 1024, 144, 0.4);
@@ -3030,16 +3206,59 @@ export function buildRegion(ctx) {
     placeMesh(mann, mannEndPierGeo, mats.creamStone, px, 7.9, -23.25);
   }
   const mannLouverGeo = new THREE.BoxGeometry(0.46, 0.08, 3.45);
+  const mannLouverYs = [7.35, 8.0, 8.65, 11.85, 12.5, 13.15];
+  const mannBrkInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.62, 0.14, 0.08), mats.zinc, 8 * mannLouverYs.length * 2);
+  const mannTieInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 1.56, 0.06), mats.zinc, 8 * 2 * 2);
+  const mannSillInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.14, 3.66), mats.limestone, 8 * 2);
+  let mbIdx = 0;
+  let mtIdx = 0;
+  let msIdx = 0;
   for (let bi = -4; bi < 4; bi++) {
     const lz = (bi + 0.5) * 4.75;
-    for (const ly of [7.35, 8.0, 8.65, 11.85, 12.5, 13.15]) {
+    for (const ly of mannLouverYs) {
       placeMesh(mann, mannLouverGeo, mats.zinc, -12.52, ly, lz, false);
+      for (const ez of [-1.74, 1.74]) {
+        gDummy.position.set(-12.44, ly, lz + ez);
+        gDummy.rotation.set(0, 0, 0);
+        gDummy.scale.set(1, 1, 1);
+        gDummy.updateMatrix();
+        mannBrkInst.setMatrixAt(mbIdx++, gDummy.matrix);
+      }
+    }
+    for (const ty of [8.0, 12.5]) {
+      for (const tz of [-1.1, 1.1]) {
+        gDummy.position.set(-12.70, ty, lz + tz);
+        gDummy.rotation.set(0, 0, 0);
+        gDummy.scale.set(1, 1, 1);
+        gDummy.updateMatrix();
+        mannTieInst.setMatrixAt(mtIdx++, gDummy.matrix);
+      }
+    }
+    // Carved limestone window-sill drip-edges along West reading-room windows
+    for (const sy of [6.52, 11.02]) {
+      gDummy.position.set(-12.36, sy, lz);
+      gDummy.rotation.set(0, 0, 0);
+      gDummy.scale.set(1, 1, 1);
+      gDummy.updateMatrix();
+      mannSillInst.setMatrixAt(msIdx++, gDummy.matrix);
     }
   }
+  mannBrkInst.instanceMatrix.needsUpdate = true;
+  mannTieInst.instanceMatrix.needsUpdate = true;
+  mannSillInst.instanceMatrix.needsUpdate = true;
+  mann.add(mannBrkInst, mannTieInst, mannSillInst);
 
   // Monumental West Ag Quad entrance canopy, recessed 2-story glazed atrium, backlit soffit strips, steps & bike rack
   placeMesh(mann, new THREE.BoxGeometry(0.55, 8.6, 11.8), mats.darkBronzeSpandrel, -12.05, 4.7, 0, false);
   placeMesh(mann, new THREE.BoxGeometry(0.32, 4.2, 10.6), mats.mullionGlass, -12.22, 6.8, 0, false);
+  // Dark-bronze vestibule transom muntins beneath West entrance canopy & across upper atrium glazing
+  placeMesh(mann, new THREE.BoxGeometry(0.14, 0.14, 10.8), mats.darkBronzeSpandrel, -12.38, 3.45, 0, false);
+  for (const ty of [5.85, 7.75]) {
+    placeMesh(mann, new THREE.BoxGeometry(0.14, 0.12, 10.7), mats.darkBronzeSpandrel, -12.40, ty, 0, false);
+  }
+  for (let mz = -4.5; mz <= 4.51; mz += 1.5) {
+    placeMesh(mann, new THREE.BoxGeometry(0.12, 0.92, 0.08), mats.darkBronzeSpandrel, -12.38, 3.88, mz, false);
+  }
   placeMesh(mann, new THREE.BoxGeometry(5.6, 0.55, 16.4), mats.creamStone, -14.6, 4.75, 0);
   placeMesh(mann, new THREE.BoxGeometry(5.8, 0.35, 16.6), mats.carnelian, -14.6, 4.35, 0);
   // Warm backlit canopy soffit strips beneath West entrance canopy (0 PointLights)
@@ -3077,9 +3296,41 @@ export function buildRegion(ctx) {
   addPlanter(mann, -16.2, getH(mannX - 16.2, mannZ - 9.2) - mannY, -9.2, 1.8, 2.4, mats.limestone, mats.soil, mats.foliage);
   addPlanter(mann, -16.2, getH(mannX - 16.2, mannZ + 9.2) - mannY, 9.2, 1.8, 2.4, mats.limestone, mats.soil, mats.foliage);
   const mannBenchY = getH(mannX - 19.2, mannZ - 8.5) - mannY;
-  addBench(mann, -19.2, mannBenchY, -8.5, Math.PI / 2, mats.wood, mats.jetBlack);
+  // Grounded granite plinth pad sunk -0.35m below local terrain beneath West terrace bench
+  placeMesh(mann, new THREE.BoxGeometry(1.12, 0.42, 2.48), mats.graniteStep, -19.2, mannBenchY - 0.14, -8.5);
+  addBench(mann, -19.2, mannBenchY + 0.06, -8.5, Math.PI / 2, mats.wood, mats.jetBlack);
   const mannRackY = getH(mannX - 19.5, mannZ + 9.5) - mannY;
   addBikeRack(mann, -19.5, mannRackY, 9.5, Math.PI / 2, 7, mats.steel, mats.concrete);
+  // Wrought-iron bike-corral rail framing the West Ag Quad bike rack (posts sunk -0.35m below getH)
+  const corralSegs = [
+    [-21.2, 7.2, -17.8, 7.2],
+    [-21.2, 11.8, -17.8, 11.8],
+    [-21.2, 7.2, -21.2, 11.8],
+  ];
+  for (const [x0, z0, x1, z1] of corralSegs) {
+    const y0 = getH(mannX + x0, mannZ + z0) - mannY;
+    const y1 = getH(mannX + x1, mannZ + z1) - mannY;
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    const yaw = Math.atan2(dx, dz);
+    const pitch = Math.atan2(y1 - y0, len);
+    for (const hOff of [0.38, 0.86]) {
+      const rBar = placeMesh(mann, new THREE.BoxGeometry(0.05, 0.05, Math.hypot(len, y1 - y0)), mats.jetBlack, (x0 + x1) * 0.5, (y0 + y1) * 0.5 + hOff, (z0 + z1) * 0.5, false);
+      rBar.rotation.order = 'YXZ';
+      rBar.rotation.y = yaw;
+      rBar.rotation.x = -pitch;
+    }
+    const posts = 3;
+    for (let pi = 0; pi < posts; pi++) {
+      const t = pi / (posts - 1);
+      const px = x0 + dx * t;
+      const pz = z0 + dz * t;
+      const py = getH(mannX + px, mannZ + pz) - mannY;
+      placeMesh(mann, new THREE.CylinderGeometry(0.032, 0.036, 1.24, 6), mats.jetBlack, px, py + 0.27, pz, false);
+      placeMesh(mann, new THREE.SphereGeometry(0.05, 6, 6), mats.bronze, px, py + 0.90, pz, false);
+    }
+  }
 
   // Mann Library entrance garden beds & benches framing the approach walk (clear for |z| < 5)
   const mannBedShrubGeo = new THREE.DodecahedronGeometry(0.55, 0);
@@ -3099,8 +3350,11 @@ export function buildRegion(ctx) {
       sh.scale.set(0.95, 0.78, 1.0);
     }
   }
-  addBench(mann, -22.5, getH(mannX - 22.5, mannZ - 7.5) - mannY, -7.5, 0, mats.wood, mats.jetBlack);
-  addBench(mann, -22.5, getH(mannX - 22.5, mannZ + 7.5) - mannY, 7.5, Math.PI, mats.wood, mats.jetBlack);
+  for (const [bx, bz, rot] of [[-22.5, -7.5, 0], [-22.5, 7.5, Math.PI]]) {
+    const by = getH(mannX + bx, mannZ + bz) - mannY;
+    placeMesh(mann, new THREE.BoxGeometry(2.48, 0.42, 1.12), mats.graniteStep, bx, by - 0.14, bz);
+    addBench(mann, bx, by + 0.06, bz, rot, mats.wood, mats.jetBlack);
+  }
 
   anchors.mannLibrary = new THREE.Vector3(mannX, mannY, mannZ);
 
@@ -3207,7 +3461,36 @@ export function buildRegion(ctx) {
     placeMesh(porte, new THREE.DodecahedronGeometry(0.34, 0), mats.foliage, -3.9, uy + 1.12, uz, false);
   }
 
-  // 4 steel canopy columns sunk -1.8m into terrain-grounded granite curb islands with bronze trim collars
+  // Grounded dark-bronze valet podium & velvet-rope stanchion rail on median granite arrival island (x=-3.9, z=±1.9)
+  {
+    const vpX = -3.15;
+    const vpZ = 1.9;
+    const vpG = pGy(vpX, vpZ);
+    placeMesh(porte, new THREE.BoxGeometry(0.76, 0.54, 0.72), mats.graniteStep, vpX, vpG - 0.12, vpZ);
+    placeMesh(porte, new THREE.BoxGeometry(0.58, 1.06, 0.52), mats.darkBronzeSpandrel, vpX, vpG + 0.66, vpZ);
+    const vpTop = placeMesh(porte, new THREE.BoxGeometry(0.68, 0.08, 0.60), mats.bronze, vpX, vpG + 1.22, vpZ, false);
+    vpTop.rotation.z = 0.16;
+    // Velvet-rope stanchion rails flanking median arrival island at z=±1.9
+    for (const sz of [-1.9, 1.9]) {
+      const sPosts = [-4.65, -3.9, -3.15];
+      for (const spx of sPosts) {
+        if (sz > 0 && Math.abs(spx - vpX) < 0.2) continue;
+        const sg = pGy(spx, sz);
+        placeMesh(porte, new THREE.CylinderGeometry(0.14, 0.16, 0.06, 8), mats.bronze, spx, sg + 0.18, sz, false);
+        placeMesh(porte, new THREE.CylinderGeometry(0.03, 0.034, 0.92, 8), mats.bronze, spx, sg + 0.64, sz, false);
+        placeMesh(porte, new THREE.SphereGeometry(0.055, 6, 6), mats.bronze, spx, sg + 1.12, sz, false);
+      }
+      const rEndX = sz > 0 ? -3.9 : -3.15;
+      const rMidX = (-4.65 + rEndX) * 0.5;
+      const rSpan = Math.abs(rEndX - (-4.65));
+      const rg0 = pGy(-4.65, sz);
+      const rg1 = pGy(rEndX, sz);
+      const rope = placeMesh(porte, new THREE.CylinderGeometry(0.028, 0.028, Math.hypot(rSpan, rg1 - rg0), 6), mats.carnelian, rMidX, (rg0 + rg1) * 0.5 + 0.96, sz, false);
+      rope.rotation.z = Math.PI / 2 + Math.atan2(rg1 - rg0, rSpan);
+    }
+  }
+
+  // 4 steel canopy columns sunk -1.8m into terrain-grounded granite curb islands with flanged gusset capitals & bolted bronze baseplate rings
   for (const [px, pz] of [
     [-3.8, -6.2],
     [-3.8, 6.2],
@@ -3218,8 +3501,16 @@ export function buildRegion(ctx) {
     const colBot = cg - 1.8;
     const colH = 5.55 - colBot;
     placeMesh(porte, new THREE.CylinderGeometry(0.28, 0.34, colH, 10), mats.steel, px, colBot + colH / 2, pz);
+    // Flanged steel beam-to-column gusset capital at y≈5.22
+    placeMesh(porte, new THREE.BoxGeometry(0.92, 0.14, 0.92), mats.steel, px, 5.22, pz);
+    placeMesh(porte, new THREE.BoxGeometry(0.76, 0.36, 0.14), mats.steel, px, 5.02, pz, false);
+    placeMesh(porte, new THREE.BoxGeometry(0.14, 0.36, 0.76), mats.steel, px, 5.02, pz, false);
     placeMesh(porte, new THREE.CylinderGeometry(0.62, 0.68, 2.0, 10), mats.graniteStep, px, cg - 0.78, pz);
-    placeMesh(porte, new THREE.CylinderGeometry(0.66, 0.66, 0.1, 12), mats.bronze, px, cg + 0.24, pz, false);
+    // Bolted bronze baseplate ring seated at pGy(px, pz)+0.26
+    placeMesh(porte, new THREE.CylinderGeometry(0.48, 0.52, 0.08, 12), mats.bronze, px, cg + 0.26, pz, false);
+    for (const [bx, bz] of [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]]) {
+      placeMesh(porte, new THREE.CylinderGeometry(0.032, 0.032, 0.09, 6), mats.steel, px + bx, cg + 0.31, pz + bz, false);
+    }
   }
 
   // Terrain-grounded curved circular granite arrival curbing & drop-off apron along the East Ave slope
@@ -3290,7 +3581,17 @@ export function buildRegion(ctx) {
   }
   placeMesh(revGroup, new THREE.BoxGeometry(2.55, 2.75, 0.06), mats.mullionGlass, 0, 1.48, 0, false);
   placeMesh(revGroup, new THREE.BoxGeometry(0.06, 2.75, 2.55), mats.mullionGlass, 0, 1.48, 0, false);
+  // Brass push-bars on revolving door wings + kickplates & vertical pull-handles on flanking lobby doors
+  placeMesh(revGroup, new THREE.BoxGeometry(2.42, 0.06, 0.12), mats.bronze, 0, 1.15, 0, false);
+  placeMesh(revGroup, new THREE.BoxGeometry(0.12, 0.06, 2.42), mats.bronze, 0, 1.15, 0, false);
   porte.add(revGroup);
+  for (const dz of [-1.95, 1.95]) {
+    placeMesh(porte, new THREE.BoxGeometry(0.06, 0.34, 0.92), mats.bronze, 4.24, 0.66, dz, false);
+    placeMesh(porte, new THREE.CylinderGeometry(0.024, 0.024, 0.72, 8), mats.bronze, 4.14, 1.62, dz - Math.sign(dz) * 0.26, false);
+    for (const hy of [1.30, 1.94]) {
+      placeMesh(porte, new THREE.BoxGeometry(0.12, 0.04, 0.04), mats.bronze, 4.20, hy, dz - Math.sign(dz) * 0.26, false);
+    }
+  }
 
   // Grounded bronze-trimmed valet podium beside the drop-off lane
   const valG = pGy(1.85, -4.4);
@@ -5305,6 +5606,13 @@ export function buildRegion(ctx) {
       const vz = -5.85;
       const footY = getH(bgx + vx, bgz + vz) - bgy;
       placeMesh(botanic, new THREE.BoxGeometry(0.75, 1.2, 0.75), mats.warmStone, vx, footY - 0.3, vz);
+      // Dark-steel pin-joint clevis shoe, anchor baseplate & bronze clevis pin at footY+0.25
+      placeMesh(botanic, new THREE.BoxGeometry(0.58, 0.07, 0.58), mats.steel, vx, footY + 0.31, vz, false);
+      for (const ez of [-0.14, 0.14]) {
+        placeMesh(botanic, new THREE.BoxGeometry(0.34, 0.34, 0.06), mats.steel, vx, footY + 0.48, vz + ez, false);
+      }
+      const cPin = placeMesh(botanic, new THREE.CylinderGeometry(0.055, 0.055, 0.38, 8), mats.bronze, vx, footY + 0.50, vz, false);
+      cPin.rotation.x = Math.PI / 2;
       const basePt = new THREE.Vector3(vx, footY + 0.25, vz);
       for (const side of [-1, 1]) {
         const topPt = new THREE.Vector3(vx + side * 0.95, 7.25, vz);
@@ -5316,6 +5624,52 @@ export function buildRegion(ctx) {
         strut.receiveShadow = true;
         botanic.add(strut);
       }
+    }
+
+    // Copper rainwater scuppers & vertical rain-chain drops at cantilevered roof corners (x=±12.1, z=-6.9)
+    const rcCupGeo = new THREE.CylinderGeometry(0.11, 0.045, 0.16, 8);
+    for (const sx of [-12.1, 12.1]) {
+      const sz = -6.9;
+      placeMesh(botanic, new THREE.BoxGeometry(0.32, 0.24, 0.58), mats.copper, sx, 7.42, sz - 0.18);
+      const rcG = getH(bgx + sx, bgz + sz - 0.36) - bgy;
+      const rcTop = 7.30;
+      const rcBot = rcG + 0.12;
+      const rcH = Math.max(0.8, rcTop - rcBot);
+      placeMesh(botanic, new THREE.CylinderGeometry(0.018, 0.018, rcH, 6), mats.copper, sx, (rcTop + rcBot) * 0.5, sz - 0.36, false);
+      const cupCount = Math.max(3, Math.floor(rcH / 0.42));
+      const cupInst = new THREE.InstancedMesh(rcCupGeo, mats.copper, cupCount);
+      for (let ci = 0; ci < cupCount; ci++) {
+        const cy = rcTop - 0.18 - (ci / Math.max(1, cupCount - 1)) * (rcH - 0.32);
+        gDummy.position.set(sx, cy, sz - 0.36);
+        gDummy.rotation.set(0, 0, 0);
+        gDummy.scale.set(1, 1, 1);
+        gDummy.updateMatrix();
+        cupInst.setMatrixAt(ci, gDummy.matrix);
+      }
+      cupInst.instanceMatrix.needsUpdate = true;
+      botanic.add(cupInst);
+      // Grounded stone splash basin sunk -0.35m below terrain
+      placeMesh(botanic, new THREE.BoxGeometry(0.76, 0.48, 0.76), mats.warmStone, sx, rcG - 0.11, sz - 0.36);
+      placeMesh(botanic, new THREE.BoxGeometry(0.56, 0.06, 0.56), mats.soil, sx, rcG + 0.14, sz - 0.36, false);
+    }
+
+    // Two dry-laid Finger Lakes stone garden bench plinths & angled cast-bronze botanical bed-marker plaques
+    for (const side of [-1, 1]) {
+      const bx = side * 4.3;
+      const bz = -10.4;
+      const bg = getH(bgx + bx, bgz + bz) - bgy;
+      const bTop = bg + 0.46;
+      const bBot = bg - 0.40;
+      placeScaledBox(botanic, 2.15, bTop - bBot, 0.82, mats.warmStone, bx, (bTop + bBot) * 0.5, bz, 2.0);
+      placeMesh(botanic, new THREE.BoxGeometry(2.30, 0.10, 0.94), mats.creamStone, bx, bTop + 0.05, bz);
+
+      const mx = side * 3.8;
+      const mz = -8.6;
+      const mg = getH(bgx + mx, bgz + mz) - bgy;
+      placeMesh(botanic, new THREE.BoxGeometry(0.26, 0.46, 0.26), mats.warmStone, mx, mg - 0.17, mz);
+      placeMesh(botanic, new THREE.BoxGeometry(0.08, 0.96, 0.08), mats.steel, mx, mg + 0.08, mz, false);
+      const plaque = placeMesh(botanic, new THREE.BoxGeometry(0.46, 0.28, 0.04), mats.bronze, mx, mg + 0.58, mz, false);
+      plaque.rotation.x = -0.62;
     }
 
     // Entrance fascia sign & grounded terrace steps facing Forest Home Dr (-Z)

@@ -384,11 +384,11 @@ export class CampusTerrain {
 
       if (enableShoreFoam) {
         shader.vertexShader =
-          'attribute float aShore;\nattribute float aRapid;\nvarying float vShore;\nvarying float vRapid;\n' +
+          'attribute float aShore;\nattribute float aRapid;\nattribute float aCreek;\nvarying float vShore;\nvarying float vRapid;\nvarying float vCreek;\n' +
           shader.vertexShader;
         shader.vertexShader = shader.vertexShader.replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nvShore = aShore;\nvRapid = aRapid;'
+          '#include <begin_vertex>\nvShore = aShore;\nvRapid = aRapid;\nvCreek = aCreek;'
         );
       } else {
         shader.vertexShader =
@@ -401,7 +401,7 @@ export class CampusTerrain {
       }
 
       shader.fragmentShader =
-        (enableShoreFoam ? '#define USE_SHORE_FOAM\nvarying float vShore;\nvarying float vRapid;\n' : 'varying vec3 vWorldPos;\n') +
+        (enableShoreFoam ? '#define USE_SHORE_FOAM\nvarying float vShore;\nvarying float vRapid;\nvarying float vCreek;\n' : 'varying vec3 vWorldPos;\n') +
         `uniform float uTime;
          uniform float uFlowSpeed;
          uniform vec3 uSkySheen;
@@ -532,6 +532,7 @@ export class CampusTerrain {
            // Dual-octave animated shallow caustic interference web along Beebe Lake and gorge shorelines
            float wCamDist = length( vViewPosition );
            float causticDistFade = smoothstep( 85.0, 28.0, wCamDist );
+           float causticWeb = 0.0;
            if ( causticDistFade > 0.005 && uIceBlend < 0.99 && shallowMask > 0.005 ) {
              float sunElev = max( uSunDir.y, 0.0 );
              vec2 cUv1 = vNormalMapUv * 22.0 + vec2( uTime * 0.95, -uTime * 0.72 ) * uFlowSpeed;
@@ -550,7 +551,7 @@ export class CampusTerrain {
              float cOct2 = abs( sin( cUv2.x + cWarp2.x * 1.15 ) + cos( cUv2.y + cWarp2.y * 1.15 ) );
              float cWeb2 = pow( clamp( 1.0 - cOct2 * 0.5, 0.0, 1.0 ), 3.8 );
 
-             float causticWeb = clamp( cWeb1 * 0.62 + cWeb2 * 0.52 + cWeb1 * cWeb2 * 0.45, 0.0, 1.35 );
+             causticWeb = clamp( cWeb1 * 0.62 + cWeb2 * 0.52 + cWeb1 * cWeb2 * 0.45, 0.0, 1.35 );
              float dayMix = smoothstep( 0.03, 0.28, sunElev );
              vec3 dayCaustic = mix( vec3( 0.24, 0.34, 0.28 ), uGlintColor * 0.42 + vec3( 0.18, 0.16, 0.07 ), 0.55 );
              vec3 nightCaustic = vec3( 0.10, 0.14, 0.18 ) + uSkySheen * 0.14;
@@ -558,6 +559,33 @@ export class CampusTerrain {
              float causticStrength = mix( 0.22, 0.72 + 0.48 * sunElev, dayMix );
              float causticMask = shallowMask * ( 1.0 - wFresnel ) * ( 1.0 - uIceBlend ) * causticDistFade;
              outgoingLight += causticCol * causticWeb * causticStrength * causticMask;
+           }
+           // Submerged pebble-bed depth tinting in shallow Fall Creek / Cascadilla margins and clear pools
+           if ( vCreek > 0.05 && shallowMask > 0.005 && uIceBlend < 0.99 && wCamDist < 75.0 ) {
+             vec2 pebbleFoot = fwidth( vNormalMapUv );
+             float pebbleFootMax = max( pebbleFoot.x, pebbleFoot.y );
+             float pebbleDistFade = smoothstep( 75.0, 22.0, wCamDist );
+             float pebbleFade1 = ( 1.0 - smoothstep( 0.012, 0.052, pebbleFootMax ) ) * pebbleDistFade;
+             float pebbleFade2 = ( 1.0 - smoothstep( 0.005, 0.024, pebbleFootMax ) ) * pebbleDistFade;
+             float pebbleMask = vCreek * shallowMask * ( 1.0 - wFresnel ) * ( 1.0 - uIceBlend ) * pebbleDistFade;
+             vec2 bedUv = vNormalMapUv;
+             #ifdef USE_NORMALMAP_TANGENTSPACE
+               bedUv += ( mapN1.xy + mapN2.xy ) * 0.012;
+             #endif
+             vec2 cobbleUv = bedUv * 26.0;
+             vec3 ch = rippleHash( floor( cobbleUv ) );
+             vec2 cobbleD = fract( cobbleUv ) - ( 0.25 + ch.yz * 0.50 );
+             float cobbleShape = 1.0 - smoothstep( 0.16, 0.44, length( cobbleD * vec2( 1.0, 1.25 ) ) );
+             float bedPatch = mix( 0.5, iceNoise( bedUv * 9.5 + 1.4 ), pebbleFade1 );
+             float shaleFine = mix( 0.5, iceNoise( bedUv * 64.0 + 3.7 ), pebbleFade2 );
+             vec3 pebbleCol = mix( vec3( 0.18, 0.20, 0.16 ), vec3( 0.42, 0.34, 0.21 ), clamp( bedPatch * 0.55 + ch.x * 0.45, 0.0, 1.0 ) );
+             pebbleCol = mix( pebbleCol, vec3( 0.34, 0.38, 0.34 ), cobbleShape * pebbleFade1 * 0.48 );
+             pebbleCol *= 0.84 + 0.32 * shaleFine;
+             float bedDepth = clamp( 1.0 - vShore, 0.0, 1.0 ) * 1.45;
+             vec3 bedBeer = exp( -vec3( 0.92, 0.48, 0.28 ) * bedDepth );
+             vec3 bedTint = mix( vec3( 0.94, 0.86, 0.58 ), vec3( 0.46, 0.72, 0.58 ), smoothstep( 0.15, 0.85, bedDepth ) );
+             pebbleCol *= bedBeer * bedTint * ( 0.78 + 0.52 * causticWeb ) * ( 0.45 + 0.55 * uFoamLight );
+             outgoingLight = mix( outgoingLight, pebbleCol, clamp( pebbleMask * ( 0.42 + 0.24 * pebbleFade1 ), 0.0, 0.62 ) );
            }
            float foamWave = sin( vShore * 14.0 - uTime * 2.2 * uFlowSpeed + sin( vNormalMapUv.x * 9.0 + vNormalMapUv.y * 7.0 ) * 1.8 );
            float foamBand = smoothstep( 0.35, 0.92, foamWave ) * smoothstep( 0.52, 0.97, vShore );
@@ -583,6 +611,26 @@ export class CampusTerrain {
            }
            vec3 foamCol = mix( vec3( 0.86, 0.93, 0.98 ), uSkySheen * 1.15 + vec3( 0.35 ), 0.38 ) * uFoamLight;
            outgoingLight = mix( outgoingLight, foamCol, shoreFoam * 0.72 );
+           // Animated shallow creek foam-ribbons drifting downstream along eddy banks and below rapids/plunge pools
+           if ( vCreek > 0.05 && iceShelf < 0.99 ) {
+             vec2 foamFoot = fwidth( vNormalMapUv );
+             float foamFootMax = max( foamFoot.x, foamFoot.y );
+             float ribbonAA = 1.0 - smoothstep( 0.035, 0.14, foamFootMax );
+             float cFlow = uFlowSpeed * ( 0.75 + 0.65 * vRapid );
+             vec2 fUv1 = vec2( vNormalMapUv.x * 5.2, vNormalMapUv.y * 1.45 - uTime * 0.48 * cFlow );
+             vec2 fWarp = vec2(
+               iceNoise( vec2( vNormalMapUv.x * 3.4 + 2.1, vNormalMapUv.y * 1.15 - uTime * 0.32 * cFlow ) ) - 0.5,
+               iceNoise( vec2( vNormalMapUv.x * 4.8 - 5.3, vNormalMapUv.y * 1.85 - uTime * 0.56 * cFlow ) ) - 0.5
+             );
+             float fil1 = 1.0 - abs( iceNoise( fUv1 + fWarp * 1.15 ) * 2.0 - 1.0 );
+             float fil2 = 1.0 - abs( iceNoise( vec2( vNormalMapUv.x * 11.4 + 3.7, vNormalMapUv.y * 3.1 - uTime * 0.78 * cFlow ) + fWarp * 0.85 ) * 2.0 - 1.0 );
+             float lace = smoothstep( 0.62, 0.93, fil1 ) * 0.64 + smoothstep( 0.68, 0.95, fil2 ) * 0.46;
+             float eddyBank = smoothstep( 0.18, 0.62, vShore ) * ( 1.0 - smoothstep( 0.86, 1.0, vShore ) * 0.35 );
+             float plungeTrail = smoothstep( 0.04, 0.48, vRapid );
+             float ribbonZone = clamp( eddyBank * 0.72 + plungeTrail * 0.85 + 0.14, 0.0, 1.0 );
+             float creekFoamRibbon = clamp( lace * ribbonZone * vCreek * ( 1.0 - iceShelf ) * ( 0.35 + 0.65 * ribbonAA ), 0.0, 0.88 );
+             outgoingLight = mix( outgoingLight, foamCol, creekFoamRibbon * 0.78 );
+           }
            if ( vRapid > 0.01 ) {
              float rFlow = uFlowSpeed * ( 0.85 + 0.45 * vRapid );
              vec2 rStreakUv = vec2( vNormalMapUv.x * 7.5, vNormalMapUv.y * 2.8 - uTime * 0.95 * rFlow );
@@ -957,16 +1005,18 @@ export class CampusTerrain {
 
     // 3) Carve masks + proximity seeds
     this.wetLevel = new Map();
-    const markWater = (idx, level) => {
+    this.wetCreek = new Set();
+    const markWater = (idx, level, isCreek = false) => {
       if (this.wetLevel.has(idx)) return;
       this.wetLevel.set(idx, level);
+      if (isCreek) this.wetCreek.add(idx);
       this.waterDist[idx] = 0;
       this.carveY[idx] = Math.min(this.carveY[idx], level - 0.55);
     };
     // Nodes standing well above the water inside a mapped polygon are dry bank/ledges: never carve or flood them
     const BANK_CLEARANCE = 1.2;
-    for (const lake of this.lakes) for (const n of lake.nodes) if (n.h <= lake.level + BANK_CLEARANCE) markWater(n.idx, lake.level);
-    for (const rb of this.riverbanks) for (const n of rb.nodes) if (n.h <= n.level + BANK_CLEARANCE) markWater(n.idx, n.level);
+    for (const lake of this.lakes) for (const n of lake.nodes) if (n.h <= lake.level + BANK_CLEARANCE) markWater(n.idx, lake.level, false);
+    for (const rb of this.riverbanks) for (const n of rb.nodes) if (n.h <= n.level + BANK_CLEARANCE) markWater(n.idx, n.level, true);
     for (const s of this.streams) {
       const r = s.halfW;
       s.pts.forEach((p, i) => {
@@ -1518,7 +1568,7 @@ export class CampusTerrain {
 
   // Per-pixel Devonian shale (Genesee Group / Ithaca Formation) strata on steep faces; gentle ground keeps its turf
   _patchTerrainMaterial(mat) {
-    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v10';
+    mat.customProgramCacheKey = () => 'cornell-terrain-strata-v11';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._terrainUniforms.uTime;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
@@ -1787,6 +1837,41 @@ export class CampusTerrain {
            porosityRim = smoothstep(0.05, 0.18, puddle) * (1.0 - smoothstep(0.24, 0.38, puddle));
            diffuseColor.rgb *= 1.0 - wetAmount * (1.0 - rockMask) * (0.09 + 0.19 * porosityRim + 0.28 * puddle);
          }
+         // fwidth-filtered curb-edge and asphalt-shoulder micro-wear (gutter silt, crushed bluestone grit, rain-wet capillary pooling)
+         float tRoughDistFade = 1.0 - smoothstep(26.0, 55.0, terrainDist);
+         float tGrainFade1 = (1.0 - smoothstep(0.06, 0.24, terrainFoot)) * tRoughDistFade;
+         float tGrainFade2 = (1.0 - smoothstep(0.02, 0.10, terrainFoot)) * tRoughDistFade;
+         float bankMask = smoothstep(0.75, 0.96, rockUp);
+         float curbTransition = bankMask * (1.0 - smoothstep(0.96, 0.998, rockUp));
+         float shoulderMask = clamp(borderZone + (walkwaySlope * 0.65 + curbTransition * 0.45) * (1.0 - rockMask) * (1.0 - uSnowBlend), 0.0, 1.0);
+         float shoulderGrit = 0.5;
+         float shoulderFleck = 0.0;
+         float curbWetPool = 0.0;
+         if (shoulderMask > 0.005 && uSnowBlend < 0.99) {
+           float sDryGate = 1.0 - uSnowBlend;
+           float siltNoise = groundNoise(vWorldPos.xz * 0.52 + 6.4) * 0.58
+             + mix(0.5, groundNoise(vWorldPos.xz * 2.4 - 11.2), tGrainFade1) * 0.42;
+           float seamMask = clamp((walkwaySlope * 0.85 + curbTransition * 0.72) * (1.0 - rockMask), 0.0, 1.0) * sDryGate;
+           float gutterSilt = smoothstep(0.32, 0.82, siltNoise) * seamMask;
+           vec3 siltCol = ${glslColor('#3a3730')} * mix(vec3(1.0), vec3(0.68, 0.70, 0.73), wetAmount);
+           diffuseColor.rgb = mix(diffuseColor.rgb, siltCol, gutterSilt * (0.28 + 0.18 * wetAmount));
+           diffuseColor.rgb *= 1.0 - seamMask * (0.10 + 0.12 * siltNoise) * sDryGate;
+           float gCoarse = mix(0.5, groundNoise(vWorldPos.xz * 7.5 + 8.9), tGrainFade1);
+           float gFine = mix(0.5, groundNoise(vWorldPos.xz * 19.5 - 3.4), tGrainFade2);
+           shoulderGrit = clamp(gCoarse * 0.55 + gFine * 0.45, 0.0, 1.0);
+           shoulderFleck = smoothstep(0.64, 0.88, gFine) * tGrainFade2;
+           vec3 bluestoneChip = mix(${glslColor('#6c747e')}, ${glslColor('#98968a')}, gCoarse);
+           vec3 mineralDust = ${glslColor('#787162')};
+           vec3 gritCol = mix(mineralDust, bluestoneChip, smoothstep(0.42, 0.78, gCoarse));
+           gritCol *= mix(vec3(1.0), vec3(0.62, 0.65, 0.70), wetAmount);
+           diffuseColor.rgb = mix(diffuseColor.rgb, gritCol, shoulderMask * (0.12 * tGrainFade1 + 0.34 * shoulderFleck) * sDryGate);
+           if (uRainWet > 0.01) {
+             float poolNoise = groundNoise(vWorldPos.xz * 0.36 + 14.7) * 0.60
+               + mix(0.5, groundNoise(vWorldPos.xz * 1.65 - 3.8), tGrainFade1) * 0.40;
+             curbWetPool = smoothstep(0.30, 0.72, poolNoise) * clamp(shoulderMask * 0.75 + seamMask * 0.65, 0.0, 1.0) * wetAmount;
+             diffuseColor.rgb *= 1.0 - curbWetPool * 0.24;
+           }
+         }
          // Dark capillary-rise wet stone/bank rim within 0..2.2m of Beebe Lake & gorge waterlines (active even in clear weather)
          float waterDistM = vWaterDist * 8.0;
          float rimNoise = groundNoise(vWorldPos.xz * 0.48 + 4.3) * 0.62
@@ -1812,8 +1897,6 @@ export class CampusTerrain {
          float microSmooth = clamp((1.0 - microRough) * (1.0 - rockMask * 0.35) + puddle * 0.45 + rockMask * 0.18 + capillaryRim * 0.36, 0.0, 1.0);
          float snowCrest = 0.0;
          if (uSnowBlend > 0.005) {
-           float bankMask = smoothstep(0.75, 0.96, rockUp);
-           float curbTransition = bankMask * (1.0 - smoothstep(0.96, 0.998, rockUp));
            vec2 sWind = vec2(0.82, 0.57);
            vec2 sCross = vec2(-0.57, 0.82);
            float uAlong = dot(vWorldPos.xz, sWind);
@@ -1838,9 +1921,6 @@ export class CampusTerrain {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         float tRoughDistFade = 1.0 - smoothstep(26.0, 55.0, terrainDist);
-         float tGrainFade1 = (1.0 - smoothstep(0.06, 0.24, terrainFoot)) * tRoughDistFade;
-         float tGrainFade2 = (1.0 - smoothstep(0.02, 0.10, terrainFoot)) * tRoughDistFade;
          float tBaseRough = mix(0.86, 0.96, microRough);
          // Exposed Devonian bluestone micro-facets on steep cliff rockMask
          if (rockMask > 0.005) {
@@ -1855,18 +1935,14 @@ export class CampusTerrain {
            rStoneRough = mix(rStoneRough, mix(0.46, 0.62, rGrain1), rFleck * 0.80);
            tBaseRough = mix(tBaseRough, rStoneRough, rockMask);
          }
-         // Compacted path / asphalt-edge gravel shoulders (borderZone & walkwaySlope)
-         float shoulderMask = clamp(borderZone + walkwaySlope * (1.0 - rockMask) * (1.0 - uSnowBlend) * 0.65, 0.0, 1.0);
+         // Compacted path / asphalt-edge gravel shoulders (borderZone, walkwaySlope, curbTransition)
          if (shoulderMask > 0.005) {
-           float gAggregate = mix(0.5, groundNoise(vWorldPos.xz * 7.5 + 8.9), tGrainFade1);
-           float gPebble = mix(0.5, groundNoise(vWorldPos.xz * 19.5 - 3.4), tGrainFade2);
-           float gSpark = smoothstep(0.64, 0.87, gPebble) * tGrainFade2;
-           float gRough = mix(0.80, 0.95, gAggregate * 0.55 + gPebble * 0.45);
-           gRough = mix(gRough, mix(0.44, 0.60, gAggregate), gSpark * 0.78);
-           tBaseRough = mix(tBaseRough, gRough, shoulderMask * 0.85);
+           float gRough = mix(0.84, 0.97, shoulderGrit);
+           gRough = mix(gRough, mix(0.36, 0.54, shoulderGrit), shoulderFleck * 0.86);
+           tBaseRough = mix(tBaseRough, gRough, shoulderMask * 0.88);
          }
-         float tWetMask = clamp(max(wetAmount * (0.55 + 0.45 * puddle), capillaryRim * 0.82), 0.0, 1.0);
-         float tWetRough = mix(0.32, 0.14, clamp(puddle * wetAmount + capillaryRim * 0.45, 0.0, 1.0));
+         float tWetMask = clamp(max(max(wetAmount * (0.55 + 0.45 * puddle), capillaryRim * 0.82), curbWetPool * 0.92), 0.0, 1.0);
+         float tWetRough = mix(0.32, 0.12, clamp(puddle * wetAmount + capillaryRim * 0.45 + curbWetPool * 0.68, 0.0, 1.0));
          roughnessFactor = mix(tBaseRough, tWetRough, tWetMask);
          if (hoarfrostRim > 0.005) {
            roughnessFactor = mix(roughnessFactor, 0.38, hoarfrostRim * 0.65);
@@ -1932,11 +2008,12 @@ export class CampusTerrain {
              float cliffCrev = rockMask > 0.01
                ? smoothstep(0.76, 0.98, abs(sin((vWorldPos.y + vWorldPos.x * 0.012 - vWorldPos.z * 0.008) * 2.1)))
                : 0.0;
-             float dampFilm = (0.11 + 0.10 * porosityRim + (0.14 + 0.24 * cliffCrev) * rockMask) * (0.85 + 0.30 * microSmooth);
-             outgoingLight = mix(outgoingLight, mirrorHorizon * (0.82 + 0.24 * directLit), clamp(schlickFresnel * puddle * wetAmount * 0.72, 0.0, 0.76));
+             float dampFilm = (0.11 + 0.10 * porosityRim + 0.18 * curbWetPool + (0.14 + 0.24 * cliffCrev) * rockMask) * (0.85 + 0.30 * microSmooth);
+             float wetMirrorMask = max(puddle * wetAmount, curbWetPool * 0.86);
+             outgoingLight = mix(outgoingLight, mirrorHorizon * (0.82 + 0.24 * directLit), clamp(schlickFresnel * wetMirrorMask * 0.72, 0.0, 0.76));
              outgoingLight += mirrorHorizon * dampGrazing * dampFilm * wetAmount;
-             float puddleSpec = pow(wNdotH, 96.0) * puddle * 1.15;
-             float marginSpec = pow(wNdotH, 28.0) * (0.32 * (1.0 - puddle * 0.6) + 0.22 * porosityRim + (0.32 + 0.45 * cliffCrev) * rockMask);
+             float puddleSpec = pow(wNdotH, 96.0) * max(puddle, curbWetPool * 0.88) * 1.15;
+             float marginSpec = pow(wNdotH, 28.0) * (0.32 * (1.0 - puddle * 0.6) + 0.22 * porosityRim + 0.26 * curbWetPool + (0.32 + 0.45 * cliffCrev) * rockMask);
              outgoingLight += mix(mirrorHorizon, vec3(1.0), 0.42) * (puddleSpec + marginSpec)
                * uWetSheenStrength * (0.4 + 0.6 * directLit) * wetAmount;
            }
@@ -1991,7 +2068,7 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
-    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v4', true);
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v5', true);
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
@@ -2037,9 +2114,11 @@ export class CampusTerrain {
     // Lakes, ponds & the Fall Creek riverbank share one DEM-grid water surface: every wet node holds its water level,
     // rim vertices dive just under the bank so the shoreline is the clean terrain/water intersection (no floating lips)
     const levelAt = this.wetLevel;
+    const creekAt = this.wetCreek;
     const positions = [];
     const uvs = [];
     const shores = [];
+    const creeks = [];
     const indices = [];
     const vIndex = new Map();
     const doneCells = new Set();
@@ -2090,23 +2169,32 @@ export class CampusTerrain {
       const z = this.zMin + j * this.cellZ;
       let y = levelAt.get(idx);
       let shore = 0.0;
+      let creek = 0.0;
       if (y === undefined) {
-        let sum = 0, cnt = 0;
+        let sum = 0, cnt = 0, creekCnt = 0;
         for (const [oj, oc] of neighborOffsets) {
           const jj = j + oj, cc = c + oc;
           if (jj < 0 || cc < 0 || jj >= this.rows || cc >= this.cols) continue;
-          const l = levelAt.get(jj * this.cols + cc);
-          if (l !== undefined) { sum += l; cnt++; }
+          const nIdx = jj * this.cols + cc;
+          const l = levelAt.get(nIdx);
+          if (l !== undefined) {
+            sum += l;
+            cnt++;
+            if (creekAt.has(nIdx)) creekCnt++;
+          }
         }
         y = Math.min(sum / Math.max(1, cnt), this._meshY(idx) - 0.25);
         shore = 1.0;
+        creek = creekCnt / Math.max(1, cnt);
       } else {
         shore = shoreByRing[shoreRing.get(idx) || 0];
+        creek = creekAt.has(idx) ? 1.0 : 0.0;
       }
       const k = positions.length / 3;
       positions.push(x, y, z);
       uvs.push(x * WATER_UV_SCALE, z * WATER_UV_SCALE);
       shores.push(shore);
+      creeks.push(creek);
       vIndex.set(idx, k);
       return k;
     };
@@ -2131,6 +2219,7 @@ export class CampusTerrain {
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geo.setAttribute('aShore', new THREE.Float32BufferAttribute(shores, 1));
       geo.setAttribute('aRapid', new THREE.Float32BufferAttribute(new Float32Array(shores.length), 1));
+      geo.setAttribute('aCreek', new THREE.Float32BufferAttribute(creeks, 1));
       geo.setIndex(indices);
       addWater(geo, waterMat);
     }
@@ -2180,8 +2269,11 @@ export class CampusTerrain {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
         geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        const ribbonCreeks = new Float32Array(ribbonShores.length);
+        ribbonCreeks.fill(1.0);
         geo.setAttribute('aShore', new THREE.Float32BufferAttribute(ribbonShores, 1));
         geo.setAttribute('aRapid', new THREE.Float32BufferAttribute(ribbonRapids, 1));
+        geo.setAttribute('aCreek', new THREE.Float32BufferAttribute(ribbonCreeks, 1));
         geo.setIndex(indices);
         addWater(geo, waterMat);
       }
@@ -3767,7 +3859,7 @@ export class CampusTerrain {
       vertexColors: true,
       side: THREE.DoubleSide,
     });
-    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v7';
+    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v8';
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._grassUniforms.uTime;
       shader.uniforms.uWindStrength = this._grassUniforms.uWindStrength;
@@ -3784,6 +3876,8 @@ export class CampusTerrain {
       shader.uniforms.uSpringBloom = this._terrainUniforms.uSpringBloom;
       shader.uniforms.uAutumnLeafScatter = this._terrainUniforms.uAutumnLeafScatter;
       shader.uniforms.uSeasonTint = this._terrainUniforms.uSeasonTint;
+      shader.uniforms.uSunDir = this._terrainUniforms.uSunDir;
+      shader.uniforms.uSkySheen = this._terrainUniforms.uSkySheen;
 
       shader.vertexShader =
         `uniform float uTime;
@@ -3795,7 +3889,9 @@ export class CampusTerrain {
          uniform float uRainDroop;
          varying float vGrassH;
          varying float vWindGust;
+         varying float vGustWave;
          varying vec2 vGrassWorldXZ;
+         varying vec3 vGrassWorldPos;
 
          float grassWindHash(vec2 p) {
            vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -3819,7 +3915,9 @@ export class CampusTerrain {
         `#include <begin_vertex>
          vGrassH = clamp(position.y / 0.40, 0.0, 1.0);
          vWindGust = 0.0;
+         vGustWave = 0.5;
          vGrassWorldXZ = vec2(0.0);
+         vGrassWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
          #ifdef USE_INSTANCING
            vec3 bladeRoot = instanceMatrix[3].xyz;
            vec2 rootXZ = bladeRoot.xz;
@@ -3830,6 +3928,15 @@ export class CampusTerrain {
            float eddy = grassWindNoise(rootXZ * 0.075 - uWindDir * uTime * 0.78 + 11.3);
            float gust = clamp((broad * 0.52 + swell * 0.34 + eddy * 0.14) * (0.65 + 0.70 * uWindGust), 0.0, 1.0);
            vWindGust = gust;
+
+           // Coherent rolling macro gust wave crest/trough aligned with uWindDir and uTime
+           float alongWind = dot(rootXZ, uWindDir);
+           float acrossWind = dot(rootXZ, vec2(-uWindDir.y, uWindDir.x));
+           float waveWarp = grassWindNoise(rootXZ * 0.018 - uWindDir * uTime * 0.24) * 2.2
+             + sin(acrossWind * 0.045 + uTime * 0.35) * 0.65;
+           float macroWave = 0.5 + 0.5 * sin(alongWind * 0.145 - uTime * 1.85 + waveWarp);
+           float secondWave = 0.5 + 0.5 * sin(alongWind * 0.072 - uTime * 1.05 + broad * 1.9);
+           vGustWave = clamp((macroWave * 0.64 + secondWave * 0.36) * (0.55 + 0.45 * gust), 0.0, 1.0);
 
            float bendH = vGrassH * vGrassH;
            vec2 crossDir = vec2(-uWindDir.y, uWindDir.x);
@@ -3865,6 +3972,7 @@ export class CampusTerrain {
              transformed.xz += localPush * vGrassH * trample * 0.44;
              transformed.y *= mix(1.0, 0.30, trample * smoothstep(0.12, 0.85, vGrassH));
            }
+           vGrassWorldPos = (modelMatrix * (instanceMatrix * vec4(transformed, 1.0))).xyz;
          #endif`
       );
 
@@ -3872,6 +3980,10 @@ export class CampusTerrain {
         `uniform vec3 uGrassTint;
          uniform vec3 uTipGlowColor;
          uniform float uTipGlowStrength;
+         uniform float uWindStrength;
+         uniform vec2 uWindDir;
+         uniform vec3 uSunDir;
+         uniform vec3 uSkySheen;
          uniform float uSnowBlend;
          uniform float uRainWet;
          uniform float uSpringBloom;
@@ -3879,7 +3991,9 @@ export class CampusTerrain {
          uniform vec3 uSeasonTint;
          varying float vGrassH;
          varying float vWindGust;
+         varying float vGustWave;
          varying vec2 vGrassWorldXZ;
+         varying vec3 vGrassWorldPos;
 
          float grassFragHash(vec2 p) {
            vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -3941,6 +4055,10 @@ export class CampusTerrain {
            gMowedTint = 1.0 + gStripe * 0.045 * gMMask * gDistFade * (1.0 - uSnowBlend) * (1.0 - 0.35 * gWet);
          }
          diffuseColor.rgb *= uGrassTint * meadowShift * grassAo * gMowedTint;
+         // Subtle mid-to-base darkening in rolling wind-gust troughs (0.85..1.0), suppressed by snow
+         float gWindGate = clamp(uWindStrength * 0.85, 0.0, 1.0) * (1.0 - uSnowBlend);
+         float gTroughBand = (1.0 - smoothstep(0.18, 0.66, vGustWave)) * (1.0 - smoothstep(0.32, 0.92, vGrassH));
+         diffuseColor.rgb *= mix(1.0, 0.85, gTroughBand * gWindGate);
          // Blend blade bases smoothly toward underlying terrain turf tone to eliminate hard root seams
          float rootBlend = 1.0 - smoothstep(0.0, 0.25, vGrassH);
          if (rootBlend > 0.005) {
@@ -3965,6 +4083,20 @@ export class CampusTerrain {
         '#include <opaque_fragment>',
         `float gDirectLit = smoothstep(0.02, 0.18, dot(reflectedLight.directDiffuse, vec3(0.3333)));
          outgoingLight += uTipGlowColor * uTipGlowStrength * smoothstep(0.45, 1.0, vGrassH) * gDirectLit * (0.75 + 0.55 * vWindGust);
+         // Directional sunlit blade-bend sheen and cool sky grazing highlight along traveling gust crests
+         float gCrest = smoothstep(0.34, 0.86, vGustWave * vGrassH);
+         float gCrestGate = gCrest * clamp(uWindStrength * 0.90, 0.0, 1.0) * (1.0 - uSnowBlend);
+         if (gCrestGate > 0.005) {
+           vec3 gV = normalize(cameraPosition - vGrassWorldPos);
+           vec3 gSun = normalize(uSunDir);
+           vec3 gBentN = normalize(vec3(uWindDir.x * 0.42 * vGustWave, 0.90, uWindDir.y * 0.42 * vGustWave));
+           vec3 gH = normalize(gSun + gV);
+           float gSunSheen = pow(max(dot(gBentN, gH), 0.0), 14.0) * (0.45 + 0.55 * max(dot(gBentN, gSun), 0.0));
+           float gGrazing = pow(1.0 - max(dot(gBentN, gV), 0.0), 2.8);
+           vec3 gWarmSheen = mix(uTipGlowColor, vec3(0.96, 0.94, 0.72), 0.45);
+           outgoingLight += gWarmSheen * gSunSheen * gDirectLit * gCrestGate * 0.26;
+           outgoingLight += mix(uSkySheen, vec3(0.76, 0.88, 0.98), 0.35) * gGrazing * (0.28 + 0.72 * gDirectLit) * gCrestGate * 0.18;
+         }
          #include <opaque_fragment>`
       );
     };

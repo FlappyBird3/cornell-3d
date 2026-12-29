@@ -612,7 +612,12 @@ function createFlameCone({
     { r: radius * 0.38, h: height * 0.52, color: coreColor, opacity: 0.95 },
   ];
 
-  for (const layer of layers) {
+  const layerNames = ['outer', 'mid', 'core'];
+  const layerRefs = {};
+  const baseOpacities = {};
+
+  for (let i = 0; i < layers.length; i++) {
+    const layer = layers[i];
     const geom = new THREE.ConeGeometry(layer.r, layer.h, 14, 1, true);
     // Flip cone so apex points to -Y and base rests at y = 0
     geom.rotateX(Math.PI);
@@ -628,8 +633,16 @@ function createFlameCone({
     });
     const cone = new THREE.Mesh(geom, mat);
     cone.userData.noShadow = true;
+    cone.userData.baseOpacity = layer.opacity;
     flame.add(cone);
+
+    const key = layerNames[i];
+    layerRefs[key] = cone;
+    baseOpacities[key] = layer.opacity;
   }
+
+  flame.userData.layers = layerRefs;
+  flame.userData.baseOpacities = baseOpacities;
 
   return flame;
 }
@@ -697,6 +710,27 @@ export function createTouchdownBear() {
     metalness: 0.78,
     ...(brushedTex ? { roughnessMap: brushedTex, bumpMap: brushedTex, bumpScale: 0.006 } : {}),
   });
+  const snowFrostMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f8ff,
+    roughness: 0.92,
+    metalness: 0.02,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const snowFrostMeshes = [];
+  const addSnowFrost = (parent, geom, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+    const m = new THREE.Mesh(geom, snowFrostMat);
+    m.position.set(x, y, z);
+    if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+    if (sx !== 1 || sy !== 1 || sz !== 1) m.scale.set(sx, sy, sz);
+    m.userData.noShadow = true;
+    m.userData.isSnowFrost = true;
+    m.visible = false;
+    parent.add(m);
+    snowFrostMeshes.push(m);
+    return m;
+  };
 
   // --- LEGS (hip pivot at y = 0.80, knee pivot at local y = -0.34, soles rest at y = 0.00) ---
   function buildLeg(sideSign) {
@@ -837,6 +871,21 @@ export function createTouchdownBear() {
   shoulders.position.y = 0.27;
   torso.add(shoulders);
 
+  // Winter snow-dusting cap over shoulders & upper collar/hood rim
+  addSnowFrost(
+    torso,
+    new THREE.SphereGeometry(0.286, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.43),
+    0, 0.276, 0,
+    0, 0, 0,
+    1.15, 0.52, 0.84
+  );
+  addSnowFrost(
+    torso,
+    new THREE.TorusGeometry(0.184, 0.026, 8, 18, Math.PI * 1.15),
+    0, 0.365, 0.055,
+    Math.PI / 2 + 0.16, 0, -Math.PI * 0.075
+  );
+
   // Front kangaroo pocket
   const pocket = new THREE.Mesh(
     new THREE.BoxGeometry(0.32, 0.16, 0.06),
@@ -921,6 +970,13 @@ export function createTouchdownBear() {
       redHoodieMat
     );
     arm.add(shoulderBall);
+
+    // Winter snow-frost cap on each arm shoulder ball
+    addSnowFrost(
+      arm,
+      new THREE.SphereGeometry(0.111, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.45),
+      0, 0.008, 0
+    );
 
     const upperSleeve = new THREE.Mesh(
       new THREE.CylinderGeometry(0.095, 0.085, 0.22, 12),
@@ -1017,6 +1073,15 @@ export function createTouchdownBear() {
     ear.scale.set(1.0, 1.0, 0.58);
     ear.position.set(s * 0.02, 0.035, 0);
     earPivot.add(ear);
+
+    // Winter snow-frost crown on top of each bear ear
+    addSnowFrost(
+      earPivot,
+      new THREE.SphereGeometry(0.099, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42),
+      s * 0.02, 0.041, 0,
+      0, 0, 0,
+      1.0, 1.0, 0.58
+    );
 
     const innerEar = new THREE.Mesh(
       new THREE.SphereGeometry(0.056, 12, 10),
@@ -1446,6 +1511,13 @@ export function createTouchdownBear() {
     nozzleR,
     flameL,
     flameR,
+    materials: {
+      fur: furMat,
+      tanFur: tanFurMat,
+      nozzleThroat: nozzleThroatMat,
+    },
+    snowFrostMat,
+    snowFrostMeshes,
   };
 }
 
@@ -1906,7 +1978,13 @@ export function createCarModel() {
     rearFender.position.set(s * 0.82, 0.76, 1.28);
     group.add(rearFender);
 
-    // Sculpted dark wheel-well arch moldings
+    // Sculpted dark wheel-well arch moldings + recessed matte-charcoal inner liners & rear mudflaps
+    const carWellLinerMat = new THREE.MeshStandardMaterial({
+      color: 0x141518,
+      roughness: 0.92,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
     for (const wz of [-1.32, 1.28]) {
       const arch = new THREE.Mesh(
         new THREE.TorusGeometry(wheelRadius + 0.065, 0.026, 8, 18, Math.PI),
@@ -1915,7 +1993,26 @@ export function createCarModel() {
       arch.rotation.y = Math.PI / 2;
       arch.position.set(s * 0.96, wheelRadius + 0.015, wz);
       group.add(arch);
+
+      const liner = new THREE.Mesh(
+        new THREE.CylinderGeometry(wheelRadius + 0.055, wheelRadius + 0.055, 0.28, 14, 1, true, 0, Math.PI),
+        carWellLinerMat
+      );
+      liner.rotation.z = Math.PI / 2;
+      liner.position.set(s * 0.84, wheelRadius + 0.015, wz);
+      liner.userData.noShadow = true;
+      group.add(liner);
     }
+
+    // Subtle rear rubber mudflap behind rear wheel
+    const rearMudflap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.22, 0.024),
+      carWellLinerMat
+    );
+    rearMudflap.position.set(s * 0.89, 0.20, 1.72);
+    rearMudflap.rotation.x = 0.08;
+    rearMudflap.userData.noShadow = true;
+    group.add(rearMudflap);
 
     // Chrome side-view wing mirrors mounted on both doors
     const mirrorStalk = new THREE.Mesh(
@@ -2021,15 +2118,49 @@ export function createCarModel() {
   rearBumper.position.set(0, 0.42, 2.04);
   group.add(rearBumper);
 
-  // Dual chrome exhaust tips
+  // Dark-steel underbody twin-muffler box + dual rolled chrome exhaust tips with recessed inner bores
+  const mufflerSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x262930,
+    roughness: 0.52,
+    metalness: 0.72,
+  });
+  const boreBlackMat = new THREE.MeshStandardMaterial({
+    color: 0x090a0c,
+    roughness: 0.95,
+    metalness: 0.08,
+  });
+  const mufflerBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.13, 0.44),
+    mufflerSteelMat
+  );
+  mufflerBox.position.set(0, 0.29, 1.66);
+  mufflerBox.userData.noShadow = true;
+  group.add(mufflerBox);
+
   for (const s of [-1, 1]) {
     const pipe = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.04, 0.24, 10),
+      new THREE.CylinderGeometry(0.04, 0.04, 0.28, 10),
       chromeMat
     );
     pipe.rotation.x = Math.PI / 2;
-    pipe.position.set(s * 0.52, 0.30, 2.04);
+    pipe.position.set(s * 0.52, 0.30, 2.02);
     group.add(pipe);
+
+    const lipTorus = new THREE.Mesh(
+      new THREE.TorusGeometry(0.044, 0.008, 8, 16),
+      chromeMat
+    );
+    lipTorus.position.set(s * 0.52, 0.30, 2.212);
+    lipTorus.userData.noShadow = true;
+    group.add(lipTorus);
+
+    const boreDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.036, 12),
+      boreBlackMat
+    );
+    boreDisc.position.set(s * 0.52, 0.30, 2.218);
+    boreDisc.userData.noShadow = true;
+    group.add(boreDisc);
   }
 
   // --- BLACK LEATHER CONVERTIBLE INTERIOR ---
@@ -2614,7 +2745,20 @@ export function createTcatBusModel() {
     group.add(antWhip);
   }
 
-  // Matte-black wheel-well arch skirts over all 4 wheels
+  // Matte-black wheel-well arch skirts, recessed charcoal inner liners & heavy rear rubber mudflaps
+  const tcatWellLinerMat = new THREE.MeshStandardMaterial({
+    color: 0x131417,
+    roughness: 0.93,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+  const mudflapReflectorMat = new THREE.MeshStandardMaterial({
+    color: 0xe6ecf4,
+    emissive: 0x8ea4be,
+    emissiveIntensity: 0.28,
+    roughness: 0.28,
+    metalness: 0.65,
+  });
   for (const s of [-1, 1]) {
     for (const wz of [-2.75, 2.55]) {
       const skirtArch = new THREE.Mesh(
@@ -2624,8 +2768,81 @@ export function createTcatBusModel() {
       skirtArch.rotation.y = Math.PI / 2;
       skirtArch.position.set(s * 1.245, wheelRadius + 0.02, wz);
       group.add(skirtArch);
+
+      const wellLiner = new THREE.Mesh(
+        new THREE.CylinderGeometry(wheelRadius + 0.068, wheelRadius + 0.068, 0.38, 14, 1, true, 0, Math.PI),
+        tcatWellLinerMat
+      );
+      wellLiner.rotation.z = Math.PI / 2;
+      wellLiner.position.set(s * 1.12, wheelRadius + 0.02, wz);
+      wellLiner.userData.noShadow = true;
+      group.add(wellLiner);
     }
+
+    // Heavy black rubber rear splash mudflap with subtle silver reflective strip
+    const mudflap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.38, 0.032),
+      tcatWellLinerMat
+    );
+    mudflap.position.set(s * 1.16, 0.25, 3.16);
+    mudflap.rotation.x = 0.06;
+    mudflap.userData.noShadow = true;
+    group.add(mudflap);
+
+    const reflectorBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.042, 0.012),
+      mudflapReflectorMat
+    );
+    reflectorBar.position.set(s * 1.16, 0.14, 3.182);
+    reflectorBar.rotation.x = 0.06;
+    reflectorBar.userData.noShadow = true;
+    group.add(reflectorBar);
   }
+
+  // Rear-left underbody diesel tailpipe with brushed heat-shield collar & dark recessed bore
+  const dieselPipeMat = new THREE.MeshStandardMaterial({
+    color: 0x363a42,
+    roughness: 0.46,
+    metalness: 0.78,
+  });
+  const dieselBoreMat = new THREE.MeshStandardMaterial({
+    color: 0x090a0c,
+    roughness: 0.95,
+    metalness: 0.08,
+  });
+  const dieselPipe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.052, 0.056, 0.48, 12),
+    dieselPipeMat
+  );
+  dieselPipe.rotation.x = Math.PI / 2;
+  dieselPipe.position.set(-0.82, 0.34, 4.26);
+  dieselPipe.userData.noShadow = true;
+  group.add(dieselPipe);
+
+  const dieselCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.068, 0.068, 0.18, 12),
+    chromeMat
+  );
+  dieselCollar.rotation.x = Math.PI / 2;
+  dieselCollar.position.set(-0.82, 0.34, 4.30);
+  dieselCollar.userData.noShadow = true;
+  group.add(dieselCollar);
+
+  const dieselLip = new THREE.Mesh(
+    new THREE.TorusGeometry(0.052, 0.008, 8, 14),
+    chromeMat
+  );
+  dieselLip.position.set(-0.82, 0.34, 4.50);
+  dieselLip.userData.noShadow = true;
+  group.add(dieselLip);
+
+  const dieselBore = new THREE.Mesh(
+    new THREE.CircleGeometry(0.044, 12),
+    dieselBoreMat
+  );
+  dieselBore.position.set(-0.82, 0.34, 4.505);
+  dieselBore.userData.noShadow = true;
+  group.add(dieselBore);
 
   // Carnelian Red Cornell transit stripe wrapping sides & rear
   const sideStripe = new THREE.Mesh(
@@ -3247,7 +3464,30 @@ export function createDragonRocketModel() {
   tailCowling.rotation.x = 0.14;
   group.add(tailCowling);
 
+  // Dark matte-charcoal inner rear fender shroud liner over rear wheel
+  const rearShroudMat = new THREE.MeshStandardMaterial({
+    color: 0x141518,
+    roughness: 0.92,
+    metalness: 0.06,
+    side: THREE.DoubleSide,
+  });
+  const rearFenderLiner = new THREE.Mesh(
+    new THREE.CylinderGeometry(wheelRadius + 0.052, wheelRadius + 0.052, 0.32, 14, 1, true, 0, Math.PI * 0.82),
+    rearShroudMat
+  );
+  rearFenderLiner.rotation.z = Math.PI / 2;
+  rearFenderLiner.rotation.x = 0.12;
+  rearFenderLiner.position.set(0, wheelRadius + 0.02, 0.86);
+  rearFenderLiner.userData.noShadow = true;
+  group.add(rearFenderLiner);
+
   // --- TWIN REAR ROCKET AFTERBURNERS ---
+  const gunmetalDoubleMat = new THREE.MeshStandardMaterial({
+    color: PALETTE.gunmetal,
+    roughness: 0.32,
+    metalness: 0.85,
+    side: THREE.DoubleSide,
+  });
   const flames = [];
   for (const s of [-1, 1]) {
     const tx = s * 0.22;
@@ -3259,6 +3499,24 @@ export function createDragonRocketModel() {
     thrusterBody.rotation.x = Math.PI / 2;
     thrusterBody.position.set(tx, 0.62, 0.94);
     group.add(thrusterBody);
+
+    // Gunmetal exhaust heat-shield collar ring + stepped shroud sleeve
+    const heatShieldRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.118, 0.015, 8, 18),
+      gunmetalMat
+    );
+    heatShieldRing.position.set(tx, 0.62, 1.15);
+    heatShieldRing.userData.noShadow = true;
+    group.add(heatShieldRing);
+
+    const heatShieldCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.124, 0.124, 0.075, 16, 1, true),
+      gunmetalDoubleMat
+    );
+    heatShieldCollar.rotation.x = Math.PI / 2;
+    heatShieldCollar.position.set(tx, 0.62, 1.21);
+    heatShieldCollar.userData.noShadow = true;
+    group.add(heatShieldCollar);
 
     const thrusterBell = new THREE.Mesh(
       new THREE.CylinderGeometry(0.115, 0.095, 0.18, 16),

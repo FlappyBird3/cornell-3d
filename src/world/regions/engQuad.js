@@ -633,8 +633,14 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     shared.steelDark,
     diagBayCount * 6
   );
+  const diagPinClevises = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.16, 0.16, 0.24, 10),
+    shared.silverPanel,
+    diagBayCount * 6
+  );
   let dsIdx = 0;
   let dgIdx = 0;
+  let dpIdx = 0;
   for (let i = 0; i < diagBayCount; i++) {
     const rx = -30 + i * 7.6;
     for (const sz of [18.08, -18.08]) {
@@ -646,13 +652,20 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
         diagDummy.updateMatrix();
         diagStruts.setMatrixAt(dsIdx++, diagDummy.matrix);
       }
-      // Diamond gusset connector plates at mid X-node and top/bottom chord intersections
+      // Diamond gusset connector plates & proud cylindrical pin-joint clevis bosses at chord/X-nodes
       for (const gyNode of [8.45, 14.8, 21.15]) {
-        diagDummy.position.set(rx, gyNode, sz + Math.sign(sz) * 0.04);
+        const sgn = Math.sign(sz);
+        diagDummy.position.set(rx, gyNode, sz + sgn * 0.04);
         diagDummy.rotation.set(0, 0, Math.PI / 4);
         diagDummy.scale.set(1, 1, 1);
         diagDummy.updateMatrix();
         diagGussets.setMatrixAt(dgIdx++, diagDummy.matrix);
+
+        diagDummy.position.set(rx, gyNode, sz + sgn * 0.44);
+        diagDummy.rotation.set(Math.PI / 2, 0, 0);
+        diagDummy.scale.set(1, 1, 1);
+        diagDummy.updateMatrix();
+        diagPinClevises.setMatrixAt(dpIdx++, diagDummy.matrix);
       }
     }
 
@@ -675,12 +688,58 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   }
   diagStruts.instanceMatrix.needsUpdate = true;
   diagGussets.instanceMatrix.needsUpdate = true;
-  g.add(diagStruts, diagGussets);
+  diagPinClevises.instanceMatrix.needsUpdate = true;
+  g.add(diagStruts, diagGussets, diagPinClevises);
 
-  // Horizontal perforated solar-control louver bands along the South facade overlooking Bowers CIS Green
-  for (const ly of [6.4, 10.3, 14.2]) {
-    addBox(g, 64.0, 0.14, 0.85, exoskeletonMat, 1.5, ly, 18.35, true, false);
+  // Tilted perforated solar-louver sub-blades & dark-steel outrigger support brackets along South facade
+  const louverBandYs = [6.4, 10.3, 14.2];
+  const louverSubZs = [18.22, 18.44, 18.66, 18.88];
+  const louverBlades = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(64.0, 0.05, 0.24),
+    exoskeletonMat,
+    louverBandYs.length * louverSubZs.length
+  );
+  louverBlades.castShadow = true;
+  const outriggerXs = [];
+  for (let ox = -29.5; ox <= 32.6; ox += 6.9) outriggerXs.push(ox);
+  const louverBrackets = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.12, 0.16, 1.08),
+    shared.steelDark,
+    louverBandYs.length * outriggerXs.length
+  );
+  const louverKneeBraces = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.08, 0.08, 0.92),
+    shared.steelDark,
+    louverBandYs.length * outriggerXs.length
+  );
+  let lbIdx = 0;
+  let brkIdx = 0;
+  for (const ly of louverBandYs) {
+    for (const lz of louverSubZs) {
+      diagDummy.position.set(1.5, ly, lz);
+      diagDummy.rotation.set(0.42, 0, 0);
+      diagDummy.scale.set(1, 1, 1);
+      diagDummy.updateMatrix();
+      louverBlades.setMatrixAt(lbIdx++, diagDummy.matrix);
+    }
+    for (const ox of outriggerXs) {
+      diagDummy.position.set(ox, ly - 0.06, 18.46);
+      diagDummy.rotation.set(0, 0, 0);
+      diagDummy.scale.set(1, 1, 1);
+      diagDummy.updateMatrix();
+      louverBrackets.setMatrixAt(brkIdx, diagDummy.matrix);
+
+      diagDummy.position.set(ox, ly - 0.34, 18.38);
+      diagDummy.rotation.set(-0.56, 0, 0);
+      diagDummy.scale.set(1, 1, 1);
+      diagDummy.updateMatrix();
+      louverKneeBraces.setMatrixAt(brkIdx++, diagDummy.matrix);
+    }
   }
+  louverBlades.instanceMatrix.needsUpdate = true;
+  louverBrackets.instanceMatrix.needsUpdate = true;
+  louverKneeBraces.instanceMatrix.needsUpdate = true;
+  g.add(louverBlades, louverBrackets, louverKneeBraces);
 
   // Gates Hall East Facade (facing Grumman Squash Courts / Hoy Garage):
   // Folded perforated stainless-steel corner cheek fins, upper/lower fascia bands, vertical mullions & egress bay
@@ -742,6 +801,30 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     rail.rotation.x = Math.atan2(topPostTop - botPostTop, 1.7);
     addBox(g, 0.06, 0.94, 0.06, shared.silverPanel, rx, topPostTop - 0.47, sDoorZ + 2.5, false, false);
     addBox(g, 0.06, botPostH, 0.06, shared.silverPanel, rx, botPostBot + botPostH / 2, sDoorZ + 4.2, false, false);
+  }
+  // Two DEM-grounded bluestone-and-limestone seat plinths & brushed-steel architectural bollards flanking South steps
+  for (const px of [sDoorX - 5.4, sDoorX + 5.4]) {
+    const pz = sDoorZ + 3.6;
+    const pg = gy(px, pz);
+    const pTop = pg + 0.50;
+    const pBot = pg - 0.45;
+    const pH = pTop - pBot;
+    addBox(g, 2.2, pH, 0.92, shared.limestone, px, (pTop + pBot) * 0.5, pz, true, true);
+    addBox(g, 2.34, 0.10, 1.04, shared.bluestone, px, pTop + 0.05, pz, true, true);
+  }
+  const sBollardPostGeo = new THREE.CylinderGeometry(0.10, 0.11, 1.25, 10);
+  const sBollardCollarGeo = new THREE.CylinderGeometry(0.15, 0.16, 0.12, 10);
+  for (const bx of [sDoorX - 4.15, sDoorX + 4.15]) {
+    for (const bz of [sDoorZ + 3.0, sDoorZ + 4.55]) {
+      const bg = gy(bx, bz);
+      const bPost = new THREE.Mesh(sBollardPostGeo, shared.silverPanel);
+      bPost.position.set(bx, bg + 0.28, bz);
+      enableShadows(bPost, true, false);
+      g.add(bPost);
+      const bCollar = new THREE.Mesh(sBollardCollarGeo, shared.steelDark);
+      bCollar.position.set(bx, bg + 0.04, bz);
+      g.add(bCollar);
+    }
   }
 
   // Iconic deep cantilevered West entrance overhang + sculptural framed stainless-steel prow & orange belly!
@@ -827,6 +910,48 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   }
   baffleInst.instanceMatrix.needsUpdate = true;
   cantileverGroup.add(baffleInst);
+
+  // Exposed dark-steel cantilevered I-beam soffit ribs (flange + web), bolted splice cover-plates & stainless reveal channels
+  const ribZs = [-14.6, -10.8, -4.4, 4.4, 10.8, 14.6];
+  const ribWebInst = new THREE.InstancedMesh(new THREE.BoxGeometry(23.2, 0.36, 0.10), shared.steelDark, ribZs.length);
+  const ribFlangeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(23.2, 0.09, 0.36), shared.steelDark, ribZs.length * 2);
+  const splicePlateInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.15, 0.34, 0.22), shared.silverPanel, ribZs.length * 2);
+  const spliceFlangeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.15, 0.05, 0.42), shared.silverPanel, ribZs.length * 2);
+  let flIdx = 0;
+  let spIdx = 0;
+  for (let ri = 0; ri < ribZs.length; ri++) {
+    const rz = ribZs[ri];
+    baffleDummy.position.set(0.2, -0.46, rz);
+    baffleDummy.rotation.set(0, 0, 0);
+    baffleDummy.scale.set(1, 1, 1);
+    baffleDummy.updateMatrix();
+    ribWebInst.setMatrixAt(ri, baffleDummy.matrix);
+    for (const fy of [-0.30, -0.66]) {
+      baffleDummy.position.set(0.2, fy, rz);
+      baffleDummy.updateMatrix();
+      ribFlangeInst.setMatrixAt(flIdx++, baffleDummy.matrix);
+    }
+    for (const sx of [-4.2, 4.6]) {
+      baffleDummy.position.set(sx, -0.46, rz);
+      baffleDummy.updateMatrix();
+      splicePlateInst.setMatrixAt(spIdx, baffleDummy.matrix);
+      baffleDummy.position.set(sx, -0.71, rz);
+      baffleDummy.updateMatrix();
+      spliceFlangeInst.setMatrixAt(spIdx++, baffleDummy.matrix);
+    }
+  }
+  ribWebInst.instanceMatrix.needsUpdate = true;
+  ribFlangeInst.instanceMatrix.needsUpdate = true;
+  splicePlateInst.instanceMatrix.needsUpdate = true;
+  spliceFlangeInst.instanceMatrix.needsUpdate = true;
+  cantileverGroup.add(ribWebInst, ribFlangeInst, splicePlateInst, spliceFlangeInst);
+  // Crisp stainless-steel soffit reveal channels framing the Morphosis orange underside perimeter
+  for (const rz of [-17.0, 17.0]) {
+    addBox(cantileverGroup, 25.8, 0.10, 0.22, shared.silverPanel, 0, -0.32, rz, false, false);
+  }
+  for (const rx of [-12.75, 12.75]) {
+    addBox(cantileverGroup, 0.22, 0.10, 34.2, shared.silverPanel, rx, -0.32, 0, false, false);
+  }
 
   const warmSoffitCoveMat = new THREE.MeshStandardMaterial({
     color: 0xffe4b5,
@@ -1198,6 +1323,30 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
   // Ground-floor Knight Lab cleanroom observation windows (warm amber glow) on West & East faces
   addBox(g, 0.24, 2.0, 24.0, cleanroomAmberMat, labCx - labW / 2 - 0.02, 2.8, labCz, false, false);
   addBox(g, 0.24, 2.0, 18.0, cleanroomAmberMat, labCx + labW / 2 + 0.02, 2.8, labCz - 2.0, false, false);
+  // Brushed-aluminum pressure-cap mullions & projecting drip-sills on Knight Lab observation windows
+  const klDummy = new THREE.Object3D();
+  const klMullionCount = 9 + 7;
+  const klMullions = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 2.08, 0.10), brushedAlumMat, klMullionCount);
+  let klIdx = 0;
+  for (let i = 0; i < 9; i++) {
+    klDummy.position.set(labCx - labW / 2 - 0.15, 2.8, labCz - 12.0 + i * 3.0);
+    klDummy.rotation.set(0, 0, 0);
+    klDummy.scale.set(1, 1, 1);
+    klDummy.updateMatrix();
+    klMullions.setMatrixAt(klIdx++, klDummy.matrix);
+  }
+  for (let i = 0; i < 7; i++) {
+    klDummy.position.set(labCx + labW / 2 + 0.15, 2.8, labCz - 11.0 + i * 3.0);
+    klDummy.updateMatrix();
+    klMullions.setMatrixAt(klIdx++, klDummy.matrix);
+  }
+  klMullions.instanceMatrix.needsUpdate = true;
+  g.add(klMullions);
+  // Projecting brushed-aluminum drip-sills & head pressure-caps
+  addBox(g, 0.38, 0.09, 24.3, brushedAlumMat, labCx - labW / 2 - 0.19, 1.76, labCz, false, false);
+  addBox(g, 0.26, 0.08, 24.2, brushedAlumMat, labCx - labW / 2 - 0.14, 3.84, labCz, false, false);
+  addBox(g, 0.32, 0.09, 18.3, brushedAlumMat, labCx + labW / 2 + 0.16, 1.76, labCz - 2.0, false, false);
+  addBox(g, 0.24, 0.08, 18.2, brushedAlumMat, labCx + labW / 2 + 0.13, 3.84, labCz - 2.0, false, false);
   // Vertical stainless facade pilasters on West, North & East lab elevations
   for (let pz = -50; pz <= -15; pz += 7) {
     addBox(g, 0.42, 13.8, 0.42, brushedAlumMat, labCx - labW / 2 - 0.08, 7.4, pz, true, false);
@@ -1224,6 +1373,17 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
   for (const rx of [-4.0, 4.0]) {
     const rod = addBox(northCanopy, 0.08, 0.08, 3.9, shared.steelDark, rx, 1.25, 0.15, false, false);
     rod.rotation.x = 0.56;
+    // Stainless-steel tension-rod clevis turnbuckle & upper/lower clevis anchor forks
+    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.44, 8), brushedAlumMat);
+    tb.position.set(rx, 1.25, 0.15);
+    tb.rotation.x = Math.PI / 2 + 0.56;
+    northCanopy.add(tb);
+    addBox(northCanopy, 0.16, 0.18, 0.26, brushedAlumMat, rx, 0.24, -1.48, false, false);
+    addBox(northCanopy, 0.18, 0.22, 0.24, brushedAlumMat, rx, 2.26, 1.78, false, false);
+  }
+  for (const sx of [-3.6, 0, 3.6]) {
+    addBox(northCanopy, 0.18, 0.24, 0.62, brushedAlumMat, sx, -0.32, 1.66, false, false);
+    addBox(northCanopy, 0.26, 0.10, 0.12, shared.steelDark, sx, -0.36, 1.46, false, false);
   }
   const northSignMat = createSignMaterial(ctx, 'DUFFIELD HALL · 343 CAMPUS RD', '#111111', '#FFFFFF', 768, 112, 0.55);
   nightEmissives.push({ mat: northSignMat, day: 0.28, night: 1.05 });
@@ -1543,6 +1703,18 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
   for (const rz of [-4.6, 4.6]) {
     const rod = addBox(westCanopy, 4.8, 0.08, 0.08, shared.steelDark, 0.2, 1.4, rz, false, false);
     rod.rotation.z = -0.58;
+    // Stainless-steel tension-rod clevis turnbuckle & upper/lower clevis forks
+    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.48, 8), brushedAlumMat);
+    tb.position.set(0.2, 1.4, rz);
+    tb.rotation.z = Math.PI / 2 - 0.58;
+    westCanopy.add(tb);
+    addBox(westCanopy, 0.26, 0.18, 0.16, brushedAlumMat, -1.8, 0.22, rz, false, false);
+    addBox(westCanopy, 0.24, 0.22, 0.18, brushedAlumMat, 2.2, 2.58, rz, false, false);
+  }
+  // Structural canopy spider-brackets along rear portal beam
+  for (const sz of [-4.2, -1.4, 1.4, 4.2]) {
+    addBox(westCanopy, 0.62, 0.24, 0.18, brushedAlumMat, 2.22, -0.32, sz, false, false);
+    addBox(westCanopy, 0.12, 0.10, 0.26, shared.steelDark, 2.02, -0.36, sz, false, false);
   }
   const westSignMat = createSignMaterial(ctx, 'DUFFIELD HALL · ATRIUM', '#111111', '#FFFFFF', 768, 128, 0.55);
   nightEmissives.push({ mat: westSignMat, day: 0.3, night: 1.05 });
@@ -1585,9 +1757,19 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
   }
   for (const bz of [wEntZ - 9.8, wEntZ + 9.8]) {
     const by = gy(-20.2, bz);
+    // Grounded bluestone plinth pad beneath West Plaza bench
+    addBox(g, 1.05, 0.52, 2.75, shared.bluestone, -20.2, by - 0.20, bz, false, true);
     addBox(g, 0.68, 0.1, 2.4, shared.warmWood, -20.2, by + 0.46, bz, false, true);
     addBox(g, 0.56, 0.44, 0.12, shared.steelDark, -20.2, by + 0.22, bz - 0.95, false, false);
     addBox(g, 0.56, 0.44, 0.12, shared.steelDark, -20.2, by + 0.22, bz + 0.95, false, false);
+  }
+  // Two DEM-grounded bluestone courtyard seat plinths framing West Entrance Plaza (x=-23.8, z=2.4 & 14.6)
+  for (const sz of [wEntZ - 6.1, wEntZ + 6.1]) {
+    const sg = gy(-23.8, sz);
+    const sTop = sg + 0.46;
+    const sBot = sg - 0.45;
+    addBox(g, 0.88, sTop - sBot, 2.1, shared.bluestone, -23.8, (sTop + sBot) * 0.5, sz, true, true);
+    addBox(g, 0.98, 0.09, 2.22, shared.limestone, -23.8, sTop + 0.045, sz, true, true);
   }
   // 6-loop stainless inverted-U bike rack along NW Duffield edge
   for (let b = 0; b < 6; b++) {
@@ -1607,12 +1789,24 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
     addBox(g, 0.42, 0.08, 0.08, shared.steelDark, rx - 0.16, ry + 1.36, rz, false, false);
     addBox(g, 0.12, 0.56, 0.12, shared.steelMid, rx + 0.2, ry + 0.36, rz, false, false);
   }
-  // Flush storm drainage grates seated 0.015-0.02m above Duffield West Entrance walkway surface
-  for (const gz of [wEntZ - 4.1, wEntZ + 4.1]) {
+  // Flush cast-iron storm drainage grates with slotted bars along Duffield West Entrance Plaza
+  const grateZs = [wEntZ - 4.1, wEntZ, wEntZ + 4.1];
+  const grateBarInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 0.025, 0.055), shared.jetBlack, grateZs.length * 6);
+  let gbIdx = 0;
+  for (const gz of grateZs) {
     const dgy = gy(-23.6, gz);
-    addBox(g, 0.66, 0.24, 1.12, shared.bluestone, -23.6, dgy + 0.10, gz, false, true);
-    addBox(g, 0.52, 0.04, 0.96, shared.steelDark, -23.6, dgy + 0.24, gz, false, true);
+    addBox(g, 0.68, 0.36, 1.14, shared.bluestone, -23.6, dgy - 0.04, gz, false, true);
+    addBox(g, 0.54, 0.04, 0.98, shared.steelDark, -23.6, dgy + 0.15, gz, false, true);
+    for (let bi = 0; bi < 6; bi++) {
+      klDummy.position.set(-23.6, dgy + 0.18, gz - 0.375 + bi * 0.15);
+      klDummy.rotation.set(0, 0, 0);
+      klDummy.scale.set(1, 1, 1);
+      klDummy.updateMatrix();
+      grateBarInst.setMatrixAt(gbIdx++, klDummy.matrix);
+    }
   }
+  grateBarInst.instanceMatrix.needsUpdate = true;
+  g.add(grateBarInst);
   // Weathered bluestone coping caps on Duffield West entrance planters
   for (const pz of [wEntZ - 6.8, wEntZ + 6.8]) {
     const py = gy(-19.5, pz);
@@ -2363,11 +2557,30 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
     { ang: 4.4, lean: 0.2, crownH: 4.3, crownR: 1.1, scale: [1.02, 0.8, 0.94] },
   ];
 
+  const treeCurbGeo = new THREE.BoxGeometry(0.92, 0.58, 0.22);
+  const treeCurbCapGeo = new THREE.BoxGeometry(0.96, 0.07, 0.26);
   for (let ti = 0; ti < treeCoords.length; ti++) {
     const [tx, tz] = treeCoords[ti];
     const ty = ctx.getHeight(tx, tz);
     const treeGroup = new THREE.Group();
     treeGroup.position.set(tx, ty, tz);
+
+    // Chamfered 8-segment limestone tree-well curb ring sunk -0.35m below terrain
+    for (let ci = 0; ci < 8; ci++) {
+      const ca = (ci / 8) * Math.PI * 2;
+      const cx = Math.cos(ca) * 1.12;
+      const cz = Math.sin(ca) * 1.12;
+      const curb = new THREE.Mesh(treeCurbGeo, shared.limestone);
+      curb.position.set(cx, -0.06, cz);
+      curb.rotation.y = -ca + Math.PI / 2;
+      enableShadows(curb, true, true);
+      treeGroup.add(curb);
+      const cap = new THREE.Mesh(treeCurbCapGeo, shared.bluestone);
+      cap.position.set(cx, 0.255, cz);
+      cap.rotation.y = -ca + Math.PI / 2;
+      enableShadows(cap, false, true);
+      treeGroup.add(cap);
+    }
 
     for (const sp of stemSpecs) {
       const a = sp.ang + ti * 0.7;
@@ -2423,6 +2636,9 @@ function buildBowersGreen(ctx, shared, nightEmissives) {
         leg.position.set(lx, 0.16, 0);
         bench.add(leg);
       }
+      // Grounded granite bench plinth pad sunk -0.40m below local terrain
+      addBox(bench, 2.38, 0.44, 0.94, shared.bluestone, 0, -0.18, 0, false, true);
+      addBox(bench, 2.48, 0.10, 1.04, shared.limestone, 0, -0.01, 0, false, true);
       g.add(bench);
     }
   }
@@ -4057,6 +4273,39 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
     bracketInst.instanceMatrix.needsUpdate = true;
     eg.add(bracketInst);
 
+    // Secondary horizontal dark-steel atrium transom mullions & stainless spider-glass point-fixing rosettes
+    const transomYs = [maxH + 1.25, maxH + 2.45];
+    const transomInst = new THREE.InstancedMesh(new THREE.BoxGeometry(len - 0.6, 0.08, 0.08), shared.steelDark, transomYs.length);
+    for (let ti = 0; ti < transomYs.length; ti++) {
+      bDummy.position.set(0, transomYs[ti], 0.19);
+      bDummy.rotation.set(0, 0, 0);
+      bDummy.scale.set(1, 1, 1);
+      bDummy.updateMatrix();
+      transomInst.setMatrixAt(ti, bDummy.matrix);
+    }
+    transomInst.instanceMatrix.needsUpdate = true;
+    eg.add(transomInst);
+    const mullionIndices = [];
+    for (let i = 0; i <= finCount; i += 2) mullionIndices.push(i);
+    const spiderRosettes = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.085, 0.085, 0.07, 8),
+      shared.silverPanel,
+      mullionIndices.length * transomYs.length
+    );
+    let srIdx = 0;
+    for (const mi of mullionIndices) {
+      const lx = -len / 2 + 0.9 + (mi / finCount) * (len - 1.8);
+      for (const ty of transomYs) {
+        bDummy.position.set(lx, ty, 0.23);
+        bDummy.rotation.set(Math.PI / 2, 0, 0);
+        bDummy.scale.set(1, 1, 1);
+        bDummy.updateMatrix();
+        spiderRosettes.setMatrixAt(srIdx++, bDummy.matrix);
+      }
+    }
+    spiderRosettes.instanceMatrix.needsUpdate = true;
+    eg.add(spiderRosettes);
+
     // Warm instanced cedar-slat ground-floor student "ramble" soffit, exposed glulam cross-beams & dusk LED cove
     if (opts.timberBase) {
       addBox(eg, len - 0.4, 0.16, 1.18, champagneFinMat, 0, maxH + 3.78, 0.62, true, false);
@@ -4084,6 +4333,17 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
         glulamCount
       );
       edgeGlulam.castShadow = true;
+      const glulamKnifePlates = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(0.06, 0.30, 0.26),
+        shared.steelDark,
+        glulamCount * 2
+      );
+      const glulamBoltPins = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.032, 0.032, 0.30, 8),
+        shared.silverPanel,
+        glulamCount * 2
+      );
+      let kpIdx = 0;
       for (let k = 0; k < glulamCount; k++) {
         const gx = -len / 2 + 0.8 + (k / (glulamCount - 1)) * (len - 1.6);
         bDummy.position.set(gx, maxH + 3.48, 0.58);
@@ -4091,9 +4351,21 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
         bDummy.scale.set(1, 1, 1);
         bDummy.updateMatrix();
         edgeGlulam.setMatrixAt(k, bDummy.matrix);
+        for (const [kz, bz] of [[0.14, 0.20], [1.06, 1.00]]) {
+          bDummy.position.set(gx, maxH + 3.48, kz);
+          bDummy.rotation.set(0, 0, 0);
+          bDummy.updateMatrix();
+          glulamKnifePlates.setMatrixAt(kpIdx, bDummy.matrix);
+          bDummy.position.set(gx, maxH + 3.48, bz);
+          bDummy.rotation.set(0, 0, Math.PI / 2);
+          bDummy.updateMatrix();
+          glulamBoltPins.setMatrixAt(kpIdx++, bDummy.matrix);
+        }
       }
       edgeGlulam.instanceMatrix.needsUpdate = true;
-      eg.add(edgeGlulam);
+      glulamKnifePlates.instanceMatrix.needsUpdate = true;
+      glulamBoltPins.instanceMatrix.needsUpdate = true;
+      eg.add(edgeGlulam, glulamKnifePlates, glulamBoltPins);
 
       // Recessed warm linear dusk LED cove strips along ground-floor student ramble (OSM polygon edges)
       addBox(eg, len - 1.4, 0.07, 0.16, bowersCoveMat, 0, maxH + 3.55, 0.36, false, false);

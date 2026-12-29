@@ -11,6 +11,11 @@ const LOUIES_BEST_STORAGE_KEY = 'cornell3d_louies_best_v1';
 const MEDAL_LABELS = { gold: 'GOLD MEDAL', silver: 'SILVER MEDAL', bronze: 'BRONZE MEDAL' };
 const MEDAL_COLORS = { gold: '#f2c14e', silver: '#d7dde5', bronze: '#c98246' };
 const CONFETTI_CAP = 160;
+const CONFETTI_SEASON_ACCENTS = {
+  spring: ['#f5b8c8', '#7bc47f'],
+  autumn: ['#f2c14e', '#d97236'],
+  winter: ['#bfe4ff', '#e4edf5'],
+};
 const BURST_POOL_SIZE = 6;
 const FINAL_GATE_COLOR = '#f2c14e';
 const PACE_COLORS = { ahead: '#3ee88a', neutral: '#fff3d1', behind: '#ff7b54' };
@@ -28,6 +33,14 @@ const STUDY_PROP_EXCLUSIONS = [
   // Ag Quad study tables & benches
   [540, -52, 2.8], [585, -80, 2.8], [500, -78, 2.8],
   [510, -90, 2.2], [578, -90, 2.2], [612, -90, 2.2],
+  // Seasonal vignettes (coordinates match streetscape.js): spring hammocks on Arts Quad & Ag Quad
+  [-10, -76, 2.8], [34, -134, 2.8], [514, -80, 2.8], [618, -78, 2.8],
+  // Autumn Homecoming banner frame & pennant light posts on Ho Plaza and Arts Quad
+  [-44, 72, 2.6],
+  [-45, 87, 0.6], [-45, 109, 0.6], [-45, 131, 0.6], [-45, 153, 0.6], [-12, 87, 0.6], [-12, 153, 0.6],
+  [-28, -152, 0.6], [-28, -100, 0.6], [-28, -74, 0.6], [56, -178, 0.6], [56, -100, 0.6], [56, -74, 0.6],
+  // Winter steam-tunnel grates (Ho Plaza, Uris/Olin terrace, Engineering Quad)
+  [-19, 72, 1.4], [-46, 183, 1.4], [-50, 54, 1.4], [-12, 22, 1.4], [94, 364, 1.4],
 ];
 
 const BADGE_LABELS = {
@@ -811,6 +824,9 @@ export class MinigameManager {
     const red = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     const n = red ? 30 : (tier === 'gold' ? 160 : (tier === 'bronze' ? 70 : 110));
     const col = this._cfC, d = this._cfD;
+    const season = typeof window !== 'undefined' ? window.__CORNELL__?.weather?.season : null;
+    const accents = CONFETTI_SEASON_ACCENTS[season] || CONFETTI_SEASON_ACCENTS.autumn;
+    const whiteEnd = tier === 'gold' ? 0.68 : 0.76;
     for (let i = 0; i < n; i++) {
       const i3 = i * 3, i2 = i * 2;
       const px = x + ((i & 1) ? 1.6 : -1.6) + (Math.random() - 0.5) * 0.4;
@@ -824,9 +840,7 @@ export class MinigameManager {
       this._cfL[i] = 3.0 + Math.random() * 1.2;
       this._cfPh[i] = Math.random() * 6.28;
       const r = i / n;
-      mesh.setColorAt(i, col.set(tier === 'gold'
-        ? (r < 0.55 ? '#B31B1B' : (r < 0.8 ? '#ffffff' : '#f2c14e'))
-        : (r < 0.55 ? '#B31B1B' : (r < 0.9 ? '#ffffff' : '#e8e3d8'))));
+      mesh.setColorAt(i, col.set(r < 0.45 ? '#B31B1B' : (r < whiteEnd ? '#ffffff' : accents[(i >> 1) & 1])));
       d.position.set(px, py, pz);
       d.rotation.set(this._cfR[i3], this._cfR[i3 + 1], this._cfR[i3 + 2]);
       d.scale.setScalar(1);

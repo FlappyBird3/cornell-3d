@@ -350,10 +350,34 @@ export class PlayerController {
     this._jetpackAirspeedNorm = 0;
     this._dustCooldown = 0;
     this._carExhaustCooldown = 0;
+    this._tcatExhaustCooldown = 0;
+    this._coldVaporCooldown = 0;
     this._steerAngle = 0;
     this._todBeamOpacity = 0.13;
     this._todCabinOpacity = 0.16;
     this._todGlowScale = 1.0;
+
+    // Weather-reactive Touchdown Bear fur/garment sheen & winter snow-frost state (zero-GC)
+    this._bearWetness = 0;
+    this._bearFrost = 0;
+    this._bearFurBaseColor = new THREE.Color(0x6e4322);
+    this._bearFurDarkColor = new THREE.Color(0x281408);
+    this._bearTanBaseColor = new THREE.Color(0xc59a6b);
+    this._bearTanDarkColor = new THREE.Color(0x5a3e22);
+    this._bearGarmentBaseColor = new THREE.Color(0xb31b1b);
+    this._bearGarmentDarkColor = new THREE.Color(0x550a0a);
+    this._bearFurBaseRoughness = 0.86;
+    this._bearFurBaseMetalness = 0.02;
+    this._bearTanBaseRoughness = 0.83;
+    this._bearTanBaseMetalness = 0.02;
+    this._bearGarmentBaseRoughness = 0.78;
+
+    // Sprint-to-idle deceleration foot-plant & jetpack boost micro-shake state (zero-GC)
+    this._stopPlant = 0;
+    this._stopPlantTimer = 0;
+    this._stopPlantSide = 1;
+    this._stopPlantCooldown = 0;
+    this._jpShakeBlend = 0;
 
     // Zero-GC scratch objects for tilted exhaust & contrail orientation
     this._exEuler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -398,6 +422,19 @@ export class PlayerController {
     this._outfitRig = null;
     this._gradTasselPivot = null;
     this._initTouchdownOutfits();
+    const bearMats = this.models.bear.materials;
+    if (bearMats?.fur) {
+      this._bearFurBaseColor.copy(bearMats.fur.color);
+      this._bearFurDarkColor.copy(bearMats.fur.color).multiplyScalar(0.35);
+      this._bearFurBaseRoughness = bearMats.fur.roughness;
+      this._bearFurBaseMetalness = bearMats.fur.metalness;
+    }
+    if (bearMats?.tanFur) {
+      this._bearTanBaseColor.copy(bearMats.tanFur.color);
+      this._bearTanDarkColor.copy(bearMats.tanFur.color).multiplyScalar(0.42);
+      this._bearTanBaseRoughness = bearMats.tanFur.roughness;
+      this._bearTanBaseMetalness = bearMats.tanFur.metalness;
+    }
 
     // Upgrade all 4 vehicles with front-wheel steering pivots & Cornell trim
     this._vehicleRig = {
@@ -615,7 +652,7 @@ export class PlayerController {
     rebindGarment(bear.rightArm);
 
     for (const child of torso.children) {
-      if (!child.isMesh) continue;
+      if (!child.isMesh || child.userData?.isSnowFrost) continue;
       const p = child.position;
       if (child.geometry && child.geometry.type === 'PlaneGeometry') {
         emblemMeshes.push(child);
@@ -840,6 +877,11 @@ export class PlayerController {
         rig.garmentTrimMat.color.setHex(0x861111);
         rig.garmentTrimMat.roughness = id === 'hockey' ? 0.72 : 0.85;
       }
+
+      // Sync cached garment base color/roughness for weather-reactive wet sheen
+      this._bearGarmentBaseColor.copy(rig.garmentPrimaryMat.color);
+      this._bearGarmentDarkColor.copy(rig.garmentPrimaryMat.color).multiplyScalar(0.45);
+      this._bearGarmentBaseRoughness = rig.garmentPrimaryMat.roughness;
 
       const showHoodieParts = id === 'hoodie';
       for (let i = 0; i < rig.hoodieOnlyMeshes.length; i++) {
@@ -2609,6 +2651,13 @@ export class PlayerController {
     this._driftSlip = 0;
     this._landFlex = 0;
     this._landFlexVel = 0;
+    this._stopPlant = 0;
+    this._stopPlantTimer = 0;
+    this._stopPlantCooldown = 0;
+    this._jpShakeBlend = 0;
+    if (this.models.bear?.materials?.nozzleThroat) {
+      this.models.bear.materials.nozzleThroat.emissiveIntensity = 1.2;
+    }
     this._resetGroundSmoothing(this.pos.y);
     for (const m of Object.values(this.models)) {
       if (m.bodyGroup) {
@@ -2867,8 +2916,51 @@ export class PlayerController {
     this._snapCamera();
   }
 
+  _updateBearWeatherMaterials(dt) {
+    const b = this.models.bear;
+    if (!b) return;
+    const w = typeof window !== 'undefined' ? window.__CORNELL__?.weather : null;
+    const targetWet = (w && w.weather === 'rain') ? clamp(w.rainWetness ?? 1, 0, 1) : 0;
+    const targetFrost = (w && (w.weather === 'winter' || w.season === 'winter')) ? 1 : 0;
+    const dampW = 1 - Math.exp(-3.5 * dt);
+
+    this._bearWetness += (targetWet - this._bearWetness) * dampW;
+    if (this._bearWetness < 0.001 && targetWet === 0) this._bearWetness = 0;
+    this._bearFrost += (targetFrost - this._bearFrost) * dampW;
+    if (this._bearFrost < 0.001 && targetFrost === 0) this._bearFrost = 0;
+
+    const wet = this._bearWetness;
+    const mats = b.materials;
+    if (mats?.fur) {
+      mats.fur.roughness = this._bearFurBaseRoughness + (0.46 - this._bearFurBaseRoughness) * wet;
+      mats.fur.metalness = this._bearFurBaseMetalness + (0.10 - this._bearFurBaseMetalness) * wet;
+      mats.fur.color.copy(this._bearFurBaseColor).lerp(this._bearFurDarkColor, wet * 0.16);
+    }
+    if (mats?.tanFur) {
+      mats.tanFur.roughness = this._bearTanBaseRoughness + (0.46 - this._bearTanBaseRoughness) * wet;
+      mats.tanFur.metalness = this._bearTanBaseMetalness + (0.09 - this._bearTanBaseMetalness) * wet;
+      mats.tanFur.color.copy(this._bearTanBaseColor).lerp(this._bearTanDarkColor, wet * 0.16);
+    }
+    const garmentMat = this._outfitRig?.garmentPrimaryMat;
+    if (garmentMat) {
+      const targetGarmentRough = Math.min(this._bearGarmentBaseRoughness, 0.48);
+      garmentMat.roughness = this._bearGarmentBaseRoughness + (targetGarmentRough - this._bearGarmentBaseRoughness) * wet;
+      garmentMat.color.copy(this._bearGarmentBaseColor).lerp(this._bearGarmentDarkColor, wet * 0.14);
+    }
+
+    if (b.snowFrostMat && b.snowFrostMeshes) {
+      const frostOpacity = this._bearFrost * 0.88;
+      b.snowFrostMat.opacity = frostOpacity;
+      const showFrost = frostOpacity >= 0.01;
+      for (let i = 0; i < b.snowFrostMeshes.length; i++) {
+        b.snowFrostMeshes[i].visible = showFrost;
+      }
+    }
+  }
+
   _updateBearAnimation(dt, t, forward, turn, boost) {
     const b = this.models.bear;
+    this._updateBearWeatherMaterials(dt);
     const sdt = Math.min(dt, 0.05);
     const damp8 = 1 - Math.exp(-8 * dt);
     const damp10 = 1 - Math.exp(-10 * dt);
@@ -2935,6 +3027,20 @@ export class PlayerController {
     b.group.position.y += (targetBobY - b.group.position.y) * damp10;
     b.group.rotation.z += (targetBearRoll - b.group.rotation.z) * damp8;
 
+    // Decay sprint-to-idle deceleration foot-plant envelope (zero cleanly on jump, mode switch, or re-accel)
+    if (this.mode !== 'walk' || !this.grounded || (forward > 0.05 && this._accelRate > 2)) {
+      this._stopPlantTimer = 0;
+      this._stopPlant = 0;
+    } else if (this._stopPlantTimer > 0) {
+      this._stopPlantTimer = Math.max(0, this._stopPlantTimer - dt);
+      this._stopPlant = this._stopPlantTimer > 0
+        ? Math.sin(clamp(this._stopPlantTimer / 0.26, 0, 1) * Math.PI)
+        : 0;
+    } else {
+      this._stopPlant = 0;
+    }
+    const plantEnv = this._stopPlant;
+
     // Speed-coupled forward torso lean, acceleration surge lean, landing crouch & Libe Slope posture
     let targetSprintLean = 0;
     if (this.mode === 'walk' && this.grounded) {
@@ -2943,7 +3049,7 @@ export class PlayerController {
           * (1 - climb * 0.4 - descendAmt * 0.75)
         : 0;
       const surgeLean = clamp(-this._accelRate * 0.0022, -0.075, 0.055);
-      targetSprintLean = speedLean + surgeLean - this._landFlex * 0.14;
+      targetSprintLean = speedLean + surgeLean - this._landFlex * 0.14 + plantEnv * 0.09;
     }
     // Cancel the root's terrain tilt, then lean uphill: into a climb, or back to brace a descent
     const leanGain = travelDir > 0 ? 1 : 0.5;
@@ -3071,17 +3177,35 @@ export class PlayerController {
       // Uneven footing: the higher foot folds hip & knee so its sole stays under the hip
       targetLeftKnee -= hipLiftL * 1.74;
       targetRightKnee -= hipLiftR * 1.74;
+
+      // Crisp deceleration foot-plant: lead-leg forward brace + knee absorption + trailing-leg cushion
+      if (plantEnv > 0) {
+        const leftLeads = this._stopPlantSide < 0;
+        if (leftLeads) {
+          if (b.leftLeg) b.leftLeg.rotation.x += 0.32 * plantEnv;
+          if (b.rightLeg) b.rightLeg.rotation.x -= 0.10 * plantEnv;
+          targetLeftKnee -= 0.38 * plantEnv;
+          targetRightKnee -= 0.22 * plantEnv;
+        } else {
+          if (b.rightLeg) b.rightLeg.rotation.x += 0.32 * plantEnv;
+          if (b.leftLeg) b.leftLeg.rotation.x -= 0.10 * plantEnv;
+          targetRightKnee -= 0.38 * plantEnv;
+          targetLeftKnee -= 0.22 * plantEnv;
+        }
+      }
     }
 
     if (b.leftKnee) b.leftKnee.rotation.x += (targetLeftKnee - b.leftKnee.rotation.x) * damp12;
     if (b.rightKnee) b.rightKnee.rotation.x += (targetRightKnee - b.rightKnee.rotation.x) * damp12;
     if (b.leftFoot && b.rightFoot) {
-      // Ankles level the sneakers against the leg fold, then tilt them onto the local grade
+      // Ankles level the sneakers against the leg fold, then tilt them onto the local grade (+ heel-dig on stop plant)
       const planted = this.mode === 'walk' && this.grounded;
       const gradeX = planted ? clamp(this._slope.pitch * 0.7, -0.26, 0.26) : 0;
       const gradeZ = planted ? clamp((this._slope.roll - this._roll) * 0.6, -0.16, 0.16) : 0;
-      b.leftFoot.rotation.x += ((planted ? hipLiftL * 0.74 : 0) + gradeX - b.leftFoot.rotation.x) * damp12;
-      b.rightFoot.rotation.x += ((planted ? hipLiftR * 0.74 : 0) + gradeX - b.rightFoot.rotation.x) * damp12;
+      const heelDigL = (planted && plantEnv > 0 && this._stopPlantSide < 0) ? 0.26 * plantEnv : 0;
+      const heelDigR = (planted && plantEnv > 0 && this._stopPlantSide >= 0) ? 0.26 * plantEnv : 0;
+      b.leftFoot.rotation.x += ((planted ? hipLiftL * 0.74 : 0) + gradeX + heelDigL - b.leftFoot.rotation.x) * damp12;
+      b.rightFoot.rotation.x += ((planted ? hipLiftR * 0.74 : 0) + gradeX + heelDigR - b.rightFoot.rotation.x) * damp12;
       b.leftFoot.rotation.z += (gradeZ - b.leftFoot.rotation.z) * damp12;
       b.rightFoot.rotation.z += (gradeZ - b.rightFoot.rotation.z) * damp12;
     }
@@ -3325,8 +3449,11 @@ export class PlayerController {
     this._prevSpeed = this.speed;
     this._dustCooldown = Math.max(0, this._dustCooldown - dt);
     this._carExhaustCooldown = Math.max(0, this._carExhaustCooldown - dt);
+    this._tcatExhaustCooldown = Math.max(0, this._tcatExhaustCooldown - dt);
+    this._coldVaporCooldown = Math.max(0, this._coldVaporCooldown - dt);
     this._airBrakeCooldown = Math.max(0, this._airBrakeCooldown - dt);
     this._sprintBurstCooldown = Math.max(0, this._sprintBurstCooldown - dt);
+    this._stopPlantCooldown = Math.max(0, this._stopPlantCooldown - dt);
     this._skidCooldown = Math.max(0, this._skidCooldown - dt);
     this._tireSmokeCooldown = Math.max(0, this._tireSmokeCooldown - dt);
     this._tireSprayCooldown = Math.max(0, this._tireSprayCooldown - dt);
@@ -3504,7 +3631,48 @@ export class PlayerController {
           const radScale = boost ? 1.18 : 1.0;
           bear.flameL.scale.set(radScale, this._flameThrust * flickL * diffL, radScale);
           bear.flameR.scale.set(radScale, this._flameThrust * flickR * diffR, radScale);
+
+          // Multi-harmonic per-layer plasma flicker (core/mid/outer) without allocations
+          const boostGain = boost ? 1.0 : 0.45;
+          for (let fi = 0; fi < 2; fi++) {
+            const fl = fi === 0 ? bear.flameL : bear.flameR;
+            const layers = fl.userData?.layers;
+            if (!layers) continue;
+            const ph = fi * 1.73;
+            const core = layers.core;
+            const mid = layers.mid;
+            const outer = layers.outer;
+            if (core) {
+              const cRad = 1 + Math.sin(t * 97 + ph) * 0.13 * boostGain;
+              const cLen = 1 + Math.sin(t * 131 + ph * 1.4) * 0.15 * boostGain;
+              core.scale.set(cRad, cLen, cRad);
+              core.material.opacity = clamp(0.92 + Math.sin(t * 113 + ph) * 0.07 + (boost ? 0.04 : 0), 0.85, 1.0);
+            }
+            if (mid) {
+              const mRad = 1 + Math.sin(t * 61 + ph + 0.9) * 0.16 * boostGain;
+              const mLen = 1 + Math.sin(t * 89 + ph + 2.1) * 0.17 * boostGain;
+              mid.scale.set(mRad, mLen, mRad);
+              const baseMid = mid.userData.baseOpacity ?? 0.78;
+              mid.material.opacity = clamp(baseMid * (0.86 + Math.sin(t * 71 + ph) * 0.16 + (boost ? 0.10 : 0)), 0.48, 0.98);
+            }
+            if (outer) {
+              const oRad = 1 + Math.sin(t * 41 + ph + 1.9) * 0.20 * boostGain;
+              const oLen = 1 + Math.sin(t * 59 + ph + 0.5) * 0.18 * boostGain;
+              outer.scale.set(oRad, oLen, oRad);
+              const baseOuter = outer.userData.baseOpacity ?? 0.55;
+              outer.material.opacity = clamp(baseOuter * (0.82 + Math.sin(t * 53 + ph + 1.1) * 0.20 + (boost ? 0.14 : 0)), 0.32, 0.82);
+            }
+          }
         }
+      }
+
+      // Smooth nozzle throat emissive pulse between hover (1.2) and full boost (2.5 + 0.35*sin(73t))
+      const throatMat = bear.materials?.nozzleThroat;
+      if (throatMat) {
+        const targetThroat = activeFlame
+          ? (boost ? 2.5 + 0.35 * Math.sin(t * 73) : 1.2 + clamp(thrust, 0, 1) * 0.55)
+          : 1.2;
+        throatMat.emissiveIntensity += (targetThroat - throatMat.emissiveIntensity) * (1 - Math.exp(-16 * dt));
       }
 
       if (activeFlame) {
@@ -3790,6 +3958,22 @@ export class PlayerController {
       // Terrain slope alignment + second-order spring-damped vehicle suspension & two-wheeler lean
       const accelRate = (this.speed - this._prevSpeed) / Math.max(dt, 0.001);
       this._accelRate += (accelRate - this._accelRate) * (1 - Math.exp(-10.0 * dt));
+
+      // Sprint-to-idle crisp deceleration foot-plant detection
+      if (
+        this.mode === 'walk' && this.grounded
+        && (forward === 0 || (!boost && Math.abs(targetSpeed) < absSpdPre))
+        && absSpdPre > 6.5
+        && this._accelRate < -12
+        && this._stopPlantCooldown <= 0
+      ) {
+        this._stopPlantTimer = 0.26;
+        this._stopPlantCooldown = 0.55;
+        this._stopPlantSide = Math.sin(this.animTime) >= 0 ? 1 : -1;
+        this._squashVel -= 0.5;
+        this._landFlexVel += 1.2;
+        this._spawnFootDust(this._stopPlantSide, 0.55, true);
+      }
       const fourWheeled = this.mode === 'car' || this.mode === 'tcat';
       const orientDamp = 1 - Math.exp(-(fourWheeled ? 14.0 : 9.0) * dt);
       const suspCfg = VEHICLE_SUSP_CONFIG[this.mode];
@@ -3908,6 +4092,69 @@ export class PlayerController {
             0.95,
             0.86, 0.86, 0.88,
             0.78, 0.80, 0.84
+          );
+        }
+      }
+
+      // Subtle TCAT Route 30 rear-left diesel launch puff under hard acceleration
+      if (this.mode === 'tcat' && forward > 0 && accelRate > 8 && this._tcatExhaustCooldown <= 0) {
+        this._tcatExhaustCooldown = boost ? 0.095 : 0.14;
+        this._exEuler.set(this._pitch, this.yaw, this._roll, 'YXZ');
+        this._exDir.set(0, 0.42, 2.8 + absSpdNow * 0.05).applyEuler(this._exEuler);
+        this._exLocal.set(-0.82, 0.34, 4.58).applyEuler(this._exEuler);
+        this._spawnParticle(
+          this.pos.x + this._exLocal.x,
+          this.pos.y + this._exLocal.y,
+          this.pos.z + this._exLocal.z,
+          this._exDir.x + (Math.random() - 0.5) * 0.45,
+          this._exDir.y + Math.random() * 0.3,
+          this._exDir.z + (Math.random() - 0.5) * 0.45,
+          0.42 + Math.random() * 0.14,
+          0.34,
+          1.15,
+          0.44, 0.45, 0.48,
+          0.66, 0.68, 0.72
+        );
+      }
+
+      // Winter cold-start condensation vapor wisps at low speed/idle for Roadster & TCAT
+      if ((this.mode === 'car' || this.mode === 'tcat') && absSpdNow < 7 && this._coldVaporCooldown <= 0 && this._surfaceCondition() === 'snow') {
+        this._coldVaporCooldown = 0.24 + Math.random() * 0.12;
+        this._exEuler.set(this._pitch, this.yaw, this._roll, 'YXZ');
+        this._exDir.set(0, 0.65, 0.75).applyEuler(this._exEuler);
+        if (this.mode === 'car') {
+          for (let s = -1; s <= 1; s += 2) {
+            this._exLocal.set(s * 0.52, 0.30, 2.22).applyEuler(this._exEuler);
+            this._spawnParticle(
+              this.pos.x + this._exLocal.x,
+              this.pos.y + this._exLocal.y,
+              this.pos.z + this._exLocal.z,
+              this._exDir.x + (Math.random() - 0.5) * 0.22,
+              this._exDir.y + Math.random() * 0.18,
+              this._exDir.z + (Math.random() - 0.5) * 0.22,
+              0.62 + Math.random() * 0.22,
+              0.16,
+              0.65,
+              0.92, 0.95, 0.99,
+              0.86, 0.90, 0.96,
+              -0.18
+            );
+          }
+        } else {
+          this._exLocal.set(-0.82, 0.34, 4.58).applyEuler(this._exEuler);
+          this._spawnParticle(
+            this.pos.x + this._exLocal.x,
+            this.pos.y + this._exLocal.y,
+            this.pos.z + this._exLocal.z,
+            this._exDir.x + (Math.random() - 0.5) * 0.28,
+            this._exDir.y + Math.random() * 0.22,
+            this._exDir.z + (Math.random() - 0.5) * 0.28,
+            0.70 + Math.random() * 0.24,
+            0.26,
+            0.95,
+            0.90, 0.94, 0.98,
+            0.84, 0.88, 0.95,
+            -0.20
           );
         }
       }
@@ -4269,6 +4516,32 @@ export class PlayerController {
       this._smoothLookAt.z += this._lookPosVel.z * sdt;
     }
 
+    // Jetpack full-boost deterministic camera micro-shake (strictly 0 in Photo Mode, grounded, or non-boost)
+    const jpBoostShakeTarget = (this.mode === 'jetpack' && !this.grounded && boost && !brakingAir && !isPhotoMode) ? 1 : 0;
+    if (isPhotoMode) {
+      this._jpShakeBlend = 0;
+    } else {
+      const jpShakeRate = jpBoostShakeTarget > this._jpShakeBlend ? 6.5 : 14.0;
+      this._jpShakeBlend += (jpBoostShakeTarget - this._jpShakeBlend) * (1 - Math.exp(-jpShakeRate * dt));
+      if (this._jpShakeBlend < 0.0005 && jpBoostShakeTarget === 0) this._jpShakeBlend = 0;
+    }
+
+    let jpShakeRoll = 0;
+    if (this._jpShakeBlend > 0 && !isPhotoMode) {
+      const shakeScale = this._jpShakeBlend * clamp(this._jetpackAirspeedNorm, 0.35, 1);
+      const shakeX = (Math.sin(t * 43) * 0.6 + Math.sin(t * 67 + 1.3) * 0.4) * 0.028 * shakeScale;
+      const shakeY = (Math.sin(t * 53 + 2.1) * 0.6 + Math.sin(t * 79 + 0.7) * 0.4) * 0.022 * shakeScale;
+      jpShakeRoll = (Math.sin(t * 47 + 0.8) * 0.6 + Math.sin(t * 73 + 2.4) * 0.4) * 0.0045 * shakeScale;
+      this.camera.position.x += camRightX * shakeX;
+      this.camera.position.z += camRightZ * shakeX;
+      this.camera.position.y += shakeY;
+      const minShakeFloor = this.cameraMode === 'firstPerson'
+        ? this.terrain.getHeight(this.camera.position.x, this.camera.position.z) + 0.55
+        : this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45)
+          + (this.cameraMode === 'shoulder' ? 1.0 : 1.25);
+      if (this.camera.position.y < minShakeFloor) this.camera.position.y = minShakeFloor;
+    }
+
     // Subtle banking tilt in jetpack / dragon / bike turns, zeroed in walk/idle
     const canBankCam = this.mode === 'jetpack' || this.mode === 'dragon' || this.mode === 'bike';
     let targetCamRoll = 0;
@@ -4281,8 +4554,9 @@ export class PlayerController {
     this._camRoll += (targetCamRoll - this._camRoll) * (1 - Math.exp(-6.0 * dt));
 
     this.camera.lookAt(this._smoothLookAt);
-    if (Math.abs(this._camRoll) > 0.0002) {
-      this.camera.rotateZ(this._camRoll);
+    const totalCamRoll = this._camRoll + jpShakeRoll;
+    if (Math.abs(totalCamRoll) > 0.0002) {
+      this.camera.rotateZ(totalCamRoll);
     }
   }
 }

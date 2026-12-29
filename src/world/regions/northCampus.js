@@ -1752,11 +1752,17 @@ export function buildRegion(ctx) {
     portalLanternGlobe.position.set(0, 5.2, 1.35);
     portal.add(portalLanternGlobe);
     addCyl(portal, 0.05, 0.3, 0.2, 6, mat.jetBlack, 0, 5.48, 1.35, false);
-    // Projecting dripstone hood molding over entrance portal arch
+    // Projecting dripstone hood molding + carved pointed-arch raking dripstones & corbel stops (>= 0.12m proud)
     addBox(portal, 4.1, 0.24, 0.42, mat.limestone, 0, 5.95, 1.18, true);
     for (const hx of [-2.0, 2.0]) {
       addBox(portal, 0.24, 0.55, 0.36, mat.limestone, hx, 5.65, 1.16, false);
     }
+    for (const side of [-1, 1]) {
+      const drip = addBox(portal, 2.18, 0.22, 0.26, mat.limestone, side * 0.92, 5.42, 1.24, true);
+      drip.rotation.z = -side * 0.68;
+      addBox(portal, 0.28, 0.30, 0.28, mat.limestone, side * 1.82, 4.62, 1.24, false);
+    }
+    addBox(portal, 0.34, 0.44, 0.30, mat.limestone, 0, 6.26, 1.26, true);
     risley.add(portal);
 
     // Projecting 2-story octagonal Tudor limestone oriel bay window on the Great Hall courtyard facade
@@ -1899,6 +1905,42 @@ export function buildRegion(ctx) {
     }
     // Bronze commemorative plaque on east Wait Ave gate pillar
     addBox(risley, 0.56, 0.38, 0.06, mat.darkBronze, 3.4, getH(x + 3.4, z + 29) - y + 1.75, 29.66, false);
+    // Open wrought-iron Gothic courtyard gate leaves pinned back inward from Wait Ave pillars (5.3m clear walk)
+    {
+      const rPickets = [];
+      for (const sx of [-3.4, 3.4]) {
+        const sgn = Math.sign(sx);
+        const gxLeaf = sx - sgn * 0.72;
+        const gz0 = 28.35;
+        const gz1 = 26.75;
+        const gBaseY = getH(x + gxLeaf, z + 27.55) - y;
+        for (const barY of [0.22, 1.04, 1.86]) {
+          addBox(risley, 0.055, 0.05, 1.62, mat.darkBronze, gxLeaf, gBaseY + barY, (gz0 + gz1) * 0.5, false);
+        }
+        for (const ez of [gz0, gz1]) {
+          addBox(risley, 0.075, 1.82, 0.075, mat.darkBronze, gxLeaf, gBaseY + 1.00, ez, false);
+        }
+        for (let pi = 0; pi < 7; pi++) {
+          rPickets.push([gxLeaf, gBaseY + 1.04, gz0 + (gz1 - gz0) * ((pi + 0.5) / 7)]);
+        }
+      }
+      const rPicketInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.026, 1.70, 0.026), mat.darkBronze, rPickets.length);
+      const rFinialInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.032, 0.14, 5), mat.weatherSteel, rPickets.length);
+      const rDummy = new THREE.Object3D();
+      for (let i = 0; i < rPickets.length; i++) {
+        const [rxP, ryP, rzP] = rPickets[i];
+        rDummy.position.set(rxP, ryP, rzP);
+        rDummy.updateMatrix();
+        rPicketInst.setMatrixAt(i, rDummy.matrix);
+        rDummy.position.set(rxP, ryP + 0.92, rzP);
+        rDummy.updateMatrix();
+        rFinialInst.setMatrixAt(i, rDummy.matrix);
+      }
+      rPicketInst.instanceMatrix.needsUpdate = true;
+      rFinialInst.instanceMatrix.needsUpdate = true;
+      risley.add(rPicketInst);
+      risley.add(rFinialInst);
+    }
 
     // Stone-mullioned & silled Tudor Gothic casement bays on East & West wings + gable coping bands & apex stone finials
     for (const sx of [-13.5, 13.5]) {
@@ -2200,6 +2242,13 @@ export function buildRegion(ctx) {
         vRib.castShadow = true;
         gate.add(vRib);
       }
+      // Carved limestone pointed-arch dripstone hood-mould, apex keystone & corbel stops (>= 0.12m proud of jambs)
+      for (const side of [-1, 1]) {
+        const bDrip = addBox(gate, 2.62, 0.22, 0.26, mat.limestone, side * 1.08, 5.26, 2.94, true);
+        bDrip.rotation.z = -side * 0.72;
+        addBox(gate, 0.28, 0.30, 0.28, mat.limestone, side * 2.16, 4.22, 2.94, false);
+      }
+      addBox(gate, 0.44, 0.56, 0.30, mat.limestone, 0, 6.26, 2.96, true);
       // Folded-back wrought-iron archway gate leaves inside left & right jambs
       for (const side of [-1, 1]) {
         const gxLeaf = side * 1.68;
@@ -2344,7 +2393,26 @@ export function buildRegion(ctx) {
       [-7.2, 0.5, Math.PI / 2],
       [5.2, 0.5, -Math.PI / 2],
     ]) {
-      addBench(balch, bx, bz, br);
+      const by = ground(bx, bz);
+      const cosR = Math.cos(br);
+      const sinR = Math.sin(br);
+      let minCornerY = by;
+      for (const ox of [-1.1, 1.1]) {
+        for (const oz of [-0.45, 0.45]) {
+          const ch = ground(bx + ox * cosR + oz * sinR, bz - ox * sinR + oz * cosR);
+          if (ch < minCornerY) minCornerY = ch;
+        }
+      }
+      const pBot = minCornerY - by - 0.35;
+      const pH = 0.05 - pBot;
+      const bp = new THREE.Group();
+      bp.position.set(bx, by, bz);
+      bp.rotation.y = br;
+      addBox(bp, 2.24, pH, 0.90, mat.llenroc, 0, pBot + pH * 0.5, 0, true);
+      addBox(bp, 2.36, 0.08, 1.02, mat.limestone, 0, 0.05, 0, true);
+      balch.add(bp);
+      const bMesh = addBench(balch, bx, bz, br);
+      bMesh.position.y = by + 0.09;
     }
     for (const [sx, sz, sc] of [
       [-8.5, -8.5, 0.95], [6.5, -8.5, 0.9], [-8.5, 9.0, 0.95], [6.5, 9.0, 0.9],
@@ -4420,9 +4488,21 @@ export function buildRegion(ctx) {
       starCap.rotation.y = sign * (Math.PI / 2);
       starCap.castShadow = true;
       bridge.add(starCap);
+      // Damp/moss-darkened stone water-line plinth collar around each cutwater starling
+      const starCollar = new THREE.Mesh(new THREE.CylinderGeometry(1.56, 1.64, 0.92, 3), mat.gorgeStone);
+      starCollar.position.set(sign * 2.25, footingBot + pierShaftH * 0.42, 0);
+      starCollar.rotation.y = sign * (Math.PI / 2);
+      starCollar.receiveShadow = true;
+      bridge.add(starCollar);
     }
+    // Damp/moss-darkened stone water-line plinth collar around central channel pier
+    addBox(bridge, 4.46, 0.92, 3.06, mat.gorgeStone, 0, footingBot + pierShaftH * 0.42, 0, false);
+    addBox(bridge, 4.54, 0.14, 3.14, mat.llenroc, 0, footingBot + pierShaftH * 0.42 + 0.50, 0, false);
 
     const balusterPositions = [];
+    const strapTransforms = [];
+    const boltPositions = [];
+    const kneeTransforms = [];
     for (let i = 0; i < segs; i++) {
       const t0 = i / segs;
       const t1 = (i + 1) / segs;
@@ -4439,6 +4519,15 @@ export function buildRegion(ctx) {
       plank.rotation.x = tilt;
       const rib = addBox(bridge, 2.8, 0.78, len, mat.limestone, 0, (y0 + y1) / 2 - 0.54, (z0 + z1) / 2, true);
       rib.rotation.x = tilt;
+
+      // Iron strap-plates with bolt bosses at each deck-rib joint + diagonal timber knee-braces beneath deck overhang
+      for (const side of [-1, 1]) {
+        strapTransforms.push([side * 1.43, y0 - 0.24, z0, tilt]);
+        boltPositions.push([side * 1.47, y0 - 0.11, z0], [side * 1.47, y0 - 0.37, z0]);
+        if (i > 0) {
+          kneeTransforms.push([side * 1.56, y0 - 0.32, z0, side * 0.72]);
+        }
+      }
 
       for (const rx of [-1.68, 1.68]) {
         const rail = addBox(bridge, 0.12, 0.14, len, mat.timberWarm, rx, (y0 + y1) / 2 + 1.06, (z0 + z1) / 2, false);
@@ -4469,12 +4558,49 @@ export function buildRegion(ctx) {
     }
     balusterInst.instanceMatrix.needsUpdate = true;
     bridge.add(balusterInst);
+    // Instanced weathered iron strap-plates, bolt bosses & diagonal timber knee-braces along the 16 arched deck-rib joints
+    {
+      const strapInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.44, 0.18), mat.weatherSteel, strapTransforms.length);
+      const boltInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.025, 0.07, 6), mat.darkBronze, boltPositions.length);
+      const kneeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.54, 0.10, 0.12), mat.timberWarm, kneeTransforms.length);
+      const sDummy = new THREE.Object3D();
+      for (let i = 0; i < strapTransforms.length; i++) {
+        const [xP, yP, zP, tP] = strapTransforms[i];
+        sDummy.position.set(xP, yP, zP);
+        sDummy.rotation.set(tP, 0, 0);
+        sDummy.updateMatrix();
+        strapInst.setMatrixAt(i, sDummy.matrix);
+      }
+      for (let i = 0; i < boltPositions.length; i++) {
+        const [xP, yP, zP] = boltPositions[i];
+        sDummy.position.set(xP, yP, zP);
+        sDummy.rotation.set(0, 0, Math.PI / 2);
+        sDummy.updateMatrix();
+        boltInst.setMatrixAt(i, sDummy.matrix);
+      }
+      for (let i = 0; i < kneeTransforms.length; i++) {
+        const [xP, yP, zP, rzP] = kneeTransforms[i];
+        sDummy.position.set(xP, yP, zP);
+        sDummy.rotation.set(0, 0, rzP);
+        sDummy.updateMatrix();
+        kneeInst.setMatrixAt(i, sDummy.matrix);
+      }
+      strapInst.instanceMatrix.needsUpdate = true;
+      boltInst.instanceMatrix.needsUpdate = true;
+      kneeInst.instanceMatrix.needsUpdate = true;
+      bridge.add(strapInst);
+      bridge.add(boltInst);
+      bridge.add(kneeInst);
+    }
 
-    // Bridge gateway stone piers with 4 pier-mounted period globe lanterns (zero pier-shaft collision, 0 PointLights)
+    // Bridge gateway stone piers with 4 pier-mounted period globe lanterns & weathered bronze nameplate plaques
     for (const [pz, pierBaseY] of [[-span / 2 + 0.6, yStart], [span / 2 - 0.6, yEnd]]) {
       for (const px of [-2.1, 2.1]) {
         addBox(bridge, 0.85, 1.55, 0.85, mat.llenroc, px, pierBaseY + 0.65, pz, true);
         addBox(bridge, 1.02, 0.18, 1.02, mat.limestone, px, pierBaseY + 1.52, pz, true);
+        // Weathered bronze bridge nameplate plaque facing the walkway
+        addBox(bridge, 0.05, 0.34, 0.54, mat.darkBronze, px - Math.sign(px) * 0.44, pierBaseY + 0.96, pz, false);
+        addBox(bridge, 0.06, 0.24, 0.42, mat.weatherSteel, px - Math.sign(px) * 0.45, pierBaseY + 0.96, pz, false);
         // Dark-metal base collar + emissive globe + jet-black finial cap seated atop pier cap
         addCyl(bridge, 0.15, 0.21, 0.14, 8, mat.jetBlack, px, pierBaseY + 1.68, pz, false);
         const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), mat.lampGlobe);
@@ -4786,8 +4912,9 @@ export function buildRegion(ctx) {
       plankInst.instanceMatrix.needsUpdate = true;
       beebe.add(plankInst);
 
-      // Pilings, longitudinal stringers, wheel-guard curbs & split-rail cedar fencing along segmented spans
+      // Pilings, longitudinal stringers, wheel-guard curbs with instanced iron lag-bolt heads & split-rail cedar fencing
       const bays = Math.max(4, Math.round(len / 3.2));
+      const lagBoltPositions = [];
       for (let b = 0; b <= bays; b++) {
         const t = b / bays;
         const px = x1 + dx * t;
@@ -4814,11 +4941,19 @@ export function buildRegion(ctx) {
           for (const side of [-1, 1]) {
             const ox = rx * side * (width / 2 - 0.16);
             const oz = rz * side * (width / 2 - 0.16);
-            // Longitudinal stringer & timber wheel-guard curb
+            // Longitudinal stringer & weathered cedar wheel-guard curb + chamfered top cap
             const stringer = addBox(beebe, 0.16, 0.24, bayLen, mat.timber, mx + ox, my - 0.14, mz + oz, false);
             stringer.rotation.set(tilt, yaw, 0, 'YXZ');
             const curb = addBox(beebe, 0.12, 0.12, bayLen, mat.timberWarm, mx + ox, my + 0.1, mz + oz, false);
             curb.rotation.set(tilt, yaw, 0, 'YXZ');
+            const curbCap = addBox(beebe, 0.09, 0.04, bayLen, mat.timber, mx + ox, my + 0.175, mz + oz, false);
+            curbCap.rotation.set(tilt, yaw, 0, 'YXZ');
+            for (const frac of [0.22, 0.5, 0.78]) {
+              const bxL = px + (nx - px) * frac + ox;
+              const bzL = pz + (nz - pz) * frac + oz;
+              const byL = py + (ny - py) * frac + 0.20;
+              lagBoltPositions.push([bxL, byL, bzL]);
+            }
             // Upper & lower split-rail cedar rails
             for (const railY of [0.58, 0.98]) {
               const rail = addBox(beebe, 0.09, 0.09, bayLen, mat.timberWarm, mx + ox, my + railY, mz + oz, false);
@@ -4826,6 +4961,16 @@ export function buildRegion(ctx) {
             }
           }
         }
+      }
+      if (lagBoltPositions.length > 0) {
+        const lagInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 6), mat.weatherSteel, lagBoltPositions.length);
+        const lMat = new THREE.Matrix4();
+        for (let i = 0; i < lagBoltPositions.length; i++) {
+          lMat.makeTranslation(...lagBoltPositions[i]);
+          lagInst.setMatrixAt(i, lMat);
+        }
+        lagInst.instanceMatrix.needsUpdate = true;
+        beebe.add(lagInst);
       }
     };
     addElevatedBoardwalk(618, -474, 648, -464, 2.45); // Steep north bluff boardwalk
@@ -4989,6 +5134,21 @@ export function buildRegion(ctx) {
       addBox(overlook, 5.7, plinthH * 0.28, 6.5, mat.llenroc, tx, plinthBot + plinthH * 0.52, tz, false);
       // Bluestone terrace deck (top at ty + 0.37 = 1.85 local)
       addBox(overlook, 5.6, 0.24, 6.4, mat.bluestone, tx, ty + 0.25, tz, true);
+      // Chamfered limestone water-table coping bands & dark-bronze masonry tie-back star-plates on retaining piers
+      addBox(overlook, 5.76, 0.16, 6.56, mat.limestone, tx, ty + 0.08, tz, true);
+      addBox(overlook, 6.08, 0.18, 6.88, mat.limestone, tx, plinthBot + plinthH * 0.66, tz, false);
+      for (const tieY of [ty - 0.62, ty - 1.55]) {
+        for (const tOff of [-1.5, 1.5]) {
+          // Falls-facing (+Z) star-plates
+          addBox(overlook, 0.24, 0.24, 0.06, mat.darkBronze, tx + tOff, tieY, tz + 3.12, false);
+          const starZ = addBox(overlook, 0.24, 0.24, 0.06, mat.darkBronze, tx + tOff, tieY, tz + 3.13, false);
+          starZ.rotation.z = Math.PI / 4;
+          // Outer gorge (±X) star-plates
+          addBox(overlook, 0.06, 0.24, 0.24, mat.darkBronze, tx + side * 2.72, tieY, tz + tOff, false);
+          const starX = addBox(overlook, 0.06, 0.24, 0.24, mat.darkBronze, tx + side * 2.73, tieY, tz + tOff, false);
+          starX.rotation.x = Math.PI / 4;
+        }
+      }
 
       // Stone corner piers at bridge entry
       for (const dz of [-2.4, 2.4]) {

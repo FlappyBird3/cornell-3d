@@ -242,6 +242,12 @@ export class AudioEngine {
     this.ctx = null;
     this.masterGain = null;
     this.masterCompressor = null;
+    this.acousticLowShelf = null;
+    this.acousticHighShelf = null;
+    this.gorgeEchoDelay = null;
+    this.gorgeEchoLp = null;
+    this.gorgeEchoFeedback = null;
+    this.gorgeEchoWet = null;
     this.jetGain = null;
     this.jetFilter = null;
     this.jetSubOsc = null;
@@ -323,6 +329,8 @@ export class AudioEngine {
       },
       enabled: this.enabled,
       season: this.season,
+      acousticProfile: 'campus',
+      gorgeEchoWet: 0,
     };
 
     this._bindGestureUnlock();
@@ -356,16 +364,43 @@ export class AudioEngine {
         comp.attack.value = 0.005;
         comp.release.value = 0.15;
         this.masterCompressor = comp;
-        this.masterGain.connect(comp).connect(this.ctx.destination);
-      } else {
-        this.masterGain.connect(this.ctx.destination);
+        comp.connect(this.ctx.destination);
       }
+      this._setupAcousticCharacter(this.masterCompressor || this.ctx.destination);
       this._setupContinuous();
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     return true;
+  }
+
+  // Master acoustic stage: low/high shelf EQ in series plus a parallel gorge slapback send, both into `output`
+  _setupAcousticCharacter(output) {
+    const c = this.ctx;
+    this.acousticLowShelf = c.createBiquadFilter();
+    this.acousticLowShelf.type = 'lowshelf';
+    this.acousticLowShelf.frequency.value = 240;
+    this.acousticLowShelf.gain.value = 0;
+    this.acousticHighShelf = c.createBiquadFilter();
+    this.acousticHighShelf.type = 'highshelf';
+    this.acousticHighShelf.frequency.value = 3400;
+    this.acousticHighShelf.gain.value = 0;
+    this.masterGain.connect(this.acousticLowShelf).connect(this.acousticHighShelf).connect(output);
+
+    this.gorgeEchoDelay = c.createDelay(0.5);
+    this.gorgeEchoDelay.delayTime.value = 0.17;
+    this.gorgeEchoLp = c.createBiquadFilter();
+    this.gorgeEchoLp.type = 'lowpass';
+    this.gorgeEchoLp.frequency.value = 1350;
+    this.gorgeEchoFeedback = c.createGain();
+    this.gorgeEchoFeedback.gain.value = 0.24;
+    this.gorgeEchoWet = c.createGain();
+    this.gorgeEchoWet.gain.value = 0;
+    this.masterGain.connect(this.gorgeEchoDelay);
+    this.gorgeEchoDelay.connect(this.gorgeEchoLp);
+    this.gorgeEchoLp.connect(this.gorgeEchoFeedback).connect(this.gorgeEchoDelay);
+    this.gorgeEchoLp.connect(this.gorgeEchoWet).connect(output);
   }
 
   _setupContinuous() {
@@ -710,6 +745,10 @@ export class AudioEngine {
     }
   }
 
+  setEnabled(enabled) {
+    return Boolean(enabled) === this.enabled ? this.enabled : this.toggle();
+  }
+
   toggle() {
     this.enabled = !this.enabled;
     if (this.enabled && !this.ctx) {
@@ -736,6 +775,8 @@ export class AudioEngine {
         if (this.passingBusGain) this._smoothParam(this.passingBusGain.gain, 0, now, 0.04);
         this._lastPassingBusTarget = 0;
         this._soundscapeState.weights.passingBus = 0;
+        if (this.gorgeEchoWet) this._smoothParam(this.gorgeEchoWet.gain, 0, now, 0.04);
+        this._soundscapeState.gorgeEchoWet = 0;
         if (this.lakeGain) this._smoothParam(this.lakeGain.gain, 0, now, 0.04);
         if (this.townGain) this._smoothParam(this.townGain.gain, 0, now, 0.04);
         if (this.murmurGain) this._smoothParam(this.murmurGain.gain, 0, now, 0.04);
@@ -1603,7 +1644,20 @@ export class AudioEngine {
         }
       }
 
+      // Acoustic character: warm, darkened stone-canyon slapback in the gorges, crisp dry air on open quads
+      const gorgeFactor = cornell?.weather?.getExposureState?.()?.gorgeFactor || 0;
+      const gorgeAcoustics = Math.min(1, Math.max(gorgeWeight, gorgeFactor));
+      const quadAcoustics = Math.min(1, quadWeight * (1 - gorgeAcoustics));
+      const echoWet = this.enabled ? Math.min(0.14, 0.13 * gorgeAcoustics) : 0;
+      if (this.acousticLowShelf) {
+        this._smoothParam(this.acousticLowShelf.gain, 2.4 * gorgeAcoustics - 1.0 * quadAcoustics, nowCtx, 0.45);
+        this._smoothParam(this.acousticHighShelf.gain, -2.8 * gorgeAcoustics + 1.8 * quadAcoustics, nowCtx, 0.45);
+        this._smoothParam(this.gorgeEchoWet.gain, echoWet, nowCtx, 0.45);
+      }
+
       const st = this._soundscapeState;
+      st.acousticProfile = gorgeAcoustics > 0.35 ? 'gorge' : (quadAcoustics > 0.35 ? 'open-quad' : 'campus');
+      st.gorgeEchoWet = echoWet;
       st.weights.gorge = gorgeWeight;
       st.weights.lake = effectiveLakeWeight;
       st.weights.collegetown = townWeight;

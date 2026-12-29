@@ -90,7 +90,9 @@
     <!-- Top-Center Live Cinematic Flyover Status Pill -->
     <div id="flyover-pill" role="status" aria-live="polite">
       <span class="flyover-dot"></span>
-      <span class="flyover-text">FLYOVER ACTIVE — press any key or click to explore</span>
+      <span class="flyover-live">LIVE</span>
+      <span class="flyover-text">Cinematic Campus Reel</span>
+      <span class="flyover-hint" aria-hidden="true"><kbd class="flyover-kbd">ESC</kbd> / <kbd class="flyover-kbd">O</kbd></span>
       <button type="button" id="btn-flyover-exit" title="Exit Flyover (Esc / O)">EXIT</button>
     </div>
 
@@ -672,6 +674,13 @@
     </div>
 
     <!-- Photo Mode Controls Bar, Shutter Flash & Toast -->
+    <div id="photo-grid" aria-hidden="true">
+      <span class="pg-v" style="left:33.333%"></span>
+      <span class="pg-v" style="left:66.667%"></span>
+      <span class="pg-h" style="top:33.333%"></span>
+      <span class="pg-h" style="top:66.667%"></span>
+      <span class="pg-cross"></span>
+    </div>
     <div id="photo-bar" style="display:none">
       <div class="photo-moods" role="group" aria-label="Scene Time, Weather and Season">
         <div class="photo-mood-cluster" role="group" aria-label="Time of Day">
@@ -707,12 +716,13 @@
           <input type="range" id="photo-exposure" min="0.65" max="1.55" step="0.02" value="1.08" aria-label="Photo Mode Exposure" />
           <span class="photo-sl-val" id="photo-exposure-val">1.08</span>
         </label>
-        <button type="button" class="photo-btn photo-reset-btn" id="btn-photo-reset" aria-disabled="true" title="Reset FOV, Exposure, Filter &amp; Vignette (0)">RESET</button>
+        <button type="button" class="photo-btn photo-reset-btn" id="btn-photo-reset" aria-disabled="true" title="Reset FOV, Exposure, Filter, Vignette &amp; Grid (0)">RESET</button>
       </div>
       <div class="photo-actions">
         <button type="button" class="photo-btn primary" id="btn-snap-photo" title="Capture PNG Postcard (Enter / Space)"><span>SNAP PNG</span><kbd class="photo-kbd">SPACE</kbd></button>
         <button type="button" class="photo-btn active" id="btn-photo-frame" aria-pressed="true" title="Toggle Cornell Postcard Frame">POSTCARD: ON</button>
         <button type="button" class="photo-btn active" id="btn-photo-vignette" aria-pressed="true" title="Toggle Cinematic Vignette">VIGNETTE: ON</button>
+        <button type="button" class="photo-btn" id="btn-photo-grid" aria-pressed="false" title="Toggle Rule-of-Thirds Framing Grid">GRID: OFF</button>
         <button type="button" class="photo-btn active" id="btn-photo-postfx" aria-pressed="true" title="Toggle HDR Bloom &amp; Post-FX">BLOOM: ON</button>
         <button type="button" class="photo-btn" id="btn-exit-photo" title="Exit Photo Mode (Esc / F)"><span>EXIT</span><kbd class="photo-kbd">ESC</kbd></button>
       </div>

@@ -14,6 +14,7 @@ const DISCOVERED_KEY = 'cornell3d_discovered_zones_v1';
 const PASSPORT_KEY = 'cornell3d_passport_stamps_v1';
 const PHOTO_FILTER_KEY = 'cornell3d_photo_filter_v1';
 const PHOTO_VIGNETTE_KEY = 'cornell3d_photo_vignette_v1';
+const PHOTO_GRID_KEY = 'cornell3d_photo_grid_v1';
 const TELEMETRY_KEY = 'cornell3d_telemetry_v1';
 const QUALITY_KEY = 'cornell3d_quality_v1';
 const POSTFX_KEY = 'cornell3d_postfx_v1';
@@ -586,6 +587,7 @@ export class CampusHUD {
     this.photoFilter = VALID_PHOTO_FILTERS.has(savedPhotoFilter) ? savedPhotoFilter : 'natural';
     const savedPhotoVignette = readStorage(PHOTO_VIGNETTE_KEY);
     this.photoVignette = savedPhotoVignette === null ? true : savedPhotoVignette === '1';
+    this.photoGrid = readStorage(PHOTO_GRID_KEY) === '1';
     this._gpsX = NaN;
     this._gpsZ = NaN;
     this._initCompass();
@@ -608,7 +610,7 @@ export class CampusHUD {
     this._lastFlyoverActive = null;
     this._lastFlyoverChapterTitle = null;
     this._lastFlyoverProgress = null;
-    this._defaultFlyoverText = this._el.flyoverText?.textContent || 'FLYOVER ACTIVE — press any key or click to explore';
+    this._defaultFlyoverText = this._el.flyoverText?.textContent || 'Cinematic Campus Reel';
     this._lastCamMode = null;
     this._lastEmoteActive = null;
     this._lastEmoteAvail = null;
@@ -627,6 +629,7 @@ export class CampusHUD {
     this._syncQuickHintsUI();
     this.setPhotoFilter(this.photoFilter, { persist: false });
     this.setPhotoVignette(this.photoVignette, { persist: false });
+    this.setPhotoGrid(this.photoGrid, { persist: false });
     this._syncPostFxUI();
     this._syncTimeOfDayUI(false);
     this._syncCameraModeUI();
@@ -702,6 +705,9 @@ export class CampusHUD {
       postFxPill: byId('postfx-pill'),
       photoPostFxBtn: byId('btn-photo-postfx'),
       photoVignetteBtn: byId('btn-photo-vignette'),
+      photoGridBtn: byId('btn-photo-grid'),
+      photoBar: byId('photo-bar'),
+      photoToast: byId('photo-toast'),
       photoFov: byId('photo-fov'),
       photoFovVal: byId('photo-fov-val'),
       photoExposure: byId('photo-exposure'),
@@ -1012,11 +1018,33 @@ export class CampusHUD {
       }
       if (locCard && campusChat) {
         new ResizeObserver(() => {
-          campusChat.style.setProperty('--loc-bottom', `${locCard.offsetTop + locCard.offsetHeight}px`);
+          const bottom = `${locCard.offsetTop + locCard.offsetHeight}px`;
+          campusChat.style.setProperty('--loc-bottom', bottom);
+          chimesToast?.style.setProperty('--loc-bottom', bottom);
+          this._el.flyoverPill?.style.setProperty('--loc-bottom', bottom);
         }).observe(locCard);
       }
+      const { tourCard, photoBar, photoToast } = this._el;
+      if (tourCard) new ResizeObserver(() => this._syncTourAnchor()).observe(tourCard);
+      if (photoBar && photoToast) {
+        new ResizeObserver(() => {
+          if (photoBar.offsetHeight > 0) {
+            photoToast.style.setProperty('--photo-bar-h', `${photoBar.offsetHeight}px`);
+          }
+        }).observe(photoBar);
+      }
     }
-    window.addEventListener('resize', () => this._syncChimesAnchor());
+    window.addEventListener('resize', () => {
+      this._syncChimesAnchor();
+      this._syncTourAnchor();
+    });
+  }
+
+  _syncTourAnchor() {
+    const card = this._el.tourCard;
+    if (!card || card.offsetHeight === 0) return;
+    const top = Math.ceil(window.innerHeight - card.getBoundingClientRect().top);
+    document.body.style.setProperty('--tour-top', `${top}px`);
   }
 
   _syncChimesAnchor() {
@@ -1675,6 +1703,9 @@ export class CampusHUD {
     });
     this._el.photoVignetteBtn?.addEventListener('click', () => {
       this.setPhotoVignette(!this.photoVignette);
+    });
+    this._el.photoGridBtn?.addEventListener('click', () => {
+      this.setPhotoGrid(!this.photoGrid);
     });
     this._el.photoPostFxBtn?.addEventListener('click', () => {
       this._handlePostFxToggle(true);
@@ -3569,6 +3600,24 @@ export class CampusHUD {
     btn.setAttribute('aria-pressed', String(this.photoVignette));
   }
 
+  setPhotoGrid(enabled, { persist = true } = {}) {
+    const next = Boolean(enabled);
+    this.photoGrid = next;
+    this._syncPhotoGridUI();
+    this._syncPhotoResetUI();
+    if (persist) writeStorage(PHOTO_GRID_KEY, next ? '1' : '0');
+    return next;
+  }
+
+  _syncPhotoGridUI() {
+    document.body.dataset.photoGrid = this.photoGrid ? 'on' : 'off';
+    const btn = this._el.photoGridBtn;
+    if (!btn) return;
+    btn.textContent = this.photoGrid ? 'GRID: ON' : 'GRID: OFF';
+    btn.classList.toggle('active', this.photoGrid);
+    btn.setAttribute('aria-pressed', String(this.photoGrid));
+  }
+
   _syncPhotoSlidersUI() {
     const fov = Math.max(32, Math.min(82, Math.round(Number.isFinite(this.photoFov) ? this.photoFov : 58)));
     const exp = Math.max(0.65, Math.min(1.55, Number.isFinite(this.photoExposure) ? this.photoExposure : 1.08));
@@ -3608,6 +3657,7 @@ export class CampusHUD {
     return (
       this.photoFilter !== 'natural' ||
       !this.photoVignette ||
+      this.photoGrid ||
       Math.abs(this.photoFov - this._photoDefaultFov()) > 0.01 ||
       Math.abs(this.photoExposure - this._photoDefaultExposure()) > 0.001
     );
@@ -3653,6 +3703,7 @@ export class CampusHUD {
     this.photoExposure = this._photoDefaultExposure();
     this.setPhotoFilter('natural');
     this.setPhotoVignette(true);
+    this.setPhotoGrid(false);
     this._syncPhotoSlidersUI();
     if (!this.photoMode) return;
     this._applyPhotoCameraSettings(this._lastCamera, this._lastRenderer || window.__CORNELL__?.renderer);
@@ -3694,6 +3745,7 @@ export class CampusHUD {
       document.body.dataset.photoFilter = this.photoFilter || 'natural';
       document.body.dataset.photoVignette = this.photoVignette ? 'on' : 'off';
       this._syncPhotoVignetteUI();
+      this._syncPhotoGridUI();
       this._syncPostFxUI();
       this._closeAllModals();
       this._el.toast?.classList.remove('show');
@@ -3725,6 +3777,15 @@ export class CampusHUD {
   }
 
   capturePostcard() {
+    document.body.classList.add('photo-capturing');
+    try {
+      this._renderPostcard();
+    } finally {
+      document.body.classList.remove('photo-capturing');
+    }
+  }
+
+  _renderPostcard() {
     const cornell = window.__CORNELL__;
     const renderer = cornell?.renderer;
     const scene = cornell?.scene;
@@ -4136,7 +4197,7 @@ export class CampusHUD {
         const title = fState.chapterTitle || '';
         if (this._el.flyoverText && title !== this._lastFlyoverChapterTitle) {
           this._lastFlyoverChapterTitle = title;
-          this._el.flyoverText.textContent = title ? `FLYOVER · ${title}` : this._defaultFlyoverText;
+          this._el.flyoverText.textContent = title || this._defaultFlyoverText;
         }
         const progStr = Number.isFinite(fState.progress)
           ? Math.max(0, Math.min(1, fState.progress)).toFixed(3)

@@ -6408,6 +6408,7 @@ export function buildStreetscape(ctx) {
       const y = getHeight(tb.x, tb.z) + SEAT_Y;
       const seats = seatPatterns[tIdx % seatPatterns.length];
       seats.forEach(([ox, side], k) => {
+        if (tb.x === -76 && side > 0) return; // waste station backs onto this bench
         const oz = side * 0.84;
         diners.push({
           x: tb.x + ox * c + oz * sn,

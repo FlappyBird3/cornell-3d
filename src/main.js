@@ -812,8 +812,9 @@ async function init() {
     }
 
     // Stagger non-urgent heavy work (PMREM finalize, sector culling, shadow-map re-raster) across frames
+    const isTimeScrubbing = Math.abs(weather.timeHours - lastTimeHours) > 0.02;
     const shadowUrgent =
-      weather.timePreset !== lastTimePreset ||
+      (!isTimeScrubbing && weather.timePreset !== lastTimePreset) ||
       weather.weather !== lastWeather ||
       qualityTier !== lastQualityTier ||
       frameCount <= 3;
@@ -845,8 +846,9 @@ async function init() {
     const distSqS = dxS * dxS + dyS * dyS + dzS * dzS;
     const shadowMoveDue =
       distSqS > activeQuality.shadowMoveDistSq ||
-      Math.abs(weather.timeHours - lastTimeHours) > 0.02;
-    const shadowForceNow = shadowUrgent || distSqS > activeQuality.shadowMoveDistSq * 4.0;
+      isTimeScrubbing ||
+      weather.timePreset !== lastTimePreset;
+    const shadowForceNow = shadowUrgent || (!heavyWorkDone && distSqS > activeQuality.shadowMoveDistSq * 4.0);
     if (shadowForceNow || (shadowMoveDue && !heavyWorkDone)) {
       renderer.shadowMap.needsUpdate = true;
       lastShadowX = activeAnchor.x;

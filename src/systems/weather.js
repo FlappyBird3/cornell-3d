@@ -6,7 +6,7 @@ const TIME_PRESET_HOURS = {
   night: 22.5,
 };
 
-const MAX_PMREM_CACHE = 16;
+const MAX_PMREM_CACHE = 32;
 const PMREM_THROTTLE_MS = 150;
 
 // 9-stop 24-hour atmospheric keyframe table (wraps seamlessly at 24.0 -> 0.0)
@@ -456,7 +456,10 @@ export class WeatherSystem {
       rainWetness: 0,
       sunShaftStrength: 0,
       cloudDapple: 1.0,
+      valleyMistOpacity: 0,
+      fogAltitudeScale: 1.0,
     };
+    this._valleyMistOpacity = 0;
     this._currentEnvIntensity = 0.85;
     this._lastPmremAt = 0;
     this._pendingEnvFinalize = false;
@@ -1402,6 +1405,9 @@ export class WeatherSystem {
     const shaft = this.skyUniforms?.uSunShaftStrength?.value;
     this._atmosphereTelemetry.sunShaftStrength = Number.isFinite(shaft) ? shaft : 0;
     this._atmosphereTelemetry.cloudDapple = Number.isFinite(this._cloudDapple) ? this._cloudDapple : 1.0;
+    this._atmosphereTelemetry.valleyMistOpacity = Number.isFinite(this._valleyMistOpacity) ? this._valleyMistOpacity : 0;
+    const fogAltScale = this._fogAltitudeScale();
+    this._atmosphereTelemetry.fogAltitudeScale = Number.isFinite(fogAltScale) ? fogAltScale : 1.0;
     return this._atmosphereTelemetry;
   }
 
@@ -1531,11 +1537,11 @@ export class WeatherSystem {
       this._envCache.delete(key);
       this._envCache.set(key, rt);
     } else {
-      const now = performance.now();
-      if (!finalizeEnv && this.scene.environment && (now - this._lastPmremAt) < PMREM_THROTTLE_MS) {
+      if (!finalizeEnv && this.scene.environment) {
         this._pendingEnvFinalize = true;
         return;
       }
+      const now = performance.now();
       if (!this._pmremGenerator) {
         this._pmremGenerator = new THREE.PMREMGenerator(r);
         this._pmremGenerator.compileEquirectangularShader();
@@ -1560,25 +1566,98 @@ export class WeatherSystem {
   _createRain() {
     const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(this.rainCount * 6);
+    const ends = new Float32Array(this.rainCount * 2);
+    const brights = new Float32Array(this.rainCount * 2);
+    this._rainLengths = new Float32Array(this.rainCount);
+    this._rainSpeeds = new Float32Array(this.rainCount);
     for (let i = 0; i < this.rainCount; i++) {
       const x = (Math.random() - 0.5) * 220;
       const y = Math.random() * 110;
       const z = (Math.random() - 0.5) * 220;
+      // 3 depth-layered streak lengths (3.2m..6.8m) with matched fall speed & brightness
+      const r = Math.random();
+      let len;
+      let spd;
+      let br;
+      if (r < 0.42) {
+        len = 3.2 + Math.random() * 1.0;
+        spd = 0.85 + Math.random() * 0.14;
+        br = 0.72 + Math.random() * 0.16;
+      } else if (r < 0.80) {
+        len = 4.2 + Math.random() * 1.3;
+        spd = 0.98 + Math.random() * 0.14;
+        br = 0.90 + Math.random() * 0.18;
+      } else {
+        len = 5.5 + Math.random() * 1.3;
+        spd = 1.10 + Math.random() * 0.14;
+        br = 1.08 + Math.random() * 0.20;
+      }
+      this._rainLengths[i] = len;
+      this._rainSpeeds[i] = spd;
       pos[i * 6] = x;
       pos[i * 6 + 1] = y;
       pos[i * 6 + 2] = z;
-      pos[i * 6 + 3] = x - 0.55;
-      pos[i * 6 + 4] = y - 4.0;
-      pos[i * 6 + 5] = z - 0.2;
+      pos[i * 6 + 3] = x - 0.14 * len;
+      pos[i * 6 + 4] = y - len;
+      pos[i * 6 + 5] = z - 0.05 * len;
+      ends[i * 2] = 0.0;
+      ends[i * 2 + 1] = 1.0;
+      brights[i * 2] = br;
+      brights[i * 2 + 1] = br;
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.LineBasicMaterial({
-      color: '#b8cfe6',
+    geo.setAttribute('aEnd', new THREE.BufferAttribute(ends, 1));
+    geo.setAttribute('aBright', new THREE.BufferAttribute(brights, 1));
+
+    this._rainUniforms = {
+      uColor: { value: new THREE.Color('#b8cfe6') },
+      uOpacity: { value: 0.48 },
+      uRimBoost: { value: 0.18 },
+      uGust: { value: 0.0 },
+    };
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this._rainUniforms,
       transparent: true,
-      opacity: 0.42,
       depthWrite: false,
+      vertexShader: `
+        attribute float aEnd;
+        attribute float aBright;
+        uniform float uGust;
+        varying float vEnd;
+        varying float vDistFade;
+        varying float vBright;
+        void main() {
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          float dist = max(1.0, -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+          vEnd = aEnd;
+          vDistFade = smoothstep(138.0, 22.0, dist) * smoothstep(1.8, 6.5, dist);
+          vBright = aBright * (1.0 + abs(uGust) * 0.16);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        uniform float uRimBoost;
+        varying float vEnd;
+        varying float vDistFade;
+        varying float vBright;
+        void main() {
+          float taper = smoothstep(0.0, 0.25, vEnd) * (0.28 + 0.72 * vEnd);
+          float tipSpec = smoothstep(0.72, 1.0, vEnd);
+          vec3 col = uColor * (0.88 + 0.34 * tipSpec) + vec3(uRimBoost * (0.45 + 0.55 * tipSpec));
+          float alpha = clamp(uOpacity * taper * vDistFade * vBright, 0.0, 0.92);
+          if (alpha < 0.015) discard;
+          gl_FragColor = vec4(col, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
     });
-    return new THREE.LineSegments(geo, mat);
+    const lines = new THREE.LineSegments(geo, mat);
+    lines.frustumCulled = false;
+    return lines;
   }
 
   _createSnow() {
@@ -1618,6 +1697,7 @@ export class WeatherSystem {
       uColor: { value: new THREE.Color('#ffffff') },
       uOpacity: { value: 0.9 },
       uPixelRatio: { value: 1.0 },
+      uWindGust: { value: 0.0 },
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -1629,16 +1709,20 @@ export class WeatherSystem {
         attribute float aPhase;
         uniform float uTime;
         uniform float uPixelRatio;
+        uniform float uWindGust;
         varying float vTwinkle;
         varying float vDepthAlpha;
+        varying float vGustShear;
         void main() {
           vec3 p = position;
-          p.x += sin(uTime * 1.45 + aPhase) * 0.35;
+          float fgWeight = smoothstep(0.95, 1.65, aSize);
+          p.x += sin(uTime * 1.45 + aPhase) * 0.35 + uWindGust * 0.42 * fgWeight;
           p.z += cos(uTime * 1.18 + aPhase * 1.3) * 0.28;
           vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
           float dist = max(6.0, -mvPosition.z);
           gl_Position = projectionMatrix * mvPosition;
-          gl_PointSize = clamp(aSize * uPixelRatio * (180.0 / dist), 1.6, 16.0);
+          vGustShear = clamp(uWindGust * fgWeight * 0.55, -0.55, 0.55);
+          gl_PointSize = clamp(aSize * (1.0 + abs(vGustShear) * 0.35) * uPixelRatio * (180.0 / dist), 1.6, 18.0);
           vTwinkle = 0.82 + 0.18 * sin(uTime * (1.8 + fract(aPhase * 2.7) * 2.2) + aPhase);
           vDepthAlpha = smoothstep(145.0, 28.0, dist) * smoothstep(2.5, 9.0, dist);
         }
@@ -1648,8 +1732,14 @@ export class WeatherSystem {
         uniform float uOpacity;
         varying float vTwinkle;
         varying float vDepthAlpha;
+        varying float vGustShear;
         void main() {
-          float d = length(gl_PointCoord - 0.5) * 2.0;
+          vec2 uv = (gl_PointCoord - 0.5) * 2.0;
+          float shear = vGustShear;
+          uv.x -= uv.y * shear * 0.65;
+          uv.x /= (1.0 + abs(shear) * 0.55);
+          uv.y *= (1.0 + abs(shear) * 0.25);
+          float d = length(uv);
           if (d > 1.0) discard;
           float soft = (1.0 - smoothstep(0.18, 1.0, d));
           float core = 1.0 - smoothstep(0.0, 0.55, d);
@@ -2464,8 +2554,16 @@ export class WeatherSystem {
   }
 
   _fogAltitudeScale() {
-    const fogClearMax = this.weather === 'rain' ? 0.14 : (this.weather === 'winter' ? 0.20 : 0.30);
-    return 1.0 - fogClearMax * (this._fogAltClearT || 0);
+    const fogClearMax = this.weather === 'rain' ? 0.14 : (this.weather === 'winter' ? 0.22 : 0.34);
+    const altClearT = Number.isFinite(this._fogAltClearT) ? Math.max(0, Math.min(1, this._fogAltClearT)) : 0;
+    const gorgeFactor = Number.isFinite(this._gorgeFactor) ? Math.max(0, Math.min(1, this._gorgeFactor)) : 0;
+    const twiWeight = Number.isFinite(this._moodWeights?.twilightW) ? this._moodWeights.twilightW : 0;
+    const mistGate = Math.max(twiWeight, Math.min(1, (this._valleyMistOpacity || 0) * 2.5));
+    const valleyBoostMax = this.weather === 'rain'
+      ? 0.32
+      : (0.18 + 0.14 * mistGate);
+    const scale = (1.0 - fogClearMax * altClearT) * (1.0 + valleyBoostMax * gorgeFactor);
+    return Number.isFinite(scale) ? Math.max(0.55, Math.min(1.45, scale)) : 1.0;
   }
 
   _computeMoodWeights(hours) {
@@ -2536,18 +2634,18 @@ export class WeatherSystem {
     }
 
     if (this.weather === 'rain') {
-      zenithColor.lerp(this._blend3Hex('#2c3645', '#272f40', '#0d121c', mw, this._cTmp), 0.78);
-      midColor.lerp(this._blend3Hex('#3d4a5b', '#374052', '#131a27', mw, this._cTmp), 0.78);
-      horizonColor.lerp(this._blend3Hex('#576577', '#51596a', '#192230', mw, this._cTmp), 0.80);
+      zenithColor.lerp(this._blend3Hex('#232f40', '#1f283a', '#0a101b', mw, this._cTmp), 0.80);
+      midColor.lerp(this._blend3Hex('#334357', '#2e374b', '#101826', mw, this._cTmp), 0.80);
+      horizonColor.lerp(this._blend3Hex('#4f6174', '#4a5063', '#141d2c', mw, this._cTmp), 0.82);
       fogColor.copy(horizonColor);
       fogDensity = 0.00118;
 
-      sunColor.lerp(this._blend3Hex('#cfdbe8', '#c2c9d6', '#7a90b0', mw, this._cTmp), 0.55);
-      sunIntensity *= 0.48;
-      hemiSky.lerp(this._blend3Hex('#8da2b8', '#7c8ea4', '#35435c', mw, this._cTmp), 0.65);
-      hemiGround.lerp(this._blend3Hex('#4c545e', '#434954', '#1d222e', mw, this._cTmp), 0.65);
-      hemiIntensity *= 0.92;
-      sunGlowStrength *= 0.2;
+      sunColor.lerp(this._blend3Hex('#d8e6f5', '#c8d2e2', '#829bc0', mw, this._cTmp), 0.52);
+      sunIntensity *= 0.56;
+      hemiSky.lerp(this._blend3Hex('#88a3bd', '#778ca6', '#334461', mw, this._cTmp), 0.65);
+      hemiGround.lerp(this._blend3Hex('#44505e', '#3d4554', '#19202d', mw, this._cTmp), 0.65);
+      hemiIntensity *= 0.90;
+      sunGlowStrength *= 0.24;
     } else if (this.weather === 'winter') {
       zenithColor.lerp(this._blend3Hex('#7b99ba', '#3a3b64', '#0f1829', mw, this._cTmp), 0.62);
       midColor.lerp(this._blend3Hex('#adc4dc', '#8c6982', '#18243a', mw, this._cTmp), 0.62);
@@ -2603,9 +2701,11 @@ export class WeatherSystem {
     }
     if (this.scene.fog?.isFogExp2) {
       this.scene.fog.color.copy(fogColor);
-      this.scene.fog.density = fogDensity * this._fogAltitudeScale();
+      if (finalizeEnv) {
+        this.scene.fog.density = fogDensity * this._fogAltitudeScale();
+      }
     } else {
-      this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+      this.scene.fog = new THREE.FogExp2(fogColor, fogDensity * this._fogAltitudeScale());
     }
 
     const weatherShaftScale = this.weather === 'rain' ? 0.08 : (this.weather === 'winter' ? 0.55 : 1.0);
@@ -2656,9 +2756,9 @@ export class WeatherSystem {
         this.skyUniforms.uCirrusStrength.value =
           mDay.cirrusStrength * mw.dayW + mSun.cirrusStrength * mw.twilightW + mNight.cirrusStrength * mw.nightW;
         if (this.weather === 'rain') {
-          this._blend3Hex('#596676', '#4e5969', '#161f2e', mw, this.skyUniforms.uCloudDeckColor.value);
-          this._blend3Hex('#2b3544', '#242c3b', '#0a101a', mw, this.skyUniforms.uCloudShadowColor.value);
-          this.skyUniforms.uCloudDeckStrength.value = 0.76;
+          this._blend3Hex('#526478', '#495468', '#141e2e', mw, this.skyUniforms.uCloudDeckColor.value);
+          this._blend3Hex('#243142', '#1f2838', '#090f1a', mw, this.skyUniforms.uCloudShadowColor.value);
+          this.skyUniforms.uCloudDeckStrength.value = 0.78;
         } else {
           this._blend3Hex('#dce6f2', '#dfc8c8', '#283754', mw, this.skyUniforms.uCloudDeckColor.value);
           this._blend3Hex('#7c91ab', '#6f6178', '#141e33', mw, this.skyUniforms.uCloudShadowColor.value);
@@ -2740,10 +2840,12 @@ export class WeatherSystem {
       }
     }
 
-    // Match rain streak color & opacity to continuous time of day
-    if (this.rainMesh?.material) {
-      lerpColorHex(a.rainColor, b.rainColor, t, this.rainMesh.material.color);
-      this.rainMesh.material.opacity = lerpNum(a.rainOpacity, b.rainOpacity, t);
+    // Match rain streak color, opacity & dusk/night rim brightness to continuous time of day
+    if (this._rainUniforms) {
+      lerpColorHex(a.rainColor, b.rainColor, t, this._rainUniforms.uColor.value);
+      const baseRainOp = lerpNum(a.rainOpacity, b.rainOpacity, t);
+      this._rainUniforms.uOpacity.value = Math.min(0.88, baseRainOp * (1.12 + 0.24 * mw.twilightW + 0.32 * mw.nightW));
+      this._rainUniforms.uRimBoost.value = 0.14 * mw.dayW + 0.24 * mw.twilightW + 0.28 * mw.nightW;
     }
 
     // Update visible 3D Sun/Moon + dual-layer corona
@@ -2797,10 +2899,10 @@ export class WeatherSystem {
 
     if (this.cloudMat) {
       if (this.weather === 'rain') {
-        this._blend3Hex('#7c8896', '#6f7887', '#283347', mw, this.cloudMat.color);
-        this._blend3Hex('#5a6674', '#4f5866', '#172030', mw, this.cloudMat.emissive);
-        this.cloudMat.emissiveIntensity = 0.28;
-        this.cloudMat.opacity = 0.78;
+        this._blend3Hex('#738699', '#677487', '#243147', mw, this.cloudMat.color);
+        this._blend3Hex('#4f6174', '#465266', '#152032', mw, this.cloudMat.emissive);
+        this.cloudMat.emissiveIntensity = 0.30;
+        this.cloudMat.opacity = 0.80;
       } else if (this.weather === 'winter') {
         this._blend3Hex('#e8eff7', '#e6d6d8', '#334361', mw, this.cloudMat.color);
         this._blend3Hex('#b8c9dc', '#b59aa8', '#1d2840', mw, this.cloudMat.emissive);
@@ -2878,8 +2980,9 @@ export class WeatherSystem {
       this.fireflyMesh.visible = ffOpacity > 0.005;
     }
 
-    // Continuous dawn & rain gorge valley mist mood
+    // Continuous dawn, dusk/golden-hour & rain gorge valley mist mood
     const dawnMistCurve = smoothstep01((hrs - 4.75) / 1.0) * (1.0 - smoothstep01((hrs - 7.25) / 2.0));
+    const duskMistCurve = smoothstep01((hrs - 16.5) / 1.1) * (1.0 - smoothstep01((hrs - 19.1) / 1.2));
     const nightMistCurve = hrs >= 19.5
       ? smoothstep01((hrs - 19.5) / 1.25)
       : (hrs < 5.25 ? 1.0 - smoothstep01((hrs - 4.5) / 0.75) : 0.0);
@@ -2888,19 +2991,23 @@ export class WeatherSystem {
       valleyMistOpacity = 0.42 * (mw.dayW + mw.twilightW) + 0.24 * mw.nightW;
       this._blend3Hex('#b9cadb', '#aebece', '#5e779c', mw, this._cValleyMist);
     } else if (effectiveSeason === 'winter') {
-      valleyMistOpacity = Math.max(dawnMistCurve * 0.22, nightMistCurve * 0.10);
+      valleyMistOpacity = Math.max(dawnMistCurve * 0.22, duskMistCurve * 0.20, nightMistCurve * 0.10);
       this._blend3Hex('#cfe0f0', '#d4c9d6', '#5c78a3', mw, this._cValleyMist).lerp(horizonColor, 0.35);
     } else {
       const dOp = dawnMistCurve * 0.34;
+      const eOp = duskMistCurve * 0.30;
       const nOp = nightMistCurve * 0.14;
-      valleyMistOpacity = Math.max(dOp, nOp);
-      if (dOp >= nOp && dOp > 0.001) {
+      valleyMistOpacity = Math.max(dOp, eOp, nOp);
+      if (dOp >= eOp && dOp >= nOp && dOp > 0.001) {
         this._cValleyMist.set('#f4c8ae').lerp(horizonColor, 0.45);
+      } else if (eOp >= nOp && eOp > 0.001) {
+        this._cValleyMist.set('#ebb08a').lerp(horizonColor, 0.42);
       } else {
         this._cValleyMist.set('#6684b0');
       }
     }
-    this.terrain?.setValleyMistMood?.(valleyMistOpacity, this._cValleyMist, sunGlowColor);
+    this._valleyMistOpacity = Number.isFinite(valleyMistOpacity) ? valleyMistOpacity : 0;
+    this.terrain?.setValleyMistMood?.(this._valleyMistOpacity, this._cValleyMist, sunGlowColor);
 
     // Capture exact baseline values for rainstorm sheet-lightning flashes
     if (this.skyUniforms) {
@@ -2933,11 +3040,13 @@ export class WeatherSystem {
     this._updateEnvironment(null, finalizeEnv);
     this._applyExposure(isInitialApply);
 
-    // Flag shadow map update directly so continuous Time-of-Day scrubbing rotates shadows smoothly
+    // Flag shadow map update directly on finalized changes; during Time-of-Day scrubbing main.js staggers shadows vs PMREM
     const r = this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
     if (r?.shadowMap) {
       this._renderer = r;
-      r.shadowMap.needsUpdate = true;
+      if (finalizeEnv) {
+        r.shadowMap.needsUpdate = true;
+      }
     }
   }
 
@@ -3000,24 +3109,24 @@ export class WeatherSystem {
     this.sun.target.updateMatrixWorld();
 
     this.skyUniforms.uTime.value = t;
+    const clampedDt = Math.min(Math.max(Number.isFinite(dt) ? dt : 0, 0), 0.1);
     const agl = Math.max(0, playerPos.y - terrainGroundY);
     const worldAltT = smoothstep01((playerPos.y - 28.0) / 120.0);
     const aglAltT = smoothstep01((agl - 14.0) / 96.0);
     const altClearT = Math.max(worldAltT * 0.65, aglAltT);
     this._fogAltClearT = altClearT;
-    this.skyUniforms.uAltitudeNorm.value = Math.max(0, Math.min(1, Math.max((playerPos.y - 10.0) / 140.0, agl / 120.0)));
-    if (this.scene.fog?.isFogExp2 && Number.isFinite(this._baseFogDensity)) {
-      const targetDensity = this._baseFogDensity * this._fogAltitudeScale();
-      const fogDamp = 1 - Math.exp(-4.5 * Math.min(dt, 0.1));
-      this.scene.fog.density += (targetDensity - this.scene.fog.density) * fogDamp;
-    }
-
-    // Dynamic eye-adaptation exposure ramping (gorge shadow lift + overlook compression)
-    const clampedDt = Math.min(Math.max(Number.isFinite(dt) ? dt : 0, 0), 0.1);
     const rawGorgeFactor = this._computeGorgeFactor(playerPos, terrainGroundY);
     const gorgeDamp = 1 - Math.exp(-3.2 * clampedDt);
     this._gorgeFactor += (rawGorgeFactor - this._gorgeFactor) * gorgeDamp;
     if (!Number.isFinite(this._gorgeFactor)) this._gorgeFactor = 0;
+    this.skyUniforms.uAltitudeNorm.value = Math.max(0, Math.min(1, Math.max((playerPos.y - 10.0) / 140.0, agl / 120.0)));
+    if (this.scene.fog?.isFogExp2 && Number.isFinite(this._baseFogDensity)) {
+      const targetDensity = this._baseFogDensity * this._fogAltitudeScale();
+      const fogDamp = 1 - Math.exp(-4.5 * clampedDt);
+      this.scene.fog.density += (targetDensity - this.scene.fog.density) * fogDamp;
+    }
+
+    // Dynamic eye-adaptation exposure ramping (gorge shadow lift + overlook compression)
     this._targetExposure = this._computeTargetExposure();
     if (!this._exposureSnapped || !Number.isFinite(this._adaptedExposure)) {
       this._adaptedExposure = this._targetExposure;
@@ -3130,19 +3239,25 @@ export class WeatherSystem {
       this.rainMesh.position.set(playerPos.x, Math.max(-10, playerPos.y - 20), playerPos.z);
       const pos = this.rainMesh.geometry.attributes.position;
       const arr = pos.array;
+      const lengths = this._rainLengths;
+      const speeds = this._rainSpeeds;
       const fall = 96 * dt;
       const count = this._activeRainCount;
-      // Streaks lean with slow wind gusts and travel along their own slant
+      // Streaks lean and elongate with slow wind gusts and travel along their own slant
       const gust = Math.sin(t * 0.7) * 0.6 + Math.sin(t * 0.31 + 1.4) * 0.4;
-      const slantX = -0.7 - gust * 0.55;
-      const slantZ = -0.2 - Math.sin(t * 0.43 + 0.8) * 0.22;
-      const driftX = (slantX / 4.0) * fall;
-      const driftZ = (slantZ / 4.0) * fall;
+      const gustMag = Math.abs(gust);
+      if (this._rainUniforms) this._rainUniforms.uGust.value = gust;
+      const lengthMult = 1.0 + gustMag * 0.28;
+      const slantPerMeterX = (-0.7 - gust * 0.68) / 4.0;
+      const slantPerMeterZ = (-0.2 - Math.sin(t * 0.43 + 0.8) * 0.26) / 4.0;
       for (let i = 0; i < count; i++) {
         const k = i * 6;
-        let x = arr[k] + driftX;
-        let y = arr[k + 1] - fall;
-        let z = arr[k + 2] + driftZ;
+        const dropSpd = speeds ? speeds[i] : 1.0;
+        const dropFall = fall * dropSpd;
+        const len = (lengths ? lengths[i] : 4.2) * lengthMult;
+        let x = arr[k] + slantPerMeterX * dropFall;
+        let y = arr[k + 1] - dropFall;
+        let z = arr[k + 2] + slantPerMeterZ * dropFall;
         if (y < 0) y += 110;
         if (x < -110) x += 220;
         else if (x > 110) x -= 220;
@@ -3151,9 +3266,9 @@ export class WeatherSystem {
         arr[k] = x;
         arr[k + 1] = y;
         arr[k + 2] = z;
-        arr[k + 3] = x + slantX;
-        arr[k + 4] = y - 4.0;
-        arr[k + 5] = z + slantZ;
+        arr[k + 3] = x + slantPerMeterX * len;
+        arr[k + 4] = y - len;
+        arr[k + 5] = z + slantPerMeterZ * len;
       }
       pos.needsUpdate = true;
     } else if (this.weather === 'winter') {
@@ -3163,8 +3278,12 @@ export class WeatherSystem {
       const baseFall = 10.8 * dt;
       const count = this._activeSnowCount;
       const layers = this._snowLayers;
-      const gustX = (Math.sin(t * 0.37) * 1.8 + Math.sin(t * 0.83 + 2.1) * 0.95) * dt;
+      const rawGustX = Math.sin(t * 0.37) * 1.8 + Math.sin(t * 0.83 + 2.1) * 0.95;
+      const gustX = rawGustX * dt;
       const gustZ = (Math.sin(t * 0.29 + 0.9) * 1.15 + Math.cos(t * 0.61) * 0.55) * dt;
+      if (this._snowUniforms) {
+        this._snowUniforms.uWindGust.value = rawGustX / 2.75;
+      }
       for (let i = 0; i < count; i++) {
         const layer = layers ? layers[i] : 1;
         const spd = this._snowSpeeds[i];

@@ -55,6 +55,21 @@ function createSignMaterial(ctx, text, bg, fg, w = 512, h = 128, emissiveIntensi
   });
 }
 
+// Box whose top edge is beveled inward by c (coping stones, curb blocks)
+function makeChamferCapGeo(w, h, d, c = 0.05) {
+  const box = new THREE.BoxGeometry(w, h, d, 1, 2, 1);
+  const p = box.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > h * 0.25) {
+      p.setX(i, p.getX(i) - Math.sign(p.getX(i)) * c);
+      p.setZ(i, p.getZ(i) - Math.sign(p.getZ(i)) * c);
+    }
+  }
+  const geo = box.toNonIndexed();
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function placeMesh(parent, geometry, material, x = 0, y = 0, z = 0, shadow = true) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
@@ -1377,6 +1392,8 @@ export function buildRegion(ctx) {
     tcatBlue: new THREE.MeshStandardMaterial({ color: 0x165aa6, roughness: 0.45, metalness: 0.1 }),
     greenhouseGlass: new THREE.MeshStandardMaterial({
       color: 0xc4dfee,
+      emissive: 0xffd9a0,
+      emissiveIntensity: 0.04,
       roughness: 0.16,
       metalness: 0.32,
       transparent: true,
@@ -3650,6 +3667,29 @@ export function buildRegion(ctx) {
   }
   placeMesh(mann, new THREE.BoxGeometry(15.4, 0.42, 29.2), mats.slateRoof, 0, 21.88, 0);
   placeMesh(mann, new THREE.BoxGeometry(15.6, 0.18, 29.4), mats.limestone, 0, 22.14, 0);
+  // Bronze drip coping & zinc louver crest around the monitor, held clear of the SE stair bulkhead (x > 3.9, z > 13.1)
+  placeMesh(mann, makeChamferCapGeo(16.0, 0.12, 29.8, 0.05), mats.bronze, 0, 22.27, 0);
+  const mannFins = [];
+  for (const [x0, z0, x1, z1] of [
+    [-7.6, -14.5, 7.6, -14.5], [-7.6, -14.5, -7.6, 14.5], [7.6, -14.5, 7.6, 13.1], [-7.6, 14.5, 3.9, 14.5],
+  ]) {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const alongX = z0 === z1;
+    for (const ry of [22.48, 22.86]) {
+      placeMesh(mann, new THREE.BoxGeometry(alongX ? len : 0.07, 0.05, alongX ? 0.07 : len), mats.zinc, (x0 + x1) / 2, ry, (z0 + z1) / 2, false);
+    }
+    const n = Math.round(len / 0.5);
+    for (let i = 0; i <= n; i++) mannFins.push([x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, alongX ? 0 : Math.PI / 2]);
+  }
+  const mannFinInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.62, 0.2), mats.zinc, mannFins.length);
+  const mannDummy = new THREE.Object3D();
+  mannFins.forEach(([fx, fz, r], i) => {
+    mannDummy.position.set(fx, 22.62, fz);
+    mannDummy.rotation.y = r;
+    mannDummy.updateMatrix();
+    mannFinInst.setMatrixAt(i, mannDummy.matrix);
+  });
+  mann.add(mannFinInst);
   // Compact limestone roof-access stair bulkhead on South penthouse deck
   placeMesh(mann, new THREE.BoxGeometry(4.2, 2.55, 5.0), mats.limestone, 6.4, 21.2, 16.0);
   placeMesh(mann, new THREE.BoxGeometry(4.45, 0.22, 5.25), mats.creamStone, 6.4, 22.58, 16.0);
@@ -4536,6 +4576,11 @@ export function buildRegion(ctx) {
     group.add(warren);
 
     placeMesh(warren, new THREE.BoxGeometry(15.6, 2.4, 4.4), mats.limestone, 0, -0.1, 1.9);
+    // Chamfered granite border framing the terrace (top 0.018 above the paving)
+    for (const side of [-1, 1]) {
+      placeMesh(warren, makeChamferCapGeo(0.4, 0.2, 4.5, 0.03), mats.graniteStep, side * 7.66, 1.018, 1.95);
+    }
+    placeMesh(warren, makeChamferCapGeo(14.92, 0.2, 0.3, 0.03), mats.graniteStep, 0, 1.018, 4.05);
     // Signature coupled (paired) Ionic columns on left & right of central bay
     for (const cx of [-6.0, -4.4, 4.4, 6.0]) {
       placeMesh(warren, new THREE.BoxGeometry(1.15, 0.55, 1.15), mats.creamStone, cx, 1.35, 3.5);
@@ -5238,11 +5283,30 @@ export function buildRegion(ctx) {
       placeMesh(smHall, new THREE.BoxGeometry(0.42, 0.65, 0.85), mats.wood, bx, smEaveY - 0.55, -11.5, false);
       placeMesh(smHall, new THREE.BoxGeometry(0.42, 0.65, 0.85), mats.wood, bx, smEaveY - 0.55, 11.4, false);
     }
-    // Roof dormers seated cleanly above campusBuilder roofBase (smEaveY + 0.68) inside the OSM roof polygon
+    // Roof dormers seated on campusBuilder's flat mansard deck (smEaveY + 3.28) inside the OSM roof polygon
+    const dormY = smEaveY + 2.3;
+    const dormShape = new THREE.Shape();
+    dormShape.moveTo(-1.6, 0);
+    dormShape.lineTo(1.6, 0);
+    dormShape.lineTo(0, 0.85);
+    dormShape.closePath();
+    const dormRoofGeo = new THREE.ExtrudeGeometry(dormShape, { depth: 3.0, bevelEnabled: false });
+    const ridgeTileGeo = new THREE.CylinderGeometry(0.15, 0.18, 0.44, 8);
+    ridgeTileGeo.rotateX(Math.PI / 2);
+    const dormFinialGeo = new THREE.LatheGeometry(
+      [[0.13, 0], [0.13, 0.22], [0.05, 0.3], [0.05, 0.42], [0.14, 0.56], [0.05, 0.7], [0.001, 1.05]].map(([r, h]) => new THREE.Vector2(r, h)),
+      8
+    );
     for (const dx of [-14.0, 0, 14.0]) {
-      placeMesh(smHall, new THREE.BoxGeometry(2.8, 1.9, 2.6), mats.buffBrick, dx, smEaveY + 1.65, -8.5);
-      placeMesh(smHall, new THREE.BoxGeometry(3.2, 0.35, 3.0), mats.spanishTile, dx, smEaveY + 2.75, -8.5);
-      placeMesh(smHall, new THREE.BoxGeometry(1.6, 1.2, 0.18), mats.archedGlass, dx, smEaveY + 1.65, -9.82, false);
+      // Pitched tile cap, overlapping barrel ridge tiles & bronze apex finial
+      placeMesh(smHall, dormRoofGeo, mats.spanishTile, dx, dormY + 2.9, -10.0);
+      for (let ri = 0; ri < 7; ri++) {
+        placeMesh(smHall, ridgeTileGeo, mats.spanishTile, dx, dormY + 3.74, -9.76 + ri * 0.42, false);
+      }
+      placeMesh(smHall, dormFinialGeo, mats.bronze, dx, dormY + 3.72, -9.86, false);
+      placeMesh(smHall, new THREE.BoxGeometry(2.8, 1.9, 2.6), mats.buffBrick, dx, dormY + 1.65, -8.5);
+      placeMesh(smHall, new THREE.BoxGeometry(3.2, 0.35, 3.0), mats.spanishTile, dx, dormY + 2.75, -8.5);
+      placeMesh(smHall, new THREE.BoxGeometry(1.6, 1.2, 0.18), mats.archedGlass, dx, dormY + 1.65, -9.82, false);
     }
 
     // North Campus Rd projecting 2-story classical arched entrance wing (world z ~ 320.0)
@@ -5455,7 +5519,8 @@ export function buildRegion(ctx) {
     const jointTransforms = [];
     const jointDummy = new THREE.Object3D();
 
-    const addWalkwaySegment = (x0, z0, x1, z1, width = 3.2) => {
+    // curbTrim stops the edge curbs short of a T-junction so they do not cross the other walk
+    const addWalkwaySegment = (x0, z0, x1, z1, width = 3.2, curbTrim = 0) => {
       const dx = x1 - x0;
       const dz = z1 - z0;
       const totalLen = Math.hypot(dx, dz);
@@ -5533,6 +5598,39 @@ export function buildRegion(ctx) {
       mesh.receiveShadow = true;
       agLawn.add(mesh);
 
+      // Limestone curb strips along both edges with an outer skirt sunk 0.18 m below grade
+      const cPos = [];
+      const cUv = [];
+      const cIdx = [];
+      const curbLen = totalLen - curbTrim;
+      const curbSegs = Math.max(1, Math.ceil(curbLen / 1.5));
+      const hw = width * 0.5;
+      const topY = topLift + 0.008;
+      for (const strip of [
+        [[-hw - 0.05, -skirtDrop], [-hw - 0.05, topY]], [[-hw - 0.05, topY], [-hw + 0.15, topY]],
+        [[hw - 0.15, topY], [hw + 0.05, topY]], [[hw + 0.05, topY], [hw + 0.05, -skirtDrop]],
+      ]) {
+        for (let r = 0; r <= curbSegs; r++) {
+          const along = (r / curbSegs) * curbLen;
+          strip.forEach(([across, lift], e) => {
+            const wx = x0 + dirX * along + nx * across;
+            const wz = z0 + dirZ * along + nz * across;
+            const b = cPos.length / 3;
+            cPos.push(wx, getH(wx, wz) + lift, wz);
+            cUv.push(e * 0.2, along);
+            if (e === 0 && r < curbSegs) cIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          });
+        }
+      }
+      const curbGeo = new THREE.BufferGeometry();
+      curbGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPos, 3));
+      curbGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cUv, 2));
+      curbGeo.setIndex(cIdx);
+      curbGeo.computeVertexNormals();
+      const curbMesh = new THREE.Mesh(curbGeo, mats.limestone);
+      curbMesh.receiveShadow = true;
+      agLawn.add(curbMesh);
+
       // Collect scored control-joint strip transforms every 1.5 m
       const yaw = Math.atan2(dx, dz);
       for (let dist = 1.5; dist < totalLen - 0.5; dist += 1.5) {
@@ -5559,10 +5657,10 @@ export function buildRegion(ctx) {
     addWalkwaySegment(440, -92, 552, -92, 3.4);
     addWalkwaySegment(564, -92, 664, -92, 3.4);
     // North-South & diagonal links to Caldwell, Warren, Plant Science, and Kennedy
-    addWalkwaySegment(520, -122, 520, -92, 2.8);
-    addWalkwaySegment(611, -116, 611, -92, 3.0);
-    addWalkwaySegment(625, -62, 625, -92, 3.0);
-    addWalkwaySegment(450, -48, 450, -92, 2.8);
+    addWalkwaySegment(520, -122, 520, -92, 2.8, 1.75);
+    addWalkwaySegment(611, -116, 611, -92, 3.0, 1.75);
+    addWalkwaySegment(625, -62, 625, -92, 3.0, 1.75);
+    addWalkwaySegment(450, -48, 450, -92, 2.8, 1.75);
 
     if (jointTransforms.length > 0) {
       const jointInst = new THREE.InstancedMesh(
@@ -5876,6 +5974,26 @@ export function buildRegion(ctx) {
     mvrPed.lineTo(0, 2.65);
     mvrPed.closePath();
     placeMesh(mvr, new THREE.ExtrudeGeometry(mvrPed, { depth: 5.2, bevelEnabled: false }), mats.creamStone, 0, 10.9, -0.1);
+    // Raking pediment cornice, copper-bronze ridge crest rail & carved urn apex finial
+    const rakeLen = Math.hypot(8.6, 2.65);
+    const rakeAng = Math.atan2(2.65, 8.6);
+    for (const [t, d, off, rz] of [[0.2, 0.62, 0.1, 5.02], [0.16, 0.4, -0.12, 5.02]]) {
+      const rakeGeo = new THREE.BoxGeometry(rakeLen + 0.1, t, d);
+      for (const side of [-1, 1]) {
+        const rake = placeMesh(mvr, rakeGeo, mats.creamStone, side * 4.3 + side * Math.sin(rakeAng) * off, 12.225 + Math.cos(rakeAng) * off, rz);
+        rake.rotation.z = -side * rakeAng;
+      }
+    }
+    placeMesh(mvr, new THREE.BoxGeometry(0.42, 0.16, 4.8), mats.bronze, 0, 13.53, 2.3, false);
+    placeMesh(mvr, new THREE.BoxGeometry(0.06, 0.06, 4.4), mats.bronze, 0, 13.95, 2.3, false);
+    const crestBalGeo = new THREE.CylinderGeometry(0.025, 0.035, 0.5, 6);
+    for (let ci = 0; ci <= 10; ci++) placeMesh(mvr, crestBalGeo, mats.bronze, 0, 13.78, 0.12 + ci * 0.43, false);
+    placeMesh(mvr, makeChamferCapGeo(0.86, 0.56, 0.86, 0.08), mats.creamStone, 0, 13.78, 5.0);
+    placeMesh(mvr, new THREE.LatheGeometry(
+      [[0.2, 0], [0.2, 0.08], [0.09, 0.18], [0.12, 0.26], [0.34, 0.56], [0.37, 0.72], [0.25, 0.8], [0.27, 0.86], [0.1, 1.0], [0.12, 1.08], [0.001, 1.3]]
+        .map(([r, h]) => new THREE.Vector2(r, h)),
+      14
+    ), mats.creamStone, 0, 14.04, 5.0);
     const mvrSignMat = registerSign('MARTHA VAN RENSSELAER HALL', '#E6DFD3', '#231F20', 768, 96, 0.24);
     placeMesh(mvr, new THREE.BoxGeometry(13.2, 0.92, 0.16), mvrSignMat, 0, 10.3, 5.38, false);
 
@@ -7034,6 +7152,8 @@ export function buildRegion(ctx) {
   const agMullionDusk = new THREE.Color(0xffaa44);
   const agArchedBase = new THREE.Color(0xffffff);
   const agArchedDusk = new THREE.Color(0xffa63e);
+  const agGreenhouseBase = new THREE.Color(0xffd9a0);
+  const agGreenhouseDusk = new THREE.Color(0xff9c3c);
   const agBiotechBase = new THREE.Color(0x9be0d4);
   const agBiotechDusk = new THREE.Color(0xffbd76);
 
@@ -7097,6 +7217,7 @@ export function buildRegion(ctx) {
         mats.nightWindow.emissive.copy(agNightWinBase).lerp(agNightWinDusk, duskWarmth * 0.60);
         mats.mullionGlass.emissive.copy(agMullionBase).lerp(agMullionDusk, duskWarmth * 0.60);
         mats.archedGlass.emissive.copy(agArchedBase).lerp(agArchedDusk, duskWarmth * 0.60);
+        mats.greenhouseGlass.emissive.copy(agGreenhouseBase).lerp(agGreenhouseDusk, duskWarmth * 0.65);
         mats.biotechGreenGlass.emissive.copy(agBiotechBase).lerp(agBiotechDusk, duskWarmth * 0.60);
         sconceHaloMat.color.copy(sconceHaloBaseCol).lerp(sconceHaloDuskCol, duskWarmth * 0.65);
         arcadeLanternSpriteMat.color.copy(arcadeSpriteBaseCol).lerp(arcadeSpriteDuskCol, duskWarmth * 0.65);
@@ -7109,6 +7230,8 @@ export function buildRegion(ctx) {
         const mullionTarget = glow <= 0.62 ? 0.10 + (0.56 - 0.10) * duskSeg : 0.56 + (0.82 - 0.56) * nightSeg;
         const archedTarget = glow <= 0.62 ? 0.10 + (0.54 - 0.10) * duskSeg : 0.54 + (0.78 - 0.54) * nightSeg;
         const biotechTarget = glow <= 0.62 ? 0.08 + (0.36 - 0.08) * duskSeg : 0.36 + (0.55 - 0.36) * nightSeg;
+        const greenhouseTarget = glow <= 0.62 ? 0.04 + (0.42 - 0.04) * duskSeg : 0.42 + (0.68 - 0.42) * nightSeg;
+        lerpEmissive(mats.greenhouseGlass, greenhouseTarget);
         lerpEmissive(mats.nightWindow, nightWinTarget);
         lerpEmissive(mats.mullionGlass, mullionTarget);
         lerpEmissive(mats.archedGlass, archedTarget);

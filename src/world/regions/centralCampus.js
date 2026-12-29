@@ -2506,9 +2506,66 @@ export function buildRegion(ctx) {
       });
     }
   };
+  // Larger spear tips & apex finials for roof cresting, flushed with the pickets
+  const roofSpears = [];
+  const apexGeo = {
+    pedestal: new THREE.CylinderGeometry(0.2, 0.34, 0.75, 4),
+    collar: new THREE.CylinderGeometry(0.24, 0.16, 0.14, 8),
+    shaft: new THREE.CylinderGeometry(0.04, 0.065, 1.35, 6),
+    arm: new THREE.BoxGeometry(0.76, 0.09, 0.07),
+    ring: new THREE.TorusGeometry(0.2, 0.03, 5, 16),
+  };
+  apexGeo.pedestal.rotateY(Math.PI / 4);
+  // Stone pedestal seated over a roof apex with a bronze finial; crossYaw adds a ringed cross in that plane
+  const addApexFinial = (parent, x, ridgeY, z, crossYaw = null) => {
+    addShared(parent, apexGeo.pedestal, mats.limestone, x, ridgeY, z);
+    addShared(parent, apexGeo.collar, mats.stoneTrim, x, ridgeY + 0.42, z, false);
+    addShared(parent, apexGeo.shaft, mats.bronze, x, ridgeY + 1.1, z, false);
+    if (crossYaw !== null) {
+      addShared(parent, apexGeo.arm, mats.bronze, x, ridgeY + 1.4, z, false).rotation.y = crossYaw;
+      addShared(parent, apexGeo.ring, mats.bronze, x, ridgeY + 1.4, z, false).rotation.y = crossYaw;
+    }
+    roofSpears.push({ parent, x, y: ridgeY + 1.74, z });
+  };
+  const addRoofCrest = (parent, x0, z0, x1, z1, ridgeY, h = 0.62) => {
+    const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    addBox(parent, alongX ? len : 0.3, 0.2, alongX ? 0.3 : len, mats.darkBronze, (x0 + x1) / 2, ridgeY - 0.03, (z0 + z1) / 2, false);
+    addWroughtIronRail(parent, x0, z0, x1, z1, ridgeY + 0.06, h, wroughtIronPickets, { spacing: 0.36 });
+    const bays = Math.max(1, Math.round(len / 3.2));
+    for (let i = 0; i <= bays; i++) {
+      const px = x0 + ((x1 - x0) * i) / bays;
+      const pz = z0 + ((z1 - z0) * i) / bays;
+      addBox(parent, 0.07, h + 0.26, 0.07, mats.darkBronze, px, ridgeY + 0.06 + (h + 0.26) / 2, pz, false);
+      roofSpears.push({ parent, x: px, y: ridgeY + h + 0.3, z: pz });
+    }
+  };
+  // Dark mortar joints that split a draped border ribbon into soldier-course stones
+  const addSoldierJoints = (parent, edges, heightAt, width, lift, pitch = 0.6) => {
+    const items = [];
+    for (const [x0, z0, x1, z1] of edges) {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const n = Math.max(2, Math.round(len / pitch));
+      const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+      for (let i = 1; i < n; i++) items.push([x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, alongX]);
+    }
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(width - 0.03, 0.012, 0.022), mats.stoneDark, items.length);
+    const o = new THREE.Object3D();
+    items.forEach(([jx, jz, alongX], i) => {
+      const hw = width / 2;
+      const dh = alongX
+        ? heightAt(jx, jz - hw) - heightAt(jx, jz + hw)
+        : heightAt(jx + hw, jz) - heightAt(jx - hw, jz);
+      o.position.set(jx, heightAt(jx, jz) + lift, jz);
+      o.rotation.set(0, alongX ? Math.PI / 2 : 0, Math.atan2(dh, width), 'YXZ');
+      o.updateMatrix();
+      inst.setMatrixAt(i, o.matrix);
+    });
+    inst.receiveShadow = true;
+    parent.add(inst);
+  };
   let mcgrawClockMat = null;
   let mcgrawBelfryGlowMat = null;
-  let olinGlassMat = null;
   let hoCobbleMat = null;
   let quadBluestoneMat = null;
 
@@ -3921,6 +3978,7 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       roughness: 0.22,
       metalness: 0.38,
     });
+    patchHeroWindowShader(cockGlassMat, { variant: 'cocktail', baseGlow: 0.08, nightBoost: 0.4, reflStrength: 0.56 });
     nightEmissiveMats.push({
       mat: cockGlassMat,
       day: 0.12,
@@ -4250,8 +4308,16 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       metalness: 0.38,
       userData: { keepPBR: true, noBake: true },
     });
-    olinGlassMat = olinGlass;
-    nightEmissiveMats.push({ mat: olinGlass, day: 0.06, sunset: 0.58, night: 1.05 });
+    patchHeroWindowShader(olinGlass, { variant: 'olin', baseGlow: 0.06, nightBoost: 0.42, reflStrength: 0.56 });
+    nightEmissiveMats.push({
+      mat: olinGlass,
+      day: 0.06,
+      sunset: 0.58,
+      night: 1.05,
+      baseEmissive: new THREE.Color(0xffb255),
+      duskEmissive: new THREE.Color(0xff902e),
+      duskWeight: 0.75,
+    });
     addBox(olin, 46.5, 4.8, 30.5, olinGlass, 0, 4.2, 0, false, true);
     addBox(olin, 47.0, 0.42, 31.0, mats.darkBronze, 0, 4.2, 0);
     // Recessed bronze-framed main west entrance vestibule doors + cantilevered entry canopy
@@ -4382,6 +4448,30 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     }
     for (const bz of [1.8, 9.8]) {
       addShared(plaza, makeDrapedPlaneGeo(ctx.getHeight, 18.0, 0.5, 18, 1, -11.2, bz, PAVE + 0.015), mats.stoneTrim, 0, 0, 0, false, true);
+    }
+
+    // Limestone soldier-course perimeter border with grounded skirts & granite corner curb blocks
+    for (const bz of [-1.775, 13.375]) {
+      addShared(plaza, makeDrapedPlaneGeo(ctx.getHeight, 18.0, 0.45, 18, 1, -11.2, bz, PAVE + 0.018), mats.stoneTrim, 0, 0, 0, false, true);
+    }
+    for (const bx of [-19.975, -2.425]) {
+      addShared(plaza, makeDrapedPlaneGeo(ctx.getHeight, 0.45, 14.7, 1, 16, bx, 5.8, PAVE + 0.018), mats.stoneTrim, 0, 0, 0, false, true);
+    }
+    for (const [x0, z0, x1, z1] of [
+      [-20.2, 13.6, -2.2, 13.6], [-2.2, 13.6, -2.2, -2.0], [-2.2, -2.0, -20.2, -2.0], [-20.2, -2.0, -20.2, 13.6],
+    ]) {
+      addShared(plaza, makeDrapedSkirtGeo(ctx.getHeight, x0, z0, x1, z1, 18, PAVE + 0.018), mats.stoneTrim, 0, 0, 0, false, true);
+    }
+    addSoldierJoints(plaza, [
+      [-19.75, -1.775, -2.65, -1.775], [-19.75, 13.375, -2.65, 13.375],
+      [-19.975, -1.55, -19.975, 13.15], [-2.425, -1.55, -2.425, 13.15],
+    ], ctx.getHeight, 0.45, PAVE + 0.02);
+    for (const bx of [-20.0, -2.4]) {
+      for (const bz of [-1.8, 13.4]) {
+        const top = paveY(bx, bz);
+        addBox(plaza, 0.62, 0.8, 0.62, mats.granite, bx, top - 0.22, bz);
+        addBox(plaza, 0.5, 0.06, 0.5, mats.stoneTrim, bx, top + 0.21, bz, false);
+      }
     }
 
     // Bronze harp-and-figures sculpture on its stepped granite & limestone pedestal (about 10 ft overall)
@@ -5046,8 +5136,19 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     // Authentic dark mullioned arched windows & limestone pilasters along Sibley facade (matched to Street View)
     const sibleyGlass = new THREE.MeshStandardMaterial({
       map: makeArchGlassTexture('#516c87', '#1d2631', '#c7c1b4', 2, 3),
+      emissive: 0xffb255,
+      emissiveIntensity: 0.05,
       roughness: 0.26,
       metalness: 0.35,
+    });
+    patchHeroWindowShader(sibleyGlass, { variant: 'sibley', baseGlow: 0.05, nightBoost: 0.4, reflStrength: 0.54 });
+    nightEmissiveMats.push({
+      mat: sibleyGlass,
+      day: 0.05,
+      sunset: 0.6,
+      night: 0.98,
+      baseEmissive: new THREE.Color(0xffb255),
+      duskEmissive: new THREE.Color(0xff8420),
     });
     for (let wx = -20; wx <= 20; wx += 4.0) {
       if (Math.abs(wx) < 6.5) continue;
@@ -5306,7 +5407,22 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
 
     const peiGlassTex = makeArchGlassTexture('#577694', '#1d2936', '#7b8085', 6, 2);
     peiGlassTex.repeat.set(3, 1);
-    const peiGlass = new THREE.MeshStandardMaterial({ map: peiGlassTex, roughness: 0.2, metalness: 0.48 });
+    const peiGlass = new THREE.MeshStandardMaterial({
+      map: peiGlassTex,
+      emissive: 0xffb964,
+      emissiveIntensity: 0.03,
+      roughness: 0.2,
+      metalness: 0.48,
+    });
+    patchHeroWindowShader(peiGlass, { variant: 'pei', baseGlow: 0.03, nightBoost: 0.26, reflStrength: 0.66 });
+    nightEmissiveMats.push({
+      mat: peiGlass,
+      day: 0.03,
+      sunset: 0.32,
+      night: 0.54,
+      baseEmissive: new THREE.Color(0xffb964),
+      duskEmissive: new THREE.Color(0xff8620),
+    });
     const peiWarmGlass = new THREE.MeshStandardMaterial({
       map: peiGlassTex,
       emissive: 0xffb964,
@@ -5524,8 +5640,8 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       gRoof.position.set(5.5, 11.5, gz);
       wsh.add(gRoof);
       addBox(wsh, 10.7, 0.20, 0.30, mats.roofFlash, 5.5, 16.36, gz);
-      // Stone gable peak finial
-      addCyl(wsh, 0.14, 0.24, 0.9, 6, mats.stoneTrim, 10.5, 16.6, gz);
+      addBox(wsh, 10.4, 0.07, 0.2, mats.darkBronze, 5.4, 16.48, gz, false);
+      addApexFinial(wsh, 10.86, 16.34, gz);
     }
 
     // Street View-accurate Collegiate Gothic Mullioned Tracery Windows facing Ho Plaza (+X)
@@ -5536,7 +5652,15 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       roughness: 0.25,
       metalness: 0.35,
     });
-    nightEmissiveMats.push({ mat: darkGlassMat, day: 0.06, sunset: 0.68, night: 1.15 });
+    patchHeroWindowShader(darkGlassMat, { variant: 'wsh', baseGlow: 0.06, nightBoost: 0.42, reflStrength: 0.5 });
+    nightEmissiveMats.push({
+      mat: darkGlassMat,
+      day: 0.06,
+      sunset: 0.68,
+      night: 1.15,
+      baseEmissive: new THREE.Color(0xffad48),
+      duskEmissive: new THREE.Color(0xff8018),
+    });
     for (const gz of [-12.5, 12.5]) {
       addMasonryGable(wsh, {
         span: 9.2,
@@ -6052,6 +6176,14 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     transeptRoof.position.set(1.5, 11.5, 0);
     sage.add(transeptRoof);
 
+    // Wrought-iron ridge cresting; the transept runs stop short of the taller nave ridge
+    addRoofCrest(sage, -13.2, 0, 13.2, 0, 18.7);
+    for (const side of [-1, 1]) {
+      addRoofCrest(sage, 1.5, side * 0.85, 1.5, side * 11.5, 18.3, 0.54);
+      addApexFinial(sage, side * 13.9, 18.6, 0, Math.PI / 2);
+      addApexFinial(sage, 1.5, 18.2, side * 12.15, 0);
+    }
+
     // Brick masonry gables with stone coping on west/east nave and north/south transept ends
     addMasonryGable(sage, {
       span: 15.0,
@@ -6253,8 +6385,6 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       sage.add(v);
     }
     // West gable peak stone finial cross
-    addCyl(sage, 0.08, 0.14, 1.5, 6, mats.stoneTrim, -14.2, 19.3, 0);
-    addBox(sage, 0.14, 0.14, 0.85, mats.stoneTrim, -14.2, 19.65, 0, false, false);
     for (const lz of [-4.8, 4.8]) {
       addArchedWindow(sage, {
         x: -14.04,
@@ -7142,6 +7272,12 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     };
 
     const addRidgeCresting = (wx, wy, wz, lenZ) => {
+      addBox(srRoofGroup, 0.36, 0.16, lenZ + 0.2, mats.darkBronze, wx, wy + 0.03, wz, false);
+      const infill = Math.round(lenZ / 0.42);
+      for (let i = 0; i < infill; i++) {
+        const lz = wz - lenZ * 0.5 + ((i + 0.5) / infill) * lenZ;
+        wroughtIronPickets.push({ parent: srRoofGroup, lx: wx, ly: wy + 0.41, lz, h: 0.56, finial: true });
+      }
       addBox(srRoofGroup, 0.07, 0.07, lenZ, mats.darkBronze, wx, wy + 0.14, wz, false, false);
       addBox(srRoofGroup, 0.07, 0.07, lenZ, mats.darkBronze, wx, wy + 0.68, wz, false, false);
       const count = Math.max(4, Math.floor(lenZ / 2.1));
@@ -7149,6 +7285,7 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
         const pz = wz - lenZ * 0.5 + (i / count) * lenZ;
         const isFinial = i === 0 || i === count || i % 4 === 0;
         addBox(srRoofGroup, 0.05, isFinial ? 0.98 : 0.68, 0.05, mats.darkBronze, wx, wy + (isFinial ? 0.52 : 0.4), pz, false, false);
+        if (isFinial) roofSpears.push({ parent: srRoofGroup, x: wx, y: wy + 0.99, z: pz });
       }
     };
 
@@ -7178,7 +7315,9 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     for (const dz of [-88.0, -81.0, -74.0, -66.0, -59.0, -52.0]) {
       addStoneRowDormer(morrillEastX(dz) - 0.28, morrillRoofBase, dz, Math.PI / 2);
     }
-    addRidgeCresting(-59.1, morrillMansardTop, -70.5, 38.0);
+    // Split around the central pavilion crown
+    addRidgeCresting(-59.1, morrillMansardTop, -83.95, 11.1);
+    addRidgeCresting(-59.1, morrillMansardTop, -57.05, 11.1);
     addLlenrocChimney(-61.5, morrillMansardTop, -86.5, 3.2);
     addLlenrocChimney(-61.5, morrillMansardTop, -54.5, 3.2);
 
@@ -7191,7 +7330,8 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     for (const dz of [-269.0, -262.0, -255.0, -246.0, -239.0, -232.0]) {
       addStoneRowDormer(whiteEastX(dz) - 0.28, whiteRoofBase, dz, Math.PI / 2);
     }
-    addRidgeCresting(-65.0, whiteMansardTop, -250.3, 40.0);
+    addRidgeCresting(-65.0, whiteMansardTop, -264.2, 11.4);
+    addRidgeCresting(-65.0, whiteMansardTop, -236.8, 11.4);
     addLlenrocChimney(-67.2, whiteMansardTop, -267.0, 3.2);
     addLlenrocChimney(-67.2, whiteMansardTop, -233.5, 3.2);
 
@@ -7662,6 +7802,31 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       hoRef.add(bandMesh);
     }
 
+    // Perimeter curbing sampled from the cobble mesh's own grid so neither surface cuts the other
+    const hoGridH = (wx, wz) => {
+      const gx = Math.min(17, Math.max(0, Math.floor(((wx + 45) / 34) * 18)));
+      const gz = Math.min(35, Math.max(0, Math.floor(((wz - 103) / 78) * 36)));
+      const u = ((wx + 45) / 34) * 18 - gx;
+      const v = ((wz - 103) / 78) * 36 - gz;
+      const at = (i, j) => cPos.getY((gz + j) * 19 + gx + i);
+      return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v - 0.24;
+    };
+    for (const bz of [103.25, 180.75]) {
+      addShared(hoRef, makeDrapedPlaneGeo(hoGridH, 34, 0.5, 18, 1, -28, bz, 0.258), paleGraniteBandMat, 0, 0, 0, false, true);
+    }
+    for (const bx of [-44.75, -11.25]) {
+      addShared(hoRef, makeDrapedPlaneGeo(hoGridH, 0.5, 77, 1, 72, bx, 142, 0.258), paleGraniteBandMat, 0, 0, 0, false, true);
+    }
+    for (const [x0, z0, x1, z1] of [
+      [-45, 181, -11, 181], [-11, 181, -11, 103], [-11, 103, -45, 103], [-45, 103, -45, 181],
+    ]) {
+      addShared(hoRef, makeDrapedSkirtGeo(hoGridH, x0, z0, x1, z1, 72, 0.258), paleGraniteBandMat, 0, 0, 0, false, true);
+    }
+    addSoldierJoints(hoRef, [
+      [-44.5, 103.25, -11.5, 103.25], [-44.5, 180.75, -11.5, 180.75],
+      [-44.75, 103.5, -44.75, 180.5], [-11.25, 103.5, -11.25, 180.5],
+    ], hoGridH, 0.5, 0.26, 0.9);
+
     // Central north-south pale-granite promenade spine crossing the transverse bands
     const spineTex = makePaleGraniteSlabTexture();
     const spineMat = new THREE.MeshStandardMaterial({
@@ -7731,13 +7896,9 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     drainGrates.instanceMatrix.needsUpdate = true;
     hoRef.add(drainGrates);
 
-    // Granite curb borders & cast-iron acorn lamps with Cornell banners lining Ho Plaza east & west edges
+    // Cast-iron acorn lamps with Cornell banners lining Ho Plaza east & west edges
     let hoLampIdx = 0;
     for (let cz = 108; cz <= 176; cz += 8.5) {
-      for (const cx of [-45.0, -11.0]) {
-        const cy = ctx.getHeight(cx, cz);
-        addBox(hoRef, 0.45, 0.36, 8.4, mats.granite, cx, cy + 0.22, cz, false, true);
-      }
       if (cz === 116.5 || cz === 142 || cz === 167.5) {
         const lampW = addCampusLamp(hoRef, mats.darkBronze, mats.lampGlow, -44.2, ctx.getHeight(-44.2, cz), cz);
         addLampBanners(lampW, mats.darkBronze, hoLampIdx % 2 === 1, hoLampIdx * 0.9);
@@ -9989,8 +10150,6 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
   const belfryGlowDusk = new THREE.Color(0xff922e);
   const belfrySpriteBase = new THREE.Color(0xffd28a);
   const belfrySpriteDusk = new THREE.Color(0xff9e38);
-  const olinGlassBase = new THREE.Color(0xffb255);
-  const olinGlassDusk = new THREE.Color(0xff902e);
 
   // =========================================================================
   // ROUND 9 CRAFT: Arts Quad & Ho Plaza Stone Landings, Bronze Plaques,
@@ -10424,9 +10583,6 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
         if (mcgrawBelfryGlowMat) {
           mcgrawBelfryGlowMat.emissive.copy(belfryGlowBase).lerp(belfryGlowDusk, duskWarmth * 0.75);
         }
-        if (olinGlassMat) {
-          olinGlassMat.emissive.copy(olinGlassBase).lerp(olinGlassDusk, duskWarmth * 0.75);
-        }
         belfryGlowSpriteMat.color.copy(belfrySpriteBase).lerp(belfrySpriteDusk, duskWarmth * 0.65);
         for (const item of nightEmissiveMats) {
           const sunsetVal = item.sunset ?? (item.day + (item.night - item.day) * 0.62);
@@ -10504,6 +10660,24 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       finialInst.instanceMatrix.needsUpdate = true;
       group.add(finialInst);
     }
+  }
+
+  if (roofSpears.length > 0) {
+    const spearInst = new THREE.InstancedMesh(
+      new THREE.LatheGeometry(
+        [[0.03, 0], [0.075, 0.1], [0.05, 0.17], [0.001, 0.42]].map(([r, h]) => new THREE.Vector2(r, h)),
+        6
+      ),
+      mats.bellBronze,
+      roofSpears.length
+    );
+    const spearMat = new THREE.Matrix4();
+    const spearPos = new THREE.Vector3();
+    roofSpears.forEach((p, i) => {
+      p.parent.localToWorld(spearPos.set(p.x, p.y, p.z));
+      spearInst.setMatrixAt(i, spearMat.setPosition(spearPos));
+    });
+    group.add(spearInst);
   }
 
   activeWarmHaloMat = null;

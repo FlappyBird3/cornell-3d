@@ -1433,6 +1433,27 @@ function makeGlowSpriteTexture(
   return tex;
 }
 
+// Box whose top edge is beveled inward by c (coping stones, curb blocks)
+function makeChamferCapGeo(w, h, d, c = 0.05) {
+  const box = new THREE.BoxGeometry(w, h, d, 1, 2, 1);
+  const p = box.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > h * 0.25) {
+      p.setX(i, p.getX(i) - Math.sign(p.getX(i)) * c);
+      p.setZ(i, p.getZ(i) - Math.sign(p.getZ(i)) * c);
+    }
+  }
+  const geo = box.toNonIndexed();
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Wrought-iron cresting baluster with an integral spear tip (unit height, base at y = 0)
+const CREST_PICKET_GEO = new THREE.LatheGeometry(
+  [[0.022, 0], [0.022, 0.7], [0.052, 0.77], [0.03, 0.84], [0.001, 1]].map(([r, h]) => new THREE.Vector2(r, h)),
+  5
+);
+
 export function buildRegion(ctx) {
   const group = new THREE.Group();
   group.name = 'west-campus-collegetown';
@@ -1887,6 +1908,7 @@ if (isGlass > 0.01) {
     roughness: 0.25,
     metalness: 0.08,
   });
+  patchWestFacadeShader(storefrontGlowMat);
   const cafeInteriorMats = {};
   for (const kind of ['cafe', 'noodle', 'books']) {
     const texSet = makeCafeInteriorTexture(kind);
@@ -3920,6 +3942,18 @@ if (isGlass > 0.01) {
       patio.receiveShadow = true;
       court.add(patio);
 
+      // Overhanging chamfered limestone curb framing the patio & flush trim ring around the planter bed
+      const rim = 4.25 * s;
+      const rimLen = 8.92 * s;
+      for (const side of [-1, 1]) {
+        addShared(court, makeChamferCapGeo(rimLen, 0.17, 0.42 * s, 0.015), mat.limestone, 0, 0.003, side * rim, false, true);
+        addShared(court, makeChamferCapGeo(0.42 * s, 0.17, rimLen - 0.84 * s, 0.015), mat.limestone, side * rim, 0.003, 0, false, true);
+      }
+      for (const [r0, r1, ringMat] of [[1.48, 1.56, mat.bronze], [1.56, 1.72, mat.limestone]]) {
+        const ring = addShared(court, new THREE.RingGeometry(r0 * s, r1 * s, 32), ringMat, 0, 0.092, 0, false, true);
+        ring.rotation.x = -Math.PI / 2;
+      }
+
       // Low Indiana limestone courtyard seat walls along north & west edges
       const seatN = new THREE.Mesh(new THREE.BoxGeometry(7.2 * s, 0.56, 0.62), mat.limestone);
       seatN.position.set(0, 0.34, -3.9 * s);
@@ -3931,6 +3965,8 @@ if (isGlass > 0.01) {
       seatW.castShadow = true;
       seatW.receiveShadow = true;
       court.add(seatW);
+      addShared(court, makeChamferCapGeo(7.2 * s + 0.12, 0.1, 0.74, 0.035), mat.limestone, 0, 0.64, -3.9 * s, false, true);
+      addShared(court, makeChamferCapGeo(0.74, 0.1, 6.4 * s + 0.12, 0.035), mat.limestone, -3.9 * s, 0.64, 0.2 * s, false, true);
 
       // Central circular limestone planter bed with boxwood & specimen ornamental accent
       const bed = new THREE.Mesh(new THREE.CylinderGeometry(1.35 * s, 1.48 * s, 0.62, 12), mat.limestone);
@@ -5804,6 +5840,11 @@ if (isGlass > 0.01) {
     terrace.receiveShadow = true;
     courtyard.add(terrace);
 
+    const merlonCapGeo = makeChamferCapGeo(1.24, 0.18, 0.82, 0.08);
+    const pierStepGeos = [makeChamferCapGeo(1.2, 0.3, 1.2, 0.1), makeChamferCapGeo(0.84, 0.28, 0.84, 0.1)];
+    const pierSpireGeo = new THREE.ConeGeometry(0.44, 0.95, 4);
+    pierSpireGeo.rotateY(Math.PI / 4);
+    const pierOrbGeo = new THREE.SphereGeometry(0.11, 8, 6);
     // Low crenellated Llenroc courtyard wall along south rim flanking central Gothic gateway
     for (const wx of [-6.8, 6.8]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.45, 0.72), mat.llenroc);
@@ -5817,6 +5858,7 @@ if (isGlass > 0.01) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.55, 0.68), mat.llenroc);
         m.position.set(wx + mx, 1.85, 4.35);
         courtyard.add(m);
+        addShared(courtyard, merlonCapGeo, mat.limestone, wx + mx, 2.19, 4.35, false, true);
       }
     }
 
@@ -5829,6 +5871,10 @@ if (isGlass > 0.01) {
       const pCap = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.26, 1.52), mat.limestone);
       pCap.position.set(px, 4.32, 4.35);
       courtyard.add(pCap);
+      addShared(courtyard, pierStepGeos[0], mat.limestone, px, 4.59, 4.35, true, true);
+      addShared(courtyard, pierStepGeos[1], mat.limestone, px, 4.86, 4.35, true, true);
+      addShared(courtyard, pierSpireGeo, mat.limestone, px, 5.46, 4.35, true, true);
+      addShared(courtyard, pierOrbGeo, mat.limestone, px, 5.95, 4.35, false, true);
     }
     const archRing = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.24, 8, 16, Math.PI), mat.limestone);
     archRing.position.set(0, 3.35, 4.35);
@@ -6380,11 +6426,34 @@ if (isGlass > 0.01) {
     upperCornice.position.y = chWallH + 5.32;
     casca.add(upperCornice);
 
-    // Victorian wrought-iron roof cresting rails along north & south upper mansard edges
-    for (const cz of [-D * 0.39, D * 0.39]) {
-      const crest = new THREE.Mesh(new THREE.BoxGeometry(W * 0.78, 0.55, 0.08), mat.darkMetal);
-      crest.position.set(0, chWallH + 5.72, cz);
-      casca.add(crest);
+    // Open wrought-iron mansard cresting around all 4 upper cornice edges with corner urn finials
+    const crestX = W * 0.39;
+    const crestZ = D * 0.39;
+    const crestY = chWallH + 5.46;
+    const crestSpots = [];
+    for (const side of [-1, 1]) {
+      for (const [barY, t] of [[0.1, 0.07], [0.62, 0.06]]) {
+        addShared(casca, new THREE.BoxGeometry(crestX * 2, t, t), mat.darkMetal, 0, crestY + barY, side * crestZ, false, true);
+        addShared(casca, new THREE.BoxGeometry(t, t, crestZ * 2), mat.darkMetal, side * crestX, crestY + barY, 0, false, true);
+      }
+      const nx = Math.round((crestX * 2) / 0.65);
+      const nz = Math.round((crestZ * 2) / 0.65);
+      for (let i = 1; i < nx; i++) crestSpots.push([-crestX + (i / nx) * crestX * 2, side * crestZ]);
+      for (let i = 1; i < nz; i++) crestSpots.push([side * crestX, -crestZ + (i / nz) * crestZ * 2]);
+    }
+    const crestInst = new THREE.InstancedMesh(CREST_PICKET_GEO, mat.darkMetal, crestSpots.length);
+    const crestM = new THREE.Matrix4();
+    crestSpots.forEach(([px, pz], i) => {
+      crestInst.setMatrixAt(i, crestM.makeScale(1.2, 0.95, 1.2).setPosition(px, crestY - 0.02, pz));
+    });
+    casca.add(crestInst);
+    const urnGeo = new THREE.LatheGeometry(
+      [[0.26, 0], [0.26, 0.42], [0.12, 0.52], [0.1, 0.64], [0.3, 0.9], [0.32, 1.04], [0.2, 1.12], [0.08, 1.26], [0.1, 1.34], [0.001, 1.58]]
+        .map(([r, h]) => new THREE.Vector2(r, h)),
+      12
+    );
+    for (const ux of [-crestX, crestX]) {
+      for (const uz of [-crestZ, crestZ]) addShared(casca, urnGeo, mat.bronze, ux, crestY - 0.02, uz, true, true);
     }
 
     // 10 Second Empire round-arched dormer windows (5 north gorge face, 5 south Collegetown face)
@@ -7880,6 +7949,10 @@ if (isGlass > 0.01) {
   const westGothicDusk = new THREE.Color(0xff8e24);
   const westBrickStoreBase = new THREE.Color(0xffd080);
   const westBrickStoreDusk = new THREE.Color(0xff8c22);
+  const westCloisterBase = new THREE.Color(0xffb355);
+  const westCloisterDusk = new THREE.Color(0xff861e);
+  const westCafeBase = new THREE.Color(0xffffff);
+  const westCafeDusk = new THREE.Color(0xffb066);
 
   if (Array.isArray(ctx.animatables)) {
     ctx.animatables.push({
@@ -7905,6 +7978,10 @@ if (isGlass > 0.01) {
         mat.warmGlow.emissive.copy(westWarmGlowBase).lerp(westWarmGlowDusk, duskWarmth * 0.65);
         storefrontGlowMat.emissive.copy(westStorefrontBase).lerp(westStorefrontDusk, duskWarmth * 0.65);
         gothicFacadeMat.emissive.copy(westGothicBase).lerp(westGothicDusk, duskWarmth * 0.65);
+        cloisterUplightMat.emissive.copy(westCloisterBase).lerp(westCloisterDusk, duskWarmth * 0.65);
+        cafeInteriorMats.cafe.emissive.copy(westCafeBase).lerp(westCafeDusk, duskWarmth * 0.65);
+        cafeInteriorMats.noodle.emissive.copy(cafeInteriorMats.cafe.emissive);
+        cafeInteriorMats.books.emissive.copy(cafeInteriorMats.cafe.emissive);
         brickStoreMat.emissive.copy(westBrickStoreBase).lerp(westBrickStoreDusk, duskWarmth * 0.65);
         const warmGlowTarget = glow <= 0.62 ? 0.12 + (0.68 - 0.12) * duskSeg : 0.68 + (1.02 - 0.68) * nightSeg;
         mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, warmGlowTarget);

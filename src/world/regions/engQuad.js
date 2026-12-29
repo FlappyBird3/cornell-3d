@@ -631,6 +631,48 @@ function makeEngWoodMaps(w = 128, h = 128, repX = 2, repY = 2) {
   return { bumpMap, roughnessMap };
 }
 
+// Box whose top edge is beveled inward by c (coping stones, curb blocks)
+function makeChamferCapGeo(w, h, d, c = 0.05) {
+  const box = new THREE.BoxGeometry(w, h, d, 1, 2, 1);
+  const p = box.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > h * 0.25) {
+      p.setX(i, p.getX(i) - Math.sign(p.getX(i)) * c);
+      p.setZ(i, p.getZ(i) - Math.sign(p.getZ(i)) * c);
+    }
+  }
+  const geo = box.toNonIndexed();
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Instanced louver fins, twin rails & corner caps around a w x d rooftop rectangle (y0 = fin base)
+function addLouverCrest(parent, cx, y0, cz, w, d, finH, mat, { spacing = 0.5, topRail = true } = {}) {
+  const spots = [];
+  const nx = Math.round(w / spacing);
+  const nz = Math.round(d / spacing);
+  for (const side of [-1, 1]) {
+    for (let i = 1; i < nx; i++) spots.push([cx - w / 2 + (i / nx) * w, cz + (side * d) / 2, 0]);
+    for (let i = 1; i < nz; i++) spots.push([cx + (side * w) / 2, cz - d / 2 + (i / nz) * d, Math.PI / 2]);
+    for (const y of topRail ? [y0 + finH * 0.3, y0 + finH] : [y0 + finH * 0.3]) {
+      addBox(parent, w, 0.05, 0.07, mat, cx, y, cz + (side * d) / 2, false, false);
+      addBox(parent, 0.07, 0.05, d, mat, cx + (side * w) / 2, y, cz, false, false);
+    }
+    for (const sz of [-1, 1]) {
+      addBox(parent, 0.26, finH + 0.1, 0.26, mat, cx + (side * w) / 2, y0 + (finH + 0.1) / 2, cz + (sz * d) / 2, false, false);
+    }
+  }
+  const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.045, finH, 0.18), mat, spots.length);
+  const o = new THREE.Object3D();
+  spots.forEach(([x, z, r], i) => {
+    o.position.set(x, y0 + finH / 2, z);
+    o.rotation.y = r;
+    o.updateMatrix();
+    inst.setMatrixAt(i, o.matrix);
+  });
+  parent.add(inst);
+}
+
 function patchEngGlassShader(mat, variant = 'cool') {
   const isAtrium = variant === 'atrium';
   mat.customProgramCacheKey = () => 'cornell-eng-glass-v4-' + variant;
@@ -796,6 +838,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     roughness: 0.15,
     metalness: 0.2,
   });
+  patchEngGlassShader(coolGlassGlowMat, 'cool');
   nightEmissives.push({
     mat: coolGlassGlowMat,
     day: 0.1,
@@ -1708,11 +1751,22 @@ function buildDuffieldHall(ctx, shared, nightEmissives, animatedRefs) {
 
   const atriumGlassMat = new THREE.MeshStandardMaterial({
     color: PALETTE.glassAtrium,
+    emissive: new THREE.Color(0xffc97d),
+    emissiveIntensity: 0.03,
     transparent: true,
     opacity: 0.34,
     roughness: 0.08,
     metalness: 0.28,
     side: THREE.DoubleSide,
+  });
+  patchEngGlassShader(atriumGlassMat, 'atrium');
+  nightEmissives.push({
+    mat: atriumGlassMat,
+    day: 0.03,
+    sunset: 0.26,
+    night: 0.42,
+    baseEmissive: new THREE.Color(0xffc97d),
+    duskEmissive: new THREE.Color(0xff8e2a),
   });
 
   const shrubMat = new THREE.MeshStandardMaterial({
@@ -2413,6 +2467,22 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
   enableShadows(innerPaving, false, true);
   g.add(innerPaving);
 
+  // Radial granite sett border on the terrace rim (embedded 0.012, top 0.368, inside the 32-gon edge)
+  const settCount = 264;
+  const setts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.04, 0.68), shared.limestone, settCount);
+  const settDummy = new THREE.Object3D();
+  const settTint = new THREE.Color();
+  for (let i = 0; i < settCount; i++) {
+    const a = (i / settCount) * Math.PI * 2;
+    settDummy.position.set(Math.sin(a) * 17.95, 0.348, Math.cos(a) * 17.95);
+    settDummy.rotation.y = a;
+    settDummy.updateMatrix();
+    setts.setMatrixAt(i, settDummy.matrix);
+    setts.setColorAt(i, settTint.setScalar(0.62 + 0.26 * ((i * 0.618) % 1)));
+  }
+  setts.receiveShadow = true;
+  g.add(setts);
+
   // Subtle concentric bluestone border ring at outer edge of inner limestone court (top 0.398 > innerPaving 0.390)
   const outerTrimRing = new THREE.Mesh(new THREE.RingGeometry(14.4, 14.85, 32), shared.bluestone);
   outerTrimRing.rotation.x = -Math.PI / 2;
@@ -2452,6 +2522,7 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
     path.rotation.y = angle;
   }
 
+  const seatCopeGeo = makeChamferCapGeo(3.64, 0.13, 0.92, 0.045);
   // Cascadilla-Gorge-inspired low granite seat walls framing the outer terrace quadrants (r=15.8, seated on terrace)
   for (let i = 0; i < 4; i++) {
     const baseAngle = (i * Math.PI) / 2 + Math.PI / 8;
@@ -2461,8 +2532,12 @@ function buildSundialPlaza(ctx, shared, nightEmissives, animatedRefs) {
       const sz = Math.sin(a) * 15.8;
       const wall = addBox(g, 3.4, 0.52, 0.72, shared.limestone, sx, 0.51, sz, true, true);
       wall.rotation.y = -a + Math.PI / 2;
-      const cap = addBox(g, 3.5, 0.08, 0.78, shared.offWhite, sx, 0.81, sz, false, true);
-      cap.rotation.y = -a + Math.PI / 2;
+      const cap = new THREE.Mesh(seatCopeGeo, shared.limestone);
+      cap.position.set(sx, 0.825, sz);
+      enableShadows(cap, false, true);
+      g.add(cap);
+      const toe = addBox(g, 3.48, 0.14, 0.8, shared.steelDark, sx, 0.39, sz, false, true);
+      cap.rotation.y = toe.rotation.y = -a + Math.PI / 2;
     }
   }
 
@@ -3899,10 +3974,12 @@ function buildEngQuadHallFacadesAndRooftops(ctx, shared, nightEmissives, animate
     roughness: 0.16,
     metalness: 0.32,
   });
+  patchEngGlassShader(interiorGlassGlowMat, 'atrium');
   nightEmissives.push({
     mat: interiorGlassGlowMat,
-    day: 0.12,
-    night: 0.92,
+    day: 0.1,
+    sunset: 0.36,
+    night: 0.62,
     baseEmissive: new THREE.Color(0xffc97d),
     duskEmissive: new THREE.Color(0xff8620),
   });
@@ -4200,6 +4277,12 @@ function buildEngQuadHallFacadesAndRooftops(ctx, shared, nightEmissives, animate
     addBox(carpClerestory, 0.18, 1.85, 0.14, anodizedDarkMat, 8.95, 1.25, mz, false, false);
   }
   addBox(carpClerestory, 19.2, 0.32, 13.2, anodizedDarkMat, 0, 2.28, 0, true, true);
+  // Overhanging drip-edge coping & anodized louver-screen crest seated on the roof slab
+  const carpCoping = new THREE.Mesh(makeChamferCapGeo(19.6, 0.14, 13.6, 0.06), brushedAlumMat);
+  carpCoping.position.y = 2.49;
+  carpClerestory.add(carpCoping);
+  addBox(carpClerestory, 19.36, 0.1, 13.36, anodizedDarkMat, 0, 2.38, 0, false, false);
+  addLouverCrest(carpClerestory, 0, 2.55, 0, 18.9, 12.9, 0.62, brushedAlumMat);
   g.add(carpClerestory);
 
   // --------------------------------------------------------------------------
@@ -6184,6 +6267,19 @@ function buildRhodesAndGrummanRearFacades(ctx, shared, nightEmissives, animatedR
   // Low rooftop mechanical penthouse screen (base seated flush at roof deck grEaveY + 0.76)
   addBox(grGroup, 14.0, 1.85, 6.2, shared.steelDark, 0, grEaveY + 1.685, -7.5, true, true);
   addBox(grGroup, 14.3, 0.24, 6.5, alumMullionMat, 0, grEaveY + 2.73, -7.5, false, false);
+  // Louver fins standing off the penthouse walls below an overhanging drip-edge coping
+  addLouverCrest(grGroup, 0, grEaveY + 0.8, -7.5, 14.2, 6.4, 1.81, alumMullionMat, { spacing: 0.45, topRail: false });
+  const grCoping = new THREE.Mesh(makeChamferCapGeo(14.9, 0.14, 7.1, 0.06), alumMullionMat);
+  grCoping.position.set(0, grEaveY + 2.91, -7.5);
+  grGroup.add(grCoping);
+  const grCornerGeo = makeChamferCapGeo(0.5, 0.22, 0.5, 0.08);
+  for (const cx of [-7.15, 7.15]) {
+    for (const cz of [-10.75, -4.25]) {
+      const cap = new THREE.Mesh(grCornerGeo, alumMullionMat);
+      cap.position.set(cx, grEaveY + 3.06, cz);
+      grGroup.add(cap);
+    }
+  }
   g.add(grGroup);
 
   return g;

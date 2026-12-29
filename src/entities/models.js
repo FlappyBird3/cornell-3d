@@ -928,6 +928,12 @@ export function createTouchdownBear() {
       foot.add(stripe);
     }
 
+    foot.userData.anklePivot = {
+      side: sideSign,
+      baseY: foot.position.y,
+      maxYaw: 0.28,
+    };
+
     return { leg, knee, foot };
   }
 
@@ -2038,6 +2044,30 @@ export function createBikeModel() {
   rearArchLip.userData.noShadow = true;
   group.add(rearArchLip);
 
+  // Telescopic front fork stanchions & dust wiper seals inside steerGroup (0 PointLights)
+  const bikeSuspUnits = [];
+  const stanchionGeo = new THREE.CylinderGeometry(0.017, 0.017, 0.145, 10);
+  const wiperGeo = new THREE.CylinderGeometry(0.021, 0.020, 0.024, 10);
+  const forkDx = (frontAxle.z - headBot.z);
+  const forkDy = (headBot.y - frontAxle.y);
+  const forkTiltX = Math.atan2(forkDx, forkDy);
+  for (const s of [-1, 1]) {
+    const stanchionGroup = new THREE.Group();
+    const midY = (headBot.y * 0.68 + frontAxle.y * 0.32) - steerPivot.y;
+    const midZ = (headBot.z * 0.68 + frontAxle.z * 0.32) - steerPivot.z;
+    stanchionGroup.position.set(s * 0.038, midY, midZ);
+    stanchionGroup.rotation.x = -forkTiltX;
+    const tube = new THREE.Mesh(stanchionGeo, brushedAlloyMat);
+    tube.userData.noShadow = true;
+    stanchionGroup.add(tube);
+    const wiper = new THREE.Mesh(wiperGeo, darkAnodizedMat);
+    wiper.position.y = -0.068;
+    wiper.userData.noShadow = true;
+    stanchionGroup.add(wiper);
+    steerGroup.add(stanchionGroup);
+    bikeSuspUnits.push({ mesh: stanchionGroup, zSign: -1, xSign: s, gain: 2.0 });
+  }
+
   const bikeWheels = [wF, wR];
   const bodyGroup = wrapChassisBody(group, bikeWheels);
   enableShadows(group);
@@ -2047,6 +2077,7 @@ export function createBikeModel() {
     bodyGroup,
     steerGroup,
     wheels: bikeWheels,
+    suspUnits: bikeSuspUnits,
     headlights: [hlLens],
     drlLights: [bikeDrlRing],
     taillights: [reflector],
@@ -2831,6 +2862,35 @@ export function createCarModel() {
     }
   }
 
+  // Lightweight shared-material coilover struts inside all 4 wheel wells (0 PointLights)
+  const carSuspUnits = [];
+  const carDamperGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.30, 8);
+  const carCollarGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.036, 10);
+  const carCoilGeo = new THREE.TorusGeometry(0.044, 0.009, 6, 12);
+  for (const s of [-1, 1]) {
+    for (const wz of [-1.32, 1.28]) {
+      const strut = new THREE.Group();
+      strut.position.set(s * 0.72, wheelRadius + 0.19, wz);
+      strut.rotation.z = s * 0.12;
+      const damper = new THREE.Mesh(carDamperGeo, brushedTrimMat);
+      damper.userData.noShadow = true;
+      strut.add(damper);
+      const collar = new THREE.Mesh(carCollarGeo, anodizedTrimMat);
+      collar.position.y = 0.12;
+      collar.userData.noShadow = true;
+      strut.add(collar);
+      for (let ci = -1; ci <= 1; ci++) {
+        const coil = new THREE.Mesh(carCoilGeo, bodyRedMat);
+        coil.rotation.x = Math.PI / 2;
+        coil.position.y = ci * 0.055;
+        coil.userData.noShadow = true;
+        strut.add(coil);
+      }
+      group.add(strut);
+      carSuspUnits.push({ mesh: strut, zSign: wz < 0 ? -1 : 1, xSign: s, gain: 2.4 });
+    }
+  }
+
   const bodyGroup = wrapChassisBody(group, wheels);
   enableShadows(group);
 
@@ -2839,6 +2899,7 @@ export function createCarModel() {
     bodyGroup,
     steeringWheel,
     wheels,
+    suspUnits: carSuspUnits,
     headlights,
     drlLights,
     taillights,
@@ -3645,6 +3706,32 @@ export function createTcatBusModel() {
     }
   }
 
+  // Heavy-duty air-ride bellows stacks above all 4 bus wheel axles (shared materials, 0 PointLights)
+  const busSuspUnits = [];
+  const bellowsRingGeo = new THREE.TorusGeometry(0.105, 0.036, 8, 14);
+  const bellowsCapGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.024, 12);
+  for (const s of [-1, 1]) {
+    for (const wz of [-2.75, 2.55]) {
+      const airBag = new THREE.Group();
+      airBag.position.set(s * 0.94, wheelRadius + 0.34, wz);
+      for (const by of [-0.042, 0.042]) {
+        const ring = new THREE.Mesh(bellowsRingGeo, blackMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = by;
+        ring.userData.noShadow = true;
+        airBag.add(ring);
+      }
+      for (const cy of [-0.088, 0.088]) {
+        const cap = new THREE.Mesh(bellowsCapGeo, brushedBusTrimMat);
+        cap.position.y = cy;
+        cap.userData.noShadow = true;
+        airBag.add(cap);
+      }
+      group.add(airBag);
+      busSuspUnits.push({ mesh: airBag, zSign: wz < 0 ? -1 : 1, xSign: s, gain: 1.9 });
+    }
+  }
+
   const bodyGroup = wrapChassisBody(group, wheels);
   enableShadows(group);
 
@@ -3653,6 +3740,7 @@ export function createTcatBusModel() {
     bodyGroup,
     steeringWheel,
     wheels,
+    suspUnits: busSuspUnits,
     headlights,
     taillights,
     markers,
@@ -4162,6 +4250,34 @@ export function createDragonRocketModel() {
     group.add(hugger);
   }
 
+  // Front & rear performance coilover struts (shared brushed-titanium + carnelian coil rings, 0 PointLights)
+  const dragonSuspUnits = [];
+  const drDamperGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.28, 8);
+  const drCoilGeo = new THREE.TorusGeometry(0.036, 0.008, 6, 12);
+  const drStrutSpecs = [
+    [-0.145, 0.62, -0.82, 0.24, -1, -1],
+    [0.145,  0.62, -0.82, 0.24, -1,  1],
+    [-0.165, 0.58,  0.68, -0.30, 1, -1],
+    [0.165,  0.58,  0.68, -0.30, 1,  1],
+  ];
+  for (const [sx, sy, sz, tiltX, zSign, xSign] of drStrutSpecs) {
+    const strut = new THREE.Group();
+    strut.position.set(sx, sy, sz);
+    strut.rotation.x = tiltX;
+    const rod = new THREE.Mesh(drDamperGeo, brushedTitaniumMat);
+    rod.userData.noShadow = true;
+    strut.add(rod);
+    for (let ci = -1; ci <= 1; ci++) {
+      const coil = new THREE.Mesh(drCoilGeo, carnelianMat);
+      coil.rotation.x = Math.PI / 2;
+      coil.position.y = ci * 0.048;
+      coil.userData.noShadow = true;
+      strut.add(coil);
+    }
+    group.add(strut);
+    dragonSuspUnits.push({ mesh: strut, zSign, xSign, gain: 2.3 });
+  }
+
   const dragonWheels = [wF, wR];
   const bodyGroup = wrapChassisBody(group, dragonWheels);
   enableShadows(group);
@@ -4170,6 +4286,7 @@ export function createDragonRocketModel() {
     group,
     bodyGroup,
     wheels: dragonWheels,
+    suspUnits: dragonSuspUnits,
     headlights,
     taillights,
     wheelbase: { halfTrack: 0.42, frontZ: 0.92, rearZ: 0.86 },

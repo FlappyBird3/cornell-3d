@@ -3456,15 +3456,17 @@ export class CampusBuilder {
     this._buildTrees();
   }
 
-  _getFacadeMaterial(wallHex, trimHex, windowStyle, interiorPalette = 'academic', nightOccupancy = null) {
+  _getFacadeMaterial(wallHex, trimHex, windowStyle, interiorPalette = 'academic', nightOccupancy = null, weathering = 0.55) {
     const paletteKey = (interiorPalette === 'historic' || interiorPalette === 'library' || interiorPalette === 'student_center' || interiorPalette === 'academic' || interiorPalette === 'lab' || interiorPalette === 'dorm' || interiorPalette === 'studio')
       ? interiorPalette
       : 'academic';
     const occNum = Number.isFinite(nightOccupancy)
       ? Math.round(Math.max(0.25, Math.min(0.92, nightOccupancy)) * 20) / 20
       : null;
+    const wClamped = Number.isFinite(weathering) ? Math.max(0.2, Math.min(1.0, weathering)) : 0.55;
+    const wBucket = Math.round(wClamped * 4) / 4;
     const occSuffix = occNum !== null ? `|o${Math.round(occNum * 100)}` : '';
-    const matKey = `${wallHex}|${trimHex}|${windowStyle}|${paletteKey}${occSuffix}`;
+    const matKey = `${wallHex}|${trimHex}|${windowStyle}|${paletteKey}${occSuffix}|w${Math.round(wBucket * 100)}`;
     if (this.facadeCache.has(matKey)) return this.facadeCache.get(matKey);
     const texKey = `${wallHex}|${trimHex}|${windowStyle}`;
     let textures = this._facadeTexCache.get(texKey);
@@ -3495,14 +3497,14 @@ export class CampusBuilder {
       mat.userData.keepPBR = true;
     }
     mat.userData.keepShaderHook = true;
-    this._patchFacadeInteriorShader(mat, windowStyle, paletteKey, occNum);
+    this._patchFacadeInteriorShader(mat, windowStyle, paletteKey, occNum, wBucket);
     this.facadeCache.set(matKey, mat);
     this.windowMaterials.push(mat);
     return mat;
   }
 
   // GPU interior-mapping parallax room depth, grazing-angle Fresnel sky reflection & masonry micro-weathering
-  _patchFacadeInteriorShader(mat, windowStyle, interiorPalette = 'academic', nightOccupancy = null) {
+  _patchFacadeInteriorShader(mat, windowStyle, interiorPalette = 'academic', nightOccupancy = null, weathering = 0.55) {
     let styleGroup = 'classical';
     let gridX = '3.0';
     let gridY = '3.0';
@@ -3856,6 +3858,7 @@ export class CampusBuilder {
       shader.uniforms.uSkyHorizon = this._facadeUniforms.uSkyHorizon;
       shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
       shader.uniforms.uSunGlint = this._facadeUniforms.uSunGlint;
+      shader.uniforms.uWeathering = { value: Number.isFinite(weathering) ? Math.max(0.2, Math.min(1.0, weathering)) : 0.55 };
 
       shader.vertexShader =
         'varying vec3 vFacadeWorldPos;\nvarying vec3 vFacadeWorldNormal;\nvarying vec2 vFacadeUv;\n' +
@@ -3875,6 +3878,7 @@ export class CampusBuilder {
          uniform vec3 uSkyHorizon;
          uniform vec3 uSunDir;
          uniform float uSunGlint;
+         uniform float uWeathering;
          varying vec3 vFacadeWorldPos;
          varying vec3 vFacadeWorldNormal;
          varying vec2 vFacadeUv;
@@ -4069,19 +4073,35 @@ export class CampusBuilder {
                float baseMask = clamp(1.0 - vFacadeUv.y * 1.40, 0.0, 1.0);
                float storyPhase = fract(vFacadeUv.y * ${gridY});
                diffuseColor.rgb *= mix(1.0, 0.91, drip * 0.55);${rusticationGlsl}${ivyGlsl}
-               // Tight fragment-level under-cornice contact AO gradient & subtle under-sill shadow contrast
+               // Sun-elevation & weathering-scaled under-cornice contact AO, sunlit cornice lip & per-story sill/lintel contrast
+               vec3 sunN = normalize(uSunDir);
+               float sunDot = dot(wN, sunN);
+               float sunFacing = smoothstep(-0.15, 0.85, sunDot);
+               float sunHigh = smoothstep(0.15, 0.75, sunN.y) * dayFactor;
+               float overcast = clamp(uRainWet * 0.8 + uSnowAmount * 0.3, 0.0, 1.0);
+               float wScale = mix(0.45, 1.25, smoothstep(0.25, 0.85, clamp(uWeathering, 0.2, 1.0)));
+               vec3 reliefMul = vec3(1.0);
+               float lipBoost = 0.0;
                #ifdef USE_COLOR
                  float vColLuma = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));
                  float corniceBand = smoothstep(0.92, 0.54, vColLuma) * smoothstep(0.22, 0.38, vFacadeUv.y);
                  float corniceContactAO = pow(corniceBand, 1.80);
-                 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.76, 0.78, 0.84), corniceContactAO * 0.54);
+                 float corniceAoStr = clamp(mix(0.40, 0.62, sunHigh) * (1.0 - 0.45 * overcast) * wScale, 0.0, 0.88);
+                 vec3 corniceTint = mix(vec3(0.82), vec3(0.76, 0.78, 0.84), dayFactor);
+                 reliefMul *= mix(vec3(1.0), corniceTint, corniceContactAO * corniceAoStr);
+                 float lip = smoothstep(0.85, 0.93, vColLuma) * (1.0 - smoothstep(0.94, 0.99, vColLuma)) * smoothstep(0.38, 0.42, vFacadeUv.y);
+                 lipBoost = 0.08 * lip * sunFacing * dayFactor * (1.0 - 0.6 * overcast) * wScale;
                #endif
                float underSill = smoothstep(0.08, 0.19, storyPhase) * (1.0 - smoothstep(0.20, 0.27, storyPhase));
-               diffuseColor.rgb *= mix(1.0, 0.88, underSill * 0.65);
+               float underLintel = smoothstep(0.77, 0.80, storyPhase) * (1.0 - smoothstep(0.84, 0.87, storyPhase));
+               float sillStr = clamp(mix(0.50, 0.78, sunHigh) * (1.0 - 0.45 * overcast) * wScale, 0.0, 1.0);
+               float lintelDark = clamp(mix(0.10, 0.14, sunHigh) * (1.0 - 0.45 * overcast) * wScale, 0.0, 0.22);
+               reliefMul *= mix(1.0, 0.88, underSill * sillStr);
+               reliefMul *= (1.0 - underLintel * lintelDark);
+               diffuseColor.rgb *= max(vec3(0.55), reliefMul);
+               diffuseColor.rgb *= (1.0 + lipBoost);
                // Zero-light warm sunlit ground-bounce on lower/mid walls + cool shadow-side sky fill (snow-bounce in winter)
                if (dayFactor > 0.01) {
-                 float sunDot = dot(wN, normalize(uSunDir));
-                 float sunFacing = smoothstep(-0.15, 0.85, sunDot);
                  float shadeFacing = smoothstep(0.15, -0.75, sunDot);
                  float lowerMidMask = clamp(1.0 - smoothstep(0.25, 1.35, vFacadeUv.y), 0.18, 1.0);
                  float dryDamp = 1.0 - uRainWet * 0.72;
@@ -5021,7 +5041,7 @@ export class CampusBuilder {
           emissive: new THREE.Color('#ffb85c'),
           emissiveIntensity: 0,
           roughness: 0.18,
-          metalness: 0.55,
+          metalness: 0.35,
         }),
         sconceGlow: new THREE.MeshStandardMaterial({
           color: '#e8dcc4',
@@ -5032,7 +5052,9 @@ export class CampusBuilder {
         binDark: new THREE.MeshLambertMaterial({ color: '#1b1d22' }),
         binBlue: new THREE.MeshLambertMaterial({ color: '#1f5ea8' }),
         hedge: new THREE.MeshLambertMaterial({ color: '#2f5c30' }),
-        hvac: new THREE.MeshLambertMaterial({ color: '#889098' }),
+        hvac: new THREE.MeshStandardMaterial({ color: '#889098', roughness: 0.62, metalness: 0.35 }),
+        hvacLow: new THREE.MeshStandardMaterial({ color: '#929aa2', roughness: 0.56, metalness: 0.40 }),
+        hvacHigh: new THREE.MeshStandardMaterial({ color: '#7e868e', roughness: 0.68, metalness: 0.30 }),
         plaqueBronze: new THREE.MeshStandardMaterial({ color: '#2d2620', roughness: 0.44, metalness: 0.52 }),
         roofFlash: new THREE.MeshStandardMaterial({ color: '#3b3d3a', roughness: 0.42, metalness: 0.64, side: THREE.DoubleSide }),
         chimneyBrick: new THREE.MeshLambertMaterial({ color: '#8e4638' }),
@@ -5069,6 +5091,11 @@ export class CampusBuilder {
         doorBrass: new THREE.MeshStandardMaterial({ color: '#b8944f', roughness: 0.30, metalness: 0.82 }),
       };
       this._patchRoofFlashMaterial(this._detailMats.roofFlash);
+      this._patchFoyerGlass(this._detailMats.doorGlass);
+      this._patchRoofMechWeathering(this._detailMats.hvac, 0.55);
+      this._patchRoofMechWeathering(this._detailMats.hvacLow, 0.25);
+      this._patchRoofMechWeathering(this._detailMats.hvacHigh, 0.82);
+      this._patchSkylightGrime(this._detailMats.skylightGlass);
     }
     return this._detailMats;
   }
@@ -5183,6 +5210,8 @@ export class CampusBuilder {
         ? this._deriveDefaultFacadeMeta(windowStyle, roofStyle, b.s || '')
         : null;
       const weathering = Number.isFinite(spec.weathering) ? spec.weathering : derivedMeta.weathering;
+      const roofWeathering = Number.isFinite(spec.roofWeathering) ? spec.roofWeathering : weathering;
+      const hvacMat = roofWeathering < 0.4 ? dm.hvacLow : (roofWeathering < 0.7 ? dm.hvac : dm.hvacHigh);
       const interiorPalette = spec.interiorPalette || derivedMeta.interiorPalette;
       const stories = Number(spec.stories) || Math.max(2, b.h / 3.6);
       const wallH = Math.max(5.5, Math.min(48, stories * 3.65));
@@ -5280,7 +5309,7 @@ export class CampusBuilder {
           ? 1.15
           : (isPitchedEave ? 1.08 : (roofStyle === 'flat_parapet' ? 0.85 : 0.95)));
       const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH, styleUV[0], styleUV[1], { tintRgb, uOffset, weathering, mossyPlinth, eaveAOStrength });
-      const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle, interiorPalette, spec.nightOccupancy);
+      const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle, interiorPalette, spec.nightOccupancy, weathering);
       const wallMesh = new THREE.Mesh(wallGeo, wallMat);
       wallMesh.castShadow = true;
       wallMesh.receiveShadow = true;
@@ -5535,7 +5564,7 @@ export class CampusBuilder {
               for (let fi = 0; fi < fanCount; fi++) {
                 const fx = fanCount === 2 ? px + (fi === 0 ? -pentW * 0.24 : pentW * 0.24) : px;
                 const fz = pz + (pentD >= 7 ? pentD * 0.22 : 0);
-                const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.98, 0.85, 8), dm.hvac);
+                const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.98, 0.85, 8), hvacMat);
                 shroud.position.set(fx, eaveY + 4.1, fz);
                 shroud.castShadow = true;
                 this.group.add(shroud);
@@ -5548,19 +5577,19 @@ export class CampusBuilder {
               const ductLen = 4.2;
               const ductX = px + pentW * 0.5 + ductLen * 0.5;
               if (isBoxInPolygon(b.p, ductX, pz, ductLen * 0.5 + 0.4, 0.9)) {
-                const duct = new THREE.Mesh(new THREE.BoxGeometry(ductLen, 0.68, 0.82), dm.hvac);
+                const duct = new THREE.Mesh(new THREE.BoxGeometry(ductLen, 0.68, 0.82), hvacMat);
                 duct.position.set(ductX, roofDeckY + 0.62, pz);
                 duct.castShadow = true;
                 this.group.add(duct);
-                const riser = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.84, 0.76), dm.hvac);
+                const riser = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.84, 0.76), hvacMat);
                 riser.position.set(px + pentW * 0.5 + ductLen - 0.37, roofDeckY + 0.42, pz);
                 this.group.add(riser);
               }
             }
           }
 
-          // Architectural clerestory skylight monitor on secondary non-overlapping roof pad (span >= 18, skip garages)
-          if (span >= 18 && !isGarage) {
+          // Architectural clerestory skylight monitor on secondary non-overlapping roof pad (span >= 18 or catalog hasSkylight, skip garages)
+          if ((span >= 18 || spec.hasSkylight) && !isGarage) {
             const skyW = Math.min(8.8, Math.max(5.2, span * 0.24));
             const skyD = Math.min(5.6, Math.max(3.8, span * 0.17));
             const skyPt = pickOpenPad(skyW * 0.5 + 0.7, skyD * 0.5 + 0.7, 8.0);
@@ -5635,7 +5664,7 @@ export class CampusBuilder {
               const bhHood = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.65), dm.roofFlash);
               bhHood.position.set(bx, roofDeckY + 2.24, bz + 2.48);
               this.group.add(bhHood);
-              const hatch = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.28, 1.2), dm.hvac);
+              const hatch = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.28, 1.2), hvacMat);
               hatch.position.set(bx, roofDeckY + 3.1, bz - 0.6);
               this.group.add(hatch);
             }
@@ -5725,7 +5754,7 @@ export class CampusBuilder {
               this.group.add(vCurb);
               if ((bSeed + vi) % 2 === 0) {
                 // Spun-aluminum mushroom exhaust fan
-                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.44, 8), dm.hvac);
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.44, 8), hvacMat);
                 stem.position.set(vx, roofDeckY + 0.48, vz);
                 this.group.add(stem);
                 const cap = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.26, 10), dm.bikeSteel);
@@ -5734,10 +5763,10 @@ export class CampusBuilder {
                 this.group.add(cap);
               } else {
                 // Cylindrical goose-neck exhaust vent with louvered hood
-                const riser = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.78, 8), dm.hvac);
+                const riser = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.78, 8), hvacMat);
                 riser.position.set(vx, roofDeckY + 0.64, vz);
                 this.group.add(riser);
-                const hood = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.66), dm.hvac);
+                const hood = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.66), hvacMat);
                 hood.position.set(vx, roofDeckY + 1.02, vz + 0.16);
                 hood.castShadow = true;
                 this.group.add(hood);
@@ -8079,6 +8108,262 @@ export class CampusBuilder {
     };
   }
 
+  // View-dependent warm interior foyer depth on glazed entrances at dusk/night + daytime sky Fresnel (0 lights)
+  _patchFoyerGlass(mat) {
+    mat.userData.keepShaderHook = true;
+    mat.userData.noBake = true;
+    mat.customProgramCacheKey = () => 'cornell-foyer-glass-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
+      shader.uniforms.uSkyTop = this._facadeUniforms.uSkyTop;
+      shader.uniforms.uSkyHorizon = this._facadeUniforms.uSkyHorizon;
+      shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
+      shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
+      shader.uniforms.uSnowAmount = this._facadeUniforms.uSnowAmount;
+      shader.vertexShader =
+        'varying vec3 vFoyerWorldPos;\nvarying vec3 vFoyerWorldNormal;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vFoyerWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vFoyerWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+      shader.fragmentShader =
+        `uniform float uNightGlow;
+         uniform vec3 uSkyTop;
+         uniform vec3 uSkyHorizon;
+         uniform vec3 uSunDir;
+         uniform float uRainWet;
+         uniform float uSnowAmount;
+         varying vec3 vFoyerWorldPos;
+         varying vec3 vFoyerWorldNormal;
+         float foyerHash21(vec2 p) {
+           p = fract(p * vec2(123.34, 456.21));
+           p += dot(p, p + 45.32);
+           return fract(p.x * p.y);
+         }\n` +
+        shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+           {
+             float fgNLen = length(vFoyerWorldNormal);
+             vec3 fgN = fgNLen > 1e-4 ? (vFoyerWorldNormal / fgNLen) : vec3(0.0, 1.0, 0.0);
+             if (!gl_FrontFacing) fgN = -fgN;
+             vec3 fgVVec = cameraPosition - vFoyerWorldPos;
+             float fgVLen = length(fgVVec);
+             vec3 fgV = fgVLen > 1e-4 ? (fgVVec / fgVLen) : vec3(0.0, 1.0, 0.0);
+             float fgNdotV = clamp(dot(fgN, fgV), 0.0, 1.0);
+             float depth = 1.0 - pow(1.0 - fgNdotV, 2.0);
+             float yBand = fract(vFoyerWorldPos.y / 3.2);
+             vec3 foyerCol = mix(vec3(1.0, 0.70, 0.38), vec3(1.0, 0.86, 0.62), smoothstep(0.2, 0.9, yBand));
+             vec2 bCell = floor(vFoyerWorldPos.xz / 6.0);
+             float bHash = foyerHash21(bCell);
+             float bHash2 = foyerHash21(bCell + vec2(19.7, 43.1));
+             foyerCol *= mix(vec3(0.95, 0.91, 0.86), vec3(1.05, 1.02, 0.96), bHash2);
+             float vertPool = (0.55 + 0.45 * yBand) * (0.86 + 0.28 * bHash);
+             float nightGate = smoothstep(0.05, 0.55, uNightGlow);
+             vec3 foyerEmissive = foyerCol * depth * vertPool * nightGate * 0.9;
+             float dayMix = 1.0 - clamp(uNightGlow, 0.0, 1.0);
+             float wetBoost = 1.0 + clamp(uRainWet, 0.0, 1.0) * 0.22;
+             float snowDamp = 1.0 - clamp(uSnowAmount, 0.0, 1.0) * 0.18;
+             vec3 skyRefl = mix(uSkyHorizon, uSkyTop, 0.4) * pow(1.0 - fgNdotV, 4.0) * 0.35 * dayMix * wetBoost * snowDamp;
+             vec3 sunL = normalize(uSunDir);
+             vec3 sunHVec = sunL + fgV;
+             float sunHLen = length(sunHVec);
+             vec3 sunH = sunHLen > 1e-4 ? (sunHVec / sunHLen) : fgN;
+             float sunSpec = pow(clamp(dot(fgN, sunH), 0.0, 1.0), 48.0) * smoothstep(0.05, 0.35, sunL.y) * 0.14 * dayMix * (1.0 - clamp(uRainWet, 0.0, 1.0) * 0.5);
+             vec3 addedEmissive = min(foyerEmissive + skyRefl + vec3(1.0, 0.95, 0.86) * sunSpec, vec3(1.3));
+             totalEmissiveRadiance = min(totalEmissiveRadiance + addedEmissive, vec3(1.3));
+           }`
+        );
+    };
+  }
+
+  // Galvanized mottling, vertical rust/drip streaks, rain darkening & winter snow caps on rooftop HVAC units & ducts
+  _patchRoofMechWeathering(mat, weatherLevel = 0.55) {
+    mat.userData.keepShaderHook = true;
+    mat.userData.noBake = true;
+    mat.customProgramCacheKey = () => 'cornell-hvac-weather-v1';
+    const wLvl = Number.isFinite(weatherLevel) ? Math.max(0.15, Math.min(1.0, weatherLevel)) : 0.55;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSkyTop = this._facadeUniforms.uSkyTop;
+      shader.uniforms.uSkyHorizon = this._facadeUniforms.uSkyHorizon;
+      shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
+      shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
+      shader.uniforms.uSnowAmount = this._facadeUniforms.uSnowAmount;
+      shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
+      shader.uniforms.uRoofWeather = { value: wLvl };
+      shader.vertexShader =
+        'varying vec3 vHvacWorldPos;\nvarying vec3 vHvacWorldNormal;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vHvacWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vHvacWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+      shader.fragmentShader =
+        `uniform vec3 uSkyTop;
+         uniform vec3 uSkyHorizon;
+         uniform vec3 uSunDir;
+         uniform float uRainWet;
+         uniform float uSnowAmount;
+         uniform float uNightGlow;
+         uniform float uRoofWeather;
+         varying vec3 vHvacWorldPos;
+         varying vec3 vHvacWorldNormal;
+         float hvacHash21(vec2 p) {
+           p = fract(p * vec2(123.34, 456.21));
+           p += dot(p, p + 45.32);
+           return fract(p.x * p.y);
+         }
+         float hvacNoise2(vec2 p) {
+           vec2 i = floor(p);
+           vec2 f = fract(p);
+           f = f * f * (3.0 - 2.0 * f);
+           float a = hvacHash21(i);
+           float b = hvacHash21(i + vec2(1.0, 0.0));
+           float c = hvacHash21(i + vec2(0.0, 1.0));
+           float d = hvacHash21(i + vec2(1.0, 1.0));
+           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+         }\n` +
+        shader.fragmentShader
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             float hvNLen = length(vHvacWorldNormal);
+             vec3 hvN = hvNLen > 1e-4 ? (vHvacWorldNormal / hvNLen) : vec3(0.0, 1.0, 0.0);
+             if (!gl_FrontFacing) hvN = -hvN;
+             vec3 hvWp = vHvacWorldPos;
+             float hvCellVar = hvacHash21(floor(hvWp.xz / 12.0));
+             float hvWAmt = clamp(mix(uRoofWeather * 0.75, uRoofWeather * 1.25, hvCellVar), 0.15, 1.0);
+             float hvN1 = hvacNoise2(hvWp.xz * 1.85 + hvWp.y * 1.15);
+             float hvN2 = hvacNoise2(hvWp.xz * 5.2 - hvWp.y * 2.9 + vec2(11.3, 7.1));
+             float hvMottle = hvN1 * 0.65 + hvN2 * 0.35;
+             diffuseColor.rgb *= mix(0.90, 1.10, hvMottle);
+             roughnessFactor = clamp(roughnessFactor + (hvMottle - 0.5) * 0.16, 0.25, 0.95);
+             float hvStreak = smoothstep(0.55, 0.95, sin(hvWp.x * 7.1 + hvWp.z * 6.3) * 0.5 + 0.5) * (sin(hvWp.x * 23.0 - hvWp.z * 19.0) * 0.5 + 0.5);
+             float hvSeamDecay = 1.0 - smoothstep(0.05, 0.85, fract(hvWp.y * 1.15));
+             float hvSideMask = 1.0 - smoothstep(0.55, 0.88, abs(hvN.y));
+             float hvRustMask = clamp(hvStreak * (0.45 + 0.55 * hvSeamDecay) * hvSideMask * hvWAmt * 1.35, 0.0, 1.0);
+             float hvRustStr = clamp(hvRustMask * (0.18 + 0.22 * hvWAmt), 0.0, 0.55);
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.48, 0.30, 0.20), hvRustStr);
+             roughnessFactor = mix(roughnessFactor, 0.90, hvRustMask * 0.65);
+             float hvTopMask = smoothstep(0.65, 0.90, hvN.y);
+             diffuseColor.rgb *= mix(1.0, 0.84, hvTopMask * hvMottle * hvWAmt * 0.60);
+             if (uRainWet > 0.01) {
+               float hvRw = clamp(uRainWet, 0.0, 1.0);
+               diffuseColor.rgb *= mix(1.0, 0.74, hvRw * (0.65 + 0.35 * hvTopMask));
+               roughnessFactor = mix(roughnessFactor, 0.22, hvRw * 0.75);
+             }
+             float hvSnowCap = 0.0;
+             if (uSnowAmount > 0.01) {
+               float hvSn = clamp(uSnowAmount, 0.0, 1.0);
+               hvSnowCap = smoothstep(0.68, 0.88, hvN.y) * hvSn * mix(0.75, 1.0, hvMottle);
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), hvSnowCap);
+               roughnessFactor = mix(roughnessFactor, 0.88, hvSnowCap);
+             }`
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `{
+               vec3 hvVVec = cameraPosition - vHvacWorldPos;
+               float hvVLen = length(hvVVec);
+               vec3 hvV = hvVLen > 1e-4 ? (hvVVec / hvVLen) : vec3(0.0, 1.0, 0.0);
+               float hvNdotV = clamp(dot(hvN, hvV), 0.0, 1.0);
+               float hvFresnel = pow(1.0 - hvNdotV, 3.5);
+               float hvCleanMetal = (1.0 - hvRustMask * 0.75) * (1.0 - hvSnowCap);
+               float hvNightDamp = mix(1.0, 0.20, clamp(uNightGlow, 0.0, 1.0));
+               float hvWetBoost = 1.0 + clamp(uRainWet, 0.0, 1.0) * 0.55;
+               vec3 hvSkyCol = mix(uSkyHorizon, uSkyTop, clamp(0.30 + 0.50 * hvN.y, 0.0, 1.0));
+               float hvSunUp = smoothstep(0.05, 0.35, normalize(uSunDir).y);
+               outgoingLight += hvSkyCol * hvFresnel * (0.20 + 0.10 * hvSunUp) * hvCleanMetal * hvWetBoost * hvNightDamp;
+             }
+             #include <opaque_fragment>`
+          );
+    };
+  }
+
+  // Lower-edge dust/pollen grime, frame-edge buildup, rain-wash streaks & winter snow on rooftop skylights (grime never glows)
+  _patchSkylightGrime(mat) {
+    mat.userData.keepShaderHook = true;
+    mat.userData.noBake = true;
+    mat.customProgramCacheKey = () => 'cornell-skylight-grime-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
+      shader.uniforms.uSkyTop = this._facadeUniforms.uSkyTop;
+      shader.uniforms.uSkyHorizon = this._facadeUniforms.uSkyHorizon;
+      shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
+      shader.uniforms.uSnowAmount = this._facadeUniforms.uSnowAmount;
+      shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
+      shader.vertexShader =
+        'varying vec3 vSkyWorldPos;\nvarying vec3 vSkyWorldNormal;\nvarying vec2 vSkyUv;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vSkyWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vSkyWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+           vSkyUv = uv;`
+        );
+      shader.fragmentShader =
+        `uniform vec3 uSunDir;
+         uniform vec3 uSkyTop;
+         uniform vec3 uSkyHorizon;
+         uniform float uRainWet;
+         uniform float uSnowAmount;
+         uniform float uNightGlow;
+         varying vec3 vSkyWorldPos;
+         varying vec3 vSkyWorldNormal;
+         varying vec2 vSkyUv;\n` +
+        shader.fragmentShader
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             float skNLen = length(vSkyWorldNormal);
+             vec3 skN = skNLen > 1e-4 ? (vSkyWorldNormal / skNLen) : vec3(0.0, 1.0, 0.0);
+             if (!gl_FrontFacing) skN = -skN;
+             vec3 swp = vSkyWorldPos;
+             float skPitch = smoothstep(0.15, 0.95, abs(skN.y));
+             float skLowerEdge = 1.0 - smoothstep(0.0, 0.55, vSkyUv.y);
+             float skFrameEdge = 1.0 - smoothstep(0.0, 0.12, min(min(vSkyUv.x, 1.0 - vSkyUv.x), min(vSkyUv.y, 1.0 - vSkyUv.y)));
+             float skDustNoise = (sin(swp.x * 3.7 + swp.z * 4.1) * cos(swp.x * 8.3 - swp.z * 7.9)) * 0.5 + 0.5;
+             float skGrime = clamp((skLowerEdge * 0.62 * skPitch + skFrameEdge * 0.72) * (0.65 + 0.35 * skDustNoise), 0.0, 1.0);
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.54, 0.46), skGrime * 0.42);
+             roughnessFactor = mix(roughnessFactor, 0.78, skGrime * 0.65);
+             if (uRainWet > 0.01) {
+               float skRw = clamp(uRainWet, 0.0, 1.0);
+               float skWash = smoothstep(0.45, 0.90, sin(swp.x * 13.0 + swp.z * 11.5) * 0.5 + 0.5);
+               skGrime *= (1.0 - skRw * skWash * 0.35);
+               diffuseColor.rgb *= mix(1.0, 0.80, skRw * (0.40 + 0.40 * skWash));
+               roughnessFactor = mix(roughnessFactor, 0.10, skRw * (0.55 + 0.35 * skWash));
+             }
+             float skSnow = 0.0;
+             if (uSnowAmount > 0.01) {
+               float skSn = clamp(uSnowAmount, 0.0, 1.0);
+               skSnow = smoothstep(0.52, 0.84, skN.y) * skSn * clamp(0.55 + 0.45 * skLowerEdge + 0.25 * skDustNoise, 0.0, 1.0);
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), skSnow * 0.88);
+               roughnessFactor = mix(roughnessFactor, 0.86, skSnow);
+             }`
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             totalEmissiveRadiance *= (1.0 - skGrime * 0.60) * (1.0 - skSnow * 0.75);
+             {
+               vec3 skVVec = cameraPosition - vSkyWorldPos;
+               float skVLen = length(skVVec);
+               vec3 skV = skVLen > 1e-4 ? (skVVec / skVLen) : vec3(0.0, 1.0, 0.0);
+               float skNdotV = clamp(dot(skN, skV), 0.0, 1.0);
+               float skFresnel = pow(1.0 - skNdotV, 3.8);
+               float skDay = 1.0 - clamp(uNightGlow, 0.0, 1.0);
+               float skClean = (1.0 - skGrime * 0.75) * (1.0 - skSnow);
+               vec3 skSkyCol = mix(uSkyHorizon, uSkyTop, clamp(0.35 + 0.55 * skN.y, 0.0, 1.0));
+               float skSunUp = smoothstep(0.04, 0.30, normalize(uSunDir).y);
+               totalEmissiveRadiance += skSkyCol * skFresnel * (0.28 + 0.12 * skSunUp) * skDay * skClean;
+             }`
+          );
+    };
+  }
+
   // Crisp metallic grazing sky-rim, directional sun specular glint & winter rime-frost sparkle on roof ridge caps, parapet flashings & drip edges
   _patchRoofFlashMaterial(mat) {
     mat.userData.keepShaderHook = true;
@@ -8325,7 +8610,7 @@ export class CampusBuilder {
     }
     if (this._detailMats) {
       if (this._detailMats.doorGlass) {
-        this._detailMats.doorGlass.emissiveIntensity = 0.42 * duskBlend + (0.68 - 0.42) * nightBlend;
+        this._detailMats.doorGlass.emissiveIntensity = 0.18 * duskBlend + (0.30 - 0.18) * nightBlend;
       }
       if (this._detailMats.sconceGlow) {
         this._detailMats.sconceGlow.emissiveIntensity = 1.25 * duskBlend + (1.85 - 1.25) * nightBlend;
@@ -8346,7 +8631,7 @@ export class CampusBuilder {
         this._tmpColorA.set('#ffae4c');
         this._tmpColorB.set('#ffcb7d');
         this._detailMats.thresholdGlow.emissive.copy(this._tmpColorA).lerp(this._tmpColorB, nightBlend);
-        this._detailMats.thresholdGlow.emissiveIntensity = 0.06 + 0.89 * duskBlend + 0.60 * nightBlend;
+        this._detailMats.thresholdGlow.emissiveIntensity = 0.06 + 0.89 * duskBlend + 0.75 * nightBlend;
       }
     }
     if (this._bespokeGlassMat) {

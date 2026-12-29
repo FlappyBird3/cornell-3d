@@ -21,6 +21,7 @@
 }
 
 * { box-sizing: border-box; }
+button, input, select, textarea { font-family: inherit; }
 
 html, body {
   margin: 0;
@@ -407,7 +408,6 @@ body.flyover-active #tour-card {
   background: var(--red);
   border: 1px solid rgba(255, 255, 255, 0.38);
   color: #fff;
-  font-family: var(--font);
   font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -476,11 +476,7 @@ body.flyover-active #tour-card {
   align-items: center;
   gap: 6px;
 }
-#btn-search,
-#btn-tour,
-#btn-flyover,
-#btn-photo,
-#btn-settings {
+.top-right-btns > button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -490,7 +486,6 @@ body.flyover-active #tour-card {
   border: 1px solid var(--border);
   border-top: 2px solid var(--red-bright);
   color: #fff;
-  font-family: var(--font);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -499,15 +494,8 @@ body.flyover-active #tour-card {
   box-shadow: 0 6px 20px rgba(0,0,0,0.5);
   transition: all 0.15s ease;
 }
-#btn-search:hover,
-#btn-search.active,
-#btn-tour:hover,
-#btn-tour.active,
-#btn-flyover:hover,
-#btn-flyover.active,
-#btn-photo:hover,
-#btn-photo.active,
-#btn-settings:hover,
+.top-right-btns > button:hover,
+.top-right-btns > button.active,
 #btn-settings.open {
   background: var(--red);
   border-color: rgba(255,255,255,0.45);
@@ -519,7 +507,6 @@ body.flyover-active #tour-card {
   padding: 0 4px;
   min-width: 16px;
   height: 15px;
-  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 9px;
   line-height: 1;
@@ -529,14 +516,8 @@ body.flyover-active #tour-card {
   background: var(--kbd-bg);
   border: 1px solid var(--kbd-border);
 }
-#btn-search:hover .top-kbd,
-#btn-search.active .top-kbd,
-#btn-tour:hover .top-kbd,
-#btn-tour.active .top-kbd,
-#btn-flyover:hover .top-kbd,
-#btn-flyover.active .top-kbd,
-#btn-photo:hover .top-kbd,
-#btn-photo.active .top-kbd {
+.top-right-btns > button:hover .top-kbd,
+.top-right-btns > button.active .top-kbd {
   color: var(--white);
   background: rgba(9, 9, 11, 0.45);
   border-color: rgba(255, 255, 255, 0.55);
@@ -544,7 +525,7 @@ body.flyover-active #tour-card {
 #settings-drawer {
   margin-top: 6px;
   width: 244px;
-  max-height: calc(100vh - 122px);
+  max-height: calc(100vh - 144px - var(--safe-top) - var(--safe-bottom));
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--red) transparent;
@@ -610,7 +591,6 @@ body.flyover-active #tour-card {
   background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.16);
   color: #fff;
-  font-family: var(--font);
   font-size: 10.5px;
   font-weight: 600;
   padding: 5px 9px;
@@ -632,7 +612,6 @@ body.flyover-active #tour-card {
   min-width: 16px;
   height: 15px;
   padding: 0 4px;
-  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 9px;
   line-height: 1;
@@ -654,6 +633,22 @@ body.flyover-active #tour-card {
   background: rgba(9, 9, 11, 0.45);
 }
 .set-postfx-btn { margin-top: 5px; }
+.set-spawn-btn {
+  border-left: 2px solid var(--red-bright);
+  background: rgba(179, 27, 27, 0.16);
+}
+.set-spawn-btn:hover {
+  background: rgba(179, 27, 27, 0.58);
+  border-color: var(--red-bright);
+}
+.set-spawn-btn .set-pill {
+  background: rgba(179, 27, 27, 0.52);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+.set-spawn-btn:hover .set-pill {
+  background: var(--red-bright);
+  border-color: rgba(255, 255, 255, 0.65);
+}
 .set-pill {
   flex-shrink: 0;
   padding: 1px 5px;
@@ -787,16 +782,13 @@ body.flyover-active #tour-card {
   flex-wrap: nowrap;
   gap: 3px;
 }
-#loc-regions-pill,
-#loc-records-pill,
-#loc-passport-pill {
+.loc-pills > button {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   background: rgba(179, 27, 27, 0.32);
   border: 1px solid var(--border-red);
   color: var(--white);
-  font-family: var(--font);
   font-size: 7.5px;
   line-height: 1;
   font-weight: 700;
@@ -806,9 +798,7 @@ body.flyover-active #tour-card {
   cursor: pointer;
   transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
-#loc-regions-pill::after,
-#loc-records-pill::after,
-#loc-passport-pill::after {
+.loc-pills > button::after {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -833,12 +823,8 @@ body.flyover-active #tour-card {
   background: rgba(179, 27, 27, 0.18);
   border-color: rgba(229, 37, 43, 0.52);
 }
-#loc-regions-pill:hover,
-#loc-records-pill:hover,
-#loc-passport-pill:hover { background: var(--red); border-color: var(--red-bright); }
-#loc-regions-pill:hover::after,
-#loc-records-pill:hover::after,
-#loc-passport-pill:hover::after {
+.loc-pills > button:hover { background: var(--red); border-color: var(--red-bright); }
+.loc-pills > button:hover::after {
   color: var(--white);
   border-color: rgba(255, 255, 255, 0.55);
 }
@@ -908,7 +894,6 @@ body.flyover-active #tour-card {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--muted);
-  font-family: var(--font);
   font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -962,47 +947,125 @@ body.flyover-active #tour-card {
   top: max(172px, calc(var(--mission-bottom, 164px) + 8px));
   right: calc(14px + var(--safe-right));
   min-width: 228px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px 14px;
-  padding: 8px 14px 9px;
+  background: var(--panel-solid);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-top: 2px solid var(--red-bright);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 9px;
   pointer-events: none;
   transition: opacity 0.16s ease;
+}
+.tel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tel-fps-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.tel-fps-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+#tel-fps {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.tel-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tel-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 .tel-cell {
   display: flex;
   flex-direction: column;
   gap: 1px;
   white-space: nowrap;
+  min-width: 0;
+}
+.tel-cell-wide {
+  grid-column: 1 / -1;
 }
 .tel-lbl {
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  color: var(--red-bright);
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.78);
 }
-.tel-quality-pill {
-  display: inline-block;
-  margin-left: 5px;
-  padding: 0 4px;
+.tel-quality-pill,
+.tel-postfx-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
   font-size: 8.5px;
-  line-height: 12px;
+  line-height: 1.1;
   font-weight: 800;
   letter-spacing: 0.08em;
+  white-space: nowrap;
   color: var(--white);
-  background: rgba(179, 27, 27, 0.55);
-  border: 1px solid var(--border-red);
-  vertical-align: middle;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+.tel-quality-pill.tier-high {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.68);
+}
+.tel-quality-pill.tier-med {
+  color: #fde68a;
+  background: rgba(217, 119, 6, 0.26);
+  border-color: rgba(251, 191, 36, 0.68);
+}
+.tel-quality-pill.tier-eco {
+  color: #bae6fd;
+  background: rgba(14, 165, 233, 0.24);
+  border-color: rgba(56, 189, 248, 0.64);
+}
+.tel-postfx-pill.fx-on {
+  color: #ffffff;
+  background: rgba(179, 27, 27, 0.72);
+  border-color: rgba(229, 37, 43, 0.94);
+}
+.tel-postfx-pill.fx-off {
+  color: rgba(255, 255, 255, 0.84);
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.tel-postfx-pill.fx-eco {
+  color: #cbd5e1;
+  background: rgba(100, 116, 139, 0.26);
+  border-color: rgba(148, 163, 184, 0.54);
+  border-style: dashed;
 }
 .tel-val {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--white);
+  font-variant-numeric: tabular-nums;
 }
 .tel-unit {
   font-size: 10px;
-  font-weight: 400;
-  color: var(--muted);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.74);
 }
 
 /* Live McGraw Tower Chimes Now-Playing Toast */
@@ -1115,7 +1178,6 @@ body.settings-open #chimes-toast {
   background: transparent;
   border: 1px solid transparent;
   color: rgba(255,255,255,0.7);
-  font-family: var(--font);
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -1153,7 +1215,6 @@ body.settings-open #chimes-toast {
   background: rgba(11,11,14,0.68);
   border: 1px solid rgba(255,255,255,0.22);
   color: rgba(255,255,255,0.82);
-  font-family: var(--font);
   font-size: 11px;
   line-height: 1;
   width: 22px;
@@ -1247,7 +1308,6 @@ body.settings-open #chimes-toast {
   background: rgba(9,9,11,0.62);
   border: 1px solid rgba(255,255,255,0.18);
   color: #fff;
-  font-family: var(--font);
   font-size: 11px;
   padding: 5px 8px;
   outline: none;
@@ -1441,7 +1501,6 @@ body.tour-active #interact-prompt {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
-  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   opacity: 0;
   visibility: hidden;
@@ -1743,7 +1802,6 @@ body.tour-active #flight-telemetry-pill {
   color: #fff;
   width: 22px;
   height: 22px;
-  font-family: var(--font);
   font-size: 11px;
   line-height: 1;
   cursor: pointer;
@@ -1806,7 +1864,6 @@ body.tour-active #flight-telemetry-pill {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: #fff;
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1893,7 +1950,6 @@ body.flight-hud-active #quick-hint-strip,
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--white);
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1913,7 +1969,6 @@ body.flight-hud-active #quick-hint-strip,
   min-width: 16px;
   height: 15px;
   padding: 0 4px;
-  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 9px;
   line-height: 1;
@@ -1937,7 +1992,6 @@ body.flight-hud-active #quick-hint-strip,
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--muted);
-  font-family: var(--font);
   font-size: 10px;
   line-height: 1;
   cursor: pointer;
@@ -1968,7 +2022,6 @@ body.flight-hud-active #quick-hint-strip,
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255,255,255,0.2);
   color: #fff;
-  font-family: var(--font);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2016,7 +2069,6 @@ body.flight-hud-active #quick-hint-strip,
   min-width: 14px;
   height: 14px;
   padding: 0 3px;
-  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 8.5px;
   line-height: 1;
@@ -2091,7 +2143,6 @@ body.flight-hud-active #quick-hint-strip,
   width: 26px;
   height: 26px;
   cursor: pointer;
-  font-family: var(--font);
 }
 .modal-close:hover { background: var(--red); border-color: var(--red); }
 
@@ -2105,7 +2156,6 @@ body.flight-hud-active #quick-hint-strip,
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.14);
   color: #fff;
-  font-family: var(--font);
   text-align: left;
   padding: 10px 12px;
   cursor: pointer;
@@ -2170,7 +2220,6 @@ body.flight-hud-active #quick-hint-strip,
   background: rgba(11, 11, 15, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: rgba(255, 255, 255, 0.78);
-  font-family: var(--font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2230,7 +2279,6 @@ body.flight-hud-active #quick-hint-strip,
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: rgba(255, 255, 255, 0.88);
-  font-family: var(--font);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.07em;
@@ -2304,7 +2352,6 @@ body.flight-hud-active #quick-hint-strip,
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: rgba(255, 255, 255, 0.76);
-  font-family: var(--font);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2330,7 +2377,6 @@ body.flight-hud-active #quick-hint-strip,
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--white);
-  font-family: var(--font);
   font-size: 9.5px;
   font-weight: 600;
   padding: 4px 7px;
@@ -2452,7 +2498,6 @@ body.flight-hud-active #quick-hint-strip,
   background: var(--red);
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: var(--white);
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2473,7 +2518,6 @@ body.flight-hud-active #quick-hint-strip,
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: rgba(255, 255, 255, 0.85);
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2513,7 +2557,6 @@ body.flight-hud-active #quick-hint-strip,
   background: var(--red);
   border: none;
   color: #fff;
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   padding: 5px 9px;
@@ -2568,7 +2611,6 @@ kbd {
   background: var(--kbd-bg);
   border: 1px solid var(--kbd-border);
   padding: 1px 6px;
-  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 10px;
   font-weight: 700;
@@ -2593,7 +2635,6 @@ kbd {
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid var(--border-red);
   color: var(--white);
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2648,7 +2689,6 @@ kbd {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--white);
-  font-family: var(--font);
   font-size: 12.5px;
   padding: 8px 34px 8px 34px;
   outline: none;
@@ -2673,7 +2713,6 @@ kbd {
   background: transparent;
   border: none;
   color: var(--muted);
-  font-family: var(--font);
   font-size: 12px;
   width: 22px;
   height: 22px;
@@ -2700,7 +2739,6 @@ kbd {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: rgba(255, 255, 255, 0.78);
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.09em;
@@ -2733,7 +2771,6 @@ kbd {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: rgba(255, 255, 255, 0.72);
-  font-family: var(--font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2776,7 +2813,6 @@ kbd {
   border-left: 3px solid transparent;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   color: var(--white);
-  font-family: var(--font);
   text-align: left;
   padding: 8px 12px 8px 12px;
   cursor: pointer;
@@ -2858,7 +2894,6 @@ kbd {
   background: var(--red);
   border: 1px solid var(--red-bright);
   color: var(--white);
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2956,7 +2991,6 @@ kbd {
   background: var(--red);
   border: 1px solid rgba(255, 255, 255, 0.34);
   color: var(--white);
-  font-family: var(--font);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -3073,7 +3107,6 @@ kbd {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #fff;
-  font-family: var(--font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -3110,7 +3143,6 @@ kbd {
   padding: 0 4px;
   min-width: 16px;
   height: 15px;
-  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 9px;
   line-height: 1;
@@ -3237,7 +3269,6 @@ body.photo-mode[data-photo-grid="on"]:not(.photo-capturing) #photo-grid { displa
   background: transparent;
   border: 1px solid transparent;
   color: rgba(255,255,255,0.78);
-  font-family: var(--font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -3279,7 +3310,6 @@ body.photo-mode[data-photo-grid="on"]:not(.photo-capturing) #photo-grid { displa
   padding: 0 7px;
   background: rgba(255,255,255,0.05);
   border: 1px solid rgba(255,255,255,0.18);
-  font-family: var(--font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -3343,7 +3373,6 @@ body.photo-mode[data-photo-grid="on"]:not(.photo-capturing) #photo-grid { displa
   background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.2);
   color: rgba(255,255,255,0.82);
-  font-family: var(--font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -3396,7 +3425,6 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   background: rgba(255,255,255,0.07);
   border: 1px solid rgba(255,255,255,0.2);
   color: #fff;
-  font-family: var(--font);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -3416,7 +3444,6 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   min-width: 16px;
   height: 15px;
   padding: 0 4px;
-  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   font-size: 9px;
   line-height: 1;
@@ -3496,14 +3523,11 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
 
 /* Below this width the dock reaches the credit line, so the dock sits above it */
 @media (max-width: 1439px) {
-  #btn-search,
-  #btn-tour,
-  #btn-flyover,
-  #btn-photo,
-  #btn-settings { padding: 6px 8px; gap: 4px; font-size: 10px; letter-spacing: 0.08em; }
-  #compass-strip { width: 204px; }
+  .top-right-btns > button { padding: 6px 8px; gap: 4px; font-size: 10px; letter-spacing: 0.08em; }
+  #compass-strip { width: clamp(148px, calc(100vw - 1100px), 204px); }
 }
 @media (max-width: 1280px) {
+  .top-kbd { display: none; }
   #mission-card { width: 228px; }
   #quick-hint-strip { gap: 4px; padding: 4px 5px; }
   .hint-chip { padding: 3px 6px; font-size: 9.5px; }
@@ -3531,10 +3555,14 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .top-kbd,
   .qc-kbd { display: none; }
   #btn-help-quick .qc-kbd { display: inline-flex; }
-  #compass-strip { width: clamp(160px, calc(100vw - 880px), 220px); }
+  #compass-strip { width: clamp(148px, calc(100vw - 920px), 204px); }
+}
+@media (max-width: 1140px) {
+  #compass-strip { display: none; }
 }
 @media (max-width: 1040px) {
   #compass-strip { display: none; }
+  #settings-drawer { max-height: calc(100vh - 184px - var(--safe-top) - var(--safe-bottom)); }
   /* The button row fills the top edge, so both pills sit between the location and mission cards */
   #lookat-pill,
   #flyover-pill { top: 56px; left: calc(50% + 26px); }
@@ -3558,11 +3586,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .photo-moods { gap: 4px; }
 }
 @media (max-width: 900px) {
-  #btn-search,
-  #btn-tour,
-  #btn-flyover,
-  #btn-photo,
-  #btn-settings { padding: 6px 8px; font-size: 10px; gap: 4px; }
+  .top-right-btns > button { padding: 6px 8px; font-size: 10px; gap: 4px; }
   #campus-chat { display: none; }
   .hud-card { min-width: 170px; padding: 8px 10px; }
   #loc-card { width: 244px; max-width: 244px; }
@@ -3570,7 +3594,10 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #lookat-pill { left: calc(50% + 8px); max-width: min(300px, calc(100vw - 520px)); }
   #flyover-pill { left: calc(50% + 122px); max-width: calc(100vw - 280px); }
   #mission-card { width: 228px; }
-  #telemetry-badge { width: 200px; min-width: 0; gap: 5px 10px; padding: 7px 10px 8px; }
+  #telemetry-badge { width: 204px; min-width: 0; gap: 5px; padding: 7px 10px 8px; }
+  .tel-metrics { gap: 5px 10px; padding-top: 5px; }
+  .tel-quality-pill,
+  .tel-postfx-pill { font-size: 8px; padding: 1.5px 4px; }
   #minimap-wrap { bottom: 84px; width: 118px; height: 118px; --minimap-n-r: 54px; }
   #minimap { width: 118px; height: 118px; }
   #tour-card { width: min(420px, calc(100vw - 260px)); padding: 8px 11px 9px; }
@@ -3604,19 +3631,11 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #lookat-pill { display: none; }
   #settings-wrap { right: 8px; }
   .top-right-btns { gap: 3px; }
-  #btn-search,
-  #btn-tour,
-  #btn-flyover,
-  #btn-photo,
-  #btn-settings { padding: 5px; gap: 0; }
+  .top-right-btns > button { padding: 5px; gap: 0; }
   #flight-telemetry-pill { bottom: 74px; max-width: calc(100vw - 16px); }
   .ft-cell { padding: 4px 7px; }
   .ft-mode-cell { min-width: 68px; gap: 5px; }
-  #btn-search span,
-  #btn-tour span,
-  #btn-flyover span,
-  #btn-photo span,
-  #btn-settings span { display: none; }
+  .top-right-btns > button span { display: none; }
   #flyover-pill { left: calc(50% + 97px); max-width: calc(100vw - 210px); padding: 5px 8px; gap: 6px; }
   .flyover-text { font-size: 9.5px; letter-spacing: 0.04em; }
   #quick-controls { bottom: 84px; right: 8px; gap: 3px; padding: 4px; }
@@ -3634,13 +3653,17 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   body.tour-active #minimap-wrap { bottom: calc(var(--tour-top, 236px) + 8px); }
   body.tour-active #interact-prompt { bottom: calc(var(--tour-top, 236px) + 8px); }
   #loc-card { left: 8px; width: min(186px, calc(100vw - 184px)); max-width: 186px; min-width: 0; }
-  #loc-regions-pill::after,
-  #loc-records-pill::after,
-  #loc-passport-pill::after { display: none; }
+  .loc-pills > button::after { display: none; }
   #mission-card,
-  #telemetry-badge { right: 8px; width: 152px; min-width: 0; }
+  #telemetry-badge { right: 8px; width: 156px; min-width: 0; }
+  #telemetry-badge { padding: 6px 8px 7px; gap: 4px; }
+  .tel-head { flex-wrap: wrap; gap: 4px; }
+  #tel-fps { font-size: 13.5px; }
+  .tel-quality-pill,
+  .tel-postfx-pill { font-size: 7.5px; padding: 1px 4px; letter-spacing: 0.05em; }
+  .tel-metrics { gap: 4px 8px; padding-top: 4px; }
   .tel-cell { white-space: normal; }
-  .tel-lbl { letter-spacing: 0.04em; white-space: nowrap; }
+  .tel-lbl { font-size: 8.5px; letter-spacing: 0.04em; white-space: nowrap; }
   #center-banner { top: 38%; width: max-content; max-width: calc(100vw - 24px); }
   .banner-main { padding: 7px 14px; }
   .banner-title { font-size: 15px; letter-spacing: 0.1em; }
@@ -3683,11 +3706,13 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #btn-outfit-quick .qc-lbl { display: none; }
 }
 
+@media (max-height: 780px) {
+  .chat-messages { max-height: min(124px, max(64px, calc(100vh - var(--loc-bottom, 152px) - 270px))); }
+}
 @media (max-height: 760px) {
-  #settings-drawer { max-height: calc(100vh - 120px); padding: 9px 10px; }
+  #settings-drawer { padding: 9px 10px; }
   .set-sec { margin-bottom: 7px; }
   .set-action { padding: 4px 8px; font-size: 10px; }
-  .chat-messages { max-height: 124px; }
   #tour-card { bottom: 80px; padding: 9px 12px 10px; }
   #photo-bar { bottom: calc(10px + var(--safe-bottom)); gap: 4px; padding: 5px 8px; }
   .photo-moods { gap: 4px; padding-bottom: 4px; }
@@ -3697,7 +3722,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .photo-slider { min-height: 25px; }
 }
 @media (max-height: 580px) {
-  .chat-messages { max-height: 92px; }
+  .chat-messages { max-height: min(92px, max(48px, calc(100vh - var(--loc-bottom, 152px) - 270px))); }
   #photo-bar { bottom: calc(6px + var(--safe-bottom)); gap: 3px; padding: 4px 6px; max-height: calc(100vh - 12px); overflow-y: auto; overflow-x: hidden; }
   .photo-moods { gap: 3px; padding-bottom: 3px; }
   .photo-mood-btn { min-height: 22px; padding: 2px 6px; font-size: 8.5px; }
@@ -3945,7 +3970,6 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   background: rgba(255,255,255,0.07);
   border: 1px solid rgba(255,255,255,0.24);
   color: var(--white);
-  font-family: var(--font);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -3974,7 +3998,6 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   background: var(--red);
   border: 1px solid rgba(255,255,255,0.34);
   color: var(--white);
-  font-family: var(--font);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.1em;

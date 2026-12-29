@@ -280,9 +280,12 @@ export class CampusTerrain {
       uTipGlowColor: { value: new THREE.Color('#ffba68') },
       uTipGlowStrength: { value: 0.0 },
       uRainDroop: { value: 0.0 },
+      uDewSparkle: { value: 0.0 },
+      uFrostSparkle: { value: 0.0 },
     };
     this.season = 'autumn'; // 'spring' | 'autumn' | 'winter'
     this._weather = 'clear';
+    this._timeHours = null;
     this._tmpWaterCol = new THREE.Color();
     this._terrainUniforms = {
       uTime: this._waterUniforms.uTime,
@@ -711,10 +714,21 @@ export class CampusTerrain {
                }
              }
            }
-           float foamWave = sin( vShore * 14.0 - uTime * 2.2 * uFlowSpeed + sin( vNormalMapUv.x * 9.0 + vNormalMapUv.y * 7.0 ) * 1.8 );
-           float foamBand = smoothstep( 0.35, 0.92, foamWave ) * smoothstep( 0.52, 0.97, vShore );
-           float edgeCrest = smoothstep( 0.84, 1.0, vShore ) * ( 0.45 + 0.55 * smoothstep( -0.2, 0.8, foamWave ) );
-           float shoreFoam = clamp( foamBand * 0.55 + edgeCrest * 0.45, 0.0, 1.0 );
+           // Rhythmic wave-set shoreline foam-wash lapping on Beebe Lake & campus creeks
+           float lapPeriod = 6.5;
+           float lapPhase = fract( uTime * uFlowSpeed / lapPeriod + iceNoise( vNormalMapUv * 1.7 ) * 0.35 );
+           float runUp = smoothstep( 0.0, 0.35, lapPhase ) * ( 1.0 - smoothstep( 0.35, 1.0, lapPhase ) );
+           float line = mix( 0.62, 0.97, runUp );
+           float wash = smoothstep( line - 0.10, line, vShore ) * ( 1.0 - smoothstep( line, line + 0.04, vShore ) );
+           vec2 lapFoot = fwidth( vNormalMapUv );
+           float lapFootMax = max( lapFoot.x, lapFoot.y );
+           float lapAA = 1.0 - smoothstep( 0.025, 0.12, lapFootMax );
+           float washLace = smoothstep( 0.35, 0.80, iceNoise( vNormalMapUv * 18.0 + vec2( uTime * 0.12, 0.0 ) ) ) * lapAA;
+           float washFoam = wash * ( 0.22 + 0.78 * washLace ) * ( 0.32 + 0.68 * lapAA );
+           float edgeCrest = smoothstep( 0.84, 1.0, vShore ) * ( 0.35 + 0.65 * runUp );
+           float rainFoamBoost = 1.0 + uRainRipples * 0.25;
+           float shoreFoam = clamp( ( washFoam * 0.74 + edgeCrest * 0.42 ) * rainFoamBoost, 0.0, 1.0 );
+           outgoingLight *= 1.0 - 0.10 * smoothstep( 0.85, 1.0, vShore ) * ( 1.0 - runUp ) * ( 1.0 - iceShelf );
            float thinIceFringe = 0.0;
            if ( uIceBlend > 0.01 ) {
              // Keep deeper center channels dark cold slate-blue while margins freeze
@@ -729,7 +743,7 @@ export class CampusTerrain {
                outgoingLight = mix( outgoingLight, outgoingLight * 0.42 + turquoiseIce * 0.68, thinIceFringe * 0.62 );
                outgoingLight += vec3( 0.78, 0.94, 0.98 ) * thinGlint * thinIceFringe * 0.26;
              }
-             shoreFoam *= ( 1.0 - iceShelf * 0.82 );
+             shoreFoam *= ( 1.0 - iceShelf * 0.88 );
            }
            vec3 foamCol = mix( vec3( 0.86, 0.93, 0.98 ), uSkySheen * 1.15 + vec3( 0.35 ), 0.38 ) * uFoamLight;
            outgoingLight = mix( outgoingLight, foamCol, shoreFoam * 0.72 );
@@ -818,14 +832,36 @@ export class CampusTerrain {
              + iceNoise( vWorldPos.xz * vec2( 0.041, 0.016 ) + 5.3 ) * 0.35;
            float laneSlick = smoothstep( 0.32, 0.72, cayWindLane );
            outgoingLight += mix( uSkySheen, uHorizonColor, 0.5 ) * ( laneSlick - 0.45 ) * 0.11 * ( 0.35 + 0.65 * wFresnel );
+           float lakeDist = length( vWorldPos.xz - cameraPosition.xz );
+           float lakeFade = smoothstep( uHorizonFadeStart, uHorizonFadeEnd, lakeDist );
+           // Eastern Cayuga Lake shoreline lapping foam band (suppressed on frozen winter margins & distant horizon)
+           if ( vWorldPos.x > -1015.0 && lakeFade < 0.99 ) {
+             float cShore = smoothstep( -1000.0, -948.0, vWorldPos.x + ( iceNoise( vWorldPos.xz * 0.03 ) - 0.5 ) * 14.0 );
+             if ( cShore > 0.005 ) {
+               float cLapRate = max( uFlowSpeed / 0.42, 0.25 );
+               float cLapPhase = fract( uTime * cLapRate / 8.0 + iceNoise( vWorldPos.xz * 0.015 ) * 0.35 );
+               float cRunUp = smoothstep( 0.0, 0.35, cLapPhase ) * ( 1.0 - smoothstep( 0.35, 1.0, cLapPhase ) );
+               float cLine = mix( 0.48, 0.95, cRunUp );
+               float cWash = smoothstep( cLine - 0.065, cLine, cShore ) * ( 1.0 - smoothstep( cLine, cLine + 0.03, cShore ) );
+               vec2 cFoot = fwidth( vWorldPos.xz );
+               float cFootMax = max( cFoot.x, cFoot.y );
+               float cLaceAA = 1.0 - smoothstep( 0.35, 1.8, cFootMax );
+               float cLace = smoothstep( 0.32, 0.78, iceNoise( vWorldPos.xz * 0.42 + vec2( uTime * 0.14, 0.0 ) ) ) * cLaceAA;
+               float cEdge = smoothstep( 0.86, 1.0, cShore ) * ( 0.30 + 0.70 * cRunUp );
+               float cRainBoost = 1.0 + uRainRipples * 0.25;
+               float cFoam = clamp( ( cWash * ( 0.25 + 0.75 * cLace ) * ( 0.35 + 0.65 * cLaceAA ) * 0.78 + cEdge * 0.38 ) * cRainBoost, 0.0, 1.0 );
+               cFoam *= ( 1.0 - uIceBlend * 0.85 ) * ( 1.0 - lakeFade );
+               vec3 cFoamCol = mix( vec3( 0.86, 0.93, 0.98 ), uSkySheen * 1.15 + vec3( 0.35 ), 0.38 ) * uFoamLight;
+               outgoingLight *= 1.0 - 0.08 * smoothstep( 0.84, 1.0, cShore ) * ( 1.0 - cRunUp ) * ( 1.0 - uIceBlend * 0.85 ) * ( 1.0 - lakeFade );
+               outgoingLight = mix( outgoingLight, cFoamCol, cFoam * 0.70 );
+             }
+           }
            if ( uIceBlend > 0.01 && vWorldPos.x > -995.0 ) {
              float cIceNoise = iceNoise( vWorldPos.xz * 0.028 ) * 0.6 + iceNoise( vWorldPos.xz * 0.085 + 3.1 ) * 0.4;
              float cShoreIce = smoothstep( -990.0, -942.0, vWorldPos.x + ( cIceNoise - 0.5 ) * 16.0 ) * uIceBlend;
              vec3 cIceCol = mix( vec3( 0.74, 0.84, 0.93 ), vec3( 0.86, 0.92, 0.97 ), cIceNoise );
              outgoingLight = mix( outgoingLight, cIceCol, cShoreIce * 0.68 );
            }
-           float lakeDist = length( vWorldPos.xz - cameraPosition.xz );
-           float lakeFade = smoothstep( uHorizonFadeStart, uHorizonFadeEnd, lakeDist );
            outgoingLight = mix( outgoingLight, uHorizonColor, lakeFade );
          #endif
          #include <opaque_fragment>`
@@ -1463,7 +1499,7 @@ export class CampusTerrain {
       roughness: 0.18,
       metalness: 0.45,
     });
-    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v6');
+    this._patchWaterMaterial(lakeMat, this._lakeUniforms, 'cornell-cayuga-water-v7');
     this.lakeMat = lakeMat;
     const lake = new THREE.Mesh(lakeGeo, lakeMat);
     lake.userData.noBatch = true;
@@ -2411,7 +2447,7 @@ export class CampusTerrain {
       opacity: 0.92,
       side: THREE.DoubleSide,
     });
-    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v5', true);
+    this._patchWaterMaterial(waterMat, this._waterUniforms, 'cornell-campus-water-v6', true);
     this.waterMat = waterMat;
 
     // Whitewater overlays draw on top of the water surface via polygon offset (never z-fight with it)
@@ -2442,6 +2478,51 @@ export class CampusTerrain {
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -6,
     });
+    plungeMat.userData.keepShaderHook = true;
+    plungeMat.userData.noBake = true;
+    plungeMat.customProgramCacheKey = () => 'cornell-plunge-rings-v1';
+    plungeMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = this._waterUniforms.uTime;
+      shader.uniforms.uFlowSpeed = this._waterUniforms.uFlowSpeed;
+      shader.uniforms.uFoamLight = this._waterUniforms.uFoamLight;
+      shader.uniforms.uIceBlend = this._waterUniforms.uIceBlend;
+      shader.fragmentShader =
+        `uniform float uTime;
+         uniform float uFlowSpeed;
+         uniform vec3 uFoamLight;
+         uniform float uIceBlend;
+` + shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+           vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+           float texelA = sampledDiffuseColor.a;
+           vec2 pc = vMapUv - 0.5;
+           float r = length( pc ) * 2.0;
+           float ang = r > 1e-4 ? atan( pc.y, pc.x ) : 0.0;
+           float iceSlow = mix( 1.0, 0.30, smoothstep( 0.40, 0.70, uIceBlend ) );
+           float ringSpeed = uFlowSpeed * iceSlow;
+           float rings = 0.0;
+           for ( int i = 0; i < 3; i++ ) {
+             float fi = float( i );
+             float ph = fract( uTime * 0.38 * ringSpeed + fi / 3.0 );
+             float rr = mix( 0.12, 0.98, ph );
+             float w = 0.05 + 0.05 * ph;
+             float wobble = 0.03 * sin( ang * 6.0 + uTime * 1.7 * iceSlow + fi * 2.1 );
+             rings += ( 1.0 - smoothstep( 0.0, w, abs( r - rr - wobble ) ) ) * ( 1.0 - ph );
+           }
+           float boil = ( 1.0 - smoothstep( 0.0, 0.32, r ) ) * ( 0.65 + 0.35 * sin( uTime * 5.3 * iceSlow + ang * 3.0 ) );
+           float outerFade = 1.0 - smoothstep( 0.90, 1.0, r );
+           float ringMod = clamp( texelA * 0.55 + rings * 0.45 + boil * 0.50, 0.0, 1.0 ) * outerFade;
+           vec3 crestCol = sampledDiffuseColor.rgb * ( 1.0 + clamp( rings * 0.22 + boil * 0.14, 0.0, 0.34 ) );
+           vec3 paleIce = mix( vec3( 0.84, 0.93, 1.0 ), crestCol, 0.35 );
+           crestCol = mix( crestCol, paleIce, smoothstep( 0.40, 0.85, uIceBlend ) * 0.65 );
+           diffuseColor.rgb *= crestCol;
+           diffuseColor.rgb += vec3( 0.10, 0.13, 0.16 ) * uFoamLight * clamp( rings * 0.50 + boil * 0.25, 0.0, 0.75 ) * ( 1.0 - uIceBlend * 0.45 );
+           diffuseColor.a *= ringMod;
+         #endif`
+      );
+    };
     this.plungeMat = plungeMat;
 
     const addWater = (geo, mat, renderOrder = 0) => {
@@ -2648,6 +2729,7 @@ export class CampusTerrain {
             const bi = Math.min(s.pts.length - 1, end + 1);
             const r = s.halfW * (drop > 12 ? 1.35 : 1.05);
             const pool = new THREE.Mesh(new THREE.CircleGeometry(r, 20), plungeMat);
+            pool.userData.noBatch = true;
             pool.rotation.x = -Math.PI / 2;
             pool.position.set(s.pts[bi][0], s.lvl[bi] + 0.04, s.pts[bi][1]);
             pool.renderOrder = 2;
@@ -4360,7 +4442,7 @@ export class CampusTerrain {
       vertexColors: true,
       side: THREE.DoubleSide,
     });
-    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v8';
+    grassMat.customProgramCacheKey = () => 'cornell-quad-grass-v9';
     grassMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this._grassUniforms.uTime;
       shader.uniforms.uWindStrength = this._grassUniforms.uWindStrength;
@@ -4372,6 +4454,8 @@ export class CampusTerrain {
       shader.uniforms.uTipGlowColor = this._grassUniforms.uTipGlowColor;
       shader.uniforms.uTipGlowStrength = this._grassUniforms.uTipGlowStrength;
       shader.uniforms.uRainDroop = this._grassUniforms.uRainDroop;
+      shader.uniforms.uDewSparkle = this._grassUniforms.uDewSparkle;
+      shader.uniforms.uFrostSparkle = this._grassUniforms.uFrostSparkle;
       shader.uniforms.uSnowBlend = this._terrainUniforms.uSnowBlend;
       shader.uniforms.uRainWet = this._terrainUniforms.uRainWet;
       shader.uniforms.uSpringBloom = this._terrainUniforms.uSpringBloom;
@@ -4490,6 +4574,8 @@ export class CampusTerrain {
          uniform float uSpringBloom;
          uniform float uAutumnLeafScatter;
          uniform vec3 uSeasonTint;
+         uniform float uDewSparkle;
+         uniform float uFrostSparkle;
          varying float vGrassH;
          varying float vWindGust;
          varying float vGustWave;
@@ -4597,6 +4683,40 @@ export class CampusTerrain {
            vec3 gWarmSheen = mix(uTipGlowColor, vec3(0.96, 0.94, 0.72), 0.45);
            outgoingLight += gWarmSheen * gSunSheen * gDirectLit * gCrestGate * 0.26;
            outgoingLight += mix(uSkySheen, vec3(0.76, 0.88, 0.98), 0.35) * gGrazing * (0.28 + 0.72 * gDirectLit) * gCrestGate * 0.18;
+         }
+         // Dawn dew droplets & winter frost crystal glints on grass blade tips
+         if (uDewSparkle > 0.005 || uFrostSparkle > 0.005) {
+           if (uFrostSparkle > 0.005) {
+             float frostTip = smoothstep(0.55, 1.0, vGrassH) * uFrostSparkle * 0.55 * (1.0 - uSnowBlend);
+             outgoingLight = mix(outgoingLight, outgoingLight * 0.6 + vec3(0.72, 0.80, 0.90) * 0.35, frostTip);
+           }
+           float gCamDist = length(vGrassWorldPos - cameraPosition);
+           float gSparkleDistFade = 1.0 - smoothstep(55.0, 95.0, gCamDist);
+           if (gSparkleDistFade > 0.005) {
+             vec2 gc = floor(vGrassWorldPos.xz * 22.0 + vGrassH * 9.0);
+             float gh = grassFragHash(gc);
+             vec3 gViewDir = gCamDist > 1e-4 ? ((cameraPosition - vGrassWorldPos) / gCamDist) : vec3(0.0, 1.0, 0.0);
+             float gSunLen = length(uSunDir);
+             vec3 gSunDir = gSunLen > 1e-4 ? (uSunDir / gSunLen) : vec3(0.0, 1.0, 0.0);
+             vec3 gHalfRaw = gSunDir + gViewDir;
+             float gHalfLen = length(gHalfRaw);
+             vec3 gHalf = gHalfLen > 1e-4 ? (gHalfRaw / gHalfLen) : vec3(0.0, 1.0, 0.0);
+             vec3 gDropN = normalize(vec3(gh - 0.5, 1.0, fract(gh * 7.3) - 0.5));
+             float gSp = pow(max(dot(gDropN, gHalf), 0.0), 220.0);
+             vec3 gSparkleAdd = vec3(0.0);
+             if (uDewSparkle > 0.005) {
+               float gDrop = smoothstep(0.93, 0.995, gh) * smoothstep(0.35, 0.95, vGrassH);
+               gSparkleAdd += vec3(1.0, 0.97, 0.90) * gSp * gDrop * uDewSparkle * 2.2 * gDirectLit;
+             }
+             if (uFrostSparkle > 0.005) {
+               float gCrystal = smoothstep(0.86, 0.99, gh) * smoothstep(0.42, 0.98, vGrassH) * (1.0 - uSnowBlend);
+               float gFrostSp = pow(max(dot(gDropN, gHalf), 0.0), 160.0);
+               vec3 gFrostLight = mix(uSkySheen * 0.85 + vec3(0.22), vec3(0.86, 0.94, 1.0), gDirectLit);
+               float gMoonGrazing = pow(max(dot(gDropN, gViewDir), 0.0), 32.0) * (1.0 - gDirectLit) * 0.45;
+               gSparkleAdd += gFrostLight * (gFrostSp * (0.25 + 0.75 * gDirectLit) + gMoonGrazing) * gCrystal * uFrostSparkle * 1.9;
+             }
+             outgoingLight += min(gSparkleAdd * gSparkleDistFade, vec3(1.5));
+           }
          }
          #include <opaque_fragment>`
       );
@@ -4758,6 +4878,7 @@ export class CampusTerrain {
     this._terrainUniforms.uAutumnLeafScatter.value = prof.leafScatter;
     this._terrainUniforms.uSpringBloom.value = prof.springBloom ?? 0.0;
     this._applySeasonalGrassMood(this._weather, this._timePreset);
+    this._updateGrassDewFrost(this._weather, this._timePreset, this._timeHours);
     this._applyTerrainSurfaceShading();
     this._updateWaterAppearance();
     return this.season;
@@ -4928,7 +5049,7 @@ export class CampusTerrain {
     }
     if (this.plungeMat) {
       if (this.foamMat) this.plungeMat.color.copy(this.foamMat.color);
-      this.plungeMat.opacity = Math.min(0.92, (0.56 + Math.sin(safeT * (1.9 + flow * 0.4) + 1.1) * 0.09) * flowBoost);
+      this.plungeMat.opacity = Math.min(0.92, (0.56 + Math.sin(safeT * (1.9 + flow * 0.4) + 1.1) * 0.04) * flowBoost);
     }
 
     const wind = weather === 'rain' ? 1.85 : (weather === 'winter' ? 0.6 : 1.0);
@@ -5014,9 +5135,32 @@ export class CampusTerrain {
     }
   }
 
+  _updateGrassDewFrost(weather, timePreset, timeHours) {
+    let rawDew = 0.0;
+    let rawFrost = 0.0;
+    if (Number.isFinite(timeHours)) {
+      const h = ((timeHours % 24) + 24) % 24;
+      const nightMix = h >= 19.25
+        ? smoothstep(19.25, 20.75, h)
+        : (h < 5.75 ? 1.0 - smoothstep(4.5, 5.75, h) : 0.0);
+      if (weather !== 'winter' && this.season !== 'winter') {
+        rawDew = smoothstep(4.75, 6.0, h) * (1.0 - smoothstep(7.5, 9.5, h)) * (weather === 'rain' ? 0.35 : 1.0);
+      }
+      if (this.season === 'winter' || weather === 'winter') {
+        const dawnFrost = smoothstep(4.5, 6.0, h) * (1.0 - smoothstep(8.5, 10.5, h));
+        rawFrost = Math.max(dawnFrost, nightMix * 0.55);
+      }
+    } else if (this.season === 'winter' || weather === 'winter') {
+      rawFrost = timePreset === 'night' ? 0.55 : 0.0;
+    }
+    this._grassUniforms.uDewSparkle.value = Number.isFinite(rawDew) ? Math.max(0, Math.min(1, rawDew)) : 0;
+    this._grassUniforms.uFrostSparkle.value = Number.isFinite(rawFrost) ? Math.max(0, Math.min(1, rawFrost)) : 0;
+  }
+
   setAtmosphereMood(weather, timePreset, sunDir, timeHours) {
     this._weather = weather;
     this._timePreset = timePreset;
+    this._timeHours = Number.isFinite(timeHours) ? ((timeHours % 24) + 24) % 24 : null;
     this.setSunDirection(sunDir);
     const glintSet = WATER_GLINT[weather] || WATER_GLINT.clear;
     const glint = glintSet[timePreset] || glintSet.day;
@@ -5060,6 +5204,7 @@ export class CampusTerrain {
     }
 
     this._applySeasonalGrassMood(weather, timePreset);
+    this._updateGrassDewFrost(weather, timePreset, timeHours);
     this._applyTerrainSurfaceShading();
   }
 
@@ -5070,7 +5215,7 @@ export class CampusTerrain {
     this._applyTerrainSurfaceShading();
     this._updateWaterAppearance();
     if (this.grassMesh) {
-      this.grassMesh.visible = amount < 0.45;
+      this.grassMesh.visible = amount < 0.75;
     }
     const colAttr = this.terrainMesh.geometry.attributes.color;
     const arr = colAttr.array;

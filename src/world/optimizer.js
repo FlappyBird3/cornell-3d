@@ -930,6 +930,11 @@ export function createDistanceCuller(
     culledTriangles: 0,
   };
 
+  let lastAx = NaN;
+  let lastAy = NaN;
+  let lastAz = NaN;
+  let lastScale = NaN;
+
   const update = (anchorPos, distScale = 1) => {
     if (!anchorPos || count === 0) return stats;
     const ax = anchorPos.x;
@@ -937,6 +942,18 @@ export function createDistanceCuller(
     const az = anchorPos.z;
     if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az)) return stats;
     const scale = Number.isFinite(distScale) && distScale > 0 ? distScale : 1;
+    if (scale === lastScale) {
+      const mdx = ax - lastAx;
+      const mdy = ay - lastAy;
+      const mdz = az - lastAz;
+      if (mdx * mdx + mdy * mdy + mdz * mdz < 0.25) {
+        return stats;
+      }
+    }
+    lastAx = ax;
+    lastAy = ay;
+    lastAz = az;
+    lastScale = scale;
     const scaledDist = baseCullDist * scale;
     const showBase = Math.max(0, scaledDist - hysteresis);
     const hideBase = scaledDist + hysteresis;

@@ -1183,12 +1183,14 @@ export function createTouchdownBear() {
     roughness: 0.2,
     metalness: 0.3,
   });
+  jpGlowMat.userData._baseEmissive = jpGlowMat.emissiveIntensity;
   const jpStatusCore = new THREE.Mesh(
     new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12),
     jpGlowMat
   );
   jpStatusCore.rotation.x = Math.PI / 2;
   jpStatusCore.position.set(0, 0.04, 0.062);
+  jpStatusCore.userData.noShadow = true;
   jetpackGroup.add(jpStatusCore);
 
   // 3-segment fuel/thrust status LED bar above jpStatusCore (emerald, amber, carnelian)
@@ -1226,6 +1228,7 @@ export function createTouchdownBear() {
     emissiveIntensity: 0.9,
     roughness: 0.25,
   });
+  const jpNeedles = [];
   for (const s of [-1, 1]) {
     const bezel = new THREE.Mesh(
       new THREE.CylinderGeometry(0.025, 0.025, 0.016, 12),
@@ -1243,14 +1246,18 @@ export function createTouchdownBear() {
     dialFace.userData.noShadow = true;
     jetpackGroup.add(dialFace);
 
+    const needlePivot = new THREE.Group();
+    needlePivot.position.set(s * 0.054, 0.142, 0.073);
+    needlePivot.rotation.z = s * -0.55;
     const needle = new THREE.Mesh(
       new THREE.BoxGeometry(0.004, 0.016, 0.003),
       gaugeNeedleMat
     );
-    needle.position.set(s * 0.054 + s * 0.003, 0.145, 0.073);
-    needle.rotation.z = s * -0.55;
+    needle.position.set(0, 0.006, 0);
     needle.userData.noShadow = true;
-    jetpackGroup.add(needle);
+    needlePivot.add(needle);
+    jetpackGroup.add(needlePivot);
+    jpNeedles.push(needlePivot);
   }
 
   // Recessed chassis side air-intake slats & mini Cornell 'C' plate on jpCore
@@ -1507,6 +1514,9 @@ export function createTouchdownBear() {
     eyes,
     brows,
     jetpackGroup,
+    jpHoverLed: jpStatusCore,
+    jpNeedle: jpNeedles[0],
+    jpNeedles,
     nozzleL,
     nozzleR,
     flameL,
@@ -1669,19 +1679,38 @@ export function createBikeModel() {
   hlHousing.position.set(0, 0.94 - steerPivot.y, -0.45 - steerPivot.z);
   steerGroup.add(hlHousing);
 
+  const bikeHlMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8e2,
+    emissive: 0xffe6a8,
+    emissiveIntensity: 1.65,
+    roughness: 0.12,
+    metalness: 0.08,
+  });
+  bikeHlMat.userData._baseEmissive = bikeHlMat.emissiveIntensity;
   const hlLens = new THREE.Mesh(
     new THREE.CylinderGeometry(0.038, 0.038, 0.012, 12),
-    new THREE.MeshStandardMaterial({
-      color: 0xfff8e2,
-      emissive: 0xffe6a8,
-      emissiveIntensity: 1.65,
-      roughness: 0.12,
-      metalness: 0.08,
-    })
+    bikeHlMat
   );
   hlLens.rotation.x = Math.PI / 2;
   hlLens.position.set(0, 0.94 - steerPivot.y, -0.492 - steerPivot.z);
+  hlLens.userData.noShadow = true;
   steerGroup.add(hlLens);
+
+  const bikeDrlMat = new THREE.MeshStandardMaterial({
+    color: 0xf2f8ff,
+    emissive: 0xdcf0ff,
+    emissiveIntensity: 1.2,
+    roughness: 0.1,
+    metalness: 0.12,
+  });
+  bikeDrlMat.userData._baseEmissive = bikeDrlMat.emissiveIntensity;
+  const bikeDrlRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.039, 0.004, 6, 16),
+    bikeDrlMat
+  );
+  bikeDrlRing.position.set(0, 0.94 - steerPivot.y, -0.496 - steerPivot.z);
+  bikeDrlRing.userData.noShadow = true;
+  steerGroup.add(bikeDrlRing);
 
   // Seatpost, saddle & compact Cornell seat mount
   const seatTop = new THREE.Vector3(0, 0.99, 0.26);
@@ -1702,17 +1731,20 @@ export function createBikeModel() {
   rearRack.position.set(0, 0.78, 0.56);
   group.add(rearRack);
 
+  const bikeReflectorMat = new THREE.MeshStandardMaterial({
+    color: 0xcc1616,
+    emissive: 0xff1e1e,
+    emissiveIntensity: 1.25,
+    roughness: 0.16,
+    metalness: 0.08,
+  });
+  bikeReflectorMat.userData._baseEmissive = bikeReflectorMat.emissiveIntensity;
   const reflector = new THREE.Mesh(
     new THREE.BoxGeometry(0.055, 0.032, 0.02),
-    new THREE.MeshStandardMaterial({
-      color: 0xcc1616,
-      emissive: 0xff1e1e,
-      emissiveIntensity: 1.25,
-      roughness: 0.16,
-      metalness: 0.08,
-    })
+    bikeReflectorMat
   );
   reflector.position.set(0, 0.78, 0.74);
+  reflector.userData.noShadow = true;
   group.add(reflector);
 
   // Tiny Cornell 'C' head-tube crest badge
@@ -1857,6 +1889,7 @@ export function createBikeModel() {
     steerGroup,
     wheels: bikeWheels,
     headlights: [hlLens],
+    drlLights: [bikeDrlRing],
     taillights: [reflector],
     wheelbase: { halfTrack: 0.35, frontZ: 0.58, rearZ: 0.58 },
   };
@@ -2390,7 +2423,7 @@ export function createCarModel() {
   plate.position.set(0, 0.42, 2.115);
   group.add(plate);
 
-  // --- BRIGHT GLOWING HEADLIGHTS, TAILLIGHTS & AMBER SIDE MARKERS ---
+  // --- BRIGHT GLOWING HEADLIGHTS, DRL BROWS, TAILLIGHTS & AMBER SIDE MARKERS ---
   const hlMat = new THREE.MeshStandardMaterial({
     color: 0xfff9e8,
     emissive: 0xffeac0,
@@ -2398,6 +2431,15 @@ export function createCarModel() {
     roughness: 0.09,
     metalness: 0.12,
   });
+  hlMat.userData._baseEmissive = hlMat.emissiveIntensity;
+  const drlMat = new THREE.MeshStandardMaterial({
+    color: 0xf2f8ff,
+    emissive: 0xdcf0ff,
+    emissiveIntensity: 1.35,
+    roughness: 0.10,
+    metalness: 0.15,
+  });
+  drlMat.userData._baseEmissive = drlMat.emissiveIntensity;
   const tlMat = new THREE.MeshStandardMaterial({
     color: 0xd91818,
     emissive: 0xff1a16,
@@ -2405,6 +2447,15 @@ export function createCarModel() {
     roughness: 0.14,
     metalness: 0.1,
   });
+  tlMat.userData._baseEmissive = tlMat.emissiveIntensity;
+  const brakeCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xff261a,
+    emissive: 0xff1a12,
+    emissiveIntensity: 1.85,
+    roughness: 0.09,
+    metalness: 0.12,
+  });
+  brakeCoreMat.userData._baseEmissive = brakeCoreMat.emissiveIntensity;
   const amberSideMarkerMat = new THREE.MeshStandardMaterial({
     color: 0xffa61a,
     emissive: 0xff9810,
@@ -2412,8 +2463,10 @@ export function createCarModel() {
     roughness: 0.16,
     metalness: 0.08,
   });
+  amberSideMarkerMat.userData._baseEmissive = amberSideMarkerMat.emissiveIntensity;
 
   const headlights = [];
+  const drlLights = [];
   const taillights = [];
   const markers = [];
   const reverseLights = [];
@@ -2440,8 +2493,20 @@ export function createCarModel() {
     );
     hl.rotation.x = Math.PI / 2;
     hl.position.set(s * 0.72, 0.88, -1.985);
+    hl.userData.noShadow = true;
     group.add(hl);
     headlights.push(hl);
+
+    // Slender cool-white DRL brow strip integrated along upper headlamp housing (0 dynamic lights)
+    const drlBrow = new THREE.Mesh(
+      new THREE.TorusGeometry(0.124, 0.011, 6, 14, Math.PI * 0.78),
+      drlMat
+    );
+    drlBrow.position.set(s * 0.72, 0.882, -1.988);
+    drlBrow.rotation.z = Math.PI * 0.11;
+    drlBrow.userData.noShadow = true;
+    group.add(drlBrow);
+    drlLights.push(drlBrow);
 
     const tlHousing = new THREE.Mesh(
       new THREE.BoxGeometry(0.28, 0.13, 0.06),
@@ -2455,8 +2520,19 @@ export function createCarModel() {
       tlMat
     );
     tl.position.set(s * 0.72, 0.78, 2.005);
+    tl.userData.noShadow = true;
     group.add(tl);
     taillights.push(tl);
+
+    // Crisp inner brake-optic core inside each rear taillight lens
+    const tlCore = new THREE.Mesh(
+      new THREE.BoxGeometry(0.15, 0.044, 0.016),
+      brakeCoreMat
+    );
+    tlCore.position.set(s * 0.72, 0.78, 2.022);
+    tlCore.userData.noShadow = true;
+    group.add(tlCore);
+    taillights.push(tlCore);
 
     const revHousing = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.10, 0.06), chromeMat);
     revHousing.position.set(s * 0.49, 0.78, 1.98);
@@ -2488,6 +2564,7 @@ export function createCarModel() {
     roughness: 0.13,
     metalness: 0.1,
   });
+  chmslMat.userData._baseEmissive = chmslMat.emissiveIntensity;
   const chmslBezel = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.044, 0.045),
     blackMat
@@ -2505,6 +2582,15 @@ export function createCarModel() {
   group.add(chmslStrip);
   taillights.push(chmslStrip);
 
+  const chmslCore = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.013, 0.012),
+    brakeCoreMat
+  );
+  chmslCore.position.set(0, 1.032, 1.985);
+  chmslCore.userData.noShadow = true;
+  group.add(chmslCore);
+  taillights.push(chmslCore);
+
   const bodyGroup = wrapChassisBody(group, wheels);
   enableShadows(group);
 
@@ -2513,6 +2599,7 @@ export function createCarModel() {
     bodyGroup,
     wheels,
     headlights,
+    drlLights,
     taillights,
     markers,
     reverseLights,
@@ -3074,6 +3161,7 @@ export function createTcatBusModel() {
     roughness: 0.1,
     metalness: 0.08,
   });
+  hlMat.userData._baseEmissive = hlMat.emissiveIntensity;
   const tlMat = new THREE.MeshStandardMaterial({
     color: 0xd91818,
     emissive: 0xff1a16,
@@ -3081,6 +3169,7 @@ export function createTcatBusModel() {
     roughness: 0.14,
     metalness: 0.08,
   });
+  tlMat.userData._baseEmissive = tlMat.emissiveIntensity;
   const amberMarkerMat = new THREE.MeshStandardMaterial({
     color: 0xffaa18,
     emissive: 0xff9810,
@@ -3088,6 +3177,7 @@ export function createTcatBusModel() {
     roughness: 0.18,
     metalness: 0.06,
   });
+  amberMarkerMat.userData._baseEmissive = amberMarkerMat.emissiveIntensity;
 
   const headlights = [];
   const taillights = [];
@@ -3135,6 +3225,7 @@ export function createTcatBusModel() {
     roughness: 0.13,
     metalness: 0.08,
   });
+  upperBrakeMat.userData._baseEmissive = upperBrakeMat.emissiveIntensity;
   const chmslHousing = new THREE.Mesh(
     new THREE.BoxGeometry(0.68, 0.072, 0.04),
     blackMat
@@ -3183,14 +3274,29 @@ export function createTcatBusModel() {
     markers.push(marker);
   }
 
-  // Lower amber side clearance markers along bus flanks (0 dynamic lights)
+  // Amber roof-edge & side clearance marker capsules along bus flanks (0 dynamic lights)
+  const roofSideCapGeo = new THREE.CapsuleGeometry(0.022, 0.085, 4, 8);
+  const lowerSideCapGeo = new THREE.CapsuleGeometry(0.020, 0.095, 4, 8);
   for (const s of [-1, 1]) {
+    for (const mz of [-3.4, 0.0, 3.4]) {
+      const roofSideMarker = new THREE.Mesh(roofSideCapGeo, amberMarkerMat);
+      roofSideMarker.rotation.x = Math.PI / 2;
+      roofSideMarker.position.set(s * 1.288, 2.98, mz);
+      roofSideMarker.userData.noShadow = true;
+      group.add(roofSideMarker);
+      markers.push(roofSideMarker);
+    }
+    const rearRoofMarker = new THREE.Mesh(roofSideCapGeo, amberMarkerMat);
+    rearRoofMarker.rotation.z = Math.PI / 2;
+    rearRoofMarker.position.set(s * 1.12, 3.04, 4.35);
+    rearRoofMarker.userData.noShadow = true;
+    group.add(rearRoofMarker);
+    markers.push(rearRoofMarker);
+
     for (const mz of [-3.2, 0.0, 3.2]) {
-      const sideMarker = new THREE.Mesh(
-        new THREE.BoxGeometry(0.024, 0.045, 0.14),
-        amberMarkerMat
-      );
-      sideMarker.position.set(s * 1.282, 0.62, mz);
+      const sideMarker = new THREE.Mesh(lowerSideCapGeo, amberMarkerMat);
+      sideMarker.rotation.x = Math.PI / 2;
+      sideMarker.position.set(s * 1.284, 0.62, mz);
       sideMarker.userData.noShadow = true;
       group.add(sideMarker);
       markers.push(sideMarker);

@@ -362,59 +362,74 @@ function createFacadeTextures(wallHex, trimHex, windowStyle) {
 
   // Multi-stepped molded limestone stringcourse with sunlit lip, ashlar joints, optional dentils, drip undercut & PBR relief
   const paintStringcourse = (y, bandH, shadowH, hasDentils = false) => {
-    // (2) Cut-stone face
+    // (1) Cut-stone face with subtle top-to-bottom sunlit limestone gradient
     ctx.fillStyle = trimHex;
     ctx.fillRect(0, y, W, bandH);
-    // (1) 2px sunlit upper bevel highlight
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    const faceGrad = ctx.createLinearGradient(0, y, 0, y + bandH);
+    faceGrad.addColorStop(0, 'rgba(255,250,238,0.14)');
+    faceGrad.addColorStop(0.55, 'rgba(255,255,255,0)');
+    faceGrad.addColorStop(1, 'rgba(32,26,20,0.14)');
+    ctx.fillStyle = faceGrad;
+    ctx.fillRect(0, y, W, bandH);
+    // (2) Crisper warm-ivory sunlit upper bevel lip + 1px lower chamfer line
+    ctx.fillStyle = 'rgba(255,251,240,0.44)';
     ctx.fillRect(0, y, W, 2);
-    // Subtle vertical ashlar joint ticks every 56px
+    ctx.fillStyle = 'rgba(255,254,248,0.28)';
+    ctx.fillRect(0, y, W, 1);
+    if (bandH >= 4) {
+      ctx.fillStyle = 'rgba(34,28,22,0.34)';
+      ctx.fillRect(0, y + bandH - 1, W, 1);
+    }
+    // (3) Stronger PBR relief between molded upper lip, dressed ashlar face & lower chamfer
+    paintPBR(0, y, W, 2, 254, 186);
+    paintPBR(0, y + 2, W, Math.max(1, bandH - 3), 232, 218);
+    if (bandH >= 4) {
+      paintPBR(0, y + bandH - 1, W, 1, 168, 228);
+    }
+    // Subtle vertical ashlar joint ticks every 56px (painted after base PBR so joint grooves keep crisp relief)
     const jointStep = 56;
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = 'rgba(0,0,0,0.24)';
     for (let jx = 24; jx < W; jx += jointStep) {
       ctx.fillRect(jx, y + 1, 1.5, bandH - 1);
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(jx + 1.5, y + 2, 1, bandH - 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      paintPBR(jx, y, 1.5, bandH, 74, 242);
+      ctx.fillStyle = 'rgba(255,252,244,0.16)';
+      ctx.fillRect(jx + 1.5, y + 2, 1, Math.max(1, bandH - 3));
+      ctx.fillStyle = 'rgba(0,0,0,0.24)';
+      paintPBR(jx, y + 1, 1.5, Math.max(1, bandH - 1), 62, 244);
     }
-    // (5) Matching PBR relief on bctx & rctx
-    paintPBR(0, y, W, 2, 244, 206);
-    paintPBR(0, y + 2, W, Math.max(1, bandH - 2), 236, 208);
-    // (3) Optional classical dentil rhythm blocks along lower edge
+    // (4) Optional classical dentil rhythm blocks along lower edge
     if (hasDentils) {
       const dentH = 4;
       const dentY = y + bandH;
       for (let dx = 4; dx < W; dx += 16) {
         ctx.fillStyle = trimHex;
         ctx.fillRect(dx, dentY, 9, dentH);
-        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillStyle = 'rgba(255,252,244,0.24)';
         ctx.fillRect(dx, dentY, 9, 1);
-        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.fillStyle = 'rgba(0,0,0,0.42)';
         ctx.fillRect(dx + 9, dentY, 7, dentH);
-        paintPBR(dx, dentY, 9, dentH, 238, 212);
-        paintPBR(dx + 9, dentY, 7, dentH, 86, 228);
+        paintPBR(dx, dentY, 9, dentH, 242, 206);
+        paintPBR(dx + 9, dentY, 7, dentH, 74, 236);
       }
-      // (4) Crisp 2px drip-edge undercut + cast shadow gradient below dentils
+      // (5) Crisp 2px drip-edge undercut + cast shadow gradient below dentils
       const underY = dentY + dentH;
-      ctx.fillStyle = 'rgba(0,0,0,0.54)';
+      ctx.fillStyle = 'rgba(0,0,0,0.62)';
       ctx.fillRect(0, underY, W, 2);
-      paintPBR(0, underY, W, 2, 44, 236);
+      paintPBR(0, underY, W, 2, 22, 244);
       const sGrad = ctx.createLinearGradient(0, underY + 2, 0, underY + 2 + shadowH);
-      sGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
+      sGrad.addColorStop(0, 'rgba(0,0,0,0.44)');
       sGrad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = sGrad;
       ctx.fillRect(0, underY + 2, W, shadowH);
       // (6) Mask emissive across band + dentils
       maskEmissiveRect(0, y, W, bandH + dentH + 2);
     } else {
-      // (4) Crisp 2px drip-edge undercut + vertical linear-gradient cast shadow
+      // (5) Crisp 2px drip-edge undercut + vertical linear-gradient cast shadow
       const underY = y + bandH;
-      ctx.fillStyle = 'rgba(0,0,0,0.54)';
+      ctx.fillStyle = 'rgba(0,0,0,0.62)';
       ctx.fillRect(0, underY, W, 2);
-      paintPBR(0, underY, W, 2, 44, 236);
+      paintPBR(0, underY, W, 2, 22, 244);
       const sGrad = ctx.createLinearGradient(0, underY + 2, 0, underY + 2 + shadowH);
-      sGrad.addColorStop(0, 'rgba(0,0,0,0.38)');
+      sGrad.addColorStop(0, 'rgba(0,0,0,0.44)');
       sGrad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = sGrad;
       ctx.fillRect(0, underY + 2, W, shadowH);
@@ -3820,36 +3835,46 @@ export class CampusBuilder {
                float ndotv = clamp(dot(paneN, -fV), 0.0, 1.0);
                float fresnel = 0.08 + 0.92 * pow(1.0 - ndotv, 5.0);
                vec3 reflDir = reflect(fV, paneN);
-               float skyZenith = smoothstep(0.02, 0.68, reflDir.y);
+               float floorReflBias = mix(-0.08, 0.14, upperFloorFactor) + (floorHash - 0.5) * 0.05;
+               float skyZenith = clamp(smoothstep(0.02, 0.68, reflDir.y + floorReflBias) + upperFloorFactor * 0.16, 0.0, 1.0);
                float horizonBand = exp(-abs(reflDir.y - 0.04) * 5.2);
-               vec3 groundBounce = uSkyHorizon * vec3(0.36, 0.39, 0.42);
+               vec3 groundBounce = mix(uSkyHorizon * vec3(0.46, 0.43, 0.37), uSkyHorizon * vec3(0.36, 0.39, 0.42), upperFloorFactor);
                vec3 skyGradCol = mix(uSkyHorizon, uSkyTop, skyZenith);
-               vec3 skyRefl = mix(groundBounce, skyGradCol, smoothstep(-0.18, 0.08, reflDir.y));
-               skyRefl += uSkyHorizon * (0.14 * horizonBand);
+               float groundCutoffLo = -0.18 + 0.12 * (1.0 - upperFloorFactor);
+               float groundCutoffHi = 0.08 + 0.10 * (1.0 - upperFloorFactor);
+               vec3 skyRefl = mix(groundBounce, skyGradCol, smoothstep(groundCutoffLo, groundCutoffHi, reflDir.y));
+               skyRefl += uSkyHorizon * (0.14 * horizonBand * mix(0.82, 1.08, upperFloorFactor));
+               skyRefl = mix(skyRefl, skyRefl * vec3(0.94, 0.99, 1.06), upperFloorFactor * 0.34);
                skyRefl *= mix(0.94, 1.06, h1);
+               float floorFresnelGain = mix(0.84, 1.14, upperFloorFactor);
                float daySuppress = 1.0 - smoothstep(0.45, 0.92, uNightGlow);
                float sunAlign = max(dot(reflDir, normalize(uSunDir)), 0.0);
-               float solarGlint = pow(sunAlign, 22.0) * uSunGlint * daySuppress * (0.35 + 0.65 * fresnel);
+               float solarGlint = pow(sunAlign, 22.0) * uSunGlint * daySuppress * (0.35 + 0.65 * fresnel) * mix(0.78, 1.12, upperFloorFactor);
                vec3 glintCol = mix(vec3(1.0, 0.95, 0.86), uSkyHorizon * 1.15, 0.35) * solarGlint;
-               facadeFresnelSky = skyRefl * fresnel * mix(0.68, 0.18, clamp(uNightGlow * 0.82, 0.0, 1.0)) + glintCol;
+               facadeFresnelSky = skyRefl * fresnel * floorFresnelGain * mix(0.68, 0.18, clamp(uNightGlow * 0.82, 0.0, 1.0)) + glintCol;
 
                // Day interior depth + crisp curtain-wall oblique sky reflection
                diffuseColor.rgb = mix(diffuseColor.rgb, roomCol * mix(0.54, 0.88, luminaire), 0.64);
-               diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.56, 0.0, 0.72));`
+               diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.56 * floorFresnelGain, 0.0, 0.74));`
       : `
                float ndotv = clamp(dot(fN, -fV), 0.0, 1.0);
                float fresnel = 0.05 + 0.95 * pow(1.0 - ndotv, 4.0);
                vec3 reflDir = reflect(fV, fN);
-               float skyGrad = clamp(reflDir.y * 0.75 + 0.28, 0.0, 1.0);
-               vec3 skyRefl = mix(uSkyHorizon, uSkyTop, skyGrad) * mix(0.82, 1.08, smoothstep(-0.15, 0.45, reflDir.y));
-               facadeFresnelSky = skyRefl * fresnel * mix(0.56, 0.26, clamp(uNightGlow * 0.65, 0.0, 1.0));
+               float floorReflBias = mix(-0.10, 0.16, upperFloorFactor) + (floorHash - 0.5) * 0.05;
+               float skyGrad = clamp((reflDir.y + floorReflBias) * 0.75 + 0.28 + upperFloorFactor * 0.16, 0.0, 1.0);
+               vec3 courtyardBounce = uSkyHorizon * vec3(0.48, 0.44, 0.38);
+               vec3 skyBand = mix(uSkyHorizon, uSkyTop, skyGrad) * mix(0.84, 1.10, smoothstep(-0.15, 0.45, reflDir.y + floorReflBias));
+               vec3 skyRefl = mix(courtyardBounce, skyBand, smoothstep(-0.22 + 0.16 * (1.0 - upperFloorFactor), 0.10 + 0.10 * (1.0 - upperFloorFactor), reflDir.y));
+               skyRefl = mix(skyRefl, skyRefl * vec3(0.94, 0.99, 1.06), upperFloorFactor * 0.32);
+               float floorFresnelGain = mix(0.82, 1.14, upperFloorFactor);
+               facadeFresnelSky = skyRefl * fresnel * floorFresnelGain * mix(0.56, 0.26, clamp(uNightGlow * 0.65, 0.0, 1.0));
 
                // Day interior depth + oblique sky reflection
                diffuseColor.rgb = mix(diffuseColor.rgb, roomCol * mix(0.58, 0.92, luminaire), 0.72);
-               diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, fresnel * 0.36);`;
+               diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, clamp(fresnel * 0.36 * floorFresnelGain, 0.0, 0.62));`;
 
     const porosityKey = isMetalClad ? 'm' : (isPorousStoneBrick ? 'p' : 's');
-    mat.customProgramCacheKey = () => `cornell-facade-interior-v8-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v9-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -3907,6 +3932,11 @@ export class CampusBuilder {
 
                vec2 roomGrid = vec2(${gridX}, ${gridY});
                vec2 roomUvFull = vFacadeUv * roomGrid;
+               float floorIdx = floor(roomUvFull.y);
+               float floorNorm = clamp(vFacadeUv.y, 0.0, 1.0);
+               float isGroundFloor = 1.0 - smoothstep(0.0, 1.05, floorIdx);
+               float upperFloorFactor = smoothstep(0.14, 0.86, floorNorm);
+               float floorHash = facadeHash21(vec2(floorIdx * 13.7 + 1.9, floor(vFacadeWorldPos.x * 0.04) + floor(vFacadeWorldPos.z * 0.04) * 7.3));
                vec2 cellId = floor(roomUvFull) + floor(vFacadeWorldPos.xz * 0.07);
                vec2 cellUv = fract(roomUvFull);
                float h1 = facadeHash21(cellId);
@@ -3914,7 +3944,8 @@ export class CampusBuilder {
                float h3 = facadeHash21(cellId + vec2(43.1, 11.9));
                float h4 = facadeHash21(cellId + vec2(71.9, 19.3));
                float h5 = facadeHash21(cellId + vec2(97.1, 53.7));
-               float roomDepth = mix(0.55, 1.15, h1);
+               float baseRoomDepth = mix(0.52, 1.08, h1) * mix(0.90, 1.12, floorHash);
+               float roomDepth = mix(baseRoomDepth, mix(0.96, 1.42, h1), isGroundFloor);
 
                float tX = rDir.x > 0.0005 ? (1.0 - cellUv.x) / rDir.x : (rDir.x < -0.0005 ? -cellUv.x / rDir.x : 1e4);
                float tY = rDir.y > 0.0005 ? (1.0 - cellUv.y) / rDir.y : (rDir.y < -0.0005 ? -cellUv.y / rDir.y : 1e4);
@@ -4010,19 +4041,29 @@ export class CampusBuilder {
                float occThresh = mix(0.05, 0.82, stagger) * mix(1.0, 0.52, groundBias);
                float isOccupied = willLight * smoothstep(occThresh, occThresh + 0.18, uNightGlow);
 
-               // Per-cell window treatments: varied-drop Venetian blinds, parted pleated curtains, or open window
+               // Per-cell window treatments: per-floor varied-drop Venetian blinds with slat daylight sheen & recessed hem reveal, parted curtains, or open lobby glass
                float inBlind = 0.0;
                float inCurtain = 0.0;
                float curtainBleed = 0.0;
-               if (h5 < ${pal.blindProb}) {
-                 float blindDrop = mix(0.14, ${pal.blindMax}, fract(h2 * 3.7));
+               float effBlindProb = ${pal.blindProb} * mix(0.32, 1.08, smoothstep(0.0, 1.4, floorIdx + 0.35 * floorNorm));
+               if (h5 < effBlindProb) {
+                 float upperDrop = mix(0.16, ${pal.blindMax}, fract(h2 * 3.7 + floorHash * 0.41));
+                 float blindDrop = mix(upperDrop, mix(0.08, 0.24, fract(h2 * 3.7)), isGroundFloor);
                  inBlind = step(1.0 - blindDrop, cellUv.y);
                  if (inBlind > 0.5) {
-                   float slat = mix(0.72, 0.94, 0.5 + 0.5 * sin(cellUv.y * 130.0));
-                   vec3 blindCol = ${pal.blindCol} * slat;
+                   float slatWave = 0.5 + 0.5 * sin(cellUv.y * 132.0 + floorIdx * 1.7 + h1 * 4.0);
+                   float slat = mix(0.68, 0.96, slatWave);
+                   float slatAngle = mix(0.18, 0.95, fract(h3 * 2.3 + floorHash * 0.67));
+                   float blindDay = 1.0 - smoothstep(0.35, 0.88, uNightGlow);
+                   float blindSunHit = clamp(dot(fN, normalize(uSunDir)), 0.0, 1.0);
+                   float slatSheen = smoothstep(0.58, 0.98, slatWave) * slatAngle * (0.14 + 0.24 * blindSunHit) * blindDay * (1.0 - uRainWet * 0.55);
+                   vec3 blindCol = ${pal.blindCol} * slat + mix(vec3(1.0, 0.96, 0.88), uSkyHorizon, 0.35) * slatSheen;
                    roomCol = mix(roomCol, blindCol, mix(0.78, ${pal.blindNightMix}, uNightGlow * 0.6 * isOccupied));
+                 } else {
+                   float hemShadow = smoothstep(1.0 - blindDrop - 0.055, 1.0 - blindDrop, cellUv.y) * smoothstep(0.06, 0.20, blindDrop);
+                   roomCol *= mix(1.0, 0.62, hemShadow * 0.82);
                  }
-               } else if (h5 < (${pal.blindProb} + ${pal.curtainProb})) {
+               } else if (h5 < (effBlindProb + ${pal.curtainProb} * mix(0.45, 1.0, 1.0 - isGroundFloor))) {
                  float curtW = mix(0.14, 0.33, fract(h2 * 5.3));
                  float curtEdge = curtW + 0.032 * sin(cellUv.y * 3.14159);
                  inCurtain = clamp(step(cellUv.x, curtEdge) + step(1.0 - curtEdge, cellUv.x), 0.0, 1.0);
@@ -5057,7 +5098,7 @@ export class CampusBuilder {
         hvacHigh: new THREE.MeshStandardMaterial({ color: '#7e868e', roughness: 0.68, metalness: 0.30 }),
         plaqueBronze: new THREE.MeshStandardMaterial({ color: '#2d2620', roughness: 0.44, metalness: 0.52 }),
         roofFlash: new THREE.MeshStandardMaterial({ color: '#3b3d3a', roughness: 0.42, metalness: 0.64, side: THREE.DoubleSide }),
-        chimneyBrick: new THREE.MeshLambertMaterial({ color: '#8e4638' }),
+        chimneyBrick: new THREE.MeshStandardMaterial({ color: '#8e4638', roughness: 0.90, metalness: 0.03 }),
         chimneyCrown: new THREE.MeshStandardMaterial({ color: '#d6d0c2', roughness: 0.78, metalness: 0.04 }),
         flueClay: new THREE.MeshStandardMaterial({ color: '#8c4a36', roughness: 0.86, metalness: 0.04 }),
         louverDark: new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.72, metalness: 0.25 }),
@@ -5096,6 +5137,8 @@ export class CampusBuilder {
       this._patchRoofMechWeathering(this._detailMats.hvacLow, 0.25);
       this._patchRoofMechWeathering(this._detailMats.hvacHigh, 0.82);
       this._patchSkylightGrime(this._detailMats.skylightGlass);
+      this._patchChimneyWeather(this._detailMats.chimneyBrick, false);
+      this._patchChimneyWeather(this._detailMats.chimneyCrown, true);
     }
     return this._detailMats;
   }
@@ -6062,6 +6105,7 @@ export class CampusBuilder {
         roughness: 0.86,
         metalness: 0.04,
       });
+      this._patchQuoinMaterial(quoinMat);
       const quoinMesh = new THREE.InstancedMesh(quoinGeo, quoinMat, quoinInstances.length);
       quoinMesh.receiveShadow = true;
       for (let i = 0; i < quoinInstances.length; i++) {
@@ -8010,10 +8054,10 @@ export class CampusBuilder {
     };
   }
 
-  // Winter snow-ledge accumulation, rime-frost coping highlights & rain darkening/sheen on cornices, parapets, and coping caps
+  // Parapet/coping dry-weather runoff streaks, limestone mottling, sunlit bevels + winter snow/frost & rain shading
   _patchTrimWeather(mat) {
     mat.userData.keepShaderHook = true;
-    mat.customProgramCacheKey = () => 'cornell-trim-weather-v2';
+    mat.customProgramCacheKey = () => 'cornell-trim-weather-v3';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
       shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;
@@ -8044,14 +8088,34 @@ export class CampusBuilder {
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
+             float twBaseNLen = length(vTrimWorldNormal);
+             vec3 twBaseN = twBaseNLen > 1e-4 ? (vTrimWorldNormal / twBaseNLen) : vec3(0.0, 1.0, 0.0);
+             if (!gl_FrontFacing) twBaseN = -twBaseN;
+             float tMottleA = sin(vTrimWorldPos.x * 0.43 + vTrimWorldPos.z * 0.37 + vTrimWorldPos.y * 0.51) * 0.5 + 0.5;
+             float tMottleB = cos(vTrimWorldPos.x * 1.31 - vTrimWorldPos.z * 1.17 + vTrimWorldPos.y * 0.93) * 0.5 + 0.5;
+             float tMottle = tMottleA * 0.62 + tMottleB * 0.38;
+             float tVertFace = smoothstep(0.55, 0.12, abs(twBaseN.y));
+             float tEfflor = smoothstep(0.66, 0.92, tMottleA * tMottleB) * tVertFace;
+             float tHorizCoord = vTrimWorldPos.x * abs(twBaseN.z) + vTrimWorldPos.z * abs(twBaseN.x);
+             float tStreakA = sin(tHorizCoord * 2.9 + sin(vTrimWorldPos.y * 0.35) * 0.6) * 0.5 + 0.5;
+             float tStreakB = cos(tHorizCoord * 7.3 + vTrimWorldPos.x * 0.19 - vTrimWorldPos.z * 0.23) * 0.5 + 0.5;
+             float tStreak = smoothstep(0.56, 0.92, tStreakA * 0.62 + tStreakB * 0.38);
+             float tCopingRunoff = tStreak * tVertFace * mix(0.55, 1.0, fract(vTrimWorldPos.y * 0.42));
+             float tDay = 1.0 - smoothstep(0.45, 0.95, uNightGlow);
+             float tSunDot = clamp(dot(twBaseN, normalize(uSunDir)), 0.0, 1.0);
+             float tTopBevel = smoothstep(0.28, 0.86, twBaseN.y);
+             diffuseColor.rgb *= mix(0.94, 1.04, tMottle);
+             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.05, 1.02) + vec3(0.025, 0.024, 0.020), tEfflor * 0.42);
+             diffuseColor.rgb *= mix(1.0, 0.86, tCopingRunoff * 0.65);
+             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.10, 1.08, 1.04) + vec3(0.026, 0.024, 0.018), tTopBevel * (0.28 + 0.72 * tSunDot) * tDay * (1.0 - uRainWet * 0.45));
              float trimSnowCov = 0.0;
              float trimFrostLip = 0.0;
              if (uSnowAmount > 0.001) {
                float tN1 = sin(vTrimWorldPos.x * 0.27 + vTrimWorldPos.z * 0.21) * cos(vTrimWorldPos.z * 0.23 - vTrimWorldPos.x * 0.19);
                float tN2 = sin(vTrimWorldPos.x * 0.68 - vTrimWorldPos.z * 0.59) * 0.5 + 0.5;
                float tDrift = clamp(0.55 + 0.28 * tN1 + 0.18 * (tN2 - 0.5), 0.15, 1.0);
-               float upward = smoothstep(0.52, 0.88, vTrimWorldNormal.y);
-               trimFrostLip = smoothstep(0.14, 0.56, vTrimWorldNormal.y) * (1.0 - upward) * (0.45 + 0.35 * tN2);
+               float upward = smoothstep(0.52, 0.88, twBaseN.y);
+               trimFrostLip = smoothstep(0.14, 0.56, twBaseN.y) * (1.0 - upward) * (0.45 + 0.35 * tN2);
                trimSnowCov = clamp((upward * mix(0.76, 1.0, tDrift) + trimFrostLip * 0.38) * uSnowAmount, 0.0, 0.96);
                vec3 trimSnowCol = vec3(0.933, 0.957, 0.984);
                diffuseColor.rgb = mix(diffuseColor.rgb, trimSnowCol, trimSnowCov);
@@ -8064,6 +8128,7 @@ export class CampusBuilder {
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
+             roughnessFactor = clamp(roughnessFactor + (tMottle - 0.5) * 0.07 + tCopingRunoff * 0.05 - tTopBevel * 0.04, 0.24, 0.98);
              if (trimSnowCov > 0.001) {
                roughnessFactor = mix(roughnessFactor, 0.86, trimSnowCov);
              }
@@ -8104,6 +8169,175 @@ export class CampusBuilder {
                outgoingLight += twFrostRim + twFrostGlint;
              }
              #include <opaque_fragment>`
+          );
+    };
+  }
+
+  // Sunlit upper-chamfer limestone highlights, ashlar grain, drip-edge shadow, rain wetting & snow dusting on instanced corner quoins
+  _patchQuoinMaterial(mat) {
+    mat.userData.keepShaderHook = true;
+    mat.userData.noBake = true;
+    mat.customProgramCacheKey = () => 'cornell-quoin-limestone-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
+      shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
+      shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;
+      shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
+      shader.vertexShader =
+        'varying vec3 vQuoinWorldPos;\nvarying vec3 vQuoinWorldNormal;\nvarying vec3 vQuoinLocalPos;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vQuoinLocalPos = position;
+           #ifdef USE_INSTANCING
+             vec4 qWPos = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+             vec3 qWNorm = mat3(modelMatrix) * (mat3(instanceMatrix) * objectNormal);
+           #else
+             vec4 qWPos = modelMatrix * vec4(transformed, 1.0);
+             vec3 qWNorm = mat3(modelMatrix) * objectNormal;
+           #endif
+           vQuoinWorldPos = qWPos.xyz;
+           float qWNLen = length(qWNorm);
+           vQuoinWorldNormal = qWNLen > 1e-4 ? (qWNorm / qWNLen) : vec3(0.0, 1.0, 0.0);`
+        );
+      shader.fragmentShader =
+        `uniform vec3 uSunDir;
+         uniform float uNightGlow;
+         uniform float uRainWet;
+         uniform float uSnowAmount;
+         varying vec3 vQuoinWorldPos;
+         varying vec3 vQuoinWorldNormal;
+         varying vec3 vQuoinLocalPos;\n` +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             float qNLen = length(vQuoinWorldNormal);
+             vec3 qN = qNLen > 1e-4 ? (vQuoinWorldNormal / qNLen) : vec3(0.0, 1.0, 0.0);
+             if (!gl_FrontFacing) qN = -qN;
+             float qLocalY = clamp(vQuoinLocalPos.y + 0.5, 0.0, 1.0);
+             float qGrainA = sin(vQuoinWorldPos.x * 9.3 + vQuoinWorldPos.z * 8.1 + vQuoinWorldPos.y * 14.7) * 0.5 + 0.5;
+             float qGrainB = cos(vQuoinWorldPos.x * 23.1 - vQuoinWorldPos.z * 19.7 + vQuoinWorldPos.y * 27.3) * 0.5 + 0.5;
+             diffuseColor.rgb *= mix(0.94, 1.05, qGrainA * 0.6 + qGrainB * 0.4);
+             float qDay = 1.0 - smoothstep(0.45, 0.95, uNightGlow);
+             float qSunDot = clamp(dot(qN, normalize(uSunDir)), 0.0, 1.0);
+             float qUpperChamfer = smoothstep(0.76, 0.97, qLocalY);
+             float qTopFace = smoothstep(0.55, 0.88, qN.y);
+             float qSunBevel = clamp(qUpperChamfer * (0.35 + 0.65 * qSunDot) + qTopFace * (0.25 + 0.55 * qSunDot), 0.0, 1.0);
+             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.14, 1.12, 1.06) + vec3(0.036, 0.032, 0.024), qSunBevel * (0.45 + 0.55 * qDay) * (1.0 - uRainWet * 0.40));
+             float qLowerDrip = 1.0 - smoothstep(0.02, 0.16, qLocalY);
+             float qUnderFace = smoothstep(-0.55, -0.88, qN.y);
+             diffuseColor.rgb *= mix(1.0, 0.72, clamp(qLowerDrip * 0.85 + qUnderFace * 0.65, 0.0, 1.0));
+             float qSnowCov = 0.0;
+             if (uSnowAmount > 0.001) {
+               float qDrift = 0.62 + 0.38 * qGrainA;
+               float qSnowLip = clamp(qTopFace * 0.95 + qUpperChamfer * 0.32, 0.0, 1.0);
+               qSnowCov = clamp(qSnowLip * qDrift * uSnowAmount, 0.0, 0.92);
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.933, 0.957, 0.984), qSnowCov);
+             }
+             if (uRainWet > 0.001) {
+               diffuseColor.rgb *= mix(1.0, 0.74, uRainWet * (1.0 - qSnowCov));
+             }`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             roughnessFactor = clamp(roughnessFactor + (qGrainB - 0.5) * 0.08 - qUpperChamfer * 0.05, 0.25, 0.98);
+             if (qSnowCov > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.86, qSnowCov);
+             }
+             if (uRainWet > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.28, uRainWet * 0.68 * (1.0 - qSnowCov));
+             }`
+          );
+    };
+  }
+
+  // Rooftop chimney brick mortar-course variation, flue-top soot darkening, limestone crown weathering, rain sheen & snow dusting
+  _patchChimneyWeather(mat, isCrown = false) {
+    mat.userData.keepShaderHook = true;
+    mat.userData.noBake = true;
+    mat.customProgramCacheKey = () => (isCrown ? 'cornell-chimney-crown-v1' : 'cornell-chimney-brick-v1');
+    const bodyGlsl = isCrown
+      ? `
+             float chMottleA = sin(vChimWorldPos.x * 2.1 + vChimWorldPos.z * 1.9 + vChimWorldPos.y * 2.7) * 0.5 + 0.5;
+             float chMottleB = cos(vChimWorldPos.x * 6.3 - vChimWorldPos.z * 5.7) * 0.5 + 0.5;
+             diffuseColor.rgb *= mix(0.92, 1.05, chMottleA * 0.65 + chMottleB * 0.35);
+             float chTopSun = smoothstep(0.45, 0.88, chN.y) * clamp(dot(chN, normalize(uSunDir)), 0.0, 1.0) * (1.0 - smoothstep(0.45, 0.95, uNightGlow));
+             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.09, 1.07, 1.03) + vec3(0.022, 0.020, 0.016), chTopSun * (1.0 - uRainWet * 0.45));
+             float chSoot = clamp(smoothstep(0.58, 1.0, vChimUv.y) * 0.55 + smoothstep(0.55, 0.90, chN.y) * 0.42, 0.0, 1.0) * (0.55 + 0.45 * chMottleB);
+             diffuseColor.rgb *= mix(1.0, 0.66, chSoot * 0.58);
+             float chRoughDelta = (chMottleB - 0.5) * 0.07 + chSoot * 0.05;`
+      : `
+             float chVert = smoothstep(0.55, 0.15, abs(chN.y));
+             float chCourseY = vChimWorldPos.y * 12.5;
+             float chRow = floor(chCourseY);
+             float chRowFrac = fract(chCourseY);
+             float chHoriz = (vChimWorldPos.x * abs(chN.z) + vChimWorldPos.z * abs(chN.x)) * 4.5 + mod(chRow, 2.0) * 0.5;
+             float chCol = floor(chHoriz);
+             float chColFrac = fract(chHoriz);
+             float chMortarH = 1.0 - smoothstep(0.06, 0.15, chRowFrac) * smoothstep(0.04, 0.12, 1.0 - chRowFrac);
+             float chMortarV = 1.0 - smoothstep(0.04, 0.11, chColFrac) * smoothstep(0.04, 0.11, 1.0 - chColFrac);
+             float chMortar = clamp(max(chMortarH, chMortarV * 0.85), 0.0, 1.0) * chVert;
+             float chBrickVar = sin(chRow * 17.3 + chCol * 31.7) * 0.5 + 0.5;
+             diffuseColor.rgb *= mix(0.88, 1.10, chBrickVar);
+             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.65, 0.60), chMortar * 0.40);
+             float chSootNoise = sin(vChimWorldPos.x * 5.7 + vChimWorldPos.z * 6.3 + vChimWorldPos.y * 2.1) * 0.5 + 0.5;
+             float chSoot = smoothstep(0.64, 1.0, vChimUv.y) * (0.55 + 0.45 * chSootNoise) * chVert;
+             diffuseColor.rgb *= mix(1.0, 0.58, chSoot * 0.62);
+             float chRoughDelta = chMortar * 0.06 + chSoot * 0.05;`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;
+      shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
+      shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
+      shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
+      shader.vertexShader =
+        'varying vec3 vChimWorldPos;\nvarying vec3 vChimWorldNormal;\nvarying vec2 vChimUv;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vChimWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vec3 chWN = mat3(modelMatrix) * objectNormal;
+           float chWNLen = length(chWN);
+           vChimWorldNormal = chWNLen > 1e-4 ? (chWN / chWNLen) : vec3(0.0, 1.0, 0.0);
+           vChimUv = uv;`
+        );
+      shader.fragmentShader =
+        `uniform float uRainWet;
+         uniform float uSnowAmount;
+         uniform vec3 uSunDir;
+         uniform float uNightGlow;
+         varying vec3 vChimWorldPos;
+         varying vec3 vChimWorldNormal;
+         varying vec2 vChimUv;\n` +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             float chNLen = length(vChimWorldNormal);
+             vec3 chN = chNLen > 1e-4 ? (vChimWorldNormal / chNLen) : vec3(0.0, 1.0, 0.0);
+             if (!gl_FrontFacing) chN = -chN;${bodyGlsl}
+             float chSnowCov = 0.0;
+             if (uSnowAmount > 0.001) {
+               float chDrift = 0.62 + 0.38 * (sin(vChimWorldPos.x * 1.7 + vChimWorldPos.z * 1.5) * 0.5 + 0.5);
+               float chUp = smoothstep(0.50, 0.88, chN.y);
+               chSnowCov = clamp(chUp * chDrift * uSnowAmount, 0.0, 0.94);
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.933, 0.957, 0.984), chSnowCov);
+             }
+             if (uRainWet > 0.001) {
+               diffuseColor.rgb *= mix(1.0, 0.78, uRainWet * (1.0 - chSnowCov));
+             }`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             roughnessFactor = clamp(roughnessFactor + chRoughDelta, 0.24, 0.98);
+             if (chSnowCov > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.86, chSnowCov);
+             }
+             if (uRainWet > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.28, uRainWet * 0.65 * (1.0 - chSnowCov));
+             }`
           );
     };
   }

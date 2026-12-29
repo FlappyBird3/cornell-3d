@@ -657,6 +657,7 @@ export class CampusHUD {
       passportPill: byId('loc-passport-pill'),
       passportToast: byId('passport-toast'),
       passportToastCode: byId('passport-toast-code'),
+      passportToastKicker: byId('passport-toast-kicker'),
       passportToastTitle: byId('passport-toast-title'),
       passportToastSub: byId('passport-toast-sub'),
       passportToastFill: byId('passport-toast-fill'),
@@ -811,10 +812,12 @@ export class CampusHUD {
   _setSettingsOpen(open) {
     const { settingsDrawer, settingsBtn } = this._el;
     if (!open) this._blurInsideModal(settingsDrawer);
+    if (open) this._clearPassportToast();
     settingsDrawer.style.display = open ? 'block' : 'none';
     settingsBtn.classList.toggle('open', open);
     settingsBtn.setAttribute('aria-expanded', String(open));
     document.body.classList.toggle('settings-open', open);
+    this._syncHudAnchors();
   }
 
   _initCompass() {
@@ -1027,10 +1030,12 @@ export class CampusHUD {
       }
     }
     this._syncHudAnchors();
-    window.addEventListener('resize', () => {
+    const onViewportResize = () => {
       this._syncHudAnchors();
       this._syncTourAnchor();
-    });
+    };
+    window.addEventListener('resize', onViewportResize);
+    window.addEventListener('orientationchange', onViewportResize);
   }
 
   _syncTourAnchor() {
@@ -1044,15 +1049,18 @@ export class CampusHUD {
     const { missionCard, telBadge, chimesToast, locCard, campusChat, flyoverPill } = this._el;
     if (missionCard && missionCard.offsetHeight > 0) {
       const mBottom = `${Math.ceil(missionCard.getBoundingClientRect().bottom)}px`;
+      document.body.style.setProperty('--mission-bottom', mBottom);
       if (telBadge) telBadge.style.setProperty('--mission-bottom', mBottom);
       if (chimesToast) chimesToast.style.setProperty('--mission-bottom', mBottom);
     }
-    if (telBadge && chimesToast && telBadge.offsetHeight > 0) {
+    if (telBadge && telBadge.offsetHeight > 0) {
       const tBottom = `${Math.ceil(telBadge.getBoundingClientRect().bottom)}px`;
-      chimesToast.style.setProperty('--telemetry-bottom', tBottom);
+      document.body.style.setProperty('--telemetry-bottom', tBottom);
+      chimesToast?.style.setProperty('--telemetry-bottom', tBottom);
     }
     if (locCard && locCard.offsetHeight > 0) {
       const lBottom = `${Math.ceil(locCard.getBoundingClientRect().bottom)}px`;
+      document.body.style.setProperty('--loc-bottom', lBottom);
       campusChat?.style.setProperty('--loc-bottom', lBottom);
       chimesToast?.style.setProperty('--loc-bottom', lBottom);
       flyoverPill?.style.setProperty('--loc-bottom', lBottom);
@@ -3236,6 +3244,10 @@ export class CampusHUD {
     if (this._el.tourProgressFill) {
       this._setStyle('tourProgressFill', 'transform', 'scaleX(0)');
     }
+    this._syncTourAnchor();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => this._syncTourAnchor());
+    }
   }
 
   nextTourStop() {
@@ -3257,10 +3269,12 @@ export class CampusHUD {
     this._tourAutoElapsed = 0;
     this._tourTargetPitch = null;
     document.body.classList.remove('tour-active');
+    document.body.style.removeProperty('--tour-top');
     this._el.tourBtn?.classList.remove('active');
     this._el.tourBtn?.setAttribute('aria-pressed', 'false');
     if (this._el.tourCard) this._el.tourCard.style.display = 'none';
     this._syncTourAutoUI();
+    this._syncHudAnchors();
   }
 
   toggleTourPause() {
@@ -3795,7 +3809,7 @@ export class CampusHUD {
       this._syncPostFxUI();
       this._closeAllModals();
       this._el.toast?.classList.remove('show');
-      this._el.passportToast?.classList.remove('show');
+      this._clearPassportToast();
       document.getElementById('center-banner')?.classList.remove('show');
       if (this._el.interactPrompt) this._el.interactPrompt.style.display = 'none';
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -5348,14 +5362,33 @@ export class CampusHUD {
     this._showPassportToast(stamp);
   }
 
+  _clearPassportToast() {
+    clearTimeout(this._passportToastTimer);
+    this._passportToastTimer = null;
+    this._el?.passportToast?.classList.remove('show', 'milestone', 'complete');
+  }
+
   _showPassportToast(stamp) {
-    if (this.photoMode || !this._el?.passportToast) return;
+    if (this.photoMode || document.body.classList.contains('settings-open') || !this._el?.passportToast) return;
     const count = this._getPassportCount();
     const total = PASSPORT_STAMPS.length;
+    const isComplete = count >= total;
+    const isMilestone = !isComplete && (count === 4 || count === 8);
     const { passportToast, passportToastFill } = this._el;
     this._setText('passportToastCode', stamp.code);
+    this._setText(
+      'passportToastKicker',
+      isComplete
+        ? `PASSPORT COMPLETE · ${count}/${total}`
+        : (isMilestone ? `MILESTONE · ${count}/${total} STAMPS` : 'PASSPORT STAMPED')
+    );
     this._setText('passportToastTitle', stamp.name);
-    this._setText('passportToastSub', `${count}/${total} CAMPUS STAMPS · ${stamp.precinct.toUpperCase()}`);
+    this._setText(
+      'passportToastSub',
+      isComplete
+        ? `ALL ${total} LANDMARKS STAMPED · KEEPSAKE READY`
+        : `${count}/${total} CAMPUS STAMPS · ${stamp.precinct.toUpperCase()}`
+    );
     if (passportToastFill) {
       passportToastFill.style.transition = 'none';
       passportToastFill.style.transform = `scaleX(${Math.max(0, (count - 1) / total)})`;
@@ -5363,11 +5396,17 @@ export class CampusHUD {
       passportToastFill.style.transition = '';
       passportToastFill.style.transform = `scaleX(${count / total})`;
     }
-    passportToast.classList.remove('show');
+    passportToast.classList.remove('show', 'milestone', 'complete');
+    passportToast.classList.toggle('milestone', isMilestone);
+    passportToast.classList.toggle('complete', isComplete);
     void passportToast.offsetWidth;
     passportToast.classList.add('show');
     clearTimeout(this._passportToastTimer);
-    this._passportToastTimer = setTimeout(() => passportToast.classList.remove('show'), 4000);
+    const durationMs = isComplete ? 5400 : (isMilestone ? 4600 : 4000);
+    this._passportToastTimer = setTimeout(() => {
+      passportToast.classList.remove('show');
+      this._passportToastTimer = null;
+    }, durationMs);
   }
 
   openPassportModal() {

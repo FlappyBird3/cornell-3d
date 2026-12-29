@@ -5010,6 +5010,14 @@ export function buildRegion(ctx) {
     beebe.add(gazebo);
 
     // 3. Beebe Lake Dry-Shore Overlook Decks (north shore facing south + south shore facing north)
+    const brassTrimMat = new THREE.MeshStandardMaterial({ color: 0xb68b44, roughness: 0.36, metalness: 0.72 });
+    const ovShoeGeo = new THREE.BoxGeometry(0.16, 0.08, 0.16);
+    const ovLanternLensGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.18, 8);
+    const ovLanternCapGeo = new THREE.ConeGeometry(0.16, 0.11, 8);
+    const ovLanternHaloGeo = new THREE.SphereGeometry(0.32, 8, 6);
+    const ovCompassRingGeo = new THREE.CylinderGeometry(0.56, 0.58, 0.016, 16);
+    const ovCompassDiscGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.02, 16);
+    const ovCompassRayGeo = new THREE.BoxGeometry(0.76, 0.014, 0.045);
     const overlooks = [
       { ox: 586, oz: -474, rotY: 0 },        // North shore overlook facing south across Beebe Lake
       { ox: 590, oz: -328, rotY: Math.PI },  // South shore overlook facing north across Beebe Lake
@@ -5027,7 +5035,25 @@ export function buildRegion(ctx) {
       deck.rotation.y = ov.rotY;
       addBox(deck, 7.2, 4.4, 4.2, mat.llenroc, 0, -2.1, 0, true);
       addBox(deck, 7.5, 0.24, 4.5, mat.timber, 0, 0.16, 0, true);
-      // Cedar deck plank relief battens, bronze overlook plaque & grounded stone corner bollards
+      // Chamfered timber fascia trim boards wrapping the overlook deck perimeter
+      addBox(deck, 7.62, 0.18, 0.07, mat.timberWarm, 0, 0.17, 2.28, false);
+      addBox(deck, 7.62, 0.18, 0.07, mat.timberWarm, 0, 0.17, -2.28, false);
+      addBox(deck, 0.07, 0.18, 4.62, mat.timberWarm, -3.78, 0.17, 0, false);
+      addBox(deck, 0.07, 0.18, 4.62, mat.timberWarm, 3.78, 0.17, 0, false);
+      // Flush brass trail-compass medallion inlaid at deck center (0, 0.285, 0.45)
+      const cRing = new THREE.Mesh(ovCompassRingGeo, mat.darkBronze);
+      cRing.position.set(0, 0.285, 0.45);
+      deck.add(cRing);
+      const cDisc = new THREE.Mesh(ovCompassDiscGeo, brassTrimMat);
+      cDisc.position.set(0, 0.288, 0.45);
+      deck.add(cDisc);
+      for (let ri = 0; ri < 4; ri++) {
+        const cRay = new THREE.Mesh(ovCompassRayGeo, mat.darkBronze);
+        cRay.position.set(0, 0.294, 0.45);
+        cRay.rotation.y = (ri * Math.PI) / 4;
+        deck.add(cRay);
+      }
+      // Cedar deck plank relief battens, bronze overlook plaque & grounded stone corner bollards with warm cap lanterns
       for (let pz = -1.8; pz <= 1.8; pz += 0.72) {
         addBox(deck, 7.36, 0.03, 0.08, mat.timberWarm, 0, 0.295, pz, false);
       }
@@ -5036,11 +5062,24 @@ export function buildRegion(ctx) {
       for (const sx of [-3.35, 3.35]) {
         addCyl(deck, 0.2, 0.24, 0.92, 8, mat.llenroc, sx, 0.64, -1.95, true);
         addCyl(deck, 0.22, 0.22, 0.09, 8, mat.steel, sx, 1.13, -1.95, false);
+        addCyl(deck, 0.12, 0.14, 0.05, 8, mat.darkBronze, sx, 1.20, -1.95, false);
+        const bLens = new THREE.Mesh(ovLanternLensGeo, mat.lampGlobe);
+        bLens.position.set(sx, 1.31, -1.95);
+        deck.add(bLens);
+        const bCap = new THREE.Mesh(ovLanternCapGeo, mat.darkBronze);
+        bCap.position.set(sx, 1.44, -1.95);
+        deck.add(bCap);
+        const bHalo = new THREE.Mesh(ovLanternHaloGeo, mat.warmHalo);
+        bHalo.position.set(sx, 1.32, -1.95);
+        deck.add(bHalo);
       }
       addBox(deck, 7.2, 0.1, 0.1, mat.timberWarm, 0, 1.24, 2.08, false);
       addBox(deck, 7.2, 0.07, 0.07, mat.steel, 0, 0.74, 2.08, false);
       for (const rx of [-3.3, -1.65, 0, 1.65, 3.3]) {
         addBox(deck, 0.08, 1.06, 0.08, mat.weatherSteel, rx, 0.7, 2.08, false);
+        const shoe = new THREE.Mesh(ovShoeGeo, mat.darkBronze);
+        shoe.position.set(rx, 0.32, 2.08);
+        deck.add(shoe);
       }
       for (const bx of [-1.85, 1.85]) {
         addBox(deck, 1.9, 0.08, 0.5, mat.timberWarm, bx, 0.72, -0.8, true);
@@ -5082,6 +5121,22 @@ export function buildRegion(ctx) {
       addBox(japes, 8.6, 0.07, 0.07, mat.steel, 0, 0.74, 2.62, false);
       for (const rx of [-4.0, -2.0, 0, 2.0, 4.0]) {
         addBox(japes, 0.08, 1.06, 0.08, mat.weatherSteel, rx, 0.7, 2.62, false);
+        const jShoe = new THREE.Mesh(ovShoeGeo, mat.darkBronze);
+        jShoe.position.set(rx, 0.32, 2.62);
+        japes.add(jShoe);
+      }
+      // 2 warm bollard cap lanterns crowning the outer Japes Lodge railing posts (-4.0, 2.62) & (4.0, 2.62)
+      for (const lx of [-4.0, 4.0]) {
+        addCyl(japes, 0.11, 0.13, 0.06, 8, mat.darkBronze, lx, 1.32, 2.62, false);
+        const jLens = new THREE.Mesh(ovLanternLensGeo, mat.lampGlobe);
+        jLens.position.set(lx, 1.44, 2.62);
+        japes.add(jLens);
+        const jCap = new THREE.Mesh(ovLanternCapGeo, mat.darkBronze);
+        jCap.position.set(lx, 1.57, 2.62);
+        japes.add(jCap);
+        const jHalo = new THREE.Mesh(ovLanternHaloGeo, mat.warmHalo);
+        jHalo.position.set(lx, 1.45, 2.62);
+        japes.add(jHalo);
       }
 
       // Timber sawhorse canoe rack holding two stylized 4.2m canoes (Carnelian red & crisp white)
@@ -5103,10 +5158,38 @@ export function buildRegion(ctx) {
         japes.add(canoe);
       }
 
-      // Lakeside bench & period lamp post on the east half of the landing
+      // Lakeside bench, slatted timber lounge table, heritage lectern plaque & period lamp post on east half
       addBox(japes, 2.0, 0.08, 0.5, mat.timberWarm, 2.5, 0.72, -1.2, true);
       addBox(japes, 2.0, 0.38, 0.06, mat.timberWarm, 2.5, 1.0, -1.44, true);
       for (const sxB of [-0.82, 0.82]) addBox(japes, 0.08, 0.5, 0.52, mat.darkBronze, 2.5 + sxB, 0.48, -1.22, false);
+      // Slatted timber picnic/lounge table beside the east bench
+      {
+        const tbl = new THREE.Group();
+        tbl.position.set(2.5, 0.28, 0.35);
+        for (const tzOff of [-0.26, -0.09, 0.09, 0.26]) {
+          addBox(tbl, 1.65, 0.045, 0.14, mat.timberWarm, 0, 0.72, tzOff, true);
+        }
+        for (const txOff of [-0.62, 0.62]) {
+          addBox(tbl, 0.07, 0.70, 0.07, mat.darkBronze, txOff, 0.35, -0.26, false);
+          addBox(tbl, 0.07, 0.70, 0.07, mat.darkBronze, txOff, 0.35, 0.26, false);
+          addBox(tbl, 0.07, 0.06, 0.60, mat.darkBronze, txOff, 0.22, 0, false);
+        }
+        japes.add(tbl);
+      }
+      // Weathered-bronze interpretive Boathouse heritage lectern plaque at (2.8, 0.28, 1.85)
+      {
+        const jLec = new THREE.Group();
+        jLec.position.set(2.8, 0.28, 1.85);
+        for (const px of [-0.42, 0.42]) {
+          addBox(jLec, 0.16, 0.04, 0.16, mat.darkBronze, px, 0.02, 0, false);
+          addCyl(jLec, 0.035, 0.042, 0.86, 6, mat.darkBronze, px, 0.45, 0, false);
+        }
+        const jPlaque = makeSignPanel(1.22, 0.44, 'JAPES LODGE · BEEBE LAKE BOATHOUSE', '#2b241c', '#ebd39b', 384, 96, mat.darkBronze);
+        jPlaque.position.set(0, 0.92, 0);
+        jPlaque.rotation.x = -0.45;
+        jLec.add(jPlaque);
+        japes.add(jLec);
+      }
       addLampPost(japes, 3.85, 0.28, -2.1, 3.8);
 
       // Coiled mooring rope & crossed wooden canoe paddles leaning against the Japes Lodge canoe rack
@@ -5580,10 +5663,34 @@ export function buildRegion(ctx) {
         }
       }
 
-      // Stone corner piers at bridge entry
+      // Stone corner piers at bridge entry crowned with warm bronze cap lanterns (ty+2.02)
+      const pierCagePostGeo = new THREE.BoxGeometry(0.032, 0.34, 0.032);
+      const pierLanternCoreGeo = new THREE.CylinderGeometry(0.11, 0.10, 0.28, 8);
+      const pierLanternCapGeo = new THREE.ConeGeometry(0.24, 0.16, 4);
+      const pierLanternHaloGeo = new THREE.SphereGeometry(0.42, 8, 6);
       for (const dz of [-2.4, 2.4]) {
-        addBox(overlook, 0.95, 1.65, 0.95, mat.llenroc, tx - side * 2.1, ty + 1.0, tz + dz, true);
-        addBox(overlook, 1.15, 0.2, 1.15, mat.limestone, tx - side * 2.1, ty + 1.9, tz + dz, true);
+        const px = tx - side * 2.1;
+        const pz = tz + dz;
+        addBox(overlook, 0.95, 1.65, 0.95, mat.llenroc, px, ty + 1.0, pz, true);
+        addBox(overlook, 1.15, 0.2, 1.15, mat.limestone, px, ty + 1.9, pz, true);
+        addBox(overlook, 0.38, 0.06, 0.38, mat.darkBronze, px, ty + 2.03, pz, false);
+        for (const ox of [-0.13, 0.13]) {
+          for (const oz of [-0.13, 0.13]) {
+            const cp = new THREE.Mesh(pierCagePostGeo, mat.darkBronze);
+            cp.position.set(px + ox, ty + 2.23, pz + oz);
+            overlook.add(cp);
+          }
+        }
+        const core = new THREE.Mesh(pierLanternCoreGeo, mat.lampGlobe);
+        core.position.set(px, ty + 2.23, pz);
+        overlook.add(core);
+        const halo = new THREE.Mesh(pierLanternHaloGeo, mat.warmHalo);
+        halo.position.set(px, ty + 2.25, pz);
+        overlook.add(halo);
+        const pCap = new THREE.Mesh(pierLanternCapGeo, mat.darkBronze);
+        pCap.position.set(px, ty + 2.47, pz);
+        pCap.rotation.y = Math.PI / 4;
+        overlook.add(pCap);
       }
 
       // Brushed non-corrosive aluminum 3-rail safety fencing wrapping falls-facing (+Z) AND outer gorge (±X) edges
@@ -5612,12 +5719,16 @@ export function buildRegion(ctx) {
         balusterPositions.push([tx + side * 2.62, ty + 0.88, tz + bzOff]);
       }
 
-      // Overlook bench & period lamp post
+      // Overlook bench (with timber armrest caps) & period lamp post
       const b = new THREE.Group();
       b.position.set(tx + side * 0.6, ty + 0.36, tz - 1.6);
       addBox(b, 1.9, 0.08, 0.5, mat.timberWarm, 0, 0.46, 0, true);
       addBox(b, 1.9, 0.4, 0.06, mat.timberWarm, 0, 0.75, -0.24, true);
-      for (const sx of [-0.8, 0.8]) addBox(b, 0.08, 0.52, 0.55, mat.darkBronze, sx, 0.24, -0.02, false);
+      for (const sx of [-0.8, 0.8]) {
+        addBox(b, 0.08, 0.52, 0.55, mat.darkBronze, sx, 0.24, -0.02, false);
+        addBox(b, 0.05, 0.20, 0.05, mat.darkBronze, sx, 0.58, 0.18, false);
+        addBox(b, 0.10, 0.048, 0.54, mat.timberWarm, sx, 0.69, -0.02, false);
+      }
       overlook.add(b);
       addLampPost(overlook, tx + side * 2.1, ty + 0.36, tz - 2.3, 3.9);
 
@@ -5632,6 +5743,7 @@ export function buildRegion(ctx) {
           const sH = Math.max(0.8, sTop - sBot);
           addBox(overlook, 3.4, 0.16, 0.58, mat.bluestone, tx, sTop - 0.08, sz, true);
           addBox(overlook, 3.3, sH, 0.56, mat.llenroc, tx, sBot + sH / 2, sz, false);
+          addBox(overlook, 3.42, 0.024, 0.055, mat.darkBronze, tx, sTop + 0.012, sz - 0.26, false);
         }
       }
     }

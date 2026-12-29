@@ -16,6 +16,7 @@ function hasCustomShaderHook(mat) {
     mat.userData?.keepWetness ||
     mat.userData?.keepShaderHook ||
     mat.userData?.customShader ||
+    mat.userData?.shader ||
     mat.userData?.shaderUniforms ||
     mat.userData?.uniforms ||
     Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ||
@@ -80,6 +81,8 @@ function canBakeColor(mat, geometry, obj) {
     mat.toneMapped === false ||
     mat.userData?.keepPBR ||
     mat.userData?.keepWetness ||
+    mat.userData?.keepShaderHook ||
+    mat.userData?.customShader ||
     mat.userData?.nightEmitter ||
     obj?.userData?.keepPBR ||
     obj?.userData?.keepWetness ||
@@ -119,6 +122,7 @@ function canBakeColor(mat, geometry, obj) {
 }
 
 function getSharedBakedLambert(mat) {
+  if (hasCustomShaderHook(mat)) return mat;
   const polyOffset = mat.polygonOffset ? 1 : 0;
   const keyParts = [
     mat.type,
@@ -530,7 +534,7 @@ export function optimizeStaticGroup(
     const wasConverted = mat !== obj.material;
     if (wasConverted) fastMatteConverted++;
     let bakeColor = null;
-    if (canBakeColor(mat, obj.geometry, obj)) {
+    if (!preserveShader && canBakeColor(mat, obj.geometry, obj)) {
       bakeColor = mat.color;
       mat = getSharedBakedLambert(mat);
       colorBaked++;
@@ -669,7 +673,9 @@ export function optimizeStaticGroup(
       c.mat.normalMap ||
       c.mat.roughnessMap ||
       c.mat.metalnessMap ||
-      hasCustomShaderHook(c.mat)
+      hasCustomShaderHook(c.mat) ||
+      c.obj.userData?.keepShaderHook ||
+      c.obj.userData?.customShader
     );
 
     try {

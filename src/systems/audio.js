@@ -272,6 +272,11 @@ export class AudioEngine {
     this.passingBusFilter = null;
     this.passingBusGain = null;
     this._lastPassingBusTarget = 0;
+    this.passingBusRumbleOsc = null;
+    this.passingBusRumbleHarmOsc = null;
+    this.passingBusRumbleFilter = null;
+    this.passingBusRumbleGain = null;
+    this._lastPassingBusRumbleTarget = 0;
     this._passingBusIdx = -1;
     this._passingBusDist = 0;
     this._busWasDwelling = new Uint8Array(4);
@@ -618,6 +623,27 @@ export class AudioEngine {
       .connect(this.masterGain);
     this.passingBusSrc.start();
 
+    // 4f-ii. Proximity TCAT bus low-frequency diesel engine rumble (fundamental + soft 2nd harmonic -> ~140 Hz lowpass -> <= 0.024)
+    this.passingBusRumbleOsc = this.ctx.createOscillator();
+    this.passingBusRumbleOsc.type = 'triangle';
+    this.passingBusRumbleOsc.frequency.value = 46;
+    this.passingBusRumbleHarmOsc = this.ctx.createOscillator();
+    this.passingBusRumbleHarmOsc.type = 'sine';
+    this.passingBusRumbleHarmOsc.frequency.value = 92;
+    const rumbleHarmMix = this.ctx.createGain();
+    rumbleHarmMix.gain.value = 0.42;
+    this.passingBusRumbleFilter = this.ctx.createBiquadFilter();
+    this.passingBusRumbleFilter.type = 'lowpass';
+    this.passingBusRumbleFilter.frequency.value = 140;
+    this.passingBusRumbleFilter.Q.value = 1.2;
+    this.passingBusRumbleGain = this.ctx.createGain();
+    this.passingBusRumbleGain.gain.value = 0;
+    this.passingBusRumbleOsc.connect(this.passingBusRumbleFilter);
+    this.passingBusRumbleHarmOsc.connect(rumbleHarmMix).connect(this.passingBusRumbleFilter);
+    this.passingBusRumbleFilter.connect(this.passingBusRumbleGain).connect(this.masterGain);
+    this.passingBusRumbleOsc.start();
+    this.passingBusRumbleHarmOsc.start();
+
     // 5. Reusable McGraw Tower distance-reactive acoustic echo bus (0.26s + 0.41s valley tail)
     this.chimeEchoIn = this.ctx.createGain();
     this.chimeEchoIn.gain.value = 1.0;
@@ -815,6 +841,8 @@ export class AudioEngine {
         if (this.gorgeGain) this._smoothParam(this.gorgeGain.gain, 0, now, 0.04);
         if (this.passingBusGain) this._smoothParam(this.passingBusGain.gain, 0, now, 0.04);
         this._lastPassingBusTarget = 0;
+        if (this.passingBusRumbleGain) this._smoothParam(this.passingBusRumbleGain.gain, 0, now, 0.04);
+        this._lastPassingBusRumbleTarget = 0;
         this._soundscapeState.weights.passingBus = 0;
         if (this.gorgeEchoWet) this._smoothParam(this.gorgeEchoWet.gain, 0, now, 0.04);
         this._soundscapeState.gorgeEchoWet = 0;
@@ -1379,31 +1407,69 @@ export class AudioEngine {
     this._playSparkle(Math.min(4200, freq * 4), now, 0.14, 0.05, this.masterGain);
   }
 
-  playCheckpoint(step = 1, aheadOfPar = null, isFinalApproach = false) {
+  playCheckpoint(step = 1, aheadOfPar = null, isFinalApproach = false, totalSteps = null) {
     if (!this._ensure()) return;
-    const f = CHECKPOINT_LADDER[Math.max(0, Math.min(CHECKPOINT_LADDER.length - 1, Math.floor(step) - 1))];
+    const safeStep = Number.isFinite(step) ? Math.max(1, Math.floor(step)) : 1;
+    const f = CHECKPOINT_LADDER[Math.max(0, Math.min(CHECKPOINT_LADDER.length - 1, safeStep - 1))];
+    const progress = (Number.isFinite(totalSteps) && totalSteps > 1)
+      ? Math.max(0, Math.min(1, safeStep / totalSteps))
+      : Math.max(0, Math.min(1, (safeStep - 1) / Math.max(1, CHECKPOINT_LADDER.length - 1)));
+    const brightness = 0.78 + 0.34 * progress;
+    const now = this.ctx.currentTime;
+    const echoDest = this.chimeEchoIn || this.masterGain;
+
     this._playBellStrike(f);
-    let sparkleAt = 0.42;
+
     if (aheadOfPar === true) {
-      sparkleAt = 0.22;
+      // Bright G-major triad + major-9th shimmer for ahead-of-par pace
       this.playChimes([
-        { freq: f, dur: 0.11, vel: 0.96 },
-        { freq: f * 1.25, dur: 0.11, vel: 0.92 },
-        { freq: f * 1.5, dur: 0.24, vel: 1.02 },
-      ], 0.88);
+        { freq: f, dur: 0.10, vel: 0.94 },
+        { freq: f * 1.25, dur: 0.10, vel: 0.92 },
+        { freq: f * 1.5, dur: 0.22, vel: 1.00 },
+      ], 0.86);
+      const maj9Vol = Math.min(0.055, 0.042 * brightness);
+      this._playSparkle(Math.min(4800, f * 2.25), now + 0.20, isFinalApproach ? 0.56 : 0.38, maj9Vol, echoDest);
+      this._playSparkle(Math.min(4800, f * 3.0), now + 0.25, 0.28, Math.min(0.036, 0.026 * brightness), this.masterGain);
     } else if (aheadOfPar === false) {
-      sparkleAt = 0.14;
+      // Encouraging warm suspended-4th-to-5th resolution when behind par
       this.playChimes([
-        { freq: f, dur: 0.14, vel: 0.86 },
-        { freq: f * 1.5, dur: 0.22, vel: 0.80 },
-      ], 0.78);
+        { freq: f, dur: 0.11, vel: 0.84 },
+        { freq: f * (4 / 3), dur: 0.11, vel: 0.82 },
+        { freq: f * 1.5, dur: 0.24, vel: 0.90 },
+      ], 0.80);
     } else {
-      this.playChimes([f, f * 1.5], 0.85);
+      this.playChimes([
+        { freq: f, dur: 0.13, vel: 0.88 },
+        { freq: f * 1.5, dur: 0.24, vel: 0.92 },
+      ], 0.84);
     }
-    if (aheadOfPar === true || isFinalApproach) {
-      // A fifth above the closing chime
-      this._playSparkle(f * 2.25, this.ctx.currentTime + sparkleAt + 0.09, isFinalApproach ? 0.6 : 0.35, 0.06, this.chimeEchoIn || this.masterGain);
-      this._playSparkle(f * 2.25, this.ctx.currentTime + sparkleAt + 0.09, isFinalApproach ? 0.6 : 0.35, 0.05, this.masterGain);
+
+    // Soft octave-fifth bronze overtone bloom scaled by progression toward the finish gate
+    const bloomVol = Math.min(0.038, 0.024 * brightness);
+    this._playSparkle(Math.min(4200, f * 2.0), now + 0.06, 0.42, bloomVol, echoDest);
+    this._playSparkle(Math.min(4600, f * 3.0), now + 0.11, 0.34, bloomVol * 0.65, echoDest);
+
+    if (isFinalApproach) {
+      // Resonant low-fifth bass anchor + crisp high bell shimmer announcing the final gate
+      const bassFreqs = [f * 0.5, f * 0.75];
+      for (let b = 0; b < bassFreqs.length; b++) {
+        const bf = bassFreqs[b];
+        if (!Number.isFinite(bf) || bf <= 20) continue;
+        const osc = this.ctx.createOscillator();
+        osc.type = b === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(bf, now);
+        const g = this.ctx.createGain();
+        const peak = b === 0 ? 0.052 : 0.032;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(peak, now + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
+        osc.connect(g).connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 0.72);
+      }
+      const shimmerAt = now + (aheadOfPar === true ? 0.30 : 0.24);
+      this._playSparkle(Math.min(4800, f * 2.25), shimmerAt, 0.62, 0.048, echoDest);
+      this._playSparkle(Math.min(5200, f * 4.0), shimmerAt + 0.05, 0.44, 0.032, this.masterGain);
     }
   }
 
@@ -1600,11 +1666,11 @@ export class AudioEngine {
     }
   }
 
-  // Nearest live TCAT bus: diesel hum gain/tone, Doppler and stop-arrival air brake (zero allocations unless braking)
+  // Nearest live TCAT bus: diesel hum + low-frequency engine rumble, Doppler and stop-arrival air brake (zero allocations unless braking)
   _updatePassingBus(playerPos, dt, now, drivingBus) {
     const buses = globalThis.__CORNELL_BUSES__;
     if (!this.passingBusGain || !buses) return;
-    const muted = drivingBus || this._altAboveGround > 35;
+    const muted = drivingBus || this._altAboveGround > 35 || !this.enabled;
     let nearest = -1;
     let minDist = 58;
     for (let i = 0; i < buses.length; i++) {
@@ -1621,8 +1687,11 @@ export class AudioEngine {
     }
 
     let weight = 0;
+    let rumbleTarget = 0;
     if (nearest >= 0 && !muted) {
-      const speedNorm = Math.min(1, buses[nearest].speed / 8.5);
+      const nearestBus = buses[nearest];
+      const isDwelling = Boolean(nearestBus.dwelling);
+      const speedNorm = Math.min(1, Math.max(0, (nearestBus.speed || 0) / 8.5));
       const prox = 1 - minDist / 58;
       weight = prox * prox * (0.55 + 0.45 * speedNorm);
       this._smoothParam(this.passingBusFilter.frequency, 90 + 120 * (0.35 * prox + 0.65 * speedNorm), now, 0.18);
@@ -1633,6 +1702,24 @@ export class AudioEngine {
         rate = 343 / (343 + recede * 3);
       }
       this._smoothParam(this.passingBusSrc.playbackRate, rate, now, 0.2);
+
+      // Low-frequency diesel oscillator pair: drops smoothly to a ~38 Hz idle thrum when dwelling at a stop
+      if (this.passingBusRumbleOsc && this.passingBusRumbleHarmOsc && this.passingBusRumbleFilter) {
+        const rumbleFreq = isDwelling
+          ? 38
+          : Math.max(34, Math.min(76, (42 + 20 * speedNorm) * rate));
+        const rumbleCutoff = isDwelling
+          ? (115 + 25 * prox)
+          : (120 + 45 * (0.4 * prox + 0.6 * speedNorm));
+        const rumbleWeight = isDwelling
+          ? prox * prox * 0.62
+          : prox * prox * (0.48 + 0.52 * speedNorm);
+        this._smoothParam(this.passingBusRumbleOsc.frequency, rumbleFreq, now, 0.18);
+        this._smoothParam(this.passingBusRumbleHarmOsc.frequency, rumbleFreq * 2, now, 0.18);
+        this._smoothParam(this.passingBusRumbleFilter.frequency, rumbleCutoff, now, 0.18);
+        rumbleTarget = Math.min(0.024, 0.024 * rumbleWeight);
+      }
+
       this._passingBusIdx = nearest;
       this._passingBusDist = minDist;
     } else {
@@ -1643,6 +1730,10 @@ export class AudioEngine {
       this._smoothParam(this.passingBusGain.gain, target, now, 0.2);
     }
     this._lastPassingBusTarget = target;
+    if (this.passingBusRumbleGain && (rumbleTarget > 0 || this._lastPassingBusRumbleTarget > 0)) {
+      this._smoothParam(this.passingBusRumbleGain.gain, rumbleTarget, now, 0.22);
+    }
+    this._lastPassingBusRumbleTarget = rumbleTarget;
     this._soundscapeState.weights.passingBus = weight;
   }
 

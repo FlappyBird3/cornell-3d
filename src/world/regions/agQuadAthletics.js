@@ -2081,7 +2081,107 @@ export function buildRegion(ctx) {
     addPlanter(gatePlaza, 2.4, gateGy(2.4, pz), pz, 1.5, 1.5, mats.limestone, mats.soil, mats.foliage);
   }
   for (const bz of [-5.6, 5.6]) {
-    addBench(gatePlaza, -1.8, gateGy(-1.8, bz), bz, Math.PI / 2, mats.wood, mats.jetBlack);
+    const by = gateGy(-1.8, bz);
+    addBench(gatePlaza, -1.8, by, bz, Math.PI / 2, mats.wood, mats.jetBlack);
+    // Bronze backrest/armrest end-frames & recessed warm under-bench glow strip
+    for (const endOff of [-0.88, 0.88]) {
+      placeMesh(gatePlaza, new THREE.BoxGeometry(0.48, 0.045, 0.055), mats.bronze, -1.8, by + 0.72, bz + endOff, false);
+      placeMesh(gatePlaza, new THREE.BoxGeometry(0.05, 0.24, 0.05), mats.bronze, -1.58, by + 0.60, bz + endOff, false);
+      placeMesh(gatePlaza, new THREE.BoxGeometry(0.05, 0.42, 0.05), mats.bronze, -2.02, by + 0.72, bz + endOff, false);
+    }
+    placeMesh(gatePlaza, new THREE.BoxGeometry(0.036, 0.028, 1.66), mats.warmLamp, -1.62, by + 0.44, bz, false);
+  }
+  // Flush circular cast-bronze & limestone 'SCHOELLKOPF · 1915' concourse medallion at local (-0.9, 0)
+  {
+    const mx = -0.9;
+    const mz = 0;
+    const my = gateGy(mx, mz) + 0.135;
+    const med = new THREE.Group();
+    med.position.set(mx, my, mz);
+    med.rotation.set(
+      Math.atan2(gateGy(mx, mz - 0.8) - gateGy(mx, mz + 0.8), 1.6),
+      0,
+      Math.atan2(gateGy(mx + 0.8, mz) - gateGy(mx - 0.8, mz), 1.6)
+    );
+    placeMesh(med, new THREE.CylinderGeometry(1.18, 1.24, 0.04, 24), mats.limestone, 0, -0.012, 0, false);
+    placeMesh(med, new THREE.CylinderGeometry(1.02, 1.04, 0.022, 24), mats.bronze, 0, 0.008, 0, false);
+    const medSignMat = registerSign('SCHOELLKOPF · 1915', '#3b2c1d', '#edd39a', 512, 512, 0.2);
+    const medDisc = new THREE.Mesh(new THREE.CircleGeometry(0.84, 24), medSignMat);
+    medDisc.rotation.x = -Math.PI / 2;
+    medDisc.position.y = 0.021;
+    med.add(medDisc);
+    gatePlaza.add(med);
+  }
+  // Paired carved limestone heritage bollards with catenary bronze chains flanking outer plaza corners (z=+-7.2, x=-3.6..1.8)
+  {
+    const hbFootGeo = new THREE.BoxGeometry(0.46, 0.65, 0.46);
+    const hbShaftGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.94, 8);
+    const hbCollarGeo = new THREE.CylinderGeometry(0.175, 0.175, 0.08, 8);
+    const hbCapGeo = new THREE.SphereGeometry(0.155, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const hbXs = [-3.6, -0.9, 1.8];
+    for (const hz of [-7.2, 7.2]) {
+      const hYs = hbXs.map((hx) => gateGy(hx, hz) + 0.12);
+      for (let i = 0; i < hbXs.length; i++) {
+        const hx = hbXs[i];
+        const hy = hYs[i];
+        placeMesh(gatePlaza, hbFootGeo, mats.graniteStep, hx, hy - 0.30, hz, false);
+        placeMesh(gatePlaza, hbShaftGeo, mats.limestone, hx, hy + 0.47, hz);
+        placeMesh(gatePlaza, hbCollarGeo, mats.warmStone, hx, hy + 0.80, hz, false);
+        placeMesh(gatePlaza, hbCapGeo, mats.bronze, hx, hy + 0.94, hz, false);
+      }
+      for (let i = 0; i < hbXs.length - 1; i++) {
+        const x0 = hbXs[i];
+        const x1 = hbXs[i + 1];
+        const y0 = hYs[i];
+        const y1 = hYs[i + 1];
+        const pts = [];
+        for (let s = 0; s <= 6; s++) {
+          const u = s / 6;
+          pts.push(new THREE.Vector3(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u + 0.78 - 0.24 * Math.sin(u * Math.PI), hz));
+        }
+        const chainMesh = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.022, 6, false),
+          mats.bronze
+        );
+        chainMesh.receiveShadow = true;
+        gatePlaza.add(chainMesh);
+      }
+    }
+  }
+  // Two dark-iron Big Red game-day program / waste-recycling kiosks at local (-3.2, +-3.0)
+  {
+    const kioskSignMat = registerSign('BIG RED · GAME DAY', '#B31B1B', '#FFFFFF', 256, 128, 0.22);
+    const kBaseGeo = new THREE.BoxGeometry(0.84, 0.56, 0.68);
+    const kBodyGeo = new THREE.BoxGeometry(0.72, 1.06, 0.56);
+    const kCapGeo = new THREE.BoxGeometry(0.80, 0.12, 0.64);
+    const kSlotGeo = new THREE.BoxGeometry(0.06, 0.12, 0.36);
+    const kSignGeo = new THREE.BoxGeometry(0.04, 0.32, 0.48);
+    for (const kz of [-3.0, 3.0]) {
+      const ky = gateGy(-3.2, kz) + 0.12;
+      placeMesh(gatePlaza, kBaseGeo, mats.graniteStep, -3.2, ky - 0.22, kz, false);
+      placeMesh(gatePlaza, kBodyGeo, mats.jetBlack, -3.2, ky + 0.55, kz);
+      placeMesh(gatePlaza, kCapGeo, mats.carnelian, -3.2, ky + 1.12, kz, false);
+      placeMesh(gatePlaza, kSlotGeo, mats.bronze, -2.84, ky + 0.86, kz, false);
+      placeMesh(gatePlaza, kSignGeo, kioskSignMat, -2.83, ky + 0.52, kz, false);
+    }
+  }
+  // Low bronze bollard cap lanterns along the granite curbing at local x=-4.0, z in [-6.4, -3.2, 3.2, 6.4]
+  {
+    const cbFootGeo = new THREE.BoxGeometry(0.38, 0.58, 0.38);
+    const cbShaftGeo = new THREE.CylinderGeometry(0.10, 0.12, 0.78, 8);
+    const cbCollarGeo = new THREE.CylinderGeometry(0.125, 0.125, 0.06, 8);
+    const cbLensGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.20, 8);
+    const cbCapGeo = new THREE.ConeGeometry(0.15, 0.10, 8);
+    const cbHaloGeo = new THREE.SphereGeometry(0.34, 8, 6);
+    for (const lz of [-6.4, -3.2, 3.2, 6.4]) {
+      const ly = gateGy(-4.0, lz) + 0.12;
+      placeMesh(gatePlaza, cbFootGeo, mats.graniteStep, -4.0, ly - 0.26, lz, false);
+      placeMesh(gatePlaza, cbShaftGeo, mats.jetBlack, -4.0, ly + 0.39, lz);
+      placeMesh(gatePlaza, cbCollarGeo, mats.bronze, -4.0, ly + 0.79, lz, false);
+      placeMesh(gatePlaza, cbLensGeo, mats.warmLamp, -4.0, ly + 0.92, lz, false);
+      placeMesh(gatePlaza, cbCapGeo, mats.bronze, -4.0, ly + 1.07, lz, false);
+      placeMesh(gatePlaza, cbHaloGeo, sconceHaloMat, -4.0, ly + 0.93, lz, false);
+    }
   }
   // Wrought-iron ticket-gate stanchion railings with instanced balusters grounded via gateGy
   const gateRailZs = [-3.45, -1.15, 1.15, 3.45];

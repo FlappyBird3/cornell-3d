@@ -766,6 +766,7 @@ async function init() {
         rainWetness: 0,
         sunShaftStrength: 0,
         lightningStrength: 0,
+        weatherTransition: 0,
       };
       return {
         drawCalls: renderer.info.render.calls,
@@ -809,6 +810,7 @@ async function init() {
           groundBounceWarmth: atmo.groundBounceWarmth ?? 0,
           lightningStrength: atmo.lightningStrength ?? 0,
           cloudDapple: atmo.cloudDapple ?? 1.0,
+          weatherTransition: atmo.weatherTransition ?? 0,
           duskEmissiveCurve: weather.getState().duskEmissiveCurve ?? 0,
         },
         framePacing: getFramePacingStats(),
@@ -941,13 +943,15 @@ async function init() {
     }
 
     // Stagger non-urgent heavy work (PMREM finalize, sector culling, shadow-map re-raster) across frames
+    // Discrete preset/season/tier changes force a shadow update once; continuous weather crossfade weights do not.
     const isTimeScrubbing = Math.abs(weather.timeHours - lastTimeHours) > 0.02;
-    const shadowUrgent =
+    const isWeatherCrossfading = Boolean(weather.isWeatherTransitioning?.());
+    const discreteStateChanged =
       (!isTimeScrubbing && weather.timePreset !== lastTimePreset) ||
       weather.weather !== lastWeather ||
       weather.season !== lastSeason ||
-      qualityTier !== lastQualityTier ||
-      frameCount <= 3;
+      qualityTier !== lastQualityTier;
+    const shadowUrgent = discreteStateChanged || frameCount <= 3;
     const pmremDue = Boolean(weather.hasPendingEnvUpdate?.());
     const deferPmrem = pmremDue && shadowUrgent && Boolean(scene.environment);
     weatherUpdateOpts.deferEnvFinalize = deferPmrem;
@@ -969,7 +973,7 @@ async function init() {
       }
     }
 
-    // Smart shadow-map updates: re-rasterize shadows in lockstep with snapped light-target steps or time/weather changes
+    // Smart shadow-map updates: re-rasterize shadows in lockstep with snapped light-target steps or discrete state changes
     const shadowTarget = weather.sun.target.position;
     const txS = shadowTarget.x;
     const tyS = shadowTarget.y;
@@ -981,7 +985,7 @@ async function init() {
     const shadowMoveDue =
       distSqS > activeQuality.shadowMoveDistSq ||
       isTimeScrubbing ||
-      weather.timePreset !== lastTimePreset;
+      (!isWeatherCrossfading && weather.timePreset !== lastTimePreset);
     const shadowForceNow = shadowUrgent || (!heavyWorkDone && distSqS > activeQuality.shadowMoveDistSq * 4.0);
     if (shadowForceNow || (shadowMoveDue && !heavyWorkDone)) {
       renderer.shadowMap.needsUpdate = true;

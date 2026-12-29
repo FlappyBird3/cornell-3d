@@ -411,13 +411,19 @@ export class PlayerController {
     this._bearTanBaseMetalness = 0.02;
     this._bearGarmentBaseRoughness = 0.78;
 
-    // Sprint-to-idle deceleration foot-plant, vehicle stop-nod & jetpack camera state (zero-GC)
+    // Sprint-to-idle deceleration foot-plant, turn-in, vehicle stop-nod & jetpack pitch/camera state (zero-GC)
     this._stopPlant = 0;
     this._stopPlantTimer = 0;
     this._stopPlantSide = 1;
     this._stopPlantCooldown = 0;
+    this._stopPlantScuffDone = false;
+    this._snapTurnTimer = 0;
+    this._snapTurnDir = 0;
+    this._sprintCornerLean = 0;
     this._stopNodCooldown = 0;
     this._wasVehicleDecel = false;
+    this._jetpackForwardBlend = 0;
+    this._jetpackPitchVel = 0;
     this._jetpackCamPitch = 0;
     this._jpShakeBlend = 0;
 
@@ -2597,11 +2603,13 @@ export class PlayerController {
     let roll = 0;
     let splayTrim = 0;
     if (isFlying) {
-      // Exhaust vectors aft (-rotX) under forward thrust and ahead (+rotX) under air-brake
-      pitch = this._isAirBraking ? 0.15 : -forward * 0.11;
+      // Exhaust vectors aft (-rotX) smoothly with hover-to-forward blend and ahead (+rotX) under air-brake
+      const fwdBlend = this._jetpackForwardBlend;
+      const revPitch = forward < 0 ? -forward * 0.05 : 0;
+      pitch = this._isAirBraking ? 0.15 : (-fwdBlend * 0.13 + revPitch);
       yawDiff = turn * 0.05;
       roll = turn * 0.12;
-      const hoverTrim = clamp(1 - this._jetpackAirspeedNorm * 4, 0, 1);
+      const hoverTrim = clamp(1 - fwdBlend * 1.35, 0, 1);
       pitch += Math.sin(t * 3.1) * 0.022 * hoverTrim;
       roll += Math.sin(t * 2.3 + 0.8) * 0.022 * hoverTrim;
       if (this._hoverLocked) {
@@ -2847,10 +2855,16 @@ export class PlayerController {
     this._stopPlant = 0;
     this._stopPlantTimer = 0;
     this._stopPlantCooldown = 0;
+    this._stopPlantScuffDone = false;
+    this._snapTurnTimer = 0;
+    this._snapTurnDir = 0;
+    this._sprintCornerLean = 0;
     this._stopNodCooldown = 0;
     this._wasVehicleDecel = false;
     this._camCollHoldTimer = 0;
     this._camCollReleaseT = 0;
+    this._jetpackForwardBlend = 0;
+    this._jetpackPitchVel = 0;
     this._jpShakeBlend = 0;
     this._hoverLocked = false;
     this._hoverHoldErr = 0;
@@ -3157,6 +3171,9 @@ export class PlayerController {
     this._sinceJump = 0;
     this._jetpackDive = 0;
     this._jetpackAirspeedNorm = 0;
+    this._jetpackForwardBlend = 0;
+    this._jetpackPitchVel = 0;
+    this._jetpackCamPitch = 0;
     this._contrailAccum = 0;
     this.yaw = yaw;
     this.camYaw = yaw;
@@ -3188,6 +3205,13 @@ export class PlayerController {
     this._pivotEnv = 0;
     this._pivotCooldown = 0;
     this._prevTurn = 0;
+    this._stopPlant = 0;
+    this._stopPlantTimer = 0;
+    this._stopPlantCooldown = 0;
+    this._stopPlantScuffDone = false;
+    this._snapTurnTimer = 0;
+    this._snapTurnDir = 0;
+    this._sprintCornerLean = 0;
     this._resetGroundSmoothing(y);
     this._torsoYaw = 0;
     this._prevSlopePitch = 0;
@@ -3325,7 +3349,37 @@ export class PlayerController {
       this._earBounce = Math.max(this._earBounce, landRebound * 0.28);
     }
 
-    // 2. Vertical bob (idle breathing vs stride bounce vs hover), landing hip dip & corner banking roll
+    // Asymmetric sprint-to-idle deceleration foot-plant envelope: 0.07s sharp heel-strike attack + 0.22s cushioned recovery (0.29s total)
+    if (this.mode !== 'walk' || !this.grounded || (forward > 0.05 && this._accelRate > 2)) {
+      this._stopPlantTimer = 0;
+      this._stopPlant = 0;
+      this._stopPlantScuffDone = false;
+    } else if (this._stopPlantTimer > 0) {
+      this._stopPlantTimer = Math.max(0, this._stopPlantTimer - dt);
+      if (this._stopPlantTimer > 0) {
+        const elapsed = 0.29 - this._stopPlantTimer;
+        if (elapsed < 0.07) {
+          const u = clamp(elapsed / 0.07, 0, 1);
+          this._stopPlant = u * (2 - u);
+        } else {
+          const r = clamp((elapsed - 0.07) / 0.22, 0, 1);
+          this._stopPlant = (1 - r) * (1 - r) * (1 + 2 * r);
+        }
+        if (!this._stopPlantScuffDone && elapsed >= 0.05) {
+          this._stopPlantScuffDone = true;
+          this._spawnFootDust(this._stopPlantSide, 0.42, true, false);
+          this.audio?.playFootstep?.(false, this.cameraMode === 'firstPerson');
+        }
+      } else {
+        this._stopPlant = 0;
+        this._stopPlantScuffDone = false;
+      }
+    } else {
+      this._stopPlant = 0;
+    }
+    const plantEnv = this._stopPlant;
+
+    // 2. Vertical bob (idle breathing vs stride bounce vs hover), landing hip dip, stop-plant pelvis dip & corner banking roll
     let targetBobY = 0;
     let targetBearRoll = 0;
     const pivotEnv = (this.mode === 'walk' && this.grounded) ? this._pivotEnv : 0;
@@ -3333,36 +3387,35 @@ export class PlayerController {
       const flutterScale = clamp(1 - this._jetpackAirspeedNorm * 1.4, 0, 1);
       targetBobY = Math.sin(t * 5.2) * 0.04 * flutterScale;
       targetBearRoll = 0;
+      this._sprintCornerLean += (0 - this._sprintCornerLean) * damp10;
     } else if (isWalking) {
       const bounceAmp = (boost ? 0.11 : 0.07) * strideAmt * (1 + climb * 0.25);
       targetBobY = Math.abs(Math.sin(this.animTime)) * bounceAmp
         + climb * 0.04 - descendAmt * 0.035;
       const strideSway = Math.sin(this.animTime) * 0.042 * strideAmt;
-      const cornerBank = clamp(this._yawVel * 0.062 * strideAmt + this._pivotDir * 0.11 * pivotEnv, -0.22, 0.22);
+      const sprintTurnScale = clamp((absSpd - 6) / 10, 0, 1);
+      const rawSprintLeanIn = sprintTurnScale > 0
+        ? clamp(this._yawVel * 0.055 * sprintTurnScale * (boost ? 1.18 : 0.85), -0.14, 0.14)
+        : 0;
+      this._sprintCornerLean += (rawSprintLeanIn - this._sprintCornerLean) * damp8;
+      const cornerBank = clamp(
+        this._yawVel * 0.062 * strideAmt + this._pivotDir * 0.11 * pivotEnv + this._sprintCornerLean,
+        -0.28,
+        0.28
+      );
       targetBearRoll = strideSway + cornerBank;
     } else if (this.grounded) {
       // Idle breathing bob
       targetBobY = Math.sin(t * 2.3) * 0.012;
+      this._sprintCornerLean += (0 - this._sprintCornerLean) * damp10;
       targetBearRoll = Math.sin(t * 1.2) * 0.015 + this._idleShift * idleBlend + this._pivotDir * 0.08 * pivotEnv;
+    } else {
+      this._sprintCornerLean += (0 - this._sprintCornerLean) * damp10;
     }
-    // Keep sneaker soles grounded above y=0 during deep landing knee compression, with gentle rebound lift
-    targetBobY += -this._landFlex * 0.060 + landRebound * 0.024 - this._pelvisDrop;
+    // Keep sneaker soles grounded above y=0 during deep landing knee compression & stop-plant pelvis dip
+    targetBobY += -this._landFlex * 0.060 + landRebound * 0.024 - this._pelvisDrop - plantEnv * 0.045;
     b.group.position.y += (targetBobY - b.group.position.y) * damp10;
     b.group.rotation.z += (targetBearRoll - b.group.rotation.z) * damp8;
-
-    // Decay sprint-to-idle deceleration foot-plant envelope (zero cleanly on jump, mode switch, or re-accel)
-    if (this.mode !== 'walk' || !this.grounded || (forward > 0.05 && this._accelRate > 2)) {
-      this._stopPlantTimer = 0;
-      this._stopPlant = 0;
-    } else if (this._stopPlantTimer > 0) {
-      this._stopPlantTimer = Math.max(0, this._stopPlantTimer - dt);
-      this._stopPlant = this._stopPlantTimer > 0
-        ? Math.sin(clamp(this._stopPlantTimer / 0.26, 0, 1) * Math.PI)
-        : 0;
-    } else {
-      this._stopPlant = 0;
-    }
-    const plantEnv = this._stopPlant;
 
     // Speed-coupled forward torso lean, acceleration surge lean, landing crouch & Libe Slope posture
     let targetSprintLean = 0;
@@ -3497,14 +3550,16 @@ export class PlayerController {
         + this._landFlex * (0.20 + 0.12 * this._landImpact)
         + landRebound * 0.08
         + descendAmt * 0.13;
+      const plantFlareL = plantEnv > 0 ? (this._stopPlantSide < 0 ? 0.18 : 0.11) * plantEnv : 0;
+      const plantFlareR = plantEnv > 0 ? (this._stopPlantSide >= 0 ? 0.18 : 0.11) * plantEnv : 0;
       const climbThigh = climb * 0.26 * strideAmt;
       if (b.leftArm) {
         b.leftArm.rotation.x = s * swing + idleArm + armDrive;
-        b.leftArm.rotation.z += (-flare - b.leftArm.rotation.z) * damp8;
+        b.leftArm.rotation.z += (-(flare + plantFlareL) - b.leftArm.rotation.z) * damp8;
       }
       if (b.rightArm) {
         b.rightArm.rotation.x = -s * swing + idleArm + armDrive;
-        b.rightArm.rotation.z += (flare - b.rightArm.rotation.z) * damp8;
+        b.rightArm.rotation.z += ((flare + plantFlareR) - b.rightArm.rotation.z) * damp8;
       }
       if (b.leftLeg) {
         b.leftLeg.rotation.x = clamp(-s * legSwing + landHipL + descendAmt * 0.14 + Math.max(0, leftLift) * climbThigh + hipLiftL, -1.25, 1.35);
@@ -3531,19 +3586,27 @@ export class PlayerController {
       targetLeftKnee -= hipLiftL * 1.74;
       targetRightKnee -= hipLiftR * 1.74;
 
-      // Crisp deceleration foot-plant: lead-leg forward brace + knee absorption + trailing-leg cushion
+      // Crisp deceleration foot-plant: lead-leg forward brace + knee absorption + trailing-leg cushion + opposite arm counterbalance
       if (plantEnv > 0) {
         const leftLeads = this._stopPlantSide < 0;
         if (leftLeads) {
-          if (b.leftLeg) b.leftLeg.rotation.x += 0.32 * plantEnv;
-          if (b.rightLeg) b.rightLeg.rotation.x -= 0.10 * plantEnv;
-          targetLeftKnee -= 0.38 * plantEnv;
+          if (b.leftLeg) b.leftLeg.rotation.x = clamp(b.leftLeg.rotation.x + 0.34 * plantEnv, -1.25, 1.35);
+          if (b.rightLeg) b.rightLeg.rotation.x = clamp(b.rightLeg.rotation.x - 0.11 * plantEnv, -1.25, 1.35);
+          targetLeftKnee -= 0.40 * plantEnv;
           targetRightKnee -= 0.22 * plantEnv;
+          if (b.rightArm) b.rightArm.rotation.x = clamp(b.rightArm.rotation.x + 0.40 * plantEnv, -1.35, 1.35);
+          if (b.leftArm) b.leftArm.rotation.x = clamp(b.leftArm.rotation.x - 0.28 * plantEnv, -1.35, 1.35);
+          targetRightElbow += 0.34 * plantEnv;
+          targetLeftElbow += 0.14 * plantEnv;
         } else {
-          if (b.rightLeg) b.rightLeg.rotation.x += 0.32 * plantEnv;
-          if (b.leftLeg) b.leftLeg.rotation.x -= 0.10 * plantEnv;
-          targetRightKnee -= 0.38 * plantEnv;
+          if (b.rightLeg) b.rightLeg.rotation.x = clamp(b.rightLeg.rotation.x + 0.34 * plantEnv, -1.25, 1.35);
+          if (b.leftLeg) b.leftLeg.rotation.x = clamp(b.leftLeg.rotation.x - 0.11 * plantEnv, -1.25, 1.35);
+          targetRightKnee -= 0.40 * plantEnv;
           targetLeftKnee -= 0.22 * plantEnv;
+          if (b.leftArm) b.leftArm.rotation.x = clamp(b.leftArm.rotation.x + 0.40 * plantEnv, -1.35, 1.35);
+          if (b.rightArm) b.rightArm.rotation.x = clamp(b.rightArm.rotation.x - 0.28 * plantEnv, -1.35, 1.35);
+          targetLeftElbow += 0.34 * plantEnv;
+          targetRightElbow += 0.14 * plantEnv;
         }
       }
     }
@@ -4006,10 +4069,13 @@ export class PlayerController {
       const hovering = !this.grounded && !jumpUp && !descend && !boost && !brakingAir && this.speed < 5;
       this.audio?.setJetpackThrust?.(activeThrust, boost, hovering);
 
-      // Smooth thrust ramp + dynamic dual-nozzle flames & instanced exhaust
+      // Smooth thrust ramp + dynamic dual-nozzle flames & instanced exhaust coupled to hover-to-forward blend
       const bear = this.models.bear;
       const activeFlame = !this.grounded || jumpUp || Math.abs(forward) > 0.1;
-      const targetFlame = activeFlame ? (boost ? 1.55 : (brakingAir ? 1.38 : 0.85 + thrust * 0.45)) : 0;
+      const fwdFlameBoost = this._jetpackForwardBlend * (boost ? 0.56 : 0.24);
+      const targetFlame = activeFlame
+        ? (brakingAir ? 1.38 : 0.80 + thrust * 0.36 + fwdFlameBoost)
+        : 0;
       this._flameThrust += (targetFlame - this._flameThrust) * (1 - Math.exp(-14 * dt));
 
       if (bear.flameL && bear.flameR) {
@@ -4021,7 +4087,7 @@ export class PlayerController {
           const flickR = 0.86 + Math.sin(t * 51 + 1.4) * 0.16 + Math.sin(t * 83) * 0.09;
           const diffL = 1 - turn * 0.16;
           const diffR = 1 + turn * 0.16;
-          const radScale = boost ? 1.18 : 1.0;
+          const radScale = 1.0 + this._jetpackForwardBlend * (boost ? 0.20 : 0.08);
           bear.flameL.scale.set(radScale, this._flameThrust * flickL * diffL, radScale);
           bear.flameR.scale.set(radScale, this._flameThrust * flickR * diffR, radScale);
 
@@ -4115,13 +4181,17 @@ export class PlayerController {
         this._spawnDustBurst(this.pos.x, groundY, this.pos.z, 4, 1.8 + proximity * 2.2);
       }
 
-      // Dynamic flight pitch, dive leveling, speed-scaled banking roll & wingtip contrail wisps
+      // Dynamic flight pitch (airspeed-coupled critically damped blend), dive leveling, speed-scaled banking roll & wingtip contrail wisps
+      const jpHorizSpd = Math.hypot(this.vel.x, this.vel.z);
       const jpAirspeed3D = Math.hypot(this.vel.x, this.vy, this.vel.z);
       const airspeedNorm = clamp(jpAirspeed3D / cfg.sprintSpeed, 0, 1);
       this._jetpackAirspeedNorm = airspeedNorm;
       const orientDamp = 1 - Math.exp(-7.5 * dt);
       if (this.grounded) {
         this._jetpackDive += (0 - this._jetpackDive) * orientDamp;
+        this._jetpackForwardBlend += (0 - this._jetpackForwardBlend) * orientDamp;
+        if (this._jetpackForwardBlend < 0.0005) this._jetpackForwardBlend = 0;
+        this._jetpackPitchVel = 0;
         this._contrailAccum = 0;
         this._sampleTerrainSlope(this.pos.x, this.pos.z, this.yaw, SLOPE_HALF_SPAN.jetpack);
         this._pitch += (this._slope.pitch * 0.45 - this._pitch) * orientDamp;
@@ -4132,10 +4202,29 @@ export class PlayerController {
           : 0;
         this._jetpackDive += (rawDive - this._jetpackDive) * (1 - Math.exp(-8.0 * dt));
 
-        const basePitch = -forward * (boost ? 0.34 : 0.22) + clamp(this.vy * 0.011, -0.16, 0.22);
+        // Smoothstep hover-to-forward blend over horizontal airspeed (zero digital step pop)
+        const fwdVel = -Math.sin(this.yaw) * this.vel.x - Math.cos(this.yaw) * this.vel.z;
+        const uHoriz = clamp((jpHorizSpd - 1.0) / Math.max(1, cfg.maxSpeed * 0.72), 0, 1);
+        const smoothHoriz = uHoriz * uHoriz * (3 - 2 * uHoriz);
+        const fwdAlign = jpHorizSpd > 0.5 ? clamp(fwdVel / jpHorizSpd, 0, 1) : 0;
+        const targetFwdBlend = (brakingAir || this._hoverLocked) ? 0 : smoothHoriz * fwdAlign;
+        this._jetpackForwardBlend += (targetFwdBlend - this._jetpackForwardBlend) * (1 - Math.exp(-6.5 * dt));
+        if (this._jetpackForwardBlend < 0.0005 && targetFwdBlend === 0) this._jetpackForwardBlend = 0;
+
+        const boostSpdT = boost
+          ? clamp((jpHorizSpd - cfg.maxSpeed * 0.55) / Math.max(1, cfg.sprintSpeed - cfg.maxSpeed * 0.55), 0, 1)
+          : 0;
+        const boostSmooth = boostSpdT * boostSpdT * (3 - 2 * boostSpdT);
+        const revT = (forward < 0 && !brakingAir) ? clamp(-fwdVel / Math.max(1, cfg.maxSpeed * 0.5), 0, 1) : 0;
+        const revPitch = 0.14 * revT * revT * (3 - 2 * revT);
+
+        const basePitch = -0.22 * this._jetpackForwardBlend
+          - 0.14 * boostSmooth * this._jetpackForwardBlend
+          + revPitch
+          + clamp(this.vy * 0.011, -0.16, 0.22);
         let targetPitch = brakingAir
           ? 0.24
-          : (basePitch + (-0.85 - basePitch) * rawDive);
+          : (basePitch + (-0.85 - basePitch) * this._jetpackDive);
         if (!brakingAir && this.altitude < 6) {
           const altT = clamp(this.altitude / 6, 0, 1);
           const minAllowedPitch = -0.25 + (-0.85 - (-0.25)) * altT;
@@ -4147,7 +4236,12 @@ export class PlayerController {
           targetPitch += Math.sin(t * 1.85 + 0.4) * 0.018 + clamp(this._hoverHoldErr * 0.025, -0.025, 0.025);
           targetRoll += Math.sin(t * 1.45 + 1.7) * 0.022;
         }
-        this._pitch += (targetPitch - this._pitch) * orientDamp;
+        // Critically damped pitch velocity integration (zero step pop, zero overshoot)
+        const jpDt = Math.min(dt, 0.05);
+        const jpOmega = 7.2;
+        const pitchAcc = (targetPitch - this._pitch) * (jpOmega * jpOmega) - this._jetpackPitchVel * (2 * jpOmega);
+        this._jetpackPitchVel += pitchAcc * jpDt;
+        this._pitch = clamp(this._pitch + this._jetpackPitchVel * jpDt, -0.95, 0.45);
         this._roll += (targetRoll - this._roll) * orientDamp;
 
         const emitContrail = jpAirspeed3D > 38 || (Math.abs(this._roll) > 0.4 && jpAirspeed3D > 20);
@@ -4176,15 +4270,20 @@ export class PlayerController {
       let yawInRate = 10.5;
       let yawOutRate = 12.0;
       if (this.mode === 'walk') {
-        turnAuthority = 1.08 - 0.26 * normSpdPre;
-        yawInRate = 14.5;
-        yawOutRate = 16.5;
+        turnAuthority = 1.10 - 0.26 * normSpdPre;
+        yawInRate = 16.0;
+        yawOutRate = 19.0;
 
-        // Zero-GC quick-turn pivot on sharp reversal or rapid turn engagement while moving
+        // Zero-GC low-speed snap-turn lead-in (idle/slow walk) & moving quick-turn pivot without overshoot
         if (this.grounded) {
           const sharpReverse = this._prevTurn * turn < 0 && Math.abs(turn) > 0.5;
-          const rapidEngage = Math.abs(this._prevTurn) < 0.25 && Math.abs(turn) > 0.65;
-          if ((sharpReverse || rapidEngage) && absSpdPre > 2.0 && this._pivotCooldown <= 0) {
+          const rapidEngage = Math.abs(this._prevTurn) < 0.25 && Math.abs(turn) > 0.55;
+          if (absSpdPre <= 2.0) {
+            if (sharpReverse || rapidEngage) {
+              this._snapTurnTimer = 0.14;
+              this._snapTurnDir = Math.sign(turn);
+            }
+          } else if ((sharpReverse || rapidEngage) && this._pivotCooldown <= 0) {
             this._pivotTimer = 0.22;
             this._pivotDir = Math.sign(turn);
             this._pivotCooldown = 0.28;
@@ -4192,17 +4291,39 @@ export class PlayerController {
               this._spawnFootDust(this._pivotDir > 0 ? 1 : -1, clamp(absSpdPre / 18, 0.45, 0.85), true, false);
             }
           }
+          if (this._snapTurnTimer > 0) {
+            if (turn * this._snapTurnDir <= 0 || absSpdPre > 2.4) {
+              this._snapTurnTimer = 0;
+              this._snapTurnDir = 0;
+            } else {
+              this._snapTurnTimer = Math.max(0, this._snapTurnTimer - dt);
+              const snapEnv = clamp(this._snapTurnTimer / 0.14, 0, 1);
+              turnAuthority *= 1 + 0.16 * snapEnv;
+              yawInRate += 9.0 * snapEnv;
+            }
+          }
           if (this._pivotTimer > 0) {
-            this._pivotTimer = Math.max(0, this._pivotTimer - dt);
-            this._pivotEnv = this._pivotTimer > 0
-              ? Math.sin(clamp(this._pivotTimer / 0.22, 0, 1) * Math.PI)
-              : 0;
-            turnAuthority *= 1 + 0.20 * this._pivotEnv;
+            if (Math.abs(turn) < 0.15 || turn * this._pivotDir < 0) {
+              this._pivotTimer = 0;
+              this._pivotEnv = 0;
+            } else {
+              this._pivotTimer = Math.max(0, this._pivotTimer - dt);
+              if (this._pivotTimer > 0) {
+                const u = clamp(this._pivotTimer / 0.22, 0, 1);
+                this._pivotEnv = Math.sin(u * Math.PI) * (0.65 + 0.35 * u);
+                turnAuthority *= 1 + 0.24 * this._pivotEnv;
+                yawInRate += 5.5 * this._pivotEnv;
+              } else {
+                this._pivotEnv = 0;
+              }
+            }
           } else {
             this._pivotEnv = 0;
           }
           this._prevTurn = turn;
         } else {
+          this._snapTurnTimer = 0;
+          this._snapTurnDir = 0;
           this._pivotTimer = 0;
           this._pivotEnv = 0;
           this._prevTurn = 0;
@@ -4427,7 +4548,7 @@ export class PlayerController {
       const accelRate = (this.speed - this._prevSpeed) / Math.max(dt, 0.001);
       this._accelRate += (accelRate - this._accelRate) * (1 - Math.exp(-10.0 * dt));
 
-      // Sprint-to-idle crisp deceleration foot-plant detection
+      // Sprint-to-idle crisp deceleration foot-plant detection (0.29s asymmetric heel-strike envelope)
       if (
         this.mode === 'walk' && this.grounded
         && (forward === 0 || (!boost && Math.abs(targetSpeed) < absSpdPre))
@@ -4435,12 +4556,14 @@ export class PlayerController {
         && this._accelRate < -12
         && this._stopPlantCooldown <= 0
       ) {
-        this._stopPlantTimer = 0.26;
-        this._stopPlantCooldown = 0.55;
+        this._stopPlantTimer = 0.29;
+        this._stopPlantCooldown = 0.52;
         this._stopPlantSide = Math.sin(this.animTime) >= 0 ? 1 : -1;
+        this._stopPlantScuffDone = false;
         this._squashVel -= 0.5;
         this._landFlexVel += 1.2;
-        this._spawnFootDust(this._stopPlantSide, 0.55, true);
+        this._spawnFootDust(this._stopPlantSide, clamp(absSpdPre / 16, 0.55, 0.9), true, true);
+        this.audio?.playFootstep?.(true, this.cameraMode === 'firstPerson');
       }
       const fourWheeled = this.mode === 'car' || this.mode === 'tcat';
       const orientDamp = 1 - Math.exp(-(fourWheeled ? 14.0 : 9.0) * dt);
@@ -4969,19 +5092,22 @@ export class PlayerController {
     this._reverseCamPull += (targetRevPull - this._reverseCamPull) * (1 - Math.exp(-5.5 * dt));
     if (this._reverseCamPull < 0.0005 && targetRevPull === 0) this._reverseCamPull = 0;
 
-    // Damped jetpack takeoff/climb & low-altitude landing camera pitch easing (zero-GC, 0 in Photo Mode)
+    // Damped jetpack climb, landing & hover-to-forward camera pitch easing (zero-GC, 0 in Photo Mode)
     if (isPhotoMode) {
       this._jetpackCamPitch = 0;
     } else {
       let targetJpCamPitch = 0;
       if (this.mode === 'jetpack' && !this.grounded) {
         if (this.vy > 1.5) {
-          targetJpCamPitch = clamp(-this.vy * 0.0085, -0.11, 0);
+          targetJpCamPitch += clamp(-this.vy * 0.0085, -0.11, 0);
         } else if (this.altitude < 12 && this.vy < -1.0) {
-          targetJpCamPitch = clamp(-this.vy * 0.006 * (1 - this.altitude / 12), 0, 0.075);
+          targetJpCamPitch += clamp(-this.vy * 0.006 * (1 - this.altitude / 12), 0, 0.075);
         }
+        targetJpCamPitch += -0.052 * this._jetpackForwardBlend - 0.04 * this._jetpackDive;
+        if (this._isAirBraking) targetJpCamPitch += 0.045;
+        targetJpCamPitch = clamp(targetJpCamPitch, -0.14, 0.10);
       }
-      this._jetpackCamPitch += (targetJpCamPitch - this._jetpackCamPitch) * (1 - Math.exp(-4.8 * dt));
+      this._jetpackCamPitch += (targetJpCamPitch - this._jetpackCamPitch) * (1 - Math.exp(-5.2 * dt));
       if (Math.abs(this._jetpackCamPitch) < 0.0002 && targetJpCamPitch === 0) this._jetpackCamPitch = 0;
     }
 

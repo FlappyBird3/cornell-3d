@@ -2084,7 +2084,7 @@ export class MinigameManager {
 
           // Advance to next checkpoint
           this._syncChallengeBeacons();
-          this.audio.playCheckpoint?.(this.challenge.checkpointIdx, aheadOfPar, this.challenge.checkpointIdx === cps.length - 1);
+          this.audio.playCheckpoint?.(this.challenge.checkpointIdx, aheadOfPar, this.challenge.checkpointIdx === cps.length - 1, cps.length);
           const nextCp = cps[this.challenge.checkpointIdx];
           if (cfg.autoJetpack && nextCp?.isAerial && this.player.mode !== 'jetpack') {
             this.player.setMode('jetpack');

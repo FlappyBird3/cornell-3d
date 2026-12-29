@@ -541,11 +541,11 @@
     "roofColor": "#6f7780",
     "roofStyle": "modern_cantilever",
     "stories": 4,
-    "trimColor": "#3a414a",
-    "wallColor": "#8d959e",
+    "trimColor": "#2c333c",
+    "wallColor": "#949da7",
     "windowStyle": "modern_curtain",
     "interiorPalette": "lab",
-    "weathering": 0.2,
+    "weathering": 0.16,
     "roofMaterial": "metal"
   },
   "Biotechnology Building": {
@@ -708,11 +708,11 @@
     "roofColor": "#3e444e",
     "roofStyle": "mansard",
     "stories": 5,
-    "trimColor": "#b87a62",
-    "wallColor": "#8c877c",
+    "trimColor": "#c48469",
+    "wallColor": "#848075",
     "windowStyle": "roman_arched",
     "interiorPalette": "dorm",
-    "weathering": 0.89,
+    "weathering": 0.9,
     "hasArcade": true
   },
   "Cayuga Lodge": {
@@ -1142,11 +1142,11 @@
     "roofColor": "#8b959c",
     "roofStyle": "flat_parapet",
     "stories": 3,
-    "trimColor": "#354846",
-    "wallColor": "#b8c2c8",
+    "trimColor": "#2f4442",
+    "wallColor": "#bec8ce",
     "windowStyle": "modern_curtain",
     "interiorPalette": "lab",
-    "weathering": 0.26,
+    "weathering": 0.2,
     "hasSolar": true
   },
   "Eddygate Apartments": {
@@ -1300,11 +1300,11 @@
     "roofColor": "#4e5258",
     "roofStyle": "flat_parapet",
     "stories": 7,
-    "trimColor": "#dcd7cc",
-    "wallColor": "#bdb7ab",
+    "trimColor": "#d4d8de",
+    "wallColor": "#bab3a6",
     "windowStyle": "modern_panel",
     "interiorPalette": "lab",
-    "weathering": 0.38
+    "weathering": 0.34
   },
   "Friedman Wrestling Center": {
     "hasCanopy": true,
@@ -1422,11 +1422,11 @@
     "roofColor": "#484e56",
     "roofStyle": "hip",
     "stories": 3,
-    "trimColor": "#f0eadc",
-    "wallColor": "#ddd6c6",
+    "trimColor": "#f2ecde",
+    "wallColor": "#d9d1bf",
     "windowStyle": "classical_tall",
     "interiorPalette": "historic",
-    "weathering": 0.77
+    "weathering": 0.76
   },
   "Greenhouse": {
     "hasDormers": false,
@@ -2091,11 +2091,11 @@
     "roofColor": "#3c4148",
     "roofStyle": "modern_cantilever",
     "stories": 2,
-    "trimColor": "#5a4636",
-    "wallColor": "#8d8576",
+    "trimColor": "#634c39",
+    "wallColor": "#8f8676",
     "windowStyle": "modern_curtain",
     "interiorPalette": "academic",
-    "weathering": 0.2,
+    "weathering": 0.18,
     "roofMaterial": "metal"
   },
   "Martin Y. and Margaret Lee Tang Hall": {
@@ -2109,11 +2109,11 @@
     "roofColor": "#42464e",
     "roofStyle": "flat_parapet",
     "stories": 4,
-    "trimColor": "#30363e",
-    "wallColor": "#8c9299",
+    "trimColor": "#282e36",
+    "wallColor": "#92989f",
     "windowStyle": "modern_curtain",
     "interiorPalette": "lab",
-    "weathering": 0.2
+    "weathering": 0.14
   },
   "Mary Donlon Hall": {
     "hasDormers": false,
@@ -2156,11 +2156,11 @@
     "roofColor": "#454852",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#d6cfc0",
-    "wallColor": "#8e897e",
+    "trimColor": "#e2d9c6",
+    "wallColor": "#8a8579",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.89
+    "weathering": 0.88
   },
   "McGraw Tower": {
     "hasDormers": false,
@@ -2236,11 +2236,11 @@
     "roofColor": "#4c5159",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#d6cfc0",
-    "wallColor": "#888378",
+    "trimColor": "#dfd7c6",
+    "wallColor": "#857f74",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.89
+    "weathering": 0.88
   },
   "Morrison Dining": {
     "hasCanopy": true,
@@ -2251,11 +2251,11 @@
     "roofColor": "#383d44",
     "roofStyle": "modern_cantilever",
     "stories": 2,
-    "trimColor": "#2f333a",
-    "wallColor": "#a85d46",
+    "trimColor": "#262b32",
+    "wallColor": "#ad5f47",
     "windowStyle": "modern_curtain",
     "interiorPalette": "academic",
-    "weathering": 0.2,
+    "weathering": 0.16,
     "roofMaterial": "metal"
   },
   "Mott House of Christian Union": {
@@ -2629,11 +2629,11 @@
     "roofColor": "#454a52",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#d8d2c5",
-    "wallColor": "#8c3d32",
+    "trimColor": "#e4ddd0",
+    "wallColor": "#87382d",
     "windowStyle": "tudor_brick",
     "interiorPalette": "dorm",
-    "weathering": 0.78
+    "weathering": 0.82
   },
   "Robert Purcell Community Center": {
     "hasDormers": false,
@@ -2739,11 +2739,11 @@
     "roofColor": "#3d434d",
     "roofStyle": "gothic_steep",
     "stories": 4,
-    "trimColor": "#ded5c2",
-    "wallColor": "#923a30",
+    "trimColor": "#e6dcc7",
+    "wallColor": "#8f372d",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "historic",
-    "weathering": 0.89
+    "weathering": 0.86
   },
   "Savage Hall": {
     "hasDormers": false,
@@ -2894,11 +2894,11 @@
     "roofColor": "#464b54",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#d8d2c4",
-    "wallColor": "#8a877d",
+    "trimColor": "#e2daca",
+    "wallColor": "#868278",
     "windowStyle": "roman_arched",
     "interiorPalette": "studio",
-    "weathering": 0.89
+    "weathering": 0.86
   },
   "Sigma Alpha Epsilon Fraternity": {
     "hasChimneys": true,
@@ -3516,11 +3516,11 @@
     "roofColor": "#464b54",
     "roofStyle": "mansard",
     "stories": 4,
-    "trimColor": "#d6cfc0",
-    "wallColor": "#958f84",
+    "trimColor": "#e4dccb",
+    "wallColor": "#8f897d",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.89
+    "weathering": 0.86
   },
   "Willard Straight Hall": {
     "hasButtresses": true,
@@ -3533,11 +3533,11 @@
     "roofColor": "#4a5056",
     "roofStyle": "gothic_steep",
     "stories": 5,
-    "trimColor": "#d6cfc0",
-    "wallColor": "#858379",
+    "trimColor": "#e2daca",
+    "wallColor": "#807e74",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "historic",
-    "weathering": 0.78
+    "weathering": 0.82
   },
   "William T Keeton House": {
     "hasChimneys": true,

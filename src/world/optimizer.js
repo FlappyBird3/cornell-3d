@@ -9,9 +9,14 @@ const BASE_PROGRAM_CACHE_KEY = THREE.Material.prototype.customProgramCacheKey;
 function hasCustomShaderHook(mat) {
   if (!mat) return false;
   return Boolean(
+    mat.isShaderMaterial ||
+    mat.isRawShaderMaterial ||
+    mat.uniforms ||
     mat.userData?.keepWetness ||
     mat.userData?.keepShaderHook ||
     mat.userData?.customShader ||
+    mat.userData?.shaderUniforms ||
+    mat.userData?.uniforms ||
     Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ||
     Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ||
     (typeof mat.onBeforeCompile === 'function' && mat.onBeforeCompile !== BASE_ON_BEFORE_COMPILE) ||
@@ -435,7 +440,11 @@ export function optimizeStaticGroup(
             obj.computeBoundingBox();
           } catch { /* ignore */ }
         }
-        if (obj.material && !Array.isArray(obj.material) && hasCustomShaderHook(obj.material)) {
+        if (
+          obj.material &&
+          !Array.isArray(obj.material) &&
+          (hasCustomShaderHook(obj.material) || obj.userData?.keepShaderHook || obj.userData?.customShader)
+        ) {
           customShaderPreserved++;
         } else if (
           fastMatte &&
@@ -443,7 +452,9 @@ export function optimizeStaticGroup(
           !Array.isArray(obj.material) &&
           obj.material.isMeshStandardMaterial &&
           !obj.userData?.keepPBR &&
-          !obj.userData?.keepWetness
+          !obj.userData?.keepWetness &&
+          !obj.userData?.keepShaderHook &&
+          !obj.userData?.customShader
         ) {
           const emHex = obj.material.emissive ? obj.material.emissive.getHex() : 0;
           const emInt = obj.material.emissiveIntensity ?? 1;
@@ -483,10 +494,16 @@ export function optimizeStaticGroup(
       worldFootprint = Math.max(tmpSize.x, tmpSize.z);
     }
 
-    if (hasCustomShaderHook(obj.material)) {
+    const preserveShader =
+      hasCustomShaderHook(obj.material) ||
+      Boolean(obj.userData?.keepShaderHook) ||
+      Boolean(obj.userData?.customShader);
+    if (preserveShader) {
       customShaderPreserved++;
     }
-    let mat = (fastMatte && !obj.userData?.keepPBR && !obj.userData?.keepWetness) ? toFastMaterial(obj.material) : obj.material;
+    let mat = (fastMatte && !preserveShader && !obj.userData?.keepPBR && !obj.userData?.keepWetness)
+      ? toFastMaterial(obj.material)
+      : obj.material;
     const wasConverted = mat !== obj.material;
     if (wasConverted) fastMatteConverted++;
     let bakeColor = null;

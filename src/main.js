@@ -933,11 +933,14 @@ async function init() {
       }
     }
 
-    // Smart shadow-map updates: only re-rasterize shadows when active anchor/sun moves or time/weather changes
-    const shadowY = weather.sun.target.position.y;
-    const dxS = activeAnchor.x - lastShadowX;
-    const dyS = shadowY - lastShadowY;
-    const dzS = activeAnchor.z - lastShadowZ;
+    // Smart shadow-map updates: re-rasterize shadows in lockstep with snapped light-target steps or time/weather changes
+    const shadowTarget = weather.sun.target.position;
+    const txS = shadowTarget.x;
+    const tyS = shadowTarget.y;
+    const tzS = shadowTarget.z;
+    const dxS = txS - lastShadowX;
+    const dyS = tyS - lastShadowY;
+    const dzS = tzS - lastShadowZ;
     const distSqS = dxS * dxS + dyS * dyS + dzS * dzS;
     const shadowMoveDue =
       distSqS > activeQuality.shadowMoveDistSq ||
@@ -946,9 +949,9 @@ async function init() {
     const shadowForceNow = shadowUrgent || (!heavyWorkDone && distSqS > activeQuality.shadowMoveDistSq * 4.0);
     if (shadowForceNow || (shadowMoveDue && !heavyWorkDone)) {
       renderer.shadowMap.needsUpdate = true;
-      lastShadowX = activeAnchor.x;
-      lastShadowY = shadowY;
-      lastShadowZ = activeAnchor.z;
+      lastShadowX = txS;
+      lastShadowY = tyS;
+      lastShadowZ = tzS;
       lastTimePreset = weather.timePreset;
       lastTimeHours = weather.timeHours;
       lastWeather = weather.weather;

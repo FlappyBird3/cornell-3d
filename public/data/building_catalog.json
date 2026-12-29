@@ -336,7 +336,7 @@
     "trimColor": "#dfd9cc",
     "wallColor": "#9c473a",
     "windowStyle": "classical_tall",
-    "interiorPalette": "academic",
+    "interiorPalette": "student_center",
     "weathering": 0.38,
     "nightOccupancy": 0.84
   },
@@ -1168,10 +1168,10 @@
     "trimColor": "#2f4442",
     "wallColor": "#bec8ce",
     "windowStyle": "modern_curtain",
-    "interiorPalette": "lab",
+    "interiorPalette": "student_center",
     "weathering": 0.2,
     "hasSolar": true,
-    "nightOccupancy": 0.82
+    "nightOccupancy": 0.84
   },
   "Eddygate Apartments": {
     "hasDormers": false,
@@ -1926,9 +1926,9 @@
     "trimColor": "#383e46",
     "wallColor": "#e5e0d4",
     "windowStyle": "modern_curtain",
-    "interiorPalette": "academic",
+    "interiorPalette": "student_center",
     "weathering": 0.2,
-    "nightOccupancy": 0.76
+    "nightOccupancy": 0.82
   },
   "Koko": {
     "hasCanopy": true,
@@ -2309,10 +2309,10 @@
     "trimColor": "#262b32",
     "wallColor": "#ad5f47",
     "windowStyle": "modern_curtain",
-    "interiorPalette": "academic",
+    "interiorPalette": "student_center",
     "weathering": 0.16,
     "roofMaterial": "metal",
-    "nightOccupancy": 0.88
+    "nightOccupancy": 0.86
   },
   "Mott House of Christian Union": {
     "hasChimneys": true,
@@ -2460,7 +2460,7 @@
     "interiorPalette": "library",
     "weathering": 0.56,
     "roofMaterial": "copper",
-    "nightOccupancy": 0.9
+    "nightOccupancy": 0.88
   },
   "Olive Tjaden Hall": {
     "hasDormers": true,
@@ -2717,9 +2717,10 @@
     "trimColor": "#c9c4b8",
     "wallColor": "#9c5642",
     "windowStyle": "brutalist_slit",
-    "interiorPalette": "academic",
+    "interiorPalette": "student_center",
     "weathering": 0.48,
-    "roofMaterial": "metal"
+    "roofMaterial": "metal",
+    "nightOccupancy": 0.84
   },
   "Roberts Hall": {
     "hasDormers": false,
@@ -2816,9 +2817,10 @@
     "trimColor": "#e6dcc7",
     "wallColor": "#8f372d",
     "windowStyle": "gothic_lancet",
-    "interiorPalette": "historic",
+    "interiorPalette": "student_center",
     "weathering": 0.86,
-    "hasRustication": true
+    "hasRustication": true,
+    "nightOccupancy": 0.8
   },
   "Savage Hall": {
     "hasDormers": false,
@@ -3156,9 +3158,9 @@
     "trimColor": "#ede7da",
     "wallColor": "#d9d2c2",
     "windowStyle": "art_deco_stone",
-    "interiorPalette": "academic",
+    "interiorPalette": "student_center",
     "weathering": 0.56,
-    "nightOccupancy": 0.68
+    "nightOccupancy": 0.82
   },
   "Stewart Little Co-op": {
     "hasChimneys": true,
@@ -3441,7 +3443,7 @@
     "weathering": 0.89,
     "roofMaterial": "terracotta",
     "hasRustication": true,
-    "nightOccupancy": 0.92
+    "nightOccupancy": 0.88
   },
   "Wait Ave Coop": {
     "hasChimneys": true,
@@ -3629,10 +3631,10 @@
     "trimColor": "#e2daca",
     "wallColor": "#807e74",
     "windowStyle": "gothic_lancet",
-    "interiorPalette": "historic",
+    "interiorPalette": "student_center",
     "weathering": 0.82,
     "hasRustication": true,
-    "nightOccupancy": 0.85
+    "nightOccupancy": 0.86
   },
   "William T Keeton House": {
     "hasChimneys": true,

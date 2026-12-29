@@ -39,6 +39,106 @@ function thurstonAngle(x) {
   return Math.atan2(dz, 2);
 }
 
+const SV093_RIBBONS = [
+  { w: 8, yOff: 0.28, pts: [[128.8, -632.57], [89.44, -628.3], [75.24, -626.95], [68.47, -626.17], [53.68, -623.81], [20.38, -619.88], [12.93, -619.03]] },
+  { w: 7, yOff: 0.28, pts: [[75.24, -626.95], [76.44, -618.39], [79.92, -598.23], [82.8, -565.22]] },
+  { w: 7, yOff: 0.28, pts: [[75.24, -626.95], [73.71, -635.66], [73.33, -639.58], [69.74, -676.58]] },
+  { w: 5, yOff: 0.28, pts: [[20.38, -619.88], [19.74, -626.73], [19.58, -629.08], [20.68, -636.45], [24.03, -644.96]] },
+  { w: 2.4, yOff: 0.2, pts: [[69.03, -617.29], [68.47, -626.17], [68.22, -634.71]] },
+  { w: 2.4, yOff: 0.2, pts: [[-3.98, -610], [10.72, -610.35], [35.18, -612.89], [69.03, -617.29]] },
+  { w: 2.4, yOff: 0.2, pts: [[69.03, -617.29], [76.44, -618.39], [81.44, -619.11]] },
+  { w: 2.4, yOff: 0.2, pts: [[16.1, -628.59], [19.58, -629.08], [22.84, -629.21], [68.22, -634.71]] },
+  { w: 2.4, yOff: 0.2, pts: [[68.22, -634.71], [73.71, -635.66], [79.56, -636.67], [81.67, -637.03]] },
+];
+
+function makeSurfaceSampler(getHeight, ribbons) {
+  return function sampleSurface(x, z) {
+    let best = getHeight(x, z);
+    for (let r = 0; r < ribbons.length; r++) {
+      const rib = ribbons[r];
+      const pts = rib.pts;
+      const halfW = rib.w * 0.5;
+      const yOff = rib.yOff;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i][0], az = pts[i][1];
+        const bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const dx = bx - ax, dz = bz - az;
+        const totalLen = Math.hypot(dx, dz);
+        if (totalLen < 0.4) continue;
+        const t = ((x - ax) * dx + (z - az) * dz) / (totalLen * totalLen);
+        if (t < -0.001 || t > 1.001) continue;
+        const tc = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const px = ax + dx * tc;
+        const pz = az + dz * tc;
+        if (Math.hypot(x - px, z - pz) > halfW + 0.02) continue;
+        const segs = Math.max(1, Math.ceil(totalLen / 6.0));
+        const ux = -dz / totalLen;
+        const uz = dx / totalLen;
+        const nx = ux * halfW;
+        const nz = uz * halfW;
+        const f = tc * segs;
+        const s = Math.min(segs - 1, Math.floor(f));
+        const localT = f - s;
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const x0 = ax + dx * t0, z0 = az + dz * t0;
+        const x1 = ax + dx * t1, z1 = az + dz * t1;
+        const y0 = Math.max(getHeight(x0, z0), getHeight(x0 - nx, z0 - nz), getHeight(x0 + nx, z0 + nz)) + yOff;
+        const y1 = Math.max(getHeight(x1, z1), getHeight(x1 - nx, z1 - nz), getHeight(x1 + nx, z1 + nz)) + yOff;
+        const y = y0 + (y1 - y0) * localT;
+        if (y > best) best = y;
+      }
+    }
+    return best;
+  };
+}
+
+// Long axis is local X (wx = ±halfWB, wz = ±halfTrack)
+function seatFourWheelGroupX(car, x, z, yaw, halfWB, halfTrack, sampleSurface, tyreBottomY = 0) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const wPt = (lx, lz) => {
+    const wx = x + lx * c + lz * s;
+    const wz = z - lx * s + lz * c;
+    return [wx, sampleSurface(wx, wz), wz];
+  };
+  const fl = wPt(halfWB, -halfTrack);
+  const fr = wPt(halfWB, halfTrack);
+  const rl = wPt(-halfWB, -halfTrack);
+  const rr = wPt(-halfWB, halfTrack);
+
+  const xAxis = new THREE.Vector3(
+    (fl[0] + fr[0] - rl[0] - rr[0]) * 0.5,
+    (fl[1] + fr[1] - rl[1] - rr[1]) * 0.5,
+    (fl[2] + fr[2] - rl[2] - rr[2]) * 0.5
+  ).normalize();
+  const zRaw = new THREE.Vector3(
+    (fr[0] + rr[0] - fl[0] - rl[0]) * 0.5,
+    (fr[1] + rr[1] - fl[1] - rl[1]) * 0.5,
+    (fr[2] + rr[2] - fl[2] - rl[2]) * 0.5
+  ).normalize();
+  const yAxis = new THREE.Vector3().crossVectors(zRaw, xAxis).normalize();
+  if (yAxis.y < 0) yAxis.negate();
+  const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+
+  const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+  car.quaternion.setFromRotationMatrix(basis);
+
+  const locals = [
+    new THREE.Vector3(halfWB, tyreBottomY, -halfTrack),
+    new THREE.Vector3(halfWB, tyreBottomY, halfTrack),
+    new THREE.Vector3(-halfWB, tyreBottomY, -halfTrack),
+    new THREE.Vector3(-halfWB, tyreBottomY, halfTrack),
+  ];
+  const surfs = [fl[1], fr[1], rl[1], rr[1]];
+  let ySum = 0;
+  for (let i = 0; i < 4; i++) {
+    locals[i].applyQuaternion(car.quaternion);
+    ySum += surfs[i] - locals[i].y;
+  }
+  car.position.set(x, ySum * 0.25, z);
+}
+
 function createStreetSignTexture(line1, line2, bg = '#1b6b3a', fg = '#ffffff') {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -112,18 +212,27 @@ export function buildSector(ctx) {
   const group = new THREE.Group();
   group.name = 'sector_sv_093_thurston_ave';
   const getH = ctx.getHeight;
+  const sampleSurface = makeSurfaceSampler(getH, SV093_RIBBONS);
 
   // Shared materials
   const whiteTrimMat = new THREE.MeshStandardMaterial({ color: '#f5f3ec', roughness: 0.72 });
   const creamWallMat = new THREE.MeshStandardMaterial({ color: '#ece5c9', roughness: 0.82 });
   const darkRoofMat = new THREE.MeshStandardMaterial({ color: '#40444b', roughness: 0.88 });
   const mahoganyMat = new THREE.MeshStandardMaterial({ color: '#4a261a', roughness: 0.55 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#24303e', roughness: 0.18, metalness: 0.35 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#1b2c38', roughness: 0.16, metalness: 0.28 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.9, metalness: 0.05 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#c4c9cf', roughness: 0.35, metalness: 0.65 });
   const stoneStepMat = new THREE.MeshStandardMaterial({ color: '#b7b3a8', roughness: 0.9 });
   const paverMat = new THREE.MeshStandardMaterial({ color: '#b4afa4', roughness: 0.92 });
   const curbMat = new THREE.MeshStandardMaterial({ color: '#9c9a92', roughness: 0.9 });
   const sidewalkMat = new THREE.MeshStandardMaterial({ color: '#cac7be', roughness: 0.92 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: '#f2f1eb', roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: '#f2f1eb',
+    roughness: 0.8,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   const woodPoleMat = new THREE.MeshStandardMaterial({ color: '#6b5642', roughness: 0.92 });
   const wireMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.7 });
   const metalPostMat = new THREE.MeshStandardMaterial({ color: '#8f969c', roughness: 0.45, metalness: 0.55 });
@@ -295,18 +404,18 @@ export function buildSector(ctx) {
     // Brick/stone paver front walkway from Alpha Phi steps (z=-604.2) to south sidewalk (z=-616.0)
     for (let z = -604.5; z >= -615.8; z -= 1.15) {
       const wx = 53.75 + ((z + 616) / 12) * 0.15;
-      const wy = getH(wx, z);
+      const wy = sampleSurface(wx, z);
       const slab = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 1.18), paverMat);
-      slab.position.set(wx, wy + 0.03, z);
+      slab.position.set(wx, wy + 0.025 - 0.08, z);
       slab.receiveShadow = true;
       group.add(slab);
     }
 
     // Concrete carriage-step apron bridging grass verge from south sidewalk to Thurston Ave curb
     for (let z = -617.0; z >= -619.2; z -= 1.05) {
-      const wy = getH(53.7, z);
+      const wy = sampleSurface(53.7, z);
       const apron = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.24, 1.08), sidewalkMat);
-      apron.position.set(53.7, wy + 0.05, z);
+      apron.position.set(53.7, wy + 0.03 - 0.12, z);
       apron.receiveShadow = true;
       group.add(apron);
     }
@@ -337,43 +446,43 @@ export function buildSector(ctx) {
   // 2. CURBS, SIDEWALKS & ZEBRA CROSSWALKS ALONG THURSTON AVE
   // =========================================================================
   {
-    // Segmented curbs & sidewalks along Thurston Ave (x = 18 to 68.5)
-    for (let x = 18.0; x < 68.5; x += 2.6) {
+    // Segmented curbs & sidewalks along Thurston Ave, ended cleanly at cross-street edges (x = 23.2 to 65.8)
+    for (let x = 23.2; x < 65.8; x += 2.6) {
       const segLen = 2.65;
       const cx = x + segLen * 0.5;
       const cz = thurstonCenterZ(cx);
       const ang = thurstonAngle(cx);
 
-      // North curb & north sidewalk
+      // North curb & north sidewalk (top at surface + 0.12 for curb, +0.03 for walk)
       const nCurbZ = cz - 4.18;
-      const nCurbY = getH(cx, nCurbZ);
+      const nCurbY = sampleSurface(cx, nCurbZ);
       const nCurb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.42, 0.24), curbMat);
-      nCurb.position.set(cx, nCurbY - 0.04, nCurbZ);
+      nCurb.position.set(cx, nCurbY + 0.12 - 0.21, nCurbZ);
       nCurb.rotation.y = -ang;
       nCurb.receiveShadow = true;
       group.add(nCurb);
 
       const nWalkZ = cz - 7.1;
-      const nWalkY = getH(cx, nWalkZ);
+      const nWalkY = sampleSurface(cx, nWalkZ);
       const nWalk = new THREE.Mesh(new THREE.BoxGeometry(segLen - 0.04, 0.16, 1.65), sidewalkMat);
-      nWalk.position.set(cx, nWalkY + 0.03, nWalkZ);
+      nWalk.position.set(cx, nWalkY + 0.03 - 0.08, nWalkZ);
       nWalk.rotation.y = -ang;
       nWalk.receiveShadow = true;
       group.add(nWalk);
 
       // South curb & south sidewalk
       const sCurbZ = cz + 4.18;
-      const sCurbY = getH(cx, sCurbZ);
+      const sCurbY = sampleSurface(cx, sCurbZ);
       const sCurb = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.42, 0.24), curbMat);
-      sCurb.position.set(cx, sCurbY - 0.04, sCurbZ);
+      sCurb.position.set(cx, sCurbY + 0.12 - 0.21, sCurbZ);
       sCurb.rotation.y = -ang;
       sCurb.receiveShadow = true;
       group.add(sCurb);
 
       const sWalkZ = cz + 7.1;
-      const sWalkY = getH(cx, sWalkZ);
+      const sWalkY = sampleSurface(cx, sWalkZ);
       const sWalk = new THREE.Mesh(new THREE.BoxGeometry(segLen - 0.04, 0.16, 1.65), sidewalkMat);
-      sWalk.position.set(cx, sWalkY + 0.03, sWalkZ);
+      sWalk.position.set(cx, sWalkY + 0.03 - 0.08, sWalkZ);
       sWalk.rotation.y = -ang;
       sWalk.receiveShadow = true;
       group.add(sWalk);
@@ -383,24 +492,37 @@ export function buildSector(ctx) {
     const cw1X = 68.5;
     const cw1Z = thurstonCenterZ(cw1X);
     const cw1Ang = thurstonAngle(cw1X);
+    const c1 = Math.cos(cw1Ang);
+    const s1 = Math.sin(cw1Ang);
     for (let s = -3.3; s <= 3.31; s += 1.1) {
-      const sx = cw1X - Math.sin(cw1Ang) * s;
-      const sz = cw1Z + Math.cos(cw1Ang) * s;
-      const sy = getH(sx, sz);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 0.55), stripeMat);
-      stripe.position.set(sx, sy + 0.22, sz);
+      const sx = cw1X - s1 * s;
+      const sz = cw1Z + c1 * s;
+      const sy = sampleSurface(sx, sz);
+      const yPos = sampleSurface(sx + c1 * 1.3, sz + s1 * 1.3);
+      const yNeg = sampleSurface(sx - c1 * 1.3, sz - s1 * 1.3);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.02, 0.55), stripeMat);
+      stripe.position.set(sx, sy + 0.015, sz);
+      stripe.rotation.order = 'YXZ';
       stripe.rotation.y = -cw1Ang;
+      stripe.rotation.z = Math.atan2(yPos - yNeg, 2.6);
       group.add(stripe);
     }
 
     // Zebra crosswalk across Fall Creek Dr south leg (x=76.2, z=-619.4)
+    const fcAng = -0.14;
+    const fcC = Math.cos(fcAng);
+    const fcS = Math.sin(fcAng);
     for (let s = -2.6; s <= 2.61; s += 1.04) {
       const sx = 76.2 + s;
       const sz = -619.4 - s * 0.14;
-      const sy = getH(sx, sz);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 2.3), stripeMat);
-      stripe.position.set(sx, sy + 0.22, sz);
-      stripe.rotation.y = -0.14;
+      const sy = sampleSurface(sx, sz);
+      const yFront = sampleSurface(sx + fcS * 1.15, sz + fcC * 1.15);
+      const yBack = sampleSurface(sx - fcS * 1.15, sz - fcC * 1.15);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 2.3), stripeMat);
+      stripe.position.set(sx, sy + 0.015, sz);
+      stripe.rotation.order = 'YXZ';
+      stripe.rotation.y = fcAng;
+      stripe.rotation.x = -Math.atan2(yFront - yBack, 2.3);
       group.add(stripe);
     }
   }
@@ -415,11 +537,14 @@ export function buildSector(ctx) {
 
     const trunkH = opts.trunkH || height * 0.36;
     const trunkR = opts.trunkR || Math.max(0.18, canopyR * 0.085);
+    const baseY = trunkH + canopyR * 0.45;
+    const fullTrunkH = baseY + canopyR * 0.15;
+    const bark = opts.bark || barkMat;
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(trunkR * 0.72, trunkR * 1.15, trunkH + 1.8, 8),
-      opts.bark || barkMat
+      new THREE.CylinderGeometry(trunkR * 0.55, trunkR * 1.15, fullTrunkH + 1.8, 8),
+      bark
     );
-    trunk.position.y = (trunkH - 1.8) * 0.5;
+    trunk.position.y = (fullTrunkH - 1.8) * 0.5;
     trunk.castShadow = true;
     tGroup.add(trunk);
 
@@ -430,24 +555,44 @@ export function buildSector(ctx) {
       tGroup.add(mulch);
     }
 
-    // Multi-lobe organic canopy
+    // Multi-lobe organic canopy with connecting branch limbs from trunk to every outer lobe
     const clusters = opts.clusters || 7;
-    const baseY = trunkH + canopyR * 0.45;
+    const upVec = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < clusters; i++) {
       const isCore = i === 0;
       const ang = (i / Math.max(1, clusters - 1)) * Math.PI * 2 + rand() * 0.5;
       const dist = isCore ? 0 : canopyR * (0.38 + rand() * 0.36);
       const dy = isCore ? canopyR * 0.25 : (rand() - 0.35) * canopyR * 0.55;
       const r = isCore ? canopyR * 0.72 : canopyR * (0.44 + rand() * 0.24);
+      const lx = Math.cos(ang) * dist;
+      const ly = baseY + dy;
+      const lz = Math.sin(ang) * dist;
       const lobe = new THREE.Mesh(
         new THREE.DodecahedronGeometry(r, 1),
         mats[i % mats.length]
       );
       lobe.scale.set(1.08, opts.flatScale || 0.82, 1.08);
-      lobe.position.set(Math.cos(ang) * dist, baseY + dy, Math.sin(ang) * dist);
+      lobe.position.set(lx, ly, lz);
       lobe.castShadow = true;
       lobe.receiveShadow = true;
       tGroup.add(lobe);
+
+      if (!isCore) {
+        const start = new THREE.Vector3(0, Math.min(trunkH, ly - 0.4), 0);
+        const end = new THREE.Vector3(lx, ly, lz);
+        const dir = end.clone().sub(start);
+        const bLen = dir.length();
+        if (bLen > 0.25) {
+          const limb = new THREE.Mesh(
+            new THREE.CylinderGeometry(trunkR * 0.22, trunkR * 0.45, bLen, 5),
+            bark
+          );
+          limb.position.copy(start).add(end).multiplyScalar(0.5);
+          limb.quaternion.setFromUnitVectors(upVec, dir.normalize());
+          limb.castShadow = true;
+          tGroup.add(limb);
+        }
+      }
     }
 
     group.add(tGroup);
@@ -510,9 +655,9 @@ export function buildSector(ctx) {
   addDeciduousTree(86.5, -644.0, 15.0, 5.2, greenFoliageMats, { clusters: 7 });
   addDeciduousTree(78.5, -650.0, 12.5, 4.5, greenFoliageMats, { clusters: 7 });
 
-  // NW Thurston Ave north-side tree line (sv_240, sv_300)
+  // NW Thurston Ave north-side tree line (sv_240, sv_300) — moved off unnamed cross street
   addDeciduousTree(29.5, -633.5, 12.0, 4.6, greenFoliageMats, { clusters: 7 });
-  addDeciduousTree(21.5, -635.0, 13.5, 5.0, greenFoliageMats, { clusters: 7 });
+  addDeciduousTree(23.5, -635.0, 12.5, 3.8, greenFoliageMats, { clusters: 7 });
 
   // =========================================================================
   // 4. WOODEN UTILITY POLES, CROSSARMS & OVERHEAD POWER LINES
@@ -520,8 +665,8 @@ export function buildSector(ctx) {
   const poleSpecs = [
     { id: 'nw', x: 67.8, z: -631.8, h: 11.2, rotY: 0.14, doubleArm: true, transformer: true },
     { id: 'nMid', x: 43.8, z: -629.5, h: 11.0, rotY: 0.12, doubleArm: false, transformer: false },
-    { id: 'nWest', x: 19.5, z: -626.5, h: 11.0, rotY: 0.12, doubleArm: false, transformer: false },
-    { id: 'wyckoffN', x: 69.2, z: -654.0, h: 10.8, rotY: 1.52, doubleArm: false, transformer: false },
+    { id: 'nWest', x: 16.75, z: -625.95, h: 11.0, rotY: 0.12, doubleArm: false, transformer: false },
+    { id: 'wyckoffN', x: 64.7, z: -653.1, h: 10.8, rotY: 1.52, doubleArm: false, transformer: false },
     { id: 'sw', x: 70.8, z: -618.2, h: 10.6, rotY: 0.14, doubleArm: false, transformer: false },
   ];
   const poleTops = {};
@@ -660,7 +805,7 @@ export function buildSector(ctx) {
   const wyckoffBladeMat = new THREE.MeshStandardMaterial({ map: createStreetSignTexture('WYCKOFF AVE'), roughness: 0.5 });
   const fallCreekBladeMat = new THREE.MeshStandardMaterial({ map: createStreetSignTexture('FALL CREEK DR'), roughness: 0.5 });
 
-  addPostSign(71.2, -636.0, 0.1, (g) => {
+  addPostSign(70.05, -633.2, 0.1, (g) => {
     const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 0.03), thurstonBladeMat);
     b1.position.y = 2.75;
     g.add(b1);
@@ -674,7 +819,7 @@ export function buildSector(ctx) {
     g.add(stopOct);
   });
 
-  addPostSign(79.4, -620.0, 0.1, (g) => {
+  addPostSign(80.25, -620.85, 0.1, (g) => {
     const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 0.03), thurstonBladeMat);
     b1.position.y = 2.75;
     g.add(b1);
@@ -730,14 +875,9 @@ export function buildSector(ctx) {
   // 6. PARKED VEHICLES (RED PICKUP ON NORTH CURB + SUV/SEDAN ON FALL CREEK DR)
   // =========================================================================
   function addVehicle(x, z, rotY, colorHex, type = 'sedan') {
-    const y = getH(x, z);
     const vGroup = new THREE.Group();
-    vGroup.position.set(x, y + 0.06, z);
-    vGroup.rotation.y = rotY;
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.35 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.88 });
-    const rimMat = new THREE.MeshStandardMaterial({ color: '#c4c9cf', roughness: 0.35, metalness: 0.65 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.32, metalness: 0.35 });
 
     const len = type === 'pickup' ? 5.1 : type === 'suv' ? 4.5 : 4.4;
     const wid = type === 'pickup' ? 1.92 : 1.82;
@@ -813,17 +953,18 @@ export function buildSector(ctx) {
       }
     }
 
+    seatFourWheelGroupX(vGroup, x, z, rotY, len * 0.31, wid * 0.48, sampleSurface, 0);
     group.add(vGroup);
   }
 
-  // Red crew-cab pickup parked along north curb of Thurston Ave (sv_000, sv_300)
+  // Red crew-cab pickup parked along north curb of Thurston Ave (2.95m off centre, all 4 wheels on asphalt)
   const truckX = 45.2;
-  const truckZ = thurstonCenterZ(truckX) - 3.35;
+  const truckZ = thurstonCenterZ(truckX) - 2.95;
   addVehicle(truckX, truckZ, -thurstonAngle(truckX), '#c92323', 'pickup');
 
-  // Olive-grey SUV & silver sedan parked along west edge of Fall Creek Dr (sv_060, sv_120, sv_180)
-  addVehicle(74.8, -607.0, Math.PI / 2 - 0.17, '#6b6f5c', 'suv');
-  addVehicle(75.9, -600.2, Math.PI / 2 - 0.17, '#aeb4ba', 'sedan');
+  // Olive-grey SUV & silver sedan parked along west edge of Fall Creek Dr (2.45m off centre, all 4 wheels on asphalt)
+  addVehicle(75.95, -607.0, Math.PI / 2 - 0.17, '#6b6f5c', 'suv');
+  addVehicle(77.15, -600.2, Math.PI / 2 - 0.17, '#aeb4ba', 'sedan');
 
   if (Array.isArray(ctx?.animatables)) {
     ctx.animatables.push({

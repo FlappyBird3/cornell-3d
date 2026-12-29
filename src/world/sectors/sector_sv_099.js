@@ -269,7 +269,96 @@ function hideGenericMilsteinHall(scene) {
   });
 }
 
-function addMilsteinHall(group, getHeight, glowMats) {
+function makeBoardFormConcreteTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#a6a59e';
+  g.fillRect(0, 0, 256, 256);
+  const boards = 12;
+  const bh = 256 / boards;
+  for (let i = 0; i < boards; i++) {
+    const shade = 162 + ((i * 11) % 13) - 6;
+    g.fillStyle = `rgb(${shade},${shade - 1},${shade - 6})`;
+    g.fillRect(0, i * bh, 256, bh - 1);
+    g.fillStyle = 'rgba(72, 70, 64, 0.28)';
+    g.fillRect(0, (i + 1) * bh - 1.5, 256, 1.5);
+  }
+  // Subtle form tie holes
+  g.fillStyle = 'rgba(58, 56, 52, 0.42)';
+  for (let r = 1; r < boards; r += 3) {
+    for (let x = 32; x < 256; x += 64) {
+      g.beginPath();
+      g.arc(x, r * bh + bh * 0.5, 2.2, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const SV099_RIBBONS = [
+  { w: 8, yOff: 0.28, pts: [[59.29, -374.64], [110.36, -378.37], [112.44, -378.7]] },
+  {
+    w: 8,
+    yOff: 0.28,
+    pts: [[112.44, -378.7], [123.14, -379.65], [131.49, -379.96], [138.87, -379.65], [146.66, -378.69], [170.07, -374.21]],
+  },
+  {
+    w: 2.4,
+    yOff: 0.2,
+    pts: [[149.04, -383.01], [142.52, -384], [135.53, -384.7], [126.94, -384.81], [119.29, -384.26], [109.09, -383.22], [59.74, -378.76]],
+  },
+];
+
+function makeSurfaceSampler(getHeight, ribbons) {
+  return function sampleSurface(x, z) {
+    let best = getHeight(x, z);
+    for (let r = 0; r < ribbons.length; r++) {
+      const rib = ribbons[r];
+      const pts = rib.pts;
+      const halfW = rib.w * 0.5;
+      const yOff = rib.yOff;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i][0], az = pts[i][1];
+        const bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const dx = bx - ax, dz = bz - az;
+        const totalLen = Math.hypot(dx, dz);
+        if (totalLen < 0.4) continue;
+        const t = ((x - ax) * dx + (z - az) * dz) / (totalLen * totalLen);
+        if (t < -0.001 || t > 1.001) continue;
+        const tc = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const px = ax + dx * tc;
+        const pz = az + dz * tc;
+        if (Math.hypot(x - px, z - pz) > halfW + 0.02) continue;
+        const segs = Math.max(1, Math.ceil(totalLen / 6.0));
+        const ux = -dz / totalLen;
+        const uz = dx / totalLen;
+        const nx = ux * halfW;
+        const nz = uz * halfW;
+        const f = tc * segs;
+        const s = Math.min(segs - 1, Math.floor(f));
+        const localT = f - s;
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const x0 = ax + dx * t0, z0 = az + dz * t0;
+        const x1 = ax + dx * t1, z1 = az + dz * t1;
+        const y0 = Math.max(getHeight(x0, z0), getHeight(x0 - nx, z0 - nz), getHeight(x0 + nx, z0 + nz)) + yOff;
+        const y1 = Math.max(getHeight(x1, z1), getHeight(x1 - nx, z1 - nz), getHeight(x1 + nx, z1 + nz)) + yOff;
+        const y = y0 + (y1 - y0) * localT;
+        if (y > best) best = y;
+      }
+    }
+    return best;
+  };
+}
+
+function addMilsteinHall(group, getHeight, sampleSurface, glowMats) {
   const mg = new THREE.Group();
   mg.name = 'milsteinHallCustom';
 
@@ -293,8 +382,14 @@ function addMilsteinHall(group, getHeight, glowMats) {
 
   const fasciaMat = new THREE.MeshStandardMaterial({ color: '#d4d8dc', roughness: 0.38, metalness: 0.45 });
   const roofMat = new THREE.MeshStandardMaterial({ color: '#7a8088', roughness: 0.8, metalness: 0.12 });
-  const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#1b1f24', roughness: 0.42, metalness: 0.55 });
-  const concreteMat = new THREE.MeshStandardMaterial({ color: '#a5a49d', roughness: 0.86, metalness: 0.04 });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#1b1f24', roughness: 0.45, metalness: 0.62 });
+  const boardConcreteTex = makeBoardFormConcreteTexture();
+  const concreteMat = new THREE.MeshStandardMaterial({
+    map: boardConcreteTex,
+    color: '#b4b3ac',
+    roughness: 0.88,
+    metalness: 0.04,
+  });
   const railMat = new THREE.MeshStandardMaterial({ color: '#c4cad0', roughness: 0.3, metalness: 0.72 });
 
   const soffitTex = makeCofferedSoffitTexture();
@@ -373,8 +468,9 @@ function addMilsteinHall(group, getHeight, glowMats) {
     tex.repeat.set(Math.max(1, len / 10), 1);
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: 0.18,
-      metalness: 0.62,
+      color: '#b8cddb',
+      roughness: 0.16,
+      metalness: 0.30,
       side: THREE.DoubleSide,
     });
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, curtainH), mat);
@@ -407,8 +503,9 @@ function addMilsteinHall(group, getHeight, glowMats) {
   lobbyGlassTex.repeat.set(5, 1);
   const lobbyGlassMat = new THREE.MeshStandardMaterial({
     map: lobbyGlassTex,
+    color: '#a8c0d0',
     roughness: 0.15,
-    metalness: 0.55,
+    metalness: 0.30,
   });
   const lobbyBox = new THREE.Mesh(new THREE.BoxGeometry(50.0, lobbyH, 26.0), lobbyGlassMat);
   lobbyBox.position.set(86.5, lobbyBaseY + lobbyH * 0.5, -349.5);
@@ -451,9 +548,9 @@ function addMilsteinHall(group, getHeight, glowMats) {
   // Curved glass enclosure tucked beneath the dome arch
   const underGlassGeo = new THREE.CylinderGeometry(11.0, 11.4, 2.8, 22, 1, true, -Math.PI * 0.42, Math.PI * 0.84);
   const underGlassMat = new THREE.MeshStandardMaterial({
-    color: '#20303d',
+    color: '#1b2d3b',
     roughness: 0.14,
-    metalness: 0.65,
+    metalness: 0.30,
     side: THREE.DoubleSide,
   });
   const underGlass = new THREE.Mesh(underGlassGeo, underGlassMat);
@@ -478,29 +575,56 @@ function addMilsteinHall(group, getHeight, glowMats) {
   lowWall.castShadow = true;
   mg.add(lowWall);
 
-  // Entry stairs on east side beside Rand Hall's NW corner (x = 111.5..113.5, z = -367..-370)
+  // Entry stairs on east side beside Rand Hall's NW corner (x = 111.5..113.5, z = -370.5..-368.7)
+  // Rebuilt from ground at lower end to plaza/door datum with 5 equal risers (0.15-0.18m), solid down to -0.35m below grade
+  const stairLowY = Math.max(getHeight(112.2, -370.6), sampleSurface(112.2, -370.6));
+  const stairHighTarget = Math.max(plazaY, getHeight(112.2, -368.8));
+  const riser = Math.max(0.15, Math.min(0.18, Math.max(0.8, stairHighTarget - stairLowY) / 5));
+  const stairMinGrade = Math.min(getHeight(112.2, -370.6), getHeight(112.2, -368.8), plazaY) - 0.35;
+  const treadTops = [];
   for (let s = 0; s < 5; s++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 0.36), concreteMat);
-    step.position.set(112.2, plazaY - 0.3 + s * 0.18, -370.5 + s * 0.36);
+    const treadTop = stairLowY + (s + 1) * riser;
+    treadTops.push(treadTop);
+    const stepH = Math.max(0.35, treadTop - stairMinGrade);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.1, stepH, 0.38), concreteMat);
+    step.position.set(112.2, stairMinGrade + stepH * 0.5, -370.5 + s * 0.36);
     step.receiveShadow = true;
+    step.castShadow = true;
     mg.add(step);
   }
 
-  // Stainless steel pipe railings along east entry ramp & stairs
-  const railPosts = [
+  // Stainless steel pipe railings along east entry ramp & stairs (each post reaches from its base to the rail)
+  const railTopY = plazaY + 1.02;
+  const horizRailPosts = [
     [102.2, -371.2], [104.5, -371.2], [106.8, -371.2], [109.1, -371.2], [111.0, -371.2],
-    [111.2, -369.0], [111.2, -366.8],
   ];
-  for (const [rx, rz] of railPosts) {
-    const ry = getHeight(rx, rz);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.05, 8), railMat);
-    post.position.set(rx, ry + 0.52, rz);
+  for (const [rx, rz] of horizRailPosts) {
+    const baseY = Math.min(getHeight(rx, rz), plazaY) - 0.15;
+    const postH = Math.max(0.4, railTopY - baseY);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, postH, 8), railMat);
+    post.position.set(rx, baseY + postH * 0.5, rz);
     mg.add(post);
   }
   const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 9.0, 8), railMat);
   topRail.rotation.z = Math.PI / 2;
-  topRail.position.set(106.6, plazaY + 1.02, -371.2);
+  topRail.position.set(106.6, railTopY, -371.2);
   mg.add(topRail);
+
+  // Stair handrail posts & sloped rail seated on the first and last tread tops
+  const stPostA = new THREE.Vector3(111.2, treadTops[0] + 0.98, -370.5);
+  const stPostB = new THREE.Vector3(111.2, treadTops[4] + 0.98, -369.06);
+  for (const [pz, treadY, topY] of [[-370.5, treadTops[0], stPostA.y], [-369.06, treadTops[4], stPostB.y]]) {
+    const baseY = treadY - 0.2;
+    const postH = topY - baseY;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, postH, 8), railMat);
+    post.position.set(111.2, baseY + postH * 0.5, pz);
+    mg.add(post);
+  }
+  const stDir = new THREE.Vector3().subVectors(stPostB, stPostA);
+  const stRail = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, stDir.length(), 8), railMat);
+  stRail.position.copy(stPostA).addScaledVector(stDir, 0.5);
+  stRail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), stDir.clone().normalize());
+  mg.add(stRail);
 
   // 8. Vertical gray campus wayfinding monolith sign (x = 103.5, z = -371.8)
   const monoY = getHeight(103.5, -371.8);
@@ -532,23 +656,25 @@ function addMilsteinHall(group, getHeight, glowMats) {
     mg.add(lid);
   }
 
-  // 10. White diamond warning sign on post at south curb (x = 104.2, z = -374.0)
-  const signY = getHeight(104.2, -374.0);
+  // 10. White diamond warning sign on post moved south onto plaza (x = 104.2, z = -373.0), clear of University Ave & bins
+  const signX = 104.2;
+  const signZ = -373.0;
+  const signY = Math.max(plazaY, getHeight(signX, signZ));
   const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.5, 8), railMat);
-  signPost.position.set(104.2, signY + 1.25, -374.0);
+  signPost.position.set(signX, signY + 1.25, signZ);
   mg.add(signPost);
   const diamond = new THREE.Mesh(
     new THREE.BoxGeometry(0.62, 0.62, 0.04),
     new THREE.MeshStandardMaterial({ color: '#eceee9', roughness: 0.45 })
   );
-  diamond.position.set(104.2, signY + 2.15, -374.0);
+  diamond.position.set(signX, signY + 2.15, signZ);
   diamond.rotation.z = Math.PI / 4;
   mg.add(diamond);
   const subSign = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.24, 0.04),
     new THREE.MeshStandardMaterial({ color: '#e6e8e3', roughness: 0.45 })
   );
-  subSign.position.set(104.2, signY + 1.56, -374.0);
+  subSign.position.set(signX, signY + 1.56, signZ);
   mg.add(subSign);
 
   // Recessed linear soffit light strip & subtle additive under-cantilever aura
@@ -600,7 +726,7 @@ function addTheFoundryDetails(group, getHeight) {
   const whiteTrimMat = new THREE.MeshStandardMaterial({ color: '#efede6', roughness: 0.55 });
   const eaveMat = new THREE.MeshStandardMaterial({ color: '#5f656b', roughness: 0.72, metalness: 0.12 });
   const winTex = makeIndustrialWindowTexture();
-  const winMat = new THREE.MeshStandardMaterial({ map: winTex, roughness: 0.22, metalness: 0.42 });
+  const winMat = new THREE.MeshStandardMaterial({ map: winTex, roughness: 0.18, metalness: 0.28 });
 
   const cx = (x0 + x1) * 0.5;
   const cz = (z0 + z1) * 0.5;
@@ -841,58 +967,70 @@ function addRandHallNorthDetails(group, getHeight) {
   group.add(rg);
 }
 
-function addStreetscapeAndFoliage(group, getHeight, glowMats) {
+function addStreetscapeAndFoliage(group, getHeight, sampleSurface, glowMats) {
   const sg = new THREE.Group();
   sg.name = 'streetscapeSV099';
 
   const concreteMat = new THREE.MeshStandardMaterial({ color: '#c4c2ba', roughness: 0.88 });
   const curbMat = new THREE.MeshStandardMaterial({ color: '#b5b3aa', roughness: 0.85 });
-  const paintWhiteMat = new THREE.MeshStandardMaterial({ color: '#f0efe9', roughness: 0.65 });
+  const paintWhiteMat = new THREE.MeshStandardMaterial({
+    color: '#f0efe9',
+    roughness: 0.78,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   const ironMat = new THREE.MeshStandardMaterial({ color: '#5b4b3f', roughness: 0.72, metalness: 0.45 });
   const darkMetalMat = new THREE.MeshStandardMaterial({ color: '#22262b', roughness: 0.42, metalness: 0.55 });
   const woodMat = new THREE.MeshStandardMaterial({ color: '#5c4b3b', roughness: 0.9 });
 
-  // 1. Pedestrian Zebra Crosswalk across University Ave (x ~ 108.5, z ~ -374.5..-381.8)
+  // 1. Pedestrian Zebra Crosswalk across University Ave (x ~ 108.5, z ~ -375.2..-381.1) raised onto road surface
   for (let i = 0; i < 6; i++) {
     const cz = -375.2 - i * 1.18;
     const cx = 108.6 - i * 0.08;
-    const cy = getHeight(cx, cz);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.05, 0.54), paintWhiteMat);
-    bar.position.set(cx, cy + 0.16, cz);
+    const cy = sampleSurface(cx, cz);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.03, 0.54), paintWhiteMat);
+    bar.position.set(cx, cy + 0.01, cz);
     bar.receiveShadow = true;
     sg.add(bar);
   }
 
-  // ADA Tactile warning pads at north & south crosswalk ramps
-  const tactileMat = new THREE.MeshStandardMaterial({ color: '#8f9398', roughness: 0.8 });
+  // ADA Tactile warning pads meeting the raised north & south crosswalk ends
+  const tactileMat = new THREE.MeshStandardMaterial({
+    color: '#8f9398',
+    roughness: 0.8,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
   for (const [tx, tz] of [[108.1, -382.3], [109.1, -374.2]]) {
-    const ty = getHeight(tx, tz);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.72), tactileMat);
-    pad.position.set(tx, ty + 0.14, tz);
+    const ty = sampleSurface(tx, tz);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.03, 0.72), tactileMat);
+    pad.position.set(tx, ty + 0.01, tz);
     sg.add(pad);
   }
 
-  // 2. Cast-iron manhole covers (one in University Ave, one at north sidewalk edge)
+  // 2. Cast-iron manhole covers lifted onto real road/walk surface
   for (const [mx, mz] of [[111.0, -378.1], [105.6, -382.9]]) {
-    const my = getHeight(mx, mz);
-    const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.04, 16), ironMat);
-    cover.position.set(mx, my + 0.15, mz);
+    const my = sampleSurface(mx, mz);
+    const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 16), ironMat);
+    cover.position.set(mx, my + 0.01, mz);
     sg.add(cover);
   }
 
-  // 3. White painted eastbound chevron/sharrow marking (x = 116.5, z = -376.8)
-  const shY = getHeight(116.5, -376.8);
+  // 3. White painted eastbound chevron/sharrow marking raised onto University Ave surface (x = 116.5, z = -376.8)
+  const shY = sampleSurface(116.5, -376.8);
   for (const [ox, oz, rot] of [[0, -0.35, 0.55], [0, 0.35, -0.55]]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.04, 0.24), paintWhiteMat);
-    arm.position.set(116.5 + ox, shY + 0.15, -376.8 + oz);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.03, 0.24), paintWhiteMat);
+    arm.position.set(116.5 + ox, shY + 0.01, -376.8 + oz);
     arm.rotation.y = rot;
     sg.add(arm);
   }
 
-  // 4. North Concrete Sidewalk & Curb along The Foundry and curving east
+  // 4. North Concrete Sidewalk & Curb strictly outside University Ave's 4.0m north half-width
   const northWalkPts = [
-    [72, -382.2], [84, -382.5], [96, -382.8], [108, -383.2],
-    [118, -383.6], [128, -384.0], [138, -383.8], [148, -382.8],
+    [72, -380.8], [84, -381.6], [96, -382.5], [108, -383.4],
+    [118, -384.4], [128, -385.0], [138, -384.9], [148, -383.6],
   ];
   for (let i = 0; i < northWalkPts.length - 1; i++) {
     const [ax, az] = northWalkPts[i];
@@ -900,33 +1038,33 @@ function addStreetscapeAndFoliage(group, getHeight, glowMats) {
     const segLen = Math.hypot(bx - ax, bz - az);
     const midX = (ax + bx) * 0.5;
     const midZ = (az + bz) * 0.5;
-    const midY = getHeight(midX, midZ);
+    const midY = Math.max(sampleSurface(midX, midZ), sampleSurface(midX, midZ + 1.1));
     const segAng = Math.atan2(bx - ax, bz - az);
 
-    const walk = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.36, segLen + 0.2), concreteMat);
-    walk.position.set(midX, midY - 0.11, midZ);
+    const walk = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.42, segLen + 0.2), concreteMat);
+    walk.position.set(midX, midY - 0.10, midZ);
     walk.rotation.y = segAng;
     walk.receiveShadow = true;
     sg.add(walk);
 
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, segLen + 0.2), curbMat);
-    curb.position.set(midX, midY - 0.08, midZ + 1.08);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, segLen + 0.2), curbMat);
+    curb.position.set(midX, midY - 0.10, midZ + 1.05);
     curb.rotation.y = segAng;
     sg.add(curb);
   }
 
   // Short concrete connector path turning NE behind The Foundry's SE corner
-  const connY = getHeight(119.5, -386.8);
-  const connPath = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 6.2), concreteMat);
-  connPath.position.set(119.5, connY - 0.1, -386.6);
+  const connY = sampleSurface(119.5, -386.8);
+  const connPath = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.36, 6.2), concreteMat);
+  connPath.position.set(119.5, connY - 0.08, -386.6);
   connPath.rotation.y = 0.55;
   connPath.receiveShadow = true;
   sg.add(connPath);
 
-  // Storm drain grate at north curb (x = 121.0, z = -382.4)
-  const grateY = getHeight(121.0, -382.4);
-  const grate = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.05, 0.55), darkMetalMat);
-  grate.position.set(121.0, grateY + 0.03, -382.4);
+  // Storm drain grate at north curb line (x = 121.0, z = -383.25) lifted onto road surface
+  const grateY = sampleSurface(121.0, -383.25);
+  const grate = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.03, 0.55), darkMetalMat);
+  grate.position.set(121.0, grateY + 0.01, -383.25);
   sg.add(grate);
 
   // 5. Modern Black Rectangular Campus Streetlight Pole at Rand Hall hedge corner (x = 124.2, z = -374.6)
@@ -1088,6 +1226,7 @@ function addStreetscapeAndFoliage(group, getHeight, glowMats) {
 
 export function buildSector(ctx) {
   const { scene, getHeight } = ctx;
+  const sampleSurface = makeSurfaceSampler(getHeight, SV099_RIBBONS);
   const group = new THREE.Group();
   group.name = 'sector_sv_099';
 
@@ -1116,10 +1255,10 @@ export function buildSector(ctx) {
   hideGenericMilsteinHall(scene);
 
   // Build authentic 3D architecture & streetscape for Point 099
-  addMilsteinHall(group, getHeight, glowMats);
+  addMilsteinHall(group, getHeight, sampleSurface, glowMats);
   addTheFoundryDetails(group, getHeight);
   addRandHallNorthDetails(group, getHeight);
-  addStreetscapeAndFoliage(group, getHeight, glowMats);
+  addStreetscapeAndFoliage(group, getHeight, sampleSurface, glowMats);
 
   if (Array.isArray(ctx?.animatables)) {
     ctx.animatables.push({

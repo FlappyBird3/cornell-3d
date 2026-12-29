@@ -1,17 +1,51 @@
 import * as THREE from 'three';
 
-export const BUILDING_OVERRIDES = {
-  'Alpha Phi': {
-    wallColor: '#ebe8df',
-    trimColor: '#353d38',
-    roofColor: '#41464e',
-    roofStyle: 'hip',
-    windowStyle: 'classical_tall',
-    stories: 3,
-    hasDormers: true,
-    hasPortico: true,
-  },
-};
+export const BUILDING_OVERRIDES = {};
+
+const HOUSE_326_POLY = [
+  [59.93, -549.45], [59.54, -558.7], [61.29, -558.75], [61.09, -563.63],
+  [72.22, -564.1], [72.4, -559.58], [73.74, -559.63], [73.85, -557.31],
+  [72.5, -557.25], [72.75, -551.23], [70.21, -551.12], [70.22, -550.64],
+  [64.57, -550.42], [64.59, -549.66],
+];
+
+const HOUSE_NW_POLY = [
+  [15.18, -547.1], [13.07, -553.19], [19.26, -555.34], [20.37, -552.1],
+  [33.19, -556.56], [35.99, -548.49], [19.28, -542.66], [17.46, -547.89],
+];
+
+function pointInPoly(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], zi = poly[i][1];
+    const xj = poly[j][0], zj = poly[j][1];
+    if (((zi > z) !== (zj > z)) && (x < ((xj - xi) * (z - zi)) / (zj - zi) + xi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function distToPolyEdge(x, z, poly) {
+  let minD = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const l2 = dx * dx + dz * dz;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)) : 0;
+    const d = Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t));
+    if (d < minD) minD = d;
+  }
+  return minD;
+}
+
+function isNearFootprint(x, z, clearance = 1.5) {
+  for (const poly of [HOUSE_326_POLY, HOUSE_NW_POLY]) {
+    if (pointInPoly(x, z, poly) || distToPolyEdge(x, z, poly) < clearance) return true;
+  }
+  return false;
+}
 
 function makeSidewalkTexture() {
   const c = document.createElement('canvas');
@@ -490,15 +524,15 @@ export function buildSector(ctx) {
   for (let d = 4; d <= road.totalLen - 2; d += 7.2) {
     const p = road.at(d);
     const offTree = 6.8 + rng() * 4.5;
-    addDeciduousTree(
-      p.x - p.sx * offTree,
-      p.z - p.sz * offTree,
-      10.5 + rng() * 4.5,
-      3.8 + rng() * 1.6,
-      p.sx * (0.4 + rng() * 0.7),
-      p.sz * (0.4 + rng() * 0.7),
-      rng() > 0.65
-    );
+    const tx = p.x - p.sx * offTree;
+    const tz = p.z - p.sz * offTree;
+    const th = 10.5 + rng() * 4.5;
+    const tr = 3.8 + rng() * 1.6;
+    const lx = p.sx * (0.4 + rng() * 0.7);
+    const lz = p.sz * (0.4 + rng() * 0.7);
+    const multi = rng() > 0.65;
+    if (isNearFootprint(tx, tz, 1.5)) continue;
+    addDeciduousTree(tx, tz, th, tr, lx, lz, multi);
   }
 
   // Extra screening trees in front of the NW house (x=18..36, z=-540..-548) seen in sv_300 & sv_240
@@ -512,6 +546,7 @@ export function buildSector(ctx) {
     [73.5, -552.5, 11.8, 4.4],
   ];
   for (const [tx, tz, th, tr] of nwTrees) {
+    if (isNearFootprint(tx, tz, 1.5)) continue;
     addDeciduousTree(tx, tz, th, tr, 0.3, 0.5, false);
   }
 
@@ -521,8 +556,13 @@ export function buildSector(ctx) {
     if (d > 31.8 && d < 35.4) continue;
     const p = road.at(d);
     const off = 4.8 + rng() * 1.1;
+    const sx = p.x - p.sx * off;
+    const sz = p.z - p.sz * off;
+    const rad = 1.1 + rng() * 0.55;
     const isBlossomZone = d >= 24 && d <= 36;
-    addShrubCluster(p.x - p.sx * off, p.z - p.sz * off, 1.1 + rng() * 0.55, isBlossomZone && rng() > 0.45);
+    const hasBlossom = isBlossomZone && rng() > 0.45;
+    if (isNearFootprint(sx, sz, 1.5)) continue;
+    addShrubCluster(sx, sz, rad, hasBlossom);
   }
 
   // 3C. Dense lush Fall Creek Gorge canopy & understory behind the black wrought-iron fence
@@ -590,7 +630,15 @@ export function buildSector(ctx) {
     chimCap.position.set(chimX, chimTop + 0.1, chimZ);
     group.add(chimCap);
 
-    // Pitched shingle roof overhang & front gable accent facing Fall Creek Drive
+    // Pitched shingle roof overhang & front gable accent aligned to the real south polygon edge
+    const southEdges = [
+      { a: [59.93, -549.45], b: [64.59, -549.66], winX: 62.25 },
+      { a: [64.57, -550.42], b: [70.22, -550.64], winX: 67.4 },
+      { a: [70.21, -551.12], b: [72.75, -551.23], winX: 71.48 },
+    ];
+    const mainEdge = southEdges[1];
+    const wallYaw = Math.atan2(-(mainEdge.b[1] - mainEdge.a[1]), mainEdge.b[0] - mainEdge.a[0]);
+
     const gableW = 6.2;
     const gableH = 2.6;
     const gableGeo = new THREE.ConeGeometry(gableW * 0.65, gableH, 4);
@@ -598,14 +646,29 @@ export function buildSector(ctx) {
     const gable = new THREE.Mesh(gableGeo, roofShingleMat);
     gable.scale.set(1.15, 1.0, 0.85);
     gable.position.set(hx, eaveY + gableH * 0.5 - 0.1, hz + 3.2);
+    gable.rotation.y = wallYaw;
     gable.castShadow = true;
     group.add(gable);
 
-    // Dark-green historic shutters flanking upper south-facing windows
-    for (const wx of [63.0, 66.5, 70.0]) {
+    // Dark-green historic shutters projected onto each real south polygon edge, 0.05m proud
+    for (const edge of southEdges) {
+      const dx = edge.b[0] - edge.a[0];
+      const dz = edge.b[1] - edge.a[1];
+      const len = Math.hypot(dx, dz);
+      const tx = dx / len;
+      const tz = dz / len;
+      // Outward south (+Z) normal
+      let nx = -tz;
+      let nz = tx;
+      if (nz < 0) { nx = -nx; nz = -nz; }
+      const edgeYaw = Math.atan2(-dz, dx);
+      const tWin = Math.max(0.2, Math.min(0.8, (edge.winX - edge.a[0]) / dx));
+      const wx = edge.a[0] + dx * tWin;
+      const wz = edge.a[1] + dz * tWin;
       for (const side of [-0.72, 0.72]) {
         const sh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.75, 0.1), shutterMat);
-        sh.position.set(wx + side, eaveY - 2.2, -549.55);
+        sh.position.set(wx + tx * side + nx * 0.05, eaveY - 2.2, wz + tz * side + nz * 0.05);
+        sh.rotation.y = edgeYaw;
         group.add(sh);
       }
     }

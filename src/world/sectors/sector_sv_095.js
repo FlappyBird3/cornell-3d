@@ -212,16 +212,36 @@ function addPathRibbon(parent, getHeight, pts, width, mat, yOff = 0.055) {
   return mesh;
 }
 
-function addTerrainPatch(parent, getHeight, corners, mat, yOff = 0.05) {
-  // corners: 4 [x, z] points in quad order (p0, p1, p2, p3)
+function addTerrainPatch(parent, getHeight, corners, mat, yOff = 0.05, segU = 6, segV = 4) {
+  // corners: 4 [x, z] points in quad order (p0, p1, p2, p3); subdivided to conform cleanly to terrain
+  const [p0, p1, p2, p3] = corners;
   const positions = [];
-  for (const [x, z] of corners) {
-    positions.push(x, getHeight(x, z) + yOff, z);
+  const uvs = [];
+  const indices = [];
+  for (let iv = 0; iv <= segV; iv++) {
+    const v = iv / segV;
+    for (let iu = 0; iu <= segU; iu++) {
+      const u = iu / segU;
+      const x = (1 - v) * ((1 - u) * p0[0] + u * p1[0]) + v * ((1 - u) * p3[0] + u * p2[0]);
+      const z = (1 - v) * ((1 - u) * p0[1] + u * p1[1]) + v * ((1 - u) * p3[1] + u * p2[1]);
+      positions.push(x, getHeight(x, z) + yOff, z);
+      uvs.push(u, v);
+    }
+  }
+  const row = segU + 1;
+  for (let iv = 0; iv < segV; iv++) {
+    for (let iu = 0; iu < segU; iu++) {
+      const a = iv * row + iu;
+      const b = a + 1;
+      const c = a + row + 1;
+      const d = a + row;
+      indices.push(a, b, c, a, c, d);
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -279,7 +299,7 @@ function addWhitePine(parent, getHeight, x, z, scale, mats) {
   const y = getHeight(x, z);
   g.position.set(x, y, z);
 
-  const trunkH = 14.5 * scale;
+  const trunkH = 15.4 * scale;
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.16 * scale, 0.42 * scale, trunkH + 1.5, 8),
     mats.pineBark
@@ -295,7 +315,7 @@ function addWhitePine(parent, getHeight, x, z, scale, mats) {
     [10.5, 2.1, -0.3, -0.2],
     [12.3, 1.7, 0.2, 0.2],
     [13.9, 1.25, 0.0, 0.0],
-    [15.2, 0.8, 0.0, 0.0],
+    [14.7, 0.9, 0.0, 0.0],
   ];
   for (const [ty, r, ox, oz] of tiers) {
     const bough = new THREE.Mesh(new THREE.DodecahedronGeometry(r * scale, 1), mats.pineNeedle);
@@ -361,8 +381,109 @@ function addHedgeRun(parent, getHeight, pts, width, height, mat) {
   }
 }
 
+const SV095_RIBBONS = [
+  { w: 5, yOff: 0.28, pts: [[74.12, 53], [76.51, 50.35], [143.11, 46.32]] },
+  { w: 2.4, yOff: 0.2, pts: [[72.68, 2.17], [74.12, 53]] },
+  { w: 2.4, yOff: 0.2, pts: [[34.03, 54.34], [74.12, 53]] },
+  { w: 2.4, yOff: 0.2, pts: [[74.84, 74.37], [74.17, 59.83], [74.12, 53]] },
+  { w: 2.4, yOff: 0.2, pts: [[55.15, 86.86], [65.02, 68.02], [74.12, 53]] },
+  { w: 2.4, yOff: 0.2, pts: [[74.17, 59.83], [143.67, 57.04]] },
+];
+
+function makeSurfaceSampler(getHeight, ribbons) {
+  return function sampleSurface(x, z) {
+    let best = getHeight(x, z);
+    // Tower Road south parking bay patch (+0.048)
+    if (x >= 82.0 && x <= 112.0 && z >= 49.5 && z <= 58.2) {
+      best = Math.max(best, getHeight(x, z) + 0.048);
+    }
+    for (let r = 0; r < ribbons.length; r++) {
+      const rib = ribbons[r];
+      const pts = rib.pts;
+      const halfW = rib.w * 0.5;
+      const yOff = rib.yOff;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i][0], az = pts[i][1];
+        const bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const dx = bx - ax, dz = bz - az;
+        const totalLen = Math.hypot(dx, dz);
+        if (totalLen < 0.4) continue;
+        const t = ((x - ax) * dx + (z - az) * dz) / (totalLen * totalLen);
+        if (t < -0.001 || t > 1.001) continue;
+        const tc = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const px = ax + dx * tc;
+        const pz = az + dz * tc;
+        if (Math.hypot(x - px, z - pz) > halfW + 0.02) continue;
+        const segs = Math.max(1, Math.ceil(totalLen / 6.0));
+        const ux = -dz / totalLen;
+        const uz = dx / totalLen;
+        const nx = ux * halfW;
+        const nz = uz * halfW;
+        const f = tc * segs;
+        const s = Math.min(segs - 1, Math.floor(f));
+        const localT = f - s;
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const x0 = ax + dx * t0, z0 = az + dz * t0;
+        const x1 = ax + dx * t1, z1 = az + dz * t1;
+        const y0 = Math.max(getHeight(x0, z0), getHeight(x0 - nx, z0 - nz), getHeight(x0 + nx, z0 + nz)) + yOff;
+        const y1 = Math.max(getHeight(x1, z1), getHeight(x1 - nx, z1 - nz), getHeight(x1 + nx, z1 + nz)) + yOff;
+        const y = y0 + (y1 - y0) * localT;
+        if (y > best) best = y;
+      }
+    }
+    return best;
+  };
+}
+
+function seatFourWheelGroup(car, x, z, yaw, halfTrack, halfWB, sampleSurface, tyreBottomY = 0) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const wPt = (lx, lz) => {
+    const wx = x + lx * c + lz * s;
+    const wz = z - lx * s + lz * c;
+    return [wx, sampleSurface(wx, wz), wz];
+  };
+  const fl = wPt(-halfTrack, halfWB);
+  const fr = wPt(halfTrack, halfWB);
+  const rl = wPt(-halfTrack, -halfWB);
+  const rr = wPt(halfTrack, -halfWB);
+
+  const zAxis = new THREE.Vector3(
+    (fl[0] + fr[0] - rl[0] - rr[0]) * 0.5,
+    (fl[1] + fr[1] - rl[1] - rr[1]) * 0.5,
+    (fl[2] + fr[2] - rl[2] - rr[2]) * 0.5
+  ).normalize();
+  const xRaw = new THREE.Vector3(
+    (fr[0] + rr[0] - fl[0] - rl[0]) * 0.5,
+    (fr[1] + rr[1] - fl[1] - rl[1]) * 0.5,
+    (fr[2] + rr[2] - fl[2] - rl[2]) * 0.5
+  ).normalize();
+  const yAxis = new THREE.Vector3().crossVectors(zAxis, xRaw).normalize();
+  if (yAxis.y < 0) yAxis.negate();
+  const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis).normalize();
+
+  const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+  car.quaternion.setFromRotationMatrix(basis);
+
+  const locals = [
+    new THREE.Vector3(-halfTrack, tyreBottomY, halfWB),
+    new THREE.Vector3(halfTrack, tyreBottomY, halfWB),
+    new THREE.Vector3(-halfTrack, tyreBottomY, -halfWB),
+    new THREE.Vector3(halfTrack, tyreBottomY, -halfWB),
+  ];
+  const surfs = [fl[1], fr[1], rl[1], rr[1]];
+  let ySum = 0;
+  for (let i = 0; i < 4; i++) {
+    locals[i].applyQuaternion(car.quaternion);
+    ySum += surfs[i] - locals[i].y;
+  }
+  car.position.set(x, ySum * 0.25, z);
+}
+
 export function buildSector(ctx) {
   const { getHeight } = ctx;
+  const sampleSurface = makeSurfaceSampler(getHeight, SV095_RIBBONS);
   const group = new THREE.Group();
   group.name = 'sector_sv_095';
 
@@ -375,7 +496,15 @@ export function buildSector(ctx) {
     asphalt: new THREE.MeshStandardMaterial({ color: 0x52565c, roughness: 0.92, metalness: 0.04, side: THREE.DoubleSide }),
     asphaltDark: new THREE.MeshStandardMaterial({ color: 0x43474d, roughness: 0.94, metalness: 0.04, side: THREE.DoubleSide }),
     concrete: new THREE.MeshStandardMaterial({ color: 0xbebcb4, roughness: 0.88, metalness: 0.05, side: THREE.DoubleSide }),
-    yellowLine: new THREE.MeshStandardMaterial({ color: 0xe1b832, roughness: 0.72, metalness: 0.05, side: THREE.DoubleSide }),
+    yellowLine: new THREE.MeshStandardMaterial({
+      color: 0xe1b832,
+      roughness: 0.78,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
     brick: new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.86, metalness: 0.04, side: THREE.DoubleSide }),
     limestone: new THREE.MeshStandardMaterial({ color: 0xc8c3b7, roughness: 0.86, metalness: 0.05 }),
     limestoneDark: new THREE.MeshStandardMaterial({ color: 0x9b968a, roughness: 0.90, metalness: 0.04 }),
@@ -383,7 +512,7 @@ export function buildSector(ctx) {
     dayFacade: new THREE.MeshStandardMaterial({ map: dayFacadeTex, roughness: 0.84, metalness: 0.06 }),
     stimsonBase: new THREE.MeshStandardMaterial({ color: 0xa29379, roughness: 0.90, metalness: 0.04 }),
     stimsonTrim: new THREE.MeshStandardMaterial({ color: 0xd2c4aa, roughness: 0.82, metalness: 0.05 }),
-    darkGlass: new THREE.MeshStandardMaterial({ color: 0x242c35, roughness: 0.25, metalness: 0.48 }),
+    darkGlass: new THREE.MeshStandardMaterial({ color: 0x1a2c38, roughness: 0.16, metalness: 0.28 }),
     bronze: new THREE.MeshStandardMaterial({ color: 0x3b332d, roughness: 0.45, metalness: 0.65 }),
     ironBlack: new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.42, metalness: 0.72 }),
     hydrantBody: new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.48, metalness: 0.60 }),
@@ -427,18 +556,21 @@ export function buildSector(ctx) {
     pineNeedle: new THREE.MeshStandardMaterial({ color: 0x2a4b29, roughness: 0.88 }),
     hedge: new THREE.MeshStandardMaterial({ color: 0x295224, roughness: 0.90 }),
     ivy: new THREE.MeshStandardMaterial({ color: 0x24491f, roughness: 0.92 }),
-    carSilver: new THREE.MeshStandardMaterial({ color: 0xb9c0c7, roughness: 0.32, metalness: 0.65 }),
-    carDark: new THREE.MeshStandardMaterial({ color: 0x262d36, roughness: 0.34, metalness: 0.58 }),
-    cartWhite: new THREE.MeshStandardMaterial({ color: 0xeceee8, roughness: 0.36, metalness: 0.18 }),
-    cartRed: new THREE.MeshStandardMaterial({ color: 0x8f1d22, roughness: 0.42, metalness: 0.25 }),
-    rubber: new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.92 }),
+    carSilver: new THREE.MeshStandardMaterial({ color: 0xb9c0c7, roughness: 0.32, metalness: 0.42 }),
+    carDark: new THREE.MeshStandardMaterial({ color: 0x262d36, roughness: 0.34, metalness: 0.38 }),
+    cartWhite: new THREE.MeshStandardMaterial({ color: 0xeceee8, roughness: 0.34, metalness: 0.25 }),
+    cartRed: new THREE.MeshStandardMaterial({ color: 0x8f1d22, roughness: 0.36, metalness: 0.28 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.9, metalness: 0.05 }),
     signWhite: new THREE.MeshStandardMaterial({ color: 0xe6e8ea, roughness: 0.55 }),
     signYellow: new THREE.MeshStandardMaterial({ map: yellowSignTex, roughness: 0.50 }),
     bikeMark: new THREE.MeshStandardMaterial({
       map: bikeMarkTex,
       transparent: true,
-      roughness: 0.85,
+      roughness: 0.8,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }),
   };
 
@@ -450,50 +582,39 @@ export function buildSector(ctx) {
     [68.5, 48.0], [83.5, 47.0], [83.5, 59.0], [68.5, 59.5],
   ], mats.asphalt, 0.045);
 
-  // North walkway between Olin Library & Stimson Hall
-  addPathRibbon(group, getHeight, [[74.1, 53.0], [73.6, 38.0], [73.1, 18.0]], 3.6, mats.asphalt, 0.055);
-  // West walkway along south side of Olin Library
-  addPathRibbon(group, getHeight, [[74.1, 53.0], [56.0, 53.7], [38.0, 54.3]], 3.4, mats.asphalt, 0.055);
-  // South walkway along west facade of Day Hall
-  addPathRibbon(group, getHeight, [[74.1, 53.0], [74.5, 65.0], [75.2, 86.0]], 3.6, mats.asphalt, 0.055);
-  // SW diagonal walkway toward Ho Plaza / Cornell Store
-  addPathRibbon(group, getHeight, [[74.1, 53.0], [66.5, 66.0], [58.0, 81.5]], 3.2, mats.asphalt, 0.055);
-
-  // Tower Road south angled parking bay (x = 82..112, z = 51.5..57.5)
+  // Tower Road south angled parking bay (x = 82..112, z = 51.5..57.5) — OSM paths draw the 5 walkways
   addTerrainPatch(group, getHeight, [
     [82.0, 51.0], [112.0, 49.5], [112.0, 57.4], [82.0, 58.2],
-  ], mats.asphaltDark, 0.048);
+  ], mats.asphaltDark, 0.048, 8, 4);
 
   // Double yellow curb/turnaround edge lines on west side of parking bay (sv_000, sv_060, sv_120)
-  addPathRibbon(group, getHeight, [[79.2, 46.8], [82.2, 52.8], [89.0, 53.4]], 0.14, mats.yellowLine, 0.068);
-  addPathRibbon(group, getHeight, [[79.5, 46.6], [82.5, 52.5], [89.0, 53.1]], 0.14, mats.yellowLine, 0.068);
+  addPathRibbon(group, sampleSurface, [[79.2, 46.8], [82.2, 52.8], [89.0, 53.4]], 0.14, mats.yellowLine, 0.02);
+  addPathRibbon(group, sampleSurface, [[79.5, 46.6], [82.5, 52.5], [89.0, 53.1]], 0.14, mats.yellowLine, 0.02);
 
   // Concrete curb separating parking bay from brick apron & south sidewalk
-  addPathRibbon(group, getHeight, [[81.8, 58.1], [96.0, 57.6], [112.5, 57.1]], 0.32, mats.concrete, 0.11);
+  addPathRibbon(group, sampleSurface, [[81.8, 58.1], [96.0, 57.6], [112.5, 57.1]], 0.32, mats.concrete, 0.11);
   // Concrete curb around Stimson SW hedge bed
-  addPathRibbon(group, getHeight, [[78.5, 46.4], [85.0, 46.2], [92.0, 45.2]], 0.28, mats.concrete, 0.10);
+  addPathRibbon(group, sampleSurface, [[78.5, 46.4], [85.0, 46.2], [92.0, 45.2]], 0.28, mats.concrete, 0.10);
 
   // Iconic red-brick paver border along south side of Tower Rd & NW Day Hall bench patio (sv_060, sv_120, sv_180)
-  addPathRibbon(group, getHeight, [[76.5, 59.3], [94.0, 58.7], [113.0, 58.2]], 2.1, mats.brick, 0.06);
+  addPathRibbon(group, sampleSurface, [[76.5, 59.3], [94.0, 58.7], [113.0, 58.2]], 2.1, mats.brick, 0.025);
   // Brick bench plaza at Day Hall NW corner
   addTerrainPatch(group, getHeight, [
     [76.2, 58.6], [83.6, 58.4], [83.6, 68.2], [76.2, 68.2],
-  ], mats.brick, 0.058);
-  // South asphalt sidewalk along Day Hall north facade
-  addPathRibbon(group, getHeight, [[76.5, 60.8], [95.0, 60.2], [114.0, 59.6]], 2.1, mats.asphalt, 0.064);
+  ], mats.brick, 0.058, 3, 4);
 
-  // Cast-iron manhole cover in junction (sv_000)
-  const mhY = getHeight(74.8, 51.3);
-  const manhole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 14), mats.ironBlack);
-  manhole.position.set(74.8, mhY + 0.055, 51.3);
+  // Cast-iron manhole cover in junction lifted onto real road/path surface (sv_000)
+  const mhY = sampleSurface(74.8, 51.3);
+  const manhole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.03, 14), mats.ironBlack);
+  manhole.position.set(74.8, mhY + 0.01, 51.3);
   group.add(manhole);
 
-  // Painted yellow bike path markings on north & west paths (sv_000, sv_240, sv_300)
+  // Painted yellow bike path markings lifted onto real OSM path surface (sv_000, sv_240, sv_300)
   for (const [bx, bz, rot] of [
     [73.7, 45.8, 0.02],
     [66.2, 53.3, Math.PI / 2],
   ]) {
-    const by = getHeight(bx, bz) + 0.072;
+    const by = sampleSurface(bx, bz) + 0.025;
     const mark = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), mats.bikeMark);
     mark.rotation.x = -Math.PI / 2;
     mark.rotation.z = rot;
@@ -754,14 +875,11 @@ export function buildSector(ctx) {
   // =========================================================================
   // 5. PARKED VEHICLES IN TOWER ROAD SOUTH PARKING BAY & MOTORCYCLES (sv_060, sv_120)
   // =========================================================================
-  // 5a. Compact white & Cornell-red electric campus utility cart (GEM style) at (88.5, 53.2)
+  // 5a. Compact white & Cornell-red electric campus utility cart (GEM style) at (88.5, 53.6)
   {
     const cx = 88.5;
-    const cz = 53.2;
-    const cy = getHeight(cx, cz);
+    const cz = 53.6;
     const cart = new THREE.Group();
-    cart.position.set(cx, cy + 0.06, cz);
-    cart.rotation.y = -0.55;
 
     addBox(cart, 1.35, 0.55, 2.35, mats.cartWhite, 0, 0.48, 0);
     addBox(cart, 1.38, 0.24, 1.15, mats.cartRed, 0, 0.52, -0.55);
@@ -775,15 +893,13 @@ export function buildSector(ctx) {
       wh.position.set(wx, 0.24, wz);
       cart.add(wh);
     }
+    seatFourWheelGroup(cart, cx, cz, -0.55, 0.65, 0.78, sampleSurface, 0);
     group.add(cart);
   }
 
-  // 5b. Silver minivan (95.5, 55.0) & dark parked sedan (101.2, 54.6) in angled south parking bay
+  // 5b. Silver minivan (95.5, 55.0) & dark parked sedan (101.2, 54.5) in angled south parking bay
   function addParkedVehicle(x, z, rotY, bodyMat, isVan) {
-    const vy = getHeight(x, z);
     const v = new THREE.Group();
-    v.position.set(x, vy + 0.06, z);
-    v.rotation.y = rotY;
     const len = isVan ? 4.75 : 4.35;
     const cabH = isVan ? 0.82 : 0.62;
     const cabLen = isVan ? 3.05 : 2.15;
@@ -796,17 +912,24 @@ export function buildSector(ctx) {
       wh.position.set(wx, 0.34, wz);
       v.add(wh);
     }
+    seatFourWheelGroup(v, x, z, rotY, 0.92, 1.45, sampleSurface, 0);
     group.add(v);
   }
   addParkedVehicle(95.5, 55.0, 1.52, mats.carSilver, true);
   addParkedVehicle(101.2, 54.5, 1.48, mats.carDark, false);
 
-  // 5c. Two parked motorcycles tucked under oak trees by Stimson south lawn (sv_000, sv_060)
+  // 5c. Two parked motorcycles tucked under oak trees by Stimson south lawn (pitch-fitted + 8 deg side-stand lean)
   for (const [mx, mz, mrot] of [[86.5, 43.2, 0.4], [88.8, 43.0, -0.3]]) {
-    const my = getHeight(mx, mz);
     const bike = new THREE.Group();
-    bike.position.set(mx, my + 0.05, mz);
+    const s = Math.sin(mrot);
+    const c = Math.cos(mrot);
+    const yFront = sampleSurface(mx + s * 0.62, mz + c * 0.62);
+    const yRear = sampleSurface(mx - s * 0.62, mz - c * 0.62);
+    bike.position.set(mx, (yFront + yRear) * 0.5, mz);
+    bike.rotation.order = 'YXZ';
     bike.rotation.y = mrot;
+    bike.rotation.x = -Math.atan2(yFront - yRear, 1.24);
+    bike.rotation.z = (8 * Math.PI) / 180;
     addBox(bike, 0.42, 0.55, 1.65, mats.ironBlack, 0, 0.62, 0);
     addBox(bike, 0.38, 0.28, 0.55, mats.carSilver, 0, 0.88, -0.15);
     for (const wz of [-0.62, 0.62]) {
@@ -815,6 +938,11 @@ export function buildSector(ctx) {
       wh.position.set(0, 0.28, wz);
       bike.add(wh);
     }
+    // Side stand supporting the 8-degree lean
+    const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 6), mats.ironBlack);
+    stand.position.set(-0.14, 0.17, -0.05);
+    stand.rotation.z = -0.58;
+    bike.add(stand);
     group.add(bike);
   }
 

@@ -485,40 +485,48 @@ export function buildSector(ctx) {
   }
   group.add(cwGroup);
 
-  // Yellow pedestrian crossing sign on NE corner (visible in sv_000)
+  // Yellow pedestrian crossing sign on NE corner (grouped & pole sunk 1.0m into DEM)
   {
     const sx = -51.4;
     const sz = 510.5;
     const sy = getHeight(sx, sz);
+    const pedSignGroup = new THREE.Group();
+    pedSignGroup.position.set(sx, sy, sz);
     const poleMat = new THREE.MeshStandardMaterial({ color: '#5b5e63', roughness: 0.6, metalness: 0.5 });
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.6, 6), poleMat);
-    pole.position.set(sx, sy + 1.1, sz);
-    group.add(pole);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.8, 6), poleMat);
+    pole.position.set(0, 0.9, 0); // sunk 1.0m into DEM, top at +2.8m
+    pole.castShadow = true;
+    pedSignGroup.add(pole);
     const pedTex = makePedSignTexture();
     const pedMat = new THREE.MeshStandardMaterial({ map: pedTex, roughness: 0.45 });
     const diamond = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.04), pedMat);
-    diamond.position.set(sx, sy + 2.75, sz);
+    diamond.position.set(0, 2.75, 0);
     diamond.rotation.z = Math.PI / 4;
-    group.add(diamond);
+    diamond.castShadow = true;
+    pedSignGroup.add(diamond);
+    group.add(pedSignGroup);
   }
 
-  // 7. Southeast bridgehead mulched flowerbed with red flowers (visible in sv_120 & sv_180)
+  // 7. Southeast bridgehead mulched flowerbed with red flowers (shifted onto SE verge/lawn, clear of College Ave)
   {
-    const fx = -43.5;
-    const fz = 564.0;
+    const fx = -40.2;
+    const fz = 564.4;
     const fy = getHeight(fx, fz);
     const mulchMat = new THREE.MeshStandardMaterial({ color: '#47362b', roughness: 0.96 });
-    const flowerMat = new THREE.MeshStandardMaterial({ color: '#c9382b', roughness: 0.75 });
+    const flowerMat = new THREE.MeshStandardMaterial({ color: '#c9382b', roughness: 0.80 });
     const shrubMat = new THREE.MeshStandardMaterial({ color: '#3b6b2d', roughness: 0.88 });
 
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.55, 4.4), mulchMat);
-    bed.position.set(fx, fy - 0.1, fz);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 4.4), mulchMat);
+    bed.position.set(fx, fy - 0.52, fz); // sunk 1.22m into slope
     bed.rotation.y = rotY;
+    bed.receiveShadow = true;
     group.add(bed);
 
     for (let i = 0; i < 6; i++) {
+      const flx = fx + (i % 2 === 0 ? -0.5 : 0.6);
+      const flz = fz - 1.4 + i * 0.55;
       const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), i % 2 === 0 ? flowerMat : shrubMat);
-      fl.position.set(fx + (i % 2 === 0 ? -0.5 : 0.6), fy + 0.32, fz - 1.4 + i * 0.55);
+      fl.position.set(flx, fy + 0.24, flz);
       fl.scale.set(1.2, 0.7, 1.1);
       group.add(fl);
     }
@@ -550,7 +558,7 @@ export function buildSector(ctx) {
     [-64.5, 558.5, 1.18, 15],
     [-75.5, 528.0, 1.35, 16],
     [-76.0, 538.0, 1.30, 17],
-    [-74.5, 554.0, 1.32, 18],
+    [-77.2, 556.8, 1.32, 18],
     [-73.0, 563.5, 1.22, 19],
     [-82.0, 545.0, 1.35, 20],
   ];
@@ -561,16 +569,16 @@ export function buildSector(ctx) {
   // Signature tall slender white pine rising above west Cascadilla Gorge canopy (prominent in sv_240 & sv_300!)
   addSlenderPine(group, -80.5, getHeight(-80.5, 547.5), 547.5, 1.15);
 
-  // Ornamental weeping dark-foliage tree at Snee Hall's SW corner lawn (visible in sv_000 & sv_060)
+  // Ornamental weeping dark-foliage tree at Snee Hall's SW corner lawn (>4.5m north of Hollister Dr)
   {
-    const wx = -46.5;
-    const wz = 513.5;
+    const wx = -46.0;
+    const wz = 509.4;
     const wy = getHeight(wx, wz);
     const wTrunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.24, 3.4, 6),
+      new THREE.CylinderGeometry(0.16, 0.24, 3.8, 6),
       new THREE.MeshStandardMaterial({ color: '#3b2e28', roughness: 0.94 })
     );
-    wTrunk.position.set(wx, wy + 0.6, wz);
+    wTrunk.position.set(wx, wy + 0.4, wz);
     group.add(wTrunk);
     const wCanopy = new THREE.Mesh(
       new THREE.DodecahedronGeometry(1.85, 1),
@@ -582,14 +590,26 @@ export function buildSector(ctx) {
     group.add(wCanopy);
   }
 
-  // 9. Dark-blue/slate sedan turning at Hollister Dr / College Ave NE approach (visible in sv_000)
+  // 9. Dark-blue/slate sedan turning at Hollister Dr / College Ave NE approach (4-wheel DEM slope seating)
   {
     const cx = -49.2;
     const cz = 514.8;
-    const cy = getHeight(cx, cz) + 0.25;
+    const yaw = Math.PI * 0.52;
+    const halfTrack = 0.88;
+    const halfBase = 1.35;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(cx + lx * cosY + lz * sinY, cz - lx * sinY + lz * cosY);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
     const car = new THREE.Group();
-    car.position.set(cx, cy, cz);
-    car.rotation.y = Math.PI * 0.52;
+    car.position.set(cx, (fl + fr + rl + rr) * 0.25 + 0.28, cz);
+    car.rotation.order = 'YXZ';
+    car.rotation.y = yaw;
+    car.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+    car.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
     const bodyMat = new THREE.MeshStandardMaterial({ color: '#4b5563', roughness: 0.35, metalness: 0.5 });
     const glassMat = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.15, metalness: 0.7 });
     const wheelMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.85 });

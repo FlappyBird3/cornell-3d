@@ -19,6 +19,12 @@ const WAIT = [
   [3.37, -673.47], [0.4, -669.79], [-11.77, -653.14], [-16.73, -646.73], [-27.32, -632.22],
   [-28.4, -629.88], [-29.26, -625.8], [-30.11, -620.1],
 ];
+const ROBERTS = [
+  [-9.0, -617.7], [-8.6, -609.9], [-8.5, -601.7], [-7.2, -586.7],
+];
+const WAIT_BRANCH = [
+  [-11.8, -653.1], [-16.7, -658.0], [-18.2, -659.7],
+];
 const SIDEWALKS = [
   [[-24, -629], [-13, -628], [-1, -628], [5, -628], [16, -629], [20, -629]],
   [[-33, -631], [-37, -631], [-45, -632], [-56, -631], [-72, -630]],
@@ -56,7 +62,9 @@ function thurstonZ(x) {
 }
 
 function onRoad(x, z, pad = 0) {
-  return distToPolyline(x, z, THURSTON) < 4 + pad || distToPolyline(x, z, WAIT) < 3.5 + pad;
+  return distToPolyline(x, z, THURSTON) < 4 + pad
+    || distToPolyline(x, z, WAIT) < 3.5 + pad
+    || distToPolyline(x, z, ROBERTS) < 3.5 + pad;
 }
 
 export function buildSector(ctx) {
@@ -211,11 +219,12 @@ export function buildSector(ctx) {
       }
     }
   }
-  const nearCrossing = (x, z) => Math.abs(x + 14.3) < 1.6 && Math.abs(z + 618) < 7;
-  curbAlong(THURSTON, 4, 1, (x, z) => nearCrossing(x, z) || distToPolyline(x, z, WAIT) < 4.5);
-  curbAlong(THURSTON, 4, -1, (x, z) => nearCrossing(x, z) || distToPolyline(x, z, WAIT) < 4.5);
-  curbAlong(WAIT, 3.5, 1, (x, z) => distToPolyline(x, z, THURSTON) < 5 || z < -651);
-  curbAlong(WAIT, 3.5, -1, (x, z) => distToPolyline(x, z, THURSTON) < 5 || z < -651);
+  const nearCrossing = (x, z) => (Math.abs(x + 14.3) < 2.2 && Math.abs(z + 618) < 7)
+    || (Math.abs(x + 29.0) < 4.5 && Math.abs(z + 629.0) < 4.0);
+  curbAlong(THURSTON, 4, 1, (x, z) => nearCrossing(x, z) || distToPolyline(x, z, WAIT) < 5.5 || distToPolyline(x, z, ROBERTS) < 5.2);
+  curbAlong(THURSTON, 4, -1, (x, z) => nearCrossing(x, z) || distToPolyline(x, z, WAIT) < 5.5 || distToPolyline(x, z, ROBERTS) < 5.2);
+  curbAlong(WAIT, 3.5, 1, (x, z) => nearCrossing(x, z) || distToPolyline(x, z, THURSTON) < 5.5 || distToPolyline(x, z, WAIT_BRANCH) < 4.8 || z < -646.5);
+  curbAlong(WAIT, 3.5, -1, (x, z) => nearCrossing(x, z) || distToPolyline(x, z, THURSTON) < 5.5 || distToPolyline(x, z, WAIT_BRANCH) < 4.8 || z < -646.5);
 
   // ---------- Zebra crosswalks ----------
   function crosswalk(cx, cz, roadDirAngle, roadWidth, depth = 3) {
@@ -231,7 +240,7 @@ export function buildSector(ctx) {
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i) + sx; const z = pos.getZ(i) + sz;
-        pos.setXYZ(i, x, getHeight(x, z) + 0.23, z);
+        pos.setXYZ(i, x, getHeight(x, z) + 0.30, z);
       }
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mats.stripe);
@@ -278,8 +287,8 @@ export function buildSector(ctx) {
   const TREES = [
     // NE lawn (beyond the Wait Ave crosswalk)
     [-14, -637, 15, 1.1], [-2, -646, 17, 1.25], [8, -651, 14, 1.0], [-30, -662, 18, 1.2],
-    // NW lawn by the red-brick dorm
-    [-41, -646, 16, 1.2], [-52, -641, 13, 0.95],
+    // NW lawn by the red-brick dorm (shifted clear of unnamed OSM building ending at z = -644.9)
+    [-41.0, -641.5, 16, 1.2], [-52, -641, 13, 0.95],
     // South side of Thurston (in front of the green Tudor house)
     [-36.5, -607, 18, 1.3], [-47, -606.5, 16, 1.15], [-58, -608, 15, 1.1], [-6, -605.5, 17, 1.2], [5, -604, 14, 1.0],
   ];

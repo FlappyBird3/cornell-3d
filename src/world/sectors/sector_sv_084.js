@@ -135,15 +135,15 @@ export function buildSector(ctx) {
   const matConcrete = new THREE.MeshStandardMaterial({ color: 0xc9c6be, roughness: 0.9 });
   const matCurb = new THREE.MeshStandardMaterial({ color: 0xb7b4ab, roughness: 0.92 });
   const matStone = new THREE.MeshStandardMaterial({ color: 0x7c786e, roughness: 0.92 });
-  const matStoneCap = new THREE.MeshStandardMaterial({ color: 0x9b968a, roughness: 0.85 });
-  const matMulch = new THREE.MeshStandardMaterial({ color: 0x563e2c, roughness: 0.98 });
+  const matStoneCap = new THREE.MeshStandardMaterial({ color: 0x9b968a, roughness: 0.88 });
+  const matMulch = new THREE.MeshStandardMaterial({ color: 0x563e2c, roughness: 0.96 });
   const matWoodPole = new THREE.MeshStandardMaterial({ color: 0x5a4332, roughness: 0.92 });
-  const matWoodPorch = new THREE.MeshStandardMaterial({ color: 0x6f5a47, roughness: 0.85 });
-  const matWhiteTrim = new THREE.MeshStandardMaterial({ color: 0xeeece6, roughness: 0.65 });
-  const matSlateTrim = new THREE.MeshStandardMaterial({ color: 0x4b535b, roughness: 0.72 });
-  const matPorchRoof = new THREE.MeshStandardMaterial({ color: 0x45494f, roughness: 0.85 });
-  const matBrick = new THREE.MeshStandardMaterial({ color: 0x8d483b, roughness: 0.88 });
-  const matWhiteBrick = new THREE.MeshStandardMaterial({ color: 0xe6e4dd, roughness: 0.82 });
+  const matWoodPorch = new THREE.MeshStandardMaterial({ color: 0x6f5a47, roughness: 0.88 });
+  const matWhiteTrim = new THREE.MeshStandardMaterial({ color: 0xeeece6, roughness: 0.84 });
+  const matSlateTrim = new THREE.MeshStandardMaterial({ color: 0x4b535b, roughness: 0.85 });
+  const matPorchRoof = new THREE.MeshStandardMaterial({ color: 0x45494f, roughness: 0.87 });
+  const matBrick = new THREE.MeshStandardMaterial({ color: 0x8d483b, roughness: 0.90 });
+  const matWhiteBrick = new THREE.MeshStandardMaterial({ color: 0xe6e4dd, roughness: 0.87 });
   const matDarkIron = new THREE.MeshStandardMaterial({ color: 0x262a2e, roughness: 0.45, metalness: 0.65 });
   const matGalv = new THREE.MeshStandardMaterial({ color: 0x8e959c, roughness: 0.42, metalness: 0.72 });
   const matWire = new THREE.MeshBasicMaterial({ color: 0x1b1d20 });
@@ -291,12 +291,23 @@ export function buildSector(ctx) {
     group.add(g);
   }
 
-  // --- Helper: Parked Car (realistic proportions, wheels seated on terrain) ---
-  function addParkedCar(x, z, yaw, bodyColor) {
-    const y = getHeight(x, z);
+  // --- Helper: Parked Car (realistic proportions, 4-wheel DEM pitch/roll seating + 0.28m road lift) ---
+  function addParkedCar(x, z, yaw, bodyColor, lift = 0.28) {
+    const halfTrack = 0.9;
+    const halfBase = 1.35;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
     const car = new THREE.Group();
-    car.position.set(x, y, z);
+    car.position.set(x, (fl + fr + rl + rr) * 0.25 + lift, z);
+    car.rotation.order = 'YXZ';
     car.rotation.y = yaw;
+    car.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+    car.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
 
     const matBody = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.32, metalness: 0.45 });
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.68, 4.35), matBody);
@@ -336,10 +347,16 @@ export function buildSector(ctx) {
     const mz = (a.z + b.z) * 0.5;
     const yaw = Math.atan2(b.x - a.x, b.z - a.z);
 
-    // Both road-edge curbs (±3.65m from centerline)
+    // Skip Wait Ave curb/sidewalk segments crossing Lodge Way intersection (-2.0..10.0, -672.7..-688.3)
+    const crossesLodgeWay = (px, pz) => px >= -4.5 && px <= 10.5 && pz >= -688.5 && pz <= -666.0
+      && Math.hypot(px - 0.4, pz + 669.8) < 9.5;
+
+    // Both road-edge curbs (±3.68m from centerline)
     for (const side of [-1, 1]) {
       const cx = mx + a.nx * (3.68 * side);
       const cz = mz + a.nz * (3.68 * side);
+      if (side === -1 && crossesLodgeWay(cx, cz)) continue;
+      if (side === 1 && cx >= -2.5 && cx <= 10.0 && cz >= -678.5 && cz <= -666.5) continue;
       const cy = getHeight(cx, cz);
       const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, segLen), matCurb);
       curb.position.set(cx, cy - 0.22, cz);
@@ -351,12 +368,14 @@ export function buildSector(ctx) {
     // SE concrete sidewalk (+5.55m SE of centerline, 1.55m wide, behind grass verge)
     const sx = mx + a.nx * 5.55;
     const sz = mz + a.nz * 5.55;
-    const sy = getHeight(sx, sz);
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.62, segLen - 0.04), matConcrete);
-    slab.position.set(sx, sy - 0.25, sz);
-    slab.rotation.y = yaw;
-    slab.receiveShadow = true;
-    group.add(slab);
+    if (!(sx >= -2.5 && sx <= 10.0 && sz >= -678.5 && sz <= -666.5)) {
+      const sy = getHeight(sx, sz);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.62, segLen - 0.04), matConcrete);
+      slab.position.set(sx, sy - 0.25, sz);
+      slab.rotation.y = yaw;
+      slab.receiveShadow = true;
+      group.add(slab);
+    }
   }
 
   // =========================================================================
@@ -516,18 +535,18 @@ export function buildSector(ctx) {
   // 4. UNDERGRADUATE ADMISSIONS OFFICE (410 THURSTON AVE) ARCHITECTURAL DETAIL
   // =========================================================================
   {
-    // Prominent white brick chimney rising above the roofline (matches Street View)
+    // Prominent white brick chimney rising above the roofline (sunk 1.6m into DEM, attached slate cap)
     const chX = 24.4;
     const chZ = -662.4;
     const chY = getHeight(chX, chZ);
-    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.35, 14.4, 1.05), matWhiteBrick);
-    chim.position.set(chX, chY + 7.2, chZ);
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.35, 16.0, 1.05), matWhiteBrick);
+    chim.position.set(chX, chY + 6.4, chZ);
     chim.rotation.y = 0.78;
     chim.castShadow = true;
     group.add(chim);
 
     const chimCap = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.24, 1.28), matSlateTrim);
-    chimCap.position.set(chX, chY + 14.48, chZ);
+    chimCap.position.set(chX, chY + 14.52, chZ);
     chimCap.rotation.y = 0.78;
     group.add(chimCap);
 
@@ -777,14 +796,19 @@ export function buildSector(ctx) {
 
     group.add(p);
 
-    // Brick residential chimney
+    // Brick residential chimney (sunk 1.6m into DEM with attached slate cap)
     if (chimX !== 0 || chimZ !== 0) {
       const chy = getHeight(chimX, chimZ);
-      const chim = new THREE.Mesh(new THREE.BoxGeometry(0.95, 14.8, 0.95), matBrick);
-      chim.position.set(chimX, chy + 7.4, chimZ);
+      const chim = new THREE.Mesh(new THREE.BoxGeometry(0.95, 16.4, 0.95), matBrick);
+      chim.position.set(chimX, chy + 6.6, chimZ);
       chim.rotation.y = yaw;
       chim.castShadow = true;
       group.add(chim);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.20, 1.14), matSlateTrim);
+      cap.position.set(chimX, chy + 14.90, chimZ);
+      cap.rotation.y = yaw;
+      group.add(cap);
     }
   }
 

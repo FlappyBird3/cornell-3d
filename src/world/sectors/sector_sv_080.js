@@ -213,17 +213,17 @@ export function buildSector(ctx) {
   const getH = (x, z) => ctx.getHeight(x, z);
 
   // Shared materials
-  const matConcrete = new THREE.MeshStandardMaterial({ color: 0xc8c5bd, roughness: 0.9, metalness: 0.02 });
-  const matCurb = new THREE.MeshStandardMaterial({ color: 0xd2cfc7, roughness: 0.86, metalness: 0.02 });
+  const matConcrete = new THREE.MeshStandardMaterial({ color: 0xc8c5bd, roughness: 0.90, metalness: 0.02 });
+  const matCurb = new THREE.MeshStandardMaterial({ color: 0xd2cfc7, roughness: 0.88, metalness: 0.02 });
   const matBrickPaver = new THREE.MeshStandardMaterial({ color: 0xb09488, roughness: 0.92, metalness: 0.02 });
   const matFieldstone = new THREE.MeshStandardMaterial({ color: 0x6f6e68, roughness: 0.94, metalness: 0.03 });
-  const matBluestone = new THREE.MeshStandardMaterial({ color: 0x898c8f, roughness: 0.85, metalness: 0.05 });
-  const matGraniteBollard = new THREE.MeshStandardMaterial({ color: 0x9b9e9c, roughness: 0.88, metalness: 0.04 });
+  const matBluestone = new THREE.MeshStandardMaterial({ color: 0x898c8f, roughness: 0.88, metalness: 0.03 });
+  const matGraniteBollard = new THREE.MeshStandardMaterial({ color: 0x9b9e9c, roughness: 0.89, metalness: 0.03 });
   const matMulch = new THREE.MeshStandardMaterial({ color: 0x4b3626, roughness: 0.96, metalness: 0.0 });
-  const matAsphaltTrail = new THREE.MeshStandardMaterial({ color: 0x5c5e61, roughness: 0.92, metalness: 0.02 });
-  const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.45, metalness: 0.65 });
-  const matSteelPost = new THREE.MeshStandardMaterial({ color: 0x9ca2a8, roughness: 0.4, metalness: 0.72 });
-  const matCharcoalWall = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.82, metalness: 0.12 });
+  const matAsphaltTrail = new THREE.MeshStandardMaterial({ color: 0x5c5e61, roughness: 0.93, metalness: 0.02 });
+  const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.48, metalness: 0.65 });
+  const matSteelPost = new THREE.MeshStandardMaterial({ color: 0x9ca2a8, roughness: 0.42, metalness: 0.70 });
+  const matCharcoalWall = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.84, metalness: 0.10 });
   const matDarkGlass = new THREE.MeshStandardMaterial({ color: 0x16222c, roughness: 0.18, metalness: 0.65 });
   const matBlueGlass = new THREE.MeshStandardMaterial({
     map: makeReflectiveBlueGlassTex(),
@@ -232,7 +232,7 @@ export function buildSector(ctx) {
     roughness: 0.14,
     metalness: 0.48,
   });
-  const matMarble = new THREE.MeshStandardMaterial({ color: 0xd6d2c8, roughness: 0.84, metalness: 0.03 });
+  const matMarble = new THREE.MeshStandardMaterial({ color: 0xd6d2c8, roughness: 0.86, metalness: 0.03 });
   const matMarbleDrum = new THREE.MeshStandardMaterial({ color: 0xb8b2a4, roughness: 0.9, metalness: 0.02 });
   const matTealSteel = new THREE.MeshStandardMaterial({ color: 0x2c665b, roughness: 0.45, metalness: 0.55 });
   const matWoodPole = new THREE.MeshStandardMaterial({ color: 0x6b5a49, roughness: 0.92, metalness: 0.02 });
@@ -374,41 +374,41 @@ export function buildSector(ctx) {
     curbMesh.receiveShadow = true;
     group.add(curbMesh);
 
-    // Mounded greenery inside the island
+    // Mounded greenery inside the island (kept cleanly clear of College Ave road & sidewalk)
     const shrubSpots = [
       [-45.5, 601.5, 1.35, 0.95],
-      [-47.5, 599.2, 1.55, 1.15],
-      [-49.2, 597.6, 1.45, 1.05],
-      [-49.6, 601.2, 1.65, 1.25],
-      [-49.4, 604.6, 1.55, 1.10],
-      [-47.3, 604.0, 1.45, 1.05],
-      [-48.0, 601.6, 1.75, 1.35],
+      [-47.3, 599.2, 1.45, 1.10],
+      [-47.8, 598.2, 1.35, 1.00],
+      [-47.9, 601.2, 1.50, 1.20],
+      [-48.0, 604.2, 1.45, 1.10],
+      [-46.8, 603.8, 1.40, 1.05],
+      [-47.2, 601.6, 1.65, 1.30],
     ];
     shrubSpots.forEach(([sx, sz, sr, sh], idx) => {
       addShrubCluster(sx, sz, sr, sh, idx % 2 === 0 ? matShrub : matLeafBright);
     });
 
-    // 6 Iconic rectangular cut-granite perimeter bollards
+    // 6 Iconic rectangular cut-granite perimeter bollards (inside traffic island margins)
     const bollardPts = [
       [-44.5, 600.2],
-      [-46.8, 597.4],
-      [-49.6, 596.0],
-      [-50.5, 601.2],
-      [-49.6, 606.2],
-      [-46.2, 604.8],
+      [-46.6, 597.6],
+      [-47.8, 597.0],
+      [-48.4, 601.2],
+      [-48.0, 605.6],
+      [-46.0, 604.8],
     ];
     for (const [bx, bz] of bollardPts) {
-      addGroundedBox(bx, bz, 0.40, 1.15, 0.40, matGraniteBollard, 0.25, 1.6);
+      addGroundedBox(bx, bz, 0.40, 1.15, 0.40, matGraniteBollard, 0.25, 1.8);
     }
 
     // "KEEP RIGHT ->" sign at east tip facing east/SE
     addSign(-43.9, 601.7, keepRightTex, 0.62, 0.78, 2.15, Math.PI * 0.45, matSteelPost);
 
-    // Red STOP sign + green COLLEGE AVE street blade at NW tip
-    addSign(-49.9, 595.4, stopTex, 0.76, 0.76, 2.35, Math.PI * 0.28, matSteelPost);
+    // Red STOP sign + green COLLEGE AVE street blade at NW tip (clear of College Ave path)
+    addSign(-48.2, 596.4, stopTex, 0.76, 0.76, 2.35, Math.PI * 0.28, matSteelPost);
     if (ctx.makeSignTexture) {
       const stTex = ctx.makeSignTexture('COLLEGE AVE', '#1c6b42', '#ffffff', 256, 64);
-      addSign(-50.2, 595.8, stTex, 0.95, 0.24, 3.05, Math.PI * 0.5, matSteelPost);
+      addSign(-48.5, 596.8, stTex, 0.95, 0.24, 3.05, Math.PI * 0.5, matSteelPost);
     }
   }
 
@@ -417,44 +417,44 @@ export function buildSector(ctx) {
   //    North of Oak Ave (x in [-44, -24], z in [584, 596])
   // =========================================================================
   {
-    // Curved pale concrete plaza deck + brick-paver curb edging
+    // Curved pale concrete plaza deck + brick-paver curb edging (deep retaining skirts for sloped DEM)
     const plazaBlocks = [
-      [-41.5, 589.8, 4.2, 0.14, 3.4, -0.58],
-      [-37.8, 592.2, 5.2, 0.14, 4.0, -0.35],
-      [-33.0, 594.0, 5.8, 0.14, 4.2, -0.10],
-      [-27.5, 594.8, 6.0, 0.14, 3.2, 0.0],
-      [-21.0, 595.2, 8.0, 0.14, 2.6, 0.0],
-      [-13.0, 595.4, 8.0, 0.14, 2.6, 0.0],
+      [-41.2, 588.8, 4.2, 0.14, 3.2, -0.58],
+      [-37.5, 591.4, 5.2, 0.14, 3.8, -0.35],
+      [-33.0, 593.6, 5.8, 0.14, 4.0, -0.10],
+      [-27.5, 594.4, 6.0, 0.14, 3.2, 0.0],
+      [-21.0, 595.0, 8.0, 0.14, 2.6, 0.0],
+      [-13.0, 595.2, 8.0, 0.14, 2.6, 0.0],
     ];
     for (const [px, pz, pw, ph, pd, prot] of plazaBlocks) {
-      addGroundedBox(px, pz, pw, ph, pd, matConcrete, prot, 1.6);
+      addGroundedBox(px, pz, pw, ph, pd, matConcrete, prot, 2.4);
     }
 
-    // Warm brick-paver curb border along north edge of Oak Ave
+    // Warm brick-paver curb border along north edge of Oak Ave (>3.6m clear of Oak Ave centerline)
     const paverStrips = [
-      [-42.8, 590.8, 4.5, 0.16, 0.85, -0.62],
-      [-38.8, 593.7, 5.2, 0.16, 0.85, -0.38],
-      [-34.0, 595.8, 5.6, 0.16, 0.85, -0.10],
-      [-28.2, 596.4, 6.2, 0.16, 0.85, 0.0],
+      [-41.6, 589.6, 4.4, 0.16, 0.85, -0.62],
+      [-37.8, 592.6, 5.0, 0.16, 0.85, -0.38],
+      [-33.8, 595.4, 5.4, 0.16, 0.85, -0.10],
+      [-28.2, 596.2, 6.0, 0.16, 0.85, 0.0],
     ];
     for (const [px, pz, pw, ph, pd, prot] of paverStrips) {
-      addGroundedBox(px, pz, pw, ph, pd, matBrickPaver, prot, 1.6);
+      addGroundedBox(px, pz, pw, ph, pd, matBrickPaver, prot, 2.4);
     }
 
-    // 3 Low rough-cut Llenroc fieldstone seat walls with overhanging bluestone cap slabs
+    // Low rough-cut Llenroc fieldstone seat walls with overhanging bluestone cap slabs (deep retaining skirts)
     const seatWalls = [
-      { x: -38.0, z: 590.8, len: 3.6, rot: -0.42 },
-      { x: -35.8, z: 587.6, len: 3.4, rot: 0.12 },
-      { x: -30.8, z: 592.4, len: 3.8, rot: 0.58 },
-      { x: -29.2, z: 590.2, len: 3.0, rot: 1.18 },
+      { x: -38.0, z: 590.4, len: 3.6, rot: -0.42 },
+      { x: -35.8, z: 587.4, len: 3.4, rot: 0.12 },
+      { x: -30.8, z: 592.0, len: 3.8, rot: 0.58 },
+      { x: -29.2, z: 590.0, len: 3.0, rot: 1.18 },
     ];
     for (const sw of seatWalls) {
-      addGroundedBox(sw.x, sw.z, sw.len, 0.56, 0.68, matFieldstone, sw.rot, 1.8);
-      addGroundedBox(sw.x, sw.z, sw.len + 0.16, 0.12, 0.84, matBluestone, sw.rot, 0.1, 0.56);
+      addGroundedBox(sw.x, sw.z, sw.len, 0.58, 0.72, matFieldstone, sw.rot, 2.4);
+      addGroundedBox(sw.x, sw.z, sw.len + 0.16, 0.14, 0.84, matBluestone, sw.rot, 0.75, 0.56);
     }
 
     // Dark brown mulch bed & curving Cascadilla Gorge asphalt trail heading NE
-    addGroundedBox(-32.5, 587.5, 11.0, 0.08, 6.5, matMulch, -0.15, 1.5);
+    addGroundedBox(-32.5, 587.5, 11.0, 0.08, 6.5, matMulch, -0.15, 2.0);
     const trailSegs = [
       [-33.5, 589.6, 3.8, 0.12, 2.0, 0.55],
       [-30.5, 587.2, 4.2, 0.12, 2.0, 0.58],
@@ -462,14 +462,14 @@ export function buildSector(ctx) {
       [-23.5, 582.8, 4.5, 0.12, 2.0, 0.35],
     ];
     for (const [tx, tz, tw, th, td, trot] of trailSegs) {
-      addGroundedBox(tx, tz, tw, th, td, matAsphaltTrail, trot, 1.5);
+      addGroundedBox(tx, tz, tw, th, td, matAsphaltTrail, trot, 2.0);
     }
 
-    // 3 Black steel U-shaped bike racks / guard rails near College Ave edge
+    // 3 Black steel U-shaped bike racks / guard rails on plaza margin (clear of Oak Ave road & sidewalk)
     const rackCoords = [
-      [-41.2, 588.2, -0.55],
-      [-40.1, 589.2, -0.55],
-      [-39.0, 590.1, -0.55],
+      [-40.4, 586.8, -0.55],
+      [-39.2, 587.6, -0.55],
+      [-38.0, 588.4, -0.55],
     ];
     for (const [rx, rz, rrot] of rackCoords) {
       const ry = getH(rx, rz);
@@ -487,9 +487,9 @@ export function buildSector(ctx) {
       group.add(rg);
     }
 
-    // Tall dark corner pole with STOP sign + colorful Collegetown vertical banner at NW corner
-    const poleX = -44.6;
-    const poleZ = 588.2;
+    // Tall dark corner pole with STOP sign + colorful Collegetown vertical banner at NW corner (>4m from Oak Ave)
+    const poleX = -44.0;
+    const poleZ = 587.2;
     const poleY = getH(poleX, poleZ);
     const tallPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 7.6, 10), matDarkMetal);
     tallPole.position.set(poleX, poleY + 2.8, poleZ);
@@ -512,10 +512,10 @@ export function buildSector(ctx) {
     bannerMesh.rotation.y = 0.25;
     group.add(bannerMesh);
 
-    // Silver "NO PARKING" sign next to corner pole
+    // Silver "NO PARKING" sign next to corner pole (>4m from Oak Ave)
     if (ctx.makeSignTexture) {
       const npTex = ctx.makeSignTexture('NO PARKING', '#f2f2ee', '#b81d24', 192, 256);
-      addSign(-43.0, 589.8, npTex, 0.34, 0.46, 2.0, 0.35, matSteelPost);
+      addSign(-42.2, 588.2, npTex, 0.34, 0.46, 2.0, 0.35, matSteelPost);
     }
 
     // Dense lush mature deciduous trees & gorge-rim foliage canopy north of Oak Ave
@@ -735,17 +735,31 @@ export function buildSector(ctx) {
     manhole.position.set(-33.5, mhY + 0.04, 602.4);
     group.add(manhole);
 
-    // Parked dark charcoal pickup truck hugging north curb (-21.8, 599.1, facing west)
+    // Parked vehicle with 4-wheel DEM pitch/roll seating (local length along X, track along Z) + 0.28m road lift
     function addParkedVehicle(x, z, rotY, colorHex, isVan = false) {
-      const y = getH(x, z);
       const vg = new THREE.Group();
-      vg.position.set(x, y, z);
-      vg.rotation.y = rotY;
       const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.38, metalness: 0.42 });
       const tireMat = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.9, metalness: 0.05 });
 
       const len = isVan ? 5.2 : 5.1;
       const wid = 1.98;
+      const wx = 1.55;
+      const wz = wid * 0.48;
+      const cos = Math.cos(rotY);
+      const sin = Math.sin(rotY);
+      const wheelY = (lx, lz) => getH(x + lx * cos + lz * sin, z - lx * sin + lz * cos);
+      const nn = wheelY(-wx, -wz);
+      const np = wheelY(-wx, wz);
+      const pn = wheelY(wx, -wz);
+      const pp = wheelY(wx, wz);
+      vg.position.set(x, (nn + np + pn + pp) * 0.25 + 0.28, z);
+      vg.rotation.order = 'YXZ';
+      vg.rotation.set(
+        -Math.atan((np + pp - nn - pn) / (4 * wz)),
+        rotY,
+        Math.atan((pn + pp - nn - np) / (4 * wx))
+      );
+
       const lowerH = isVan ? 1.15 : 0.92;
       const lower = new THREE.Mesh(new THREE.BoxGeometry(len, lowerH, wid), bodyMat);
       lower.position.y = 0.38 + lowerH * 0.5;
@@ -766,11 +780,11 @@ export function buildSector(ctx) {
       vg.add(glass);
 
       // 4 wheels
-      for (const wx of [-1.55, 1.55]) {
-        for (const wz of [-wid * 0.48, wid * 0.48]) {
+      for (const sx of [-wx, wx]) {
+        for (const sz of [-wz, wz]) {
           const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.24, 12), tireMat);
           wheel.rotation.x = Math.PI / 2;
-          wheel.position.set(wx, 0.38, wz);
+          wheel.position.set(sx, 0.38, sz);
           vg.add(wheel);
         }
       }
@@ -938,24 +952,24 @@ export function buildSector(ctx) {
     banRight.position.set(schFaceX + 0.22, schEaveY - 2.4, schCenterZ - 6.4);
     group.add(banRight);
 
-    // 5c. Tall Teal-Framed Open-Truss Steel Loggia Canopy between Schwartz & Eissner Pavilion
-    const logX = -66.4;
+    // 5c. Tall Teal-Framed Open-Truss Steel Loggia Canopy between Schwartz & Eissner Pavilion (aligned flush to exterior)
+    const logX = -65.2;
     const logZ = 594.8;
     const logY = getH(logX, logZ);
     const logRoofY = logY + 8.6;
-    const logRoof = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.35, 8.2), matTealSteel);
+    const logRoof = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.35, 8.2), matTealSteel);
     logRoof.position.set(logX, logRoofY, logZ);
     logRoof.castShadow = true;
     group.add(logRoof);
 
     // Open truss side beams
     for (const lz of [-3.9, 3.9]) {
-      const trussTop = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.22, 0.22), matTealSteel);
+      const trussTop = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.22, 0.22), matTealSteel);
       trussTop.position.set(logX, logRoofY - 1.35, logZ + lz);
       group.add(trussTop);
     }
-    // Tall pale stone loggia columns
-    for (const [lx, lz] of [[-63.5, 591.2], [-63.5, 598.4], [-69.2, 591.2], [-69.2, 598.4]]) {
+    // Tall pale stone loggia columns (outside Schwartz Center OSM east wall at x = -67.1)
+    for (const [lx, lz] of [[-63.5, 591.2], [-63.5, 598.4], [-66.8, 591.2], [-66.8, 598.4]]) {
       const cy = getH(lx, lz);
       const colH = logRoofY - cy + 1.8;
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, colH, 10), matMarble);

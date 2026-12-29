@@ -629,11 +629,12 @@ export class CampusTerrain {
              float causticMask = shallowMask * ( 1.0 - wFresnel ) * ( 1.0 - uIceBlend ) * causticDistFade;
              outgoingLight += causticCol * causticWeb * causticStrength * causticMask;
            }
-           // Submerged pebble-bed depth tinting in shallow Fall Creek / Cascadilla margins and clear pools
+           // Multi-scale fwidth-anti-aliased Ithaca gorge riverbed in shallow Fall Creek / Cascadilla margins and clear pools
            if ( vCreek > 0.05 && shallowMask > 0.005 && uIceBlend < 0.99 && wCamDist < 75.0 ) {
              vec2 pebbleFoot = fwidth( vNormalMapUv );
              float pebbleFootMax = max( pebbleFoot.x, pebbleFoot.y );
              float pebbleDistFade = smoothstep( 75.0, 22.0, wCamDist );
+             float pebbleFade0 = ( 1.0 - smoothstep( 0.026, 0.095, pebbleFootMax ) ) * pebbleDistFade;
              float pebbleFade1 = ( 1.0 - smoothstep( 0.012, 0.052, pebbleFootMax ) ) * pebbleDistFade;
              float pebbleFade2 = ( 1.0 - smoothstep( 0.005, 0.024, pebbleFootMax ) ) * pebbleDistFade;
              float pebbleMask = vCreek * shallowMask * ( 1.0 - wFresnel ) * ( 1.0 - uIceBlend ) * pebbleDistFade;
@@ -641,20 +642,85 @@ export class CampusTerrain {
              #ifdef USE_NORMALMAP_TANGENTSPACE
                bedUv += ( mapN1.xy + mapN2.xy ) * 0.012;
              #endif
+             // Hydraulic sorting: calm eddies hold finer silt/pebbles while riffles expose coarse flagstones and cobbles
+             float bedPatch = mix( 0.5, iceNoise( bedUv * 9.5 + 1.4 ), pebbleFade0 );
+             float riffleSort = clamp( vRapid * 0.72 + smoothstep( 0.42, 0.82, bedPatch ) * 0.45, 0.0, 1.0 );
+             float eddySort = 1.0 - riffleSort;
+
+             // Mineral palette: Genesee blue-gray shale, iron-stained rust/ochre, warm buff siltstone, wet quartz/calcite
+             vec3 shaleCol = vec3( 0.16, 0.19, 0.21 );
+             vec3 rustCol = vec3( 0.46, 0.31, 0.19 );
+             vec3 siltCol = vec3( 0.44, 0.39, 0.29 );
+             vec3 quartzCol = vec3( 0.56, 0.55, 0.50 );
+
+             // Scale 1: Broad Devonian shale flagstones (bedUv * 12.0 with slight downstream stretch)
+             vec2 flagUv = bedUv * vec2( 12.0, 9.6 );
+             vec3 fh = rippleHash( floor( flagUv ) + 3.1 );
+             vec2 flagD = abs( fract( flagUv ) - ( 0.34 + fh.yz * 0.32 ) );
+             float flagAA = max( pebbleFootMax * 12.0 * 0.75, 0.03 );
+             float flagMetric = max( flagD.x * 0.92, flagD.y * 1.08 ) * 0.65 + length( flagD ) * 0.35;
+             float flagFace = ( 1.0 - smoothstep( 0.34 - flagAA, 0.46 + flagAA, flagMetric ) ) * pebbleFade0;
+             float flagJoint = ( 1.0 - flagFace ) * pebbleFade0;
+             vec3 flagCol = mix( shaleCol, siltCol, clamp( fh.x * 0.58 + bedPatch * 0.28, 0.0, 1.0 ) );
+
+             // Scale 2: Medium rounded river cobbles (bedUv * 26.0, jittered Voronoi-like centers + dark interstitial AO rims)
              vec2 cobbleUv = bedUv * 26.0;
-             vec3 ch = rippleHash( floor( cobbleUv ) );
-             vec2 cobbleD = fract( cobbleUv ) - ( 0.25 + ch.yz * 0.50 );
-             float cobbleShape = 1.0 - smoothstep( 0.16, 0.44, length( cobbleD * vec2( 1.0, 1.25 ) ) );
-             float bedPatch = mix( 0.5, iceNoise( bedUv * 9.5 + 1.4 ), pebbleFade1 );
+             vec2 cBase = floor( cobbleUv - 0.5 );
+             vec2 cFrac = cobbleUv - cBase;
+             float cD1 = 8.0;
+             float cD2 = 8.0;
+             vec3 ch = vec3( 0.5 );
+             for ( int cj = 0; cj <= 1; cj++ ) {
+               for ( int ci = 0; ci <= 1; ci++ ) {
+                 vec2 cOff = vec2( float( ci ), float( cj ) );
+                 vec3 h = rippleHash( cBase + cOff + 11.7 );
+                 vec2 cPos = cOff + 0.18 + h.yz * 0.64;
+                 vec2 cDiff = ( cFrac - cPos ) * vec2( 1.0, 1.18 );
+                 float cDist = length( cDiff );
+                 if ( cDist < cD1 ) {
+                   cD2 = cD1;
+                   cD1 = cDist;
+                   ch = h;
+                 } else if ( cDist < cD2 ) {
+                   cD2 = cDist;
+                 }
+               }
+             }
+             float cobbleAA = max( pebbleFootMax * 26.0 * 0.85, 0.035 );
+             float cobbleShape = ( 1.0 - smoothstep( 0.22 - cobbleAA, 0.48 + cobbleAA, cD1 ) ) * pebbleFade1;
+             float cobbleCrevice = ( 1.0 - smoothstep( 0.03, 0.15 + cobbleAA, cD2 - cD1 ) ) * pebbleFade1;
+             float cobbleHue = clamp( ch.x * 0.68 + bedPatch * 0.32, 0.0, 1.0 );
+             vec3 cobbleCol = cobbleHue < 0.38
+               ? mix( shaleCol, siltCol, cobbleHue / 0.38 )
+               : mix( siltCol, rustCol, ( cobbleHue - 0.38 ) / 0.62 );
+             cobbleCol = mix( cobbleCol, quartzCol, smoothstep( 0.86, 0.98, ch.z ) * 0.42 );
+
+             // Scale 3: Fine gravel/pebble scatter (bedUv * 58.0, gated by pebbleFade2)
+             vec2 gravelUv = bedUv * 58.0;
+             vec3 gh = rippleHash( floor( gravelUv ) + 29.3 );
+             vec2 gravelD = fract( gravelUv ) - ( 0.24 + gh.yz * 0.52 );
+             float gravelAA = max( pebbleFootMax * 58.0 * 0.85, 0.04 );
+             float gravelRad = mix( 0.14, 0.28, gh.z );
+             float gravelDot = ( 1.0 - smoothstep( gravelRad - gravelAA, gravelRad + gravelAA, length( gravelD ) ) ) * pebbleFade2;
+             float quartzFleck = smoothstep( 0.78, 0.94, gh.x ) * gravelDot;
+             vec3 gravelCol = mix( mix( shaleCol, siltCol, gh.y ), rustCol, smoothstep( 0.45, 0.85, gh.z ) * 0.65 );
              float shaleFine = mix( 0.5, iceNoise( bedUv * 64.0 + 3.7 ), pebbleFade2 );
-             vec3 pebbleCol = mix( vec3( 0.18, 0.20, 0.16 ), vec3( 0.42, 0.34, 0.21 ), clamp( bedPatch * 0.55 + ch.x * 0.45, 0.0, 1.0 ) );
-             pebbleCol = mix( pebbleCol, vec3( 0.34, 0.38, 0.34 ), cobbleShape * pebbleFade1 * 0.48 );
-             pebbleCol *= 0.84 + 0.32 * shaleFine;
+
+             // Composite riverbed across hydraulic zones with interstitial AO
+             vec3 pebbleCol = mix( shaleCol, siltCol, clamp( 0.28 + 0.44 * eddySort + 0.18 * bedPatch, 0.0, 1.0 ) );
+             pebbleCol = mix( pebbleCol, flagCol, flagFace * ( 0.42 + 0.46 * riffleSort ) );
+             pebbleCol *= 1.0 - flagJoint * ( 0.12 + 0.10 * riffleSort );
+             pebbleCol = mix( pebbleCol, cobbleCol, cobbleShape * ( 0.42 + 0.44 * riffleSort ) );
+             pebbleCol *= 1.0 - cobbleCrevice * ( 0.24 + 0.16 * riffleSort );
+             pebbleCol = mix( pebbleCol, gravelCol, gravelDot * ( 0.26 + 0.46 * eddySort ) );
+             pebbleCol = mix( pebbleCol, quartzCol, quartzFleck * ( 0.45 + 0.35 * eddySort ) );
+             pebbleCol *= 0.86 + 0.28 * shaleFine;
+
              float bedDepth = clamp( 1.0 - vShore, 0.0, 1.0 ) * 1.45;
              vec3 bedBeer = exp( -vec3( 0.92, 0.48, 0.28 ) * bedDepth );
              vec3 bedTint = mix( vec3( 0.94, 0.86, 0.58 ), vec3( 0.46, 0.72, 0.58 ), smoothstep( 0.15, 0.85, bedDepth ) );
              pebbleCol *= bedBeer * bedTint * ( 0.78 + 0.52 * causticWeb ) * ( 0.45 + 0.55 * uFoamLight );
-             outgoingLight = mix( outgoingLight, pebbleCol, clamp( pebbleMask * ( 0.42 + 0.24 * pebbleFade1 ), 0.0, 0.62 ) );
+             outgoingLight = mix( outgoingLight, pebbleCol, clamp( pebbleMask * ( 0.42 + 0.24 * max( pebbleFade0 * 0.7, pebbleFade1 ) ), 0.0, 0.64 ) );
            }
            // Subtle autumn floating-leaf shoreline eddies along calm Beebe Lake margins
            if ( uAutumnLeafScatter > 0.005 && uIceBlend < 0.95 && vCreek < 0.35 ) {
@@ -2055,8 +2121,26 @@ export class CampusTerrain {
          vec2 mowerDir = vec2(0.0, 1.0);
          float autumnLeafWeight = 0.0;
          float understoryMulch = 0.0;
-         float walkwaySlope = 0.0;
+         float walkwaySlope = smoothstep(0.86, 0.935, rockUp) * (1.0 - smoothstep(0.955, 0.988, rockUp));
          float borderZone = 0.0;
+         vec2 qPos = vWorldPos.xz;
+         float mArts = 0.0;
+         float mAg = 0.0;
+         float mPew = 0.0;
+         float mMask = 0.0;
+         float quadRim = 0.0;
+         if (turfMask > 0.005 || uSnowBlend > 0.005) {
+           vec2 qEdgeWarp = (vec2(
+             groundNoise(vWorldPos.xz * 0.085 + 5.7),
+             groundNoise(vWorldPos.xz * 0.085 - 11.3)
+           ) - 0.5) * 6.5;
+           qPos = vWorldPos.xz + qEdgeWarp;
+           mArts = quadBoxMask(qPos, vec2(-40.0, -292.0), vec2(62.0, -32.0), 7.5);
+           mAg = quadBoxMask(qPos, vec2(458.0, -102.0), vec2(634.0, -62.0), 6.0);
+           mPew = quadBoxMask(qPos, vec2(22.0, 332.0), vec2(128.0, 405.0), 6.5);
+           mMask = clamp(mArts + mAg + mPew, 0.0, 1.0);
+           quadRim = mMask * (1.0 - mMask) * 4.0;
+         }
          float turfMicroFade = (1.0 - smoothstep(14.0, 36.0, terrainDist))
            * (1.0 - smoothstep(0.04, 0.16, terrainFoot))
            * fMicro * turfMask * (1.0 - uSnowBlend);
@@ -2097,17 +2181,6 @@ export class CampusTerrain {
              turfMicroGrad = (gClump * 0.22 + gThatch * 0.14) * turfMicroFade * rainFlatten;
            }
            // Subtle anti-aliased mowed-lawn striping strictly inside Arts, Ag, and Pew Engineering Quads
-           vec2 qEdgeWarp = (vec2(
-             groundNoise(vWorldPos.xz * 0.085 + 5.7),
-             groundNoise(vWorldPos.xz * 0.085 - 11.3)
-           ) - 0.5) * 6.5;
-           vec2 qPos = vWorldPos.xz + qEdgeWarp;
-           float mArts = quadBoxMask(qPos, vec2(-40.0, -292.0), vec2(62.0, -32.0), 7.5);
-           float mAg = quadBoxMask(qPos, vec2(458.0, -102.0), vec2(634.0, -62.0), 6.0);
-           float mPew = quadBoxMask(qPos, vec2(22.0, 332.0), vec2(128.0, 405.0), 6.5);
-           float mMask = clamp(mArts + mAg + mPew, 0.0, 1.0);
-           float quadRim = mMask * (1.0 - mMask) * 4.0;
-           walkwaySlope = smoothstep(0.86, 0.935, rockUp) * (1.0 - smoothstep(0.955, 0.988, rockUp));
            borderZone = clamp(quadRim * 0.78 + walkwaySlope * 0.58, 0.0, 1.0) * turfMask;
            if (borderZone > 0.005) {
              float borderNoise = groundNoise(vWorldPos.xz * 0.24 + 17.8) * 0.60
@@ -2173,17 +2246,57 @@ export class CampusTerrain {
                diffuseColor.rgb = mix(diffuseColor.rgb, flwCol, flwDot * flwAppear * flwFade * meadowMask * uSpringBloom * 0.88);
              }
            }
+           float mHoLibe = clamp(
+             quadBoxMask(qPos, vec2(-68.0, 32.0), vec2(22.0, 148.0), 6.5)
+             + quadBoxMask(qPos, vec2(-210.0, -110.0), vec2(-96.0, 110.0), 6.5),
+             0.0, 1.0
+           );
+           // Spring fallen blossom petal micro-flecks in organic canopy-drip rings along quads, Ho Plaza, and Libe Slope
+           if (uSpringBloom > 0.005 && uSnowBlend < 0.05 && terrainDist < 55.0) {
+             float quadBlossomZone = clamp(mMask * 0.75 + mHoLibe * 0.72 + quadRim * 0.90 + borderZone * 0.60, 0.0, 1.0) * turfMask;
+             float petalScale = 4.4;
+             float petalFoot = terrainFoot * petalScale;
+             float petalFade = (1.0 - smoothstep(24.0, 55.0, terrainDist))
+               * (1.0 - smoothstep(0.14, 0.46, petalFoot))
+               * (1.0 - smoothstep(0.01, 0.05, uSnowBlend));
+             if (quadBlossomZone > 0.005 && petalFade > 0.005) {
+               float canopyField = groundNoise(vWorldPos.xz * 0.068 + 14.7) * 0.64
+                 + groundNoise(vWorldPos.xz * 0.165 - 8.3) * 0.36;
+               float dripRing = smoothstep(0.36, 0.56, canopyField) * (1.0 - smoothstep(0.68, 0.88, canopyField) * 0.55);
+               float dripCluster = smoothstep(0.34, 0.76, groundNoise(vWorldPos.xz * 0.24 + 31.2));
+               float dripPocket = clamp(dripRing * (0.45 + 0.55 * dripCluster) + quadRim * dripCluster * 0.32, 0.0, 1.0);
+               vec2 petalUv = vWorldPos.xz * petalScale;
+               vec2 petalCell = floor(petalUv);
+               float ph1 = groundHash(petalCell + vec2(13.4, 29.1));
+               float ph2 = groundHash(petalCell + vec2(53.7, 11.3));
+               float ph3 = groundHash(petalCell + vec2(87.9, 47.6));
+               vec2 petalCenter = vec2(0.22 + ph2 * 0.56, 0.22 + ph3 * 0.56);
+               float pAng = ph1 * 6.2831853;
+               float pCos = cos(pAng);
+               float pSin = sin(pAng);
+               vec2 pRel = fract(petalUv) - petalCenter;
+               vec2 pRot = vec2(pCos * pRel.x - pSin * pRel.y, pSin * pRel.x + pCos * pRel.y) * vec2(1.0, 1.55);
+               float dPetal = length(pRot);
+               float petalRad = mix(0.065, 0.135, ph3);
+               float petalAA = max(petalFoot * 0.90, 0.024);
+               float petalDot = 1.0 - smoothstep(petalRad - petalAA, petalRad + petalAA, dPetal);
+               float petalAppear = smoothstep(0.58 - dripPocket * 0.36, 0.86 - dripPocket * 0.22, ph1) * dripPocket;
+               float blossomPick = clamp(groundNoise(vWorldPos.xz * 0.085 - 22.6) * 0.72 + ph2 * 0.28, 0.0, 1.0);
+               vec3 cherryBlush = ${glslColor('#f7d8e2')};
+               vec3 magnoliaCream = ${glslColor('#fbf3e8')};
+               vec3 dogwoodPink = ${glslColor('#f1bed0')};
+               vec3 petalCol = blossomPick < 0.38 ? cherryBlush
+                 : (blossomPick < 0.70 ? magnoliaCream : dogwoodPink);
+               petalCol *= mix(vec3(1.0), vec3(0.74, 0.72, 0.76), wetAmount);
+               diffuseColor.rgb = mix(diffuseColor.rgb, petalCol, petalDot * petalAppear * petalFade * quadBlossomZone * uSpringBloom * 0.84);
+             }
+           }
            // Wooded canopy floor damp humic mulch darkening (keeps manicured quads clean; masked by winter snow)
            float canopyZone = smoothstep(0.32, 0.78, groundNoise(vWorldPos.xz * 0.036 + 11.4) * 0.62 + vCliff * 0.48);
            float mulchCoarse = mix(0.5, groundNoise(vWorldPos.xz * 0.095 + 23.4), fMeso);
            float mulchFine = mix(0.5, groundNoise(vWorldPos.xz * 0.48 - 14.2), fMicro);
            float mulchNoise = clamp(mulchCoarse * 0.62 + mulchFine * 0.38, 0.0, 1.0);
            float mulchPatch = smoothstep(0.28, 0.76, mulchNoise);
-           float mHoLibe = clamp(
-             quadBoxMask(qPos, vec2(-68.0, 32.0), vec2(22.0, 148.0), 6.5)
-             + quadBoxMask(qPos, vec2(-210.0, -110.0), vec2(-96.0, 110.0), 6.5),
-             0.0, 1.0
-           );
            float quadCleanGuard = (1.0 - mMask * 0.78) * (1.0 - mHoLibe * 0.78);
            understoryMulch = clamp(canopyZone * mulchPatch * turfMask * quadCleanGuard * (1.0 - uSnowBlend), 0.0, 1.0);
            if (understoryMulch > 0.005) {
@@ -2384,6 +2497,8 @@ export class CampusTerrain {
          }
          float microSmooth = clamp((1.0 - microRough) * (1.0 - rockMask * 0.35) + puddle * 0.45 + rockMask * 0.18 + capillaryRim * 0.36, 0.0, 1.0);
          float snowCrest = 0.0;
+         float driftEdgeMask = 0.0;
+         float snowEdgePowder = 0.0;
          if (uSnowBlend > 0.005) {
            vec2 sWind = vec2(0.82, 0.57);
            vec2 sCross = vec2(-0.57, 0.82);
@@ -2394,15 +2509,28 @@ export class CampusTerrain {
            float finePhase = uAcross * 0.88 - uAlong * 0.14 + sWarp * 0.7;
            float sastrugi = sin(ridgePhase) * strataFade(ridgePhase) * 0.62
              + sin(finePhase) * strataFade(finePhase) * 0.38;
-           float bankDrift = (groundNoise(vWorldPos.xz * 0.09 + 15.1) - 0.35) * curbTransition * 1.15;
-           float driftField = clamp(sastrugi * 0.65 + bankDrift, -1.0, 1.0);
+           // fwidth-safe multi-octave wind-feathered snow-drift edge along walkways and quad rims
+           float rawDriftEdge = clamp(walkwaySlope * 0.85 + curbTransition * 0.72 + quadRim * 0.55, 0.0, 1.0);
+           float edgeFeatherF1 = 1.0 - smoothstep(0.35, 1.35, terrainFoot * 0.14);
+           float edgeFeatherF2 = 1.0 - smoothstep(0.35, 1.35, terrainFoot * 0.48);
+           float edgeWindLow = mix(0.5, groundNoise(vec2(uAlong * 0.085, uAcross * 0.16) + 7.4), edgeFeatherF1);
+           float edgeWindMid = mix(0.5, groundNoise(vec2(uAlong * 0.28, uAcross * 0.52) - 11.8), edgeFeatherF2);
+           float edgeWindNoise = edgeWindLow * 0.62 + edgeWindMid * 0.38;
+           float edgeSoftW = max(0.18, fwidth(rawDriftEdge) * 1.4);
+           driftEdgeMask = smoothstep(0.06, 0.06 + edgeSoftW + 0.52, rawDriftEdge + (edgeWindNoise - 0.5) * 0.38)
+             * bankMask * (1.0 - rockMask * 0.75);
+           float bankDrift = (edgeWindNoise - 0.36) * (0.45 * curbTransition + 0.95 * driftEdgeMask);
+           float driftField = clamp(sastrugi * 0.62 + bankDrift, -1.0, 1.0);
            float sunFace = clamp(dot(normalize(vWorldNormal), normalize(uSunDir)), 0.0, 1.0);
-           snowCrest = smoothstep(-0.25, 0.72, driftField + (sunFace - 0.35) * 0.60);
-           vec3 snowTroughCol = ${glslColor('#c6d8ec')};
-           vec3 snowCrestCol = ${glslColor('#f4f7fb')};
+           snowCrest = smoothstep(-0.28, 0.70, driftField + (sunFace - 0.35) * 0.58 + driftEdgeMask * (edgeWindLow - 0.42) * 0.45);
+           float leeTrough = clamp((1.0 - snowCrest) * (0.45 + 0.55 * driftEdgeMask), 0.0, 1.0);
+           snowEdgePowder = smoothstep(0.18, 0.82, snowCrest * 0.72 + edgeWindNoise * 0.28);
+           vec3 snowTroughCol = ${glslColor('#b8cfe6')};
+           vec3 snowCrestCol = ${glslColor('#f5f8fc')};
            vec3 driftTint = mix(snowTroughCol, snowCrestCol, snowCrest);
-           diffuseColor.rgb = mix(diffuseColor.rgb, driftTint, clamp((0.32 + 0.30 * curbTransition) * uSnowBlend * bankMask, 0.0, 0.68));
-           diffuseColor.rgb *= 1.0 + (driftField * 0.055 - 0.015) * uSnowBlend * groundFlat;
+           float driftBlend = clamp((0.28 + 0.36 * driftEdgeMask + 0.12 * leeTrough) * uSnowBlend * bankMask, 0.0, 0.72);
+           diffuseColor.rgb = mix(diffuseColor.rgb, driftTint, driftBlend);
+           diffuseColor.rgb *= 1.0 + (driftField * 0.055 - 0.015 * leeTrough) * uSnowBlend * (groundFlat * 0.85 + driftEdgeMask * 0.15);
          }`
       );
 
@@ -2473,6 +2601,11 @@ export class CampusTerrain {
          if (cliffIceMask > 0.005) {
            float iceRough = mix(0.32, 0.14, clamp(cliffIcicleMask * 1.2, 0.0, 1.0));
            roughnessFactor = mix(roughnessFactor, min(roughnessFactor, iceRough), clamp(cliffIceMask * 0.72, 0.0, 0.78));
+         }
+         if (uSnowBlend > 0.005 && driftEdgeMask > 0.005) {
+           float slushToPowder = smoothstep(0.14, 0.86, driftEdgeMask * 0.55 + snowEdgePowder * 0.45);
+           float snowEdgeRough = mix(0.50, 0.84, slushToPowder);
+           roughnessFactor = mix(roughnessFactor, snowEdgeRough, clamp(driftEdgeMask * uSnowBlend * 0.78, 0.0, 0.82));
          }`
       );
 

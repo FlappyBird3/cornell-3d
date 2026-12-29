@@ -252,6 +252,11 @@ export class PlayerController {
     this._camHCur = MODE_CONFIG.walk.camH;
     this._camEyeYCur = FIRST_PERSON_EYE_Y.walk;
     this._modeCamTimer = 0;
+    this._camModeBlend = 1;
+    this._camModeDur = 0.34;
+    this._camModeFromPos = new THREE.Vector3();
+    this._camModeFromLook = new THREE.Vector3();
+    this._camPitchBlendTarget = null;
 
     // Interactive mascot emote & jetpack air-brake state
     this._emote = { active: null, lastName: null, elapsed: 0, duration: 0, blend: 0 };
@@ -312,9 +317,15 @@ export class PlayerController {
     this._footLiftR = 0;
     this._pelvisDrop = 0;
 
-    // Jetpack altitude-hold state
+    // Jetpack altitude-hold & hover telemetry state (zero-GC)
     this._hoverHoldY = 0;
     this._hoverLocked = false;
+    this._hoverHoldErr = 0;
+    this._jpHoverLedBlend = 0;
+    this._jpLedIdleColor = new THREE.Color(0xff2222);
+    this._jpLedHoverColor = new THREE.Color(0x28f0b8);
+    this._jpLedBoostColor = new THREE.Color(0xff9c24);
+    this._jpLedScratch = new THREE.Color();
 
     // Idle look-around, blink & weight-shift state
     this._idleTimer = 0;
@@ -383,6 +394,7 @@ export class PlayerController {
     this._todBeamOpacity = 0.13;
     this._todCabinOpacity = 0.16;
     this._todGlowScale = 1.0;
+    this._highBeamFlare = 0;
 
     // Weather-reactive Touchdown Bear fur/garment sheen & winter snow-frost state (zero-GC)
     this._bearWetness = 0;
@@ -1342,6 +1354,7 @@ export class PlayerController {
     const lights = {
       beams: { bike: [], car: [], tcat: [], dragon: [] },
       headlightMats: { bike: [], car: [], tcat: [], dragon: [] },
+      drlMats: { bike: [], car: [], tcat: [], dragon: [] },
       taillightMats: { bike: [], car: [], tcat: [], dragon: [] },
       markerMats: { bike: [], car: [], tcat: [], dragon: [] },
       neonMats: [],
@@ -1370,6 +1383,9 @@ export class PlayerController {
       if (bike.headlights) {
         for (const hl of bike.headlights) cacheMat(hl.material, lights.headlightMats.bike);
       }
+      if (bike.drlLights) {
+        for (const drl of bike.drlLights) cacheMat(drl.material, lights.drlMats.bike);
+      }
       if (bike.taillights) {
         for (const tl of bike.taillights) cacheMat(tl.material, lights.taillightMats.bike);
       }
@@ -1391,6 +1407,7 @@ export class PlayerController {
         lights.beams.car.push(cBeam);
       }
       for (const hl of car.headlights || []) cacheMat(hl.material, lights.headlightMats.car);
+      for (const drl of car.drlLights || []) cacheMat(drl.material, lights.drlMats.car);
       for (const tl of car.taillights || []) cacheMat(tl.material, lights.taillightMats.car);
       for (const mk of car.markers || []) cacheMat(mk.material, lights.markerMats.car);
     }
@@ -1480,35 +1497,48 @@ export class PlayerController {
     const preset = weather?.timePreset || 'sunset';
     const rawHours = weather?.timeHours;
 
-    // Continuous twilight/dusk factor from timeHours (17:00-20:00 dusk, 5:00-7:30 dawn) with preset fallback
+    // Continuous golden-hour/dusk factor from timeHours (16:30-19:30 dusk, 5:12-7:48 dawn) with preset fallback
     let dusk;
     if (Number.isFinite(rawHours)) {
       const h = ((rawHours % 24) + 24) % 24;
-      const eve = smoothstep(17.0, 20.0, h);
-      const dawn = 1 - smoothstep(5.0, 7.5, h);
+      const eve = smoothstep(16.5, 19.5, h);
+      const dawn = 1 - smoothstep(5.2, 7.8, h);
       dusk = Math.max(eve, dawn);
     } else {
       dusk = preset === 'night' ? 1.0 : (preset === 'day' ? 0.0 : 0.58);
     }
 
-    // Rain visibility boost turns on daytime running beams/emissives smoothly in wet weather
+    // Rain & winter snowstorm overcast visibility boosts engage beams, markers & cabin glow smoothly
     const isRain = weather?.weather === 'rain';
     const rainWet = isRain
       ? clamp(weather.rainWetness ?? 0.85, 0.35, 1.0)
       : clamp(weather?.rainWetness ?? 0, 0, 1) * 0.4;
     const rainBoost = isRain ? (0.38 * rainWet) : (0.18 * rainWet);
-    const lightFactor = clamp(dusk + rainBoost * (1 - dusk * 0.65), 0, 1);
+    const snowBoost = weather?.weather === 'winter' ? 0.30 : 0;
+    const weatherBoost = clamp(Math.max(rainBoost, snowBoost) + Math.min(rainBoost, snowBoost) * 0.25, 0, 0.48);
+    const lightFactor = clamp(dusk + weatherBoost * (1 - dusk * 0.65), 0, 1);
 
     const targetBeam = 0.24 * lightFactor;
     const targetCabin = 0.34 * lightFactor;
     const targetGlow = 0.55 + 0.95 * lightFactor;
 
-    const damp = 1 - Math.exp(-5.0 * dt);
-    this._todBeamOpacity += (targetBeam - this._todBeamOpacity) * damp;
-    this._todCabinOpacity += (targetCabin - this._todCabinOpacity) * damp;
-    this._todGlowScale += (targetGlow - this._todGlowScale) * damp;
+    // Asymmetric response: fast turn-on (11/s) when darkening/weather shifts, smooth fade-off (4.5/s) when brightening
+    const beamRate = targetBeam > this._todBeamOpacity ? 11.0 : 4.5;
+    const cabinRate = targetCabin > this._todCabinOpacity ? 11.0 : 4.5;
+    const glowRate = targetGlow > this._todGlowScale ? 11.0 : 4.5;
+    this._todBeamOpacity += (targetBeam - this._todBeamOpacity) * (1 - Math.exp(-beamRate * dt));
+    this._todCabinOpacity += (targetCabin - this._todCabinOpacity) * (1 - Math.exp(-cabinRate * dt));
+    this._todGlowScale += (targetGlow - this._todGlowScale) * (1 - Math.exp(-glowRate * dt));
 
-    const showBeams = this._todBeamOpacity >= 0.01;
+    // Subtle high-beam / boost headlamp flare (+22% lens emissive, +18% beam cone opacity)
+    const flareTarget = (boost && Math.abs(this.speed) > 6) ? 1 : 0;
+    const flareRate = flareTarget > this._highBeamFlare ? 12.0 : 6.0;
+    this._highBeamFlare += (flareTarget - this._highBeamFlare) * (1 - Math.exp(-flareRate * dt));
+    if (this._highBeamFlare < 0.001 && flareTarget === 0) this._highBeamFlare = 0;
+
+    const todNorm = clamp((this._todGlowScale - 0.55) / 0.95, 0, 1);
+    const beamOpacity = this._todBeamOpacity * (1 + 0.18 * this._highBeamFlare);
+    const showBeams = beamOpacity >= 0.01;
     const mode = this.mode;
 
     // Update headlight beam cones for active vehicle
@@ -1517,45 +1547,56 @@ export class PlayerController {
       for (let i = 0; i < activeBeams.length; i++) {
         const cone = activeBeams[i];
         cone.visible = showBeams;
-        if (showBeams) cone.material.opacity = this._todBeamOpacity;
+        if (showBeams) cone.material.opacity = beamOpacity;
       }
     }
 
-    // Update headlight emissives
+    // Update headlight emissives with boost flare
     const hlMats = L.headlightMats[mode];
     if (hlMats) {
+      const hlFlare = 1 + 0.22 * this._highBeamFlare;
       for (let i = 0; i < hlMats.length; i++) {
         const m = hlMats[i];
-        m.emissiveIntensity = (m.userData._baseEmissive ?? 1.8) * this._todGlowScale;
+        m.emissiveIntensity = (m.userData._baseEmissive ?? 1.8) * this._todGlowScale * hlFlare;
       }
     }
 
-    // Update amber side & roof clearance markers
+    // Update Daytime Running Light (DRL) brow strips / halos
+    const drlMats = L.drlMats[mode];
+    if (drlMats) {
+      const drlScale = (0.85 + 0.45 * todNorm) * (1 + 0.14 * this._highBeamFlare);
+      for (let i = 0; i < drlMats.length; i++) {
+        const m = drlMats[i];
+        m.emissiveIntensity = (m.userData._baseEmissive ?? 1.35) * drlScale;
+      }
+    }
+
+    // Update amber side & roof clearance markers cleanly across day/dusk/snow
     const mkMats = L.markerMats[mode];
     if (mkMats) {
+      const mkScale = 0.45 + 0.95 * todNorm;
       for (let i = 0; i < mkMats.length; i++) {
         const m = mkMats[i];
-        m.emissiveIntensity = (m.userData._baseEmissive ?? 1.25) * this._todGlowScale;
+        m.emissiveIntensity = (m.userData._baseEmissive ?? 1.25) * mkScale;
       }
     }
 
-    // Fast-attack / smooth-release brake-light glow envelope across all vehicles
-    const brakeRate = braking ? 22.0 : 9.0;
+    // Crisp fast-attack (28/s) / smooth-release (10/s) brake-light envelope (deduplicated across all vehicles)
+    const brakeRate = braking ? 28.0 : 10.0;
     this._brakeGlow += ((braking ? 1 : 0) - this._brakeGlow) * (1 - Math.exp(-brakeRate * dt));
     if (this._brakeGlow < 0.001 && !braking) this._brakeGlow = 0;
 
-    // Update taillights / CHMSL / reflectors / dragon tail glow from _brakeGlow
+    // Sharpened daytime (0.38) vs dusk/night (1.35) running tail & crisp 3.9 brake peak
+    const runningTail = 0.38 + (1.35 - 0.38) * todNorm;
     const tlMats = L.taillightMats[mode];
     if (tlMats) {
       for (let i = 0; i < tlMats.length; i++) {
         const m = tlMats[i];
-        const base = (m.userData._baseEmissive ?? 1.8) * this._todGlowScale;
-        const peak = Math.max(base * 2.4, 3.6);
+        const baseRatio = clamp((m.userData._baseEmissive ?? 1.65) / 1.65, 0.35, 1.25);
+        const base = runningTail * baseRatio;
+        const peak = Math.max(base * 2.2, 3.9 * Math.max(0.85, baseRatio));
         m.emissiveIntensity = base + (peak - base) * this._brakeGlow;
       }
-    }
-    if (mode === 'car' || mode === 'tcat') {
-      this._setTaillightBrake(this.models[mode], this._brakeGlow);
     }
 
     // TCAT warm interior cabin window glow
@@ -1592,22 +1633,26 @@ export class PlayerController {
 
   _setTaillightBrake(model, braking) {
     if (!model || !model.taillights) return;
-    const tod = this._todGlowScale ?? 1.0;
+    const todNorm = clamp(((this._todGlowScale ?? 1.0) - 0.55) / 0.95, 0, 1);
+    const runningTail = 0.38 + (1.35 - 0.38) * todNorm;
     const glow = typeof braking === 'number' ? clamp(braking, 0, 1) : (braking ? 1 : 0);
     for (const tl of model.taillights) {
       if (!tl.material) continue;
-      const base = (tl.material.userData._baseEmissive ?? 1.0) * tod;
-      const peak = Math.max(base * 2.4, 3.6);
+      const baseRatio = clamp((tl.material.userData._baseEmissive ?? 1.65) / 1.65, 0.35, 1.25);
+      const base = runningTail * baseRatio;
+      const peak = Math.max(base * 2.2, 3.9 * Math.max(0.85, baseRatio));
       tl.material.emissiveIntensity = base + (peak - base) * glow;
     }
   }
 
   _setReverseLights(model, glow) {
     if (!model || !model.reverseLights) return;
+    const todNorm = clamp(((this._todGlowScale ?? 1.0) - 0.55) / 0.95, 0, 1);
+    const peak = REVERSE_LIGHT_ON * (0.88 + 0.24 * todNorm);
     for (let i = 0; i < model.reverseLights.length; i++) {
       const mat = model.reverseLights[i].material;
       const base = mat.userData._baseEmissive ?? 0;
-      mat.emissiveIntensity = base + (REVERSE_LIGHT_ON - base) * glow;
+      mat.emissiveIntensity = base + (peak - base) * glow;
     }
   }
 
@@ -2550,6 +2595,7 @@ export class PlayerController {
     let pitch = 0;
     let yawDiff = 0;
     let roll = 0;
+    let splayTrim = 0;
     if (isFlying) {
       // Exhaust vectors aft (-rotX) under forward thrust and ahead (+rotX) under air-brake
       pitch = this._isAirBraking ? 0.15 : -forward * 0.11;
@@ -2558,14 +2604,20 @@ export class PlayerController {
       const hoverTrim = clamp(1 - this._jetpackAirspeedNorm * 4, 0, 1);
       pitch += Math.sin(t * 3.1) * 0.022 * hoverTrim;
       roll += Math.sin(t * 2.3 + 0.8) * 0.022 * hoverTrim;
+      if (this._hoverLocked) {
+        const errTrim = clamp(this._hoverHoldErr * 0.055, -0.06, 0.06);
+        pitch += errTrim * 0.7;
+        splayTrim = errTrim;
+      }
     }
     const damp = 1 - Math.exp(-11 * dt);
     const max = NOZZLE_GIMBAL_MAX;
-    const rz = clamp(roll, -max, max);
+    const rzL = clamp(roll + splayTrim, -max, max);
+    const rzR = clamp(roll - splayTrim, -max, max);
     b.nozzleL.rotation.x += (clamp(pitch + yawDiff, -max, max) - b.nozzleL.rotation.x) * damp;
     b.nozzleR.rotation.x += (clamp(pitch - yawDiff, -max, max) - b.nozzleR.rotation.x) * damp;
-    b.nozzleL.rotation.z += (rz - b.nozzleL.rotation.z) * damp;
-    b.nozzleR.rotation.z += (rz - b.nozzleR.rotation.z) * damp;
+    b.nozzleL.rotation.z += (rzL - b.nozzleL.rotation.z) * damp;
+    b.nozzleR.rotation.z += (rzR - b.nozzleR.rotation.z) * damp;
   }
 
   _bindInput() {
@@ -2603,6 +2655,7 @@ export class PlayerController {
       const dYaw = -dx * 0.006;
       const dPitch = this.cameraMode === 'firstPerson' ? -dy * 0.005 : dy * 0.005;
       this.camYaw += dYaw;
+      this._camPitchBlendTarget = null;
       if (this.cameraMode === 'firstPerson') {
         this.camPitch = clamp(this.camPitch + dPitch, -0.78, 0.85);
       } else {
@@ -2636,7 +2689,20 @@ export class PlayerController {
   _syncFirstPersonVisibility() {
     const bear = this.models && this.models.bear;
     if (!bear) return;
-    const hideHead = this.cameraMode === 'firstPerson' && (this.mode === 'walk' || this.mode === 'jetpack');
+    const isBearMode = this.mode === 'walk' || this.mode === 'jetpack';
+    let hideHead = false;
+    if (isBearMode) {
+      const eyeY = this.pos.y + this._stepSmoothY + this._camEyeYCur;
+      const dx = this.camera.position.x - this.pos.x;
+      const dy = this.camera.position.y - eyeY;
+      const dz = this.camera.position.z - this.pos.z;
+      const nearEye = (dx * dx + dy * dy + dz * dz) < 0.85 * 0.85;
+      if (this.cameraMode === 'firstPerson') {
+        hideHead = nearEye || this._camModeBlend > 0.72;
+      } else {
+        hideHead = this._camModeBlend < 1 && nearEye;
+      }
+    }
     if (bear.head) bear.head.visible = !hideHead;
     if (this._scarfGroup) this._scarfGroup.visible = !hideHead && this.outfit === 'winter';
   }
@@ -2644,11 +2710,27 @@ export class PlayerController {
   setCameraMode(mode) {
     if (!CAMERA_MODES.includes(mode)) return;
     const changed = this.cameraMode !== mode;
+    const prevMode = this.cameraMode;
     this.cameraMode = mode;
-    if (mode === 'firstPerson') {
-      this.camPitch = clamp(this.camPitch, -0.78, 0.85);
+    const lo = mode === 'firstPerson' ? -0.78 : -0.1;
+    const hi = mode === 'firstPerson' ? 0.85 : 1.15;
+    const clampedPitch = clamp(this.camPitch, lo, hi);
+    if (changed) {
+      this._camModeFromPos.copy(this.camera.position);
+      this._camModeFromLook.copy(this._smoothLookAt);
+      this._camModeBlend = 0;
+      if (prevMode === 'firstPerson') {
+        this._camPosVel.set(0, 0, 0);
+        this._lookPosVel.set(0, 0, 0);
+      } else {
+        this._camPosVel.multiplyScalar(0.2);
+        this._lookPosVel.multiplyScalar(0.2);
+      }
+      this._camPitchVel = 0;
+      this._camPitchBlendTarget = Math.abs(clampedPitch - this.camPitch) > 0.0001 ? clampedPitch : null;
     } else {
-      this.camPitch = clamp(this.camPitch, -0.1, 1.15);
+      this.camPitch = clampedPitch;
+      this._camPitchBlendTarget = null;
     }
     this._syncFirstPersonVisibility();
     if (changed) {
@@ -2770,8 +2852,18 @@ export class PlayerController {
     this._camCollHoldTimer = 0;
     this._camCollReleaseT = 0;
     this._jpShakeBlend = 0;
+    this._hoverLocked = false;
+    this._hoverHoldErr = 0;
+    this._jpHoverLedBlend = 0;
+    this._highBeamFlare = 0;
     if (this.models.bear?.materials?.nozzleThroat) {
       this.models.bear.materials.nozzleThroat.emissiveIntensity = 1.2;
+    }
+    if (this.models.bear?.jpHoverLed?.material) {
+      const m = this.models.bear.jpHoverLed.material;
+      m.color.copy(this._jpLedIdleColor);
+      m.emissive.copy(this._jpLedIdleColor);
+      m.emissiveIntensity = m.userData._baseEmissive ?? 1.4;
     }
     this._resetGroundSmoothing(this.pos.y);
     for (const m of Object.values(this.models)) {
@@ -2940,6 +3032,14 @@ export class PlayerController {
     this._desiredCam.set(px, resolvedY, pz);
   }
 
+  resetCamera() {
+    this.camYaw = this.yaw;
+    this.camPitch = this.cameraMode === 'firstPerson' ? 0 : 0.12;
+    this.camZoom = 1.0;
+    this._targetCamZoom = 1.0;
+    this._snapCamera();
+  }
+
   _snapCamera() {
     this._camPosVel.set(0, 0, 0);
     this._lookPosVel.set(0, 0, 0);
@@ -2949,6 +3049,8 @@ export class PlayerController {
     this._camLatShift = 0;
     this._camYawVel = 0;
     this._camPitchVel = 0;
+    this._camModeBlend = 1;
+    this._camPitchBlendTarget = null;
     this._targetCamZoom = this.camZoom;
     this._orbitHoldTimer = 0;
     this._autoFollowRamp = 1;
@@ -2981,6 +3083,9 @@ export class PlayerController {
         this._desiredCam.z - Math.cos(this.camYaw) * cosP * 18
       );
       this.camera.lookAt(this._smoothLookAt);
+      this._camModeFromPos.copy(this.camera.position);
+      this._camModeFromLook.copy(this._smoothLookAt);
+      this._syncFirstPersonVisibility();
       return;
     }
 
@@ -3010,6 +3115,9 @@ export class PlayerController {
         this.pos.z - Math.cos(this.camYaw) * 3.2 + rightZ * 0.58
       );
       this.camera.lookAt(this._smoothLookAt);
+      this._camModeFromPos.copy(this.camera.position);
+      this._camModeFromLook.copy(this._smoothLookAt);
+      this._syncFirstPersonVisibility();
       return;
     }
 
@@ -3032,6 +3140,9 @@ export class PlayerController {
     this.camera.position.copy(this._desiredCam);
     this._smoothLookAt.set(this.pos.x, this.pos.y + 2.2, this.pos.z);
     this.camera.lookAt(this._smoothLookAt);
+    this._camModeFromPos.copy(this.camera.position);
+    this._camModeFromLook.copy(this._smoothLookAt);
+    this._syncFirstPersonVisibility();
   }
 
   teleport(x, z, yaw = 0) {
@@ -3691,6 +3802,14 @@ export class PlayerController {
       this.camZoom = this._targetCamZoom;
     }
 
+    if (this._camPitchBlendTarget !== null && !this.dragging) {
+      this.camPitch += (this._camPitchBlendTarget - this.camPitch) * (1 - Math.exp(-12.0 * dt));
+      if (Math.abs(this._camPitchBlendTarget - this.camPitch) < 0.001) {
+        this.camPitch = this._camPitchBlendTarget;
+        this._camPitchBlendTarget = null;
+      }
+    }
+
     if (!this.dragging && qOrbit === 0) {
       if (this._orbitHoldTimer > 0) {
         this._orbitHoldTimer = Math.max(0, this._orbitHoldTimer - dt);
@@ -3763,10 +3882,14 @@ export class PlayerController {
       const targetVz = brakingAir ? 0 : fwdZ * forward * maxSpd;
       const stationKeeping = !this.grounded && !jumpUp && !descend && !brakingAir && Math.abs(forward) < 0.05;
       const coastSpd = Math.hypot(this.vel.x, this.vel.z);
-      const holdDrag = stationKeeping ? 1.8 * clamp(1 - coastSpd / 3.5, 0, 1) : 0;
+      const holdDrag = stationKeeping ? 2.6 * clamp(1 - coastSpd / 6.0, 0, 1) : 0;
       const horizDamp = Math.min(1, dt * (brakingAir ? 12.5 : 5.0 + holdDrag));
       this.vel.x += (targetVx - this.vel.x) * horizDamp;
       this.vel.z += (targetVz - this.vel.z) * horizDamp;
+      if (stationKeeping && Math.hypot(this.vel.x, this.vel.z) < 0.06) {
+        this.vel.x = 0;
+        this.vel.z = 0;
+      }
 
       const curHorizSpd = Math.hypot(this.vel.x, this.vel.z);
       let targetVy = curHorizSpd < 4.5 ? Math.sin(t * 2.6) * 0.18 : 0;
@@ -3788,23 +3911,29 @@ export class PlayerController {
 
       const preGroundY = this.terrain.getHeight(this.pos.x, this.pos.z);
       const preAlt = Math.max(0, this.pos.y - preGroundY);
+      const hoverBob = 0.085 * Math.sin(t * 2.05) + 0.025 * Math.sin(t * 3.7 + 1.1);
+      const hoverBobVel = 0.085 * 2.05 * Math.cos(t * 2.05) + 0.025 * 3.7 * Math.cos(t * 3.7 + 1.1);
+      const minHoverY = preAlt > 0.35 ? preGroundY + 1.26 : preGroundY;
       if (!stationKeeping) {
         this._hoverLocked = false;
-      } else if (!this._hoverLocked && Math.abs(this.vy) < 1.8) {
-        // Aim where the remaining climb or sink will coast to, so the hold never doubles back
+        this._hoverHoldErr = 0;
+      } else if (!this._hoverLocked && Math.abs(this.vy) < 2.6) {
+        // Aim where the remaining climb or sink will coast to, clamped above the low-hover ground-effect floor
         this._hoverLocked = true;
-        this._hoverHoldY = this.pos.y + this.vy / 3.2 - Math.sin(t * 2.1) * 0.12;
+        this._hoverHoldY = clamp(this.pos.y + this.vy / 4.1 - hoverBob, minHoverY, preGroundY + HOVER_CEILING_AGL);
       }
       if (wasGrounded && !jumpUp && !descend && Math.abs(forward) < 0.05) {
         // Rest on the ground after landing until thrust is applied again
         this.vy = -0.5;
+        this._hoverHoldErr = 0;
       } else if (this._hoverLocked) {
-        // PD altitude hold following a slow micro-bob
-        this._hoverHoldY = Math.min(this._hoverHoldY, preGroundY + HOVER_CEILING_AGL);
-        const holdErr = this._hoverHoldY + Math.sin(t * 2.1) * 0.12 - this.pos.y;
-        const holdVel = Math.cos(t * 2.1) * 0.252;
-        this.vy += (clamp(holdErr, -3, 3) * 2.4 + (holdVel - this.vy) * 3.2) * sdt;
+        // Critically damped PD altitude hold (kp=3.2, kd=4.1) tracking dual-harmonic micro-bob above 1.15m AGL floor
+        this._hoverHoldY = clamp(this._hoverHoldY, minHoverY, preGroundY + HOVER_CEILING_AGL);
+        const holdErr = this._hoverHoldY + hoverBob - this.pos.y;
+        this._hoverHoldErr = holdErr;
+        this.vy += (clamp(holdErr, -3, 3) * 3.2 + (hoverBobVel - this.vy) * 4.1) * sdt;
       } else {
+        this._hoverHoldErr = 0;
         this.vy += (targetVy - this.vy) * Math.min(1, dt * (brakingAir ? 10.5 : 5.5));
       }
 
@@ -3861,7 +3990,10 @@ export class PlayerController {
         this.pos.y = 340;
         if (this.vy > 0) this.vy = 0;
       }
-      if (this.grounded) this._hoverLocked = false;
+      if (this.grounded) {
+        this._hoverLocked = false;
+        this._hoverHoldErr = 0;
+      }
       this._prevGroundY = groundY;
       this._stepSmoothY *= Math.exp(-15 * dt);
       this._wheelPlaneOffset = 0;
@@ -3936,6 +4068,36 @@ export class PlayerController {
         throatMat.emissiveIntensity += (targetThroat - throatMat.emissiveIntensity) * (1 - Math.exp(-16 * dt));
       }
 
+      // Hover-lock status LED (soft cyan-green lock glow) & steady pressure-gauge needle telemetry (0 PointLights)
+      const ledTarget = this._hoverLocked ? 1 : 0;
+      this._jpHoverLedBlend += (ledTarget - this._jpHoverLedBlend) * (1 - Math.exp(-8.0 * dt));
+      if (this._jpHoverLedBlend < 0.001 && ledTarget === 0) this._jpHoverLedBlend = 0;
+      if (bear.jpHoverLed?.material) {
+        const ledMat = bear.jpHoverLed.material;
+        const baseColor = (boost && activeFlame) ? this._jpLedBoostColor : this._jpLedIdleColor;
+        this._jpLedScratch.copy(baseColor).lerp(this._jpLedHoverColor, this._jpHoverLedBlend);
+        ledMat.color.copy(this._jpLedScratch);
+        ledMat.emissive.copy(this._jpLedScratch);
+        const lockPulse = 1.45 + Math.sin(t * 3.2) * 0.22;
+        const idleIntensity = (ledMat.userData._baseEmissive ?? 1.4) * (boost && activeFlame ? 1.35 : 0.95);
+        ledMat.emissiveIntensity = idleIntensity + (lockPulse - idleIntensity) * this._jpHoverLedBlend;
+      }
+      if (bear.jpNeedles?.length) {
+        const needleDamp = 1 - Math.exp(-10.0 * dt);
+        const baseNeedleZ = this._hoverLocked
+          ? (-0.18 + Math.sin(t * 2.05) * 0.03)
+          : (-0.55 - clamp(thrust, 0, 1) * (boost ? 0.85 : 0.55) + Math.sin(t * 16) * 0.035 * thrust);
+        for (let ni = 0; ni < bear.jpNeedles.length; ni++) {
+          const sgn = ni === 0 ? 1 : -1;
+          bear.jpNeedles[ni].rotation.z += (sgn * baseNeedleZ - bear.jpNeedles[ni].rotation.z) * needleDamp;
+        }
+      } else if (bear.jpNeedle) {
+        const targetNeedleZ = this._hoverLocked
+          ? (-0.18 + Math.sin(t * 2.05) * 0.03)
+          : (-0.55 - clamp(thrust, 0, 1) * (boost ? 0.85 : 0.55));
+        bear.jpNeedle.rotation.z += (targetNeedleZ - bear.jpNeedle.rotation.z) * (1 - Math.exp(-10.0 * dt));
+      }
+
       if (activeFlame) {
         this._exhaustAccum += dt * (boost ? 34 : 22);
         while (this._exhaustAccum >= 1) {
@@ -3980,7 +4142,11 @@ export class PlayerController {
           if (targetPitch < minAllowedPitch) targetPitch = minAllowedPitch;
         }
         const maxRoll = 0.20 + 0.42 * airspeedNorm;
-        const targetRoll = clamp(this._yawVel * (0.35 + 0.65 * airspeedNorm) * 0.24, -maxRoll, maxRoll);
+        let targetRoll = clamp(this._yawVel * (0.35 + 0.65 * airspeedNorm) * 0.24, -maxRoll, maxRoll);
+        if (this._hoverLocked) {
+          targetPitch += Math.sin(t * 1.85 + 0.4) * 0.018 + clamp(this._hoverHoldErr * 0.025, -0.025, 0.025);
+          targetRoll += Math.sin(t * 1.45 + 1.7) * 0.022;
+        }
         this._pitch += (targetPitch - this._pitch) * orientDamp;
         this._roll += (targetRoll - this._roll) * orientDamp;
 
@@ -4692,15 +4858,16 @@ export class PlayerController {
 
     // Speed-reactive zero-GC multi-mode camera (spring-damped follow/shoulder, velocity look-ahead, dynamic FOV)
     if (!isPhotoMode) {
+      const modeFovOffset = this.cameraMode === 'firstPerson' ? 4 : (this.cameraMode === 'shoulder' ? -2 : 0);
       const fovAdd = (FOV_BOOST_MAX[this.mode] || 3) * fovSpeedNorm
         + (this.mode === 'jetpack' ? vertSpeedNorm * 2.2 : 0)
         + ((this.mode === 'jetpack' || this.mode === 'dragon') && boost ? 3 * Math.max(0.35, fovSpeedNorm) : 0)
         + (this.mode === 'walk' && boost && speedNorm > 0.5 ? 1.8 * speedNorm : 0)
         + clamp(this._accelRate * 0.03, -1.2, 2.0);
-      const targetFov = clamp(BASE_FOV + fovAdd, BASE_FOV, 72);
+      const targetFov = clamp(BASE_FOV + modeFovOffset + fovAdd, BASE_FOV - 2.5, 74);
       const fovForce = (targetFov - this.camera.fov) * 36 - this._fovVel * 11.4;
       this._fovVel += fovForce * sdt;
-      const nextFov = clamp(this.camera.fov + this._fovVel * sdt, BASE_FOV - 1, 72.5);
+      const nextFov = clamp(this.camera.fov + this._fovVel * sdt, BASE_FOV - 3, 74.5);
       if (Math.abs(nextFov - this.camera.fov) > 0.01) {
         this.camera.fov = nextFov;
         this.camera.updateProjectionMatrix();
@@ -4821,6 +4988,14 @@ export class PlayerController {
     const camRightX = Math.cos(this.camYaw);
     const camRightZ = -Math.sin(this.camYaw);
 
+    const modeBlending = this._camModeBlend < 1;
+    let modeBlendS = 1;
+    if (modeBlending) {
+      this._camModeBlend = Math.min(1, this._camModeBlend + dt / this._camModeDur);
+      const u = this._camModeBlend;
+      modeBlendS = u * u * (3 - 2 * u);
+    }
+
     if (this.cameraMode === 'firstPerson') {
       const eyeH = this._camEyeYCur;
       this._desiredCam.set(
@@ -4831,10 +5006,6 @@ export class PlayerController {
       const camGround = this.terrain.getHeight(this._desiredCam.x, this._desiredCam.z) + 0.55;
       if (this._desiredCam.y < camGround) this._desiredCam.y = camGround;
 
-      this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-18.0 * dt));
-      const postFpFloor = this.terrain.getHeight(this.camera.position.x, this.camera.position.z) + 0.55;
-      if (this.camera.position.y < postFpFloor) this.camera.position.y = postFpFloor;
-
       const fpPitch = clamp(this.camPitch + this._fpStridePitch + this._jetpackCamPitch, -1.35, 1.35);
       const cosP = Math.cos(fpPitch);
       this._lookTarget.set(
@@ -4842,7 +5013,18 @@ export class PlayerController {
         this._desiredCam.y + Math.sin(fpPitch) * 18,
         this._desiredCam.z - Math.cos(this.camYaw) * cosP * 18
       );
-      this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-20.0 * dt));
+
+      if (modeBlending) {
+        this.camera.position.lerpVectors(this._camModeFromPos, this._desiredCam, modeBlendS);
+        this._smoothLookAt.lerpVectors(this._camModeFromLook, this._lookTarget, modeBlendS);
+        this._camPosVel.set(0, 0, 0);
+        this._lookPosVel.set(0, 0, 0);
+      } else {
+        this.camera.position.lerp(this._desiredCam, 1 - Math.exp(-18.0 * dt));
+        this._smoothLookAt.lerp(this._lookTarget, 1 - Math.exp(-20.0 * dt));
+      }
+      const postFpFloor = this.terrain.getHeight(this.camera.position.x, this.camera.position.z) + 0.55;
+      if (this.camera.position.y < postFpFloor) this.camera.position.y = postFpFloor;
     } else if (this.cameraMode === 'shoulder') {
       const pullback = 1 + speedNorm * (boost ? 0.10 : 0.05) + this._camAccelLag * 0.75 + this._reverseCamPull * 0.14;
       const effPitch = clamp(this.camPitch + this._reverseCamPull * 0.06 + this._jetpackCamPitch, -0.1, 1.21);
@@ -4864,35 +5046,45 @@ export class PlayerController {
         false
       );
 
-      // Second-order spring-damper camera follow (tighter over-the-shoulder stiffness)
-      const pK = 88;
-      const pD = 17.6;
-      this._camPosVel.x += ((this._desiredCam.x - this.camera.position.x) * pK - this._camPosVel.x * pD) * sdt;
-      this._camPosVel.y += ((this._desiredCam.y - this.camera.position.y) * pK - this._camPosVel.y * pD) * sdt;
-      this._camPosVel.z += ((this._desiredCam.z - this.camera.position.z) * pK - this._camPosVel.z * pD) * sdt;
-      this.camera.position.x += this._camPosVel.x * sdt;
-      this.camera.position.y += this._camPosVel.y * sdt;
-      this.camera.position.z += this._camPosVel.z * sdt;
-
-      const postShoulderFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.0;
-      if (this.camera.position.y < postShoulderFloor) {
-        this.camera.position.y = postShoulderFloor;
-        if (this._camPosVel.y < 0) this._camPosVel.y = 0;
-      }
-
       this._lookTarget.set(
         this.pos.x - Math.sin(this.camYaw) * 3.0 + this._camVelLead.x * 0.65 + camRightX * (0.58 - this._camLatShift * 0.55 + this._strideBobX * 0.65),
         visualY + 1.85 + this._strideBobY * 0.65 + this._camVelLead.y * 0.6 - this._camDip * 0.7,
         this.pos.z - Math.cos(this.camYaw) * 3.0 + this._camVelLead.z * 0.65 + camRightZ * (0.58 - this._camLatShift * 0.55 + this._strideBobX * 0.65)
       );
-      const lK = 110;
-      const lD = 20.0;
-      this._lookPosVel.x += ((this._lookTarget.x - this._smoothLookAt.x) * lK - this._lookPosVel.x * lD) * sdt;
-      this._lookPosVel.y += ((this._lookTarget.y - this._smoothLookAt.y) * lK - this._lookPosVel.y * lD) * sdt;
-      this._lookPosVel.z += ((this._lookTarget.z - this._smoothLookAt.z) * lK - this._lookPosVel.z * lD) * sdt;
-      this._smoothLookAt.x += this._lookPosVel.x * sdt;
-      this._smoothLookAt.y += this._lookPosVel.y * sdt;
-      this._smoothLookAt.z += this._lookPosVel.z * sdt;
+
+      if (modeBlending) {
+        this.camera.position.lerpVectors(this._camModeFromPos, this._desiredCam, modeBlendS);
+        this._smoothLookAt.lerpVectors(this._camModeFromLook, this._lookTarget, modeBlendS);
+        this._camPosVel.set(0, 0, 0);
+        this._lookPosVel.set(0, 0, 0);
+        const blendFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 0.65;
+        if (this.camera.position.y < blendFloor) this.camera.position.y = blendFloor;
+      } else {
+        // Second-order spring-damper camera follow (tighter over-the-shoulder stiffness)
+        const pK = 88;
+        const pD = 17.6;
+        this._camPosVel.x += ((this._desiredCam.x - this.camera.position.x) * pK - this._camPosVel.x * pD) * sdt;
+        this._camPosVel.y += ((this._desiredCam.y - this.camera.position.y) * pK - this._camPosVel.y * pD) * sdt;
+        this._camPosVel.z += ((this._desiredCam.z - this.camera.position.z) * pK - this._camPosVel.z * pD) * sdt;
+        this.camera.position.x += this._camPosVel.x * sdt;
+        this.camera.position.y += this._camPosVel.y * sdt;
+        this.camera.position.z += this._camPosVel.z * sdt;
+
+        const postShoulderFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.0;
+        if (this.camera.position.y < postShoulderFloor) {
+          this.camera.position.y = postShoulderFloor;
+          if (this._camPosVel.y < 0) this._camPosVel.y = 0;
+        }
+
+        const lK = 110;
+        const lD = 20.0;
+        this._lookPosVel.x += ((this._lookTarget.x - this._smoothLookAt.x) * lK - this._lookPosVel.x * lD) * sdt;
+        this._lookPosVel.y += ((this._lookTarget.y - this._smoothLookAt.y) * lK - this._lookPosVel.y * lD) * sdt;
+        this._lookPosVel.z += ((this._lookTarget.z - this._smoothLookAt.z) * lK - this._lookPosVel.z * lD) * sdt;
+        this._smoothLookAt.x += this._lookPosVel.x * sdt;
+        this._smoothLookAt.y += this._lookPosVel.y * sdt;
+        this._smoothLookAt.z += this._lookPosVel.z * sdt;
+      }
     } else {
       const pullback = 1 + speedNorm * (boost ? 0.14 : 0.07) + this._camAccelLag + this._reverseCamPull * 0.14;
       const effPitch = clamp(this.camPitch + this._reverseCamPull * 0.06 + this._jetpackCamPitch, -0.1, 1.21);
@@ -4914,40 +5106,52 @@ export class PlayerController {
         false
       );
 
-      // Second-order spring-damper chase camera follow
-      const pK = 68;
-      const pD = 15.2;
-      this._camPosVel.x += ((this._desiredCam.x - this.camera.position.x) * pK - this._camPosVel.x * pD) * sdt;
-      this._camPosVel.y += ((this._desiredCam.y - this.camera.position.y) * pK - this._camPosVel.y * pD) * sdt;
-      this._camPosVel.z += ((this._desiredCam.z - this.camera.position.z) * pK - this._camPosVel.z * pD) * sdt;
-      // Ease the descent near the clearance floor instead of stopping dead on it
-      const floorGap = this.camera.position.y - 1.25
-        - this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45);
-      this._camPosVel.y = Math.max(this._camPosVel.y, -Math.max(0, floorGap) * 5);
-      this.camera.position.x += this._camPosVel.x * sdt;
-      this.camera.position.y += this._camPosVel.y * sdt;
-      this.camera.position.z += this._camPosVel.z * sdt;
-
-      const postFollowFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.25;
-      if (this.camera.position.y < postFollowFloor) {
-        this.camera.position.y = postFollowFloor;
-        if (this._camPosVel.y < 0) this._camPosVel.y = 0;
-      }
-
       this._lookTarget.set(
         this.pos.x + this._camVelLead.x - camRightX * this._camLatShift * 0.75 + camRightX * this._strideBobX * 0.65,
         visualY + 2.2 + this._strideBobY * 0.65 + this._camVelLead.y - this._camDip,
         this.pos.z + this._camVelLead.z - camRightZ * this._camLatShift * 0.75 + camRightZ * this._strideBobX * 0.65
       );
-      const lK = 92;
-      const lD = 18.2;
-      this._lookPosVel.x += ((this._lookTarget.x - this._smoothLookAt.x) * lK - this._lookPosVel.x * lD) * sdt;
-      this._lookPosVel.y += ((this._lookTarget.y - this._smoothLookAt.y) * lK - this._lookPosVel.y * lD) * sdt;
-      this._lookPosVel.z += ((this._lookTarget.z - this._smoothLookAt.z) * lK - this._lookPosVel.z * lD) * sdt;
-      this._smoothLookAt.x += this._lookPosVel.x * sdt;
-      this._smoothLookAt.y += this._lookPosVel.y * sdt;
-      this._smoothLookAt.z += this._lookPosVel.z * sdt;
+
+      if (modeBlending) {
+        this.camera.position.lerpVectors(this._camModeFromPos, this._desiredCam, modeBlendS);
+        this._smoothLookAt.lerpVectors(this._camModeFromLook, this._lookTarget, modeBlendS);
+        this._camPosVel.set(0, 0, 0);
+        this._lookPosVel.set(0, 0, 0);
+        const blendFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 0.65;
+        if (this.camera.position.y < blendFloor) this.camera.position.y = blendFloor;
+      } else {
+        // Second-order spring-damper chase camera follow
+        const pK = 68;
+        const pD = 15.2;
+        this._camPosVel.x += ((this._desiredCam.x - this.camera.position.x) * pK - this._camPosVel.x * pD) * sdt;
+        this._camPosVel.y += ((this._desiredCam.y - this.camera.position.y) * pK - this._camPosVel.y * pD) * sdt;
+        this._camPosVel.z += ((this._desiredCam.z - this.camera.position.z) * pK - this._camPosVel.z * pD) * sdt;
+        // Ease the descent near the clearance floor instead of stopping dead on it
+        const floorGap = this.camera.position.y - 1.25
+          - this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45);
+        this._camPosVel.y = Math.max(this._camPosVel.y, -Math.max(0, floorGap) * 5);
+        this.camera.position.x += this._camPosVel.x * sdt;
+        this.camera.position.y += this._camPosVel.y * sdt;
+        this.camera.position.z += this._camPosVel.z * sdt;
+
+        const postFollowFloor = this._sampleCameraFootprintMax(this.camera.position.x, this.camera.position.z, 0.45) + 1.25;
+        if (this.camera.position.y < postFollowFloor) {
+          this.camera.position.y = postFollowFloor;
+          if (this._camPosVel.y < 0) this._camPosVel.y = 0;
+        }
+
+        const lK = 92;
+        const lD = 18.2;
+        this._lookPosVel.x += ((this._lookTarget.x - this._smoothLookAt.x) * lK - this._lookPosVel.x * lD) * sdt;
+        this._lookPosVel.y += ((this._lookTarget.y - this._smoothLookAt.y) * lK - this._lookPosVel.y * lD) * sdt;
+        this._lookPosVel.z += ((this._lookTarget.z - this._smoothLookAt.z) * lK - this._lookPosVel.z * lD) * sdt;
+        this._smoothLookAt.x += this._lookPosVel.x * sdt;
+        this._smoothLookAt.y += this._lookPosVel.y * sdt;
+        this._smoothLookAt.z += this._lookPosVel.z * sdt;
+      }
     }
+
+    this._syncFirstPersonVisibility();
 
     // Jetpack full-boost deterministic camera micro-shake (strictly 0 in Photo Mode, grounded, or non-boost)
     const jpBoostShakeTarget = (this.mode === 'jetpack' && !this.grounded && boost && !brakingAir && !isPhotoMode) ? 1 : 0;

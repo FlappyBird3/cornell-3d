@@ -104,6 +104,152 @@ const engGlassUniforms = {
   uDuskWarmth: { value: 0 },
 };
 
+const engStoneWeatherUniforms = {
+  uStoneWet: { value: 0 },
+  uStoneSnow: { value: 0 },
+};
+
+function patchEngStoneWeather(mat, key, isTimber = false) {
+  const streakBase = isTimber ? '0.025' : '0.050';
+  const streakWet = isTimber ? '0.055' : '0.105';
+  const wetRough = isTimber ? '0.42' : '0.34';
+  mat.customProgramCacheKey = () => 'cornell-eng-stone-v1-' + key;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uStoneWet = engStoneWeatherUniforms.uStoneWet;
+    sh.uniforms.uStoneSnow = engStoneWeatherUniforms.uStoneSnow;
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vEngStWPos;\nvarying vec3 vEngStWNorm;'
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 engStWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          engStWp = instanceMatrix * engStWp;
+        #endif
+        engStWp = modelMatrix * engStWp;
+        vEngStWPos = engStWp.xyz;
+        mat3 engStNm = mat3(modelMatrix);
+        #ifdef USE_INSTANCING
+          engStNm = engStNm * mat3(instanceMatrix);
+        #endif
+        vEngStWNorm = normalize(engStNm * objectNormal);`
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uStoneWet;
+        uniform float uStoneSnow;
+        varying vec3 vEngStWPos;
+        varying vec3 vEngStWNorm;
+        float engStHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float engStNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(engStHash(i), engStHash(i + vec2(1.0, 0.0)), f.x), mix(engStHash(i + vec2(0.0, 1.0)), engStHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 engStN = normalize(vEngStWNorm);
+        float engStMacro = engStNoise(vEngStWPos.xz * 0.125 + vec2(vEngStWPos.y * 0.11, -vEngStWPos.y * 0.09));
+        diffuseColor.rgb *= (0.93 + 0.14 * engStMacro);
+        float engStDampNoise = engStNoise(vEngStWPos.xz * 0.35 + vec2(0.0, vEngStWPos.y * 0.25));
+        float engStDampBand = (1.0 - smoothstep(0.0, 1.15, mod(vEngStWPos.y + engStDampNoise * 1.6, 5.2))) * (1.0 - abs(engStN.y));
+        diffuseColor.rgb *= (1.0 - ${isTimber ? '0.06' : '0.10'} * engStDampBand * (0.55 + 0.45 * uStoneWet));
+        float engStVert = smoothstep(0.35, 0.85, 1.0 - abs(engStN.y));
+        float engStStreakCoord = (abs(engStN.x) > abs(engStN.z)) ? vEngStWPos.z : vEngStWPos.x;
+        float engStStreak = engStNoise(vec2(engStStreakCoord * 1.85, vEngStWPos.y * 0.22));
+        float engStStreakMask = smoothstep(0.54, 0.88, engStStreak) * engStVert;
+        diffuseColor.rgb *= (1.0 - engStStreakMask * (${streakBase} + ${streakWet} * uStoneWet));
+        float engStWetMask = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, engStN.y) + 0.20 * engStStreakMask), 0.0, 1.0);
+        diffuseColor.rgb *= mix(1.0, 0.78, engStWetMask);
+        float engStSnowNoise = engStNoise(vEngStWPos.xz * 0.45) * 0.65 + engStNoise(vEngStWPos.xz * 1.6) * 0.35;
+        float engStSnowEdge = smoothstep(0.58, 0.78, engStN.y + (engStSnowNoise - 0.5) * 0.18);
+        float engStSnowCov = clamp(uStoneSnow * engStSnowEdge, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.91, 0.94, 0.98), engStSnowCov * 0.86);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, ${wetRough}, engStWetMask * 0.92);
+        roughnessFactor = mix(roughnessFactor, 0.88, engStSnowCov * 0.85);`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
+function patchEngBronzePatinaShader(mat) {
+  mat.customProgramCacheKey = () => 'cornell-eng-bronze-v1';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uStoneWet = engStoneWeatherUniforms.uStoneWet;
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vEngBrWPos;\nvarying vec3 vEngBrWNorm;'
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 engBrWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          engBrWp = instanceMatrix * engBrWp;
+        #endif
+        engBrWp = modelMatrix * engBrWp;
+        vEngBrWPos = engBrWp.xyz;
+        mat3 engBrNm = mat3(modelMatrix);
+        #ifdef USE_INSTANCING
+          engBrNm = engBrNm * mat3(instanceMatrix);
+        #endif
+        vEngBrWNorm = normalize(engBrNm * objectNormal);`
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uStoneWet;
+        varying vec3 vEngBrWPos;
+        varying vec3 vEngBrWNorm;
+        float engBrHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float engBrNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(engBrHash(i), engBrHash(i + vec2(1.0, 0.0)), f.x), mix(engBrHash(i + vec2(0.0, 1.0)), engBrHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 engBrN = normalize(vEngBrWNorm);
+        vec3 engBrV = normalize(cameraPosition - vEngBrWPos);
+        float engBrPatch = engBrNoise(vEngBrWPos.xz * 1.45 + vec2(vEngBrWPos.y * 0.9, -vEngBrWPos.y * 0.7));
+        float engBrPatinaMask = smoothstep(0.28, 0.85, engBrN.y) * (0.55 + 0.45 * engBrPatch) * 0.22;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.56, 0.48), clamp(engBrPatinaMask, 0.0, 0.72));
+        float engBrFresnel = pow(1.0 - clamp(dot(engBrN, engBrV), 0.0, 1.0), 3.0);
+        diffuseColor.rgb += vec3(0.78, 0.58, 0.32) * engBrFresnel * 0.20 * (1.0 - engBrPatinaMask * 0.7);
+        float engBrWet = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, engBrN.y)), 0.0, 1.0);
+        diffuseColor.rgb *= mix(1.0, 0.82, engBrWet);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.74, clamp(engBrPatinaMask, 0.0, 0.85));
+        roughnessFactor = max(0.14, roughnessFactor - 0.22 * engBrWet);`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
 function softenHalo(mat) {
   mat.customProgramCacheKey = () => 'cornell-soft-halo-v1';
   mat.onBeforeCompile = (sh) => {
@@ -4040,6 +4186,10 @@ export function buildRegion(ctx) {
   softenHalo(shared.coolHalo);
   patchEngGlassShader(shared.glassCool, 'cool');
   patchEngGlassShader(shared.glassAtrium, 'atrium');
+  patchEngStoneWeather(shared.limestone, 'limestone');
+  patchEngStoneWeather(shared.bluestone, 'bluestone');
+  patchEngStoneWeather(shared.concreteDark, 'concreteDark');
+  patchEngStoneWeather(shared.brick, 'brick');
 
   const warmEntrySpriteTex = makeGlowSpriteTexture(
     'rgba(255,232,178,1)',
@@ -4083,6 +4233,7 @@ export function buildRegion(ctx) {
   });
   nightEmissives.push({ mat: engLanternBulbMat, day: 0.16, sunset: 0.92, night: 1.42 });
   const engBronzeTrimMat = new THREE.MeshStandardMaterial({ color: 0xb68a48, roughness: 0.36, metalness: 0.78 });
+  patchEngBronzePatinaShader(engBronzeTrimMat);
   shared.engLanternBulbMat = engLanternBulbMat;
   shared.bronzeTrim = engBronzeTrimMat;
 
@@ -4186,25 +4337,63 @@ export function buildRegion(ctx) {
       return mesh;
     };
 
+    const gEngDuskStrip = new THREE.BoxGeometry(1, 0.022, 0.02);
+
     const addEngStairLanding = (cx, cz, w, d, rotY, steps = 2) => {
       const { minH, maxH } = sampleE(cx, cz, w * 0.5 + 0.35, d * 0.5 + steps * 0.35 + 0.25, rotY);
       const topY = maxH + 0.14;
-      const botY = minH - 0.52;
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const frontMaxGrade = (k) => {
+        const lz = d * 0.5 + k * 0.34 + 0.05;
+        let maxG = -Infinity;
+        for (const lx of [-w * 0.5, 0, w * 0.5]) {
+          const wx = cx + lx * cosR + lz * sinR;
+          const wz = cz - lx * sinR + lz * cosR;
+          const h = ctx.getHeight(wx, wz);
+          if (h > maxG) maxG = h;
+        }
+        return maxG;
+      };
+      let n = steps;
+      let riser = 0.14;
+      while (n < 10) {
+        riser = n > 6 ? 0.17 : 0.14;
+        if (topY - n * riser <= frontMaxGrade(n) + 0.17) break;
+        n++;
+      }
+      riser = n > 6 ? 0.17 : 0.14;
+      let extMinH = minH;
+      const zMinL = -d * 0.5 - 0.35;
+      const zMaxL = d * 0.5 + n * 0.34 + 0.35;
+      for (const lx of [-w * 0.5 - 0.35, 0, w * 0.5 + 0.35]) {
+        for (const lz of [zMinL, (zMinL + zMaxL) * 0.5, zMaxL]) {
+          const h = ctx.getHeight(cx + lx * cosR + lz * sinR, cz - lx * sinR + lz * cosR);
+          if (h < extMinH) extMinH = h;
+        }
+      }
+      const botY = extMinH - 0.52;
       const slabH = Math.max(0.66, topY - botY);
       const g = new THREE.Group();
       g.position.set(cx, 0, cz);
       g.rotation.y = rotY;
       addBox(g, w, slabH, d, shared.bluestone, 0, (topY + botY) * 0.5, 0, false, true);
       addBox(g, w - 0.04, 0.022, 0.06, engBronzeTrimMat, 0, topY + 0.008, d * 0.5 - 0.04, false, false);
-      for (let i = 1; i <= steps; i++) {
-        const sTop = topY - i * 0.14;
+      const strip = new THREE.Mesh(gEngDuskStrip, shared.engLanternBulbMat);
+      strip.position.set(0, topY - 0.03, d * 0.5 + 0.005);
+      strip.scale.x = Math.max(0.2, w - 0.5);
+      strip.castShadow = false;
+      strip.receiveShadow = false;
+      g.add(strip);
+      for (let i = 1; i <= n; i++) {
+        const sTop = topY - i * riser;
         const sH = Math.max(0.52, sTop - botY);
         const sz = d * 0.5 + i * 0.34 - 0.17;
         addBox(g, w, sH, 0.36, shared.bluestone, 0, (sTop + botY) * 0.5, sz, false, true);
         addBox(g, w - 0.04, 0.022, 0.055, engBronzeTrimMat, 0, sTop + 0.008, sz + 0.15, false, false);
       }
-      const cheekLen = d + steps * 0.34 + 0.12;
-      const cheekZ = steps * 0.17;
+      const cheekLen = d + n * 0.34 + 0.12;
+      const cheekZ = n * 0.17;
       const cheekTop = topY + 0.34;
       const cheekH = Math.max(0.88, cheekTop - botY);
       for (const side of [-1, 1]) {
@@ -4399,13 +4588,16 @@ export function buildRegion(ctx) {
       // 5. Continuous golden-hour/night emissive intensity for windows, signs, study tables & Fresnel halos
       const wetTarget = weather === 'rain' || weather === 'storm' ? 1 : 0;
       const blend = Math.min(1, (dt || 0.016) * 3.5);
+      const seasonStr = state && state.season ? String(state.season).toLowerCase() : 'summer';
+      const snowTarget = weather === 'winter' ? 0.92 : (seasonStr === 'winter' ? 0.62 : 0);
       engGlassUniforms.uNightGlow.value += (glow - engGlassUniforms.uNightGlow.value) * blend;
       engGlassUniforms.uRainWet.value += (wetTarget - engGlassUniforms.uRainWet.value) * blend;
       engGlassUniforms.uDuskWarmth.value += (duskWarmth - engGlassUniforms.uDuskWarmth.value) * blend;
+      engStoneWeatherUniforms.uStoneWet.value += (wetTarget - engStoneWeatherUniforms.uStoneWet.value) * blend;
+      engStoneWeatherUniforms.uStoneSnow.value += (snowTarget - engStoneWeatherUniforms.uStoneSnow.value) * blend;
       shared.warmHalo.color.copy(engWarmHaloBase).lerp(engWarmHaloDusk, duskWarmth * 0.65);
       shared.warmEntrySpriteMat.color.copy(engWarmSpriteBase).lerp(engWarmSpriteDusk, duskWarmth * 0.65);
       engLanternBulbMat.emissive.copy(eBulbBase).lerp(eBulbDusk, duskWarmth * 0.65);
-      const seasonStr = state && state.season ? String(state.season).toLowerCase() : 'summer';
       const targetLeaf = seasonStr === 'winter'
         ? eLeafWinter
         : (seasonStr === 'autumn' ? eLeafAutumn : (seasonStr === 'spring' ? eLeafSpring : eLeafSummer));

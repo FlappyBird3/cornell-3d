@@ -1722,6 +1722,7 @@ if (isGlass > 0.01) {
   patchWestStoneWeather(mat.medinaStone, 'medinaStone');
   patchWestStoneWeather(mat.sandstoneRed, 'sandstoneRed');
   patchWestStoneWeather(mat.concrete, 'concrete');
+  patchWestStoneWeather(mat.bluestone, 'bluestone');
   patchWestStoneWeather(mat.wood, 'wood', true);
   patchWestStoneWeather(mat.walnut, 'walnut', true);
   patchWestBronzePatinaShader(mat.bronze);
@@ -7211,31 +7212,106 @@ if (isGlass > 0.01) {
       return mesh;
     };
 
+    const gWestRailPost = new THREE.CylinderGeometry(0.024, 0.028, 1.0, 8);
+    const gWestRailBar = new THREE.CylinderGeometry(0.026, 0.026, 1.0, 8);
+    const gWestRailCap = new THREE.SphereGeometry(0.032, 8, 6);
+
     const addWestStairLanding = (cx, cz, w, d, rotY, steps = 2, lift = 0) => {
       const dem = sampleFootprintDEM(cx, cz, w + 0.7, d + steps * 0.35 + 0.5, rotY);
       const topY = dem.maxDEM + lift + 0.14;
-      const botY = dem.minDEM - 0.52;
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const frontMaxGrade = (k) => {
+        const lz = d * 0.5 + k * 0.34 + 0.05;
+        let maxG = -Infinity;
+        for (const lx of [-w * 0.5, 0, w * 0.5]) {
+          const wx = cx + lx * cosR + lz * sinR;
+          const wz = cz - lx * sinR + lz * cosR;
+          const g = getH(wx, wz) + lift;
+          if (g > maxG) maxG = g;
+        }
+        return maxG;
+      };
+      let n = steps;
+      let riser = 0.14;
+      while (n < 10) {
+        riser = n > 6 ? 0.17 : 0.14;
+        if (topY - n * riser <= frontMaxGrade(n) + 0.17) break;
+        n++;
+      }
+      riser = n > 6 ? 0.17 : 0.14;
+      const extCz = n * 0.17;
+      const extDem = sampleFootprintDEM(
+        cx + extCz * sinR,
+        cz + extCz * cosR,
+        w + 0.7,
+        d + n * 0.34 + 0.5,
+        rotY
+      );
+      const botY = Math.min(dem.minDEM, extDem.minDEM) - 0.52;
       const slabH = Math.max(0.66, topY - botY);
       const g = new THREE.Group();
       g.position.set(cx, 0, cz);
       g.rotation.y = rotY;
       addBoxW(g, w, slabH, d, mat.bluestone, 0, (topY + botY) * 0.5, 0, false, true);
       addBoxW(g, w - 0.04, 0.022, 0.06, mat.bronze, 0, topY + 0.008, d * 0.5 - 0.04, false, false);
-      for (let i = 1; i <= steps; i++) {
-        const sTop = topY - i * 0.14;
+      for (let i = 1; i <= n; i++) {
+        const sTop = topY - i * riser;
         const sH = Math.max(0.52, sTop - botY);
         const sz = d * 0.5 + i * 0.34 - 0.17;
         addBoxW(g, w, sH, 0.36, mat.bluestone, 0, (sTop + botY) * 0.5, sz, false, true);
         addBoxW(g, w - 0.04, 0.022, 0.055, mat.bronze, 0, sTop + 0.008, sz + 0.15, false, false);
       }
-      const cheekLen = d + steps * 0.34 + 0.12;
-      const cheekZ = steps * 0.17;
+      const cheekLen = d + n * 0.34 + 0.12;
+      const cheekZ = n * 0.17;
       const cheekTop = topY + 0.34;
-      const cheekH = Math.max(0.88, cheekTop - botY);
-      for (const side of [-1, 1]) {
-        const wx = side * (w * 0.5 + 0.19);
-        addBoxW(g, 0.34, cheekH, cheekLen, mat.llenroc, wx, (cheekTop + botY) * 0.5, cheekZ, true, true);
-        addBoxW(g, 0.40, 0.075, cheekLen + 0.06, mat.limestone, wx, cheekTop + 0.036, cheekZ, false, true);
+      if (n >= 5) {
+        const midStep = Math.floor(n / 2);
+        const segs = [
+          { z0: -d * 0.5 - 0.06, z1: d * 0.5, top: topY + 0.34 },
+          { z0: d * 0.5, z1: d * 0.5 + midStep * 0.34, top: topY - midStep * riser + 0.34 },
+          { z0: d * 0.5 + midStep * 0.34, z1: d * 0.5 + n * 0.34 + 0.06, top: topY - n * riser + 0.34 },
+        ];
+        const z0R = d * 0.5 - 0.04;
+        const z1R = d * 0.5 + n * 0.34 - 0.04;
+        const y0R = topY + 0.90;
+        const y1R = topY - n * riser + 0.90;
+        const railDz = z1R - z0R;
+        const railDy = y1R - y0R;
+        const railLen = Math.hypot(railDz, railDy);
+        const railRotX = Math.atan2(railDz, railDy);
+        const postSpecs = [
+          { pz: z0R, pyTop: y0R, baseY: segs[0].top + 0.073 },
+          { pz: d * 0.5 + midStep * 0.34 - 0.17, pyTop: y0R + ((d * 0.5 + midStep * 0.34 - 0.17 - z0R) / railDz) * railDy, baseY: segs[1].top + 0.073 },
+          { pz: z1R, pyTop: y1R, baseY: segs[2].top + 0.073 },
+        ];
+        for (const side of [-1, 1]) {
+          const wx = side * (w * 0.5 + 0.19);
+          for (const seg of segs) {
+            const slen = seg.z1 - seg.z0;
+            const scz = (seg.z0 + seg.z1) * 0.5;
+            const sh = Math.max(0.60, seg.top - botY);
+            addBoxW(g, 0.34, sh, slen, mat.llenroc, wx, (seg.top + botY) * 0.5, scz, true, true);
+            addBoxW(g, 0.40, 0.075, slen + 0.04, mat.limestone, wx, seg.top + 0.036, scz, false, true);
+          }
+          for (const ps of postSpecs) {
+            const ph = Math.max(0.18, ps.pyTop - ps.baseY);
+            const post = addShared(g, gWestRailPost, mat.bronze, wx, ps.baseY + ph * 0.5, ps.pz, true, true);
+            post.scale.y = ph;
+          }
+          const bar = addShared(g, gWestRailBar, mat.bronze, wx, (y0R + y1R) * 0.5, (z0R + z1R) * 0.5, true, false);
+          bar.scale.y = railLen;
+          bar.rotation.x = railRotX;
+          addShared(g, gWestRailCap, mat.bronze, wx, y0R, z0R, false, false);
+          addShared(g, gWestRailCap, mat.bronze, wx, y1R, z1R, false, false);
+        }
+      } else {
+        const cheekH = Math.max(0.88, cheekTop - botY);
+        for (const side of [-1, 1]) {
+          const wx = side * (w * 0.5 + 0.19);
+          addBoxW(g, 0.34, cheekH, cheekLen, mat.llenroc, wx, (cheekTop + botY) * 0.5, cheekZ, true, true);
+          addBoxW(g, 0.40, 0.075, cheekLen + 0.06, mat.limestone, wx, cheekTop + 0.036, cheekZ, false, true);
+        }
       }
       r9West.add(g);
     };
@@ -7420,8 +7496,6 @@ if (isGlass > 0.01) {
         mat.lampHalo.color.copy(westLampHaloBase).lerp(westLampHaloDusk, duskWarmth * 0.65);
         mat.lampGlobe.emissive.copy(westLampGlobeBase).lerp(westLampGlobeDusk, duskWarmth * 0.65);
         warmGlowSpriteMat.color.copy(westSpriteBase).lerp(westSpriteDusk, duskWarmth * 0.65);
-        // Rain-responsive wet-bluestone sheen on CTB & West Campus house entrance plazas
-        mat.bluestone.roughness = lerpTo(mat.bluestone.roughness, isRain ? 0.34 : 0.88);
         mat.warmGlow.emissiveIntensity = lerpTo(mat.warmGlow.emissiveIntensity, 0.12 + (1.02 - 0.12) * glow);
         mat.lampGlobe.emissiveIntensity = lerpTo(mat.lampGlobe.emissiveIntensity, 0.18 + (1.42 - 0.18) * glow);
         const lampHaloTarget = glow <= 0.62 ? 0.18 * duskSeg : 0.18 + (0.28 - 0.18) * nightSeg;

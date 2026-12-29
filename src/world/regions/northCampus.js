@@ -111,6 +111,71 @@ function patchNorthStoneWeather(mat, key, isTimber = false) {
   mat.needsUpdate = true;
 }
 
+function patchNorthBronzePatinaShader(mat, key, patinaStrength = 0.30) {
+  const patStr = Number(patinaStrength).toFixed(2);
+  mat.customProgramCacheKey = () => 'cornell-north-bronze-v1-' + key;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uStoneWet = northStoneWeatherUniforms.uStoneWet;
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vNBrWPos;\nvarying vec3 vNBrWNorm;'
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 nBrWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          nBrWp = instanceMatrix * nBrWp;
+        #endif
+        nBrWp = modelMatrix * nBrWp;
+        vNBrWPos = nBrWp.xyz;
+        mat3 nBrNm = mat3(modelMatrix);
+        #ifdef USE_INSTANCING
+          nBrNm = nBrNm * mat3(instanceMatrix);
+        #endif
+        vNBrWNorm = normalize(nBrNm * objectNormal);`
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uStoneWet;
+        varying vec3 vNBrWPos;
+        varying vec3 vNBrWNorm;
+        float nBrHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float nBrNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(nBrHash(i), nBrHash(i + vec2(1.0, 0.0)), f.x), mix(nBrHash(i + vec2(0.0, 1.0)), nBrHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 nBrN = normalize(vNBrWNorm);
+        vec3 nBrV = normalize(cameraPosition - vNBrWPos);
+        float nBrPatch = nBrNoise(vNBrWPos.xz * 1.45 + vec2(vNBrWPos.y * 0.9, -vNBrWPos.y * 0.7));
+        float nBrPatinaMask = smoothstep(0.28, 0.85, nBrN.y) * (0.55 + 0.45 * nBrPatch) * ${patStr};
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.56, 0.48), clamp(nBrPatinaMask, 0.0, 0.72));
+        float nBrFresnel = pow(1.0 - clamp(dot(nBrN, nBrV), 0.0, 1.0), 3.0);
+        diffuseColor.rgb += vec3(0.78, 0.58, 0.32) * nBrFresnel * 0.20 * (1.0 - nBrPatinaMask * 0.7);
+        float nBrWet = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, nBrN.y)), 0.0, 1.0);
+        diffuseColor.rgb *= mix(1.0, 0.82, nBrWet);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.74, clamp(nBrPatinaMask, 0.0, 0.85));
+        roughnessFactor = max(0.14, roughnessFactor - 0.22 * nBrWet);`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
 function softenHalo(mat) {
   mat.customProgramCacheKey = () => 'cornell-soft-halo-v1';
   mat.onBeforeCompile = (sh) => {
@@ -1049,6 +1114,9 @@ export function buildRegion(ctx) {
       metalness: 0.36,
     }),
   });
+  patchNorthStoneWeather(mat.llenroc, 'llenroc');
+  patchNorthStoneWeather(mat.bluestone, 'bluestone');
+  patchNorthBronzePatinaShader(mat.darkBronze, 'darkBronze', 0.30);
 
   function cleanPoly(pts) {
     const out = [];
@@ -5011,6 +5079,7 @@ export function buildRegion(ctx) {
 
     // 3. Beebe Lake Dry-Shore Overlook Decks (north shore facing south + south shore facing north)
     const brassTrimMat = new THREE.MeshStandardMaterial({ color: 0xb68b44, roughness: 0.36, metalness: 0.72 });
+    patchNorthBronzePatinaShader(brassTrimMat, 'brassTrim', 0.16);
     const ovShoeGeo = new THREE.BoxGeometry(0.16, 0.08, 0.16);
     const ovLanternLensGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.18, 8);
     const ovLanternCapGeo = new THREE.ConeGeometry(0.16, 0.11, 8);
@@ -6741,6 +6810,7 @@ export function buildRegion(ctx) {
   });
   const northPlanterSoilMat = new THREE.MeshStandardMaterial({ color: 0x34281f, roughness: 0.96, metalness: 0.0 });
   const northBronzeTrimMat = new THREE.MeshStandardMaterial({ color: 0xb68a48, roughness: 0.36, metalness: 0.78 });
+  patchNorthBronzePatinaShader(northBronzeTrimMat, 'bronzeTrim', 0.16);
   const nLeafSpring = new THREE.Color(0x467a3c);
   const nLeafSummer = new THREE.Color(0x346432);
   const nLeafAutumn = new THREE.Color(0x8c4724);
@@ -6796,7 +6866,11 @@ export function buildRegion(ctx) {
       return mesh;
     };
 
-    const addNorthStairLanding = (cx, cz, w, d, rotY, steps = 2) => {
+    const gRetUnitBox = new THREE.BoxGeometry(1, 1, 1);
+    const gScupper = new THREE.BoxGeometry(0.11, 0.075, 0.12);
+    const gGuardPost = new THREE.BoxGeometry(0.06, 1.05, 0.06);
+
+    const addNorthStairLanding = (cx, cz, w, d, rotY, steps = 2, opts = null) => {
       const { minH, maxH } = sampleN(cx, cz, w * 0.5 + 0.35, d * 0.5 + steps * 0.35 + 0.25, rotY);
       const topY = maxH + 0.14;
       const botY = minH - 0.52;
@@ -6821,6 +6895,67 @@ export function buildRegion(ctx) {
         const wx = side * (w * 0.5 + 0.19);
         addBox(g, 0.34, cheekH, cheekLen, mat.llenroc, wx, (cheekTop + botY) * 0.5, cheekZ, true);
         addBox(g, 0.40, 0.075, cheekLen + 0.06, mat.limestone, wx, cheekTop + 0.036, cheekZ, false);
+      }
+      // Dress exposed back retaining face when back-edge drop exceeds 0.45 m
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      let backMinDEM = Infinity;
+      let backMaxDEM = -Infinity;
+      for (const lx of [-w * 0.5, 0, w * 0.5]) {
+        const bz = -d * 0.5;
+        const h = getH(cx + lx * cosR + bz * sinR, cz - lx * sinR + bz * cosR);
+        if (h < backMinDEM) backMinDEM = h;
+        if (h > backMaxDEM) backMaxDEM = h;
+      }
+      const maxBackDrop = topY - backMinDEM;
+      if (maxBackDrop > 0.45 && !(opts && opts.skipBackFace)) {
+        const backZ = -d * 0.5;
+        const plinthBot = Math.min(botY, backMinDEM - 0.52);
+        const plinthTop = Math.min(topY - 0.16, backMaxDEM + 0.35);
+        if (plinthTop > plinthBot + 0.08) {
+          const pH = plinthTop - plinthBot;
+          // Battered gorgeStone rubble plinth projecting 0.14 m from back face
+          const plinth = addSharedN(g, gRetUnitBox, mat.gorgeStone, 0, (plinthTop + plinthBot) * 0.5, backZ - 0.07, true);
+          plinth.scale.set(w + 0.12, pH, 0.14);
+          const batterCap = addSharedN(g, gRetUnitBox, mat.gorgeStone, 0, plinthTop - 0.03, backZ - 0.045, false);
+          batterCap.scale.set(w + 0.08, 0.06, 0.09);
+        }
+        // Coursed Llenroc ashlar bands with 0.03 m recessed horizontal joints every 0.42 m
+        const wallBot = Math.max(plinthTop, backMinDEM - 0.10);
+        const wallTop = topY - 0.06;
+        if (wallTop > wallBot + 0.08) {
+          const courseH = 0.42;
+          const jointH = 0.03;
+          for (let cy = wallBot; cy < wallTop - 0.04; cy += courseH) {
+            const bandTop = Math.min(wallTop, cy + courseH - jointH);
+            const bandH = bandTop - cy;
+            if (bandH > 0.04) {
+              const course = addSharedN(g, gRetUnitBox, mat.llenroc, 0, cy + bandH * 0.5, backZ - 0.035, true);
+              course.scale.set(w + 0.02, bandH, 0.07);
+            }
+          }
+        }
+        // Limestone coping lip along top of back retaining face
+        const copingLip = addSharedN(g, gRetUnitBox, mat.limestone, 0, topY - 0.02, backZ - 0.05, false);
+        copingLip.scale.set(w + 0.12, 0.08, 0.16);
+        // Two bronze weep-hole scuppers just above the rubble plinth
+        const scupY = Math.min(topY - 0.18, Math.max(backMaxDEM + 0.18, plinthTop + 0.12));
+        for (const sx of [-w * 0.28, w * 0.28]) {
+          addSharedN(g, gScupper, northBronzeTrimMat, sx, scupY, backZ - 0.06, false);
+        }
+        // Guard rail only when drop > 0.75 m and edge is an open walking edge (never across bridge approaches)
+        if (maxBackDrop > 0.75 && opts && opts.openWalkingEdge) {
+          const railZ = backZ + 0.08;
+          const postCount = 4;
+          for (let pi = 0; pi < postCount; pi++) {
+            const px = -w * 0.46 + (pi / (postCount - 1)) * (w * 0.92);
+            addSharedN(g, gGuardPost, mat.weatherSteel, px, topY + 0.525, railZ, true);
+          }
+          const topRail = addSharedN(g, gRetUnitBox, mat.timberWarm, 0, topY + 1.05, railZ, true);
+          topRail.scale.set(w * 0.98, 0.065, 0.09);
+          const midRail = addSharedN(g, gRetUnitBox, mat.weatherSteel, 0, topY + 0.54, railZ, false);
+          midRail.scale.set(w * 0.94, 0.035, 0.035);
+        }
       }
       r9North.add(g);
     };

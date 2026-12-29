@@ -2764,6 +2764,7 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
   patchBronzePatinaShader(mats.bronze, { key: 'bronze', patinaStrength: 0.36, burnishStrength: 0.20 });
   patchBronzePatinaShader(mats.bellBronze, { key: 'bell', patinaStrength: 0.24, burnishStrength: 0.24 });
   patchBronzePatinaShader(mats.darkBronze, { key: 'dark', patinaStrength: 0.18, burnishStrength: 0.12 });
+  patchBronzePatinaShader(mats.polishedBronze, { key: 'polished', patinaStrength: 0.10, burnishStrength: 0.24 });
   patchHeroWindowShader(mats.glassDark, {
     variant: 'dark',
     roomTint: 'vec3(0.95, 0.76, 0.48)',
@@ -8915,6 +8916,7 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
+    patchStoneWeather(bluestoneMat, 'quadBluestone');
     quadBluestoneMat = bluestoneMat;
 
     // Helper: terrain-conforming Ithaca bluestone path ribbon between (x0,z0) and (x1,z1)
@@ -9704,31 +9706,85 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
     const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
 
+    const gCheekToe = new THREE.BoxGeometry(0.10, 0.10, 1.0);
+    const gCopingReveal = new THREE.BoxGeometry(0.36, 0.025, 1.0);
+
     const addStoneStairLanding = (cx, cz, w, d, rotY, steps = 2, lift = 0) => {
       const { minH, maxH } = sampleFootprint(cx, cz, w * 0.5 + 0.35, d * 0.5 + 0.35, rotY);
       const topY = maxH + lift + 0.14;
-      const botY = minH - 0.52;
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+      const frontMaxGrade = (k) => {
+        const lz = d * 0.5 + k * 0.34 + 0.05;
+        let maxG = -Infinity;
+        for (const lx of [-w * 0.5, 0, w * 0.5]) {
+          const wx = cx + lx * cosR + lz * sinR;
+          const wz = cz - lx * sinR + lz * cosR;
+          const g = ctx.getHeight(wx, wz) + lift;
+          if (g > maxG) maxG = g;
+        }
+        return maxG;
+      };
+      let n = steps;
+      let riser = 0.14;
+      while (n < 10) {
+        riser = n > 6 ? 0.17 : 0.14;
+        if (topY - n * riser <= frontMaxGrade(n) + 0.17) break;
+        const nextN = n + 1;
+        const nextLz = d * 0.5 + nextN * 0.34 + 0.05;
+        let blocked = false;
+        if (lift > 0) {
+          for (const lx of [-w * 0.5 - 0.36, 0, w * 0.5 + 0.36]) {
+            const wx = cx + lx * cosR + nextLz * sinR;
+            if (wx > -30.2 && wx < -25.8) { blocked = true; break; }
+          }
+        }
+        if (blocked) break;
+        n = nextN;
+      }
+      riser = n > 6 ? 0.17 : 0.14;
+      let extMinH = minH;
+      const zMinL = -d * 0.5 - 0.35;
+      const zMaxL = d * 0.5 + n * 0.34 + 0.35;
+      for (const lx of [-w * 0.5 - 0.35, 0, w * 0.5 + 0.35]) {
+        for (const lz of [zMinL, (zMinL + zMaxL) * 0.5, zMaxL]) {
+          const h = ctx.getHeight(cx + lx * cosR + lz * sinR, cz - lx * sinR + lz * cosR);
+          if (h < extMinH) extMinH = h;
+        }
+      }
+      const botY = extMinH - 0.52;
       const slabH = Math.max(0.66, topY - botY);
       const g = new THREE.Group();
       g.position.set(cx, 0, cz);
       g.rotation.y = rotY;
       addBox(g, w, slabH, d, quadBluestoneMat || mats.granite, 0, (topY + botY) * 0.5, 0, false, true);
       addBox(g, w - 0.04, 0.022, 0.06, mats.polishedBronze, 0, topY + 0.008, d * 0.5 - 0.04, false, false);
-      for (let i = 1; i <= steps; i++) {
-        const sTop = topY - i * 0.14;
+      for (let i = 1; i <= n; i++) {
+        const sTop = topY - i * riser;
         const sH = Math.max(0.52, sTop - botY);
         const sz = d * 0.5 + i * 0.34 - 0.17;
         addBox(g, w, sH, 0.36, mats.granite, 0, (sTop + botY) * 0.5, sz, false, true);
         addBox(g, w - 0.04, 0.022, 0.055, mats.polishedBronze, 0, sTop + 0.008, sz + 0.15, false, false);
       }
-      const cheekLen = d + steps * 0.34 + 0.12;
-      const cheekZ = steps * 0.17;
+      const cheekLen = d + n * 0.34 + 0.12;
+      const cheekZ = n * 0.17;
       const cheekTop = topY + 0.34;
       const cheekH = Math.max(0.88, cheekTop - botY);
       for (const side of [-1, 1]) {
         const wx = side * (w * 0.5 + 0.19);
         addBox(g, 0.34, cheekH, cheekLen, mats.llenrocStone, wx, (cheekTop + botY) * 0.5, cheekZ, true, true);
+        const reveal = addShared(g, gCopingReveal, mats.stoneDark, wx, cheekTop - 0.014, cheekZ, false, true);
+        reveal.scale.z = cheekLen + 0.02;
         addBox(g, 0.40, 0.075, cheekLen + 0.06, mats.limestone, wx, cheekTop + 0.036, cheekZ, false, true);
+        // Shared weathered granite toe course along the outer foot of each cheek wall (bottom buried >= 0.08 m)
+        const toeX = wx + side * 0.22;
+        let minFootG = Infinity;
+        for (const fz of [cheekZ - cheekLen * 0.5, cheekZ, cheekZ + cheekLen * 0.5]) {
+          const fg = ctx.getHeight(cx + toeX * cosR + fz * sinR, cz - toeX * sinR + fz * cosR) + lift;
+          if (fg < minFootG) minFootG = fg;
+        }
+        const toe = addShared(g, gCheekToe, mats.granite, toeX, minFootG - 0.03, cheekZ, false, true);
+        toe.scale.z = cheekLen + 0.04;
       }
       r9Craft.add(g);
     };
@@ -9978,10 +10034,6 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
         if (hoCobbleMat) {
           const targetR = isRain ? 0.34 : 0.88;
           hoCobbleMat.roughness += (targetR - hoCobbleMat.roughness) * lerpAlpha;
-        }
-        if (quadBluestoneMat) {
-          const targetR = isRain ? 0.34 : 0.86;
-          quadBluestoneMat.roughness += (targetR - quadBluestoneMat.roughness) * lerpAlpha;
         }
 
         // 7. Continuous dusk-to-night emissive ramp, warm 18.75h accent, hero window parallax uniforms & soft halos

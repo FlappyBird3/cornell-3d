@@ -304,7 +304,8 @@
     "wallColor": "#963e33",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
-    "weathering": 0.89
+    "weathering": 0.89,
+    "hasRustication": true
   },
   "Anna Comstock Hall": {
     "hasChimneys": true,
@@ -350,7 +351,8 @@
     "wallColor": "#d6ccb6",
     "windowStyle": "classical_tall",
     "interiorPalette": "historic",
-    "weathering": 0.77
+    "weathering": 0.77,
+    "hasRustication": true
   },
   "Baker Tower": {
     "hasButtresses": true,
@@ -368,7 +370,8 @@
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
     "weathering": 0.82,
-    "hasArcade": true
+    "hasArcade": true,
+    "hasRustication": true
   },
   "Balch Hall": {
     "hasButtresses": true,
@@ -386,7 +389,8 @@
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
     "weathering": 0.78,
-    "hasArcade": true
+    "hasArcade": true,
+    "hasRustication": true
   },
   "Bard Hall": {
     "hasDormers": false,
@@ -420,7 +424,8 @@
     "wallColor": "#8b4037",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.89
+    "weathering": 0.89,
+    "hasRustication": true
   },
   "Bartels Hall": {
     "hasCanopy": true,
@@ -455,7 +460,8 @@
     "interiorPalette": "historic",
     "weathering": 0.82,
     "roofMaterial": "metal",
-    "hasArcade": true
+    "hasArcade": true,
+    "hasRustication": true
   },
   "Bauer Hall": {
     "hasDormers": true,
@@ -583,7 +589,8 @@
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
     "weathering": 0.82,
-    "hasArcade": true
+    "hasArcade": true,
+    "hasRustication": true
   },
   "Bradfield Hall": {
     "hasDormers": false,
@@ -647,7 +654,8 @@
     "wallColor": "#ccb996",
     "windowStyle": "classical_tall",
     "interiorPalette": "historic",
-    "weathering": 0.77
+    "weathering": 0.77,
+    "hasRustication": true
   },
   "Campus Hill Apartments": {
     "hasCanopy": true,
@@ -713,7 +721,8 @@
     "windowStyle": "roman_arched",
     "interiorPalette": "dorm",
     "weathering": 0.9,
-    "hasArcade": true
+    "hasArcade": true,
+    "hasRustication": true
   },
   "Cayuga Lodge": {
     "hasChimneys": true,
@@ -1236,7 +1245,8 @@
     "wallColor": "#9c4639",
     "windowStyle": "brick_punched",
     "interiorPalette": "historic",
-    "weathering": 0.77
+    "weathering": 0.77,
+    "hasRustication": true
   },
   "Fischell Band Center": {
     "hasCanopy": true,
@@ -1287,7 +1297,8 @@
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
     "weathering": 0.82,
-    "hasArcade": true
+    "hasArcade": true,
+    "hasRustication": true
   },
   "Frank H T Rhodes Hall": {
     "hasCanopy": true,
@@ -1426,7 +1437,8 @@
     "wallColor": "#d9d1bf",
     "windowStyle": "classical_tall",
     "interiorPalette": "historic",
-    "weathering": 0.76
+    "weathering": 0.76,
+    "hasRustication": true
   },
   "Greenhouse": {
     "hasDormers": false,
@@ -1936,7 +1948,8 @@
     "wallColor": "#94493b",
     "windowStyle": "roman_arched",
     "interiorPalette": "studio",
-    "weathering": 0.89
+    "weathering": 0.89,
+    "hasRustication": true
   },
   "Little Rice Hall": {
     "hasDormers": false,
@@ -2032,7 +2045,8 @@
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
     "weathering": 0.78,
-    "hasArcade": true
+    "hasArcade": true,
+    "hasRustication": true
   },
   "Malott Hall": {
     "hasCanopy": true,
@@ -2162,7 +2176,8 @@
     "wallColor": "#8a8579",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.88
+    "weathering": 0.88,
+    "hasRustication": true
   },
   "McGraw Tower": {
     "hasDormers": false,
@@ -2177,7 +2192,8 @@
     "wallColor": "#89877e",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.89
+    "weathering": 0.89,
+    "hasRustication": true
   },
   "Mennen Hall": {
     "hasButtresses": true,
@@ -2193,7 +2209,8 @@
     "wallColor": "#8d8678",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
-    "weathering": 0.73
+    "weathering": 0.73,
+    "hasRustication": true
   },
   "Mews Hall": {
     "hasButtresses": false,
@@ -2242,7 +2259,8 @@
     "wallColor": "#857f74",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.88
+    "weathering": 0.88,
+    "hasRustication": true
   },
   "Morrison Dining": {
     "hasCanopy": true,
@@ -2291,7 +2309,8 @@
     "wallColor": "#8e887b",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "historic",
-    "weathering": 0.78
+    "weathering": 0.78,
+    "hasRustication": true
   },
   "Newman Laboratory": {
     "hasDormers": false,
@@ -2338,7 +2357,8 @@
     "wallColor": "#938b7c",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
-    "weathering": 0.82
+    "weathering": 0.82,
+    "hasRustication": true
   },
   "Noyes Community Recreation Center": {
     "hasDormers": false,
@@ -2415,7 +2435,8 @@
     "wallColor": "#994639",
     "windowStyle": "roman_arched",
     "interiorPalette": "studio",
-    "weathering": 0.89
+    "weathering": 0.89,
+    "hasRustication": true
   },
   "Phi Delta Theta Fraternity": {
     "hasChimneys": true,
@@ -2570,7 +2591,8 @@
     "wallColor": "#c9b896",
     "windowStyle": "classical_tall",
     "interiorPalette": "lab",
-    "weathering": 0.68
+    "weathering": 0.68,
+    "hasRustication": true
   },
   "Psi Upsilon Fraternity": {
     "hasButtresses": true,
@@ -2636,7 +2658,8 @@
     "wallColor": "#87382d",
     "windowStyle": "tudor_brick",
     "interiorPalette": "dorm",
-    "weathering": 0.82
+    "weathering": 0.82,
+    "hasRustication": true
   },
   "Robert Purcell Community Center": {
     "hasDormers": false,
@@ -2684,7 +2707,8 @@
     "wallColor": "#9a4638",
     "windowStyle": "classical_tall",
     "interiorPalette": "lab",
-    "weathering": 0.77
+    "weathering": 0.77,
+    "hasRustication": true
   },
   "Rockledge": {
     "hasChimneys": true,
@@ -2747,7 +2771,8 @@
     "wallColor": "#8f372d",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "historic",
-    "weathering": 0.86
+    "weathering": 0.86,
+    "hasRustication": true
   },
   "Savage Hall": {
     "hasDormers": false,
@@ -2903,7 +2928,8 @@
     "wallColor": "#868278",
     "windowStyle": "roman_arched",
     "interiorPalette": "studio",
-    "weathering": 0.86
+    "weathering": 0.86,
+    "hasRustication": true
   },
   "Sigma Alpha Epsilon Fraternity": {
     "hasChimneys": true,
@@ -3033,7 +3059,8 @@
     "wallColor": "#958d7e",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "dorm",
-    "weathering": 0.82
+    "weathering": 0.82,
+    "hasRustication": true
   },
   "Space Sciences Building": {
     "hasDormers": false,
@@ -3112,7 +3139,8 @@
     "wallColor": "#b5ae9e",
     "windowStyle": "classical_tall",
     "interiorPalette": "historic",
-    "weathering": 0.78
+    "weathering": 0.78,
+    "hasRustication": true
   },
   "Teagle Hall": {
     "hasButtresses": true,
@@ -3128,7 +3156,8 @@
     "wallColor": "#8d8678",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "historic",
-    "weathering": 0.61
+    "weathering": 0.61,
+    "hasRustication": true
   },
   "Telluride House": {
     "hasChimneys": true,
@@ -3356,7 +3385,8 @@
     "windowStyle": "roman_arched",
     "interiorPalette": "library",
     "weathering": 0.89,
-    "roofMaterial": "terracotta"
+    "roofMaterial": "terracotta",
+    "hasRustication": true
   },
   "Wait Ave Coop": {
     "hasChimneys": true,
@@ -3417,7 +3447,8 @@
     "wallColor": "#ccbba0",
     "windowStyle": "classical_tall",
     "interiorPalette": "historic",
-    "weathering": 0.68
+    "weathering": 0.68,
+    "hasRustication": true
   },
   "Water Treatment Plant": {
     "hasDormers": false,
@@ -3525,7 +3556,8 @@
     "wallColor": "#8f897d",
     "windowStyle": "roman_arched",
     "interiorPalette": "historic",
-    "weathering": 0.86
+    "weathering": 0.86,
+    "hasRustication": true
   },
   "Willard Straight Hall": {
     "hasButtresses": true,
@@ -3542,7 +3574,8 @@
     "wallColor": "#807e74",
     "windowStyle": "gothic_lancet",
     "interiorPalette": "historic",
-    "weathering": 0.82
+    "weathering": 0.82,
+    "hasRustication": true
   },
   "William T Keeton House": {
     "hasChimneys": true,

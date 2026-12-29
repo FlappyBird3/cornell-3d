@@ -2127,10 +2127,10 @@ function createCrosswalkTexture() {
   cr.height = H;
   const rctx = cr.getContext('2d');
 
-  // Crisp off-white thermoplastic bar base
+  // Crisp off-white matte thermoplastic bar base (high contrast vs polished worn aggregate)
   ctx.fillStyle = '#eff1f5';
   ctx.fillRect(0, 0, W, H);
-  rctx.fillStyle = 'rgb(162,162,162)';
+  rctx.fillStyle = 'rgb(228,228,228)';
   rctx.fillRect(0, 0, W, H);
 
   let seed = 8831;
@@ -2139,29 +2139,92 @@ function createCrosswalkTexture() {
     return (seed - 1) / 2147483646;
   };
 
-  // Subtle tire-scuff wear streaks & exposed asphalt micro-pitting across thermoplastic paint
-  for (let i = 0; i < 18; i++) {
+  // Twin wheel-track abrasion bands along the driving axis (u ≈ 0.30 & 0.70)
+  for (const bandCenter of [Math.floor(W * 0.30), Math.floor(W * 0.70)]) {
+    const bandHalf = 20;
+    const grad = ctx.createLinearGradient(bandCenter - bandHalf, 0, bandCenter + bandHalf, 0);
+    grad.addColorStop(0.0, 'rgba(54,58,66,0.0)');
+    grad.addColorStop(0.28, 'rgba(52,56,64,0.28)');
+    grad.addColorStop(0.50, 'rgba(42,46,54,0.42)');
+    grad.addColorStop(0.72, 'rgba(52,56,64,0.28)');
+    grad.addColorStop(1.0, 'rgba(54,58,66,0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(bandCenter - bandHalf, 0, bandHalf * 2, H);
+
+    // Polished exposed aggregate / rubberized track has much lower roughness than matte paint
+    const rgrad = rctx.createLinearGradient(bandCenter - bandHalf, 0, bandCenter + bandHalf, 0);
+    rgrad.addColorStop(0.0, 'rgba(110,110,110,0.0)');
+    rgrad.addColorStop(0.30, 'rgba(104,104,104,0.72)');
+    rgrad.addColorStop(0.50, 'rgba(88,88,88,0.88)');
+    rgrad.addColorStop(0.70, 'rgba(104,104,104,0.72)');
+    rgrad.addColorStop(1.0, 'rgba(110,110,110,0.0)');
+    rctx.fillStyle = rgrad;
+    rctx.fillRect(bandCenter - bandHalf, 0, bandHalf * 2, H);
+
+    // Longitudinal tire-rub streaks & exposed stone grit inside each wheel track
+    for (let s = 0; s < 26; s++) {
+      const sx = bandCenter - bandHalf + Math.floor(rand() * bandHalf * 2);
+      const sw = 1 + Math.floor(rand() * 3);
+      ctx.fillStyle = rand() > 0.45 ? 'rgba(38,41,48,0.34)' : 'rgba(66,70,78,0.26)';
+      ctx.fillRect(sx, 0, sw, H);
+      rctx.fillStyle = 'rgb(98,98,98)';
+      rctx.fillRect(sx, 0, sw, H);
+    }
+    for (let g = 0; g < 160; g++) {
+      const gx = bandCenter - bandHalf + Math.floor(rand() * bandHalf * 2);
+      const gy = Math.floor(rand() * H);
+      const gw = 1 + Math.floor(rand() * 3);
+      const gh = 2 + Math.floor(rand() * 5);
+      ctx.fillStyle = rand() > 0.35 ? 'rgba(46,50,58,0.52)' : 'rgba(78,82,90,0.44)';
+      ctx.fillRect(gx, gy, gw, gh);
+      rctx.fillStyle = 'rgb(112,112,112)';
+      rctx.fillRect(gx, gy, gw, gh);
+    }
+  }
+
+  // Subtle cross-wear streaks & exposed asphalt micro-pitting across remaining thermoplastic paint
+  for (let i = 0; i < 16; i++) {
     const sy = Math.floor(rand() * H);
-    const sh = 2 + Math.floor(rand() * 5);
-    ctx.fillStyle = `rgba(58,62,70,${(0.08 + rand() * 0.14).toFixed(2)})`;
+    const sh = 2 + Math.floor(rand() * 4);
+    ctx.fillStyle = `rgba(58,62,70,${(0.07 + rand() * 0.12).toFixed(2)})`;
     ctx.fillRect(0, sy, W, sh);
-    rctx.fillStyle = 'rgb(208,208,208)';
+    rctx.fillStyle = 'rgb(168,168,168)';
     rctx.fillRect(0, sy, W, sh);
   }
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 340; i++) {
     const px = Math.floor(rand() * W);
     const py = Math.floor(rand() * H);
-    const pw = 2 + Math.floor(rand() * 6);
+    const pw = 2 + Math.floor(rand() * 5);
     const ph = 1 + Math.floor(rand() * 3);
-    ctx.fillStyle = rand() > 0.35 ? 'rgba(68,72,80,0.38)' : 'rgba(34,37,42,0.32)';
+    ctx.fillStyle = rand() > 0.35 ? 'rgba(64,68,76,0.40)' : 'rgba(34,37,42,0.36)';
     ctx.fillRect(px, py, pw, ph);
-    rctx.fillStyle = 'rgb(224,224,224)';
+    rctx.fillStyle = 'rgb(132,132,132)';
     rctx.fillRect(px, py, pw, ph);
   }
-  // Slightly feathered worn outer edges
-  ctx.fillStyle = 'rgba(72,76,84,0.22)';
-  ctx.fillRect(0, 0, W, 3);
-  ctx.fillRect(0, H - 3, W, 3);
+
+  // Sharper chipped thermoplastic outer edges along top/bottom & side margins
+  for (let x = 0; x < W; x += 3) {
+    const chipTop = 2 + Math.floor(rand() * 7);
+    const chipBot = 2 + Math.floor(rand() * 7);
+    const cw = 2 + Math.floor(rand() * 4);
+    ctx.fillStyle = rand() > 0.3 ? 'rgba(42,46,54,0.72)' : 'rgba(60,64,72,0.52)';
+    ctx.fillRect(x, 0, cw, chipTop);
+    ctx.fillRect(x, H - chipBot, cw, chipBot);
+    rctx.fillStyle = 'rgb(122,122,122)';
+    rctx.fillRect(x, 0, cw, chipTop);
+    rctx.fillRect(x, H - chipBot, cw, chipBot);
+  }
+  for (let y = 0; y < H; y += 4) {
+    const chipL = 2 + Math.floor(rand() * 5);
+    const chipR = 2 + Math.floor(rand() * 5);
+    const ch = 2 + Math.floor(rand() * 4);
+    ctx.fillStyle = 'rgba(46,50,58,0.62)';
+    ctx.fillRect(0, y, chipL, ch);
+    ctx.fillRect(W - chipR, y, chipR, ch);
+    rctx.fillStyle = 'rgb(126,126,126)';
+    rctx.fillRect(0, y, chipL, ch);
+    rctx.fillRect(W - chipR, y, chipR, ch);
+  }
 
   const map = new THREE.CanvasTexture(c);
   map.anisotropy = 4;
@@ -2170,6 +2233,113 @@ function createCrosswalkTexture() {
   roughnessMap.anisotropy = 4;
   roughnessMap.colorSpace = THREE.NoColorSpace;
   return { map, roughnessMap };
+}
+
+function createCurbTopTexture() {
+  const W = 256;
+  const H = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = W;
+  cb.height = H;
+  const bctx = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rctx = cr.getContext('2d');
+
+  // Weathered Ithaca concrete / light granite curb base
+  ctx.fillStyle = '#c5c2b8';
+  ctx.fillRect(0, 0, W, H);
+  bctx.fillStyle = 'rgb(148,148,148)';
+  bctx.fillRect(0, 0, W, H);
+  rctx.fillStyle = 'rgb(218,218,218)';
+  rctx.fillRect(0, 0, W, H);
+
+  let seed = 4919;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Mineral aggregate speckle & weathering variation
+  for (let i = 0; i < 1400; i++) {
+    const x = Math.floor(rand() * W);
+    const y = Math.floor(rand() * H);
+    const w = 1 + Math.floor(rand() * 3);
+    const h = 1 + Math.floor(rand() * 3);
+    const light = rand() > 0.48;
+    ctx.fillStyle = light ? 'rgba(222,220,212,0.28)' : 'rgba(116,114,108,0.24)';
+    ctx.fillRect(x, y, w, h);
+    bctx.fillStyle = light ? 'rgb(166,166,166)' : 'rgb(126,126,126)';
+    bctx.fillRect(x, y, w, h);
+  }
+
+  // Chipped curb arris lip along u ≈ 0.54 (x ≈ 132..146)
+  for (let y = 0; y < H; y += 3) {
+    const chip = rand() > 0.52;
+    const cw = 3 + Math.floor(rand() * 8);
+    const ch = 2 + Math.floor(rand() * 4);
+    ctx.fillStyle = chip ? 'rgba(164,160,152,0.58)' : 'rgba(226,223,215,0.44)';
+    ctx.fillRect(134 - Math.floor(cw * 0.4), y, cw, ch);
+    bctx.fillStyle = chip ? 'rgb(92,92,92)' : 'rgb(196,196,196)';
+    bctx.fillRect(134 - Math.floor(cw * 0.4), y, cw, ch);
+  }
+
+  // Tire-rub black rubber scuffs on the inner gutter-facing bevel (x ≈ 148..208)
+  for (let i = 0; i < 22; i++) {
+    const sy = Math.floor(rand() * H);
+    const sh = 6 + Math.floor(rand() * 18);
+    const sx = 148 + Math.floor(rand() * 34);
+    const sw = 12 + Math.floor(rand() * 24);
+    ctx.fillStyle = `rgba(48,50,54,${(0.16 + rand() * 0.22).toFixed(2)})`;
+    ctx.fillRect(sx, sy, sw, sh);
+    rctx.fillStyle = 'rgb(142,142,142)';
+    rctx.fillRect(sx, sy, sw, sh);
+  }
+
+  // Salt-stained efflorescence & gutter grime along lower inner bevel (x ≈ 205..256)
+  const saltGrad = ctx.createLinearGradient(196, 0, W, 0);
+  saltGrad.addColorStop(0.0, 'rgba(228,230,232,0.0)');
+  saltGrad.addColorStop(0.45, 'rgba(226,228,230,0.36)');
+  saltGrad.addColorStop(0.78, 'rgba(120,118,112,0.38)');
+  saltGrad.addColorStop(1.0, 'rgba(66,68,70,0.55)');
+  ctx.fillStyle = saltGrad;
+  ctx.fillRect(196, 0, W - 196, H);
+  rctx.fillStyle = 'rgb(188,188,188)';
+  rctx.fillRect(216, 0, W - 216, H);
+
+  // Crisp concrete expansion joints every ~1.5m along the curb length (y = 64 & 192)
+  for (const jy of [64, 192]) {
+    ctx.fillStyle = 'rgba(54,55,58,0.78)';
+    ctx.fillRect(0, jy - 2, W, 4);
+    ctx.fillStyle = 'rgba(220,218,210,0.32)';
+    ctx.fillRect(0, jy - 4, W, 2);
+    bctx.fillStyle = 'rgb(44,44,44)';
+    bctx.fillRect(0, jy - 2, W, 4);
+    rctx.fillStyle = 'rgb(242,242,242)';
+    rctx.fillRect(0, jy - 2, W, 4);
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 4;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = 4;
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap, roughnessMap };
 }
 
 function createSolarPanelTexture() {
@@ -2480,7 +2650,7 @@ function hashBuildingSeed(cx, cz, name = '') {
 
 // Build a world-space UV-mapped wall mesh around a polygon footprint so windows never stretch
 function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, opts = {}) {
-  const { enableAO = true, tintRgb = [1, 1, 1], uOffset = 0, weathering = 0.55, mossyPlinth = false } = opts || {};
+  const { enableAO = true, tintRgb = [1, 1, 1], uOffset = 0, weathering = 0.55, mossyPlinth = false, eaveAOStrength = 1.0 } = opts || {};
   const useAO = Boolean(enableAO) && height > 2.6;
   const positions = [];
   const normals = [];
@@ -2506,8 +2676,9 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
   const [tR, tG, tB] = tintRgb;
   const tintC = (c) => [clampC(c[0] * tR), clampC(c[1] * tG), clampC(c[2] * tB)];
   const wStrength = Math.max(0.2, Math.min(1.0, Number.isFinite(weathering) ? weathering : 0.55));
+  const eaveStr = Math.max(0.6, Math.min(1.3, Number.isFinite(eaveAOStrength) ? eaveAOStrength : 1.0));
   const botBlend = 0.52 + 0.54 * wStrength;
-  const topBlend = 0.68 + 0.36 * wStrength;
+  const topBlend = Math.min(1.0, (0.68 + 0.30 * wStrength) * eaveStr);
   const botAO = [
     1.0 - (1.0 - 0.64) * botBlend,
     1.0 - (1.0 - 0.63) * botBlend,
@@ -2520,14 +2691,15 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
     botAO[1] *= 1.0 - 0.02 * mossMix;
     botAO[2] *= 1.0 - 0.13 * mossMix;
   }
+  // Crisp deepened cornice/eave topAO (~0.52-0.60 with subtle cool shadow fill)
   const topAO = [
-    1.0 - (1.0 - 0.77) * topBlend,
-    1.0 - (1.0 - 0.77) * topBlend,
-    1.0 - (1.0 - 0.80) * topBlend,
+    Math.max(0.50, 1.0 - 0.48 * topBlend),
+    Math.max(0.51, 1.0 - 0.47 * topBlend),
+    Math.max(0.55, 1.0 - 0.42 * topBlend),
   ];
 
   const hBot = useAO ? Math.min(2.2, height * 0.26) : 0;
-  const hTop = useAO ? Math.min(1.15, height * 0.16) : 0;
+  const hTop = useAO ? Math.min(0.88, height * 0.12) : 0;
   const strips = useAO
     ? [
         { yA: baseY, yB: baseY + hBot, vA: 0, vB: hBot / tileH, cA: tintC(botAO), cB: tintC([1.0, 1.0, 1.0]) },
@@ -3400,6 +3572,42 @@ export class CampusBuilder {
       windowStyle === 'roman_arched' ||
       windowStyle === 'tudor_brick' ||
       windowStyle === 'brick_punched';
+    const enableRustication =
+      isPorousStoneBrick ||
+      windowStyle === 'classical_tall' ||
+      windowStyle === 'art_deco_stone';
+    const bounceStrength = enableRustication ? '1.0' : '0.45';
+    const rusticationGlsl = enableRustication
+      ? `
+               // Zero-draw-call procedural ground-floor ashlar stone rustication (~3.2m band, fwidth AA)
+               float rustBand = 1.0 - smoothstep(0.252, 0.274, vFacadeUv.y);
+               if (rustBand > 0.01) {
+                 float courseY = vFacadeUv.y * 22.5;
+                 float courseIdx = floor(courseY);
+                 float cfY = fract(courseY);
+                 float blockX = vFacadeUv.x * 16.0 + mod(courseIdx, 2.0) * 0.5;
+                 float blockIdx = floor(blockX);
+                 float bfX = fract(blockX);
+                 float fwY = max(fwidth(courseY), 0.004);
+                 float fwX = max(fwidth(blockX), 0.004);
+                 float aaFade = clamp(1.0 - smoothstep(0.18, 0.55, max(fwY, fwX)), 0.0, 1.0);
+                 float hJoint = 1.0 - smoothstep(0.038, 0.038 + fwY * 1.6, min(cfY, 1.0 - cfY));
+                 float vJoint = 1.0 - smoothstep(0.022, 0.022 + fwX * 1.6, min(bfX, 1.0 - bfX));
+                 float jointMask = clamp(max(hJoint, vJoint * 0.68), 0.0, 1.0) * aaFade;
+                 float topBevel = smoothstep(0.76 - fwY, 0.88, cfY) * (1.0 - smoothstep(0.92, 0.96 + fwY, cfY)) * aaFade;
+                 float dripUndercut = smoothstep(0.04, 0.10 + fwY, cfY) * (1.0 - smoothstep(0.16, 0.24 + fwY, cfY)) * aaFade;
+                 float capMolding = smoothstep(0.236, 0.250, vFacadeUv.y) * rustBand * aaFade;
+                 float bSeed = facadeHash21(vec2(blockIdx, courseIdx));
+                 vec3 stoneTint = mix(vec3(0.91, 0.90, 0.87), vec3(1.07, 1.05, 1.01), bSeed);
+                 float rustSun = clamp(dot(wN, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0) * dayFactor;
+                 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * stoneTint, rustBand * 0.82);
+                 diffuseColor.rgb *= mix(1.0, 0.58, rustBand * jointMask);
+                 diffuseColor.rgb *= mix(1.0, 0.78, rustBand * dripUndercut);
+                 diffuseColor.rgb *= mix(1.0, 1.0 + (0.14 + 0.16 * rustSun), rustBand * topBevel);
+                 diffuseColor.rgb *= mix(1.0, 1.08, capMolding * 0.65);
+                 roughnessFactor = mix(roughnessFactor, 0.96, rustBand * jointMask * 0.65);
+               }`
+      : '';
     const wetBaseDark = isMetalClad ? '0.86' : (isPorousStoneBrick ? '0.74' : '0.76');
     const wetDeepDark = isMetalClad ? '0.78' : (isPorousStoneBrick ? '0.62' : '0.65');
     const glassFresnelGlsl = styleGroup === 'curtain'
@@ -3438,7 +3646,7 @@ export class CampusBuilder {
                diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, fresnel * 0.36);`;
 
     const porosityKey = isMetalClad ? 'm' : (isPorousStoneBrick ? 'p' : 's');
-    mat.customProgramCacheKey = () => `cornell-facade-interior-v4-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}`;
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v5-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -3605,16 +3813,42 @@ export class CampusBuilder {
                float glowScale = (${pal.baseGlow} + 0.78 * roomLit + 0.52 * luminaire + 0.38 * lampCoreBoost + 0.36 * deskLamp + 0.55 * clerestory) * (1.0 - ${pal.blindDim} * inBlind);
                facadeGlassEmissive = min(roomCol * lampTint * glowScale, vec3(1.18)) * uNightGlow;${glassFresnelGlsl}
              } else {
-               // Non-glass masonry micro-weathering: porosity-aware rain darkening, multi-frequency runoff streaks & splash plinths
+               // Non-glass masonry micro-weathering: rustication, cornice/sill contact AO, sunlit bounce tint & rain porosity
+               vec3 wN = normalize(vFacadeWorldNormal);
+               if (!gl_FrontFacing) wN = -wN;
+               float dayFactor = clamp(1.0 - smoothstep(0.35, 0.92, uNightGlow), 0.0, 1.0);
                float streakA = sin(vFacadeWorldPos.x * 1.15 + vFacadeWorldPos.z * 1.05) * 0.5 + 0.5;
                float streakB = sin(vFacadeWorldPos.x * 4.3 - vFacadeWorldPos.z * 3.7 + vFacadeWorldPos.y * 0.18) * 0.5 + 0.5;
                float drip = streakA * streakB;
                float baseMask = clamp(1.0 - vFacadeUv.y * 1.40, 0.0, 1.0);
-               diffuseColor.rgb *= mix(1.0, 0.91, drip * 0.55);${ivyGlsl}
+               float storyPhase = fract(vFacadeUv.y * ${gridY});
+               diffuseColor.rgb *= mix(1.0, 0.91, drip * 0.55);${rusticationGlsl}${ivyGlsl}
+               // Tight fragment-level under-cornice contact AO gradient & subtle under-sill shadow contrast
+               #ifdef USE_COLOR
+                 float vColLuma = dot(vColor.rgb, vec3(0.299, 0.587, 0.114));
+                 float corniceBand = smoothstep(0.92, 0.54, vColLuma) * smoothstep(0.22, 0.38, vFacadeUv.y);
+                 float corniceContactAO = pow(corniceBand, 1.80);
+                 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.76, 0.78, 0.84), corniceContactAO * 0.54);
+               #endif
+               float underSill = smoothstep(0.08, 0.19, storyPhase) * (1.0 - smoothstep(0.20, 0.27, storyPhase));
+               diffuseColor.rgb *= mix(1.0, 0.88, underSill * 0.65);
+               // Zero-light warm sunlit ground-bounce on lower/mid walls + cool shadow-side sky fill (snow-bounce in winter)
+               if (dayFactor > 0.01) {
+                 float sunDot = dot(wN, normalize(uSunDir));
+                 float sunFacing = smoothstep(-0.15, 0.85, sunDot);
+                 float shadeFacing = smoothstep(0.15, -0.75, sunDot);
+                 float lowerMidMask = clamp(1.0 - smoothstep(0.25, 1.35, vFacadeUv.y), 0.18, 1.0);
+                 float dryDamp = 1.0 - uRainWet * 0.72;
+                 float bounceEnergy = dayFactor * (0.35 + 0.65 * clamp(uSunGlint * 2.1, 0.0, 1.0)) * dryDamp;
+                 vec3 warmBounceCol = mix(vec3(1.08, 1.01, 0.91), vec3(0.92, 0.97, 1.06), uSnowAmount);
+                 vec3 coolFillCol = mix(vec3(0.90, 0.95, 1.05), vec3(0.88, 0.94, 1.07), uSnowAmount);
+                 diffuseColor.rgb *= mix(vec3(1.0), warmBounceCol, sunFacing * lowerMidMask * bounceEnergy * 0.72 * ${bounceStrength});
+                 diffuseColor.rgb += mix(vec3(0.030, 0.020, 0.008), vec3(0.018, 0.025, 0.038), uSnowAmount) * sunFacing * lowerMidMask * bounceEnergy * ${bounceStrength};
+                 diffuseColor.rgb *= mix(vec3(1.0), coolFillCol, shadeFacing * dayFactor * (0.55 + 0.25 * uSnowAmount) * dryDamp * ${bounceStrength});
+               }
                if (uRainWet > 0.01) {
                  float streakC = sin(vFacadeWorldPos.x * 11.2 + vFacadeWorldPos.z * 10.4 + sin(vFacadeWorldPos.y * 0.65) * 0.45) * 0.5 + 0.5;
                  float multiDrip = clamp(drip * 0.62 + streakB * streakC * 0.55, 0.0, 1.0);
-                 float storyPhase = fract(vFacadeUv.y * ${gridY});
                  float sillRunoff = smoothstep(0.0, 0.28, storyPhase) * (1.0 - smoothstep(0.42, 0.92, storyPhase));
                  float eaveRunoff = smoothstep(0.74, 1.0, vFacadeUv.y);
                  float runoffMask = clamp(multiDrip * (0.45 + 0.55 * max(sillRunoff, eaveRunoff)), 0.0, 1.0);
@@ -3625,8 +3859,6 @@ export class CampusBuilder {
                  float targetWetRough = mix(0.38, 0.24, wetConcentrate);
                  float wetFilm = clamp(0.34 + 0.42 * runoffMask + 0.48 * splashMask, 0.0, 1.0);
                  roughnessFactor = mix(roughnessFactor, targetWetRough, uRainWet * wetFilm);
-                 vec3 wN = normalize(vFacadeWorldNormal);
-                 if (!gl_FrontFacing) wN = -wN;
                  vec3 wV = normalize(vFacadeWorldPos - cameraPosition);
                  float wallGrazing = pow(1.0 - clamp(dot(wN, -wV), 0.0, 1.0), 4.0);
                  facadeWetWallSheen = mix(uSkyHorizon, uSkyTop, 0.35) * wallGrazing * uRainWet * wetFilm * 0.20 * mix(1.0, 0.30, clamp(uNightGlow, 0.0, 1.0));
@@ -3726,9 +3958,14 @@ export class CampusBuilder {
     const curbMat = new THREE.MeshLambertMaterial({
       color: '#3d3f42',
     });
+    const curbTopTex = createCurbTopTexture();
     const curbTopMat = new THREE.MeshStandardMaterial({
-      color: '#c6c3ba',
-      roughness: 0.86,
+      color: '#ffffff',
+      map: curbTopTex.map,
+      bumpMap: curbTopTex.bumpMap,
+      bumpScale: 0.025,
+      roughnessMap: curbTopTex.roughnessMap,
+      roughness: 1.0,
       metalness: 0.04,
     });
     const cwTex = createCrosswalkTexture();
@@ -3752,6 +3989,7 @@ export class CampusBuilder {
     const roadUvs = [];
     const curbPositions = [];
     const curbTopPositions = [];
+    const curbTopUvs = [];
     const pathPositions = [];
     const pathNormals = [];
     const pathUvs = [];
@@ -3776,6 +4014,7 @@ export class CampusBuilder {
         const nz = uz * (width * 0.5);
 
         let vAcc = 0;
+        let curbVAcc = 0;
         for (let s = 0; s < segs; s++) {
           const t0 = s / segs;
           const t1 = (s + 1) / segs;
@@ -3820,6 +4059,9 @@ export class CampusBuilder {
             // Raised 0.26m-wide light-granite/concrete top curb lips along both outer road edges at y + 0.065m
             const cW = 0.26;
             const cH = 0.065;
+            const cv0 = curbVAcc;
+            const cv1 = curbVAcc + segLen / 3.0;
+            curbVAcc = cv1;
             // Left curb (-u outward)
             const li0 = [v0[0], v0[1] + cH, v0[2]];
             const li1 = [v3[0], v3[1] + cH, v3[2]];
@@ -3828,8 +4070,11 @@ export class CampusBuilder {
             const lob0 = [v0[0] - ux * cW, v0[1] - 0.06, v0[2] - uz * cW];
             const lob1 = [v3[0] - ux * cW, v3[1] - 0.06, v3[2] - uz * cW];
             curbTopPositions.push(...lo0, ...li0, ...li1, ...lo0, ...li1, ...lo1); // top
+            curbTopUvs.push(0.0, cv0, 0.55, cv0, 0.55, cv1, 0.0, cv0, 0.55, cv1, 0.0, cv1);
             curbTopPositions.push(...v0, ...li0, ...li1, ...v0, ...li1, ...v3);    // inner face
+            curbTopUvs.push(1.0, cv0, 0.55, cv0, 0.55, cv1, 1.0, cv0, 0.55, cv1, 1.0, cv1);
             curbTopPositions.push(...lo1, ...lob1, ...lob0, ...lo1, ...lob0, ...lo0); // outer face
+            curbTopUvs.push(0.0, cv1, 0.35, cv1, 0.35, cv0, 0.0, cv1, 0.35, cv0, 0.0, cv0);
             // Right curb (+u outward)
             const ri0 = [v1[0], v1[1] + cH, v1[2]];
             const ri1 = [v2[0], v2[1] + cH, v2[2]];
@@ -3838,8 +4083,11 @@ export class CampusBuilder {
             const rob0 = [v1[0] + ux * cW, v1[1] - 0.06, v1[2] + uz * cW];
             const rob1 = [v2[0] + ux * cW, v2[1] - 0.06, v2[2] + uz * cW];
             curbTopPositions.push(...ri0, ...ro0, ...ro1, ...ri0, ...ro1, ...ri1); // top
+            curbTopUvs.push(0.55, cv0, 0.0, cv0, 0.0, cv1, 0.55, cv0, 0.0, cv1, 0.55, cv1);
             curbTopPositions.push(...ri1, ...v2, ...v1, ...ri1, ...v1, ...ri0);    // inner face
+            curbTopUvs.push(0.55, cv1, 1.0, cv1, 1.0, cv0, 0.55, cv1, 1.0, cv0, 0.55, cv0);
             curbTopPositions.push(...ro0, ...rob0, ...rob1, ...ro0, ...rob1, ...ro1); // outer face
+            curbTopUvs.push(0.0, cv0, 0.35, cv0, 0.35, cv1, 0.0, cv0, 0.35, cv1, 0.0, cv1);
           } else {
             const v0u = vAcc;
             const v1u = vAcc + segLen / 4.5;
@@ -4031,6 +4279,7 @@ export class CampusBuilder {
     if (curbTopPositions.length) {
       const ctGeo = new THREE.BufferGeometry();
       ctGeo.setAttribute('position', new THREE.Float32BufferAttribute(curbTopPositions, 3));
+      ctGeo.setAttribute('uv', new THREE.Float32BufferAttribute(curbTopUvs, 2));
       ctGeo.computeVertexNormals();
       const ctMesh = new THREE.Mesh(ctGeo, curbTopMat);
       ctMesh.receiveShadow = true;
@@ -4540,6 +4789,7 @@ export class CampusBuilder {
         plaqueBronze: new THREE.MeshStandardMaterial({ color: '#2d2620', roughness: 0.44, metalness: 0.52 }),
         roofFlash: new THREE.MeshStandardMaterial({ color: '#3b3d3a', roughness: 0.42, metalness: 0.64, side: THREE.DoubleSide }),
         chimneyBrick: new THREE.MeshLambertMaterial({ color: '#8e4638' }),
+        chimneyCrown: new THREE.MeshStandardMaterial({ color: '#d6d0c2', roughness: 0.78, metalness: 0.04 }),
         flueClay: new THREE.MeshStandardMaterial({ color: '#8c4a36', roughness: 0.86, metalness: 0.04 }),
         louverDark: new THREE.MeshStandardMaterial({ color: '#22262c', roughness: 0.72, metalness: 0.25 }),
         skylightGlass: new THREE.MeshStandardMaterial({
@@ -4752,7 +5002,14 @@ export class CampusBuilder {
       ];
       const uOffset = ((bSeed % 100) / 100) * styleUV[0];
       const mossyPlinth = Boolean(spec.hasIvy) || ((windowStyle === 'gothic_lancet' || windowStyle === 'tudor_brick') && weathering >= 0.70);
-      const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH, styleUV[0], styleUV[1], { tintRgb, uOffset, weathering, mossyPlinth });
+      const isCantilever = roofStyle === 'modern_cantilever';
+      const isPitchedEave = roofStyle === 'hip' || roofStyle === 'gable' || roofStyle === 'gothic_steep' || roofStyle === 'mansard';
+      const eaveAOStrength = isCantilever
+        ? 1.22
+        : ((roofStyle === 'gothic_steep' || roofStyle === 'mansard')
+          ? 1.15
+          : (isPitchedEave ? 1.08 : (roofStyle === 'flat_parapet' ? 0.85 : 0.95)));
+      const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH, styleUV[0], styleUV[1], { tintRgb, uOffset, weathering, mossyPlinth, eaveAOStrength });
       const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle, interiorPalette);
       const wallMesh = new THREE.Mesh(wallGeo, wallMat);
       wallMesh.castShadow = true;
@@ -4760,8 +5017,6 @@ export class CampusBuilder {
       this.group.add(wallMesh);
 
       // 3. Cornice / roofline trim slab (wider overhang for modern cantilevers, crisp bevel + dark soffit shadow fascia for pitched/classical eaves)
-      const isCantilever = roofStyle === 'modern_cantilever';
-      const isPitchedEave = roofStyle === 'hip' || roofStyle === 'gable' || roofStyle === 'gothic_steep' || roofStyle === 'mansard';
       if (isPitchedEave) {
         const soffitGeo = new THREE.ExtrudeGeometry(shape, {
           depth: 0.14,
@@ -5527,7 +5782,14 @@ export class CampusBuilder {
     const isModern = winStyle === 'modern_curtain' || winStyle === 'modern_panel' || winStyle === 'midcentury_ribbon' || roofStyle === 'modern_cantilever';
     const isBrutalist = winStyle === 'brutalist_slit';
     const isClassical = winStyle === 'classical_tall' || winStyle === 'roman_arched' || winStyle === 'art_deco_stone';
-    const hasWaterTable = winStyle === 'classical_tall' || winStyle === 'gothic_lancet' || winStyle === 'roman_arched';
+    const hasWaterTable =
+      winStyle === 'classical_tall' ||
+      winStyle === 'gothic_lancet' ||
+      winStyle === 'roman_arched' ||
+      winStyle === 'tudor_brick' ||
+      winStyle === 'art_deco_stone' ||
+      winStyle === 'brick_punched' ||
+      !!spec.hasRustication;
 
     // Shared lightweight materials cached on instance so optimizer batches all entrances, dormers & plaque trims!
     const dm = this._getDetailMats();
@@ -5741,48 +6003,59 @@ export class CampusBuilder {
           necking.position.y = 3.46;
           necking.castShadow = true;
           chGroup.add(necking);
-          // Overhanging corbeled stone crown cap
-          const crown = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.28, 1.40), trimMat);
+          // Overhanging corbeled stone crown cap (uses shared dm.chimneyCrown for zero-draw-call winter snow-cap tinting)
+          const crown = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.28, 1.40), dm.chimneyCrown);
           crown.position.y = 3.68;
           crown.castShadow = true;
           chGroup.add(crown);
-          // Twin cylindrical terracotta clay flue pots
+          // Twin cylindrical terracotta clay flue pots with soot-darkened top rim collars
           for (const fz of [-0.26, 0.26]) {
             const flue = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.62, 8), dm.flueClay);
             flue.position.set(0, 4.10, fz);
             flue.castShadow = true;
             chGroup.add(flue);
+            const sootRim = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.146, 0.08, 8), dm.louverDark);
+            sootRim.position.set(0, 4.41, fz);
+            chGroup.add(sootRim);
           }
           this.group.add(chGroup);
         }
       }
 
-      // Crisp stone water-table belt band near the base of classical/gothic/roman_arched major facades
+      // Crisp stepped stone water-table belt band with drip-cap bevel & dark underside shadow reveal
       // Split around the entrance opening (+/- 2.4m) on bestEdge for named buildings so it never intersects surrounds/vestibules
-      if (hasWaterTable && len >= 12) {
+      if (hasWaterTable && len >= 8) {
+        const addWaterTableSeg = (cx, cz, segLen) => {
+          const wt = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, segLen), trimMat);
+          wt.position.set(cx + nx * 0.10, wallBaseY + 0.58, cz + nz * 0.10);
+          wt.rotation.y = angle;
+          wt.receiveShadow = true;
+          this.group.add(wt);
+          const dripBevel = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, segLen), trimMat);
+          dripBevel.position.set(cx + nx * 0.13, wallBaseY + 0.78, cz + nz * 0.13);
+          dripBevel.rotation.y = angle;
+          dripBevel.receiveShadow = true;
+          this.group.add(dripBevel);
+          const underReveal = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, segLen), dm.louverDark);
+          underReveal.position.set(cx + nx * 0.09, wallBaseY + 0.39, cz + nz * 0.09);
+          underReveal.rotation.y = angle;
+          this.group.add(underReveal);
+        };
         if (isBestEdge && b.n) {
           const halfGap = 2.4;
           const segLen = len * 0.495 - halfGap;
           if (segLen > 0.4) {
             const ux = dx / len;
             const uz = dz / len;
-            const midX = (x0 + x1) * 0.5 + nx * 0.10;
-            const midZ = (z0 + z1) * 0.5 + nz * 0.10;
+            const midX = (x0 + x1) * 0.5;
+            const midZ = (z0 + z1) * 0.5;
             for (const dir of [-1, 1]) {
               const off = dir * (halfGap + segLen * 0.5);
-              const wtSeg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, segLen), trimMat);
-              wtSeg.position.set(midX + ux * off, wallBaseY + 0.58, midZ + uz * off);
-              wtSeg.rotation.y = angle;
-              wtSeg.receiveShadow = true;
-              this.group.add(wtSeg);
+              addWaterTableSeg(midX + ux * off, midZ + uz * off, segLen);
             }
           }
         } else {
-          const waterTable = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, len * 0.99), trimMat);
-          waterTable.position.set((x0 + x1) * 0.5 + nx * 0.10, wallBaseY + 0.58, (z0 + z1) * 0.5 + nz * 0.10);
-          waterTable.rotation.y = angle;
-          waterTable.receiveShadow = true;
-          this.group.add(waterTable);
+          addWaterTableSeg((x0 + x1) * 0.5, (z0 + z1) * 0.5, len * 0.99);
         }
       } else if (!hasWaterTable && slopeDrop >= 0.6 && len >= 10) {
         // Thin projecting stone drip-cap band at wallBottom to cap sloped plinth transitions cleanly
@@ -7494,19 +7767,41 @@ export class CampusBuilder {
         }
       }
       if (this._detailMats.chimneyBrick) {
-        this._detailMats.chimneyBrick.color.setRGB(
-          0.557 - 0.155 * w,
-          0.275 - 0.085 * w,
-          0.220 - 0.072 * w
-        );
+        if (isWinter) {
+          this._detailMats.chimneyBrick.color.set('#a88d88');
+        } else {
+          this._detailMats.chimneyBrick.color.setRGB(
+            0.557 - 0.155 * w,
+            0.275 - 0.085 * w,
+            0.220 - 0.072 * w
+          );
+        }
+      }
+      if (this._detailMats.chimneyCrown) {
+        if (isWinter) {
+          this._detailMats.chimneyCrown.roughness = 0.76;
+          this._detailMats.chimneyCrown.color.set('#dde6f0');
+        } else {
+          this._detailMats.chimneyCrown.roughness = 0.78 - 0.36 * w;
+          this._detailMats.chimneyCrown.color.setRGB(
+            0.839 - 0.20 * w,
+            0.816 - 0.19 * w,
+            0.761 - 0.17 * w
+          );
+        }
       }
       if (this._detailMats.flueClay) {
-        this._detailMats.flueClay.roughness = 0.86 - 0.38 * w;
-        this._detailMats.flueClay.color.setRGB(
-          0.549 - 0.145 * w,
-          0.290 - 0.085 * w,
-          0.212 - 0.068 * w
-        );
+        if (isWinter) {
+          this._detailMats.flueClay.roughness = 0.78;
+          this._detailMats.flueClay.color.set('#ab9086');
+        } else {
+          this._detailMats.flueClay.roughness = 0.86 - 0.38 * w;
+          this._detailMats.flueClay.color.setRGB(
+            0.549 - 0.145 * w,
+            0.290 - 0.085 * w,
+            0.212 - 0.068 * w
+          );
+        }
       }
     }
   }

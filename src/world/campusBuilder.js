@@ -3539,11 +3539,17 @@ export class CampusBuilder {
         blindDim: '0.30',
         unoccGlow: '0.08',
         defaultOcc: 0.86,
-        warmCut: '0.45',
-        neutralCut: '0.80',
-        coolCut: '0.90',
+        warmCut: '0.50',
+        neutralCut: '0.84',
+        coolCut: '0.92',
+        warmTint: 'vec3(1.00, 0.70, 0.34)',
+        neutralTint: 'vec3(1.00, 0.82, 0.54)',
+        coolTint: 'vec3(0.92, 0.91, 0.88)',
+        bedsideTint: 'vec3(1.00, 0.62, 0.26)',
+        twilightShift: 'vec3(1.04, 0.88, 0.66)',
+        twilightStrength: '0.42',
         clerestory: '0.44',
-        clerestoryCol: 'vec3(1.00, 0.78, 0.44)',
+        clerestoryCol: 'vec3(1.00, 0.76, 0.40)',
       },
       student_center: {
         wall: 'vec3(0.76, 0.64, 0.49)',
@@ -3566,6 +3572,12 @@ export class CampusBuilder {
         warmCut: '0.54',
         neutralCut: '0.84',
         coolCut: '0.92',
+        warmTint: 'vec3(1.00, 0.72, 0.38)',
+        neutralTint: 'vec3(1.00, 0.85, 0.62)',
+        coolTint: 'vec3(0.90, 0.93, 0.98)',
+        bedsideTint: 'vec3(1.00, 0.65, 0.32)',
+        twilightShift: 'vec3(1.04, 0.89, 0.68)',
+        twilightStrength: '0.38',
         clerestory: '0.52',
         clerestoryCol: 'vec3(1.00, 0.78, 0.44)',
       },
@@ -3588,8 +3600,14 @@ export class CampusBuilder {
         unoccGlow: '0.05',
         defaultOcc: 0.46,
         warmCut: '0.48',
-        neutralCut: '0.75',
-        coolCut: '0.85',
+        neutralCut: '0.78',
+        coolCut: '0.88',
+        warmTint: 'vec3(1.00, 0.75, 0.44)',
+        neutralTint: 'vec3(1.00, 0.88, 0.68)',
+        coolTint: 'vec3(0.88, 0.93, 0.99)',
+        bedsideTint: 'vec3(1.00, 0.68, 0.36)',
+        twilightShift: 'vec3(1.03, 0.91, 0.74)',
+        twilightStrength: '0.36',
         clerestory: '0.0',
         clerestoryCol: 'vec3(1.00, 0.82, 0.52)',
       },
@@ -3597,7 +3615,7 @@ export class CampusBuilder {
         wall: 'vec3(0.76, 0.67, 0.56)',
         ceil: 'vec3(0.88, 0.83, 0.76)',
         floor: 'vec3(0.34, 0.25, 0.18)',
-        lamp: 'vec3(1.00, 0.80, 0.46)',
+        lamp: 'vec3(1.00, 0.78, 0.42)',
         shelfProb: '0.48',
         shelfStrength: '0.50',
         trofferW: '0.19',
@@ -3611,9 +3629,15 @@ export class CampusBuilder {
         blindDim: '0.22',
         unoccGlow: '0.06',
         defaultOcc: 0.66,
-        warmCut: '0.40',
-        neutralCut: '0.60',
-        coolCut: '0.75',
+        warmCut: '0.46',
+        neutralCut: '0.68',
+        coolCut: '0.80',
+        warmTint: 'vec3(1.00, 0.69, 0.34)',
+        neutralTint: 'vec3(1.00, 0.82, 0.56)',
+        coolTint: 'vec3(0.86, 0.91, 0.98)',
+        bedsideTint: 'vec3(1.00, 0.62, 0.28)',
+        twilightShift: 'vec3(1.05, 0.86, 0.62)',
+        twilightStrength: '0.48',
         clerestory: '0.0',
         clerestoryCol: 'vec3(1.00, 0.82, 0.52)',
       },
@@ -3621,7 +3645,7 @@ export class CampusBuilder {
         wall: 'vec3(0.74, 0.86, 0.90)',
         ceil: 'vec3(0.94, 0.97, 1.00)',
         floor: 'vec3(0.36, 0.43, 0.47)',
-        lamp: 'vec3(0.72, 0.95, 1.00)',
+        lamp: 'vec3(0.78, 0.94, 1.00)',
         shelfProb: '0.56',
         shelfStrength: '0.45',
         trofferW: '0.34',
@@ -3636,8 +3660,14 @@ export class CampusBuilder {
         unoccGlow: '0.06',
         defaultOcc: 0.58,
         warmCut: '0.15',
-        neutralCut: '0.40',
+        neutralCut: '0.42',
         coolCut: '0.90',
+        warmTint: 'vec3(0.98, 0.88, 0.72)',
+        neutralTint: 'vec3(0.94, 0.96, 1.00)',
+        coolTint: 'vec3(0.82, 0.93, 1.00)',
+        bedsideTint: 'vec3(0.96, 0.82, 0.62)',
+        twilightShift: 'vec3(0.98, 0.99, 1.02)',
+        twilightStrength: '0.16',
         clerestory: '0.0',
         clerestoryCol: 'vec3(0.95, 0.98, 1.00)',
       },
@@ -3662,6 +3692,12 @@ export class CampusBuilder {
         warmCut: '0.15',
         neutralCut: '0.55',
         coolCut: '0.90',
+        warmTint: 'vec3(1.00, 0.86, 0.66)',
+        neutralTint: 'vec3(0.96, 0.97, 1.00)',
+        coolTint: 'vec3(0.86, 0.94, 1.00)',
+        bedsideTint: 'vec3(1.00, 0.78, 0.52)',
+        twilightShift: 'vec3(0.99, 0.99, 1.01)',
+        twilightStrength: '0.14',
         clerestory: '0.58',
         clerestoryCol: 'vec3(0.95, 0.98, 1.00)',
       },
@@ -3683,9 +3719,15 @@ export class CampusBuilder {
         blindDim: '0.34',
         unoccGlow: '0.04',
         defaultOcc: 0.42,
-        warmCut: '0.32',
-        neutralCut: '0.68',
-        coolCut: '0.86',
+        warmCut: '0.34',
+        neutralCut: '0.72',
+        coolCut: '0.88',
+        warmTint: 'vec3(1.00, 0.78, 0.48)',
+        neutralTint: 'vec3(1.00, 0.90, 0.74)',
+        coolTint: 'vec3(0.84, 0.92, 0.99)',
+        bedsideTint: 'vec3(1.00, 0.70, 0.40)',
+        twilightShift: 'vec3(1.02, 0.92, 0.76)',
+        twilightStrength: '0.34',
         clerestory: '0.0',
         clerestoryCol: 'vec3(1.00, 0.84, 0.56)',
       },
@@ -3805,7 +3847,7 @@ export class CampusBuilder {
                diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, fresnel * 0.36);`;
 
     const porosityKey = isMetalClad ? 'm' : (isPorousStoneBrick ? 'p' : 's');
-    mat.customProgramCacheKey = () => `cornell-facade-interior-v7-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v8-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -3993,14 +4035,16 @@ export class CampusBuilder {
                vec3 clerestoryCol = ${pal.clerestoryCol};
                roomCol = mix(roomCol, clerestoryCol, clerestory * 0.58);
 
-               // 4-tier occupied lamp spectrum: warm incandescent (2700K), neutral study (3600K), cool monitor/lab (5600K), dim bedside (2400K)
+               // Palette-specific 4-tier occupied lamp spectrum with warm twilight Kelvin progression
+               float twilightWarm = smoothstep(0.05, 0.55, uNightGlow) * (1.0 - smoothstep(0.75, 1.05, uNightGlow));
                vec3 occLampTint = h4 < ${pal.warmCut}
-                 ? vec3(1.00, 0.74, 0.42)
+                 ? ${pal.warmTint}
                  : (h4 < ${pal.neutralCut}
-                   ? vec3(1.00, 0.89, 0.74)
+                   ? ${pal.neutralTint}
                    : (h4 < ${pal.coolCut}
-                     ? vec3(0.76, 0.90, 1.00)
-                     : vec3(1.00, 0.66, 0.32)));
+                     ? ${pal.coolTint}
+                     : ${pal.bedsideTint}));
+               occLampTint = mix(occLampTint, occLampTint * ${pal.twilightShift}, twilightWarm * ${pal.twilightStrength});
                float tierGain = h4 < ${pal.warmCut}
                  ? 1.06
                  : (h4 < ${pal.neutralCut}
@@ -4010,7 +4054,7 @@ export class CampusBuilder {
                float unoccFallback = ${pal.unoccGlow} * (0.76 + 0.48 * h3);
                float occIntensity = (0.64 + 0.46 * h3 + 0.50 * luminaire + 0.36 * lampCoreBoost + 0.42 * deskLamp + 0.55 * clerestory) * tierGain;
                float treatmentDim = (1.0 - ${pal.blindDim} * inBlind) * (1.0 - 0.32 * inCurtain);
-               vec3 clerestoryGlow = clerestoryCol * (clerestory * (0.28 + 0.24 * isOccupied) * treatmentDim);
+               vec3 clerestoryGlow = clerestoryCol * (clerestory * (0.28 + 0.24 * isOccupied) * (1.0 + 0.18 * twilightWarm * ${pal.twilightStrength}) * treatmentDim);
                vec3 unoccCol = roomCol * vec3(0.56, 0.66, 0.82) * unoccFallback + clerestoryGlow * 0.55;
                vec3 occCol = roomCol * occLampTint * occIntensity * treatmentDim + occLampTint * vec3(1.0, 0.84, 0.62) * (curtainBleed * 0.42) + clerestoryGlow;
                facadeGlassEmissive = min(mix(unoccCol, occCol, isOccupied), vec3(1.28)) * clamp(uNightGlow, 0.0, 1.25);${glassFresnelGlsl}
@@ -6575,7 +6619,7 @@ export class CampusBuilder {
       if (useVestibule) {
         const vestMat = (isModern || isBrutalist) ? dm.roofFlash : trimMat;
         const hasCanopyHere = !!(spec.hasCanopy && bestEdge.len >= 14);
-        const vestTopY = hasCanopyHere ? 3.52 : 3.60;
+        const vestTopY = hasCanopyHere ? 3.49 : 3.60;
         const vestDepth = 1.25;
         const pierTop = vestTopY - 0.16;
         const pierH = pierTop - stoopBase;
@@ -6611,10 +6655,16 @@ export class CampusBuilder {
           entGroup.add(sidelight);
         }
 
-        // Upper glazed transom band
+        // Upper glazed transom band + vertical transom muntin dividers
+        const transomCenterY = doorTopY + 0.06 + transomH * 0.5;
         const transomGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, transomH, 3.82), dm.doorGlass);
-        transomGlass.position.set(1.14, doorTopY + 0.06 + transomH * 0.5, 0);
+        transomGlass.position.set(1.14, transomCenterY, 0);
         entGroup.add(transomGlass);
+        for (const tmz of [-0.95, 0, 0.95]) {
+          const tMuntin = new THREE.Mesh(new THREE.BoxGeometry(0.13, transomH + 0.02, 0.05), dm.doorFrame);
+          tMuntin.position.set(1.165, transomCenterY, tmz);
+          entGroup.add(tMuntin);
+        }
 
         // Perimeter & dividing mullions (dm.doorFrame)
         const headerBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 3.88), dm.doorFrame);
@@ -6645,13 +6695,19 @@ export class CampusBuilder {
           entGroup.add(pull);
         }
 
-        // Crisp cornice roof cap seated cleanly beneath any hasCanopy fascia (inset 0.02m off wall x = 0)
+        // Crisp stepped cornice roof cap with bed-molding reveal & metallic coping drip-cap (inset >= 0.02m off wall x = 0)
+        const bedMolding = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.05, 4.38), vestMat);
+        bedMolding.position.set(0.65, vestTopY - 0.225, 0);
+        entGroup.add(bedMolding);
         const corniceLower = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.12, 4.46), vestMat);
         corniceLower.position.set(0.67, vestTopY - 0.14, 0);
         entGroup.add(corniceLower);
         const corniceUpper = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.08, 4.56), vestMat);
         corniceUpper.position.set(0.71, vestTopY - 0.04, 0);
         entGroup.add(corniceUpper);
+        const corniceDripCap = new THREE.Mesh(new THREE.BoxGeometry(1.405, 0.03, 4.61), dm.roofFlash);
+        corniceDripCap.position.set(0.7225, vestTopY + 0.015, 0);
+        entGroup.add(corniceDripCap);
 
         // Flanking entrance sconces mounted on front faces of vestibule cheek piers
         for (const sz of [-2.07, 2.07]) {
@@ -6688,14 +6744,20 @@ export class CampusBuilder {
           entGroup.add(capital);
         }
 
-        // Lintel / arched arcade entablature header + projecting cornice cap
+        // Lintel / arched arcade entablature header + stepped architrave fillet + projecting cornice cap & metallic drip-cap
         const headerBand = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth + 0.08, 0.66, 7.08), trimMat);
         headerBand.position.set(0.02 + arcadeDepth * 0.5, pierTopY + 0.35, 0);
         headerBand.castShadow = true;
         entGroup.add(headerBand);
+        const architraveFillet = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth + 0.12, 0.06, 7.16), trimMat);
+        architraveFillet.position.set(0.02 + (arcadeDepth + 0.12) * 0.5, arcadeTopY - 0.15, 0);
+        entGroup.add(architraveFillet);
         const corniceCap = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth + 0.20, 0.14, 7.26), trimMat);
         corniceCap.position.set(0.02 + (arcadeDepth + 0.12) * 0.5, arcadeTopY - 0.05, 0);
         entGroup.add(corniceCap);
+        const arcadeDripCap = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth + 0.21, 0.035, 7.32), dm.roofFlash);
+        arcadeDripCap.position.set(0.02 + (arcadeDepth + 0.21) * 0.5, arcadeTopY + 0.0375, 0);
+        entGroup.add(arcadeDripCap);
 
         // Bay arch spandrel & keystone relief for Romanesque/Gothic civic halls
         if (isArchedHeader) {
@@ -6731,6 +6793,14 @@ export class CampusBuilder {
         const centerTransom = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 1.86), dm.doorFrame);
         centerTransom.position.set(0.37, 2.74, 0);
         entGroup.add(centerTransom);
+        const centerTransomTop = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.07, 1.86), dm.doorFrame);
+        centerTransomTop.position.set(0.365, 3.01, 0);
+        entGroup.add(centerTransomTop);
+        for (const cmz of [-0.52, 0.52]) {
+          const cMuntin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.28, 0.05), dm.doorFrame);
+          cMuntin.position.set(0.365, 2.89, cmz);
+          entGroup.add(cMuntin);
+        }
         const centerKick = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 1.80), dm.railMetal);
         centerKick.position.set(0.36, 0.84, 0);
         entGroup.add(centerKick);
@@ -6746,6 +6816,14 @@ export class CampusBuilder {
           const bayFrameTop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 1.78), dm.doorFrame);
           bayFrameTop.position.set(0.34, 2.98, bz);
           entGroup.add(bayFrameTop);
+          const bayTransom = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 1.76), dm.doorFrame);
+          bayTransom.position.set(0.35, 2.66, bz);
+          entGroup.add(bayTransom);
+          for (const bmz of [-0.46, 0.46]) {
+            const bMuntin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.30, 0.05), dm.doorFrame);
+            bMuntin.position.set(0.345, 2.82, bz + bmz);
+            entGroup.add(bMuntin);
+          }
           const bayMullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.24, 0.08), dm.doorFrame);
           bayMullion.position.set(0.34, 1.87, bz);
           entGroup.add(bayMullion);
@@ -6776,6 +6854,16 @@ export class CampusBuilder {
         headFrame.position.set(0.34, 3.78, 0);
         headFrame.castShadow = true;
         entGroup.add(headFrame);
+        // Projecting stepped cornice hood (+0.12m proud of headFrame) with bed-molding undercut & metallic drip-cap (inset >= 0.02m off wall x = 0)
+        const headBedMolding = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.05, 3.48), trimMat);
+        headBedMolding.position.set(0.38, 3.965, 0);
+        entGroup.add(headBedMolding);
+        const headCorniceHood = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.07, 3.58), trimMat);
+        headCorniceHood.position.set(0.41, 4.025, 0);
+        entGroup.add(headCorniceHood);
+        const headDripCap = new THREE.Mesh(new THREE.BoxGeometry(0.805, 0.025, 3.62), dm.roofFlash);
+        headDripCap.position.set(0.4225, 4.0725, 0);
+        entGroup.add(headDripCap);
         // Warm emissive recessed soffit strip under the deep lintel
         const lintelSoffit = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 2.66), dm.thresholdGlow);
         lintelSoffit.position.set(0.40, 3.60, 0);
@@ -6797,6 +6885,14 @@ export class CampusBuilder {
         const transomBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 2.64), dm.doorFrame);
         transomBar.position.set(0.35, 3.16, 0);
         entGroup.add(transomBar);
+        const transomHeaderBar = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.07, 2.64), dm.doorFrame);
+        transomHeaderBar.position.set(0.35, 3.555, 0);
+        entGroup.add(transomHeaderBar);
+        for (const tmz of [-0.84, -0.42, 0.42, 0.84]) {
+          const tMuntin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.045), dm.doorFrame);
+          tMuntin.position.set(0.345, 3.365, tmz);
+          entGroup.add(tMuntin);
+        }
         const kickplate = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 2.60), dm.railMetal);
         kickplate.position.set(0.33, 0.94, 0);
         entGroup.add(kickplate);
@@ -6827,6 +6923,9 @@ export class CampusBuilder {
             const hoodUpper = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 4.24), trimMat);
             hoodUpper.position.set(0.86, 4.11, 0);
             entGroup.add(hoodUpper);
+            const hoodDripCap = new THREE.Mesh(new THREE.BoxGeometry(1.77, 0.03, 4.30), dm.roofFlash);
+            hoodDripCap.position.set(0.905, 4.205, 0);
+            entGroup.add(hoodDripCap);
             for (const sz of [-1.75, 1.75]) {
               const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.24), trimMat);
               corbel.position.set(0.34, 3.58, sz);
@@ -7882,13 +7981,18 @@ export class CampusBuilder {
     };
   }
 
-  // Winter snow-ledge accumulation, frost lips & rain darkening/sheen on cornices, parapets, and coping caps
+  // Winter snow-ledge accumulation, rime-frost coping highlights & rain darkening/sheen on cornices, parapets, and coping caps
   _patchTrimWeather(mat) {
     mat.userData.keepShaderHook = true;
-    mat.customProgramCacheKey = () => 'cornell-trim-weather-v1';
+    mat.customProgramCacheKey = () => 'cornell-trim-weather-v2';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
       shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;
+      shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
+      shader.uniforms.uSunGlint = this._facadeUniforms.uSunGlint;
+      shader.uniforms.uSkyTop = this._facadeUniforms.uSkyTop;
+      shader.uniforms.uSkyHorizon = this._facadeUniforms.uSkyHorizon;
+      shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.vertexShader =
         'varying vec3 vTrimWorldPos;\nvarying vec3 vTrimWorldNormal;\n' +
         shader.vertexShader.replace(
@@ -7898,22 +8002,31 @@ export class CampusBuilder {
            vTrimWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
         );
       shader.fragmentShader =
-        'uniform float uSnowAmount;\nuniform float uRainWet;\nvarying vec3 vTrimWorldPos;\nvarying vec3 vTrimWorldNormal;\n' +
+        `uniform float uSnowAmount;
+         uniform float uRainWet;
+         uniform vec3 uSunDir;
+         uniform float uSunGlint;
+         uniform vec3 uSkyTop;
+         uniform vec3 uSkyHorizon;
+         uniform float uNightGlow;
+         varying vec3 vTrimWorldPos;
+         varying vec3 vTrimWorldNormal;\n` +
         shader.fragmentShader
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
              float trimSnowCov = 0.0;
+             float trimFrostLip = 0.0;
              if (uSnowAmount > 0.001) {
                float tN1 = sin(vTrimWorldPos.x * 0.27 + vTrimWorldPos.z * 0.21) * cos(vTrimWorldPos.z * 0.23 - vTrimWorldPos.x * 0.19);
                float tN2 = sin(vTrimWorldPos.x * 0.68 - vTrimWorldPos.z * 0.59) * 0.5 + 0.5;
                float tDrift = clamp(0.55 + 0.28 * tN1 + 0.18 * (tN2 - 0.5), 0.15, 1.0);
                float upward = smoothstep(0.52, 0.88, vTrimWorldNormal.y);
-               float frostLip = smoothstep(0.14, 0.56, vTrimWorldNormal.y) * (1.0 - upward) * (0.45 + 0.35 * tN2);
-               trimSnowCov = clamp((upward * mix(0.76, 1.0, tDrift) + frostLip * 0.38) * uSnowAmount, 0.0, 0.96);
+               trimFrostLip = smoothstep(0.14, 0.56, vTrimWorldNormal.y) * (1.0 - upward) * (0.45 + 0.35 * tN2);
+               trimSnowCov = clamp((upward * mix(0.76, 1.0, tDrift) + trimFrostLip * 0.38) * uSnowAmount, 0.0, 0.96);
                vec3 trimSnowCol = vec3(0.933, 0.957, 0.984);
                diffuseColor.rgb = mix(diffuseColor.rgb, trimSnowCol, trimSnowCov);
-               diffuseColor.rgb += vec3(0.035, 0.045, 0.060) * frostLip * uSnowAmount;
+               diffuseColor.rgb += vec3(0.035, 0.045, 0.060) * trimFrostLip * uSnowAmount;
              }
              if (uRainWet > 0.001) {
                diffuseColor.rgb *= mix(1.0, 0.78, uRainWet * (1.0 - trimSnowCov));
@@ -7928,15 +8041,49 @@ export class CampusBuilder {
              if (uRainWet > 0.001) {
                roughnessFactor = mix(roughnessFactor, 0.30, uRainWet * 0.65 * (1.0 - trimSnowCov));
              }`
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `if (uSnowAmount > 0.01) {
+               float twNLen = length(vTrimWorldNormal);
+               vec3 twN = twNLen > 1e-4 ? (vTrimWorldNormal / twNLen) : vec3(0.0, 1.0, 0.0);
+               if (!gl_FrontFacing) twN = -twN;
+               vec3 twVVec = cameraPosition - vTrimWorldPos;
+               float twVLen = length(twVVec);
+               vec3 twV = twVLen > 1e-4 ? (twVVec / twVLen) : vec3(0.0, 1.0, 0.0);
+               vec3 twL = normalize(uSunDir);
+               vec3 twHVec = twL + twV;
+               float twHLen = length(twHVec);
+               vec3 twH = twHLen > 1e-4 ? (twHVec / twHLen) : twN;
+               float twNdotV = clamp(dot(twN, twV), 0.0, 1.0);
+               float twNdotL = clamp(dot(twN, twL), 0.0, 1.0);
+               float twNdotH = clamp(dot(twN, twH), 0.0, 1.0);
+               float twSnow = clamp(uSnowAmount, 0.0, 1.0);
+               float twNightDamp = mix(1.0, 0.16, clamp(uNightGlow, 0.0, 1.0));
+               float twUpwardBevel = smoothstep(0.18, 0.85, twN.y);
+               float twFrostEdge = clamp(twUpwardBevel * 0.72 + trimFrostLip * 0.85 + trimSnowCov * 0.35, 0.0, 1.0);
+               float twFresnel = pow(1.0 - twNdotV, 3.2);
+               vec3 twSkyCol = mix(uSkyHorizon, uSkyTop, clamp(0.32 + 0.48 * twN.y, 0.0, 1.0));
+               vec3 twIceRimCol = mix(twSkyCol, vec3(0.86, 0.94, 1.00), 0.48);
+               vec3 twFrostRim = twIceRimCol * twFresnel * twFrostEdge * 0.34 * twSnow * twNightDamp;
+               float twCrystalA = sin(vTrimWorldPos.x * 23.7 + vTrimWorldPos.z * 19.3 + vTrimWorldPos.y * 11.1) * 0.5 + 0.5;
+               float twCrystalB = cos(vTrimWorldPos.x * 37.1 - vTrimWorldPos.z * 29.7 + vTrimWorldPos.y * 17.3) * 0.5 + 0.5;
+               float twCrystalSpark = smoothstep(0.58, 0.96, twCrystalA * twCrystalB);
+               float twSunGate = smoothstep(0.02, 0.22, twL.y) * smoothstep(0.0, 0.16, twNdotL);
+               vec3 twSunCol = mix(vec3(1.00, 0.97, 0.92), vec3(1.00, 0.86, 0.68), clamp(uNightGlow * 1.2, 0.0, 1.0));
+               vec3 twFrostGlint = twSunCol * pow(twNdotH, 64.0) * (0.35 + 1.15 * twCrystalSpark) * twFrostEdge * twSunGate * clamp(uSunGlint * 1.8, 0.0, 1.2) * twSnow * twNightDamp * 0.58;
+               outgoingLight += twFrostRim + twFrostGlint;
+             }
+             #include <opaque_fragment>`
           );
     };
   }
 
-  // Crisp metallic grazing sky-rim & directional sun specular glint on roof ridge caps, parapet flashings & drip edges
+  // Crisp metallic grazing sky-rim, directional sun specular glint & winter rime-frost sparkle on roof ridge caps, parapet flashings & drip edges
   _patchRoofFlashMaterial(mat) {
     mat.userData.keepShaderHook = true;
     mat.userData.noBake = true;
-    mat.customProgramCacheKey = () => 'cornell-roof-flash-v1';
+    mat.customProgramCacheKey = () => 'cornell-roof-flash-v2';
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSunDir = this._facadeUniforms.uSunDir;
       shader.uniforms.uSunGlint = this._facadeUniforms.uSunGlint;
@@ -7991,7 +8138,20 @@ export class CampusBuilder {
              float rfSunGate = smoothstep(0.02, 0.24, rfL.y) * smoothstep(0.0, 0.18, rfNdotL);
              vec3 rfSunCol = mix(vec3(1.00, 0.95, 0.86), vec3(1.00, 0.78, 0.54), clamp(uNightGlow * 1.4, 0.0, 1.0));
              vec3 rfGlint = rfSunCol * (rfTight * 0.85 + rfBroad * 0.22) * rfSeam * rfSunGate * clamp(uSunGlint * 1.85, 0.0, 1.2) * rfWetBoost * rfSnowDamp * rfNightDamp;
-             outgoingLight += rfRim + rfGlint;
+             vec3 rfFrostRim = vec3(0.0);
+             vec3 rfFrostGlint = vec3(0.0);
+             if (uSnowAmount > 0.01) {
+               float rfSnow = clamp(uSnowAmount, 0.0, 1.0);
+               float rfFrostUp = smoothstep(0.12, 0.78, rfN.y);
+               float rfFrostMask = clamp(rfFrostUp * 0.75 + rfFresnel * 0.55, 0.0, 1.0);
+               float rfIceA = sin(vFlashWorldPos.x * 27.3 + vFlashWorldPos.z * 21.9 + vFlashWorldPos.y * 13.7) * 0.5 + 0.5;
+               float rfIceB = cos(vFlashWorldPos.x * 41.1 - vFlashWorldPos.z * 33.7 + vFlashWorldPos.y * 19.1) * 0.5 + 0.5;
+               float rfCrystal = smoothstep(0.54, 0.95, rfIceA * rfIceB);
+               vec3 rfFrostCol = mix(rfSkyCol, vec3(0.88, 0.95, 1.00), 0.52);
+               rfFrostRim = rfFrostCol * pow(1.0 - rfNdotV, 3.0) * rfFrostMask * (0.40 * rfSnow) * rfNightDamp;
+               rfFrostGlint = mix(rfSunCol, vec3(0.95, 0.98, 1.00), 0.35) * (pow(rfNdotH, 72.0) * (0.45 + 1.25 * rfCrystal) + rfBroad * 0.14 * rfFrostUp) * rfFrostMask * rfSunGate * clamp(uSunGlint * 1.9, 0.0, 1.25) * rfSnow * rfNightDamp * 0.65;
+             }
+             outgoingLight += rfRim + rfGlint + rfFrostRim + rfFrostGlint;
            }
            #include <opaque_fragment>`
         );

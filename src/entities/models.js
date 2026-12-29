@@ -1960,6 +1960,14 @@ export function createCarModel() {
 
   const headlights = [];
   const taillights = [];
+  const reverseLights = [];
+  const reverseMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f7fa,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.06,
+    roughness: 0.12,
+  });
+  reverseMat.userData._baseEmissive = reverseMat.emissiveIntensity;
 
   for (const s of [-1, 1]) {
     const pod = new THREE.Mesh(
@@ -1993,6 +2001,17 @@ export function createCarModel() {
     tl.position.set(s * 0.72, 0.78, 2.005);
     group.add(tl);
     taillights.push(tl);
+
+    const revHousing = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.10, 0.06), chromeMat);
+    revHousing.position.set(s * 0.49, 0.78, 1.98);
+    revHousing.userData.noShadow = true;
+    group.add(revHousing);
+
+    const rev = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.066, 0.04), reverseMat);
+    rev.position.set(s * 0.49, 0.78, 2.005);
+    rev.userData.noShadow = true;
+    group.add(rev);
+    reverseLights.push(rev);
   }
 
   const bodyGroup = wrapChassisBody(group, wheels);
@@ -2004,6 +2023,7 @@ export function createCarModel() {
     wheels,
     headlights,
     taillights,
+    reverseLights,
   };
 }
 
@@ -2365,6 +2385,14 @@ export function createTcatBusModel() {
 
   const headlights = [];
   const taillights = [];
+  const reverseLights = [];
+  const reverseMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f7fa,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.06,
+    roughness: 0.12,
+  });
+  reverseMat.userData._baseEmissive = reverseMat.emissiveIntensity;
 
   for (const s of [-1, 1]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.05), hlMat);
@@ -2383,6 +2411,12 @@ export function createTcatBusModel() {
     tl.position.set(s * 1.02, 1.06, 4.395);
     group.add(tl);
     taillights.push(tl);
+
+    const rev = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.05), reverseMat);
+    rev.position.set(s * 0.79, 0.93, 4.395);
+    rev.userData.noShadow = true;
+    group.add(rev);
+    reverseLights.push(rev);
   }
 
   // Amber roof clearance markers
@@ -2404,6 +2438,7 @@ export function createTcatBusModel() {
     wheels,
     headlights,
     taillights,
+    reverseLights,
   };
 }
 

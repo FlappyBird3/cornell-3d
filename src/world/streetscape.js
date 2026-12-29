@@ -300,6 +300,15 @@ export function buildStreetscape(ctx) {
     emissiveIntensity: 2.4,
     roughness: 0.15,
   });
+  const laptopScreenMat = new THREE.MeshStandardMaterial({
+    color: '#d8ecff',
+    emissive: new THREE.Color('#82caff'),
+    emissiveIntensity: 0.3,
+    roughness: 0.22,
+  });
+  if (Array.isArray(ctx.nightLights)) {
+    ctx.nightLights.push(laptopScreenMat);
+  }
   const blueLightFaceMat = new THREE.MeshStandardMaterial({ map: createBlueLightFaceTexture(), roughness: 0.55 });
   const tcatBladeMat = new THREE.MeshStandardMaterial({ map: createTcatBladeTexture(), roughness: 0.48 });
   const tcatMapMat = new THREE.MeshStandardMaterial({
@@ -1330,6 +1339,31 @@ export function buildStreetscape(ctx) {
     group.add(sg);
   });
 
+  // Shared zero-GC student position buffers & crosswalk occupancy helper for bus/cyclist yielding
+  const studentPosX = new Float32Array(48);
+  const studentPosZ = new Float32Array(48);
+  let studentPosCount = 0;
+
+  const isCrosswalkOccupied = (cx, cz) => {
+    const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
+    const pPos = cornell?.player?.pos;
+    if (pPos && Number.isFinite(pPos.x) && Number.isFinite(pPos.z)) {
+      const pGround = getHeight(pPos.x, pPos.z);
+      const lowAlt = cornell.player.grounded === true || ((pPos.y - pGround) <= 4.5);
+      if (lowAlt) {
+        const pdx = pPos.x - cx;
+        const pdz = pPos.z - cz;
+        if (pdx * pdx + pdz * pdz <= 110.25) return true; // 10.5 m radius
+      }
+    }
+    for (let k = 0; k < studentPosCount; k++) {
+      const sdx = studentPosX[k] - cx;
+      const sdz = studentPosZ[k] - cz;
+      if (sdx * sdx + sdz * sdz <= 90.25) return true; // 9.5 m radius
+    }
+    return false;
+  };
+
   // Shared student palette materials (batched cleanly by optimizeStaticGroup for static vignettes)
   const skinMat = new THREE.MeshStandardMaterial({ color: '#d8a682', roughness: 0.78 });
   const jeansMat = new THREE.MeshStandardMaterial({ color: '#2b3545', roughness: 0.88 });
@@ -1532,6 +1566,7 @@ export function buildStreetscape(ctx) {
       umbrellaMesh.visible = isRain;
       winterGearMesh.visible = isWinter;
       propMesh.visible = !isRain;
+      studentPosCount = Math.min(count, studentPosX.length);
       for (let i = 0; i < count; i++) {
         const a = agents[i];
 
@@ -1587,6 +1622,10 @@ export function buildStreetscape(ctx) {
 
         const x = seg.x0 + seg.ux * localD + nx * a.lateral;
         const z = seg.z0 + seg.uz * localD + nz * a.lateral;
+        if (i < studentPosX.length) {
+          studentPosX[i] = x;
+          studentPosZ[i] = z;
+        }
         const y = getHeight(x, z) + a.loop.yOffset;
 
         // Cheap uphill slope lean from previous frame height (zero extra getHeight calls)
@@ -1777,6 +1816,205 @@ export function buildStreetscape(ctx) {
       st.add(head);
       group.add(st);
     });
+  }
+
+  // 1a) Quad Bench & Table Study-Group Vignettes (static, auto-batched by optimizeStaticGroup, 0 dynamic lights)
+  {
+    const hoodieMats = [redMat, whiteMat, recycleBlueMat, slateMat];
+    const bookMats = [redMat, recycleBlueMat, slateMat, woodMat];
+
+    const addOpenLaptop = (parent, lx, ly, lz, yaw) => {
+      const lg = new THREE.Group();
+      lg.position.set(lx, ly, lz);
+      lg.rotation.y = yaw;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.02, 0.23), brushedSteelMat);
+      base.position.y = 0.01;
+      lg.add(base);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.016), slateMat);
+      lid.position.set(0, 0.115, -0.135);
+      lid.rotation.x = -0.32;
+      lg.add(lid);
+      const screen = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.185, 0.008), laptopScreenMat);
+      screen.position.set(0, 0.115, -0.125);
+      screen.rotation.x = -0.32;
+      lg.add(screen);
+      parent.add(lg);
+    };
+
+    const addCoffeeCup = (parent, cx, cy, cz, sleeveMat) => {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.032, 0.125, 7), whiteMat);
+      cup.position.set(cx, cy + 0.062, cz);
+      parent.add(cup);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.041, 0.036, 0.052, 7), sleeveMat);
+      sleeve.position.set(cx, cy + 0.06, cz);
+      parent.add(sleeve);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.044, 0.016, 7), slateMat);
+      lid.position.set(cx, cy + 0.132, cz);
+      parent.add(lid);
+    };
+
+    const addStudyBooks = (parent, bx, by, bz, yaw, bookMat) => {
+      const bg = new THREE.Group();
+      bg.position.set(bx, by, bz);
+      bg.rotation.y = yaw;
+      const textBook = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, 0.18), bookMat);
+      textBook.position.y = 0.022;
+      bg.add(textBook);
+      const notebook = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.016, 0.19), whiteMat);
+      notebook.position.set(0.02, 0.053, 0.01);
+      notebook.rotation.y = 0.14;
+      bg.add(notebook);
+      const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 5), ironMat);
+      pen.position.set(0.06, 0.066, 0.02);
+      pen.rotation.set(Math.PI / 2, 0, 0.42);
+      bg.add(pen);
+      parent.add(bg);
+    };
+
+    const addBackpack = (parent, px, py, pz, yaw, accentMat) => {
+      const pg = new THREE.Group();
+      pg.position.set(px, py, pz);
+      pg.rotation.y = yaw;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.42, 0.17), packMat);
+      body.position.y = 0.21;
+      body.rotation.x = -0.14;
+      body.castShadow = true;
+      pg.add(body);
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.05), accentMat);
+      pocket.position.set(0, 0.14, 0.095);
+      pocket.rotation.x = -0.14;
+      pg.add(pocket);
+      parent.add(pg);
+    };
+
+    const addSeatedStudent = (parent, sx, sy, sz, yaw, hoodieMat, leanForward = 0.2) => {
+      const st = new THREE.Group();
+      st.position.set(sx, sy, sz);
+      st.rotation.y = yaw;
+      const thighs = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.15, 0.40), jeansMat);
+      thighs.position.set(0, 0.08, 0.08);
+      st.add(thighs);
+      const shins = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.15), jeansMat);
+      shins.position.set(0, -0.18, 0.24);
+      st.add(shins);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.54, 0.24), hoodieMat);
+      torso.position.set(0, 0.41, 0.02);
+      torso.rotation.x = leanForward;
+      torso.castShadow = true;
+      st.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 7, 6), skinMat);
+      head.position.set(0, 0.80, 0.09);
+      head.rotation.x = 0.28;
+      st.add(head);
+      for (const ax of [-0.21, 0.21]) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.34, 0.11), hoodieMat);
+        arm.position.set(ax, 0.42, 0.18);
+        arm.rotation.x = -1.12;
+        st.add(arm);
+      }
+      parent.add(st);
+    };
+
+    const addStudyTableVignette = (x, z, rotY, variant) => {
+      const y = getHeight(x, z);
+      const vg = new THREE.Group();
+      vg.position.set(x, y, z);
+      vg.rotation.y = rotY;
+      const topY = 0.825;
+      const seatY = 0.485;
+
+      // Seated students on opposite sides of the picnic table leaning toward laptops/books
+      addSeatedStudent(vg, -0.48, seatY, -0.82, 0.08, hoodieMats[variant % 4], 0.22);
+      addSeatedStudent(vg, 0.44, seatY, 0.82, Math.PI - 0.1, hoodieMats[(variant + 1) % 4], 0.20);
+      if (variant % 2 === 0) {
+        addSeatedStudent(vg, 0.52, seatY, -0.82, -0.14, hoodieMats[(variant + 2) % 4], 0.18);
+      }
+
+      // Open laptops facing seated students
+      addOpenLaptop(vg, -0.46, topY, -0.24, Math.PI + 0.08);
+      addOpenLaptop(vg, 0.42, topY, 0.24, -0.12);
+
+      // Cornell paper coffee cups with sleeves + stacked textbooks/notebooks
+      addCoffeeCup(vg, -0.12, topY, -0.22, redMat);
+      addCoffeeCup(vg, 0.08, topY, 0.26, woodMat);
+      addStudyBooks(vg, 0.48, topY, -0.24, 0.25, bookMats[variant % 4]);
+      addStudyBooks(vg, -0.34, topY, 0.24, -0.35, bookMats[(variant + 2) % 4]);
+
+      // Resting backpacks leaning beside bench ends
+      addBackpack(vg, -1.16, 0, -0.82, 0.45, redMat);
+      addBackpack(vg, 1.14, 0, 0.78, -2.4, recycleBlueMat);
+      group.add(vg);
+    };
+
+    const addStudyBenchVignette = (x, z, rotY, variant) => {
+      const y = getHeight(x, z);
+      const vg = new THREE.Group();
+      vg.position.set(x, y, z);
+      vg.rotation.y = rotY;
+      const seatY = 0.475;
+
+      // 1-2 students seated on the wooden-slat bench
+      addSeatedStudent(vg, -0.38, seatY, -0.02, 0.06, hoodieMats[variant % 4], 0.14);
+      if (variant % 2 === 1) {
+        addSeatedStudent(vg, 0.44, seatY, -0.02, -0.12, hoodieMats[(variant + 2) % 4], 0.16);
+        addOpenLaptop(vg, -0.36, seatY + 0.18, 0.20, Math.PI + 0.06);
+        addCoffeeCup(vg, 0.04, seatY, 0.08, redMat);
+        addStudyBooks(vg, 0.42, seatY + 0.17, 0.18, -0.15, bookMats[(variant + 1) % 4]);
+      } else {
+        addOpenLaptop(vg, -0.36, seatY + 0.18, 0.20, Math.PI + 0.06);
+        addStudyBooks(vg, 0.34, seatY, 0.02, 0.18, bookMats[variant % 4]);
+        addCoffeeCup(vg, 0.62, seatY, 0.08, redMat);
+      }
+
+      // Backpack resting on the ground beside the bench iron leg
+      addBackpack(vg, -1.04, 0, 0.08, 0.32, hoodieMats[(variant + 1) % 4]);
+      group.add(vg);
+    };
+
+    // Ho Plaza outdoor dining study groups (clear of ClubFest beacon [-30,118] & conversation clusters)
+    [
+      [-22, 146, 0, 0],
+      [-38, 134, 0, 1],
+      [-38, 154, 0.4, 2],
+      [-28, 166, 0.2, 3],
+    ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
+
+    // Arts Quad study tables & Stone Row / Goldwin Smith benches
+    [
+      [44, -108, 0.1, 0],
+      [44, -130, -0.1, 1],
+      [-18, -120, 0.15, 2],
+    ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
+    [
+      [-24, -152, Math.PI / 2, 0],
+      [-24, -74, Math.PI / 2, 1],
+      [52, -178, -Math.PI / 2, 2],
+      [52, -74, -Math.PI / 2, 3],
+    ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
+
+    // Engineering Quad study tables & benches (clear of Gates Hall beacon [256,340] & Duffield [162,375])
+    [
+      [125, 360, 0, 1],
+      [135, 378, 0, 2],
+      [245, 355, 0, 0],
+    ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
+    [
+      [131, 340, 0, 0],
+      [201, 339, 0, 1],
+      [233, 340, 0, 2],
+    ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
+
+    // Ag Quad study tables & benches (clear of Mann Library beacon [535,-75] & Dairy Bar checkpoint [550,-75])
+    [
+      [540, -52, 0.1, 0],
+      [585, -80, 0.1, 1],
+      [500, -78, 0.1, 2],
+    ].forEach(([x, z, rot, v]) => addStudyTableVignette(x, z, rot, v));
+    [
+      [510, -90, 0, 1],
+      [578, -90, 0, 2],
+      [612, -90, 0, 0],
+    ].forEach(([x, z, rot, v]) => addStudyBenchVignette(x, z, rot, v));
   }
 
   // 1b) 6 Animated Living-Quad Conversation Clusters (Ho Plaza, Arts Quad, Ag Quad, Engineering Quad; 20 Hz)
@@ -2430,6 +2668,26 @@ export function buildStreetscape(ctx) {
     // Shelter-side stops: Statler/Feeney (157.7, 195) and Gates/Eng Quad Campus Rd (192, 312.6)
     const stopArcs = [projectStop(157.7, 195), projectStop(192, 312.6)];
 
+    // Precompute campus crosswalk proximity arcs along the TCAT bus loop (zero per-frame allocs)
+    const busCrosswalks = [];
+    for (let cIdx = 0; cIdx < crosswalks.length; cIdx++) {
+      const [cx, cz] = crosswalks[cIdx];
+      let bestK = 0;
+      let bestDist2 = Infinity;
+      for (let k = 0; k < sampleCount; k++) {
+        const dx = sx[k] - cx;
+        const dz = sz[k] - cz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestDist2) {
+          bestDist2 = d2;
+          bestK = k;
+        }
+      }
+      if (bestDist2 <= 256) { // within 16 m of bus centerline
+        busCrosswalks.push({ arc: (bestK / sampleCount) * totalLen, x: cx, z: cz });
+      }
+    }
+
     const makeLiveryTexture = () => {
       if (typeof document === 'undefined') return null;
       const c = document.createElement('canvas');
@@ -2646,11 +2904,12 @@ export function buildStreetscape(ctx) {
       busGroup.add(m);
     });
 
+    const busCwCount = busCrosswalks.length;
     const buses = [
-      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0 },
-      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0 },
-      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0 },
-      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0 },
+      { d: 0, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.25, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.5, dir: 1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
+      { d: totalLen * 0.75, dir: -1, dwell: 0, servedStop: -1, speed: 6.5, yaw: 0, pitch: 0, roll: 0, yawInit: false, brakeDip: 0, brakeGlow: 0, yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(busCwCount) },
     ];
 
     const ptA = { x: 0, y: 0, z: 0 };
@@ -2745,18 +3004,67 @@ export function buildStreetscape(ctx) {
           }
         }
 
+        // Smooth crosswalk yielding with anti-deadlock max timer (3.5s) & per-crosswalk cooldown (6s)
+        for (let c = 0; c < busCwCount; c++) {
+          if (b.cwCooldowns[c] > 0) b.cwCooldowns[c] = Math.max(0, b.cwCooldowns[c] - stepDt);
+        }
+        if (b.dwell === 0 && busCwCount > 0) {
+          if (b.yieldCw >= 0) {
+            const cw = busCrosswalks[b.yieldCw];
+            let ahead = (cw.arc - b.d) * b.dir;
+            ahead = ((ahead % totalLen) + totalLen) % totalLen;
+            const occupied = isCrosswalkOccupied(cw.x, cw.z);
+            b.yieldTimer += stepDt;
+            if (b.yieldTimer >= 3.5 || ahead < 2.0 || ahead > 20.0) {
+              b.cwCooldowns[b.yieldCw] = 6.0;
+              b.yieldCw = -1;
+              b.yieldTimer = 0;
+              b.yieldHold = 0;
+            } else if (!occupied) {
+              b.yieldHold -= stepDt;
+              if (b.yieldHold <= 0) {
+                b.cwCooldowns[b.yieldCw] = 6.0;
+                b.yieldCw = -1;
+                b.yieldTimer = 0;
+              } else {
+                const yieldSpeed = Math.sqrt(2 * 2.2 * Math.max(0, ahead - 5.2));
+                targetSpeed = Math.min(targetSpeed, yieldSpeed);
+              }
+            } else {
+              b.yieldHold = 0.45;
+              const yieldSpeed = Math.sqrt(2 * 2.2 * Math.max(0, ahead - 5.2));
+              targetSpeed = Math.min(targetSpeed, yieldSpeed);
+            }
+          } else {
+            for (let c = 0; c < busCwCount; c++) {
+              if (b.cwCooldowns[c] > 0) continue;
+              const cw = busCrosswalks[c];
+              let ahead = (cw.arc - b.d) * b.dir;
+              ahead = ((ahead % totalLen) + totalLen) % totalLen;
+              if (ahead >= 5.2 && ahead <= 16.0 && isCrosswalkOccupied(cw.x, cw.z)) {
+                b.yieldCw = c;
+                b.yieldTimer = 0;
+                b.yieldHold = 0.45;
+                const yieldSpeed = Math.sqrt(2 * 2.2 * Math.max(0, ahead - 5.2));
+                targetSpeed = Math.min(targetSpeed, yieldSpeed);
+                break;
+              }
+            }
+          }
+        }
+
         const prevSpeed = b.speed;
         if (stepDt > 0) {
           if (targetSpeed > b.speed) {
             b.speed = Math.min(targetSpeed, b.speed + 2.4 * stepDt);
           } else {
-            b.speed = Math.max(targetSpeed, b.speed - 2.0 * stepDt);
+            b.speed = Math.max(targetSpeed, b.speed - 2.4 * stepDt);
           }
-          if (b.dwell > 0 && b.speed < 0.05) b.speed = 0;
+          if ((b.dwell > 0 || (b.yieldCw >= 0 && targetSpeed < 0.08)) && b.speed < 0.08) b.speed = 0;
         }
 
         const dv = stepDt > 0 ? (b.speed - prevSpeed) / stepDt : 0;
-        const isBraking = b.dwell > 0 || dv < -0.35;
+        const isBraking = b.dwell > 0 || b.yieldCw >= 0 || dv < -0.35;
         b.brakeGlow += ((isBraking ? 1 : 0) - b.brakeGlow) * brakeAlpha;
         const dipTarget = Math.max(-0.014, Math.min(0.022, -dv * 0.009));
         b.brakeDip += (dipTarget - b.brakeDip) * dipAlpha;
@@ -4755,7 +5063,25 @@ export function buildStreetscape(ctx) {
         out.y = sy[i0] + (sy[i1] - sy[i0]) * frac;
         out.z = sz[i0] + (sz[i1] - sz[i0]) * frac;
       };
-      return { totalLen, sample };
+      const trackCrosswalks = [];
+      for (let cIdx = 0; cIdx < crosswalks.length; cIdx++) {
+        const [cx, cz] = crosswalks[cIdx];
+        let bestK = 0;
+        let bestDist2 = Infinity;
+        for (let k = 0; k < sampleCount; k++) {
+          const dx = sx[k] - cx;
+          const dz = sz[k] - cz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestDist2) {
+            bestDist2 = d2;
+            bestK = k;
+          }
+        }
+        if (bestDist2 <= 256) {
+          trackCrosswalks.push({ arc: (bestK / sampleCount) * totalLen, x: cx, z: cz });
+        }
+      }
+      return { totalLen, sample, crosswalks: trackCrosswalks };
     };
 
     const LOOP_A_PTS = [
@@ -4784,14 +5110,14 @@ export function buildStreetscape(ctx) {
     const trackC = buildCyclistTrack(LOOP_C_PTS, false);
 
     const cyclists = [
-      { track: trackACW,  dist: 40,  speed: 6.8, curSpeed: 6.8, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 0.0, frameColor: '#B31B1B', riderColor: '#233b5d' },
-      { track: trackACW,  dist: 520, speed: 7.4, curSpeed: 7.4, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 1.4, frameColor: '#edeae2', riderColor: '#B31B1B' },
-      { track: trackACCW, dist: 190, speed: 6.4, curSpeed: 6.4, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 2.7, frameColor: '#233b5d', riderColor: '#4a5160' },
-      { track: trackACCW, dist: 670, speed: 7.2, curSpeed: 7.2, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 4.1, frameColor: '#2e5b3a', riderColor: '#edeae2' },
-      { track: trackB,    dist: 60,  speed: 6.3, curSpeed: 6.3, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 0.8, frameColor: '#4a5160', riderColor: '#B31B1B' },
-      { track: trackB,    dist: 460, speed: 7.1, curSpeed: 7.1, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 3.5, frameColor: '#B31B1B', riderColor: '#2e5b3a' },
-      { track: trackC,    dist: 80,  speed: 6.7, curSpeed: 6.7, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 1.9, frameColor: '#233b5d', riderColor: '#d97706' },
-      { track: trackC,    dist: 430, speed: 7.6, curSpeed: 7.6, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 5.0, frameColor: '#edeae2', riderColor: '#1f2937' },
+      { track: trackACW,  dist: 40,  speed: 6.8, curSpeed: 6.8, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 0.0, frameColor: '#B31B1B', riderColor: '#233b5d', yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(trackACW.crosswalks.length) },
+      { track: trackACW,  dist: 520, speed: 7.4, curSpeed: 7.4, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 1.4, frameColor: '#edeae2', riderColor: '#B31B1B', yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(trackACW.crosswalks.length) },
+      { track: trackACCW, dist: 190, speed: 6.4, curSpeed: 6.4, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 2.7, frameColor: '#233b5d', riderColor: '#4a5160', yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(trackACCW.crosswalks.length) },
+      { track: trackACCW, dist: 670, speed: 7.2, curSpeed: 7.2, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 4.1, frameColor: '#2e5b3a', riderColor: '#edeae2', yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(trackACCW.crosswalks.length) },
+      { track: trackB,    dist: 60,  speed: 6.3, curSpeed: 6.3, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 0.8, frameColor: '#4a5160', riderColor: '#B31B1B', yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(trackB.crosswalks.length) },
+      { track: trackB,    dist: 460, speed: 7.1, curSpeed: 7.1, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 3.5, frameColor: '#B31B1B', riderColor: '#2e5b3a', yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(trackB.crosswalks.length) },
+      { track: trackC,    dist: 80,  speed: 6.7, curSpeed: 6.7, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 1.9, frameColor: '#233b5d', riderColor: '#d97706', yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(trackC.crosswalks.length) },
+      { track: trackC,    dist: 430, speed: 7.6, curSpeed: 7.6, yaw: 0, pitch: 0, yawInit: false, roll: 0, crank: 5.0, frameColor: '#edeae2', riderColor: '#1f2937', yieldCw: -1, yieldTimer: 0, yieldHold: 0, cwCooldowns: new Float32Array(trackC.crosswalks.length) },
     ];
     const CYCLIST_COUNT = cyclists.length;
 
@@ -4932,11 +5258,63 @@ export function buildStreetscape(ctx) {
         const turnYaw = Math.atan2(cPosTurn.x - cPosNow.x, cPosTurn.z - cPosNow.z);
         const dYawTurn = Math.atan2(Math.sin(turnYaw - rawYaw), Math.cos(turnYaw - rawYaw));
 
-        // Moderate cyclist speed on uphill grades and sharp corners
+        // Moderate cyclist speed on uphill grades, sharp corners, and occupied crosswalks
         const gradeSpeed = Math.max(0.72, Math.min(1.18, 1 - slopeGrade * 1.45));
         const turnSlow = Math.max(0.68, 1 - Math.min(1, Math.abs(dYawTurn) * 1.1) * 0.32);
-        const targetSpeed = c.speed * gradeSpeed * turnSlow * (isRain ? 0.86 : 1.0);
+        let targetSpeed = c.speed * gradeSpeed * turnSlow * (isRain ? 0.86 : 1.0);
+
+        const cws = c.track.crosswalks;
+        const cwLen = cws.length;
+        for (let j = 0; j < cwLen; j++) {
+          if (c.cwCooldowns[j] > 0) c.cwCooldowns[j] = Math.max(0, c.cwCooldowns[j] - stepDt);
+        }
+        if (cwLen > 0) {
+          if (c.yieldCw >= 0) {
+            const cw = cws[c.yieldCw];
+            let ahead = (cw.arc - c.dist) % c.track.totalLen;
+            if (ahead < 0) ahead += c.track.totalLen;
+            const occupied = isCrosswalkOccupied(cw.x, cw.z);
+            c.yieldTimer += stepDt;
+            if (c.yieldTimer >= 3.5 || ahead < 1.2 || ahead > 18.0) {
+              c.cwCooldowns[c.yieldCw] = 6.0;
+              c.yieldCw = -1;
+              c.yieldTimer = 0;
+              c.yieldHold = 0;
+            } else if (!occupied) {
+              c.yieldHold -= stepDt;
+              if (c.yieldHold <= 0) {
+                c.cwCooldowns[c.yieldCw] = 6.0;
+                c.yieldCw = -1;
+                c.yieldTimer = 0;
+              } else {
+                const yieldSpeed = Math.sqrt(2 * 2.4 * Math.max(0, ahead - 3.2));
+                targetSpeed = Math.min(targetSpeed, yieldSpeed);
+              }
+            } else {
+              c.yieldHold = 0.4;
+              const yieldSpeed = Math.sqrt(2 * 2.4 * Math.max(0, ahead - 3.2));
+              targetSpeed = Math.min(targetSpeed, yieldSpeed);
+            }
+          } else {
+            for (let j = 0; j < cwLen; j++) {
+              if (c.cwCooldowns[j] > 0) continue;
+              const cw = cws[j];
+              let ahead = (cw.arc - c.dist) % c.track.totalLen;
+              if (ahead < 0) ahead += c.track.totalLen;
+              if (ahead >= 3.2 && ahead <= 14.0 && isCrosswalkOccupied(cw.x, cw.z)) {
+                c.yieldCw = j;
+                c.yieldTimer = 0;
+                c.yieldHold = 0.4;
+                const yieldSpeed = Math.sqrt(2 * 2.4 * Math.max(0, ahead - 3.2));
+                targetSpeed = Math.min(targetSpeed, yieldSpeed);
+                break;
+              }
+            }
+          }
+        }
+
         c.curSpeed += (targetSpeed - c.curSpeed) * speedAlpha;
+        if (c.yieldCw >= 0 && targetSpeed < 0.12 && c.curSpeed < 0.12) c.curSpeed = 0;
 
         c.dist = (c.dist + c.curSpeed * stepDt) % c.track.totalLen;
         c.crank += c.curSpeed * stepDt * (slopeGrade > 0.025 ? 1.12 : 1.42);
@@ -5614,10 +5992,12 @@ export function buildStreetscape(ctx) {
       const lampTarget = (preset === 'night' ? 2.1 : (preset === 'sunset' ? 1.45 : 0.35)) * rainMult;
       const shelterTarget = (preset === 'night' ? 1.55 : (preset === 'sunset' ? 1.0 : 0.3)) * rainMult;
       const blueTarget = (preset === 'night' ? 2.7 : (preset === 'sunset' ? 2.0 : 1.2)) * rainMult;
+      const laptopTarget = preset === 'night' ? 1.35 : (preset === 'sunset' ? 0.82 : 0.18);
 
       lampGlowMat.emissiveIntensity += (lampTarget - lampGlowMat.emissiveIntensity) * alpha;
       shelterGlowMat.emissiveIntensity += (shelterTarget - shelterGlowMat.emissiveIntensity) * alpha;
       blueLightMat.emissiveIntensity += (blueTarget - blueLightMat.emissiveIntensity) * alpha;
+      laptopScreenMat.emissiveIntensity += (laptopTarget - laptopScreenMat.emissiveIntensity) * alpha;
       const gatewayTarget = preset === 'night' ? 0.55 : (preset === 'sunset' ? 0.3 : 0);
       for (const m of gatewayFaceMats) m.emissiveIntensity += (gatewayTarget - m.emissiveIntensity) * alpha;
       lampGlowMat.emissive.lerp(preset === 'day' ? lampDayCol : lampWarmCol, alpha);

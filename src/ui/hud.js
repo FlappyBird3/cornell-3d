@@ -13,8 +13,10 @@ import { MODE_CONFIG, BEAR_OUTFITS } from '../entities/player.js';
 const DISCOVERED_KEY = 'cornell3d_discovered_zones_v1';
 const PASSPORT_KEY = 'cornell3d_passport_stamps_v1';
 const PHOTO_FILTER_KEY = 'cornell3d_photo_filter_v1';
+const PHOTO_VIGNETTE_KEY = 'cornell3d_photo_vignette_v1';
 const TELEMETRY_KEY = 'cornell3d_telemetry_v1';
 const QUALITY_KEY = 'cornell3d_quality_v1';
+const POSTFX_KEY = 'cornell3d_postfx_v1';
 const HINTS_DISMISSED_KEY = 'cornell3d_hints_dismissed_v1';
 const VEHICLE_MODES = ['bike', 'car', 'tcat', 'dragon'];
 const VALID_QUALITIES = new Set(['high', 'med', 'eco']);
@@ -417,11 +419,14 @@ export class CampusHUD {
     this._photoToastTimer = null;
     this._lastZoneChatAt = 0;
 
-    // Graphics Quality & McGraw Tower Chimes state
+    // Graphics Quality, Post-FX & McGraw Tower Chimes state
     const storedQuality = readStorage(QUALITY_KEY);
     this._storedQuality = VALID_QUALITIES.has(storedQuality) ? storedQuality : null;
     this.qualityTier = this._storedQuality || 'med';
     this._qualitySynced = false;
+    const storedPostFx = readStorage(POSTFX_KEY);
+    this.postFxEnabled = storedPostFx === null ? true : storedPostFx === '1';
+    this._postFxSynced = false;
     this.selectedChimeId = 'alma';
 
     // Guided Campus Tour & Interactive Minimap state
@@ -559,6 +564,8 @@ export class CampusHUD {
     this._passportOpen = false;
     const savedPhotoFilter = readStorage(PHOTO_FILTER_KEY);
     this.photoFilter = VALID_PHOTO_FILTERS.has(savedPhotoFilter) ? savedPhotoFilter : 'natural';
+    const savedPhotoVignette = readStorage(PHOTO_VIGNETTE_KEY);
+    this.photoVignette = savedPhotoVignette === null ? true : savedPhotoVignette === '1';
     this._gpsX = NaN;
     this._gpsZ = NaN;
     this._initCompass();
@@ -599,6 +606,8 @@ export class CampusHUD {
     this._bindUI();
     this._syncQuickHintsUI();
     this.setPhotoFilter(this.photoFilter, { persist: false });
+    this.setPhotoVignette(this.photoVignette, { persist: false });
+    this._syncPostFxUI();
     this._syncTimeOfDayUI(false);
     this._syncCameraModeUI();
     this._syncEmoteUI();
@@ -669,6 +678,10 @@ export class CampusHUD {
       minimapHint: byId('minimap-hint'),
       tourBtn: byId('btn-tour'),
       photoBtn: byId('btn-photo'),
+      postFxBtn: byId('btn-postfx'),
+      postFxPill: byId('postfx-pill'),
+      photoPostFxBtn: byId('btn-photo-postfx'),
+      photoVignetteBtn: byId('btn-photo-vignette'),
       flyoverBtn: byId('btn-flyover'),
       flyoverMenuBtn: byId('btn-flyover-menu'),
       flyoverPill: byId('flyover-pill'),
@@ -761,6 +774,7 @@ export class CampusHUD {
     settingsDrawer.style.display = open ? 'block' : 'none';
     settingsBtn.classList.toggle('open', open);
     settingsBtn.setAttribute('aria-expanded', String(open));
+    document.body.classList.toggle('settings-open', open);
   }
 
   _initCompass() {
@@ -976,6 +990,84 @@ export class CampusHUD {
     if (this._el.telQuality) {
       this._setText('telQuality', norm.toUpperCase());
     }
+    this._syncPostFxUI();
+  }
+
+  _syncPostFxUI() {
+    if (this._postFxSynced && typeof window.__CORNELL__?.isPostFxEnabled === 'function') {
+      this.postFxEnabled = Boolean(window.__CORNELL__.isPostFxEnabled());
+    }
+    const isEco = this.qualityTier === 'eco';
+    const effectiveOn = !isEco && this.postFxEnabled;
+    const ecoTitle = this.postFxEnabled
+      ? 'Disabled in ECO quality (saved: ON — switch to MED/HIGH to restore)'
+      : 'Disabled in ECO quality (saved: OFF)';
+
+    const btn = this._el.postFxBtn;
+    if (btn) {
+      this._setButtonLabel(
+        btn,
+        isEco
+          ? 'Bloom / Post-FX: ECO OFF'
+          : (this.postFxEnabled ? 'Bloom / Post-FX: ON' : 'Bloom / Post-FX: OFF')
+      );
+      if (this._el.postFxPill) {
+        this._setText('postFxPill', isEco ? 'ECO' : (this.postFxEnabled ? 'HDR' : 'OFF'));
+      }
+      btn.classList.toggle('active', effectiveOn);
+      btn.classList.toggle('eco-override', isEco);
+      btn.setAttribute('aria-pressed', String(effectiveOn));
+      btn.title = isEco ? ecoTitle : 'Toggle HDR Bloom & Post-FX';
+    }
+
+    const photoBtn = this._el.photoPostFxBtn;
+    if (photoBtn) {
+      photoBtn.textContent = isEco
+        ? 'BLOOM: ECO OFF'
+        : (this.postFxEnabled ? 'BLOOM: ON' : 'BLOOM: OFF');
+      photoBtn.classList.toggle('active', effectiveOn);
+      photoBtn.classList.toggle('eco-override', isEco);
+      photoBtn.setAttribute('aria-pressed', String(effectiveOn));
+      photoBtn.title = isEco ? ecoTitle : 'Toggle HDR Bloom & Post-FX';
+    }
+  }
+
+  setPostFx(enabled, { persist = true, announce = true } = {}) {
+    const next = Boolean(enabled);
+    this.postFxEnabled = next;
+    if (typeof window.__CORNELL__?.setPostFxEnabled === 'function') {
+      window.__CORNELL__.setPostFxEnabled(next);
+      this._postFxSynced = true;
+    }
+    this._syncPostFxUI();
+    if (persist) writeStorage(POSTFX_KEY, next ? '1' : '0');
+    if (announce) {
+      const msg = this.qualityTier === 'eco'
+        ? `Bloom / Post-FX preference saved as ${next ? 'ON' : 'OFF'} (overridden OFF in ECO quality).`
+        : `HDR Bloom / Post-FX ${next ? 'enabled' : 'disabled'}.`;
+      this.addChat('GRAPHICS', msg, true);
+    }
+    return next;
+  }
+
+  _handlePostFxToggle(fromPhotoBar = false) {
+    if (this.qualityTier === 'eco') {
+      const note = 'Bloom is disabled in ECO quality — switch to MED or HIGH to enable.';
+      if (fromPhotoBar) {
+        const toast = document.getElementById('photo-toast');
+        if (toast) {
+          toast.textContent = 'BLOOM: ECO OFF — SWITCH TO MED OR HIGH';
+          toast.classList.add('show');
+          clearTimeout(this._photoToastTimer);
+          this._photoToastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+        }
+      } else {
+        this.addChat('GRAPHICS', note, true);
+      }
+      this._syncPostFxUI();
+      return;
+    }
+    this.setPostFx(!this.postFxEnabled, { persist: true, announce: !fromPhotoBar });
   }
 
   setQualityPreset(tier, { persist = true, announce = true } = {}) {
@@ -1225,7 +1317,7 @@ export class CampusHUD {
       });
     });
 
-    // Graphics Quality preset buttons
+    // Graphics Quality preset buttons & Bloom / Post-FX toggle
     this._syncQualityUI(this.qualityTier);
     document.querySelectorAll('[data-quality]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1233,6 +1325,10 @@ export class CampusHUD {
         this.setQualityPreset(tier, { persist: true, announce: true });
         btn.blur();
       });
+    });
+    this._el.postFxBtn?.addEventListener('click', () => {
+      this._handlePostFxToggle(false);
+      this._el.postFxBtn.blur();
     });
 
     // McGraw Tower Chimes song selector buttons
@@ -1394,12 +1490,20 @@ export class CampusHUD {
     });
     const photoFrameBtn = document.getElementById('btn-photo-frame');
     if (photoFrameBtn) {
+      photoFrameBtn.classList.toggle('active', this.postcardFrame);
       photoFrameBtn.setAttribute('aria-pressed', String(this.postcardFrame));
     }
     photoFrameBtn?.addEventListener('click', () => {
       this.postcardFrame = !this.postcardFrame;
       photoFrameBtn.textContent = this.postcardFrame ? 'POSTCARD: ON' : 'POSTCARD: OFF';
+      photoFrameBtn.classList.toggle('active', this.postcardFrame);
       photoFrameBtn.setAttribute('aria-pressed', String(this.postcardFrame));
+    });
+    this._el.photoVignetteBtn?.addEventListener('click', () => {
+      this.setPhotoVignette(!this.photoVignette);
+    });
+    this._el.photoPostFxBtn?.addEventListener('click', () => {
+      this._handlePostFxToggle(true);
     });
     document.getElementById('btn-exit-photo')?.addEventListener('click', () => {
       this.togglePhotoMode(false);
@@ -2339,6 +2443,11 @@ export class CampusHUD {
   onBootReady() {
     this._bootReady = true;
     this._syncQuickHintsUI();
+    if (!this._postFxSynced && typeof window.__CORNELL__?.setPostFxEnabled === 'function') {
+      this._postFxSynced = true;
+      window.__CORNELL__.setPostFxEnabled(this.postFxEnabled);
+    }
+    this._syncPostFxUI();
   }
 
   setQuickHintsVisible(visible, { persist = true } = {}) {
@@ -3037,6 +3146,23 @@ export class CampusHUD {
     if (next) this.setPhotoFilter(next.id);
   }
 
+  setPhotoVignette(enabled, { persist = true } = {}) {
+    const next = Boolean(enabled);
+    this.photoVignette = next;
+    document.body.dataset.photoVignette = next ? 'on' : 'off';
+    this._syncPhotoVignetteUI();
+    if (persist) writeStorage(PHOTO_VIGNETTE_KEY, next ? '1' : '0');
+    return next;
+  }
+
+  _syncPhotoVignetteUI() {
+    const btn = this._el.photoVignetteBtn;
+    if (!btn) return;
+    btn.textContent = this.photoVignette ? 'VIGNETTE: ON' : 'VIGNETTE: OFF';
+    btn.classList.toggle('active', this.photoVignette);
+    btn.setAttribute('aria-pressed', String(this.photoVignette));
+  }
+
   togglePhotoMode(force) {
     const next = typeof force === 'boolean' ? force : !this.photoMode;
     this.photoMode = next;
@@ -3049,6 +3175,9 @@ export class CampusHUD {
     if (bar) bar.style.display = next ? 'flex' : 'none';
     if (next) {
       document.body.dataset.photoFilter = this.photoFilter || 'natural';
+      document.body.dataset.photoVignette = this.photoVignette ? 'on' : 'off';
+      this._syncPhotoVignetteUI();
+      this._syncPostFxUI();
       this._closeAllModals();
       this._el.toast?.classList.remove('show');
       this._el.passportToast?.classList.remove('show');
@@ -3087,16 +3216,6 @@ export class CampusHUD {
       ctx.filter = preset.cssFilter;
       ctx.drawImage(srcCanvas, 0, 0);
       ctx.filter = 'none';
-      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.34, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.56);
-      if (activeFilterId === 'golden') {
-        vig.addColorStop(0, 'rgba(255, 210, 130, 0.03)');
-        vig.addColorStop(1, 'rgba(36, 18, 4, 0.42)');
-      } else {
-        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        vig.addColorStop(1, 'rgba(0, 0, 0, 0.54)');
-      }
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
     } else if (activeFilterId === 'big-red') {
       ctx.drawImage(srcCanvas, 0, 0);
       const imgData = ctx.getImageData(0, 0, w, h);
@@ -3117,14 +3236,34 @@ export class CampusHUD {
         d[i + 2] = hcLum * inv + bb * redness;
       }
       ctx.putImageData(imgData, 0, 0);
-      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.36, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.56);
-      vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vig.addColorStop(1, 'rgba(28, 2, 4, 0.44)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
     }
 
     ctx.filter = 'none';
+
+    if (this.photoVignette) {
+      const innerR = Math.min(w, h) * (activeFilterId === 'natural' ? 0.38 : activeFilterId === 'big-red' ? 0.35 : 0.33);
+      const outerR = Math.hypot(w, h) * 0.56;
+      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, innerR, w * 0.5, h * 0.5, outerR);
+      if (activeFilterId === 'golden') {
+        vig.addColorStop(0, 'rgba(255, 210, 130, 0.03)');
+        vig.addColorStop(0.68, 'rgba(28, 14, 3, 0.16)');
+        vig.addColorStop(1, 'rgba(36, 18, 4, 0.48)');
+      } else if (activeFilterId === 'vintage-bw') {
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(0.65, 'rgba(0, 0, 0, 0.22)');
+        vig.addColorStop(1, 'rgba(0, 0, 0, 0.58)');
+      } else if (activeFilterId === 'big-red') {
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(0.68, 'rgba(22, 2, 4, 0.18)');
+        vig.addColorStop(1, 'rgba(28, 2, 4, 0.50)');
+      } else {
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(0.7, 'rgba(4, 2, 6, 0.12)');
+        vig.addColorStop(1, 'rgba(5, 0, 4, 0.40)');
+      }
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     if (this.postcardFrame) {
       const barH = Math.max(72, Math.min(128, Math.round(h * 0.11)));
@@ -3353,6 +3492,11 @@ export class CampusHUD {
         const current = window.__CORNELL__.getQuality?.() || 'med';
         this._syncQualityUI(current);
       }
+    }
+    if (!this._postFxSynced && typeof window.__CORNELL__?.setPostFxEnabled === 'function') {
+      this._postFxSynced = true;
+      window.__CORNELL__.setPostFxEnabled(this.postFxEnabled);
+      this._syncPostFxUI();
     }
     const dt = (perf && perf.dt > 0 && perf.dt < 0.25) ? perf.dt : 0.016;
     const pos = this.player.pos;

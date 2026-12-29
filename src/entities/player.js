@@ -74,7 +74,33 @@ const FOV_BOOST_MAX = {
 };
 
 const BASE_FOV = 58;
-const PARTICLE_MAX = 120;
+const PARTICLE_MAX = 160;
+
+// Reverse top speed as a fraction of maxSpeed (walk keeps its full backpedal)
+const REVERSE_SPEED_SCALE = {
+  walk: 1,
+  bike: 0.35,
+  car: 0.36,
+  tcat: 0.28,
+  dragon: 0.35,
+};
+
+const HANDBRAKE_CONFIG = {
+  car:  { decel: 74, steerDecel: 46, maxSlip: 0.52, yawGain: 1.32 },
+  tcat: { decel: 42, steerDecel: 36, maxSlip: 0.09, yawGain: 1.10 },
+};
+
+const REVERSE_LIGHT_ON = 3.4;
+const TIRE_FX_INTERVAL = 0.032;
+
+// Particle & landing-ring tints per surface condition: [r0, g0, b0, r1, g1, b1]
+const DUST_TINTS = {
+  spring: { rgb: [0.78, 0.72, 0.58, 0.85, 0.83, 0.74], ring: 0xe4dfcb },
+  autumn: { rgb: [0.83, 0.69, 0.50, 0.89, 0.81, 0.69], ring: 0xede0c8 },
+  snow:   { rgb: [0.97, 0.99, 1.00, 0.88, 0.93, 0.99], ring: 0xf2f7ff },
+  rain:   { rgb: [0.52, 0.61, 0.70, 0.40, 0.48, 0.57], ring: 0xb4c4d2 },
+  smoke:  { rgb: [0.90, 0.90, 0.92, 0.70, 0.71, 0.74], ring: 0xe6e6ea },
+};
 
 const WHEEL_RADIUS = {
   bike: 0.36,
@@ -201,6 +227,13 @@ export class PlayerController {
     this._sprintBurstCooldown = 0;
     this._sprintLean = 0;
     this._slopePosture = 0;
+    this._climb = 0;
+    this._descend = 0;
+    this._breath = 0;
+    this._skidCooldown = 0;
+    this._tireSmokeCooldown = 0;
+    this._tireSprayCooldown = 0;
+    this._reverseGlow = 0;
 
     // Slope, banking, suspension & squash-and-stretch state
     this._pitch = 0;
@@ -222,7 +255,6 @@ export class PlayerController {
     this._suspHeave = 0;
     this._suspHeaveVel = 0;
     this._driftSlip = 0;
-    this._driftDustCooldown = 0;
     this._headYaw = 0;
     this._headPitch = 0;
     this._earBounce = 0;
@@ -264,6 +296,7 @@ export class PlayerController {
       this.root.add(m.group);
     }
     this.models.bear.group.visible = true;
+    this._shoulderBaseY = this.models.bear.leftArm ? this.models.bear.leftArm.position.y : 0;
 
     // Enhance Touchdown Bear with ear references, Cornell knit scarf & 4-outfit wardrobe
     this._bearEars = [];
@@ -1292,6 +1325,15 @@ export class PlayerController {
     }
   }
 
+  _setReverseLights(model, glow) {
+    if (!model || !model.reverseLights) return;
+    for (let i = 0; i < model.reverseLights.length; i++) {
+      const mat = model.reverseLights[i].material;
+      const base = mat.userData._baseEmissive ?? 0;
+      mat.emissiveIntensity = base + (REVERSE_LIGHT_ON - base) * glow;
+    }
+  }
+
   _initLandingRings() {
     const geo = new THREE.RingGeometry(0.45, 0.88, 24);
     geo.rotateX(-Math.PI / 2);
@@ -1358,13 +1400,28 @@ export class PlayerController {
   }
 
   _initParticles() {
-    const geo = new THREE.SphereGeometry(0.28, 6, 5);
+    const geo = new THREE.SphereGeometry(0.28, 10, 8);
     const mat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
       opacity: 0.78,
       depthWrite: false,
     });
+    // Fade each puff toward its silhouette and thin it as it grows so overlapping puffs read as one plume
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPuffNormal;\nvarying vec3 vPuffView;\nvarying float vPuffThin;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vPuffNormal = normalMatrix * mat3(instanceMatrix) * normal;
+          vPuffView = -mvPosition.xyz;
+          vPuffThin = 1.0 / (1.0 + 0.9 * max(length(instanceMatrix[0].xyz) - 0.5, 0.0));`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPuffNormal;\nvarying vec3 vPuffView;\nvarying float vPuffThin;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float puffFacing = max(dot(normalize(vPuffNormal), normalize(vPuffView)), 0.0);
+          diffuseColor.a *= smoothstep(0.1, 1.0, puffFacing) * vPuffThin;`);
+    };
+    mat.customProgramCacheKey = () => 'cornell-soft-puff';
     const mesh = new THREE.InstancedMesh(geo, mat, PARTICLE_MAX);
     mesh.frustumCulled = false;
     mesh.castShadow = false;
@@ -1383,6 +1440,7 @@ export class PlayerController {
     this._particles = {
       mesh,
       activeCount: 0,
+      recycleCursor: 0,
       px: new Float32Array(PARTICLE_MAX),
       py: new Float32Array(PARTICLE_MAX),
       pz: new Float32Array(PARTICLE_MAX),
@@ -1406,8 +1464,8 @@ export class PlayerController {
     const p = this._particles;
     let idx = p.activeCount;
     if (idx >= PARTICLE_MAX) {
-      // Recycle slot 0 when saturated
-      idx = 0;
+      idx = p.recycleCursor;
+      p.recycleCursor = (idx + 1) % PARTICLE_MAX;
     } else {
       p.activeCount = idx + 1;
     }
@@ -1513,11 +1571,148 @@ export class PlayerController {
     }
   }
 
+  // Reads the weather fields directly because getState() allocates a snapshot object per call
+  _surfaceCondition() {
+    const w = typeof window !== 'undefined' ? window.__CORNELL__?.weather : null;
+    if (!w) return 'autumn';
+    if (w.weather === 'rain') return 'rain';
+    if (w.weather === 'winter' || w.season === 'winter') return 'snow';
+    return w.season === 'spring' ? 'spring' : 'autumn';
+  }
+
+  _spawnTintedParticle(tintKey, x, y, z, vx, vy, vz, life, baseScale, growRate) {
+    const c = DUST_TINTS[tintKey].rgb;
+    // Particles are unlit, so dim them at night to keep dust from glowing
+    const night = typeof window !== 'undefined' && window.__CORNELL__?.weather?.timePreset === 'night';
+    const k = night ? 0.5 : 1;
+    this._spawnParticle(
+      x, y, z, vx, vy, vz, life, baseScale, growRate,
+      c[0] * k, c[1] * k, c[2] * k, c[3] * k, c[4] * k, c[5] * k
+    );
+  }
+
+  // side: -1 left sneaker, +1 right sneaker
+  _spawnFootDust(side, intensity, isBrake) {
+    const tint = this._surfaceCondition();
+    const dir = this.speed < 0 ? -1 : 1;
+    const absSpd = Math.abs(this.speed);
+    this._exEuler.set(this._pitch, this.yaw, this._roll, 'YXZ');
+    // Strides kick dust behind the heel; skids plough it ahead of the toes
+    this._exLocal.set(side * 0.16, 0, dir * (isBrake ? -0.24 : 0.12)).applyEuler(this._exEuler);
+    this._exDir.set(
+      side * (isBrake ? 0.9 : 0.35),
+      0,
+      dir * (isBrake ? -(1.4 + absSpd * 0.16) : 0.7 + absSpd * 0.06)
+    ).applyEuler(this._exEuler);
+
+    const x = this.pos.x + this._exLocal.x;
+    const z = this.pos.z + this._exLocal.z;
+    const y = this.terrain.getHeight(x, z) + 0.05;
+    const lift = tint === 'rain' ? 1.5 : (tint === 'snow' ? 1.15 : 0.7);
+    const life = tint === 'rain' ? 0.24 : (tint === 'snow' ? 0.42 : 0.38);
+    const size = tint === 'rain' ? 0.12 : 0.17;
+    const grow = tint === 'rain' ? 0.25 : 0.95;
+    const count = isBrake ? 5 : 2 + (intensity > 0.75 ? 1 : 0);
+    for (let i = 0; i < count; i++) {
+      this._spawnTintedParticle(
+        tint,
+        x + (Math.random() - 0.5) * 0.12,
+        y + Math.random() * 0.05,
+        z + (Math.random() - 0.5) * 0.12,
+        this._exDir.x * (0.6 + Math.random() * 0.7) + (Math.random() - 0.5) * 0.5,
+        lift * intensity * (0.6 + Math.random() * 0.7),
+        this._exDir.z * (0.6 + Math.random() * 0.7) + (Math.random() - 0.5) * 0.5,
+        life * (0.85 + Math.random() * 0.4),
+        size * (0.7 + intensity * 0.5),
+        grow * (0.7 + intensity * 0.5)
+      );
+    }
+  }
+
+  // Radial landing puffs from both contact sides, scaled by impact and carried along the travel direction
+  _spawnLandingDust(impact) {
+    const tint = this._surfaceCondition();
+    const power = clamp((impact - 3) / 15, 0, 1);
+    const count = 6 + Math.round(power * 8);
+    const spd = 1.5 + power * 3.0;
+    const half = this.mode === 'car' || this.mode === 'tcat' ? 0.9 : 0.16;
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    for (let i = 0; i < count; i++) {
+      const side = (i & 1) === 0 ? -1 : 1;
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const cx = Math.cos(ang);
+      const cz = Math.sin(ang);
+      const k = spd * (0.7 + Math.random() * 0.5);
+      this._spawnTintedParticle(
+        tint,
+        this.pos.x + rightX * side * half + cx * 0.14,
+        this.pos.y + 0.07 + Math.random() * 0.06,
+        this.pos.z + rightZ * side * half + cz * 0.14,
+        cx * k + this.vel.x * 0.22,
+        0.45 + power * 0.9 + Math.random() * 0.5,
+        cz * k + this.vel.z * 0.22,
+        0.34 + power * 0.16 + Math.random() * 0.14,
+        0.18 + power * 0.14,
+        1.0 + power * 0.6
+      );
+    }
+  }
+
+  // Emits from each rear wheel's contact patch: tire smoke when skidding, weather spray when rolling
+  _spawnRearTireFx(intensity, isSkid) {
+    const m = this.models[this.mode];
+    if (!m || !m.wheels) return;
+    const surface = this._surfaceCondition();
+    const wet = surface === 'rain';
+    const snow = surface === 'snow';
+    const tint = wet || snow ? surface : 'smoke';
+    const dir = this.speed < 0 ? -1 : 1;
+    const absSpd = Math.abs(this.speed);
+    const radius = WHEEL_RADIUS[this.mode] || 0.4;
+    const perWheel = 2;
+    // Scatter puffs over the ground covered since the last burst so fast trails stay continuous
+    const trailX = Math.sin(this.yaw) * this.speed * TIRE_FX_INTERVAL;
+    const trailZ = Math.cos(this.yaw) * this.speed * TIRE_FX_INTERVAL;
+
+    this._exEuler.set(this._pitch, this.yaw, this._roll, 'YXZ');
+    for (let w = m.wheels.length >> 1; w < m.wheels.length; w++) {
+      const wp = m.wheels[w].position;
+      const out = Math.sign(wp.x);
+      this._exLocal.set(wp.x, 0.08, wp.z + dir * radius * 0.7).applyEuler(this._exEuler);
+      const x = this.pos.x + this._exLocal.x;
+      const y = this.pos.y + this._exLocal.y;
+      const z = this.pos.z + this._exLocal.z;
+      for (let i = 0; i < perWheel; i++) {
+        const back = (i + Math.random()) / perWheel;
+        this._exDir.set(
+          out * (isSkid ? 0.8 : 0.45) + (Math.random() - 0.5) * 0.9,
+          (isSkid ? 0.7 : 1.1 + absSpd * 0.025) * (0.7 + Math.random() * 0.6),
+          -this.speed * (isSkid ? 0.16 : 0.24)
+        ).applyEuler(this._exEuler);
+        this._spawnTintedParticle(
+          tint,
+          x + trailX * back + (Math.random() - 0.5) * 0.14,
+          y + Math.random() * 0.06,
+          z + trailZ * back + (Math.random() - 0.5) * 0.14,
+          this._exDir.x,
+          this._exDir.y,
+          this._exDir.z,
+          (isSkid ? 0.55 : (wet ? 0.30 : 0.44)) * (0.8 + Math.random() * 0.4),
+          (isSkid ? 0.75 : 0.55) * (0.7 + intensity * 0.5),
+          (isSkid ? 4.6 : 4.0) * (0.6 + intensity * 0.5)
+        );
+      }
+    }
+  }
+
   _spawnDustBurst(x, y, z, count = 7, radialSpeed = 2.4) {
+    const tint = this._surfaceCondition();
     for (let i = 0; i < count; i++) {
       const ang = (i / count) * Math.PI * 2 + Math.random() * 0.5;
       const spd = radialSpeed * (0.65 + Math.random() * 0.55);
-      this._spawnParticle(
+      this._spawnTintedParticle(
+        tint,
         x + Math.cos(ang) * 0.22,
         y + 0.12 + Math.random() * 0.1,
         z + Math.sin(ang) * 0.22,
@@ -1526,9 +1721,7 @@ export class PlayerController {
         Math.sin(ang) * spd,
         0.38 + Math.random() * 0.18,
         0.34,
-        1.35,
-        0.91, 0.89, 0.86,
-        0.80, 0.84, 0.88
+        1.35
       );
     }
   }
@@ -1778,6 +1971,9 @@ export class PlayerController {
     }
     this._setTaillightBrake(this.models.car, false);
     this._setTaillightBrake(this.models.tcat, false);
+    this._reverseGlow = 0;
+    this._setReverseLights(this.models.car, 0);
+    this._setReverseLights(this.models.tcat, 0);
     this.audio?.setVehicleMotion?.(mode, 0, false, 0);
 
     // Seamless momentum handoff between grounded modes and jetpack
@@ -1989,6 +2185,9 @@ export class PlayerController {
     this._landFlexVel = 0;
     this._torsoYaw = 0;
     this._prevSlopePitch = 0;
+    this._slopePosture = 0;
+    this._climb = 0;
+    this._descend = 0;
     for (const m of Object.values(this.models)) {
       if (m.bodyGroup) {
         m.bodyGroup.position.y = 0;
@@ -2014,6 +2213,18 @@ export class PlayerController {
     const strideAmt = Math.min(1, walkNorm);
     const isFlying = this.mode === 'jetpack' && !this.grounded;
     const isWalking = this.grounded && absSpd > 0.35;
+    const isIdle = this.grounded && !isWalking;
+
+    // Signed travel grade: > 0 climbing, < 0 descending, whichever way the bear faces
+    const travelDir = this.speed < 0 ? -1 : 1;
+    const travelGrade = (this.mode === 'walk' && this.grounded)
+      ? this._slope.pitch * travelDir * clamp(absSpd / 2.5, 0, 1)
+      : 0;
+    const damp6 = 1 - Math.exp(-6 * dt);
+    this._climb += (clamp((travelGrade - 0.02) / 0.24, 0, 1) - this._climb) * damp6;
+    this._descend += (clamp((-travelGrade - 0.02) / 0.24, 0, 1) - this._descend) * damp6;
+    const climb = this._climb;
+    const descendAmt = this._descend;
 
     // 1. Damped squash-and-stretch spring on bear.group.scale & weighted landing flex spring
     const springF = (1 - this._squashY) * 120 - this._squashVel * 14;
@@ -2033,14 +2244,15 @@ export class PlayerController {
       targetBobY = Math.sin(t * 5.2) * 0.04;
       targetBearRoll = 0;
     } else if (isWalking) {
-      const bounceAmp = (boost ? 0.11 : 0.07) * strideAmt;
-      targetBobY = Math.abs(Math.sin(this.animTime)) * bounceAmp;
+      const bounceAmp = (boost ? 0.11 : 0.07) * strideAmt * (1 + climb * 0.25);
+      targetBobY = Math.abs(Math.sin(this.animTime)) * bounceAmp
+        + climb * 0.04 - descendAmt * 0.035;
       const strideSway = Math.sin(this.animTime) * 0.042 * strideAmt;
       const cornerBank = clamp(this._yawVel * 0.062 * strideAmt, -0.16, 0.16);
       targetBearRoll = strideSway + cornerBank;
     } else if (this.grounded) {
       // Idle breathing bob
-      targetBobY = Math.sin(t * 2.4) * 0.025;
+      targetBobY = Math.sin(t * 2.3) * 0.012;
       targetBearRoll = Math.sin(t * 1.2) * 0.015;
     }
     targetBobY -= this._landFlex * 0.16;
@@ -2052,12 +2264,15 @@ export class PlayerController {
     if (this.mode === 'walk' && this.grounded) {
       const speedLean = forward > 0.05
         ? -(boost ? 0.16 : 0.055) * clamp(absSpd / (boost ? 18 : 12), 0, 1)
+          * (1 - climb * 0.4 - descendAmt * 0.75)
         : 0;
       const surgeLean = clamp(-this._accelRate * 0.0022, -0.075, 0.055);
       targetSprintLean = speedLean + surgeLean - this._landFlex * 0.14;
     }
+    // Cancel the root's terrain tilt, then lean uphill: into a climb, or back to brace a descent
+    const leanGain = travelDir > 0 ? 1 : 0.5;
     const targetSlopePosture = (this.mode === 'walk' && this.grounded)
-      ? clamp(-this._slope.pitch * 0.35, -0.14, 0.10)
+      ? -this._pitch + travelDir * leanGain * (descendAmt * 0.14 - climb * 0.24)
       : 0;
     this._sprintLean += (targetSprintLean - this._sprintLean) * damp8;
     this._slopePosture += (targetSlopePosture - this._slopePosture) * damp8;
@@ -2071,6 +2286,16 @@ export class PlayerController {
     if (b.torso) {
       b.torso.rotation.y = this._torsoYaw;
     }
+
+    // Idle chest breathing with a matching shoulder rise
+    this._breath += ((isIdle ? 1 : 0) - this._breath) * damp6;
+    const breathWave = Math.sin(t * 2.3) * this._breath;
+    if (b.torso) {
+      const chest = 1 + breathWave * 0.014;
+      b.torso.scale.set(chest, 1 + breathWave * 0.004, chest);
+    }
+    if (b.leftArm) b.leftArm.position.y = this._shoulderBaseY + breathWave * 0.007;
+    if (b.rightArm) b.rightArm.position.y = this._shoulderBaseY + breathWave * 0.007;
 
     // 3. Limbs with articulated knee & elbow sub-pivots
     // Facing -Z: +rotX swings limb forward (-Z), -rotX swings limb backward (+Z).
@@ -2121,29 +2346,34 @@ export class PlayerController {
       // Grounded walk / sprint / idle
       const swing = Math.min(1, absSpd / 8) * (boost ? 0.92 : 0.70);
       const s = Math.sin(this.animTime);
-      const c = Math.cos(this.animTime - 0.35);
-      const idleArm = isWalking ? 0 : Math.sin(t * 2.4) * 0.03;
-      const flare = (isWalking ? 0.08 + (boost ? 0.06 : 0) : 0.04) + this._landFlex * 0.14;
-      const landHipFwd = this._landFlex * 0.42;
+      // Positive while the left leg recovers through the air (phase-led to offset knee damping)
+      const leftLift = -Math.cos(this.animTime + 0.35) * travelDir;
+      const legSwing = swing * (1 - climb * 0.14 - descendAmt * 0.12);
+      const armDrive = climb * 0.20 - this._landFlex * 0.15;
+      const idleArm = isWalking ? 0 : Math.sin(t * 2.3) * 0.03;
+      const flare = (isWalking ? 0.08 + (boost ? 0.06 : 0) : 0.04) + this._landFlex * 0.14 + descendAmt * 0.13;
+      const hipFwd = this._landFlex * 0.42 + descendAmt * 0.14;
+      const climbThigh = climb * 0.26 * strideAmt;
       if (b.leftArm) {
-        b.leftArm.rotation.x = s * swing + idleArm - this._landFlex * 0.15;
+        b.leftArm.rotation.x = s * swing + idleArm + armDrive;
         b.leftArm.rotation.z += (-flare - b.leftArm.rotation.z) * damp8;
       }
       if (b.rightArm) {
-        b.rightArm.rotation.x = -s * swing + idleArm - this._landFlex * 0.15;
+        b.rightArm.rotation.x = -s * swing + idleArm + armDrive;
         b.rightArm.rotation.z += (flare - b.rightArm.rotation.z) * damp8;
       }
-      if (b.leftLeg) b.leftLeg.rotation.x = -s * swing + landHipFwd;
-      if (b.rightLeg) b.rightLeg.rotation.x = s * swing + landHipFwd;
+      if (b.leftLeg) b.leftLeg.rotation.x = -s * legSwing + hipFwd + Math.max(0, leftLift) * climbThigh;
+      if (b.rightLeg) b.rightLeg.rotation.x = s * legSwing + hipFwd + Math.max(0, -leftLift) * climbThigh;
 
       if (isWalking) {
-        const kneeSwingAmp = boost ? 0.88 : 0.56;
-        targetLeftKnee = -((Math.max(0, c) * kneeSwingAmp + Math.max(0, -s) * 0.15) * strideAmt) - this._landFlex * 0.72;
-        targetRightKnee = -((Math.max(0, -c) * kneeSwingAmp + Math.max(0, s) * 0.15) * strideAmt) - this._landFlex * 0.72;
+        const kneeSwingAmp = (boost ? 0.88 : 0.56) * (1 + climb * 0.28);
+        const kneeBase = -this._landFlex * 0.72 - descendAmt * 0.26 * strideAmt;
+        targetLeftKnee = -((Math.max(0, leftLift) * kneeSwingAmp + Math.max(0, -s) * 0.15) * strideAmt) + kneeBase;
+        targetRightKnee = -((Math.max(0, -leftLift) * kneeSwingAmp + Math.max(0, s) * 0.15) * strideAmt) + kneeBase;
 
         // Relaxed sway at walk (15-30 deg), athletic 45-70 deg pump on sprint
         const sprintBlend = boost ? clamp((absSpd - 8) / 10, 0, 1) : 0;
-        const baseElbow = 0.18 + strideAmt * 0.18 + sprintBlend * 0.68;
+        const baseElbow = 0.18 + strideAmt * 0.18 + sprintBlend * 0.68 + climb * 0.18;
         const pumpAmp = 0.14 + sprintBlend * 0.24;
         targetLeftElbow = baseElbow + Math.max(0, s) * pumpAmp * strideAmt + this._landFlex * 0.30;
         targetRightElbow = baseElbow + Math.max(0, -s) * pumpAmp * strideAmt + this._landFlex * 0.30;
@@ -2157,17 +2387,19 @@ export class PlayerController {
 
     // 4. Expressive head look-into-turn & pitch
     if (b.head) {
-      const idleHeadYaw = (!isWalking && !isFlying) ? Math.sin(t * 1.15) * 0.08 : 0;
-      const targetHeadYaw = turn * 0.35 + idleHeadYaw;
+      // Turn input leads immediately; the smoothed yaw velocity carries the look through the arc
+      const idleHeadYaw = (Math.sin(t * 0.43) * 0.11 + Math.sin(t * 1.15) * 0.04) * this._breath;
+      const targetHeadYaw = clamp(turn * 0.27 + this._yawVel * 0.075, -0.52, 0.52) + idleHeadYaw;
       let targetHeadPitch = 0;
       if (isFlying) {
         targetHeadPitch = clamp(this.vy * 0.015, -0.22, 0.28);
       } else if (isWalking) {
-        targetHeadPitch = -Math.abs(Math.sin(this.animTime)) * 0.05;
+        targetHeadPitch = -Math.abs(Math.sin(this.animTime)) * 0.05
+          + travelDir * (climb * 0.36 - descendAmt * 0.20);
       } else {
-        targetHeadPitch = Math.sin(t * 2.4 - 0.5) * 0.025;
+        targetHeadPitch = Math.sin(t * 2.3 - 0.5) * 0.025;
       }
-      this._headYaw += (targetHeadYaw - this._headYaw) * damp8;
+      this._headYaw += (targetHeadYaw - this._headYaw) * damp10;
       this._headPitch += (targetHeadPitch - this._headPitch) * damp8;
       b.head.rotation.y = this._headYaw;
       b.head.rotation.x = this._headPitch;
@@ -2284,10 +2516,12 @@ export class PlayerController {
     const prevVy = this.vy;
     this._prevSpeed = this.speed;
     this._dustCooldown = Math.max(0, this._dustCooldown - dt);
-    this._driftDustCooldown = Math.max(0, this._driftDustCooldown - dt);
     this._carExhaustCooldown = Math.max(0, this._carExhaustCooldown - dt);
     this._airBrakeCooldown = Math.max(0, this._airBrakeCooldown - dt);
     this._sprintBurstCooldown = Math.max(0, this._sprintBurstCooldown - dt);
+    this._skidCooldown = Math.max(0, this._skidCooldown - dt);
+    this._tireSmokeCooldown = Math.max(0, this._tireSmokeCooldown - dt);
+    this._tireSprayCooldown = Math.max(0, this._tireSprayCooldown - dt);
     if (jumpUp && !this._prevJumpUp) {
       this._jumpBufferTimer = 0.12;
     } else {
@@ -2470,6 +2704,10 @@ export class PlayerController {
       const normSpdPre = clamp(absSpdPre / cfg.sprintSpeed, 0, 1);
       const turnFactor = this.mode === 'walk' ? 1 : (absSpdPre > 0.5 ? Math.sign(this.speed) : 1);
 
+      // Space is the handbrake in the two vehicles that cannot jump
+      const hbCfg = HANDBRAKE_CONFIG[this.mode];
+      const handbrake = !!hbCfg && jumpUp && this.grounded;
+
       // Speed-scaled turn authority: nimble low-speed pivot/parking, weighted sweeping arcs at high speed
       let turnAuthority = 1.0;
       let yawInRate = 10.5;
@@ -2496,6 +2734,8 @@ export class PlayerController {
         yawOutRate = 12.5;
       }
 
+      if (handbrake) turnAuthority *= 1 + (hbCfg.yawGain - 1) * clamp((absSpdPre - 4) / 10, 0, 1);
+
       const targetYawVel = turn * cfg.turnSpeed * turnAuthority * turnFactor;
       const yawRate = turn !== 0 ? yawInRate : yawOutRate;
       this._yawVel += (targetYawVel - this._yawVel) * (1 - Math.exp(-yawRate * dt));
@@ -2521,13 +2761,19 @@ export class PlayerController {
       const gradeScale = (this.mode === 'walk' && this.grounded)
         ? clamp(1 - this._slope.pitch * 0.45, 0.84, 1.12)
         : 1.0;
-      const targetSpeed = forward * maxSpd * gradeScale;
+      const isVehicle = this.mode !== 'walk';
+      const dirMaxSpd = forward < 0 && isVehicle ? cfg.maxSpeed * REVERSE_SPEED_SCALE[this.mode] : maxSpd;
+      const targetSpeed = handbrake ? 0 : forward * dirMaxSpd * gradeScale;
       const isCounterSteer = forward !== 0 && absSpdPre > 0.3 && Math.sign(forward) !== Math.sign(this.speed);
       let rate;
       if (isCounterSteer) {
         const brakeMult = this.mode === 'walk' ? 2.7
           : (this.mode === 'car' ? 2.3 : (this.mode === 'tcat' ? 1.9 : 2.2));
         rate = cfg.accel * brakeMult;
+        if (handbrake) rate = Math.max(rate, hbCfg.decel);
+      } else if (handbrake) {
+        // Steering trades some braking for rear slip so the slide carries through the corner
+        rate = hbCfg.decel + (hbCfg.steerDecel - hbCfg.decel) * Math.abs(turn);
       } else if (forward === 0) {
         const coastMult = this.mode === 'walk' ? 1.05
           : (this.mode === 'car' ? 0.36 : (this.mode === 'tcat' ? 0.32 : (this.mode === 'bike' ? 0.42 : 0.40)));
@@ -2537,7 +2783,7 @@ export class PlayerController {
         rate = cfg.accel * (this.mode === 'walk' ? 0.95 : 0.62);
       } else {
         // Weighted launch torque ramp from rest + smooth top-end taper
-        const spdRatio = clamp(absSpdPre / Math.max(1, maxSpd), 0, 1);
+        const spdRatio = clamp(absSpdPre / Math.max(1, dirMaxSpd), 0, 1);
         const minLaunch = this.mode === 'walk' ? 0.72 : (this.mode === 'tcat' ? 0.50 : 0.58);
         const launchRamp = minLaunch + (1 - minLaunch) * clamp(spdRatio / 0.24, 0, 1);
         const topTaper = 1 - 0.22 * spdRatio * spdRatio;
@@ -2545,16 +2791,21 @@ export class PlayerController {
       }
       const dv = targetSpeed - this.speed;
       this.speed += Math.sign(dv) * Math.min(Math.abs(dv), rate * dt);
+      // Vehicles stop before changing direction instead of braking straight through zero
+      if (isVehicle && isCounterSteer && this.speed * this._prevSpeed < 0) this.speed = 0;
 
       // Subtle controllable drift slip for Roadster (car) and Dragon Rocket in high-speed turns
       const normSpd = clamp(Math.abs(this.speed) / cfg.sprintSpeed, 0, 1);
-      if ((this.mode === 'car' || this.mode === 'dragon') && this.grounded && normSpd > 0.52 && Math.abs(turn) > 0.4 && this.speed > 4) {
+      if (handbrake && Math.abs(turn) > 0.1 && this.speed > 4) {
+        const targetSlip = turn * hbCfg.maxSlip * clamp((this.speed - 4) / 14, 0, 1);
+        this._driftSlip += (targetSlip - this._driftSlip) * (1 - Math.exp(-7.5 * dt));
+      } else if ((this.mode === 'car' || this.mode === 'dragon') && this.grounded && normSpd > 0.52 && Math.abs(turn) > 0.4 && this.speed > 4) {
         const slipIntensity = clamp((normSpd - 0.52) / 0.48, 0, 1) * Math.abs(turn);
         const maxSlip = this.mode === 'car' ? 0.24 : 0.11;
         const targetSlip = Math.sign(turn) * slipIntensity * maxSlip;
         this._driftSlip += (targetSlip - this._driftSlip) * (1 - Math.exp(-5.5 * dt));
       } else {
-        this._driftSlip += (0 - this._driftSlip) * (1 - Math.exp(-9.0 * dt));
+        this._driftSlip += (0 - this._driftSlip) * (1 - Math.exp(-(this.mode === 'car' ? 6.0 : 9.0) * dt));
         if (Math.abs(this._driftSlip) < 0.001) this._driftSlip = 0;
       }
       const maxModeSlip = this.mode === 'car' ? 0.24 : 0.11;
@@ -2572,13 +2823,27 @@ export class PlayerController {
 
       const groundY = this.terrain.getHeight(this.pos.x, this.pos.z);
 
-      // Subtle rear-tire drift dust puffs
-      if (this.grounded && driftNorm > 0.22 && this._driftDustCooldown <= 0) {
-        this._driftDustCooldown = this.mode === 'car' ? 0.095 : 0.13;
-        const rearDist = this.mode === 'car' ? 1.28 : 0.86;
-        const rearX = this.pos.x + Math.sin(this.yaw) * rearDist;
-        const rearZ = this.pos.z + Math.cos(this.yaw) * rearDist;
-        this._spawnDustBurst(rearX, groundY, rearZ, this.mode === 'car' ? 4 : 3, 1.4 + driftNorm * 1.3);
+      // Rear-wheel tire smoke while drifting or under the handbrake
+      const absSpdNow = Math.abs(this.speed);
+      const hbSkid = handbrake ? clamp((absSpdNow - 3) / 14, 0, 1) : 0;
+      driftNorm = Math.max(driftNorm, hbSkid * 0.7);
+      if (this.grounded && isVehicle && this._tireSmokeCooldown <= 0 && (hbSkid > 0 || driftNorm > 0.22)) {
+        this._tireSmokeCooldown = TIRE_FX_INTERVAL;
+        this._spawnRearTireFx(Math.max(driftNorm, hbSkid), true);
+      } else if (this.grounded && isVehicle && absSpdNow > 8 && this._tireSprayCooldown <= 0) {
+        this._tireSprayCooldown = TIRE_FX_INTERVAL;
+        const surface = this._surfaceCondition();
+        if (surface === 'rain' || surface === 'snow') {
+          this._spawnRearTireFx(clamp((absSpdNow - 8) / 32, 0.15, 1), false);
+        }
+      }
+
+      // Walk-mode skid puff from both sneakers on a hard reversal
+      if (!isVehicle && this.grounded && isCounterSteer && absSpdPre > 5 && this._skidCooldown <= 0) {
+        this._skidCooldown = 0.3;
+        const skid = clamp(absSpdPre / 14, 0.5, 1);
+        this._spawnFootDust(-1, skid, true);
+        this._spawnFootDust(1, skid, true);
       }
 
       // Walk-mode sprint ignition feel (subtle squash impulse + 4-particle dust puff)
@@ -2711,9 +2976,12 @@ export class PlayerController {
 
       // Reactive brake lights across vehicles (car, TCAT, bike rear reflector, dragon tail glow)
       if (this.mode === 'car' || this.mode === 'tcat' || this.mode === 'bike' || this.mode === 'dragon') {
-        braking = forward < 0 || (accelRate < -9 && Math.abs(this.speed) > 1.5);
+        const speedMagRate = (absSpdNow - Math.abs(this._prevSpeed)) / Math.max(dt, 0.001);
+        braking = handbrake || isCounterSteer || (speedMagRate < -9 && absSpdNow > 1.5);
         if (this.mode === 'car' || this.mode === 'tcat') {
           this._setTaillightBrake(this.models[this.mode], braking);
+          this._reverseGlow += ((this.speed < -0.4 ? 1 : 0) - this._reverseGlow) * (1 - Math.exp(-16 * dt));
+          this._setReverseLights(this.models[this.mode], this._reverseGlow);
         }
       }
 
@@ -2740,14 +3008,10 @@ export class PlayerController {
         }
       }
 
-      // High-speed turning / sprinting dust puffs
-      if (this.grounded && this._dustCooldown <= 0) {
-        const isHardTurn = Math.abs(turn) > 0.5 && normSpd > 0.55;
-        const isSprintDust = this.mode === 'walk' && boost && normSpd > 0.75;
-        if (isHardTurn || isSprintDust) {
-          this._dustCooldown = isSprintDust ? 0.28 : 0.16;
-          this._spawnDustBurst(this.pos.x, groundY, this.pos.z, isSprintDust ? 3 : 5, 1.8);
-        }
+      // High-speed hard-turn dust puffs (sprint dust comes from foot strikes, car dust from its tires)
+      if (this.grounded && this.mode !== 'car' && this._dustCooldown <= 0 && Math.abs(turn) > 0.5 && normSpd > 0.55) {
+        this._dustCooldown = 0.16;
+        this._spawnDustBurst(this.pos.x, groundY, this.pos.z, 5, 1.8);
       }
 
       // Dragon Rocket dynamic twin afterburners & instanced exhaust
@@ -2791,12 +3055,10 @@ export class PlayerController {
       this._suspPitchVel -= Math.min(0.6, impact * 0.035);
       this._earBounce = Math.min(1, impact * 0.08);
       this._camDipVel += Math.min(4.2, impact * 0.2);
-      if (prevVy < -5.0) {
-        this._spawnDustBurst(this.pos.x, this.pos.y, this.pos.z, 7, 2.8);
-      }
+      this._spawnLandingDust(impact);
       if (prevVy < -4.0 || this.mode === 'dragon') {
         const ringScale = clamp(1.9 + impact * 0.14, 2.0, 4.2);
-        const ringTint = this.mode === 'dragon' ? 0xffa670 : 0xede6da;
+        const ringTint = this.mode === 'dragon' ? 0xffa670 : DUST_TINTS[this._surfaceCondition()].ring;
         this._spawnLandingRing(this.pos.x, this.pos.y, this.pos.z, ringScale, ringTint);
       }
       this.audio?.playLand?.(impact);
@@ -2813,11 +3075,20 @@ export class PlayerController {
 
     // Animate limbs / wheels & footstep stride audio
     const prevAnimTime = this.animTime;
-    this.animTime += dt * (2 + Math.abs(this.speed) * 0.75);
+    this.animTime += dt * (2 + Math.abs(this.speed) * 0.75) * (1 + this._climb * 0.14);
     if (this.mode === 'walk' || this.mode === 'jetpack') {
       this._updateBearAnimation(dt, t, forward, turn, boost);
       if (this.mode === 'walk' && this.grounded && Math.abs(this.speed) > 1.5) {
-        if (Math.floor(prevAnimTime / Math.PI) !== Math.floor(this.animTime / Math.PI)) {
+        const strideIdx = Math.floor(this.animTime / Math.PI);
+        if (Math.floor(prevAnimTime / Math.PI) !== strideIdx) {
+          const absSpd = Math.abs(this.speed);
+          const steep = Math.max(this._climb, this._descend);
+          const sprinting = boost && absSpd > 8;
+          if (sprinting || (steep > 0.45 && absSpd > 3)) {
+            // The planted foot at each crossing: left on even strides, right on odd, swapped when backpedaling
+            const side = ((strideIdx & 1) === 0 ? -1 : 1) * (this.speed < 0 ? -1 : 1);
+            this._spawnFootDust(side, sprinting ? clamp(absSpd / 20, 0.5, 1) : 0.35 + steep * 0.3, false);
+          }
           this.audio?.playFootstep?.(boost, this.cameraMode === 'firstPerson');
         }
       }

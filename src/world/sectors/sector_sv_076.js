@@ -213,8 +213,8 @@ export function buildSector(ctx) {
   stoneTileTex.repeat.set(1.5, 1.5);
   const stoneLowMat = new THREE.MeshStandardMaterial({ map: stoneTileTex, roughness: 0.9, metalness: 0.04 });
 
-  const limestoneMat = new THREE.MeshStandardMaterial({ color: 0xd9d0bd, roughness: 0.78, metalness: 0.05 });
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x6b6864, roughness: 0.82, metalness: 0.08 });
+  const limestoneMat = new THREE.MeshStandardMaterial({ color: 0xd9d0bd, roughness: 0.86, metalness: 0.04 });
+  const slateMat = new THREE.MeshStandardMaterial({ color: 0x6b6864, roughness: 0.85, metalness: 0.06 });
   const darkGlassMat = new THREE.MeshStandardMaterial({ color: 0x263544, roughness: 0.2, metalness: 0.55 });
   const darkBronzeMat = new THREE.MeshStandardMaterial({ color: 0x2b2926, roughness: 0.45, metalness: 0.65 });
   const woodDoorMat = new THREE.MeshStandardMaterial({ color: 0x3b2f24, roughness: 0.7, metalness: 0.1 });
@@ -222,9 +222,9 @@ export function buildSector(ctx) {
   const flutedTex = makeFlutedConcreteTexture();
   flutedTex.repeat.set(4, 1);
   const flutedMat = new THREE.MeshStandardMaterial({ map: flutedTex, roughness: 0.9, metalness: 0.04 });
-  const precastMat = new THREE.MeshStandardMaterial({ color: 0xbfb39a, roughness: 0.82, metalness: 0.04 });
-  const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd0cec6, roughness: 0.88, metalness: 0.02 });
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0xa69d8c, roughness: 0.86, metalness: 0.04 });
+  const precastMat = new THREE.MeshStandardMaterial({ color: 0xbfb39a, roughness: 0.86, metalness: 0.04 });
+  const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd0cec6, roughness: 0.89, metalness: 0.02 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0xa69d8c, roughness: 0.88, metalness: 0.04 });
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x4b7d31, roughness: 0.92, metalness: 0.0 });
   const mulchMat = new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.96, metalness: 0.0 });
 
@@ -758,10 +758,10 @@ export function buildSector(ctx) {
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x6b6050, roughness: 0.92 });
   const sycamoreBarkMat = new THREE.MeshStandardMaterial({ color: 0x877d6b, roughness: 0.88 });
   const leafMats = [
-    new THREE.MeshStandardMaterial({ color: 0x3b6e28, roughness: 0.86 }),
-    new THREE.MeshStandardMaterial({ color: 0x4d8232, roughness: 0.86 }),
-    new THREE.MeshStandardMaterial({ color: 0x2f5c20, roughness: 0.88 }),
-    new THREE.MeshStandardMaterial({ color: 0x5c913a, roughness: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: 0x3b6e28, roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: 0x4d8232, roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: 0x2f5c20, roughness: 0.90 }),
+    new THREE.MeshStandardMaterial({ color: 0x5c913a, roughness: 0.86 }),
   ];
 
   function addMatureTree(x, z, scale = 1.0, sycamore = false, seed = 1) {
@@ -769,9 +769,9 @@ export function buildSector(ctx) {
     const tGroup = new THREE.Group();
     tGroup.position.set(x, y, z);
 
-    // Mulch ring around base
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.15 * scale, 1.3 * scale, 0.12, 12), mulchMat);
-    ring.position.y = 0.04;
+    // Mulch ring around base (deep skirt so downhill side never floats on College Ave slope)
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.15 * scale, 1.3 * scale, 0.42, 12), mulchMat);
+    ring.position.y = -0.11;
     tGroup.add(ring);
 
     // Trunk (sunk 1.2m into slope)
@@ -827,9 +827,9 @@ export function buildSector(ctx) {
     const tGroup = new THREE.Group();
     tGroup.position.set(x, y, z);
 
-    // Mulch bed
-    const bed = new THREE.Mesh(new THREE.CylinderGeometry(2.1 * scale, 2.3 * scale, 0.14, 14), mulchMat);
-    bed.position.y = 0.05;
+    // Mulch bed (sunk deep into slope so wide bed never floats)
+    const bed = new THREE.Mesh(new THREE.CylinderGeometry(2.1 * scale, 2.3 * scale, 0.60, 14), mulchMat);
+    bed.position.y = -0.18;
     tGroup.add(bed);
 
     // Short multi-stem trunk
@@ -876,34 +876,35 @@ export function buildSector(ctx) {
     }
   }
 
-  // East side (Snee Hall lawn) mature sycamore & shade trees (seen in 0°, 60°, 120°, 180°)
-  addMatureTree(-50.2, 468.8, 1.15, true, 1);   // Iconic foreground London plane tree by Snee Hall!
-  addMatureTree(-48.4, 459.5, 1.05, true, 2);   // Second shade tree north of Snee Hall corner
-  addMatureTree(-44.6, 448.0, 1.0, false, 3);   // Tree along east retaining wall
-  addMatureTree(-40.8, 436.0, 0.95, false, 4);  // Further north along east sidewalk
+  // East side (Snee Hall lawn) mature sycamore & shade trees (shifted cleanly behind east sidewalk)
+  addMatureTree(-49.5, 468.8, 1.15, true, 1);   // Iconic foreground London plane tree by Snee Hall!
+  addMatureTree(-46.2, 459.5, 1.05, true, 2);   // Second shade tree north of Snee Hall corner
+  addMatureTree(-42.2, 448.0, 1.0, false, 3);   // Tree along east retaining wall
+  addMatureTree(-38.4, 436.0, 0.95, false, 4);  // Further north along east sidewalk
   addMatureTree(-52.8, 497.5, 1.08, false, 5);  // Large tree at SW corner of Snee Hall overlooking gorge
 
-  // West side (Myron Taylor Hall) ornamental trees & foundation shrubs (seen in 0°, 180°, 240°, 300°)
+  // West side (Myron Taylor Hall) ornamental trees & foundation shrubs (clear of west sidewalk)
   addOrnamentalTree(-65.8, 456.8, 1.05);        // Signature spreading crabapple tree in Myron Taylor alcove!
   addMatureTree(-60.5, 429.5, 0.72, false, 6);  // Young ornamental tree north of north gable wing
   addMatureTree(-67.2, 496.5, 1.05, false, 7);  // Mature trees at south end by Cascadilla Gorge bridge
   addShrubCluster(-66.8, 451.8, 1.1, 4);        // Shrubs beside north gable bike racks
-  addShrubCluster(-68.2, 479.5, 1.5, 5);        // Lush shrubs along Myron Taylor south wing
-  addShrubCluster(-68.5, 486.0, 1.4, 4);        // Shrubs continuing south along Myron Taylor
+  addShrubCluster(-69.8, 479.5, 1.1, 5);        // Lush shrubs along Myron Taylor south wing
+  addShrubCluster(-69.9, 486.0, 1.0, 4);        // Shrubs continuing south along Myron Taylor
 
   // =========================================================================
   // 6. STREET FURNITURE: CAMPUS SIGN, BIKE RACKS + BIKES, STREETLAMPS
   // =========================================================================
 
-  // Dark brown wooden Cornell building sign ("MYRON TAYLOR HALL") in alcove mulch bed (seen in 240° & 300°)
+  // Dark brown wooden Cornell building sign ("MYRON TAYLOR HALL") in alcove mulch bed (clear of sidewalk)
   {
-    const sx = -64.4;
+    const sx = -66.4;
     const sz = 459.2;
     const sy = getH(sx, sz);
     const postMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.85 });
     for (const dz of [-0.68, 0.68]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.85, 0.11), postMat);
-      post.position.set(sx, sy + 0.65, sz + dz);
+      const py = getH(sx, sz + dz);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.25, 0.11), postMat);
+      post.position.set(sx, py + 0.45, sz + dz);
       post.castShadow = true;
       group.add(post);
     }
@@ -924,10 +925,10 @@ export function buildSector(ctx) {
     group.add(board);
   }
 
-  // Black U-loop bike racks + 4 parked bicycles on Myron Taylor concrete alcove plaza (seen in 0° & 300°)
+  // Black U-loop bike racks + 4 parked bicycles on Myron Taylor concrete alcove plaza (clear of sidewalk)
   {
-    const rackBaseX = -63.4;
-    const rackBaseZ = 450.0;
+    const rackBaseX = -65.2;
+    const rackBaseZ = 450.2;
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.85 });
     const frameColors = [0xb31b1b, 0x2d5a88, 0x3b7a4a, 0x44484f];
 
@@ -936,10 +937,10 @@ export function buildSector(ctx) {
       const rz = rackBaseZ + i * 0.95;
       const ry = getH(rx, rz);
 
-      // Inverted U-loop rack
+      // Inverted U-loop rack (legs sunk 0.4m into plaza)
       for (const ox of [-0.32, 0.32]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.82, 6), darkBronzeMat);
-        leg.position.set(rx + ox, ry + 0.42, rz);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.22, 6), darkBronzeMat);
+        leg.position.set(rx + ox, ry + 0.22, rz);
         group.add(leg);
       }
       const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.68, 6), darkBronzeMat);
@@ -947,20 +948,21 @@ export function buildSector(ctx) {
       topBar.position.set(rx, ry + 0.82, rz);
       group.add(topBar);
 
-      // Parked bicycle on 4 of the 5 racks
+      // Parked bicycle on 4 of the 5 racks (grounded to local plaza DEM)
       if (i < 4) {
         const bMat = new THREE.MeshStandardMaterial({ color: frameColors[i], roughness: 0.45, metalness: 0.5 });
         const bz = rz + 0.16;
+        const by = getH(rx, bz) + 0.14;
         for (const wx of [-0.46, 0.46]) {
           const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.035, 6, 14), wheelMat);
-          wheel.position.set(rx + wx, ry + 0.34, bz);
+          wheel.position.set(rx + wx, by + 0.32, bz);
           group.add(wheel);
         }
         const frame = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.06, 0.06), bMat);
-        frame.position.set(rx, ry + 0.62, bz);
+        frame.position.set(rx, by + 0.60, bz);
         group.add(frame);
         const hbar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.42), darkBronzeMat);
-        hbar.position.set(rx + 0.38, ry + 0.78, bz);
+        hbar.position.set(rx + 0.38, by + 0.76, bz);
         group.add(hbar);
       }
     }

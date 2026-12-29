@@ -460,11 +460,11 @@ export function buildSector(ctx) {
 
   // Shared materials
   const concreteTex = makeConcreteSidewalkTexture();
-  const sidewalkMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.86, metalness: 0.04 });
+  const sidewalkMat = new THREE.MeshStandardMaterial({ map: concreteTex, roughness: 0.88, metalness: 0.03 });
   const concreteSideMat = new THREE.MeshStandardMaterial({ color: '#9c9a92', roughness: 0.92 });
-  const asphaltMat = new THREE.MeshStandardMaterial({ color: '#393c40', roughness: 0.92, metalness: 0.04 });
-  const stoneWallMat = new THREE.MeshStandardMaterial({ color: '#837f76', roughness: 0.92 });
-  const curbBlockMat = new THREE.MeshStandardMaterial({ color: '#d4d2ca', roughness: 0.85 });
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: '#393c40', roughness: 0.93, metalness: 0.03 });
+  const stoneWallMat = new THREE.MeshStandardMaterial({ color: '#837f76', roughness: 0.93 });
+  const curbBlockMat = new THREE.MeshStandardMaterial({ color: '#d4d2ca', roughness: 0.88 });
   const woodPoleMat = new THREE.MeshStandardMaterial({ color: '#5c4635', roughness: 0.92 });
   const metalGalvMat = new THREE.MeshStandardMaterial({ color: '#9aa0a6', roughness: 0.45, metalness: 0.68 });
   const blackIronMat = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: 0.5, metalness: 0.65 });
@@ -530,9 +530,9 @@ export function buildSector(ctx) {
     const padCx = -83.2;
     const padCz = -491.3;
 
-    // Thick concrete/stone retaining foundation sunk 3.8m into gorge slope
-    const padBase = new THREE.Mesh(new THREE.BoxGeometry(padW, 4.0, padD), stoneWallMat);
-    padBase.position.set(padCx, padAnchorY - 2.02, padCz);
+    // Thick concrete/stone retaining foundation sunk 6.0m into steep gorge slope
+    const padBase = new THREE.Mesh(new THREE.BoxGeometry(padW, 6.0, padD), stoneWallMat);
+    padBase.position.set(padCx, padAnchorY - 3.02, padCz);
     padBase.rotation.y = -0.10;
     padBase.receiveShadow = true;
     padBase.castShadow = true;
@@ -545,18 +545,20 @@ export function buildSector(ctx) {
     padTop.receiveShadow = true;
     group.add(padTop);
 
-    // Concrete transition apron on west/south edge
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.14, 1.4), curbBlockMat);
-    apron.position.set(-87.2, padAnchorY + 0.01, -488.3);
+    // Concrete transition apron on west/south edge with deep retaining skirt into gorge slope
+    const apronH = 3.4;
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(6.8, apronH, 1.4), curbBlockMat);
+    apron.position.set(-87.2, padAnchorY + 0.08 - apronH * 0.5, -488.3);
     apron.rotation.y = -0.10;
     apron.receiveShadow = true;
+    apron.castShadow = true;
     group.add(apron);
 
-    // 4 precast concrete parking wheel stops along the south edge of the pullout
+    // 4 precast concrete parking wheel stops along the south edge of the pullout (aligned with -0.10 yaw)
     const stopXs = [-88.8, -86.0, -83.1, -80.2];
     for (const sx of stopXs) {
-      const sz = -488.15 - (sx - padCx) * 0.10;
-      const stop = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.16, 0.24), curbBlockMat);
+      const sz = -488.35 + (sx - padCx) * 0.10;
+      const stop = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.20, 0.24), curbBlockMat);
       stop.position.set(sx, padAnchorY + 0.10, sz);
       stop.rotation.y = -0.10;
       stop.castShadow = true;
@@ -564,16 +566,21 @@ export function buildSector(ctx) {
       group.add(stop);
     }
 
-    // Parked silver-beige Toyota Corolla sedan in center stall (seen in sv_180 & sv_240!)
+    // Parked silver-beige Toyota Corolla sedan in center stall (flush on flat overlook deck)
     const corolla = buildParkedCar('#a8a795', false);
     corolla.position.set(-84.0, padAnchorY + 0.05, -490.9);
+    corolla.rotation.order = 'YXZ';
     corolla.rotation.y = -0.06; // Facing south toward Fall Creek Gorge
     group.add(corolla);
 
-    // Small dark rectangular regulatory sign on slim metal post at west edge of pullout
+    // Small dark rectangular regulatory sign on slim metal post at west edge of pullout (sunk into DEM)
     const pSignX = -90.4, pSignZ = -491.3;
-    const pPost = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 2.2, 6), blackIronMat);
-    pPost.position.set(pSignX, padAnchorY + 0.85, pSignZ);
+    const pSignDemY = getHeight(pSignX, pSignZ);
+    const pSignTopY = padAnchorY + 1.95;
+    const pSignBotY = Math.min(padAnchorY, pSignDemY) - 1.2;
+    const pPostH = pSignTopY - pSignBotY;
+    const pPost = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, pPostH, 6), blackIronMat);
+    pPost.position.set(pSignX, pSignBotY + pPostH * 0.5, pSignZ);
     group.add(pPost);
     const pBoard = new THREE.Mesh(
       new THREE.BoxGeometry(0.34, 0.44, 0.03),
@@ -620,7 +627,7 @@ export function buildSector(ctx) {
       const y1 = fenceY(x1, z1);
       const ym = (y0 + y1) * 0.5;
 
-      // Fence posts every ~2.6m, sunk 1.6m below ground
+      // Fence posts every ~2.6m, sunk well below local DEM and pad elevation
       const nPosts = Math.max(1, Math.round(len / 2.6));
       for (let p = 0; p <= nPosts; p++) {
         if (i > 0 && p === 0) continue;
@@ -628,21 +635,38 @@ export function buildSector(ctx) {
         const px = x0 + dx * t;
         const pz = z0 + dz * t;
         const py = fenceY(px, pz);
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, fenceH + 1.6, 6), blackIronMat);
-        post.position.set(px, py + (fenceH - 1.6) * 0.5, pz);
+        const demY = getHeight(px, pz);
+        const postTop = py + fenceH;
+        const postBot = Math.min(py, demY) - 2.0;
+        const postH = postTop - postBot;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, postH, 6), blackIronMat);
+        post.position.set(px, postBot + postH * 0.5, pz);
         post.castShadow = true;
         group.add(post);
       }
 
+      // Low stone/concrete retaining curb under gorge-rim fence panels so panels never float over slope
+      const mx = (x0 + x1) * 0.5;
+      const mz = (z0 + z1) * 0.5;
+      const minGround = Math.min(y0, y1, getHeight(x0, z0), getHeight(x1, z1), getHeight(mx, mz));
+      const skirtTop = ym + 0.06;
+      const skirtBot = minGround - 1.6;
+      const skirtH = Math.max(0.5, skirtTop - skirtBot);
+      const curbSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.24, skirtH, len + 0.08), stoneWallMat);
+      curbSkirt.position.set(mx, skirtBot + skirtH * 0.5, mz);
+      curbSkirt.rotation.y = ang;
+      curbSkirt.receiveShadow = true;
+      group.add(curbSkirt);
+
       // Top horizontal rail
       const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 6), blackIronMat);
-      rail.position.set((x0 + x1) * 0.5, ym + fenceH - 0.04, (z0 + z1) * 0.5);
+      rail.position.set(mx, ym + fenceH - 0.04, mz);
       rail.rotation.order = 'YXZ';
       rail.rotation.y = ang;
       rail.rotation.x = Math.PI / 2 - Math.atan2(y1 - y0, len);
       group.add(rail);
 
-      // Translucent black chain-link mesh panel
+      // Translucent black chain-link mesh panel (extended slightly into retaining curb)
       const segTex = chainTex.clone();
       segTex.needsUpdate = true;
       segTex.repeat.set(Math.max(1, len * 1.4), 1.8);
@@ -653,8 +677,9 @@ export function buildSector(ctx) {
         side: THREE.DoubleSide,
         roughness: 0.7,
       });
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, fenceH), meshMat);
-      panel.position.set((x0 + x1) * 0.5, ym + fenceH * 0.5, (z0 + z1) * 0.5);
+      const panelH = fenceH + Math.abs(y1 - y0) * 0.5 + 0.12;
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, panelH), meshMat);
+      panel.position.set(mx, ym + fenceH - panelH * 0.5, mz);
       panel.rotation.y = ang + Math.PI / 2;
       group.add(panel);
     }
@@ -849,18 +874,29 @@ export function buildSector(ctx) {
       group.add(seg);
     }
 
-    // Dark-gray SUV tucked at bottom of 201 Fall Creek Dr driveway near pine trees (seen in sv_0 & sv_300)
+    // Dark-gray SUV tucked at bottom of 201 Fall Creek Dr driveway with 4-wheel DEM slope seating
     const suv = buildParkedCar('#3d4240', true);
-    const suvY = getHeight(-93.6, -512.2);
-    suv.position.set(-93.6, suvY + 0.14, -512.2);
-    suv.rotation.y = 0.08;
+    const suvX = -93.6, suvZ = -512.2, suvYaw = 0.08;
+    const suvHalfTrack = 1.84 * 0.48;
+    const suvHalfBase = 1.32;
+    const suvCos = Math.cos(suvYaw), suvSin = Math.sin(suvYaw);
+    const suvWY = (lx, lz) => getHeight(suvX + lx * suvCos + lz * suvSin, suvZ - lx * suvSin + lz * suvCos);
+    const sfl = suvWY(-suvHalfTrack, suvHalfBase);
+    const sfr = suvWY(suvHalfTrack, suvHalfBase);
+    const srl = suvWY(-suvHalfTrack, -suvHalfBase);
+    const srr = suvWY(suvHalfTrack, -suvHalfBase);
+    suv.position.set(suvX, (sfl + sfr + srl + srr) * 0.25 + 0.14, suvZ);
+    suv.rotation.order = 'YXZ';
+    suv.rotation.y = suvYaw;
+    suv.rotation.x = -Math.atan((sfl + sfr - srl - srr) / (4 * suvHalfBase));
+    suv.rotation.z = Math.atan((sfr + srr - sfl - srl) / (4 * suvHalfTrack));
     group.add(suv);
 
     // 201 Fall Creek Dr (x: -106.8..-93.6, z: -534..-522.5) — cream stucco front porch & stone steps
     const p201x = -99.8, p201z = -521.6;
     const p201y = getHeight(p201x, p201z);
-    const creamMat = new THREE.MeshStandardMaterial({ color: '#ddd4be', roughness: 0.85 });
-    const slateMat = new THREE.MeshStandardMaterial({ color: '#4c5158', roughness: 0.85 });
+    const creamMat = new THREE.MeshStandardMaterial({ color: '#ddd4be', roughness: 0.88 });
+    const slateMat = new THREE.MeshStandardMaterial({ color: '#4c5158', roughness: 0.87 });
     const porch201Base = new THREE.Mesh(new THREE.BoxGeometry(7.6, 3.2, 2.6), stoneWallMat);
     porch201Base.position.set(p201x, p201y - 0.7, p201z); // top at +0.9m, sunk 2.3m
     porch201Base.castShadow = true;

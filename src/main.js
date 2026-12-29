@@ -342,6 +342,7 @@ async function init() {
       hiddenSkipped: 0,
       colorBaked: 0,
       geometriesDisposed: 0,
+      customShaderPreserved: 0,
     };
     for (const g of groups) {
       const st = g.userData?.optimizerStats;
@@ -357,6 +358,7 @@ async function init() {
       totals.hiddenSkipped += st.hiddenSkipped ?? 0;
       totals.colorBaked += st.colorBaked ?? 0;
       totals.geometriesDisposed += st.geometriesDisposed ?? 0;
+      totals.customShaderPreserved += st.customShaderPreserved ?? 0;
     }
     return totals;
   };
@@ -634,18 +636,71 @@ async function init() {
     stopFlyover,
     isFlyoverActive,
     getFlyoverState,
-    getStats: () => ({
-      drawCalls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
-      geometries: renderer.info.memory.geometries,
-      textures: renderer.info.memory.textures,
-      quality: qualityTier,
-      postFxActive: isPostFxActive(),
-      pixelRatio: renderer.getPixelRatio(),
-      shadowMapSize: weather.sun?.shadow?.mapSize?.x || 0,
-      optimizer: getOptimizerSummary(),
-      runtimeErrors,
-    }),
+    getStats: () => {
+      const expState = weather.getExposureState?.() || {
+        current: renderer.toneMappingExposure,
+        target: renderer.toneMappingExposure,
+        gorgeFactor: 0,
+      };
+      const shadowStats = weather.getShadowStats?.() || {
+        mapSize: weather.sun?.shadow?.mapSize?.x || 0,
+        frustumHalf: 0,
+        texelSize: 0,
+        bias: weather.sun?.shadow?.bias || 0,
+        normalBias: weather.sun?.shadow?.normalBias || 0,
+        radius: weather.sun?.shadow?.radius || 0,
+      };
+      const atmo = weather.getAtmosphereTelemetry?.() || {
+        weather: weather.weather,
+        season: weather.season,
+        timeHours: weather.timeHours,
+        timeLabel: weather.getTimeLabel?.() || '',
+        rainWetness: 0,
+        sunShaftStrength: 0,
+      };
+      return {
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        quality: qualityTier,
+        postFxActive: isPostFxActive(),
+        pixelRatio: renderer.getPixelRatio(),
+        shadowMapSize: weather.sun?.shadow?.mapSize?.x || 0,
+        exposure: {
+          current: expState.current,
+          target: expState.target,
+          gorgeFactor: expState.gorgeFactor,
+        },
+        postFx: {
+          active: isPostFxActive(),
+          enabled: postFxEnabled,
+          msaaSamples: postFxTarget ? postFxSamples : 0,
+          hdrHalfFloat: Boolean(postFxTarget && postFxTarget.texture.type === THREE.HalfFloatType),
+          bloomStrength: bloomPass ? bloomPass.strength : 0,
+          bloomRadius: bloomPass ? bloomPass.radius : 0,
+          bloomThreshold: bloomPass ? bloomPass.threshold : 0,
+        },
+        shadow: {
+          mapSize: shadowStats.mapSize,
+          frustumHalf: shadowStats.frustumHalf,
+          texelSize: shadowStats.texelSize,
+          bias: shadowStats.bias,
+          normalBias: shadowStats.normalBias,
+          radius: shadowStats.radius,
+        },
+        atmosphere: {
+          weather: atmo.weather,
+          season: atmo.season,
+          timeHours: atmo.timeHours,
+          timeLabel: atmo.timeLabel,
+          rainWetness: atmo.rainWetness,
+          sunShaftStrength: atmo.sunShaftStrength,
+        },
+        optimizer: getOptimizerSummary(),
+        runtimeErrors,
+      };
+    },
   };
 
   const viewportSize = new THREE.Vector2();
@@ -688,7 +743,9 @@ async function init() {
   let lastShadowY = Infinity;
   let lastShadowZ = Infinity;
   let lastTimePreset = weather.timePreset;
+  let lastTimeHours = weather.timeHours;
   let lastWeather = weather.weather;
+  let lastQualityTier = qualityTier;
   const brokenAnimatables = new Set();
   updateSectorVisibility(player.pos);
 
@@ -730,7 +787,9 @@ async function init() {
     if (
       dxS * dxS + dyS * dyS + dzS * dzS > activeQuality.shadowMoveDistSq ||
       weather.timePreset !== lastTimePreset ||
+      Math.abs(weather.timeHours - lastTimeHours) > 0.02 ||
       weather.weather !== lastWeather ||
+      qualityTier !== lastQualityTier ||
       frameCount <= 3
     ) {
       renderer.shadowMap.needsUpdate = true;
@@ -738,7 +797,9 @@ async function init() {
       lastShadowY = shadowY;
       lastShadowZ = activeAnchor.z;
       lastTimePreset = weather.timePreset;
+      lastTimeHours = weather.timeHours;
       lastWeather = weather.weather;
+      lastQualityTier = qualityTier;
     }
 
     const wState = weather.getState();
@@ -762,9 +823,10 @@ async function init() {
     if (isPostFxActive()) {
       const profile = weather.getPostFxProfile?.();
       if (profile) {
+        const gorgeFactor = weather.getExposureState?.()?.gorgeFactor || 0;
         bloomPass.strength = profile.bloomStrength * activeQuality.bloomScale;
         bloomPass.radius = profile.bloomRadius;
-        bloomPass.threshold = profile.bloomThreshold;
+        bloomPass.threshold = profile.bloomThreshold + gorgeFactor * 0.05;
       }
       composer.render(dt);
     } else {

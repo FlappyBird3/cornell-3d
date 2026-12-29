@@ -366,11 +366,12 @@ export function buildSector(ctx) {
   // ---------------------------------------------------------------------------
   const poleDefs = [
     // [id, x, z, height, leanX, leanZ, hasLamp, lampYaw]
-    ['W1', -168.4, -716.0, 10.6, 0.018, -0.012, false, 0],
-    ['E1', -158.1, -715.8, 10.9, -0.015, 0.01, true, Math.PI * 0.75],
-    ['E2', -142.8, -733.0, 10.6, -0.01, 0.01, false, 0],
-    ['E3', -163.2, -691.5, 10.6, 0.01, -0.01, true, -Math.PI * 0.45],
-    ['W2', -173.4, -692.5, 10.2, 0.012, 0.01, false, 0],
+    // Positioned cleanly behind the sidewalks (>4m from Highland Ave road & >2m from path centerlines)
+    ['W1', -171.2, -717.8, 10.6, 0.018, -0.012, false, 0],
+    ['E1', -153.6, -714.4, 10.9, -0.015, 0.01, true, Math.PI * 0.75],
+    ['E2', -139.6, -730.2, 10.6, -0.01, 0.01, false, 0],
+    ['E3', -160.2, -691.2, 10.6, 0.01, -0.01, true, -Math.PI * 0.45],
+    ['W2', -176.8, -692.5, 10.2, 0.012, 0.01, false, 0],
   ];
 
   const poleTops = {};
@@ -438,10 +439,10 @@ export function buildSector(ctx) {
     poleTops[id] = new THREE.Vector3(px, py + h - 0.5, pz);
   }
 
-  // Small "NO PARKING HERE TO CORNER" sign near W2 (visible in sv_180 & sv_240)
+  // Small "NO PARKING HERE TO CORNER" sign near W2 (behind NW sidewalk, clear of roadway/path)
   {
-    const sx = -173.6;
-    const sz = -689.2;
+    const sx = -176.2;
+    const sz = -688.8;
     const sy = getHeight(sx, sz);
     const signGrp = new THREE.Group();
     signGrp.position.set(sx, sy, sz);
@@ -654,20 +655,20 @@ export function buildSector(ctx) {
     addDeciduousTree(tx, tz, th, cr, lx, lz);
   }
 
-  // Dense understory shrubs right behind NW sidewalk (sv_0, sv_240, sv_300)
+  // Dense understory shrubs right behind NW sidewalk (pulled clear of roadway & sidewalk)
   const nwShrubs = [
-    [-172.0, -717.5, 2.2, 1.8],
-    [-169.5, -721.5, 2.5, 2.1],
-    [-165.0, -726.0, 2.4, 1.9],
-    [-160.5, -731.0, 2.3, 1.8],
-    [-155.5, -736.5, 2.4, 1.9],
-    [-150.5, -742.0, 2.2, 1.7],
-    [-174.2, -713.5, 2.3, 2.0],
-    [-176.0, -719.0, 2.6, 2.2],
-    [-177.5, -702.0, 2.4, 2.0],
-    [-177.2, -696.5, 2.3, 1.9],
-    [-176.8, -691.0, 2.5, 2.1],
-    [-176.0, -685.5, 2.4, 2.0],
+    [-174.2, -719.2, 2.2, 1.8],
+    [-171.8, -723.2, 2.5, 2.1],
+    [-167.4, -727.8, 2.4, 1.9],
+    [-162.8, -732.8, 2.3, 1.8],
+    [-157.8, -738.2, 2.4, 1.9],
+    [-152.8, -743.8, 2.2, 1.7],
+    [-176.2, -714.8, 2.3, 2.0],
+    [-178.0, -720.2, 2.6, 2.2],
+    [-178.2, -702.0, 2.4, 2.0],
+    [-178.0, -696.5, 2.3, 1.9],
+    [-177.8, -691.0, 2.5, 2.1],
+    [-177.0, -685.5, 2.4, 2.0],
     [-181.5, -708.5, 2.6, 2.3],
     [-182.5, -715.0, 2.8, 2.4],
   ];
@@ -704,11 +705,11 @@ export function buildSector(ctx) {
   for (const [fx, fz] of flowerSpots) {
     const fy = getHeight(fx, fz);
     const tuft = new THREE.Mesh(tuftGeo, vergeGrassMat);
-    tuft.position.set(fx, fy + 0.24, fz);
+    tuft.position.set(fx, fy + 0.08, fz);
     group.add(tuft);
     for (let k = 0; k < 3; k++) {
       const fl = new THREE.Mesh(flowerGeo, flowerMat);
-      fl.position.set(fx + (k - 1) * 0.08, fy + 0.36 + (k % 2) * 0.05, fz + (k % 2 - 0.5) * 0.08);
+      fl.position.set(fx + (k - 1) * 0.08, fy + 0.22 + (k % 2) * 0.05, fz + (k % 2 - 0.5) * 0.08);
       group.add(fl);
     }
   }
@@ -724,10 +725,21 @@ export function buildSector(ctx) {
   const tailLightMat = new THREE.MeshStandardMaterial({ color: '#b52020', roughness: 0.35 });
 
   function addParkedCar(x, z, yaw, bodyColor, isSuv = false) {
-    const y = getHeight(x, z);
+    const halfTrack = 0.84;
+    const halfBase = 1.3;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
     const car = new THREE.Group();
-    car.position.set(x, y + 0.08, z);
+    car.position.set(x, (fl + fr + rl + rr) * 0.25 + 0.28, z);
+    car.rotation.order = 'YXZ';
     car.rotation.y = yaw;
+    car.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+    car.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
 
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.35, metalness: 0.42 });
 

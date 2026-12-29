@@ -368,6 +368,9 @@ const WEATHER_QUALITY_TIERS = {
   high: {
     shadowMapSize: 2048,
     shadowFrustumHalf: 120,
+    shadowBiasScale: 0.90,
+    shadowNormalBiasScale: 0.88,
+    shadowDepthPad: 1.65,
     fogDensityScale: 0.90,
     horizonFadeStart: 920,
     horizonFadeEnd: 1320,
@@ -379,6 +382,9 @@ const WEATHER_QUALITY_TIERS = {
   med: {
     shadowMapSize: 1024,
     shadowFrustumHalf: 96,
+    shadowBiasScale: 1.0,
+    shadowNormalBiasScale: 1.0,
+    shadowDepthPad: 1.85,
     fogDensityScale: 1.0,
     horizonFadeStart: 860,
     horizonFadeEnd: 1260,
@@ -390,6 +396,9 @@ const WEATHER_QUALITY_TIERS = {
   eco: {
     shadowMapSize: 512,
     shadowFrustumHalf: 76,
+    shadowBiasScale: 1.25,
+    shadowNormalBiasScale: 0.92,
+    shadowDepthPad: 2.0,
     fogDensityScale: 1.32,
     horizonFadeStart: 760,
     horizonFadeEnd: 1180,
@@ -417,6 +426,27 @@ export class WeatherSystem {
     this.timePreset = deriveTimePreset(this.timeHours); // 'day' | 'sunset' | 'night'
     this._currentSunPos = [-440, 108, -90];
     this._currentExposure = 1.05;
+    this._adaptedExposure = 1.05;
+    this._targetExposure = 1.05;
+    this._gorgeFactor = 0;
+    this._exposureSnapped = false;
+    this._exposureState = { current: 1.05, target: 1.05, gorgeFactor: 0 };
+    this._shadowStats = {
+      mapSize: WEATHER_QUALITY_TIERS.med.shadowMapSize,
+      frustumHalf: WEATHER_QUALITY_TIERS.med.shadowFrustumHalf,
+      texelSize: (2 * WEATHER_QUALITY_TIERS.med.shadowFrustumHalf) / WEATHER_QUALITY_TIERS.med.shadowMapSize,
+      bias: -0.00022,
+      normalBias: 0.028,
+      radius: 1.85,
+    };
+    this._atmosphereTelemetry = {
+      weather: this.weather,
+      season: this.season,
+      timeHours: this.timeHours,
+      timeLabel: deriveTimeLabel(this.timeHours),
+      rainWetness: 0,
+      sunShaftStrength: 0,
+    };
     this._currentEnvIntensity = 0.85;
     this._lastPmremAt = 0;
     this._pendingEnvFinalize = false;
@@ -547,6 +577,7 @@ export class WeatherSystem {
 
     // Rain-slick puddle roughness, Fresnel sky sheen & raindrop ripples on campus roads and paths
     this._patchWetPavementMaterials();
+    this.terrain?.patchTreeCanopyWind?.(this.campus?.foliageMat);
 
     this.apply();
   }
@@ -735,13 +766,15 @@ export class WeatherSystem {
           float tightScatter = pow(sunCos, 28.0) * 0.55;
           col += uSunGlowColor * uSunGlowStrength * (wideScatter + tightScatter);
 
-          // Azimuth-focused golden-hour Mie horizon warmth band over Cayuga Lake / West Hill
+          // Azimuth-focused golden-hour Mie horizon warmth band & soft forward-scattering solar aureole
           vec2 flatDir = normalize(dir.xz + vec2(1e-5, 0.0));
           vec2 sunFlat = normalize(sunNorm.xz + vec2(1e-5, 0.0));
           float mieWarmth = exp(-abs(h - 0.015) * 16.0) * pow(max(dot(flatDir, sunFlat), 0.0), 3.2) * uHorizonWarmth;
-          col += uSunGlowColor * mieWarmth;
+          float lowSunGate = 1.0 - smoothstep(0.08, 0.48, sunNorm.y);
+          float solarAureole = (pow(sunCos, 96.0) * 0.48 + pow(sunCos, 16.0) * 0.22) * lowSunGate * uHorizonWarmth;
+          col += uSunGlowColor * (mieWarmth + solarAureole);
 
-          // Procedural crepuscular sun-shafts fanning above the ridges (blended before blendRidges)
+          // Procedural crepuscular sun-shafts fanning over the Finger Lakes ridges (blended before blendRidges)
           if (uSunShaftStrength > 0.002 && sunCos > 0.15) {
             vec3 refUp = abs(sunNorm.y) > 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
             vec3 shaftRight = normalize(cross(refUp, sunNorm));
@@ -751,7 +784,14 @@ export class WeatherSystem {
             float r13 = 0.5 + 0.5 * sin(rayAngle * 13.0 - uTime * 0.032 + 1.4);
             float r23 = 0.5 + 0.5 * sin(rayAngle * 23.0 + uTime * 0.021 + 2.7);
             float rays = pow(r7 * 0.45 + r13 * 0.35 + r23 * 0.20, 2.2);
-            float shaftGate = pow(sunCos, 5.5) * smoothstep(-0.02, 0.08, h) * (1.0 - smoothstep(0.28, 0.62, h));
+            float shaftAz = atan(dir.z, dir.x);
+            float ridgeProfile = 0.5 + 0.5 * (
+              sin(shaftAz * 4.0 + 3.4) * 0.50 +
+              sin(shaftAz * 9.0 + 0.9) * 0.32 +
+              sin(shaftAz * 16.0 + 4.0) * 0.18
+            );
+            float ridgeGap = 0.42 + 0.58 * (1.0 - smoothstep(0.32, 0.78, ridgeProfile));
+            float shaftGate = pow(sunCos, 5.5) * smoothstep(-0.02, 0.08, h) * (1.0 - smoothstep(0.24, 0.56, h)) * ridgeGap;
             col += uSunGlowColor * rays * shaftGate * uSunShaftStrength;
           }
 
@@ -1105,7 +1145,7 @@ export class WeatherSystem {
   initEnvironment(renderer) {
     if (renderer) this._renderer = renderer;
     this._updateEnvironment(renderer);
-    this._applyExposure();
+    this._applyExposure(true);
   }
 
   releaseEnvironment() {
@@ -1126,10 +1166,7 @@ export class WeatherSystem {
     this.apply();
   }
 
-  _applyExposure() {
-    const r = this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
-    if (!r) return;
-    this._renderer = r;
+  _computeTargetExposure() {
     let exposure = Number.isFinite(this._currentExposure) ? this._currentExposure : 1.06;
     if (this.weather === 'rain') {
       exposure = Math.min(exposure, 0.98);
@@ -1139,7 +1176,75 @@ export class WeatherSystem {
       // Sunlit snow cover under clear skies: ease toward 1.04 by day only so nights keep their lift
       exposure -= Math.max(0, exposure - 1.04) * this._moodWeights.dayW;
     }
-    r.toneMappingExposure = exposure;
+    const gorgeFactor = Number.isFinite(this._gorgeFactor) ? this._gorgeFactor : 0;
+    const altClearT = Number.isFinite(this._fogAltClearT) ? this._fogAltClearT : 0;
+    const gorgeLift = 0.09 * gorgeFactor * (1.0 - 0.70 * this._moodWeights.nightW);
+    const overlookCompress = 0.03 * altClearT;
+    const target = exposure + gorgeLift - overlookCompress;
+    return Number.isFinite(target) ? Math.max(0.90, Math.min(1.24, target)) : 1.06;
+  }
+
+  _computeGorgeFactor(playerPos, groundY) {
+    if (!this.terrain?.getHeight || !playerPos) return 0;
+    const px = playerPos.x;
+    const pz = playerPos.z;
+    if (!Number.isFinite(px) || !Number.isFinite(pz) || !Number.isFinite(groundY)) return 0;
+    const rimDist = 28.0;
+    const hE = this.terrain.getHeight(px + rimDist, pz);
+    const hW = this.terrain.getHeight(px - rimDist, pz);
+    const hN = this.terrain.getHeight(px, pz + rimDist);
+    const hS = this.terrain.getHeight(px, pz - rimDist);
+    const rimMean = 0.25 * (hE + hW + hN + hS);
+    const rimMax = Math.max(hE, hW, hN, hS);
+    const rimRise = Math.max(0, (rimMean * 0.65 + rimMax * 0.35) - groundY);
+    const rimFactor = smoothstep01((rimRise - 2.5) / 14.0);
+    const waterDist = this.terrain.getWaterDistance ? this.terrain.getWaterDistance(px, pz) : 999;
+    const waterFactor = Number.isFinite(waterDist) ? (1.0 - smoothstep01((waterDist - 4.0) / 36.0)) : 0;
+    const slope = this.terrain.getSlope ? this.terrain.getSlope(px, pz, 3) : 0;
+    const slopeFactor = Number.isFinite(slope) ? smoothstep01((slope - 0.18) / 0.55) : 0;
+    const agl = Math.max(0, (Number.isFinite(playerPos.y) ? playerPos.y : groundY) - groundY);
+    const lowAltGate = 1.0 - smoothstep01((agl - 8.0) / 26.0);
+    const raw = (rimFactor * (0.55 + 0.30 * waterFactor + 0.15 * slopeFactor) + waterFactor * slopeFactor * 0.25) * lowAltGate;
+    return Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
+  }
+
+  _applyExposure(snap = false) {
+    this._targetExposure = this._computeTargetExposure();
+    if (snap || !this._exposureSnapped || !Number.isFinite(this._adaptedExposure)) {
+      this._adaptedExposure = this._targetExposure;
+      this._exposureSnapped = true;
+    }
+    const r = this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
+    if (!r) return;
+    this._renderer = r;
+    if (Number.isFinite(this._adaptedExposure)) {
+      r.toneMappingExposure = this._adaptedExposure;
+    }
+  }
+
+  getExposureState() {
+    const cur = Number.isFinite(this._adaptedExposure) ? this._adaptedExposure : 1.06;
+    const tgt = Number.isFinite(this._targetExposure) ? this._targetExposure : cur;
+    const gf = Number.isFinite(this._gorgeFactor) ? this._gorgeFactor : 0;
+    this._exposureState.current = cur;
+    this._exposureState.target = tgt;
+    this._exposureState.gorgeFactor = gf;
+    return this._exposureState;
+  }
+
+  getShadowStats() {
+    return this._shadowStats;
+  }
+
+  getAtmosphereTelemetry() {
+    this._atmosphereTelemetry.weather = this.weather;
+    this._atmosphereTelemetry.season = this.season;
+    this._atmosphereTelemetry.timeHours = Number.isFinite(this.timeHours) ? this.timeHours : 0;
+    this._atmosphereTelemetry.timeLabel = deriveTimeLabel(this.timeHours);
+    this._atmosphereTelemetry.rainWetness = Number.isFinite(this._rainWetness) ? this._rainWetness : 0;
+    const shaft = this.skyUniforms?.uSunShaftStrength?.value;
+    this._atmosphereTelemetry.sunShaftStrength = Number.isFinite(shaft) ? shaft : 0;
+    return this._atmosphereTelemetry;
   }
 
   /** Live bloom settings for the current time/weather. Returns a shared object: read it, don't keep or mutate it. */
@@ -1844,18 +1949,21 @@ export class WeatherSystem {
       uRainWet: { value: 0 },
       uRainActive: { value: 0 },
       uSkySheen: { value: new THREE.Color('#8ec5e8') },
+      uHorizonColor: this.skyUniforms.uHorizonColor,
       uSunDir: this.skyUniforms.uSunDir,
       uWetSheenStrength: { value: 0.28 },
     };
 
     const uniforms = this._pavementUniforms;
     for (const mat of mats) {
-      mat.customProgramCacheKey = () => 'cornell-wet-pavement-v1';
+      mat.userData.keepWetness = true;
+      mat.customProgramCacheKey = () => 'cornell-wet-pavement-v2';
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = uniforms.uTime;
         shader.uniforms.uRainWet = uniforms.uRainWet;
         shader.uniforms.uRainActive = uniforms.uRainActive;
         shader.uniforms.uSkySheen = uniforms.uSkySheen;
+        shader.uniforms.uHorizonColor = uniforms.uHorizonColor;
         shader.uniforms.uSunDir = uniforms.uSunDir;
         shader.uniforms.uWetSheenStrength = uniforms.uWetSheenStrength;
 
@@ -1873,6 +1981,7 @@ export class WeatherSystem {
            uniform float uRainWet;
            uniform float uRainActive;
            uniform vec3 uSkySheen;
+           uniform vec3 uHorizonColor;
            uniform vec3 uSunDir;
            uniform float uWetSheenStrength;
            varying vec3 vWetWorldPos;
@@ -1922,10 +2031,15 @@ export class WeatherSystem {
           '#include <color_fragment>',
           `#include <color_fragment>
            float pPuddle = 0.0;
+           float pWetRim = 0.0;
            if (uRainWet > 0.005) {
-             float pMask = wetNoise(vWetWorldPos.xz * 0.085) * 0.6 + wetNoise(vWetWorldPos.xz * 0.27) * 0.4;
-             pPuddle = smoothstep(0.46, 0.72, pMask);
-             diffuseColor.rgb *= 1.0 - uRainWet * (0.14 + 0.18 * pPuddle);
+             float pBasin = wetNoise(vWetWorldPos.xz * 0.042);
+             float pMid = wetNoise(vWetWorldPos.xz * 0.115 + vec2(13.7, 7.1));
+             float pFine = wetNoise(vWetWorldPos.xz * 0.31 - vec2(4.3, 9.2));
+             float pMask = pBasin * 0.50 + pMid * 0.33 + pFine * 0.17;
+             pPuddle = smoothstep(0.50, 0.72, pMask);
+             pWetRim = smoothstep(0.36, 0.56, pMask) * (1.0 - pPuddle * 0.55);
+             diffuseColor.rgb *= 1.0 - uRainWet * (0.12 + 0.22 * pWetRim + 0.24 * pPuddle);
            }`
         );
 
@@ -1933,25 +2047,37 @@ export class WeatherSystem {
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
            if (uRainWet > 0.005) {
-             roughnessFactor = mix(roughnessFactor, mix(0.32, 0.07, pPuddle), uRainWet);
+             float pTargetRough = max(0.04, mix(0.34, 0.05, pPuddle) - 0.06 * pWetRim);
+             roughnessFactor = mix(roughnessFactor, pTargetRough, uRainWet);
            }`
         );
 
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <opaque_fragment>',
           `if (uRainWet > 0.005) {
-             vec3 pV = normalize(cameraPosition - vWetWorldPos);
+             vec3 pToCam = cameraPosition - vWetWorldPos;
+             float pCamDist = length(pToCam);
+             vec3 pV = pToCam / max(pCamDist, 1e-4);
              vec3 pN = normalize(vWetWorldNormal);
              if (pPuddle > 0.04 && uRainActive > 0.01) {
-               float pFoot = max(fwidth(vWetWorldPos.x), fwidth(vWetWorldPos.z));
-               vec2 pRip = wetRainRings(vWetWorldPos.xz, 0.85, 1.20, pFoot);
-               pRip += wetRainRings(vWetWorldPos.xz + vec2(4.1, 2.3), 0.48, 0.90, pFoot) * 0.75;
-               pN = normalize(pN + vec3(pRip.x, 0.0, pRip.y) * 0.26 * pPuddle * uRainActive);
+               float pDistFade = 1.0 - smoothstep(24.0, 72.0, pCamDist);
+               if (pDistFade > 0.005) {
+                 float pFoot = max(fwidth(vWetWorldPos.x), fwidth(vWetWorldPos.z));
+                 vec2 pRip = wetRainRings(vWetWorldPos.xz, 0.85, 1.20, pFoot);
+                 pRip += wetRainRings(vWetWorldPos.xz + vec2(4.1, 2.3), 0.48, 0.90, pFoot) * 0.75;
+                 pN = normalize(pN + vec3(pRip.x, 0.0, pRip.y) * 0.28 * pPuddle * uRainActive * pDistFade);
+               }
              }
-             float pFresnel = pow(1.0 - max(dot(pN, pV), 0.0), 3.4);
-             float pNdotH = max(dot(pN, normalize(normalize(uSunDir) + pV)), 0.0);
-             outgoingLight += uSkySheen * pFresnel * (0.14 + 0.34 * pPuddle) * uRainWet;
-             outgoingLight += mix(uSkySheen, vec3(1.0), 0.35) * pow(pNdotH, 32.0) * uWetSheenStrength * (0.35 + 0.75 * pPuddle) * uRainWet;
+             float pNdotV = max(dot(pN, pV), 0.0);
+             float pFresnel = 0.02 + 0.98 * pow(1.0 - pNdotV, 4.4);
+             vec3 pReflCol = mix(uSkySheen, uHorizonColor, smoothstep(0.15, 0.85, 1.0 - pNdotV));
+             outgoingLight += pReflCol * pFresnel * (0.12 + 0.58 * pPuddle) * uRainWet;
+             vec3 pH = normalize(normalize(uSunDir) + pV);
+             float pNdotH = max(dot(pN, pH), 0.0);
+             float pSpecBroad = pow(pNdotH, 24.0) * (0.28 + 0.22 * pWetRim);
+             float pSpecTight = pow(pNdotH, 112.0) * (1.25 * pPuddle);
+             vec3 pGlintCol = mix(uHorizonColor, vec3(1.0), 0.45);
+             outgoingLight += pGlintCol * (pSpecBroad + pSpecTight) * uWetSheenStrength * uRainWet;
            }
            #include <opaque_fragment>`
         );
@@ -2119,14 +2245,15 @@ export class WeatherSystem {
     }
 
     const d = cfg.shadowFrustumHalf;
+    const depthPad = cfg.shadowDepthPad || 1.85;
     const sunPos = this._currentSunPos || [-440, 108, -90];
     const sunDist = Math.hypot(sunPos[0], sunPos[1], sunPos[2]);
     this.sun.shadow.camera.left = -d;
     this.sun.shadow.camera.right = d;
     this.sun.shadow.camera.top = d;
     this.sun.shadow.camera.bottom = -d;
-    this.sun.shadow.camera.near = Math.max(40, sunDist - d * 1.9);
-    this.sun.shadow.camera.far = sunDist + d * 1.9;
+    this.sun.shadow.camera.near = Math.max(30, sunDist - d * depthPad);
+    this.sun.shadow.camera.far = Math.max(this.sun.shadow.camera.near + 20, sunDist + d * depthPad);
     this.sun.shadow.camera.updateProjectionMatrix();
 
     this._activeRainCount = Math.max(1, Math.floor(this.rainCount * cfg.particleScale));
@@ -2317,6 +2444,9 @@ export class WeatherSystem {
       this.scene.fog = new THREE.FogExp2(fogColor, fogDensity);
     }
 
+    const weatherShaftScale = this.weather === 'rain' ? 0.08 : (this.weather === 'winter' ? 0.55 : 1.0);
+    const tierShaftScale = this._qualityTier === 'eco' ? 0.65 : 1.0;
+
     // Update sky dome gradient uniforms
     if (this.skyUniforms) {
       this.skyUniforms.uZenithColor.value.copy(zenithColor);
@@ -2326,8 +2456,6 @@ export class WeatherSystem {
       this.skyUniforms.uSunDir.value.copy(this._sunDir);
       this.skyUniforms.uSunGlowColor.value.copy(sunGlowColor);
       this.skyUniforms.uSunGlowStrength.value = sunGlowStrength;
-      const weatherShaftScale = this.weather === 'rain' ? 0.08 : (this.weather === 'winter' ? 0.55 : 1.0);
-      const tierShaftScale = this._qualityTier === 'eco' ? 0.65 : 1.0;
       this.skyUniforms.uSunShaftStrength.value = Math.max(goldenPeak, daySubtle * 0.08) * weatherShaftScale * tierShaftScale * 0.45;
       this.skyUniforms.uHorizonWarmth.value = Math.max(goldenPeak, daySubtle * 0.06) * weatherShaftScale * tierShaftScale * 0.55;
       this.skyUniforms.uAntiSolarStrength.value = this.weather === 'clear' ? antiSolarStrength : 0.0;
@@ -2363,24 +2491,35 @@ export class WeatherSystem {
       }
     }
 
-    // Dynamically tighten directional shadow depth bounds around sun distance
+    // Dynamically tighten directional shadow depth bounds around sun distance per quality tier
     const frustumHalf = this._shadowFrustumHalf || WEATHER_QUALITY_TIERS.med.shadowFrustumHalf;
+    const depthPad = qCfg.shadowDepthPad || 1.85;
     const sunDist = Math.hypot(sunPos[0], sunPos[1], sunPos[2]);
-    this.sun.shadow.camera.near = Math.max(40, sunDist - frustumHalf * 1.9);
-    this.sun.shadow.camera.far = sunDist + frustumHalf * 1.9;
+    this.sun.shadow.camera.near = Math.max(30, sunDist - frustumHalf * depthPad);
+    this.sun.shadow.camera.far = Math.max(this.sun.shadow.camera.near + 20, sunDist + frustumHalf * depthPad);
     this.sun.shadow.camera.updateProjectionMatrix();
 
-    // Texel-proportional & grazing-angle shadow tuning for crisp contact shadows without acne or peter-panning
+    // Per-tier, texel-proportional & grazing-angle shadow tuning for crisp contact shadows without acne or peter-panning
     const sunElev = Math.max(0, Math.min(1, this._sunDir.y));
     const grazingFactor = 1.0 - smoothstep01((sunElev - 0.12) / 0.36);
-    const texelSize = (2 * frustumHalf) / (this.sun.shadow.mapSize.x || 1024);
+    const mapSize = this.sun.shadow.mapSize.x || 1024;
+    const texelSize = (2 * frustumHalf) / mapSize;
     const baseShadowRadius = (this.weather === 'rain' || this.weather === 'winter') ? 2.6 : shadowRadius;
+    const biasScale = qCfg.shadowBiasScale ?? 1.0;
+    const normalBiasScale = qCfg.shadowNormalBiasScale ?? 1.0;
+    const maxNormalBias = this._qualityTier === 'high' ? 0.028 : (this._qualityTier === 'eco' ? 0.055 : 0.042);
 
     this.sun.color.copy(sunColor);
     this.sun.intensity = sunIntensity;
-    this.sun.shadow.bias = -(0.00018 + grazingFactor * 0.00006);
-    this.sun.shadow.normalBias = Math.min(0.06, texelSize * (0.13 + grazingFactor * 0.08));
+    this.sun.shadow.bias = -(0.00018 + grazingFactor * 0.00006) * biasScale;
+    this.sun.shadow.normalBias = Math.min(maxNormalBias, texelSize * (0.13 + grazingFactor * 0.08) * normalBiasScale);
     this.sun.shadow.radius = baseShadowRadius + grazingFactor * 0.35;
+    this._shadowStats.mapSize = mapSize;
+    this._shadowStats.frustumHalf = frustumHalf;
+    this._shadowStats.texelSize = texelSize;
+    this._shadowStats.bias = this.sun.shadow.bias;
+    this._shadowStats.normalBias = this.sun.shadow.normalBias;
+    this._shadowStats.radius = this.sun.shadow.radius;
     this.hemi.color.copy(hemiSky);
     this.hemi.groundColor.copy(hemiGround);
     this.hemi.intensity = hemiIntensity;
@@ -2438,27 +2577,37 @@ export class WeatherSystem {
       this.sunDisc.renderOrder = isNight ? -4 : -6;
       this.sunDisc.scale.setScalar(lerpNum(a.discScale, b.discScale, t));
       lerpColorHex(a.discColor, b.discColor, t, this.sunDiscMat.color);
+      const lowSunExtinct = goldenPeak * (1.0 - mw.nightW) * (1.0 - handoffDip) * (clearWeather ? 0.34 : (rainWeather ? 0.10 : 0.22));
+      if (lowSunExtinct > 0.001) {
+        this.sunDiscMat.color.lerp(this._cTmp.set('#ff8f4a'), lowSunExtinct);
+      }
       const baseDiscOp = rainWeather
         ? (0.30 * (1.0 - mw.nightW) + 0.28 * mw.nightW)
         : (1.0 * (1.0 - mw.nightW) + 0.96 * mw.nightW);
       this.sunDiscMat.opacity = baseDiscOp * (1.0 - 0.55 * handoffDip);
 
+      const goldenHaloScale = goldenPeak * (1.0 - mw.nightW) * (1.0 - handoffDip) * weatherShaftScale * tierShaftScale;
       lerpColorHex(a.innerHaloColor, b.innerHaloColor, t, this.sunInnerHaloMat.color);
       const innerBase = lerpNum(a.innerHaloOpacity, b.innerHaloOpacity, t);
       this.sunInnerHaloMat.opacity = (clearWeather ? innerBase : (rainWeather ? innerBase * 0.24 : innerBase * 0.60)) * (1.0 - 0.45 * handoffDip);
+      const innerScale = 210 + goldenHaloScale * 68;
+      this.sunInnerHalo.scale.set(innerScale, innerScale, 1);
 
       lerpColorHex(a.outerHaloColor, b.outerHaloColor, t, this.sunHaloMat.color);
       const outerBase = lerpNum(a.outerHaloOpacity, b.outerHaloOpacity, t);
       this.sunHaloMat.opacity = (clearWeather ? outerBase : (rainWeather ? outerBase * 0.22 : outerBase * 0.54)) * (1.0 - 0.45 * handoffDip);
 
       if (this.sunStreakHalo && this.sunStreakHaloMat) {
-        const streakFactor = goldenPeak * (1.0 - mw.nightW);
-        const streakWeather = clearWeather ? 1.0 : (rainWeather ? 0.12 : 0.58);
-        const streakOpacity = streakFactor * streakWeather * 0.62;
+        const streakFactor = goldenPeak * (1.0 - mw.nightW) * (1.0 - handoffDip);
+        const streakOpacity = streakFactor * weatherShaftScale * tierShaftScale * 0.58;
         this.sunStreakHalo.visible = streakOpacity > 0.01;
         this.sunStreakHaloMat.color.copy(sunGlowColor);
         this.sunStreakHaloMat.opacity = streakOpacity;
-        this.sunStreakHalo.scale.set(540 + streakFactor * 360, 88 + streakFactor * 42, 1);
+        this.sunStreakHalo.scale.set(
+          520 + streakFactor * weatherShaftScale * 340,
+          84 + streakFactor * weatherShaftScale * 40,
+          1
+        );
       }
     }
 
@@ -2518,11 +2667,12 @@ export class WeatherSystem {
     // Smooth dynamic rain wetness state (snap on initial apply or winter; soak/evaporate in update())
     this._targetRainWetness = this.weather === 'rain' ? 1.0 : 0.0;
     this._rainActive = this.weather === 'rain' ? 1.0 : 0.0;
+    const isInitialApply = !this._initialApplyDone;
     if (effectiveSeason === 'winter' || this.weather === 'winter') {
       this._rainWetness = 0;
       this._targetRainWetness = 0;
       this._rainActive = 0;
-    } else if (!this._initialApplyDone) {
+    } else if (isInitialApply) {
       this._rainWetness = this._targetRainWetness;
     }
     this._initialApplyDone = true;
@@ -2595,7 +2745,7 @@ export class WeatherSystem {
     }
     this._lightFrame = 0;
     this._updateEnvironment(null, finalizeEnv);
-    this._applyExposure();
+    this._applyExposure(isInitialApply);
 
     // Flag shadow map update directly so continuous Time-of-Day scrubbing rotates shadows smoothly
     const r = this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
@@ -2675,6 +2825,34 @@ export class WeatherSystem {
       const targetDensity = this._baseFogDensity * this._fogAltitudeScale();
       const fogDamp = 1 - Math.exp(-4.5 * Math.min(dt, 0.1));
       this.scene.fog.density += (targetDensity - this.scene.fog.density) * fogDamp;
+    }
+
+    // Dynamic eye-adaptation exposure ramping (gorge shadow lift + overlook compression)
+    const clampedDt = Math.min(Math.max(Number.isFinite(dt) ? dt : 0, 0), 0.1);
+    const rawGorgeFactor = this._computeGorgeFactor(playerPos, terrainGroundY);
+    const gorgeDamp = 1 - Math.exp(-3.2 * clampedDt);
+    this._gorgeFactor += (rawGorgeFactor - this._gorgeFactor) * gorgeDamp;
+    if (!Number.isFinite(this._gorgeFactor)) this._gorgeFactor = 0;
+    this._targetExposure = this._computeTargetExposure();
+    if (!this._exposureSnapped || !Number.isFinite(this._adaptedExposure)) {
+      this._adaptedExposure = this._targetExposure;
+      this._exposureSnapped = true;
+    } else {
+      const expDiff = this._targetExposure - this._adaptedExposure;
+      if (Math.abs(expDiff) <= 0.0005) {
+        this._adaptedExposure = this._targetExposure;
+      } else {
+        const adaptRate = expDiff > 0 ? 0.85 : 1.35;
+        this._adaptedExposure += expDiff * (1 - Math.exp(-adaptRate * clampedDt));
+      }
+    }
+    this._adaptedExposure = Number.isFinite(this._adaptedExposure)
+      ? Math.max(0.90, Math.min(1.24, this._adaptedExposure))
+      : 1.06;
+    const expRenderer = this._renderer || (typeof window !== 'undefined' ? window.__CORNELL__?.renderer : null);
+    if (expRenderer) {
+      this._renderer = expRenderer;
+      expRenderer.toneMappingExposure = this._adaptedExposure;
     }
     if (this._renderer) {
       const dpr = this._renderer.getPixelRatio();

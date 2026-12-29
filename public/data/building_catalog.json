@@ -273,6 +273,7 @@
   "Anabel Taylor Hall": {
     "hasButtresses": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "hasVestibule": true,
@@ -353,6 +354,7 @@
   "Baker Tower": {
     "hasButtresses": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "Baker Tower",
@@ -369,6 +371,7 @@
   "Balch Hall": {
     "hasButtresses": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "Balch Hall",
@@ -558,6 +561,7 @@
     "hasButtresses": true,
     "hasChimneys": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "Boldt Hall",
@@ -1251,6 +1255,7 @@
     "hasButtresses": true,
     "hasChimneys": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "Founders Hall",
@@ -1673,7 +1678,7 @@
     "trimColor": "#d2cab9",
     "wallColor": "#964d3c",
     "windowStyle": "midcentury_ribbon",
-    "interiorPalette": "dorm",
+    "interiorPalette": "studio",
     "weathering": 0.48
   },
   "Kahin Center": {
@@ -1793,7 +1798,7 @@
     "trimColor": "#383b40",
     "wallColor": "#6b6862",
     "windowStyle": "windowless",
-    "interiorPalette": "academic",
+    "interiorPalette": "studio",
     "weathering": 0.5
   },
   "Kimball Hall": {
@@ -1903,7 +1908,7 @@
     "trimColor": "#dfd6c4",
     "wallColor": "#94493b",
     "windowStyle": "roman_arched",
-    "interiorPalette": "historic",
+    "interiorPalette": "studio",
     "weathering": 0.89
   },
   "Little Rice Hall": {
@@ -1924,6 +1929,7 @@
     "hasButtresses": true,
     "hasChimneys": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": true,
     "hasQuoins": true,
     "name": "Llenroc",
@@ -1985,6 +1991,7 @@
     "hasButtresses": true,
     "hasChimneys": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "Lyon Hall",
@@ -2187,7 +2194,7 @@
     "trimColor": "#2f353d",
     "wallColor": "#c2c7ce",
     "windowStyle": "modern_curtain",
-    "interiorPalette": "academic",
+    "interiorPalette": "studio",
     "weathering": 0.26
   },
   "Morrill Hall": {
@@ -2239,6 +2246,7 @@
   "Myron Taylor Hall": {
     "hasButtresses": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "hasVestibule": true,
@@ -2286,6 +2294,7 @@
     "hasButtresses": true,
     "hasChimneys": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "North Baker Hall",
@@ -2372,7 +2381,7 @@
     "trimColor": "#e2d9c8",
     "wallColor": "#994639",
     "windowStyle": "roman_arched",
-    "interiorPalette": "historic",
+    "interiorPalette": "studio",
     "weathering": 0.89
   },
   "Phi Delta Theta Fraternity": {
@@ -2559,7 +2568,7 @@
     "trimColor": "#2f343c",
     "wallColor": "#c8a86b",
     "windowStyle": "modern_panel",
-    "interiorPalette": "historic",
+    "interiorPalette": "studio",
     "weathering": 0.77
   },
   "Rice Hall": {
@@ -2581,6 +2590,7 @@
   "Risley Hall": {
     "hasChimneys": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "Risley Hall",
@@ -2688,6 +2698,7 @@
   "Sage Hall": {
     "hasButtresses": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "hasVestibule": true,
@@ -2790,7 +2801,7 @@
     "trimColor": "#f0ece2",
     "wallColor": "#e4dfd4",
     "windowStyle": "classical_tall",
-    "interiorPalette": "academic",
+    "interiorPalette": "studio",
     "weathering": 0.38
   },
   "Seal & Serpent Society": {
@@ -2851,7 +2862,7 @@
     "trimColor": "#d8d2c4",
     "wallColor": "#8a877d",
     "windowStyle": "roman_arched",
-    "interiorPalette": "historic",
+    "interiorPalette": "studio",
     "weathering": 0.89
   },
   "Sigma Alpha Epsilon Fraternity": {
@@ -2969,6 +2980,7 @@
     "hasButtresses": true,
     "hasChimneys": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "South Baker Hall",
@@ -3133,7 +3145,7 @@
     "trimColor": "#dcd4c4",
     "wallColor": "#9c4637",
     "windowStyle": "brick_punched",
-    "interiorPalette": "academic",
+    "interiorPalette": "studio",
     "weathering": 0.24
   },
   "The Statler Hotel": {
@@ -3473,6 +3485,7 @@
   "Willard Straight Hall": {
     "hasButtresses": true,
     "hasDormers": true,
+    "hasIvy": true,
     "hasPortico": false,
     "hasQuoins": true,
     "name": "Willard Straight Hall",

@@ -149,6 +149,66 @@ const CAMPUS_MURMUR_ANCHORS = [
   [-28, 124], // Ho Plaza
   [10, -115], // Arts Quad
 ];
+const CANOPY_ANCHORS = [
+  [10, -135],   // Arts Quad elms
+  [560, -75],   // Ag Quad canopy
+  [545, -345],  // Beebe Lake wooded trail
+  [125, 360],   // Engineering Quad trees
+  [-185, 55],   // Libe Slope pines
+  [795, -370],  // Cornell Botanic Gardens
+];
+// Major campus bridges: [cx, cz, halfW, halfL]
+const CAMPUS_BRIDGES = [
+  [-25, -435, 10, 26],     // Fall Creek Suspension Bridge
+  [195, -425, 12, 30],     // Thurston Ave Bridge
+  [434, -432, 20, 10],     // Triphammer Footbridge
+  [575, -410, 12, 24],     // Sackett Footbridge (Beebe Lake landmark)
+  [830, -377, 12, 28],     // Sackett Footbridge (east Beebe channel)
+  [-411, 524, 14, 38],     // Stone Arch / Stewart Ave Cascadilla Bridge
+  [-135, 635, 12, 20],     // Cascadilla Gorge Bridge
+  [-53.35, 541.8, 11, 26], // College Ave Bridge
+];
+// Bluestone walkway rectangles: [minX, maxX, minZ, maxZ]
+const BLUESTONE_ZONES = [
+  [-56, -8, 60, 215],     // Ho Plaza
+  [-65, 55, 15, 70],      // McGraw / Uris / Olin Library terrace
+  [-48, -14, -235, -30],  // Arts Quad Stone Row walkway
+  [44, 72, -235, -30],    // Arts Quad Goldwin Smith / Klarman walkway
+];
+// Arts Quad diagonal bluestone paths: [x0, z0, x1, z1, halfWidth]
+const BLUESTONE_SEGMENTS = [
+  [-18, -42, 46, -185, 4.5],
+  [46, -65, -18, -195, 4.5],
+];
+// Major campus road corridors: [x0, z0, x1, z1, halfWidth]
+const ROAD_SEGMENTS = [
+  [-50, 20, -50, 260, 7.5],     // Central Ave (north)
+  [-50, 260, -110, 565, 7.5],   // Central Ave (south)
+  [148, -315, 160, 315, 8.0],   // East Ave / Feeney Way
+  [155, 46, 760, 46, 8.0],      // Tower Rd
+  [160, 310, 440, 306, 8.0],    // Campus Rd (east-west)
+  [396, 190, 435, 306, 8.0],    // Campus Rd / Garden Ave bend
+  [185, -525, 465, -522, 8.0],  // Thurston Ave
+  [195, -455, 248, -525, 7.5],  // Thurston Ave bridge approach
+  [-135, 565, -82, 690, 8.0],   // College Ave
+];
+
+function pointNearSegment2D(px, pz, x0, z0, x1, z1, radius) {
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  const len2 = dx * dx + dz * dz;
+  if (len2 < 1e-6) {
+    const ex = px - x0;
+    const ez = pz - z0;
+    return ex * ex + ez * ez <= radius * radius;
+  }
+  let t = ((px - x0) * dx + (pz - z0) * dz) / len2;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const qx = px - (x0 + dx * t);
+  const qz = pz - (z0 + dz * t);
+  return qx * qx + qz * qz <= radius * radius;
+}
 
 export class AudioEngine {
   constructor() {
@@ -175,6 +235,14 @@ export class AudioEngine {
     this.townFilter = null;
     this.murmurGain = null;
     this.murmurFilter = null;
+    this.leafRustleGain = null;
+    this.leafRustleFilter = null;
+    this._lastLeafRustleTarget = 0;
+    this._surfCacheQX = NaN;
+    this._surfCacheQZ = NaN;
+    this._surfCacheSeason = '';
+    this._surfCacheWeather = '';
+    this._surfCacheResult = 'grass';
     this.chimeEchoIn = null;
     this.vehOsc = null;
     this.vehFilter = null;
@@ -202,6 +270,7 @@ export class AudioEngine {
     this._hawkTimer = 12 + Math.random() * 15;
     this._soundscapeState = {
       activeZone: 'campus',
+      lastSurface: 'grass',
       weights: {
         gorge: 0,
         lake: 0,
@@ -387,6 +456,19 @@ export class AudioEngine {
     murmurSrc.connect(this.murmurFilter).connect(this.murmurGain).connect(this.masterGain);
     murmurSrc.start();
 
+    // 4e. Seasonal wind-in-leaves canopy rustle bus (2100-3400 Hz bandpass from shared _noiseBuf, 0 per-frame allocs)
+    const leafSrc = this.ctx.createBufferSource();
+    leafSrc.buffer = buf;
+    leafSrc.loop = true;
+    this.leafRustleFilter = this.ctx.createBiquadFilter();
+    this.leafRustleFilter.type = 'bandpass';
+    this.leafRustleFilter.frequency.value = 2650;
+    this.leafRustleFilter.Q.value = 1.25;
+    this.leafRustleGain = this.ctx.createGain();
+    this.leafRustleGain.gain.value = 0;
+    leafSrc.connect(this.leafRustleFilter).connect(this.leafRustleGain).connect(this.masterGain);
+    leafSrc.start();
+
     // 5. Reusable McGraw Tower acoustic echo bus (0.26s delay + 1800Hz lowpass + 0.28 feedback)
     this.chimeEchoIn = this.ctx.createGain();
     this.chimeEchoIn.gain.value = 1.0;
@@ -549,6 +631,7 @@ export class AudioEngine {
         if (this.lakeGain) this._smoothParam(this.lakeGain.gain, 0, now, 0.04);
         if (this.townGain) this._smoothParam(this.townGain.gain, 0, now, 0.04);
         if (this.murmurGain) this._smoothParam(this.murmurGain.gain, 0, now, 0.04);
+        if (this.leafRustleGain) this._smoothParam(this.leafRustleGain.gain, 0, now, 0.04);
         if (this.rainGain) this._smoothParam(this.rainGain.gain, 0, now, 0.04);
         if (this.rainPatterGain) this._smoothParam(this.rainPatterGain.gain, 0, now, 0.04);
       } else {
@@ -565,6 +648,9 @@ export class AudioEngine {
         if (this.townGain) {
           const tw = this._soundscapeState.weights.collegetown;
           this._smoothParam(this.townGain.gain, Math.min(0.026, 0.026 * tw), now, 0.18);
+        }
+        if (this.leafRustleGain) {
+          this._smoothParam(this.leafRustleGain.gain, this._lastLeafRustleTarget, now, 0.18);
         }
         this._gorgeCheckAccum = 0.25;
         this._applyWindBus(now);
@@ -1245,6 +1331,34 @@ export class AudioEngine {
         }
       }
 
+      // Seasonal wind-in-leaves canopy rustle near tree canopies & campus quads
+      if (this.leafRustleGain) {
+        const weatherType = cornell?.weather?.weather || 'clear';
+        const rainAtten = weatherType === 'rain' ? 0.12 : Math.max(0.12, 1 - this._rainLevel * 2.4);
+        let canopyMinDist = Infinity;
+        for (let i = 0; i < CANOPY_ANCHORS.length; i++) {
+          const d = Math.hypot(playerPos.x - CANOPY_ANCHORS[i][0], playerPos.z - CANOPY_ANCHORS[i][1]);
+          if (d < canopyMinDist) canopyMinDist = d;
+        }
+        let canopyWeight = 0;
+        if (canopyMinDist < 175) {
+          const horiz = 1 - canopyMinDist / 175;
+          canopyWeight = horiz * horiz;
+        }
+        const foliageWeight = season === 'autumn' ? 1.15 : (season === 'spring' ? 0.9 : 0.18);
+        const canopyAltAtten = 1 / (1 + altAboveGround / 22);
+        const gustNorm = 0.5 + 0.5 * Math.sin(this._breezePhase * 1.15 + 0.4) * (0.72 + 0.28 * Math.sin(this._breezePhase * 2.15 + 1.3));
+        const breezeMult = 0.52 + 0.48 * gustNorm;
+        const combinedProx = Math.max(quadWeight, canopyWeight * canopyAltAtten);
+        const targetLeaf = Math.min(0.017, 0.0145 * combinedProx * foliageWeight * breezeMult * rainAtten * canopyAltAtten);
+        this._lastLeafRustleTarget = targetLeaf;
+        this._smoothParam(this.leafRustleGain.gain, targetLeaf, nowCtx, 0.36);
+        if (this.leafRustleFilter) {
+          const leafFreq = 2100 + 1300 * gustNorm; // 2100-3400 Hz seasonal canopy shimmer
+          this._smoothParam(this.leafRustleFilter.frequency, leafFreq, nowCtx, 0.32);
+        }
+      }
+
       const st = this._soundscapeState;
       st.weights.gorge = gorgeWeight;
       st.weights.lake = effectiveLakeWeight;
@@ -1322,7 +1436,81 @@ export class AudioEngine {
     }
   }
 
+  classifySurface(x, z) {
+    const px = Number.isFinite(x) ? x : 0;
+    const pz = Number.isFinite(z) ? z : 0;
+    const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
+    const weatherType = cornell?.weather?.weather || 'clear';
+    const season = this._getEffectiveSeason();
+    const qx = Math.round(px * 2);
+    const qz = Math.round(pz * 2);
+    if (
+      qx === this._surfCacheQX &&
+      qz === this._surfCacheQZ &&
+      season === this._surfCacheSeason &&
+      weatherType === this._surfCacheWeather
+    ) {
+      return this._surfCacheResult;
+    }
+
+    let surface = 'grass';
+    if (weatherType === 'winter' || season === 'winter') {
+      surface = 'snow';
+    } else {
+      let matched = false;
+      for (let i = 0; i < CAMPUS_BRIDGES.length; i++) {
+        const b = CAMPUS_BRIDGES[i];
+        if (Math.abs(px - b[0]) <= b[2] && Math.abs(pz - b[1]) <= b[3]) {
+          surface = 'bridge';
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        for (let i = 0; i < BLUESTONE_ZONES.length; i++) {
+          const zBox = BLUESTONE_ZONES[i];
+          if (px >= zBox[0] && px <= zBox[1] && pz >= zBox[2] && pz <= zBox[3]) {
+            surface = 'bluestone';
+            matched = true;
+            break;
+          }
+        }
+      }
+      if (!matched) {
+        for (let i = 0; i < BLUESTONE_SEGMENTS.length; i++) {
+          const s = BLUESTONE_SEGMENTS[i];
+          if (pointNearSegment2D(px, pz, s[0], s[1], s[2], s[3], s[4])) {
+            surface = 'bluestone';
+            matched = true;
+            break;
+          }
+        }
+      }
+      if (!matched) {
+        for (let i = 0; i < ROAD_SEGMENTS.length; i++) {
+          const r = ROAD_SEGMENTS[i];
+          if (pointNearSegment2D(px, pz, r[0], r[1], r[2], r[3], r[4])) {
+            surface = 'road';
+            break;
+          }
+        }
+      }
+    }
+
+    this._surfCacheQX = qx;
+    this._surfCacheQZ = qz;
+    this._surfCacheSeason = season;
+    this._surfCacheWeather = weatherType;
+    this._surfCacheResult = surface;
+    return surface;
+  }
+
   playFootstep(isSprint = false, isFirstPerson = false) {
+    const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
+    const pPos = cornell?.player?.pos;
+    const surface = this.classifySurface(pPos ? pPos.x : 0, pPos ? pPos.z : 0);
+    this._soundscapeState.lastSurface = surface;
+
     if (!this.ctx || this.ctx.state !== 'running' || !this.enabled || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const parity = this._stepParity;
@@ -1330,92 +1518,160 @@ export class AudioEngine {
     const parityMult = parity === 0 ? 1.06 : 0.94;
     const variance = parityMult * (0.95 + Math.random() * 0.10);
     const vol = isSprint ? 0.075 : 0.045;
-    const cornell = typeof window !== 'undefined' ? window.__CORNELL__ : null;
     const weatherType = cornell?.weather?.weather || 'clear';
     const season = this._getEffectiveSeason();
-    const isSnow = weatherType === 'winter' || season === 'winter';
+    const isSnow = surface === 'snow';
     const isRain = !isSnow && (weatherType === 'rain' || this._rainLevel >= 0.15);
+    const fpMult = isFirstPerson ? 1.10 : 1.0;
 
-    const heelVol = (isFirstPerson ? vol * 1.10 : vol) * (isSnow ? 0.65 : (isRain ? 0.85 : 1.0));
-    const heelFreqBase = (isSprint ? 120 : 102) * (isFirstPerson ? 0.95 : 1.0) * (isSnow ? 0.88 : 1.0);
+    // Surface-specific heel impact synthesis
+    let heelVol = vol * fpMult;
+    let heelStartHz = isSprint ? 120 : 102;
+    let heelEndHz = isFirstPerson ? 48 : 52;
+    let heelDur = 0.058;
+    let heelType = 'sine';
 
-    // Soft low-end heel thump
+    if (surface === 'snow') {
+      heelVol *= 0.62;
+      heelStartHz = (isSprint ? 96 : 84) * (isFirstPerson ? 0.95 : 1.0);
+      heelEndHz = 42;
+      heelDur = 0.068;
+    } else if (surface === 'bridge') {
+      heelVol *= 1.05;
+      heelStartHz = (isSprint ? 168 : 148) * (isFirstPerson ? 0.96 : 1.0);
+      heelEndHz = 88;
+      heelDur = 0.088;
+      heelType = 'triangle';
+    } else if (surface === 'bluestone') {
+      heelVol *= 0.96;
+      heelStartHz = (isSprint ? 195 : 170) * (isFirstPerson ? 0.96 : 1.0);
+      heelEndHz = 76;
+      heelDur = 0.038;
+    } else if (surface === 'road') {
+      heelVol *= 1.0;
+      heelStartHz = (isSprint ? 138 : 118) * (isFirstPerson ? 0.95 : 1.0);
+      heelEndHz = 56;
+      heelDur = 0.048;
+    } else {
+      // grass
+      heelVol *= 0.78;
+      heelStartHz = (isSprint ? 98 : 86) * (isFirstPerson ? 0.94 : 1.0);
+      heelEndHz = 44;
+      heelDur = 0.062;
+    }
+    if (isRain) heelVol *= 0.88;
+
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(heelFreqBase * variance, now);
-    osc.frequency.exponentialRampToValueAtTime(isFirstPerson ? 48 : 52, now + 0.055);
+    osc.type = heelType;
+    osc.frequency.setValueAtTime(heelStartHz * variance, now);
+    osc.frequency.exponentialRampToValueAtTime(heelEndHz, now + heelDur * 0.9);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(heelVol, now + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(heelVol, now + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + heelDur);
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.065);
+    osc.stop(now + heelDur + 0.008);
 
-    // Filtered gravel / crunchy snow / damp rain shoe scuff burst
+    // Hollow wooden deck resonance overtone for bridges
+    if (surface === 'bridge') {
+      const deckOsc = this.ctx.createOscillator();
+      const deckG = this.ctx.createGain();
+      deckOsc.type = 'sine';
+      deckOsc.frequency.setValueAtTime((isSprint ? 295 : 265) * variance, now);
+      deckOsc.frequency.exponentialRampToValueAtTime(170, now + 0.075);
+      deckG.gain.setValueAtTime(0.0001, now);
+      deckG.gain.exponentialRampToValueAtTime(vol * 0.42, now + 0.006);
+      deckG.gain.exponentialRampToValueAtTime(0.0001, now + 0.082);
+      deckOsc.connect(deckG).connect(this.masterGain);
+      deckOsc.start(now);
+      deckOsc.stop(now + 0.09);
+    }
+
+    // Surface-specific scuff / transient noise layer
     if (this._noiseBuf) {
       const src = this.ctx.createBufferSource();
       src.buffer = this._noiseBuf;
       const filt = this.ctx.createBiquadFilter();
       const ng = this.ctx.createGain();
-      if (isSnow) {
-        filt.type = 'bandpass';
-        const snowFreq = (isSprint ? 2250 : 1950) * variance;
-        filt.frequency.setValueAtTime(snowFreq, now);
-        filt.Q.value = 1.75;
-        ng.gain.setValueAtTime(0.0001, now);
-        ng.gain.exponentialRampToValueAtTime(vol * 0.78, now + 0.012);
-        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.072);
-        src.connect(filt).connect(ng).connect(this.masterGain);
-        src.start(now, Math.random() * 1.5, 0.08);
-      } else if (isRain) {
-        filt.type = 'lowpass';
-        const dampFreq = (isSprint ? 760 : 610) * variance;
-        filt.frequency.setValueAtTime(dampFreq, now);
-        ng.gain.setValueAtTime(0.0001, now);
-        ng.gain.exponentialRampToValueAtTime(vol * 0.58, now + 0.009);
-        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
-        src.connect(filt).connect(ng).connect(this.masterGain);
-        src.start(now, Math.random() * 1.5, 0.065);
-      } else {
-        filt.type = 'bandpass';
-        const zone = this._soundscapeState?.activeZone || 'campus';
-        let zoneBase = isSprint ? 920 : 720;
-        let zoneQ = isFirstPerson ? 1.15 : 1.4;
-        if (zone === 'quad') {
-          zoneBase = isSprint ? 610 : 540;
-          zoneQ = 1.05;
-        } else if (zone === 'collegetown') {
-          zoneBase = isSprint ? 1140 : 1010;
-          zoneQ = 1.7;
-        } else if (zone === 'lake' || zone === 'gorge') {
-          zoneBase = isSprint ? 880 : 790;
-          zoneQ = 1.35;
-        }
-        const scuffBase = zoneBase * (isFirstPerson ? 0.92 : 1.0);
-        filt.frequency.setValueAtTime(scuffBase * variance, now);
-        filt.Q.value = zoneQ;
-        ng.gain.setValueAtTime(0.0001, now);
-        ng.gain.exponentialRampToValueAtTime(vol * 0.7, now + 0.008);
-        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
-        src.connect(filt).connect(ng).connect(this.masterGain);
-        src.start(now, Math.random() * 1.5, 0.06);
 
-        // Subtle autumn dry-leaf crunch shimmer on quad/campus paths
-        if (season === 'autumn' && (zone === 'quad' || zone === 'campus')) {
+      if (surface === 'snow') {
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime((isSprint ? 2320 : 1980) * variance, now);
+        filt.Q.value = 2.05;
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.80, now + 0.012);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.076);
+        src.connect(filt).connect(ng).connect(this.masterGain);
+        src.start(now, Math.random() * 1.5, 0.085);
+      } else if (surface === 'bridge') {
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime((isSprint ? 680 : 540) * variance, now);
+        filt.Q.value = 1.65;
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.62, now + 0.007);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.062);
+        src.connect(filt).connect(ng).connect(this.masterGain);
+        src.start(now, Math.random() * 1.5, 0.07);
+      } else if (surface === 'bluestone') {
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime((isSprint ? 1860 : 1580) * variance, now);
+        filt.Q.value = 2.0;
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.74, now + 0.004);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
+        src.connect(filt).connect(ng).connect(this.masterGain);
+        src.start(now, Math.random() * 1.5, 0.046);
+      } else if (surface === 'road') {
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime((isSprint ? 1240 : 1040) * variance, now);
+        filt.Q.value = 1.5;
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.68, now + 0.006);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
+        src.connect(filt).connect(ng).connect(this.masterGain);
+        src.start(now, Math.random() * 1.5, 0.056);
+      } else {
+        // grass soft turf brush
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime((isSprint ? 600 : 490) * variance, now);
+        filt.Q.value = 0.85;
+        ng.gain.setValueAtTime(0.0001, now);
+        ng.gain.exponentialRampToValueAtTime(vol * 0.64, now + 0.01);
+        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.062);
+        src.connect(filt).connect(ng).connect(this.masterGain);
+        src.start(now, Math.random() * 1.5, 0.07);
+
+        // Subtle autumn dry-leaf crunch shimmer on grass/quad lawns
+        if (season === 'autumn' && !isRain) {
           const leafSrc = this.ctx.createBufferSource();
           leafSrc.buffer = this._noiseBuf;
           const leafBp = this.ctx.createBiquadFilter();
           leafBp.type = 'bandpass';
-          leafBp.frequency.setValueAtTime((3350 + Math.random() * 900) * parityMult, now);
+          leafBp.frequency.setValueAtTime((3350 + Math.random() * 850) * parityMult, now);
           leafBp.Q.value = 2.2;
           const lg = this.ctx.createGain();
           lg.gain.setValueAtTime(0.0001, now);
-          lg.gain.exponentialRampToValueAtTime(vol * 0.24, now + 0.005);
-          lg.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+          lg.gain.exponentialRampToValueAtTime(vol * 0.26, now + 0.005);
+          lg.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
           leafSrc.connect(leafBp).connect(lg).connect(this.masterGain);
-          leafSrc.start(now, Math.random() * 1.5, 0.045);
+          leafSrc.start(now, Math.random() * 1.5, 0.046);
         }
+      }
+
+      // Subtle wet rain-splash sheen on non-snow surfaces during rain
+      if (isRain) {
+        const wetSrc = this.ctx.createBufferSource();
+        wetSrc.buffer = this._noiseBuf;
+        const wetLp = this.ctx.createBiquadFilter();
+        wetLp.type = 'lowpass';
+        wetLp.frequency.setValueAtTime((isSprint ? 880 : 700) * variance, now);
+        const wg = this.ctx.createGain();
+        wg.gain.setValueAtTime(0.0001, now);
+        wg.gain.exponentialRampToValueAtTime(vol * 0.34, now + 0.008);
+        wg.gain.exponentialRampToValueAtTime(0.0001, now + 0.052);
+        wetSrc.connect(wetLp).connect(wg).connect(this.masterGain);
+        wetSrc.start(now, Math.random() * 1.5, 0.06);
       }
 
       // Soft low-level cloth/stride swoosh layer while sprinting

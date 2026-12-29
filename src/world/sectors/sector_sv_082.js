@@ -232,8 +232,8 @@ export function buildSector(ctx) {
     pGroup.position.set(cx, baseY, cz);
     pGroup.rotation.y = yaw;
 
-    // Sunk stone foundation deck (sunk 2.2m so zero floating on slopes)
-    const deckH = 2.75;
+    // Sunk stone foundation deck (sunk 3.2m so zero floating on steep slopes)
+    const deckH = 3.75;
     const deck = new THREE.Mesh(new THREE.BoxGeometry(width, deckH, depth), stoneMat);
     deck.position.set(0, 0.55 - deckH * 0.5, 0);
     deck.castShadow = true;
@@ -386,14 +386,14 @@ export function buildSector(ctx) {
     const sy = getHeight(sx, sz) + 0.15 + s * 0.16;
     addMesh(new THREE.BoxGeometry(2.2, 1.6, 0.45), concreteMat, sx, sy - 0.8, sz, 0, 0, 0);
   }
-  // Iron handrails beside the stone steps
+  // Iron handrails beside the stone steps (posts sunk deep into DEM)
   for (const side of [-1.05, 1.05]) {
     const hx = -43.4 + side;
     const y1 = getHeight(hx, -554.2) + 0.95;
     const y2 = getHeight(hx, -555.9) + 1.65;
     addMesh(new THREE.CylinderGeometry(0.03, 0.03, 2.0, 6), ironMat, hx, (y1 + y2) * 0.5, -555.05, -0.35, 0, 0);
-    addMesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), ironMat, hx, y1 - 0.5, -554.2);
-    addMesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), ironMat, hx, y2 - 0.5, -555.9);
+    addMesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), ironMat, hx, y1 - 1.05, -554.2);
+    addMesh(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), ironMat, hx, y2 - 1.05, -555.9);
   }
 
   // 2b. Southwest Carriage House / Garage (-50.5, -540.6) — visible in 240°
@@ -449,19 +449,19 @@ export function buildSector(ctx) {
     const len = Math.hypot(bx - ax, bz - az);
     const yaw = Math.atan2(bx - ax, bz - az);
     const yTop = getHeight(mx, mz) + 0.72;
-    addMesh(new THREE.BoxGeometry(0.55, 2.4, len + 0.2), stoneMat, mx, yTop - 1.2, mz, 0, yaw, 0);
-    addMesh(new THREE.BoxGeometry(0.64, 0.1, len + 0.24), darkStoneMat, mx, yTop + 0.04, mz, 0, yaw, 0);
+    addMesh(new THREE.BoxGeometry(0.55, 3.4, len + 0.2), stoneMat, mx, yTop - 1.7, mz, 0, yaw, 0);
+    addMesh(new THREE.BoxGeometry(0.64, 0.12, len + 0.24), darkStoneMat, mx, yTop + 0.04, mz, 0, yaw, 0);
   }
 
   // 2e. 316 Fall Creek Dr Tudor Hillside House (-57.4, -517.8, 38m SSW — directly in real_240 & real_300!)
   addBrickChimney(-46.5, -518.4, 15.2, Math.PI * 0.42);
   {
-    // Blue-gray trim bay window projection on south-east corner (matching real_240/real_300)
-    const bx = -47.6;
+    // Blue-gray trim bay window projection flush against east OSM wall (x = -45.2)
+    const bx = -44.9;
     const bz = -513.5;
     const by = getHeight(bx, bz);
-    addMesh(new THREE.BoxGeometry(2.6, 4.6, 1.4), blueTrimMat, bx, by + 1.4, bz, 0, 0.2, 0);
-    addMesh(new THREE.BoxGeometry(2.1, 1.4, 0.12), glassMat, bx + 0.1, by + 2.3, bz + 0.68, 0, 0.2, 0);
+    addMesh(new THREE.BoxGeometry(1.4, 5.2, 2.6), blueTrimMat, bx, by + 1.1, bz, 0, 0.2, 0);
+    addMesh(new THREE.BoxGeometry(0.12, 1.4, 2.1), glassMat, bx + 0.68, by + 2.3, bz - 0.1, 0, 0.2, 0);
     // Gravel pull-off pad in front of 316 Fall Creek Dr (matching real_0/real_300)
     const px = -43.0;
     const pz = -521.0;
@@ -472,15 +472,26 @@ export function buildSector(ctx) {
   // =========================================================================
   // 3. PARKED CARS, TRASH BIN, MAILBOXES & STREET SIGNS (matching Street View)
   // =========================================================================
-  function addParkedCar(x, z, yaw, bodyHex, isSUV = false) {
+  function addParkedCar(x, z, yaw, bodyHex, isSUV = false, lift = 0.04) {
     const car = new THREE.Group();
-    const y = getHeight(x, z);
-    car.position.set(x, y, z);
-    car.rotation.y = yaw;
-
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.32, metalness: 0.55 });
     const len = isSUV ? 4.45 : 4.35;
     const w = isSUV ? 1.88 : 1.78;
+    const halfTrack = w * 0.48;
+    const halfBase = len * 0.31;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const wheelY = (lx, lz) => getHeight(x + lx * cosY + lz * sinY, z - lx * sinY + lz * cosY);
+    const fl = wheelY(-halfTrack, halfBase);
+    const fr = wheelY(halfTrack, halfBase);
+    const rl = wheelY(-halfTrack, -halfBase);
+    const rr = wheelY(halfTrack, -halfBase);
+    car.position.set(x, (fl + fr + rl + rr) * 0.25 + lift, z);
+    car.rotation.order = 'YXZ';
+    car.rotation.y = yaw;
+    car.rotation.x = -Math.atan((fl + fr - rl - rr) / (4 * halfBase));
+    car.rotation.z = Math.atan((fr + rr - fl - rl) / (4 * halfTrack));
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.32, metalness: 0.55 });
     const lowerH = isSUV ? 0.78 : 0.64;
     const cabinH = isSUV ? 0.68 : 0.54;
     const cabinLen = isSUV ? 2.65 : 2.15;

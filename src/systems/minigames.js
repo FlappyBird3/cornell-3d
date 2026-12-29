@@ -12,6 +12,21 @@ const MEDAL_LABELS = { gold: 'GOLD MEDAL', silver: 'SILVER MEDAL', bronze: 'BRON
 const MEDAL_COLORS = { gold: '#f2c14e', silver: '#d7dde5', bronze: '#c98246' };
 const CONFETTI_CAP = 160;
 
+// Static quad study-group table & bench footprints ([x, z, clearanceRadius]) kept clear of beacons & trigger pads
+const STUDY_PROP_EXCLUSIONS = [
+  // Ho Plaza study tables
+  [-22, 146, 2.8], [-38, 134, 2.8], [-38, 154, 2.8], [-28, 166, 2.8],
+  // Arts Quad study tables & benches
+  [44, -108, 2.8], [44, -130, 2.8], [-18, -120, 2.8],
+  [-24, -152, 2.2], [-24, -74, 2.2], [52, -178, 2.2], [52, -74, 2.2],
+  // Engineering Quad study tables & benches (plus table near Gates Hall beacon)
+  [125, 360, 2.8], [135, 378, 2.8], [245, 355, 2.8], [258, 342, 2.8],
+  [131, 340, 2.2], [201, 339, 2.2], [233, 340, 2.2],
+  // Ag Quad study tables & benches
+  [540, -52, 2.8], [585, -80, 2.8], [500, -78, 2.8],
+  [510, -90, 2.2], [578, -90, 2.2], [612, -90, 2.2],
+];
+
 const BADGE_LABELS = {
   'lore-hunter': 'Lore Hunter',
   'lore-master': 'Lore Master',
@@ -474,6 +489,43 @@ export class MinigameManager {
       }
     }
 
+    // Guard ground beacons, Chimes pad & challenge trigger rings against quad study-group bench/table props
+    if (isGround && bridgeY === null) {
+      const PAD_CLEAR = 2.2;
+      for (let pass = 0; pass < 2; pass++) {
+        let shifted = false;
+        for (let i = 0; i < STUDY_PROP_EXCLUSIONS.length; i++) {
+          const [px, pz, pr] = STUDY_PROP_EXCLUSIONS[i];
+          const minSep = pr + PAD_CLEAR;
+          const dx = rx - px;
+          const dz = rz - pz;
+          const dist = Math.hypot(dx, dz);
+          if (dist >= minSep) continue;
+          const baseAng = dist > 1e-4 ? Math.atan2(dz, dx) : 0;
+          const pushDist = minSep + 0.35;
+          let placed = false;
+          for (let k = 0; k < 8; k++) {
+            const ang = baseAng + k * (Math.PI * 0.25);
+            const candX = px + Math.cos(ang) * pushDist;
+            const candZ = pz + Math.sin(ang) * pushDist;
+            if (!this._isPointInsideBuilding(candX, candZ, 1.5)) {
+              rx = candX;
+              rz = candZ;
+              shifted = true;
+              placed = true;
+              break;
+            }
+          }
+          if (!placed) {
+            rx = px + Math.cos(baseAng) * pushDist;
+            rz = pz + Math.sin(baseAng) * pushDist;
+            shifted = true;
+          }
+        }
+        if (!shifted) break;
+      }
+    }
+
     const baseY = bridgeY !== null ? bridgeY : this.terrain.getHeight(rx, rz);
     return { x: rx, y: baseY + (yOffset || 0), z: rz };
   }
@@ -589,9 +641,10 @@ export class MinigameManager {
   }
 
   _buildChimesPad() {
-    const x = -22;
-    const z = 48;
-    const y = this.terrain.getHeight(x, z);
+    const resolved = this._resolveWaypointPos(-22, 48, 0);
+    const x = resolved.x;
+    const z = resolved.z;
+    const y = resolved.y;
     const group = new THREE.Group();
     group.position.set(x, y + 0.09, z);
 

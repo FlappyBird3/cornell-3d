@@ -4,6 +4,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const lambertCache = new WeakMap();
 const bakedLambertCache = new Map();
 
+function hasCustomShaderHook(mat) {
+  if (!mat) return false;
+  return Boolean(
+    mat.userData?.keepWetness ||
+    Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') ||
+    Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey')
+  );
+}
+
 /**
  * Converts matte MeshStandardMaterial (stone, brick, concrete, wood, foliage, roofs)
  * to MeshLambertMaterial — visually indistinguishable for diffuse matte surfaces while
@@ -12,7 +21,7 @@ const bakedLambertCache = new Map();
 function toFastMaterial(mat) {
   if (!mat || !mat.isMeshStandardMaterial) return mat;
   if (mat.userData?.keepPBR || mat.userData?.noFastMatte || mat.toneMapped === false) return mat;
-  if (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile')) return mat;
+  if (hasCustomShaderHook(mat)) return mat;
   const emHex = mat.emissive ? mat.emissive.getHex() : 0;
   const emInt = mat.emissiveIntensity ?? 1;
   if (emHex !== 0 && emInt > 0.01) return mat;
@@ -54,7 +63,8 @@ function toFastMaterial(mat) {
 
 function canBakeColor(mat, geometry, obj) {
   if (!mat) return false;
-  if (mat.toneMapped === false || mat.userData?.keepPBR || obj?.userData?.keepPBR) return false;
+  if (mat.toneMapped === false || mat.userData?.keepPBR || obj?.userData?.keepPBR || obj?.userData?.keepWetness) return false;
+  if (hasCustomShaderHook(mat)) return false;
   const isLambert = mat.isMeshLambertMaterial;
   const isStandard = mat.type === 'MeshStandardMaterial';
   if (!isLambert && !isStandard) return false;
@@ -70,7 +80,6 @@ function canBakeColor(mat, geometry, obj) {
   )) {
     return false;
   }
-  if (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile')) return false;
   if (mat.userData?.noBake || obj?.userData?.noBake) return false;
   if (mat.map || mat.alphaMap || mat.emissiveMap) return false;
   if (mat.transparent) return false;
@@ -376,6 +385,7 @@ export function optimizeStaticGroup(
   let chunksCreated = 0;
   let hiddenSkipped = 0;
   let colorBaked = 0;
+  let customShaderPreserved = 0;
 
   rootGroup.traverse((obj) => {
     if (obj.isInstancedMesh) {
@@ -404,7 +414,9 @@ export function optimizeStaticGroup(
             obj.computeBoundingBox();
           } catch { /* ignore */ }
         }
-        if (
+        if (obj.material && !Array.isArray(obj.material) && hasCustomShaderHook(obj.material)) {
+          customShaderPreserved++;
+        } else if (
           fastMatte &&
           obj.material &&
           !Array.isArray(obj.material) &&
@@ -449,6 +461,9 @@ export function optimizeStaticGroup(
       worldFootprint = Math.max(tmpSize.x, tmpSize.z);
     }
 
+    if (hasCustomShaderHook(obj.material)) {
+      customShaderPreserved++;
+    }
     let mat = (fastMatte && !obj.userData?.keepPBR) ? toFastMaterial(obj.material) : obj.material;
     const wasConverted = mat !== obj.material;
     if (wasConverted) fastMatteConverted++;
@@ -524,6 +539,7 @@ export function optimizeStaticGroup(
       hiddenSkipped,
       colorBaked,
       geometriesDisposed: 0,
+      customShaderPreserved,
     };
     return rootGroup;
   }
@@ -701,6 +717,7 @@ export function optimizeStaticGroup(
     hiddenSkipped,
     colorBaked,
     geometriesDisposed,
+    customShaderPreserved,
   };
 
   return rootGroup;

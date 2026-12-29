@@ -49,6 +49,7 @@ html, body {
   pointer-events: none;
   z-index: 4;
   background: radial-gradient(ellipse at center, rgba(0,0,0,0) 60%, rgba(5,0,2,0.34) 100%);
+  transition: opacity 0.22s ease;
 }
 
 /* Boot Screen */
@@ -149,7 +150,9 @@ html, body {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
 }
 #loc-card { left: calc(14px + var(--safe-left)); width: 276px; max-width: 280px; padding: 10px 11px 11px; }
-#mission-card { right: calc(14px + var(--safe-right)); top: calc(56px + var(--safe-top)); text-align: left; min-width: 228px; }
+#mission-card { right: calc(14px + var(--safe-right)); top: calc(56px + var(--safe-top)); text-align: left; min-width: 228px; transition: opacity 0.16s ease; }
+body.settings-open #mission-card,
+body.settings-open #telemetry-badge { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* Top-Center Live Compass Strip */
 #compass-strip {
@@ -507,7 +510,7 @@ body.flyover-active #tour-card {
 #settings-drawer {
   margin-top: 6px;
   width: 244px;
-  max-height: calc(100vh - 76px);
+  max-height: calc(100vh - 122px);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--red) transparent;
@@ -615,6 +618,24 @@ body.flyover-active #tour-card {
   color: var(--white);
   border-color: rgba(255, 255, 255, 0.55);
   background: rgba(9, 9, 11, 0.45);
+}
+.set-postfx-btn { margin-top: 5px; }
+.set-pill {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--white);
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.24);
+}
+.set-postfx-btn.active .set-pill { background: var(--red-bright); border-color: rgba(255,255,255,0.5); }
+.set-postfx-btn.eco-override,
+.photo-btn.eco-override {
+  opacity: 0.62;
+  border-style: dashed;
+  color: rgba(255,255,255,0.74);
 }
 .chimes-status {
   display: flex;
@@ -912,6 +933,7 @@ body.flyover-active #tour-card {
   gap: 7px 14px;
   padding: 8px 14px 9px;
   pointer-events: none;
+  transition: opacity 0.16s ease;
 }
 .tel-cell {
   display: flex;
@@ -2940,14 +2962,15 @@ body.photo-mode #credit {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  width: max-content;
   max-width: calc(100vw - 20px);
   background: var(--panel);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   border-top: 2px solid var(--red-bright);
-  padding: 8px 10px;
+  padding: 7px 10px;
   box-shadow: 0 12px 34px rgba(0,0,0,0.68);
 }
 .photo-filters,
@@ -2963,6 +2986,9 @@ body.photo-mode #credit {
   border-right: 1px solid rgba(255,255,255,0.16);
 }
 .photo-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 29px;
   background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.2);
   color: rgba(255,255,255,0.82);
@@ -2970,7 +2996,7 @@ body.photo-mode #credit {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  padding: 6px 9px;
+  padding: 5px 9px;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
@@ -2995,6 +3021,10 @@ body.photo-mode[data-photo-filter="vintage-bw"] #c {
 body.photo-mode[data-photo-filter="big-red"] #c {
   filter: url(#photo-filter-big-red);
 }
+body.photo-mode[data-photo-vignette="on"] #vignette {
+  opacity: 1;
+  background: radial-gradient(ellipse at center, rgba(0,0,0,0) 54%, rgba(5,0,4,0.42) 100%);
+}
 body.photo-mode[data-photo-filter="golden"] #vignette {
   background: radial-gradient(ellipse at center, rgba(255,210,130,0.03) 50%, rgba(36,18,4,0.46) 100%);
 }
@@ -3004,20 +3034,29 @@ body.photo-mode[data-photo-filter="vintage-bw"] #vignette {
 body.photo-mode[data-photo-filter="big-red"] #vignette {
   background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(28,2,4,0.48) 100%);
 }
+body.photo-mode[data-photo-vignette="off"] #vignette {
+  opacity: 0;
+}
 .photo-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  min-height: 29px;
+  gap: 6px;
   background: rgba(255,255,255,0.07);
   border: 1px solid rgba(255,255,255,0.2);
   color: #fff;
   font-family: var(--font);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  padding: 8px 13px;
+  letter-spacing: 0.08em;
+  padding: 5px 10px;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.14s ease;
+}
+.photo-btn.active:not(.primary) {
+  background: rgba(179,27,27,0.42);
+  border-color: rgba(229,37,43,0.75);
 }
 .photo-kbd {
   display: inline-flex;
@@ -3106,6 +3145,14 @@ body.photo-mode[data-photo-filter="big-red"] #vignette {
   #btn-flyover,
   #btn-photo,
   #btn-settings { padding: 6px 8px; gap: 4px; font-size: 10px; letter-spacing: 0.08em; }
+  #compass-strip { width: 204px; }
+  #quick-hint-strip { gap: 4px; padding: 4px 5px; }
+  .hint-chip { padding: 3px 6px; font-size: 9.5px; }
+  #photo-bar { gap: 6px; padding: 6px 8px; }
+  .photo-filters { padding-right: 6px; gap: 4px; }
+  .photo-actions { gap: 4px; }
+  .photo-filter-btn { padding: 5px 7px; font-size: 9.5px; }
+  .photo-btn { padding: 6px 8px; font-size: 10px; letter-spacing: 0.06em; gap: 5px; }
   #btn-camera-mode .qc-lbl,
   #btn-outfit-quick .qc-lbl { display: none; }
 }
@@ -3135,6 +3182,7 @@ body.photo-mode[data-photo-filter="big-red"] #vignette {
   #discovery-toast { bottom: 138px; }
   body.flight-hud-active #discovery-toast { bottom: 192px; }
   .map-controls { top: auto; bottom: 44px; right: 10px; }
+  .photo-filters { padding-right: 0; border-right: none; }
 }
 @media (max-width: 900px) {
   #btn-search,
@@ -3244,6 +3292,9 @@ body.photo-mode[data-photo-filter="big-red"] #vignette {
 }
 
 @media (max-height: 760px) {
+  #settings-drawer { max-height: calc(100vh - 120px); padding: 9px 10px; }
+  .set-sec { margin-bottom: 7px; }
+  .set-action { padding: 4px 8px; font-size: 10px; }
   .chat-messages { max-height: 124px; }
   #tour-card { bottom: 80px; padding: 9px 12px 10px; }
 }

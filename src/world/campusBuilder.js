@@ -1807,8 +1807,8 @@ function createRoadTexture() {
   ctx.fillRect(0, 0, S, S);
   bctx.fillStyle = 'rgb(128,128,128)';
   bctx.fillRect(0, 0, S, S);
-  // Matte aggregate asphalt baseline roughness (rgb 234)
-  rctx.fillStyle = 'rgb(234,234,234)';
+  // Matte aggregate asphalt baseline roughness (rgb 238)
+  rctx.fillStyle = 'rgb(238,238,238)';
   rctx.fillRect(0, 0, S, S);
 
   let seed = 4219;
@@ -1869,27 +1869,47 @@ function createRoadTexture() {
     rctx.stroke();
   }
 
-  // Polished tire-track wheel paths in both travel lanes (darker diffuse, smoother roughness rgb 168-186)
-  for (const wx of [100, 168, 344, 412]) {
-    const g = ctx.createLinearGradient(wx - 28, 0, wx + 28, 0);
-    g.addColorStop(0, 'rgba(22,24,28,0)');
-    g.addColorStop(0.5, 'rgba(22,24,28,0.20)');
-    g.addColorStop(1, 'rgba(22,24,28,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(wx - 28, 0, 56, S);
+  // Subtle gutter aggregate raveling & curb-edge silt along left/right road shoulders
+  for (const [gx0, gx1] of [[0, 22], [S - 22, S]]) {
+    const gEdge = ctx.createLinearGradient(gx0 === 0 ? 0 : S, 0, gx0 === 0 ? 22 : S - 22, 0);
+    gEdge.addColorStop(0, 'rgba(26,28,31,0.34)');
+    gEdge.addColorStop(1, 'rgba(26,28,31,0)');
+    ctx.fillStyle = gEdge;
+    ctx.fillRect(gx0, 0, 22, S);
+    for (let i = 0; i < 650; i++) {
+      const rx = gx0 + Math.floor(rand() * 20);
+      const ry = Math.floor(rand() * S);
+      const sz = rand() > 0.65 ? 3 : 2;
+      ctx.fillStyle = rand() > 0.45 ? 'rgba(18,20,24,0.28)' : 'rgba(196,198,204,0.16)';
+      ctx.fillRect(rx, ry, sz, sz);
+      bctx.fillStyle = rand() > 0.5 ? 'rgb(52,52,52)' : 'rgb(192,192,192)';
+      bctx.fillRect(rx, ry, sz, sz);
+      rctx.fillStyle = 'rgb(238,238,238)';
+      rctx.fillRect(rx, ry, sz, sz);
+    }
+  }
 
-    const rg = rctx.createLinearGradient(wx - 28, 0, wx + 28, 0);
+  // Polished tire-track wheel paths in both travel lanes (darker diffuse, sharper smoother roughness rgb 156-172 vs 238 baseline)
+  for (const wx of [100, 168, 344, 412]) {
+    const g = ctx.createLinearGradient(wx - 30, 0, wx + 30, 0);
+    g.addColorStop(0, 'rgba(18,20,24,0)');
+    g.addColorStop(0.5, 'rgba(18,20,24,0.24)');
+    g.addColorStop(1, 'rgba(18,20,24,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(wx - 30, 0, 60, S);
+
+    const rg = rctx.createLinearGradient(wx - 30, 0, wx + 30, 0);
     rg.addColorStop(0, 'rgba(176,176,176,0)');
-    rg.addColorStop(0.32, 'rgba(182,182,182,0.72)');
-    rg.addColorStop(0.5, 'rgba(170,170,170,0.92)');
-    rg.addColorStop(0.68, 'rgba(182,182,182,0.72)');
+    rg.addColorStop(0.30, 'rgba(168,168,168,0.78)');
+    rg.addColorStop(0.50, 'rgba(156,156,156,0.96)');
+    rg.addColorStop(0.70, 'rgba(168,168,168,0.78)');
     rg.addColorStop(1, 'rgba(176,176,176,0)');
     rctx.fillStyle = rg;
-    rctx.fillRect(wx - 28, 0, 56, S);
+    rctx.fillRect(wx - 30, 0, 60, S);
   }
 
   // Crisp white exclusive bike-lane edge stripes (slightly raised thermoplastic, smoother rgb 148)
-  ctx.fillStyle = 'rgba(242,244,248,0.90)';
+  ctx.fillStyle = 'rgba(242,244,248,0.92)';
   ctx.fillRect(24, 0, 10, S);
   ctx.fillRect(S - 34, 0, 10, S);
   bctx.fillStyle = 'rgb(154,154,154)';
@@ -1910,6 +1930,22 @@ function createRoadTexture() {
   rctx.fillRect(240, 0, 10, S);
   rctx.fillRect(262, 0, 10, S);
 
+  // Realistic tire-scuffed thermoplastic wear breaks & asphalt micro-abrasions on lane stripes
+  for (const sx of [24, S - 34, 240, 262]) {
+    for (let i = 0; i < 42; i++) {
+      const wy = Math.floor(rand() * S);
+      const wx = sx + Math.floor(rand() * 8);
+      const ww = 2 + Math.floor(rand() * 5);
+      const wh = 3 + Math.floor(rand() * 10);
+      ctx.fillStyle = rand() > 0.35 ? 'rgba(72,75,82,0.52)' : 'rgba(34,36,42,0.40)';
+      ctx.fillRect(wx, wy, ww, wh);
+      bctx.fillStyle = 'rgb(122,122,122)';
+      bctx.fillRect(wx, wy, ww, wh);
+      rctx.fillStyle = 'rgb(218,218,218)';
+      rctx.fillRect(wx, wy, ww, wh);
+    }
+  }
+
   const map = new THREE.CanvasTexture(c);
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
@@ -1929,6 +1965,148 @@ function createRoadTexture() {
   roughnessMap.colorSpace = THREE.NoColorSpace;
 
   return { map, bumpMap, roughnessMap };
+}
+
+function createCrosswalkTexture() {
+  const W = 256;
+  const H = 128;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = W;
+  cr.height = H;
+  const rctx = cr.getContext('2d');
+
+  // Crisp off-white thermoplastic bar base
+  ctx.fillStyle = '#eff1f5';
+  ctx.fillRect(0, 0, W, H);
+  rctx.fillStyle = 'rgb(162,162,162)';
+  rctx.fillRect(0, 0, W, H);
+
+  let seed = 8831;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  // Subtle tire-scuff wear streaks & exposed asphalt micro-pitting across thermoplastic paint
+  for (let i = 0; i < 18; i++) {
+    const sy = Math.floor(rand() * H);
+    const sh = 2 + Math.floor(rand() * 5);
+    ctx.fillStyle = `rgba(58,62,70,${(0.08 + rand() * 0.14).toFixed(2)})`;
+    ctx.fillRect(0, sy, W, sh);
+    rctx.fillStyle = 'rgb(208,208,208)';
+    rctx.fillRect(0, sy, W, sh);
+  }
+  for (let i = 0; i < 420; i++) {
+    const px = Math.floor(rand() * W);
+    const py = Math.floor(rand() * H);
+    const pw = 2 + Math.floor(rand() * 6);
+    const ph = 1 + Math.floor(rand() * 3);
+    ctx.fillStyle = rand() > 0.35 ? 'rgba(68,72,80,0.38)' : 'rgba(34,37,42,0.32)';
+    ctx.fillRect(px, py, pw, ph);
+    rctx.fillStyle = 'rgb(224,224,224)';
+    rctx.fillRect(px, py, pw, ph);
+  }
+  // Slightly feathered worn outer edges
+  ctx.fillStyle = 'rgba(72,76,84,0.22)';
+  ctx.fillRect(0, 0, W, 3);
+  ctx.fillRect(0, H - 3, W, 3);
+
+  const map = new THREE.CanvasTexture(c);
+  map.anisotropy = 4;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.anisotropy = 4;
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { map, roughnessMap };
+}
+
+function createSolarPanelTexture() {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d');
+  const cb = document.createElement('canvas');
+  cb.width = S;
+  cb.height = S;
+  const bctx = cb.getContext('2d');
+
+  // Anodized silver-aluminum outer module frame
+  ctx.fillStyle = '#9aa4b0';
+  ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = 'rgb(230,230,230)';
+  bctx.fillRect(0, 0, S, S);
+
+  // Dark monocrystalline silicon indigo-blue backing
+  ctx.fillStyle = '#0e1a33';
+  ctx.fillRect(6, 6, S - 12, S - 12);
+  bctx.fillStyle = 'rgb(120,120,120)';
+  bctx.fillRect(6, 6, S - 12, S - 12);
+
+  let seed = 6173;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const cols = 6;
+  const rows = 10;
+  const pad = 8;
+  const cellW = (S - pad * 2) / cols;
+  const cellH = (S - pad * 2) / rows;
+  const cellShades = ['#112040', '#132448', '#0f1c38', '#152850', '#122244'];
+
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      const x = pad + col * cellW;
+      const y = pad + r * cellH;
+      ctx.fillStyle = cellShades[Math.floor(rand() * cellShades.length)];
+      ctx.fillRect(x + 1, y + 1, cellW - 2, cellH - 2);
+      bctx.fillStyle = 'rgb(148,148,148)';
+      bctx.fillRect(x + 1, y + 1, cellW - 2, cellH - 2);
+
+      // Fine horizontal collector finger lines
+      ctx.fillStyle = 'rgba(186,206,232,0.18)';
+      for (let fy = y + 4; fy < y + cellH - 2; fy += 4) {
+        ctx.fillRect(x + 2, fy, cellW - 4, 1);
+      }
+      // Crisp vertical silver busbars (2 per cell)
+      ctx.fillStyle = 'rgba(220,230,242,0.68)';
+      ctx.fillRect(x + cellW * 0.30, y + 1, 1.2, cellH - 2);
+      ctx.fillRect(x + cellW * 0.70, y + 1, 1.2, cellH - 2);
+    }
+  }
+
+  // Crisp bright silver inter-cell grid lines
+  ctx.fillStyle = 'rgba(210,222,236,0.52)';
+  for (let col = 1; col < cols; col++) {
+    const gx = pad + col * cellW;
+    ctx.fillRect(gx - 0.5, pad, 1.2, S - pad * 2);
+    bctx.fillStyle = 'rgb(96,96,96)';
+    bctx.fillRect(gx - 0.5, pad, 1.2, S - pad * 2);
+  }
+  for (let r = 1; r < rows; r++) {
+    const gy = pad + r * cellH;
+    ctx.fillRect(pad, gy - 0.5, S - pad * 2, 1.2);
+    bctx.fillStyle = 'rgb(96,96,96)';
+    bctx.fillRect(pad, gy - 0.5, S - pad * 2, 1.2);
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cb);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 4;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap };
 }
 
 function createSidewalkTexture() {
@@ -2273,7 +2451,7 @@ function createWallRingGeometry(pts, baseY, height, tileW = 18.0, tileH = 12.0, 
   return geo;
 }
 
-// Procedural roof surface texture (slate shingles, standing-seam metal, oxidized copper, or flat gravel/membrane)
+// Procedural roof surface texture (slate shingles, terracotta clay tile, standing-seam metal, oxidized copper, or flat gravel/membrane)
 function createRoofTexture(kind) {
   const S = 512;
   const c = document.createElement('canvas');
@@ -2296,7 +2474,7 @@ function createRoofTexture(kind) {
   rctx.fillStyle = 'rgb(210,210,210)';
   rctx.fillRect(0, 0, S, S);
 
-  let seed = kind === 'slate' ? 1337 : (kind === 'metal' ? 2749 : (kind === 'copper' ? 5197 : 7919));
+  let seed = kind === 'slate' ? 1337 : (kind === 'terracotta' ? 3863 : (kind === 'metal' ? 2749 : (kind === 'copper' ? 5197 : 7919)));
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
@@ -2353,6 +2531,81 @@ function createRoofTexture(kind) {
       const gy = Math.floor(rand() * S);
       ctx.fillStyle = rand() > 0.48 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)';
       ctx.fillRect(gx, gy, 3, 1);
+    }
+  } else if (kind === 'terracotta') {
+    // Scalloped barrel/Spanish clay-tile courses with kiln-fired sienna/terracotta/ochre per-tile variation,
+    // curved lap-shadow bump/normal relief, and satin-matte glazed-clay roughness (128..215)
+    const kilnShades = ['#fff1e4', '#f7dcc8', '#ebd0bc', '#fce6d0', '#e3c0a8', '#f2d5be', '#dcbaa2', '#fae9d6'];
+    bctx.fillStyle = 'rgb(52,52,52)';
+    bctx.fillRect(0, 0, S, S);
+    rctx.fillStyle = 'rgb(198,198,198)';
+    rctx.fillRect(0, 0, S, S);
+    const courseH = 32;
+    const tileW = 32;
+    for (let y = 0; y < S; y += courseH) {
+      for (let x = 0; x < S; x += tileW) {
+        const si = Math.floor(rand() * kilnShades.length);
+        ctx.fillStyle = kilnShades[si];
+        ctx.fillRect(x, y, tileW, courseH - 3);
+
+        // Curved horizontal barrel-tile crown highlight & flanking flute shadows
+        const barrelGrad = ctx.createLinearGradient(x, 0, x + tileW, 0);
+        barrelGrad.addColorStop(0.0, 'rgba(42,16,8,0.34)');
+        barrelGrad.addColorStop(0.22, 'rgba(255,244,232,0.18)');
+        barrelGrad.addColorStop(0.46, 'rgba(255,250,242,0.28)');
+        barrelGrad.addColorStop(0.76, 'rgba(56,22,10,0.16)');
+        barrelGrad.addColorStop(1.0, 'rgba(34,12,6,0.40)');
+        ctx.fillStyle = barrelGrad;
+        ctx.fillRect(x, y, tileW, courseH - 3);
+
+        // Vertical kiln-fired warm gradient down each barrel course
+        const vGrad = ctx.createLinearGradient(0, y, 0, y + courseH - 2);
+        vGrad.addColorStop(0, 'rgba(255,245,235,0.10)');
+        vGrad.addColorStop(0.75, 'rgba(0,0,0,0.06)');
+        vGrad.addColorStop(1, 'rgba(36,14,6,0.28)');
+        ctx.fillStyle = vGrad;
+        ctx.fillRect(x, y, tileW, courseH - 2);
+
+        // Scalloped lower tile lip shadow arc
+        ctx.fillStyle = 'rgba(26,10,4,0.42)';
+        ctx.beginPath();
+        ctx.arc(x + tileW * 0.5, y + courseH - 5, tileW * 0.46, 0.12 * Math.PI, 0.88 * Math.PI);
+        ctx.fill();
+
+        // Curved barrel height profile for normal map: trough -> rounded crown -> trough
+        const bGrad = bctx.createLinearGradient(x, 0, x + tileW, 0);
+        bGrad.addColorStop(0.0, 'rgb(48,48,48)');
+        bGrad.addColorStop(0.25, 'rgb(186,186,186)');
+        bGrad.addColorStop(0.50, 'rgb(242,242,242)');
+        bGrad.addColorStop(0.75, 'rgb(182,182,182)');
+        bGrad.addColorStop(1.0, 'rgb(44,44,44)');
+        bctx.fillStyle = bGrad;
+        bctx.fillRect(x, y + 1, tileW, courseH - 5);
+
+        // Satin-matte glazed-clay roughness variation (128..215): smoother crown, matte flute trough
+        const crownR = Math.floor(128 + rand() * 34);
+        const troughR = Math.floor(184 + rand() * 31);
+        const rGrad = rctx.createLinearGradient(x, 0, x + tileW, 0);
+        rGrad.addColorStop(0.0, `rgb(${troughR},${troughR},${troughR})`);
+        rGrad.addColorStop(0.45, `rgb(${crownR},${crownR},${crownR})`);
+        rGrad.addColorStop(1.0, `rgb(${troughR},${troughR},${troughR})`);
+        rctx.fillStyle = rGrad;
+        rctx.fillRect(x, y, tileW, courseH - 3);
+      }
+      // Deep curved lap-shadow undercut between courses
+      ctx.fillStyle = 'rgba(24,10,4,0.44)';
+      ctx.fillRect(0, y + courseH - 4, S, 4);
+      bctx.fillStyle = 'rgb(28,28,28)';
+      bctx.fillRect(0, y + courseH - 4, S, 4);
+      rctx.fillStyle = 'rgb(215,215,215)';
+      rctx.fillRect(0, y + courseH - 4, S, 4);
+    }
+    // Fine kiln-fired clay mineral speckling & subtle lichen flecks
+    for (let i = 0; i < 3200; i++) {
+      const gx = Math.floor(rand() * S);
+      const gy = Math.floor(rand() * S);
+      ctx.fillStyle = rand() > 0.52 ? 'rgba(255,240,224,0.10)' : 'rgba(54,24,12,0.12)';
+      ctx.fillRect(gx, gy, 2, 2);
     }
   } else if (kind === 'metal') {
     // Standing-seam architectural metal panels with oil-canning subtlety and raised lock-seam ridges
@@ -2531,7 +2784,7 @@ function createRoofTexture(kind) {
   bumpMap.anisotropy = 4;
   bumpMap.colorSpace = THREE.NoColorSpace;
 
-  const normalMap = heightCanvasToNormalTexture(cb, S, S, kind === 'slate' ? 2.8 : (kind === 'flat' ? 1.95 : 2.65));
+  const normalMap = heightCanvasToNormalTexture(cb, S, S, kind === 'terracotta' ? 3.1 : (kind === 'slate' ? 2.8 : (kind === 'flat' ? 1.95 : 2.65)));
 
   const roughnessMap = new THREE.CanvasTexture(cr);
   roughnessMap.wrapS = THREE.RepeatWrapping;
@@ -3207,16 +3460,19 @@ export class CampusBuilder {
     });
     this.pathMaterial = pathMat;
     const curbMat = new THREE.MeshLambertMaterial({
-      color: '#4b4c4a',
+      color: '#3d3f42',
     });
     const curbTopMat = new THREE.MeshStandardMaterial({
-      color: '#b8b5ad',
-      roughness: 0.88,
+      color: '#c6c3ba',
+      roughness: 0.86,
       metalness: 0.04,
     });
+    const cwTex = createCrosswalkTexture();
     const crosswalkMat = new THREE.MeshStandardMaterial({
-      color: '#eceef2',
-      roughness: 0.65,
+      color: '#ffffff',
+      map: cwTex.map,
+      roughnessMap: cwTex.roughnessMap,
+      roughness: 1.0,
       metalness: 0.02,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -3415,6 +3671,7 @@ export class CampusBuilder {
 
     const cwPositions = [];
     const cwNormals = [];
+    const cwUvs = [];
     const pushStripeQuad = (cx, cz, dirX, dirZ, nx, nz, halfW, halfL, roadHalfW) => {
       // Match road cross-section max terrain height so stripes never clip beneath sloped asphalt
       const yBase = Math.max(
@@ -3431,6 +3688,7 @@ export class CampusBuilder {
       const p2 = [cx + rx + fx, yBase, cz + rz + fz];
       const p3 = [cx - rx + fx, yBase, cz - rz + fz];
       cwPositions.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+      cwUvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
       for (let k = 0; k < 6; k++) cwNormals.push(0, 1, 0);
     };
 
@@ -3519,6 +3777,7 @@ export class CampusBuilder {
       const cwGeo = new THREE.BufferGeometry();
       cwGeo.setAttribute('position', new THREE.Float32BufferAttribute(cwPositions, 3));
       cwGeo.setAttribute('normal', new THREE.Float32BufferAttribute(cwNormals, 3));
+      cwGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cwUvs, 2));
       const cwMesh = new THREE.Mesh(cwGeo, crosswalkMat);
       cwMesh.receiveShadow = true;
       this.group.add(cwMesh);
@@ -3991,6 +4250,7 @@ export class CampusBuilder {
 
   _getDetailMats() {
     if (!this._detailMats) {
+      const solarTex = createSolarPanelTexture();
       this._detailMats = {
         stepStone: new THREE.MeshLambertMaterial({ color: '#8f908a' }),
         railMetal: new THREE.MeshStandardMaterial({ color: '#3b4048', roughness: 0.35, metalness: 0.78 }),
@@ -4025,12 +4285,25 @@ export class CampusBuilder {
           roughness: 0.16,
           metalness: 0.42,
         }),
-        solarPanel: new THREE.MeshStandardMaterial({ color: '#17253e', roughness: 0.24, metalness: 0.58 }),
+        solarPanel: new THREE.MeshStandardMaterial({
+          map: solarTex.map,
+          bumpMap: solarTex.bumpMap,
+          bumpScale: 0.02,
+          roughness: 0.18,
+          metalness: 0.65,
+        }),
         vestibuleInterior: new THREE.MeshStandardMaterial({
           color: '#d8c29a',
           emissive: new THREE.Color('#ffbe66'),
-          emissiveIntensity: 0.12,
+          emissiveIntensity: 0.10,
           roughness: 0.85,
+        }),
+        thresholdGlow: new THREE.MeshStandardMaterial({
+          color: '#f5e2ba',
+          emissive: new THREE.Color('#ffbe66'),
+          emissiveIntensity: 0.06,
+          roughness: 0.42,
+          metalness: 0.04,
         }),
         doorBrass: new THREE.MeshStandardMaterial({ color: '#b8944f', roughness: 0.30, metalness: 0.82 }),
       };
@@ -4061,6 +4334,7 @@ export class CampusBuilder {
     const trimMatCache = new Map();
     const roofTextures = {
       slate: createRoofTexture('slate'),
+      terracotta: createRoofTexture('terracotta'),
       metal: createRoofTexture('metal'),
       copper: createRoofTexture('copper'),
       flat: createRoofTexture('flat'),
@@ -4075,16 +4349,33 @@ export class CampusBuilder {
       return g > r + 10 && g >= b - 8;
     };
 
-    const getRoofMat = (hex, roofStyle = 'hip') => {
-      const kind = isCopperHex(hex)
-        ? 'copper'
-        : ((roofStyle === 'barrel' || roofStyle === 'modern_cantilever')
-          ? 'metal'
-          : (roofStyle === 'flat_parapet' ? 'flat' : 'slate'));
+    const isTerracottaHex = (hex) => {
+      if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return r > g + 16 && r > b + 22;
+    };
+
+    const getRoofMat = (hex, roofStyle = 'hip', roofMaterial = '') => {
+      let kind;
+      if (roofMaterial === 'terracotta' || roofMaterial === 'metal' || roofMaterial === 'copper' || roofMaterial === 'slate' || roofMaterial === 'flat') {
+        kind = roofMaterial;
+      } else if (isCopperHex(hex)) {
+        kind = 'copper';
+      } else if (roofStyle === 'barrel' || roofStyle === 'modern_cantilever') {
+        kind = 'metal';
+      } else if (roofStyle === 'flat_parapet') {
+        kind = 'flat';
+      } else if (isTerracottaHex(hex)) {
+        kind = 'terracotta';
+      } else {
+        kind = 'slate';
+      }
       const key = `${hex}|${kind}`;
       if (!roofMatCache.has(key)) {
-        const nScale = kind === 'slate' ? 0.85 : (kind === 'copper' ? 0.78 : (kind === 'metal' ? 0.72 : 0.55));
-        const metalness = kind === 'metal' ? 0.52 : (kind === 'copper' ? 0.48 : (kind === 'slate' ? 0.12 : 0.04));
+        const nScale = kind === 'terracotta' ? 0.92 : (kind === 'slate' ? 0.85 : (kind === 'copper' ? 0.78 : (kind === 'metal' ? 0.78 : 0.55)));
+        const metalness = kind === 'metal' ? 0.58 : (kind === 'copper' ? 0.48 : (kind === 'slate' ? 0.14 : (kind === 'terracotta' ? 0.08 : 0.04)));
         const roofM = new THREE.MeshStandardMaterial({
           color: hex,
           map: roofTextures[kind].map,
@@ -4234,7 +4525,7 @@ export class CampusBuilder {
 
       // 4. Authentic 3D roofline geometry (top of corniceMesh is at eaveY + 0.70, so roof sits cleanly above it!)
       const span = Math.min(maxX - minX, maxZ - minZ);
-      const roofMat = getRoofMat(roofColor, roofStyle);
+      const roofMat = getRoofMat(roofColor, roofStyle, spec.roofMaterial || '');
       const usedPads = [];
       if (roofStyle === 'flat_parapet' || roofStyle === 'modern_cantilever') {
         const capGeo = new THREE.ShapeGeometry(shape);
@@ -4346,7 +4637,7 @@ export class CampusBuilder {
           || nameLower.includes('klarman')
           || nameLower.includes('physical sciences');
         const isGarage = nameLower.includes('garage');
-        if (span > 16 && !hasBespokeCrown) {
+        if (span >= 14 && !hasBespokeCrown) {
           const roofDeckY = eaveY + 0.76;
           const pickOpenPad = (hx, hz, minSep = 7.5) => {
             const cands = findInteriorRoofPoints(b.p, hx, hz, 4, minSep);
@@ -4369,7 +4660,7 @@ export class CampusBuilder {
 
           const pentW = Math.min(14, (maxX - minX) * 0.35);
           const pentD = Math.min(12, (maxZ - minZ) * 0.35);
-          const pentPt = findInteriorRoofPoint(b.p, pentW * 0.5 + 0.8, pentD * 0.5 + 0.8);
+          const pentPt = span > 16 ? findInteriorRoofPoint(b.p, pentW * 0.5 + 0.8, pentD * 0.5 + 0.8) : null;
           if (pentPt) {
             const px = pentPt[0];
             const pz = pentPt[1];
@@ -4560,24 +4851,109 @@ export class CampusBuilder {
             }
           }
 
-          // Angled rooftop solar-panel array rack on select modern buildings
-          const isModernSolar = (windowStyle === 'modern_curtain' || windowStyle === 'modern_panel') && (bSeed % 3 === 0) && !isGarage;
+          // South-facing multi-row framed PV solar racks on modern/midcentury flat roofs (100% polygon-contained)
+          const isModernSolar = !isGarage && (
+            !!spec.hasSolar ||
+            ((windowStyle === 'modern_curtain' || windowStyle === 'modern_panel' || windowStyle === 'midcentury_ribbon') && (bSeed % 2 === 0))
+          );
           if (isModernSolar) {
-            const solPt = pickOpenPad(3.5, 2.7, 7.0);
-            if (solPt) {
+            const arrayCount = span >= 34 ? 2 : 1;
+            const rowCount = span >= 26 ? 3 : 2;
+            const panelW = span >= 22 ? 6.2 : 4.8;
+            const rowSpacing = 2.05;
+            const halfW = panelW * 0.5;
+            const halfD = ((rowCount - 1) * rowSpacing + 1.65) * 0.5;
+            for (let ai = 0; ai < arrayCount; ai++) {
+              const solPt = pickOpenPad(halfW + 1.2, halfD + 1.2, 6.5);
+              if (!solPt) break;
               const [rx, rz] = solPt;
-              usedPads.push({ x: rx, z: rz, r: 4.2 });
-              for (const rowZ of [-1.25, 1.25]) {
-                const panel = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.08, 1.65), dm.solarPanel);
-                panel.position.set(rx, roofDeckY + 0.72, rz + rowZ);
-                panel.rotation.x = 0.32;
+              if (!isBoxInPolygon(b.p, rx, rz, halfW + 1.2, halfD + 1.2)) continue;
+              usedPads.push({ x: rx, z: rz, r: Math.hypot(halfW, halfD) + 1.0 });
+              const rowStart = -((rowCount - 1) * rowSpacing) * 0.5;
+              for (let ri = 0; ri < rowCount; ri++) {
+                const rowZ = rowStart + ri * rowSpacing;
+                // Anodized aluminum perimeter rack frame + textured monocrystalline PV panel tilted south (+Z)
+                const frame = new THREE.Mesh(new THREE.BoxGeometry(panelW + 0.14, 0.06, 1.72), dm.bikeSteel);
+                frame.position.set(rx, roofDeckY + 0.70, rz + rowZ);
+                frame.rotation.x = 0.34;
+                this.group.add(frame);
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(panelW, 0.08, 1.62), dm.solarPanel);
+                panel.position.set(rx, roofDeckY + 0.74, rz + rowZ);
+                panel.rotation.x = 0.34;
                 panel.castShadow = true;
                 this.group.add(panel);
-                for (const legX of [-2.4, 0, 2.4]) {
-                  const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.72, 0.1), dm.railMetal);
-                  strut.position.set(rx + legX, roofDeckY + 0.36, rz + rowZ - 0.45);
+                const legSpan = panelW * 0.38;
+                for (const legX of [-legSpan, 0, legSpan]) {
+                  const strut = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.74, 0.09), dm.railMetal);
+                  strut.position.set(rx + legX, roofDeckY + 0.37, rz + rowZ - 0.44);
                   this.group.add(strut);
+                  const ballast = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.52), dm.stepStone);
+                  ballast.position.set(rx + legX, roofDeckY + 0.07, rz + rowZ - 0.38);
+                  this.group.add(ballast);
                 }
+              }
+            }
+          }
+
+          // Compact curb-mounted dome skylights on flat roofs (span >= 14, strictly inside non-convex polygon with >= 1.2m inset)
+          if (!isGarage) {
+            const domeCount = span >= 26 ? 2 : 1;
+            const domeHalf = 1.0;
+            for (let di = 0; di < domeCount; di++) {
+              const domePt = pickOpenPad(domeHalf + 1.2, domeHalf + 1.2, 5.2);
+              if (!domePt) break;
+              const [dx, dz] = domePt;
+              if (!isBoxInPolygon(b.p, dx, dz, domeHalf + 1.2, domeHalf + 1.2)) continue;
+              usedPads.push({ x: dx, z: dz, r: 1.9 });
+              const dCurb = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.38, 1.96), dm.roofFlash);
+              dCurb.position.set(dx, roofDeckY + 0.19, dz);
+              dCurb.castShadow = true;
+              this.group.add(dCurb);
+              const dFrame = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.08, 2.08), dm.bikeSteel);
+              dFrame.position.set(dx, roofDeckY + 0.40, dz);
+              this.group.add(dFrame);
+              const dome = new THREE.Mesh(
+                new THREE.SphereGeometry(0.90, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.48),
+                dm.skylightGlass
+              );
+              dome.scale.set(1.0, 0.52, 1.0);
+              dome.position.set(dx, roofDeckY + 0.42, dz);
+              this.group.add(dome);
+            }
+
+            // Compact cylindrical mushroom & goose-neck exhaust vents (strictly inside polygon with >= 1.2m inset)
+            const ventCount = span >= 24 ? 3 : 2;
+            const ventHalf = 0.6;
+            for (let vi = 0; vi < ventCount; vi++) {
+              const vPt = pickOpenPad(ventHalf + 1.2, ventHalf + 1.2, 4.0);
+              if (!vPt) break;
+              const [vx, vz] = vPt;
+              if (!isBoxInPolygon(b.p, vx, vz, ventHalf + 1.2, ventHalf + 1.2)) continue;
+              usedPads.push({ x: vx, z: vz, r: 1.35 });
+              const vCurb = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.28, 0.84), dm.roofFlash);
+              vCurb.position.set(vx, roofDeckY + 0.14, vz);
+              this.group.add(vCurb);
+              if ((bSeed + vi) % 2 === 0) {
+                // Spun-aluminum mushroom exhaust fan
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.44, 8), dm.hvac);
+                stem.position.set(vx, roofDeckY + 0.48, vz);
+                this.group.add(stem);
+                const cap = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.26, 10), dm.bikeSteel);
+                cap.position.set(vx, roofDeckY + 0.78, vz);
+                cap.castShadow = true;
+                this.group.add(cap);
+              } else {
+                // Cylindrical goose-neck exhaust vent with louvered hood
+                const riser = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.22, 0.78, 8), dm.hvac);
+                riser.position.set(vx, roofDeckY + 0.64, vz);
+                this.group.add(riser);
+                const hood = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.66), dm.hvac);
+                hood.position.set(vx, roofDeckY + 1.02, vz + 0.16);
+                hood.castShadow = true;
+                this.group.add(hood);
+                const grille = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.06), dm.louverDark);
+                grille.position.set(vx, roofDeckY + 1.00, vz + 0.49);
+                this.group.add(grille);
               }
             }
           }
@@ -5384,6 +5760,10 @@ export class CampusBuilder {
 
       const stoopBase = Math.min(-0.8, localGroundRange(1.42, 0, 2.84, 4.2).min - FOOTING);
       const useVestibule = !!(spec.hasVestibule && !spec.hasPortico && bestEdge.len >= 12);
+      const useArcade = !useVestibule && !spec.hasPortico && !!bestClearEdge && (
+        (!!spec.hasArcade && bestEdge.len >= 14) ||
+        (bestEdge.len >= 18 && (winStyle === 'roman_arched' || winStyle === 'gothic_lancet' || winStyle === 'classical_tall'))
+      );
 
       if (useVestibule) {
         const vestMat = (isModern || isBrutalist) ? dm.roofFlash : trimMat;
@@ -5472,19 +5852,134 @@ export class CampusBuilder {
           sconce.position.set(vestDepth + 0.08, Math.min(2.65, vestTopY - 0.65), sz);
           entGroup.add(sconce);
         }
-      } else {
-        // Recessed double-door surround (outer face at x = 0.44) with recessed glass doors (x = 0.28) & brass pull bars
-        for (const jz of [-1.48, 1.48]) {
-          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.44, 3.16, 0.34), dm.doorFrame);
-          jamb.position.set(0.22, 2.30, jz);
-          entGroup.add(jamb);
+      } else if (useArcade) {
+        // 3-bay recessed stone/brick arcade entry threshold (1.35m deep) with grounded piers,
+        // arched/lintel header, recessed glazed entry, and warm emissive overhead soffit welcome glow
+        const arcadeDepth = 1.35;
+        const arcadeTopY = 3.84;
+        const pierTopY = 3.06;
+        const isArchedHeader = winStyle === 'roman_arched' || winStyle === 'gothic_lancet';
+
+        // Grounded bluestone threshold sill spanning the full 3-bay arcade base (3cm proud of landing to avoid coplanar z-fighting)
+        addGroundedBox(dm.stepStone, arcadeDepth + 0.06, 7.12, 0.02 + arcadeDepth * 0.5, 0.75, 0);
+
+        // 4 grounded stone/brick arcade piers defining 3 bays (center entry bay + 2 flanking bays)
+        for (const pz of [-3.30, -1.10, 1.10, 3.30]) {
+          const pierRange = localGroundRange(0.02 + arcadeDepth * 0.5, pz, arcadeDepth, 0.46);
+          const pierBase = Math.min(stoopBase, pierRange.min - FOOTING);
+          const pierH = pierTopY - pierBase;
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth - 0.02, pierH, 0.42), trimMat);
+          pier.position.set(0.02 + (arcadeDepth - 0.02) * 0.5, pierTopY - pierH * 0.5, pz);
+          pier.castShadow = true;
+          entGroup.add(pier);
+          // Molded pier plinth collar & impost capital
+          const plinth = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth + 0.06, 0.24, 0.50), dm.stepStone);
+          plinth.position.set(0.02 + arcadeDepth * 0.5, 0.84, pz);
+          entGroup.add(plinth);
+          const capital = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth + 0.08, 0.16, 0.52), trimMat);
+          capital.position.set(0.02 + arcadeDepth * 0.5, pierTopY - 0.04, pz);
+          entGroup.add(capital);
         }
-        const headFrame = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.30, 3.30), dm.doorFrame);
-        headFrame.position.set(0.22, 3.73, 0);
+
+        // Lintel / arched arcade entablature header + projecting cornice cap
+        const headerBand = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth + 0.08, 0.66, 7.08), trimMat);
+        headerBand.position.set(0.02 + arcadeDepth * 0.5, pierTopY + 0.35, 0);
+        headerBand.castShadow = true;
+        entGroup.add(headerBand);
+        const corniceCap = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth + 0.20, 0.14, 7.26), trimMat);
+        corniceCap.position.set(0.02 + (arcadeDepth + 0.12) * 0.5, arcadeTopY - 0.05, 0);
+        entGroup.add(corniceCap);
+
+        // Bay arch spandrel & keystone relief for Romanesque/Gothic civic halls
+        if (isArchedHeader) {
+          for (const bz of [-2.20, 0, 2.20]) {
+            const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.26), dm.stepStone);
+            keystone.position.set(arcadeDepth + 0.05, pierTopY + 0.18, bz);
+            entGroup.add(keystone);
+            for (const sz of [-0.72, 0.72]) {
+              const haunch = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.36), trimMat);
+              haunch.position.set(arcadeDepth - 0.04, pierTopY - 0.08, bz + sz);
+              entGroup.add(haunch);
+            }
+          }
+        }
+
+        // Warm emissive overhead soffit welcome glow tucked cleanly under the arcade ceiling
+        const soffitGlow = new THREE.Mesh(new THREE.BoxGeometry(arcadeDepth - 0.22, 0.06, 6.28), dm.thresholdGlow);
+        soffitGlow.position.set(0.06 + (arcadeDepth - 0.16) * 0.5, pierTopY - 0.01, 0);
+        entGroup.add(soffitGlow);
+
+        // Warm-lit interior lobby backing plane behind the recessed glazed doors & flanking bay windows
+        const arcadeBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.34, 6.26), dm.vestibuleInterior);
+        arcadeBack.position.set(0.08, 0.72 + 1.17, 0);
+        entGroup.add(arcadeBack);
+
+        // Recessed central double glazed doors + flanking glazed arcade bays
+        const centerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.30, 1.82), dm.doorGlass);
+        centerGlass.position.set(0.32, 1.89, 0);
+        entGroup.add(centerGlass);
+        const centerMul = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.32, 0.10), dm.doorFrame);
+        centerMul.position.set(0.36, 1.89, 0);
+        entGroup.add(centerMul);
+        const centerTransom = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 1.86), dm.doorFrame);
+        centerTransom.position.set(0.37, 2.74, 0);
+        entGroup.add(centerTransom);
+        const centerKick = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.20, 1.80), dm.railMetal);
+        centerKick.position.set(0.36, 0.84, 0);
+        entGroup.add(centerKick);
+        for (const hz of [-0.20, 0.20]) {
+          const pull = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.04), dm.doorBrass);
+          pull.position.set(0.42, 1.84, hz);
+          entGroup.add(pull);
+        }
+        for (const bz of [-2.20, 2.20]) {
+          const bayGlass = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.22, 1.72), dm.doorGlass);
+          bayGlass.position.set(0.30, 1.87, bz);
+          entGroup.add(bayGlass);
+          const bayFrameTop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 1.78), dm.doorFrame);
+          bayFrameTop.position.set(0.34, 2.98, bz);
+          entGroup.add(bayFrameTop);
+          const bayMullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.24, 0.08), dm.doorFrame);
+          bayMullion.position.set(0.34, 1.87, bz);
+          entGroup.add(bayMullion);
+        }
+
+        // Flanking pier-mounted bronze welcome lanterns on the two inner arcade piers
+        for (const sz of [-1.10, 1.10]) {
+          const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.20), dm.sconceGlow);
+          sconce.position.set(arcadeDepth + 0.08, 2.48, sz);
+          entGroup.add(sconce);
+        }
+      } else {
+        // Deep 0.68m recessed double-door surround with masonry/stone jambs, recessed lintel soffit,
+        // warm-lit interior backing plane behind doorGlass, and grounded bluestone threshold sill
+        for (const jz of [-1.52, 1.52]) {
+          const jambRange = localGroundRange(0.34, jz, 0.68, 0.36);
+          const jambBase = Math.min(0.72, jambRange.min - FOOTING);
+          const jambH = 3.92 - jambBase;
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.68, jambH, 0.36), trimMat);
+          jamb.position.set(0.34, 3.92 - jambH * 0.5, jz);
+          jamb.castShadow = true;
+          entGroup.add(jamb);
+          const innerReveal = new THREE.Mesh(new THREE.BoxGeometry(0.64, 3.10, 0.08), dm.doorFrame);
+          innerReveal.position.set(0.32, 2.33, jz + (jz < 0 ? 0.19 : -0.19));
+          entGroup.add(innerReveal);
+        }
+        const headFrame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.32, 3.40), trimMat);
+        headFrame.position.set(0.34, 3.78, 0);
+        headFrame.castShadow = true;
         entGroup.add(headFrame);
-        const sillFrame = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 3.30), dm.doorFrame);
-        sillFrame.position.set(0.22, 0.78, 0);
-        entGroup.add(sillFrame);
+        // Warm emissive recessed soffit strip under the deep lintel
+        const lintelSoffit = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.05, 2.66), dm.thresholdGlow);
+        lintelSoffit.position.set(0.40, 3.60, 0);
+        entGroup.add(lintelSoffit);
+        // Grounded bluestone threshold sill
+        addGroundedBox(dm.stepStone, 0.76, 3.44, 0.38, 0.78, 0);
+
+        // Warm-lit interior vestibule backing plane behind dm.doorGlass
+        const doorInteriorBack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.74, 2.60), dm.vestibuleInterior);
+        doorInteriorBack.position.set(0.08, 2.18, 0);
+        entGroup.add(doorInteriorBack);
 
         const glassDoor = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.74, 2.62), dm.doorGlass);
         glassDoor.position.set(0.28, 2.21, 0);
@@ -5509,33 +6004,33 @@ export class CampusBuilder {
           const isAwningStyle = winStyle === 'double_hung' || winStyle === 'tudor_brick' || winStyle === 'brick_punched';
           if (isAwningStyle) {
             const awning = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.10, 4.0), dm.roofFlash);
-            awning.position.set(0.92, 3.88, 0);
+            awning.position.set(0.92, 3.94, 0);
             awning.rotation.z = -0.24;
             entGroup.add(awning);
             for (const sz of [-1.78, 1.78]) {
               const strut = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.06, 0.06), dm.railMetal);
-              strut.position.set(0.62, 3.40, sz);
+              strut.position.set(0.62, 3.46, sz);
               strut.rotation.z = 0.52;
               entGroup.add(strut);
             }
           } else {
             const hoodLower = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.18, 4.0), trimMat);
-            hoodLower.position.set(0.78, 3.88, 0);
+            hoodLower.position.set(0.78, 3.94, 0);
             entGroup.add(hoodLower);
             const hoodUpper = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 4.24), trimMat);
-            hoodUpper.position.set(0.86, 4.05, 0);
+            hoodUpper.position.set(0.86, 4.11, 0);
             entGroup.add(hoodUpper);
             for (const sz of [-1.75, 1.75]) {
               const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.56, 0.24), trimMat);
-              corbel.position.set(0.34, 3.52, sz);
+              corbel.position.set(0.34, 3.58, sz);
               entGroup.add(corbel);
             }
           }
         }
         // Flanking wall-mounted entrance sconces
-        for (const sz of [-1.95, 1.95]) {
+        for (const sz of [-1.98, 1.98]) {
           const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 0.22), dm.sconceGlow);
-          sconce.position.set(0.32, 2.85, sz);
+          sconce.position.set(0.42, 2.85, sz);
           entGroup.add(sconce);
         }
       }
@@ -6465,27 +6960,50 @@ export class CampusBuilder {
   // Slope-aware world-space roof patina, snow-frost & rain-wetness shader response on campus roofs
   _patchRoofWeather(mat, kind) {
     const isFlat = kind === 'flat';
-    const baseSnowGain = isFlat ? 0.94 : (kind === 'slate' ? 0.72 : 0.58);
+    const baseSnowGain = isFlat ? 0.94 : (kind === 'slate' ? 0.72 : (kind === 'terracotta' ? 0.66 : 0.58));
     let patinaColorGlsl = '';
     let patinaRoughGlsl = '';
     if (kind === 'slate') {
       patinaColorGlsl = `
              float rPat1 = sin(vRoofWorldPos.x * 0.14 + vRoofWorldPos.z * 0.11) * cos(vRoofWorldPos.z * 0.16 - vRoofWorldPos.x * 0.09) * 0.5 + 0.5;
              float rPat2 = sin(vRoofWorldPos.x * 0.58 - vRoofWorldPos.z * 0.49 + vRoofWorldPos.y * 0.35) * 0.5 + 0.5;
+             float rCourse = sin(vRoofWorldPos.y * 4.2 + vRoofWorldPos.x * 0.35) * 0.5 + 0.5;
+             float rMica = pow(abs(sin(vRoofWorldPos.x * 2.9 + vRoofWorldPos.z * 3.1) * cos(vRoofWorldPos.z * 2.7 - vRoofWorldPos.y * 3.4)), 4.0);
              float rSoot = smoothstep(0.35, 0.82, rPat1 * rPat2);
              float rMoss = smoothstep(0.62, 0.90, rPat1 * (1.0 - rPat2 * 0.4));
+             diffuseColor.rgb *= mix(0.92, 1.07, rCourse);
              diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.78, 0.82), rSoot * 0.42);
              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.31, 0.21), rMoss * 0.24);`;
       patinaRoughGlsl = `
+             roughnessFactor = clamp(roughnessFactor - rMica * 0.20, 0.30, 0.96);
              roughnessFactor = mix(roughnessFactor, 0.94, rMoss * 0.35);`;
+    } else if (kind === 'terracotta') {
+      patinaColorGlsl = `
+             float rKiln1 = sin(vRoofWorldPos.x * 0.32 + vRoofWorldPos.z * 0.27) * cos(vRoofWorldPos.z * 0.29 - vRoofWorldPos.x * 0.21) * 0.5 + 0.5;
+             float rKiln2 = sin(vRoofWorldPos.x * 1.45 - vRoofWorldPos.z * 1.25 + vRoofWorldPos.y * 0.85) * 0.5 + 0.5;
+             float rKiln = clamp(rKiln1 * 0.65 + rKiln2 * 0.35, 0.0, 1.0);
+             float rValleySoot = smoothstep(0.55, 0.92, (1.0 - rKiln1) * rKiln2);
+             diffuseColor.rgb *= mix(vec3(0.90, 0.82, 0.78), vec3(1.12, 1.04, 0.92), rKiln);
+             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.62, 0.58), rValleySoot * 0.42);`;
+      patinaRoughGlsl = `
+             roughnessFactor = clamp(roughnessFactor * mix(0.84, 1.08, rKiln) + rValleySoot * 0.16, 0.36, 0.94);`;
+    } else if (kind === 'metal') {
+      patinaColorGlsl = `
+             float rOilCan = sin(vRoofWorldPos.x * 0.28 + vRoofWorldPos.z * 0.24) * cos(vRoofWorldPos.z * 0.34 - vRoofWorldPos.x * 0.19) * 0.5 + 0.5;
+             float rRib = pow(abs(sin((vRoofWorldPos.x + vRoofWorldPos.z) * 2.4)), 10.0);
+             diffuseColor.rgb *= mix(0.93, 1.06, rOilCan);
+             diffuseColor.rgb += vec3(0.05) * rRib;`;
+      patinaRoughGlsl = `
+             roughnessFactor = clamp(roughnessFactor * mix(0.92, 1.12, rOilCan) - rRib * 0.22, 0.16, 0.88);`;
     } else if (kind === 'copper') {
       patinaColorGlsl = `
              float rPat1 = sin(vRoofWorldPos.x * 0.18 + vRoofWorldPos.z * 0.15) * cos(vRoofWorldPos.z * 0.21 - vRoofWorldPos.x * 0.13) * 0.5 + 0.5;
              float rPat2 = sin(vRoofWorldPos.x * 0.65 + vRoofWorldPos.z * 0.52) * 0.5 + 0.5;
-             float rVerd = smoothstep(0.30, 0.78, rPat1 * 0.7 + rPat2 * 0.3);
-             diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.06, 0.92, 0.80), mix(diffuseColor.rgb, vec3(0.42, 0.74, 0.66), 0.38), rVerd);`;
+             float rRunoff = smoothstep(0.40, 0.86, sin(vRoofWorldPos.x * 1.1 - vRoofWorldPos.z * 0.9) * 0.5 + 0.5) * smoothstep(0.2, 0.9, fract(vRoofWorldPos.y * 0.12));
+             float rVerd = clamp(smoothstep(0.30, 0.78, rPat1 * 0.7 + rPat2 * 0.3) + rRunoff * 0.28, 0.0, 1.0);
+             diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.06, 0.92, 0.80), mix(diffuseColor.rgb, vec3(0.42, 0.74, 0.66), 0.42), rVerd);`;
       patinaRoughGlsl = `
-             roughnessFactor = mix(roughnessFactor * 0.82, min(0.95, roughnessFactor + 0.12), rVerd);`;
+             roughnessFactor = mix(roughnessFactor * 0.80, min(0.95, roughnessFactor + 0.14), rVerd);`;
     } else if (kind === 'flat') {
       patinaColorGlsl = `
              float rPat1 = sin(vRoofWorldPos.x * 0.16 + vRoofWorldPos.z * 0.19) * cos(vRoofWorldPos.z * 0.13 - vRoofWorldPos.x * 0.22) * 0.5 + 0.5;
@@ -6498,7 +7016,7 @@ export class CampusBuilder {
              float rPat1 = sin(vRoofWorldPos.x * 0.22 + vRoofWorldPos.z * 0.18) * 0.5 + 0.5;
              diffuseColor.rgb *= mix(0.93, 1.05, rPat1);`;
     }
-    mat.customProgramCacheKey = () => `cornell-roof-weather-v2-${kind}`;
+    mat.customProgramCacheKey = () => `cornell-roof-weather-v3-${kind}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
       shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;
@@ -6631,7 +7149,20 @@ export class CampusBuilder {
         this._detailMats.skylightGlass.emissiveIntensity = isDay ? 0 : (isSunset ? 0.48 : 0.72);
       }
       if (this._detailMats.vestibuleInterior) {
-        this._detailMats.vestibuleInterior.emissiveIntensity = isDay ? 0.12 : (isSunset ? 0.85 : 1.35);
+        const duskT = Math.max(0, Math.min(1, (intensity - 0.15) / 0.75));
+        const nightT = Math.max(0, Math.min(1, (intensity - 0.90) / 0.50));
+        this._detailMats.vestibuleInterior.emissive.set(isSunset ? '#ffb152' : '#ffc978');
+        this._detailMats.vestibuleInterior.emissiveIntensity = isDay
+          ? 0.10
+          : (isSunset ? (0.55 + 0.35 * duskT) : (1.15 + 0.35 * nightT));
+      }
+      if (this._detailMats.thresholdGlow) {
+        const duskT = Math.max(0, Math.min(1, (intensity - 0.15) / 0.75));
+        const nightT = Math.max(0, Math.min(1, (intensity - 0.90) / 0.50));
+        this._detailMats.thresholdGlow.emissive.set(isSunset ? '#ffae4c' : '#ffcb7d');
+        this._detailMats.thresholdGlow.emissiveIntensity = isDay
+          ? 0.06
+          : (isSunset ? (0.60 + 0.35 * duskT) : (1.20 + 0.35 * nightT));
       }
     }
     if (this._bespokeGlassMat) {

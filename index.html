@@ -208,6 +208,7 @@
         <div class="set-sec">
           <div class="set-lbl">CAMPUS ACTIONS</div>
           <div class="set-col">
+            <button type="button" class="set-action set-spawn-btn" id="btn-return-arts-quad" title="Return Touchdown to the Arts Quad spawn facing McGraw Tower"><span class="set-action-label">Return to Arts Quad</span><span class="set-pill">SPAWN</span></button>
             <button type="button" class="set-action" id="btn-search-menu"><span class="set-action-label">Search 230+ Buildings</span><kbd class="set-kbd">/</kbd></button>
             <button type="button" class="set-action" id="btn-tour-menu"><span class="set-action-label">Guided Campus Tour</span><kbd class="set-kbd">G</kbd></button>
             <button type="button" class="set-action" id="btn-flyover-menu"><span class="set-action-label">Cinematic Flyover Reel</span><kbd class="set-kbd">O</kbd></button>
@@ -240,10 +241,21 @@
 
     <!-- Live Performance & Flight Telemetry Badge (toggle: I / `) -->
     <div class="hud-card" id="telemetry-badge" style="display:none">
-      <div class="tel-cell"><span class="tel-lbl">FPS <span class="tel-quality-pill" id="tel-quality">MED</span></span><span class="tel-val"><span id="tel-fps">--</span> <span class="tel-unit" id="tel-ms">-- ms</span></span></div>
-      <div class="tel-cell"><span class="tel-lbl">DRAW CALLS</span><span class="tel-val" id="tel-draws">--</span></div>
-      <div class="tel-cell"><span class="tel-lbl">TRIS</span><span class="tel-val" id="tel-tris">--</span></div>
-      <div class="tel-cell"><span class="tel-lbl">ALT</span><span class="tel-val"><span id="tel-agl">0 m</span> <span class="tel-unit">AGL</span></span><span class="tel-unit" id="tel-msl">-- m MSL</span></div>
+      <div class="tel-head">
+        <div class="tel-fps-wrap">
+          <span class="tel-lbl">FPS</span>
+          <span class="tel-val tel-fps-val"><span id="tel-fps">--</span> <span class="tel-unit" id="tel-ms">-- ms</span></span>
+        </div>
+        <div class="tel-pills">
+          <span class="tel-quality-pill tier-med" id="tel-quality">MED</span>
+          <span class="tel-postfx-pill fx-on" id="tel-postfx">HDR</span>
+        </div>
+      </div>
+      <div class="tel-metrics">
+        <div class="tel-cell"><span class="tel-lbl">DRAW CALLS</span><span class="tel-val" id="tel-draws">--</span></div>
+        <div class="tel-cell"><span class="tel-lbl">TRIS</span><span class="tel-val" id="tel-tris">--</span></div>
+        <div class="tel-cell tel-cell-wide"><span class="tel-lbl">ALT</span><span class="tel-val"><span id="tel-agl">0 m</span> <span class="tel-unit">AGL</span> <span class="tel-unit" id="tel-msl">-- m MSL</span></span></div>
+      </div>
     </div>
 
     <!-- Live McGraw Tower Chimes Now-Playing Toast -->

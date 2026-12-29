@@ -143,6 +143,7 @@ const CHIMES_SONGS = {
 };
 const MCGRAW_X = -36.35;
 const MCGRAW_Z = 47.79;
+const ARTS_QUAD_SPAWN = { x: 4, z: -68, yaw: 2.81, camPitch: 0.12 };
 // DEM heights are stored relative to the Arts Quad; this restores metres above sea level
 const TERRAIN_DATUM_MSL = 244;
 const RAD2DEG = 180 / Math.PI;
@@ -332,6 +333,7 @@ function zoneAt(x, z) {
 }
 
 function formatCount(n) {
+  if (!Number.isFinite(n)) return '--';
   if (n >= 999500) return `${(n / 1e6).toFixed(2)}M`;
   if (n >= 1000) return `${Math.round(n / 1000)}k`;
   return String(n);
@@ -630,7 +632,7 @@ export class CampusHUD {
     this.setPhotoFilter(this.photoFilter, { persist: false });
     this.setPhotoVignette(this.photoVignette, { persist: false });
     this.setPhotoGrid(this.photoGrid, { persist: false });
-    this._syncPostFxUI();
+    this._syncQualityUI(this.qualityTier);
     this._syncTimeOfDayUI(false);
     this._syncCameraModeUI();
     this._syncEmoteUI();
@@ -746,6 +748,7 @@ export class CampusHUD {
       telBadge: byId('telemetry-badge'),
       telBtn: byId('btn-telemetry'),
       telQuality: byId('tel-quality'),
+      telPostFx: byId('tel-postfx'),
       telFps: byId('tel-fps'),
       telMs: byId('tel-ms'),
       telDraws: byId('tel-draws'),
@@ -768,6 +771,7 @@ export class CampusHUD {
       settingsBtn: byId('btn-settings'),
       settingsDrawer: byId('settings-drawer'),
       settingsWrap: byId('settings-wrap'),
+      returnArtsQuadBtn: byId('btn-return-arts-quad'),
       searchBtn: byId('btn-search'),
       searchMenuBtn: byId('btn-search-menu'),
       searchModal: byId('search-modal'),
@@ -997,32 +1001,20 @@ export class CampusHUD {
   _initTelemetry() {
     this._perfMs = 0;
     this._telemetryAt = 0;
+    this._lastTelPostFxActive = null;
     this.setTelemetry(readStorage(TELEMETRY_KEY) === '1', false);
 
     // Cards grow dynamically with alert bars and wrapped text, so sibling panels track their bottom edges
     if (typeof ResizeObserver !== 'undefined') {
       const { missionCard, telBadge, chimesToast, locCard, campusChat } = this._el;
       if (missionCard && (telBadge || chimesToast)) {
-        new ResizeObserver(() => {
-          const bottom = `${Math.ceil(missionCard.offsetTop + missionCard.offsetHeight)}px`;
-          if (telBadge) telBadge.style.setProperty('--mission-bottom', bottom);
-          if (chimesToast) chimesToast.style.setProperty('--mission-bottom', bottom);
-        }).observe(missionCard);
+        new ResizeObserver(() => this._syncHudAnchors()).observe(missionCard);
       }
       if (telBadge && chimesToast) {
-        new ResizeObserver(() => {
-          if (telBadge.offsetHeight > 0) {
-            chimesToast.style.setProperty('--telemetry-bottom', `${Math.ceil(telBadge.offsetTop + telBadge.offsetHeight)}px`);
-          }
-        }).observe(telBadge);
+        new ResizeObserver(() => this._syncHudAnchors()).observe(telBadge);
       }
       if (locCard && campusChat) {
-        new ResizeObserver(() => {
-          const bottom = `${locCard.offsetTop + locCard.offsetHeight}px`;
-          campusChat.style.setProperty('--loc-bottom', bottom);
-          chimesToast?.style.setProperty('--loc-bottom', bottom);
-          this._el.flyoverPill?.style.setProperty('--loc-bottom', bottom);
-        }).observe(locCard);
+        new ResizeObserver(() => this._syncHudAnchors()).observe(locCard);
       }
       const { tourCard, photoBar, photoToast } = this._el;
       if (tourCard) new ResizeObserver(() => this._syncTourAnchor()).observe(tourCard);
@@ -1034,8 +1026,9 @@ export class CampusHUD {
         }).observe(photoBar);
       }
     }
+    this._syncHudAnchors();
     window.addEventListener('resize', () => {
-      this._syncChimesAnchor();
+      this._syncHudAnchors();
       this._syncTourAnchor();
     });
   }
@@ -1047,17 +1040,27 @@ export class CampusHUD {
     document.body.style.setProperty('--tour-top', `${top}px`);
   }
 
-  _syncChimesAnchor() {
-    const { missionCard, telBadge, chimesToast } = this._el;
-    if (!chimesToast) return;
+  _syncHudAnchors() {
+    const { missionCard, telBadge, chimesToast, locCard, campusChat, flyoverPill } = this._el;
     if (missionCard && missionCard.offsetHeight > 0) {
-      const mBottom = Math.ceil(missionCard.getBoundingClientRect().bottom);
-      chimesToast.style.setProperty('--mission-bottom', `${mBottom}px`);
+      const mBottom = `${Math.ceil(missionCard.getBoundingClientRect().bottom)}px`;
+      if (telBadge) telBadge.style.setProperty('--mission-bottom', mBottom);
+      if (chimesToast) chimesToast.style.setProperty('--mission-bottom', mBottom);
     }
-    if (telBadge && telBadge.offsetHeight > 0) {
-      const tBottom = Math.ceil(telBadge.getBoundingClientRect().bottom);
-      chimesToast.style.setProperty('--telemetry-bottom', `${tBottom}px`);
+    if (telBadge && chimesToast && telBadge.offsetHeight > 0) {
+      const tBottom = `${Math.ceil(telBadge.getBoundingClientRect().bottom)}px`;
+      chimesToast.style.setProperty('--telemetry-bottom', tBottom);
     }
+    if (locCard && locCard.offsetHeight > 0) {
+      const lBottom = `${Math.ceil(locCard.getBoundingClientRect().bottom)}px`;
+      campusChat?.style.setProperty('--loc-bottom', lBottom);
+      chimesToast?.style.setProperty('--loc-bottom', lBottom);
+      flyoverPill?.style.setProperty('--loc-bottom', lBottom);
+    }
+  }
+
+  _syncChimesAnchor() {
+    this._syncHudAnchors();
   }
 
   setTelemetry(on, persist = true) {
@@ -1066,12 +1069,7 @@ export class CampusHUD {
     this._telemetryAt = 0;
     this._el.telBadge.style.display = on ? '' : 'none';
     document.body.classList.toggle('telemetry-open', Boolean(on));
-    if (on && this._el.telBadge && this._el.chimesToast && this._el.telBadge.offsetHeight > 0) {
-      this._el.chimesToast.style.setProperty(
-        '--telemetry-bottom',
-        `${this._el.telBadge.offsetTop + this._el.telBadge.offsetHeight}px`
-      );
-    }
+    this._syncHudAnchors();
     this._setButtonLabel(this._el.telBtn, on ? 'Telemetry: ON' : 'Telemetry: OFF');
     this._el.telBtn.setAttribute('aria-pressed', String(on));
     if (persist) writeStorage(TELEMETRY_KEY, on ? '1' : '0');
@@ -1087,16 +1085,22 @@ export class CampusHUD {
     });
     if (this._el.telQuality) {
       this._setText('telQuality', norm.toUpperCase());
+      this._el.telQuality.classList.toggle('tier-high', norm === 'high');
+      this._el.telQuality.classList.toggle('tier-med', norm === 'med');
+      this._el.telQuality.classList.toggle('tier-eco', norm === 'eco');
     }
     this._syncPostFxUI();
   }
 
-  _syncPostFxUI() {
+  _syncPostFxUI(runtimeActive = null) {
     if (this._postFxSynced && typeof window.__CORNELL__?.isPostFxEnabled === 'function') {
       this.postFxEnabled = Boolean(window.__CORNELL__.isPostFxEnabled());
     }
     const isEco = this.qualityTier === 'eco';
-    const effectiveOn = !isEco && this.postFxEnabled;
+    const effectiveOn = typeof runtimeActive === 'boolean'
+      ? (!isEco && runtimeActive)
+      : (!isEco && this.postFxEnabled);
+    this._lastTelPostFxActive = effectiveOn;
     const ecoTitle = this.postFxEnabled
       ? 'Disabled in ECO quality (saved: ON — switch to MED/HIGH to restore)'
       : 'Disabled in ECO quality (saved: OFF)';
@@ -1116,6 +1120,15 @@ export class CampusHUD {
       btn.classList.toggle('eco-override', isEco);
       btn.setAttribute('aria-pressed', String(effectiveOn));
       btn.title = isEco ? ecoTitle : 'Toggle HDR Bloom & Post-FX';
+    }
+
+    const telFx = this._el.telPostFx;
+    if (telFx) {
+      const fxLabel = isEco ? 'ECO OFF' : (effectiveOn ? 'HDR' : 'FX OFF');
+      this._setText('telPostFx', fxLabel);
+      telFx.classList.toggle('fx-on', effectiveOn);
+      telFx.classList.toggle('fx-off', !isEco && !effectiveOn);
+      telFx.classList.toggle('fx-eco', isEco);
     }
 
     const photoBtn = this._el.photoPostFxBtn;
@@ -1259,29 +1272,61 @@ export class CampusHUD {
   _updateTelemetry(perf) {
     if (!this.showTelemetry) return;
     // Gaps over 2 s are a backgrounded tab, not a slow frame
-    if (perf && perf.dt > 0 && perf.dt < 2) {
+    if (perf && Number.isFinite(perf.dt) && perf.dt > 0 && perf.dt < 2) {
       const ms = perf.dt * 1000;
-      this._perfMs = this._perfMs ? this._perfMs + (ms - this._perfMs) * (1 - Math.exp(-perf.dt * 3)) : ms;
+      const nextMs = Number.isFinite(this._perfMs) && this._perfMs > 0
+        ? this._perfMs + (ms - this._perfMs) * (1 - Math.exp(-perf.dt * 3))
+        : ms;
+      if (Number.isFinite(nextMs) && nextMs > 0) this._perfMs = nextMs;
     }
     const now = performance.now();
     if (now - this._telemetryAt < 250) return;
     this._telemetryAt = now;
 
-    if (this._perfMs) {
+    if (Number.isFinite(this._perfMs) && this._perfMs > 0) {
       const fps = Math.round(1000 / this._perfMs);
-      this._setText('telFps', String(fps));
-      this._setText('telMs', `${this._perfMs.toFixed(1)} ms`);
-      this._setStyle('telFps', 'color', fps >= 50 ? '#6ee7b7' : fps >= 30 ? '#fbbf24' : 'var(--red-bright)');
+      if (Number.isFinite(fps)) {
+        this._setText('telFps', String(fps));
+        this._setText('telMs', `${this._perfMs.toFixed(1)} ms`);
+        this._setStyle('telFps', 'color', fps >= 50 ? '#6ee7b7' : fps >= 30 ? '#fbbf24' : 'var(--red-bright)');
+      }
     }
-    const render = perf?.renderer?.info.render;
+    const render = perf?.renderer?.info?.render;
     if (render) {
-      this._setText('telDraws', String(render.calls));
-      this._setText('telTris', formatCount(render.triangles));
+      if (Number.isFinite(render.calls)) {
+        this._setText('telDraws', String(Math.max(0, Math.round(render.calls))));
+      }
+      if (Number.isFinite(render.triangles)) {
+        this._setText('telTris', formatCount(Math.max(0, Math.round(render.triangles))));
+      }
     }
-    const pos = this.player.pos;
-    const ground = this.player.terrain.getHeight(pos.x, pos.z);
-    this._setText('telAgl', `${Math.round(this.player.altitude)} m`);
-    this._setText('telMsl', `${Math.round(TERRAIN_DATUM_MSL + ground)} m MSL`);
+    const pos = this.player?.pos;
+    const ground = pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)
+      ? this.player.terrain?.getHeight?.(pos.x, pos.z)
+      : NaN;
+    const agl = Number.isFinite(this.player?.altitude) ? Math.round(this.player.altitude) : 0;
+    this._setText('telAgl', `${agl} m`);
+    this._setText('telMsl', Number.isFinite(ground) ? `${Math.round(TERRAIN_DATUM_MSL + ground)} m MSL` : '-- m MSL');
+
+    const liveFx = typeof window.__CORNELL__?.isPostFxActive === 'function'
+      ? Boolean(window.__CORNELL__.isPostFxActive())
+      : (typeof window.__CORNELL__?.isPostFxEnabled === 'function'
+        ? (this.qualityTier !== 'eco' && Boolean(window.__CORNELL__.isPostFxEnabled()))
+        : null);
+    if (typeof liveFx === 'boolean' && liveFx !== this._lastTelPostFxActive) {
+      this._syncPostFxUI(liveFx);
+    }
+  }
+
+  returnToArtsQuad() {
+    this._stopFlyoverIfActive();
+    if (this.tourActive) this.stopTour();
+    this._setSettingsOpen(false);
+    this.player.teleport(ARTS_QUAD_SPAWN.x, ARTS_QUAD_SPAWN.z, ARTS_QUAD_SPAWN.yaw);
+    this.player.camPitch = ARTS_QUAD_SPAWN.camPitch;
+    this._miniPulseAt = performance.now();
+    this.addChat('NAV', 'Returned to Arts Quad spawn.', true);
+    this._el.returnArtsQuadBtn?.blur();
   }
 
   _bindUI() {
@@ -1743,7 +1788,8 @@ export class CampusHUD {
       this._el.photoResetBtn.blur();
     });
 
-    // Ring McGraw Chimes & Louie's Run buttons inside Settings
+    // Return to Arts Quad spawn, Ring McGraw Chimes & Louie's Run buttons inside Settings
+    this._el.returnArtsQuadBtn?.addEventListener('click', () => this.returnToArtsQuad());
     document.getElementById('btn-ring-chimes')?.addEventListener('click', () => {
       this.playSelectedChimes(this.selectedChimeId, { announce: false });
     });

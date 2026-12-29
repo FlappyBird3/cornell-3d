@@ -7014,6 +7014,243 @@ if (isGlass > 0.01) {
     group.add(festoonInst);
   }
 
+  // =========================================================================
+  // ROUND 9 CRAFT: West Campus Houses, Baker Archway, Collegetown, Schwartz,
+  // Myron Taylor & Eddy Gate Stone Landings, Bronze Plaques, Gothic Lanterns
+  // & Seasonal Planter/Bench Pairs
+  // =========================================================================
+  const westSeasonalLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6e38,
+    roughness: 0.84,
+    metalness: 0.02,
+    userData: { noBake: true, noFastMatte: true },
+  });
+  const westSeasonalBloomMat = new THREE.MeshStandardMaterial({
+    color: 0xf4ece0,
+    roughness: 0.72,
+    metalness: 0.02,
+    userData: { noBake: true, noFastMatte: true },
+  });
+  const westPlanterSoilMat = new THREE.MeshStandardMaterial({ color: 0x34281f, roughness: 0.96, metalness: 0.0 });
+  const wLeafSpring = new THREE.Color(0x467a3c);
+  const wLeafSummer = new THREE.Color(0x346432);
+  const wLeafAutumn = new THREE.Color(0x8c4724);
+  const wLeafWinter = new THREE.Color(0x3d544c);
+  const wBloomSpring = new THREE.Color(0xf6ead6);
+  const wBloomSummer = new THREE.Color(0xe8d9b8);
+  const wBloomAutumn = new THREE.Color(0xa82020);
+  const wBloomWinter = new THREE.Color(0xd8e2ec);
+
+  {
+    const r9West = new THREE.Group();
+    r9West.name = 'WestCollegetownRound9Craft';
+
+    const gPlinth = new THREE.CylinderGeometry(0.24, 0.30, 1.0, 8);
+    const gPost = new THREE.CylinderGeometry(0.068, 0.095, 2.75, 8);
+    const gCollar = new THREE.CylinderGeometry(0.115, 0.115, 0.09, 8);
+    const gBracket = new THREE.BoxGeometry(0.54, 0.055, 0.055);
+    const gScroll = new THREE.TorusGeometry(0.09, 0.018, 6, 10);
+    const gStrut = new THREE.BoxGeometry(0.026, 0.50, 0.026);
+    const gBulb = new THREE.CylinderGeometry(0.115, 0.088, 0.34, 8);
+    const gHalo = new THREE.SphereGeometry(0.68, 10, 8);
+    const gCap = new THREE.ConeGeometry(0.26, 0.22, 4);
+    const gFinial = new THREE.ConeGeometry(0.055, 0.16, 6);
+    const gLeafMain = new THREE.SphereGeometry(0.36, 9, 7);
+    const gLeafSide = new THREE.SphereGeometry(0.24, 8, 6);
+    const gBloom = new THREE.SphereGeometry(0.105, 7, 6);
+    const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
+    const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
+    const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+
+    const addBoxW = (parent, w, h, d, m, x, y, z, cast = false, recv = true) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = recv;
+      parent.add(mesh);
+      return mesh;
+    };
+
+    const addWestStairLanding = (cx, cz, w, d, rotY, steps = 2, lift = 0) => {
+      const dem = sampleFootprintDEM(cx, cz, w + 0.7, d + steps * 0.35 + 0.5, rotY);
+      const topY = dem.maxDEM + lift + 0.14;
+      const botY = dem.minDEM - 0.52;
+      const slabH = Math.max(0.66, topY - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBoxW(g, w, slabH, d, mat.bluestone, 0, (topY + botY) * 0.5, 0, false, true);
+      addBoxW(g, w - 0.04, 0.022, 0.06, mat.bronze, 0, topY + 0.008, d * 0.5 - 0.04, false, false);
+      for (let i = 1; i <= steps; i++) {
+        const sTop = topY - i * 0.14;
+        const sH = Math.max(0.52, sTop - botY);
+        const sz = d * 0.5 + i * 0.34 - 0.17;
+        addBoxW(g, w, sH, 0.36, mat.bluestone, 0, (sTop + botY) * 0.5, sz, false, true);
+        addBoxW(g, w - 0.04, 0.022, 0.055, mat.bronze, 0, sTop + 0.008, sz + 0.15, false, false);
+      }
+      const cheekLen = d + steps * 0.34 + 0.12;
+      const cheekZ = steps * 0.17;
+      const cheekTop = topY + 0.34;
+      const cheekH = Math.max(0.88, cheekTop - botY);
+      for (const side of [-1, 1]) {
+        const wx = side * (w * 0.5 + 0.19);
+        addBoxW(g, 0.34, cheekH, cheekLen, mat.llenroc, wx, (cheekTop + botY) * 0.5, cheekZ, true, true);
+        addBoxW(g, 0.40, 0.075, cheekLen + 0.06, mat.limestone, wx, cheekTop + 0.036, cheekZ, false, true);
+      }
+      r9West.add(g);
+    };
+
+    const addWestBronzePlaque = (cx, cz, rotY, legend, lift = 0) => {
+      const dem = sampleFootprintDEM(cx, cz, 0.92, 0.76, rotY);
+      const baseY = dem.maxDEM + lift;
+      const botY = dem.minDEM - 0.52;
+      const footH = Math.max(0.60, baseY + 0.14 - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBoxW(g, 0.84, footH, 0.64, mat.llenroc, 0, (baseY + 0.14 + botY) * 0.5, 0, true, true);
+      addBoxW(g, 0.62, 0.86, 0.46, mat.llenroc, 0, baseY + 0.56, 0, true, true);
+      addBoxW(g, 0.70, 0.09, 0.54, mat.limestone, 0, baseY + 1.02, 0, false, true);
+      const frame = addBoxW(g, 0.60, 0.05, 0.40, mat.darkMetal, 0, baseY + 1.12, 0.02, true, true);
+      frame.rotation.x = 0.46;
+      const faceTex = typeof ctx.makeSignTexture === 'function'
+        ? ctx.makeSignTexture(legend, '#2b1e14', '#edd5a0', 512, 160)
+        : null;
+      const faceMat = faceTex
+        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.44, metalness: 0.55 })
+        : mat.bronze;
+      const plate = addBoxW(g, 0.54, 0.02, 0.34, faceMat, 0, baseY + 1.148, 0.032, false, false);
+      plate.rotation.x = 0.46;
+      r9West.add(g);
+    };
+
+    const addGothicLantern = (cx, cz, rotY = 0, lift = 0) => {
+      const dem = sampleFootprintDEM(cx, cz, 0.68, 0.68, rotY);
+      const baseY = dem.maxDEM + lift;
+      const botY = dem.minDEM - 0.52;
+      const plinthTop = baseY + 0.38;
+      const plinthH = Math.max(0.90, plinthTop - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      const plinth = addShared(g, gPlinth, mat.llenroc, 0, (plinthTop + botY) * 0.5, 0, true, true);
+      plinth.scale.y = plinthH;
+      addShared(g, gCollar, mat.bronze, 0, plinthTop + 0.04, 0, false, true);
+      addShared(g, gPost, mat.darkMetal, 0, plinthTop + 1.40, 0, true, true);
+      addShared(g, gCollar, mat.bronze, 0, plinthTop + 2.42, 0, false, false);
+      addShared(g, gBracket, mat.darkMetal, 0, plinthTop + 2.38, 0, false, false);
+      addShared(g, gScroll, mat.darkMetal, -0.18, plinthTop + 2.26, 0, false, false);
+      addShared(g, gScroll, mat.darkMetal, 0.18, plinthTop + 2.26, 0, false, false);
+      const cageY = plinthTop + 2.98;
+      addShared(g, gBulb, mat.lampGlobe, 0, cageY, 0, false, false);
+      addShared(g, gHalo, mat.lampHalo, 0, cageY, 0, false, false);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addShared(g, gStrut, mat.darkMetal, sx * 0.145, cageY, sz * 0.145, false, false);
+        }
+      }
+      const cap = addShared(g, gCap, mat.darkMetal, 0, cageY + 0.34, 0, false, false);
+      cap.rotation.y = Math.PI / 4;
+      addShared(g, gFinial, mat.bronze, 0, cageY + 0.50, 0, false, false);
+      r9West.add(g);
+    };
+
+    const addWestPlanterBench = (cx, cz, rotY, lift = 0) => {
+      const dem = sampleFootprintDEM(cx, cz, 4.5, 1.45, rotY);
+      const padTop = dem.maxDEM + lift + 0.04;
+      const botY = dem.minDEM - 0.52;
+      const padH = Math.max(0.58, padTop - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBoxW(g, 4.4, padH, 1.38, mat.bluestone, 0, (padTop + botY) * 0.5, 0, false, true);
+      for (const lx of [-0.74, 0.74]) {
+        addShared(g, gBenchLeg, mat.darkMetal, lx, padTop + 0.24, 0.02, true, true);
+        const bp = addShared(g, gBenchBackPost, mat.darkMetal, lx, padTop + 0.68, -0.22, false, true);
+        bp.rotation.x = -0.18;
+      }
+      for (let s = 0; s < 3; s++) {
+        addShared(g, gBenchSlat, mat.wood, 0, padTop + 0.48, -0.12 + s * 0.145, true, true);
+      }
+      for (let b = 0; b < 2; b++) {
+        const bSlat = addShared(g, gBenchSlat, mat.wood, 0, padTop + 0.69 + b * 0.16, -0.23 - b * 0.03, true, true);
+        bSlat.rotation.x = Math.PI / 2 - 0.18;
+      }
+      for (const px of [-1.58, 1.58]) {
+        addBoxW(g, 0.86, 0.62, 0.86, mat.limestone, px, padTop + 0.31, 0, true, true);
+        addBoxW(g, 0.96, 0.09, 0.96, mat.limestone, px, padTop + 0.65, 0, false, true);
+        addBoxW(g, 0.74, 0.05, 0.74, westPlanterSoilMat, px, padTop + 0.66, 0, false, true);
+        const leafC = addShared(g, gLeafMain, westSeasonalLeafMat, px, padTop + 0.86, 0, true, true);
+        leafC.scale.set(1.05, 0.78, 1.05);
+        addShared(g, gLeafSide, westSeasonalLeafMat, px - 0.22, padTop + 0.79, 0.18, false, true);
+        addShared(g, gLeafSide, westSeasonalLeafMat, px + 0.22, padTop + 0.79, -0.16, false, true);
+        addShared(g, gBloom, westSeasonalBloomMat, px - 0.16, padTop + 1.02, 0.14, false, false);
+        addShared(g, gBloom, westSeasonalBloomMat, px + 0.18, padTop + 1.00, -0.12, false, false);
+        addShared(g, gBloom, westSeasonalBloomMat, px, padTop + 1.08, -0.02, false, false);
+      }
+      r9West.add(g);
+    };
+
+    // --- West Campus Houses & Baker Archway / Flagpole Plaza ---
+    const westLandings = [
+      [-258.5, -35.0, 4.2, 2.0, Math.PI / 2, 2, 0],
+      [-265.0, -28.2, 4.2, 2.0, 0, 2, 0],
+      [-281.5, -101.3, 4.4, 2.0, Math.PI / 2, 2, 0],
+      [-351.0, -34.0, 3.8, 1.8, Math.PI / 2, 2, 0],
+      [-322.5, -3.0, 3.8, 1.8, Math.PI / 2, 2, 0],
+      [-283.5, 142.0, 4.0, 1.8, Math.PI, 2, 0],
+    ];
+    for (const [x, z, w, d, r, st, lift] of westLandings) addWestStairLanding(x, z, w, d, r, st, lift);
+
+    addWestBronzePlaque(-348.5, -27.5, 0.3, 'WEST CAMPUS HOUSE SYSTEM', 0);
+    addWestBronzePlaque(-279.5, -96.5, Math.PI / 2, 'BAKER TOWER & ARCHWAY · 1915', 0);
+
+    const westLanterns = [
+      [-282.5, -97.6, 0], [-282.5, -105.0, 0],
+      [-355.5, -86.0, 0], [-350.0, -29.5, 0],
+      [-321.0, 1.5, 0], [-314.0, 155.0, 0],
+      [-367.5, 142.0, 0], [-286.5, 143.5, 0],
+    ];
+    for (const [x, z, r] of westLanterns) addGothicLantern(x, z, r, 0);
+
+    const westBenches = [
+      [-259.5, -41.0, Math.PI / 2],
+      [-354.5, -80.5, 0],
+      [-347.5, -40.5, Math.PI],
+      [-366.5, 136.0, 0],
+    ];
+    for (const [x, z, r] of westBenches) addWestPlanterBench(x, z, r, 0);
+
+    // --- Collegetown (CTB), Schwartz Center, Myron Taylor & Eddy Street Gate ---
+    const ctownLandings = [
+      [-112.0, 506.2, 4.4, 2.0, 0, 2, 0.16],
+      [-108.0, 583.5, 4.6, 2.0, Math.PI, 2, 0.16],
+      [-244.6, 626.8, 3.2, 1.8, 0.05, 2, 0.16],
+      [-231.0, 626.8, 3.2, 1.8, 0.05, 2, 0.16],
+    ];
+    for (const [x, z, w, d, r, st, lift] of ctownLandings) addWestStairLanding(x, z, w, d, r, st, lift);
+
+    addWestBronzePlaque(-107.2, 505.5, 0, 'MYRON TAYLOR HALL · CORNELL LAW', 0.14);
+    addWestBronzePlaque(-231.2, 636.2, -0.4, 'EDDY STREET GATE · A.D. WHITE MEMORIAL 1896', 0.14);
+
+    const ctownLanterns = [
+      [-116.5, 505.6, 0], [-107.5, 505.6, 0],
+      [-114.5, 584.0, 0], [-101.5, 584.0, 0],
+      [-244.6, 635.2, 0.05], [-231.0, 635.2, 0.05],
+      [-117.2, 650.5, 0], [-98.8, 650.5, 0],
+    ];
+    for (const [x, z, r] of ctownLanterns) addGothicLantern(x, z, r, 0.14);
+
+    const ctownBenches = [
+      [-121.5, 505.0, 0],
+      [-118.5, 656.5, Math.PI / 2],
+      [-245.5, 621.5, 0.05],
+    ];
+    for (const [x, z, r] of ctownBenches) addWestPlanterBench(x, z, r, 0.14);
+
+    group.add(r9West);
+  }
+
   // Region-wide continuous golden-hour & night emissive response for windows, lamp globes, festoon bulbs, storefronts & backlit signs
   const westLampHaloBase = new THREE.Color(0xffd27a);
   const westLampHaloDusk = new THREE.Color(0xffa436);
@@ -7069,6 +7306,15 @@ if (isGlass > 0.01) {
         for (const sm of signMaterials) {
           sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);
         }
+        const seasonStr = state && state.season ? String(state.season).toLowerCase() : 'summer';
+        const targetLeaf = seasonStr === 'winter'
+          ? wLeafWinter
+          : (seasonStr === 'autumn' ? wLeafAutumn : (seasonStr === 'spring' ? wLeafSpring : wLeafSummer));
+        const targetBloom = seasonStr === 'winter'
+          ? wBloomWinter
+          : (seasonStr === 'autumn' ? wBloomAutumn : (seasonStr === 'spring' ? wBloomSpring : wBloomSummer));
+        westSeasonalLeafMat.color.lerp(targetLeaf, alpha);
+        westSeasonalBloomMat.color.lerp(targetBloom, alpha);
       },
     });
   }

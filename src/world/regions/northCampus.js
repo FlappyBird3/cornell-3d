@@ -6610,6 +6610,251 @@ export function buildRegion(ctx) {
     group.add(festoonInst);
   }
 
+  // =========================================================================
+  // ROUND 9 CRAFT: North Campus Residential Courtyards, Beebe Lake, Sackett
+  // Bridge, Japes Lodge & Fuertes Observatory Stone Landings, Bronze Plaques,
+  // Wrought-Iron Dusk Lanterns & Seasonal Planter/Bench Pairs
+  // =========================================================================
+  const northSeasonalLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6e38,
+    roughness: 0.84,
+    metalness: 0.02,
+    userData: { noBake: true, noFastMatte: true },
+  });
+  const northSeasonalBloomMat = new THREE.MeshStandardMaterial({
+    color: 0xf4ece0,
+    roughness: 0.72,
+    metalness: 0.02,
+    userData: { noBake: true, noFastMatte: true },
+  });
+  const northPlanterSoilMat = new THREE.MeshStandardMaterial({ color: 0x34281f, roughness: 0.96, metalness: 0.0 });
+  const northBronzeTrimMat = new THREE.MeshStandardMaterial({ color: 0xb68a48, roughness: 0.36, metalness: 0.78 });
+  const nLeafSpring = new THREE.Color(0x467a3c);
+  const nLeafSummer = new THREE.Color(0x346432);
+  const nLeafAutumn = new THREE.Color(0x8c4724);
+  const nLeafWinter = new THREE.Color(0x3d544c);
+  const nBloomSpring = new THREE.Color(0xf6ead6);
+  const nBloomSummer = new THREE.Color(0xe8d9b8);
+  const nBloomAutumn = new THREE.Color(0xa82020);
+  const nBloomWinter = new THREE.Color(0xd8e2ec);
+
+  {
+    const r9North = new THREE.Group();
+    r9North.name = 'NorthCampusRound9Craft';
+
+    const sampleN = (cx, cz, hw, hd, rotY = 0) => {
+      const c = Math.cos(rotY);
+      const s = Math.sin(rotY);
+      let minH = getH(cx, cz);
+      let maxH = minH;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const lx = sx * hw;
+          const lz = sz * hd;
+          const h = getH(cx + lx * c + lz * s, cz - lx * s + lz * c);
+          if (h < minH) minH = h;
+          if (h > maxH) maxH = h;
+        }
+      }
+      return { minH, maxH };
+    };
+
+    const gPlinth = new THREE.CylinderGeometry(0.24, 0.30, 1.0, 8);
+    const gPost = new THREE.CylinderGeometry(0.068, 0.095, 2.75, 10);
+    const gCollar = new THREE.CylinderGeometry(0.115, 0.115, 0.09, 10);
+    const gCrossArm = new THREE.BoxGeometry(0.52, 0.055, 0.055);
+    const gCageRib = new THREE.BoxGeometry(0.026, 0.50, 0.026);
+    const gBulb = new THREE.CylinderGeometry(0.115, 0.088, 0.34, 8);
+    const gHalo = new THREE.SphereGeometry(0.66, 10, 8);
+    const gHood = new THREE.ConeGeometry(0.28, 0.20, 4);
+    const gFinial = new THREE.SphereGeometry(0.044, 8, 6);
+    const gLeafMain = new THREE.SphereGeometry(0.36, 9, 7);
+    const gLeafSide = new THREE.SphereGeometry(0.24, 8, 6);
+    const gBloom = new THREE.SphereGeometry(0.105, 7, 6);
+    const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
+    const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
+    const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+
+    const addSharedN = (parent, geo, m, x, y, z, cast = false) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    };
+
+    const addNorthStairLanding = (cx, cz, w, d, rotY, steps = 2) => {
+      const { minH, maxH } = sampleN(cx, cz, w * 0.5 + 0.35, d * 0.5 + steps * 0.35 + 0.25, rotY);
+      const topY = maxH + 0.14;
+      const botY = minH - 0.52;
+      const slabH = Math.max(0.66, topY - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBox(g, w, slabH, d, mat.bluestone, 0, (topY + botY) * 0.5, 0, false);
+      addBox(g, w - 0.04, 0.022, 0.06, northBronzeTrimMat, 0, topY + 0.008, d * 0.5 - 0.04, false);
+      for (let i = 1; i <= steps; i++) {
+        const sTop = topY - i * 0.14;
+        const sH = Math.max(0.52, sTop - botY);
+        const sz = d * 0.5 + i * 0.34 - 0.17;
+        addBox(g, w, sH, 0.36, mat.bluestone, 0, (sTop + botY) * 0.5, sz, false);
+        addBox(g, w - 0.04, 0.022, 0.055, northBronzeTrimMat, 0, sTop + 0.008, sz + 0.15, false);
+      }
+      const cheekLen = d + steps * 0.34 + 0.12;
+      const cheekZ = steps * 0.17;
+      const cheekTop = topY + 0.34;
+      const cheekH = Math.max(0.88, cheekTop - botY);
+      for (const side of [-1, 1]) {
+        const wx = side * (w * 0.5 + 0.19);
+        addBox(g, 0.34, cheekH, cheekLen, mat.llenroc, wx, (cheekTop + botY) * 0.5, cheekZ, true);
+        addBox(g, 0.40, 0.075, cheekLen + 0.06, mat.limestone, wx, cheekTop + 0.036, cheekZ, false);
+      }
+      r9North.add(g);
+    };
+
+    const addNorthBronzePlaque = (cx, cz, rotY, legend) => {
+      const { minH, maxH } = sampleN(cx, cz, 0.46, 0.38, rotY);
+      const baseY = maxH;
+      const botY = minH - 0.52;
+      const footH = Math.max(0.60, baseY + 0.14 - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBox(g, 0.84, footH, 0.64, mat.llenroc, 0, (baseY + 0.14 + botY) * 0.5, 0, true);
+      addBox(g, 0.62, 0.86, 0.46, mat.llenroc, 0, baseY + 0.56, 0, true);
+      addBox(g, 0.70, 0.09, 0.54, mat.limestone, 0, baseY + 1.02, 0, false);
+      const frame = addBox(g, 0.60, 0.05, 0.40, mat.darkBronze, 0, baseY + 1.12, 0.02, true);
+      frame.rotation.x = 0.46;
+      const faceTex = typeof ctx.makeSignTexture === 'function'
+        ? ctx.makeSignTexture(legend, '#2b1e14', '#edd5a0', 512, 160)
+        : null;
+      const faceMat = faceTex
+        ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.44, metalness: 0.55 })
+        : northBronzeTrimMat;
+      const plate = addBox(g, 0.54, 0.02, 0.34, faceMat, 0, baseY + 1.148, 0.032, false);
+      plate.rotation.x = 0.46;
+      r9North.add(g);
+    };
+
+    const addNorthLantern = (cx, cz, rotY = 0) => {
+      const { minH, maxH } = sampleN(cx, cz, 0.34, 0.34, rotY);
+      const baseY = maxH;
+      const botY = minH - 0.52;
+      const plinthTop = baseY + 0.38;
+      const plinthH = Math.max(0.90, plinthTop - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      const plinth = addSharedN(g, gPlinth, mat.llenroc, 0, (plinthTop + botY) * 0.5, 0, true);
+      plinth.scale.y = plinthH;
+      addSharedN(g, gCollar, northBronzeTrimMat, 0, plinthTop + 0.04, 0, false);
+      addSharedN(g, gPost, mat.darkBronze, 0, plinthTop + 1.40, 0, true);
+      addSharedN(g, gCollar, northBronzeTrimMat, 0, plinthTop + 2.42, 0, false);
+      addSharedN(g, gCrossArm, mat.darkBronze, 0, plinthTop + 2.38, 0, false);
+      const cageY = plinthTop + 2.98;
+      addSharedN(g, gBulb, mat.lampGlobe, 0, cageY, 0, false);
+      addSharedN(g, gHalo, mat.warmHalo, 0, cageY, 0, false);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addSharedN(g, gCageRib, mat.darkBronze, sx * 0.145, cageY, sz * 0.145, false);
+        }
+      }
+      const hood = addSharedN(g, gHood, mat.darkBronze, 0, cageY + 0.33, 0, false);
+      hood.rotation.y = Math.PI / 4;
+      addSharedN(g, gFinial, northBronzeTrimMat, 0, cageY + 0.46, 0, false);
+      r9North.add(g);
+    };
+
+    const addNorthPlanterBench = (cx, cz, rotY, stoneMat = mat.limestone) => {
+      const { minH, maxH } = sampleN(cx, cz, 2.25, 0.72, rotY);
+      const padTop = maxH + 0.04;
+      const botY = minH - 0.52;
+      const padH = Math.max(0.58, padTop - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBox(g, 4.4, padH, 1.38, mat.bluestone, 0, (padTop + botY) * 0.5, 0, false);
+      for (const lx of [-0.74, 0.74]) {
+        addSharedN(g, gBenchLeg, mat.darkBronze, lx, padTop + 0.24, 0.02, true);
+        const bp = addSharedN(g, gBenchBackPost, mat.darkBronze, lx, padTop + 0.68, -0.22, false);
+        bp.rotation.x = -0.18;
+      }
+      for (let s = 0; s < 3; s++) {
+        addSharedN(g, gBenchSlat, mat.timberWarm, 0, padTop + 0.48, -0.12 + s * 0.145, true);
+      }
+      for (let b = 0; b < 2; b++) {
+        const bSlat = addSharedN(g, gBenchSlat, mat.timberWarm, 0, padTop + 0.69 + b * 0.16, -0.23 - b * 0.03, true);
+        bSlat.rotation.x = Math.PI / 2 - 0.18;
+      }
+      for (const px of [-1.58, 1.58]) {
+        addBox(g, 0.86, 0.62, 0.86, stoneMat, px, padTop + 0.31, 0, true);
+        addBox(g, 0.96, 0.09, 0.96, mat.limestone, px, padTop + 0.65, 0, false);
+        addBox(g, 0.74, 0.05, 0.74, northPlanterSoilMat, px, padTop + 0.66, 0, false);
+        const leafC = addSharedN(g, gLeafMain, northSeasonalLeafMat, px, padTop + 0.86, 0, true);
+        leafC.scale.set(1.05, 0.78, 1.05);
+        addSharedN(g, gLeafSide, northSeasonalLeafMat, px - 0.22, padTop + 0.79, 0.18, false);
+        addSharedN(g, gLeafSide, northSeasonalLeafMat, px + 0.22, padTop + 0.79, -0.16, false);
+        addSharedN(g, gBloom, northSeasonalBloomMat, px - 0.16, padTop + 1.02, 0.14, false);
+        addSharedN(g, gBloom, northSeasonalBloomMat, px + 0.18, padTop + 1.00, -0.12, false);
+        addSharedN(g, gBloom, northSeasonalBloomMat, px, padTop + 1.08, -0.02, false);
+      }
+      r9North.add(g);
+    };
+
+    // --- North Campus residential courtyards (Balch, Risley, Tang, NCRE) ---
+    const resLandings = [
+      [409.9, -572.5, 4.2, 2.0, 0, 2],
+      [409.9, -622.5, 4.2, 2.0, Math.PI, 2],
+      [219.4, -534.0, 4.0, 2.0, 0, 2],
+      [352.5, -486.8, 4.4, 2.0, Math.PI, 2],
+    ];
+    for (const [x, z, w, d, r, st] of resLandings) addNorthStairLanding(x, z, w, d, r, st);
+
+    addNorthBronzePlaque(404.8, -574.5, 0.25, 'BALCH HALL · 1929');
+    addNorthBronzePlaque(214.0, -536.0, 0.3, 'PRUDENCE RISLEY HALL · 1913');
+    addNorthBronzePlaque(778.5, -694.0, 0.4, 'NORTH CAMPUS RESIDENTIAL EXPANSION');
+
+    const resLanterns = [
+      [405.5, -573.0], [414.3, -573.0],
+      [214.8, -540.5], [224.0, -540.5],
+      [346.5, -485.0], [358.5, -485.0],
+      [776.5, -700.0], [791.5, -700.0], [784.0, -691.0],
+    ];
+    for (const [x, z] of resLanterns) addNorthLantern(x, z, 0);
+
+    addNorthPlanterBench(418.0, -573.5, 0, mat.limestone);
+    addNorthPlanterBench(344.0, -479.0, Math.PI / 2, mat.limestone);
+    addNorthPlanterBench(775.0, -706.5, 0, mat.limestone);
+    addNorthPlanterBench(793.0, -706.5, 0, mat.limestone);
+
+    // --- Beebe Lake, Sackett Bridge, Japes Lodge & Fuertes Observatory (dry banks) ---
+    const lakeLandings = [
+      [830.0, -407.6, 4.0, 2.0, Math.PI, 2],
+      [830.0, -346.4, 4.0, 2.0, 0, 2],
+      [495.0, -479.4, 3.8, 1.8, Math.PI, 2],
+      [829.4, -539.5, 3.8, 1.8, Math.PI, 2],
+    ];
+    for (const [x, z, w, d, r, st] of lakeLandings) addNorthStairLanding(x, z, w, d, r, st);
+
+    addNorthBronzePlaque(825.2, -409.0, 0.4, 'BEEBE LAKE · FALL CREEK NATURAL AREA');
+    addNorthBronzePlaque(824.8, -538.5, 0.3, 'FUERTES OBSERVATORY · 1917');
+
+    const lakeLanterns = [
+      [826.4, -405.8], [833.6, -405.8],
+      [826.4, -348.2], [833.6, -348.2],
+      [490.2, -478.2], [499.8, -478.2],
+      [825.8, -537.5], [833.0, -537.5],
+    ];
+    for (const [x, z] of lakeLanterns) addNorthLantern(x, z, 0);
+
+    addNorthPlanterBench(822.5, -407.5, 0, mat.llenroc);
+    addNorthPlanterBench(503.5, -478.5, 0, mat.llenroc);
+    addNorthPlanterBench(837.5, -538.0, 0, mat.llenroc);
+
+    group.add(r9North);
+  }
+
   // ---------------------------------------------------------------------------
   // Animations: Waterfalls, Mist, Louie's Steam & Students, Day/Night Emissives
   // ---------------------------------------------------------------------------
@@ -6707,6 +6952,15 @@ export function buildRegion(ctx) {
       for (const sm of signMaterials) {
         sm.emissiveIntensity = lerpTo(sm.emissiveIntensity, signTarget);
       }
+      const seasonStr = state && state.season ? String(state.season).toLowerCase() : 'summer';
+      const targetLeaf = seasonStr === 'winter'
+        ? nLeafWinter
+        : (seasonStr === 'autumn' ? nLeafAutumn : (seasonStr === 'spring' ? nLeafSpring : nLeafSummer));
+      const targetBloom = seasonStr === 'winter'
+        ? nBloomWinter
+        : (seasonStr === 'autumn' ? nBloomAutumn : (seasonStr === 'spring' ? nBloomSpring : nBloomSummer));
+      northSeasonalLeafMat.color.lerp(targetLeaf, alpha);
+      northSeasonalBloomMat.color.lerp(targetBloom, alpha);
     },
   });
 

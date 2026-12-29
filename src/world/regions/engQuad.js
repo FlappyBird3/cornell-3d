@@ -3954,6 +3954,238 @@ export function buildRegion(ctx) {
   const rhodesGrumman = buildRhodesAndGrummanRearFacades(ctx, shared, nightEmissives, animatedRefs);
   group.add(rhodesGrumman);
 
+  // =========================================================================
+  // ROUND 9 CRAFT: Engineering Quad Stone Landings, Bronze Plaques,
+  // Shared-Bulb Dusk Lanterns & Seasonal Planter/Bench Pairs
+  // =========================================================================
+  const engLanternBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfff2cc,
+    emissive: 0xffb84d,
+    emissiveIntensity: 0.16,
+    roughness: 0.22,
+    metalness: 0.05,
+    userData: { nightEmitter: true, noBake: true, noFastMatte: true },
+  });
+  nightEmissives.push({ mat: engLanternBulbMat, day: 0.16, sunset: 0.92, night: 1.42 });
+
+  const engSeasonalLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x3b6e38,
+    roughness: 0.84,
+    metalness: 0.02,
+    userData: { noBake: true, noFastMatte: true },
+  });
+  const engSeasonalBloomMat = new THREE.MeshStandardMaterial({
+    color: 0xf4ece0,
+    roughness: 0.72,
+    metalness: 0.02,
+    userData: { noBake: true, noFastMatte: true },
+  });
+  const engPlanterSoilMat = new THREE.MeshStandardMaterial({ color: 0x34281f, roughness: 0.96, metalness: 0.0 });
+  const engBronzeTrimMat = new THREE.MeshStandardMaterial({ color: 0xb68a48, roughness: 0.36, metalness: 0.78 });
+  const eBulbBase = new THREE.Color(0xffb84d);
+  const eBulbDusk = new THREE.Color(0xff9224);
+  const eLeafSpring = new THREE.Color(0x467a3c);
+  const eLeafSummer = new THREE.Color(0x346432);
+  const eLeafAutumn = new THREE.Color(0x8c4724);
+  const eLeafWinter = new THREE.Color(0x3d544c);
+  const eBloomSpring = new THREE.Color(0xf6ead6);
+  const eBloomSummer = new THREE.Color(0xe8d9b8);
+  const eBloomAutumn = new THREE.Color(0xa82020);
+  const eBloomWinter = new THREE.Color(0xd8e2ec);
+
+  {
+    const r9Eng = new THREE.Group();
+    r9Eng.name = 'EngQuadRound9Craft';
+
+    const sampleE = (cx, cz, hw, hd, rotY = 0) => {
+      const c = Math.cos(rotY);
+      const s = Math.sin(rotY);
+      let minH = ctx.getHeight(cx, cz);
+      let maxH = minH;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const lx = sx * hw;
+          const lz = sz * hd;
+          const h = ctx.getHeight(cx + lx * c + lz * s, cz - lx * s + lz * c);
+          if (h < minH) minH = h;
+          if (h > maxH) maxH = h;
+        }
+      }
+      return { minH, maxH };
+    };
+
+    const gPlinth = new THREE.CylinderGeometry(0.24, 0.30, 1.0, 8);
+    const gPost = new THREE.CylinderGeometry(0.065, 0.092, 2.75, 10);
+    const gCollar = new THREE.CylinderGeometry(0.112, 0.112, 0.09, 10);
+    const gCageRib = new THREE.BoxGeometry(0.025, 0.48, 0.025);
+    const gBulb = new THREE.CylinderGeometry(0.112, 0.086, 0.34, 8);
+    const gHalo = new THREE.SphereGeometry(0.68, 10, 8);
+    const gHood = new THREE.ConeGeometry(0.27, 0.19, 4);
+    const gFinial = new THREE.SphereGeometry(0.042, 8, 6);
+    const gLeafMain = new THREE.SphereGeometry(0.36, 9, 7);
+    const gLeafSide = new THREE.SphereGeometry(0.24, 8, 6);
+    const gBloom = new THREE.SphereGeometry(0.105, 7, 6);
+    const gBenchLeg = new THREE.BoxGeometry(0.07, 0.48, 0.52);
+    const gBenchBackPost = new THREE.BoxGeometry(0.055, 0.54, 0.055);
+    const gBenchSlat = new THREE.BoxGeometry(1.76, 0.042, 0.115);
+
+    const addSharedE = (parent, geo, m, x, y, z, cast = false) => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(x, y, z);
+      enableShadows(mesh, cast, true);
+      parent.add(mesh);
+      return mesh;
+    };
+
+    const addEngStairLanding = (cx, cz, w, d, rotY, steps = 2) => {
+      const { minH, maxH } = sampleE(cx, cz, w * 0.5 + 0.35, d * 0.5 + steps * 0.35 + 0.25, rotY);
+      const topY = maxH + 0.14;
+      const botY = minH - 0.52;
+      const slabH = Math.max(0.66, topY - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBox(g, w, slabH, d, shared.bluestone, 0, (topY + botY) * 0.5, 0, false, true);
+      addBox(g, w - 0.04, 0.022, 0.06, engBronzeTrimMat, 0, topY + 0.008, d * 0.5 - 0.04, false, false);
+      for (let i = 1; i <= steps; i++) {
+        const sTop = topY - i * 0.14;
+        const sH = Math.max(0.52, sTop - botY);
+        const sz = d * 0.5 + i * 0.34 - 0.17;
+        addBox(g, w, sH, 0.36, shared.bluestone, 0, (sTop + botY) * 0.5, sz, false, true);
+        addBox(g, w - 0.04, 0.022, 0.055, engBronzeTrimMat, 0, sTop + 0.008, sz + 0.15, false, false);
+      }
+      const cheekLen = d + steps * 0.34 + 0.12;
+      const cheekZ = steps * 0.17;
+      const cheekTop = topY + 0.34;
+      const cheekH = Math.max(0.88, cheekTop - botY);
+      for (const side of [-1, 1]) {
+        const wx = side * (w * 0.5 + 0.19);
+        addBox(g, 0.34, cheekH, cheekLen, shared.limestone, wx, (cheekTop + botY) * 0.5, cheekZ, true, true);
+        addBox(g, 0.40, 0.075, cheekLen + 0.06, shared.bluestone, wx, cheekTop + 0.036, cheekZ, false, true);
+      }
+      r9Eng.add(g);
+    };
+
+    const addEngBronzePlaque = (cx, cz, rotY, legend) => {
+      const { minH, maxH } = sampleE(cx, cz, 0.46, 0.38, rotY);
+      const baseY = maxH;
+      const botY = minH - 0.52;
+      const footH = Math.max(0.60, baseY + 0.14 - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBox(g, 0.84, footH, 0.64, shared.bluestone, 0, (baseY + 0.14 + botY) * 0.5, 0, true, true);
+      addBox(g, 0.62, 0.86, 0.46, shared.bluestone, 0, baseY + 0.56, 0, true, true);
+      addBox(g, 0.70, 0.09, 0.54, shared.limestone, 0, baseY + 1.02, 0, false, true);
+      const frame = addBox(g, 0.60, 0.05, 0.40, shared.steelDark, 0, baseY + 1.12, 0.02, true, true);
+      frame.rotation.x = 0.46;
+      const faceMat = createSignMaterial(ctx, legend, '#2b1e14', '#edd5a0', 512, 160, 0.12);
+      nightEmissives.push({ mat: faceMat, day: 0.10, night: 0.58 });
+      const plate = addBox(g, 0.54, 0.02, 0.34, faceMat, 0, baseY + 1.148, 0.032, false, false);
+      plate.rotation.x = 0.46;
+      r9Eng.add(g);
+    };
+
+    const addEngLantern = (cx, cz, rotY = 0) => {
+      const { minH, maxH } = sampleE(cx, cz, 0.34, 0.34, rotY);
+      const baseY = maxH;
+      const botY = minH - 0.52;
+      const plinthTop = baseY + 0.38;
+      const plinthH = Math.max(0.90, plinthTop - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      const plinth = addSharedE(g, gPlinth, shared.bluestone, 0, (plinthTop + botY) * 0.5, 0, true);
+      plinth.scale.y = plinthH;
+      addSharedE(g, gCollar, engBronzeTrimMat, 0, plinthTop + 0.04, 0, false);
+      addSharedE(g, gPost, shared.steelDark, 0, plinthTop + 1.40, 0, true);
+      addSharedE(g, gCollar, engBronzeTrimMat, 0, plinthTop + 2.42, 0, false);
+      const cageY = plinthTop + 2.98;
+      addSharedE(g, gBulb, engLanternBulbMat, 0, cageY, 0, false);
+      addSharedE(g, gHalo, shared.warmHalo, 0, cageY, 0, false);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addSharedE(g, gCageRib, shared.steelDark, sx * 0.145, cageY, sz * 0.145, false);
+        }
+      }
+      const hood = addSharedE(g, gHood, shared.steelDark, 0, cageY + 0.33, 0, false);
+      hood.rotation.y = Math.PI / 4;
+      addSharedE(g, gFinial, engBronzeTrimMat, 0, cageY + 0.46, 0, false);
+      r9Eng.add(g);
+    };
+
+    const addEngPlanterBench = (cx, cz, rotY) => {
+      const { minH, maxH } = sampleE(cx, cz, 2.25, 0.72, rotY);
+      const padTop = maxH + 0.04;
+      const botY = minH - 0.52;
+      const padH = Math.max(0.58, padTop - botY);
+      const g = new THREE.Group();
+      g.position.set(cx, 0, cz);
+      g.rotation.y = rotY;
+      addBox(g, 4.4, padH, 1.38, shared.bluestone, 0, (padTop + botY) * 0.5, 0, false, true);
+      for (const lx of [-0.74, 0.74]) {
+        addSharedE(g, gBenchLeg, shared.steelDark, lx, padTop + 0.24, 0.02, true);
+        const bp = addSharedE(g, gBenchBackPost, shared.steelDark, lx, padTop + 0.68, -0.22, false);
+        bp.rotation.x = -0.18;
+      }
+      for (let s = 0; s < 3; s++) {
+        addSharedE(g, gBenchSlat, shared.warmWood, 0, padTop + 0.48, -0.12 + s * 0.145, true);
+      }
+      for (let b = 0; b < 2; b++) {
+        const bSlat = addSharedE(g, gBenchSlat, shared.warmWood, 0, padTop + 0.69 + b * 0.16, -0.23 - b * 0.03, true);
+        bSlat.rotation.x = Math.PI / 2 - 0.18;
+      }
+      for (const px of [-1.58, 1.58]) {
+        addBox(g, 0.86, 0.62, 0.86, shared.limestone, px, padTop + 0.31, 0, true, true);
+        addBox(g, 0.96, 0.09, 0.96, shared.bluestone, px, padTop + 0.65, 0, false, true);
+        addBox(g, 0.74, 0.05, 0.74, engPlanterSoilMat, px, padTop + 0.66, 0, false, true);
+        const leafC = addSharedE(g, gLeafMain, engSeasonalLeafMat, px, padTop + 0.86, 0, true);
+        leafC.scale.set(1.05, 0.78, 1.05);
+        addSharedE(g, gLeafSide, engSeasonalLeafMat, px - 0.22, padTop + 0.79, 0.18, false);
+        addSharedE(g, gLeafSide, engSeasonalLeafMat, px + 0.22, padTop + 0.79, -0.16, false);
+        addSharedE(g, gBloom, engSeasonalBloomMat, px - 0.16, padTop + 1.02, 0.14, false);
+        addSharedE(g, gBloom, engSeasonalBloomMat, px + 0.18, padTop + 1.00, -0.12, false);
+        addSharedE(g, gBloom, engSeasonalBloomMat, px, padTop + 1.08, -0.02, false);
+      }
+      r9Eng.add(g);
+    };
+
+    // 4 cardinal Sundial Plaza radial approaches + Duffield / Upson / Bowers Green junctions
+    const engLandings = [
+      [95.0, 373.5, 4.4, 2.0, Math.PI, 2],
+      [95.0, 416.5, 4.4, 2.0, 0, 2],
+      [116.5, 395.0, 4.4, 2.0, Math.PI / 2, 2],
+      [73.5, 395.0, 4.4, 2.0, -Math.PI / 2, 2],
+      [136.5, 394.0, 4.2, 2.0, -Math.PI / 2, 2],
+      [152.0, 422.0, 4.2, 2.0, 0, 2],
+      [304.0, 420.5, 4.0, 2.0, 0.431, 2],
+    ];
+    for (const [x, z, w, d, r, st] of engLandings) addEngStairLanding(x, z, w, d, r, st);
+
+    addEngBronzePlaque(90.5, 372.5, Math.PI, 'ENGINEERING QUADRANGLE · SUNDIAL PLAZA');
+    addEngBronzePlaque(135.5, 389.0, -Math.PI / 2, 'DUFFIELD HALL · NANOSCALE SCIENCE');
+    addEngBronzePlaque(284.5, 366.0, 0, 'GATES HALL & BOWERS CIS');
+
+    const engLanterns = [
+      [81.0, 381.0], [109.0, 381.0], [81.0, 409.0], [109.0, 409.0],
+      [135.5, 398.5], [135.5, 385.5],
+      [284.0, 362.0], [294.0, 362.0],
+      [312.5, 416.0], [326.5, 410.0],
+    ];
+    for (const [x, z] of engLanterns) addEngLantern(x, z, 0);
+
+    const engBenches = [
+      [80.0, 395.0, -Math.PI / 2],
+      [110.0, 395.0, Math.PI / 2],
+      [134.5, 404.0, -Math.PI / 2],
+      [289.0, 368.5, 0],
+      [319.5, 412.5, 0.431],
+    ];
+    for (const [x, z, r] of engBenches) addEngPlanterBench(x, z, r);
+
+    group.add(r9Eng);
+  }
+
   // Add region group to scene
   ctx.scene.add(group);
 
@@ -4023,6 +4255,16 @@ export function buildRegion(ctx) {
       engGlassUniforms.uDuskWarmth.value += (duskWarmth - engGlassUniforms.uDuskWarmth.value) * blend;
       shared.warmHalo.color.copy(engWarmHaloBase).lerp(engWarmHaloDusk, duskWarmth * 0.65);
       shared.warmEntrySpriteMat.color.copy(engWarmSpriteBase).lerp(engWarmSpriteDusk, duskWarmth * 0.65);
+      engLanternBulbMat.emissive.copy(eBulbBase).lerp(eBulbDusk, duskWarmth * 0.65);
+      const seasonStr = state && state.season ? String(state.season).toLowerCase() : 'summer';
+      const targetLeaf = seasonStr === 'winter'
+        ? eLeafWinter
+        : (seasonStr === 'autumn' ? eLeafAutumn : (seasonStr === 'spring' ? eLeafSpring : eLeafSummer));
+      const targetBloom = seasonStr === 'winter'
+        ? eBloomWinter
+        : (seasonStr === 'autumn' ? eBloomAutumn : (seasonStr === 'spring' ? eBloomSpring : eBloomSummer));
+      engSeasonalLeafMat.color.lerp(targetLeaf, blend);
+      engSeasonalBloomMat.color.lerp(targetBloom, blend);
       for (const item of nightEmissives) {
         const sunsetVal = item.sunset ?? (item.day + (item.night - item.day) * 0.62);
         const target = glow <= 0.62

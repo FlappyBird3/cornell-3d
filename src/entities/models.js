@@ -1592,16 +1592,23 @@ export function createBikeModel() {
   group.add(createTube(seatCluster, headTop, 0.020, frameRedMat));
   group.add(createTube(headBot, headTop, 0.025, frameRedMat));
 
-  // Rear stays (left & right)
+  // Dedicated head-tube steering assembly (fork, stem, handlebars, grips, headlight, front fender, brake levers)
+  const steerPivot = new THREE.Vector3(0, 0.80, -0.42);
+  const steerGroup = new THREE.Group();
+  steerGroup.name = 'CornellBikeSteer';
+  steerGroup.position.copy(steerPivot);
+  group.add(steerGroup);
+
+  // Rear stays (left & right) & front fork blades inside steerGroup
   for (const s of [-1, 1]) {
     const axleSide = new THREE.Vector3(s * 0.055, rearAxle.y, rearAxle.z);
     group.add(createTube(bb, axleSide, 0.013, frameRedMat));
     group.add(createTube(seatCluster, axleSide, 0.013, frameRedMat));
 
     // Matte black front fork blades
-    const forkTop = new THREE.Vector3(s * 0.032, headBot.y, headBot.z);
-    const forkEnd = new THREE.Vector3(s * 0.05, frontAxle.y, frontAxle.z);
-    group.add(createTube(forkTop, forkEnd, 0.015, matteBlackMat));
+    const forkTop = new THREE.Vector3(s * 0.032, headBot.y - steerPivot.y, headBot.z - steerPivot.z);
+    const forkEnd = new THREE.Vector3(s * 0.05, frontAxle.y - steerPivot.y, frontAxle.z - steerPivot.z);
+    steerGroup.add(createTube(forkTop, forkEnd, 0.015, matteBlackMat));
   }
 
   // Crankset, chainring, pedals
@@ -1629,17 +1636,19 @@ export function createBikeModel() {
     group.add(pedal);
   }
 
-  // Stem & commuter handlebars
+  // Stem & commuter handlebars (pivoted inside steerGroup)
   const stemTop = new THREE.Vector3(0, 1.02, -0.37);
-  group.add(createTube(headTop, stemTop, 0.018, matteBlackMat));
+  const headTopLocal = headTop.clone().sub(steerPivot);
+  const stemTopLocal = stemTop.clone().sub(steerPivot);
+  steerGroup.add(createTube(headTopLocal, stemTopLocal, 0.018, matteBlackMat));
 
   const bar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.014, 0.014, 0.56, 10),
     matteBlackMat
   );
   bar.rotation.z = Math.PI / 2;
-  bar.position.copy(stemTop);
-  group.add(bar);
+  bar.position.copy(stemTopLocal);
+  steerGroup.add(bar);
 
   for (const s of [-1, 1]) {
     const grip = new THREE.Mesh(
@@ -1647,8 +1656,8 @@ export function createBikeModel() {
       frameRedMat
     );
     grip.rotation.z = Math.PI / 2;
-    grip.position.set(s * 0.25, stemTop.y, stemTop.z);
-    group.add(grip);
+    grip.position.set(s * 0.25, stemTopLocal.y, stemTopLocal.z);
+    steerGroup.add(grip);
   }
 
   // Front glowing headlight
@@ -1657,8 +1666,8 @@ export function createBikeModel() {
     chromeMat
   );
   hlHousing.rotation.x = Math.PI / 2;
-  hlHousing.position.set(0, 0.94, -0.45);
-  group.add(hlHousing);
+  hlHousing.position.set(0, 0.94 - steerPivot.y, -0.45 - steerPivot.z);
+  steerGroup.add(hlHousing);
 
   const hlLens = new THREE.Mesh(
     new THREE.CylinderGeometry(0.038, 0.038, 0.012, 12),
@@ -1670,8 +1679,8 @@ export function createBikeModel() {
     })
   );
   hlLens.rotation.x = Math.PI / 2;
-  hlLens.position.set(0, 0.94, -0.492);
-  group.add(hlLens);
+  hlLens.position.set(0, 0.94 - steerPivot.y, -0.492 - steerPivot.z);
+  steerGroup.add(hlLens);
 
   // Seatpost, saddle & compact Cornell seat mount
   const seatTop = new THREE.Vector3(0, 0.99, 0.26);
@@ -1739,8 +1748,8 @@ export function createBikeModel() {
   frontFender.rotation.y = Math.PI / 2;
   frontFender.rotation.z = -0.18;
   frontFender.scale.set(1, 1, 1.35);
-  frontFender.position.set(0, wheelRadius, frontZ);
-  group.add(frontFender);
+  frontFender.position.set(0, wheelRadius - steerPivot.y, frontZ - steerPivot.z);
+  steerGroup.add(frontFender);
 
   const rearFender = new THREE.Mesh(
     new THREE.TorusGeometry(wheelRadius + 0.024, 0.019, 8, 20, Math.PI * 0.82),
@@ -1758,16 +1767,16 @@ export function createBikeModel() {
       new THREE.BoxGeometry(0.024, 0.026, 0.028),
       matteBlackMat
     );
-    brakeClamp.position.set(s * 0.175, stemTop.y - 0.004, stemTop.z - 0.012);
-    group.add(brakeClamp);
+    brakeClamp.position.set(s * 0.175, stemTopLocal.y - 0.004, stemTopLocal.z - 0.012);
+    steerGroup.add(brakeClamp);
 
     const brakeLever = new THREE.Mesh(
       new THREE.BoxGeometry(0.085, 0.01, 0.014),
       chromeMat
     );
-    brakeLever.position.set(s * 0.215, stemTop.y - 0.014, stemTop.z - 0.036);
+    brakeLever.position.set(s * 0.215, stemTopLocal.y - 0.014, stemTopLocal.z - 0.036);
     brakeLever.rotation.y = s * 0.24;
-    group.add(brakeLever);
+    steerGroup.add(brakeLever);
   }
 
   // Down-tube water-bottle cage holding a white Cornell water bottle
@@ -1843,6 +1852,7 @@ export function createBikeModel() {
   return {
     group,
     bodyGroup,
+    steerGroup,
     wheels: bikeWheels,
   };
 }

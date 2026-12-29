@@ -1335,6 +1335,171 @@ export function buildRegion(ctx) {
     uRainWet: { value: 0 },
     uDuskWarmth: { value: 0 },
   };
+  const westStoneWeatherUniforms = {
+    uStoneWet: { value: 0 },
+    uStoneSnow: { value: 0 },
+  };
+  const scaleBoxUV = (geo, w, h, d, metresPerTile = 2.4, targetMat = null) => {
+    const uv = geo.attributes.uv;
+    if (!uv || uv.count < 24) return geo;
+    const refTex = targetMat && (targetMat.map || targetMat.bumpMap || targetMat.roughnessMap);
+    const repX = refTex && refTex.repeat ? Math.max(0.01, refTex.repeat.x) : 1;
+    const repY = refTex && refTex.repeat ? Math.max(0.01, refTex.repeat.y) : 1;
+    const faceDims = [
+      [d, h], [d, h],
+      [w, d], [w, d],
+      [w, h], [w, h],
+    ];
+    for (let f = 0; f < 6; f++) {
+      const sx = faceDims[f][0] / (metresPerTile * repX);
+      const sy = faceDims[f][1] / (metresPerTile * repY);
+      const base = f * 4;
+      for (let k = 0; k < 4; k++) {
+        uv.setXY(base + k, uv.getX(base + k) * sx, uv.getY(base + k) * sy);
+      }
+    }
+    uv.needsUpdate = true;
+    return geo;
+  };
+  const patchWestStoneWeather = (targetMat, key, isTimber = false) => {
+    const streakBase = isTimber ? '0.025' : '0.050';
+    const streakWet = isTimber ? '0.055' : '0.105';
+    const wetRough = isTimber ? '0.42' : '0.34';
+    targetMat.customProgramCacheKey = () => 'cornell-west-stone-v1-' + key;
+    targetMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uStoneWet = westStoneWeatherUniforms.uStoneWet;
+      sh.uniforms.uStoneSnow = westStoneWeatherUniforms.uStoneSnow;
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vWStWPos;\nvarying vec3 vWStWNorm;'
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vec4 wStWp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            wStWp = instanceMatrix * wStWp;
+          #endif
+          wStWp = modelMatrix * wStWp;
+          vWStWPos = wStWp.xyz;
+          mat3 wStNm = mat3(modelMatrix);
+          #ifdef USE_INSTANCING
+            wStNm = wStNm * mat3(instanceMatrix);
+          #endif
+          vWStWNorm = normalize(wStNm * objectNormal);`
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uStoneWet;
+          uniform float uStoneSnow;
+          varying vec3 vWStWPos;
+          varying vec3 vWStWNorm;
+          float wStHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+          float wStNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(wStHash(i), wStHash(i + vec2(1.0, 0.0)), f.x), mix(wStHash(i + vec2(0.0, 1.0)), wStHash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec3 wStN = normalize(vWStWNorm);
+          float wStMacro = wStNoise(vWStWPos.xz * 0.125 + vec2(vWStWPos.y * 0.11, -vWStWPos.y * 0.09));
+          diffuseColor.rgb *= (0.93 + 0.14 * wStMacro);
+          float wStDampNoise = wStNoise(vWStWPos.xz * 0.35 + vec2(0.0, vWStWPos.y * 0.25));
+          float wStDampBand = (1.0 - smoothstep(0.0, 1.15, mod(vWStWPos.y + wStDampNoise * 1.6, 5.2))) * (1.0 - abs(wStN.y));
+          diffuseColor.rgb *= (1.0 - ${isTimber ? '0.06' : '0.10'} * wStDampBand * (0.55 + 0.45 * uStoneWet));
+          float wStVert = smoothstep(0.35, 0.85, 1.0 - abs(wStN.y));
+          float wStStreakCoord = (abs(wStN.x) > abs(wStN.z)) ? vWStWPos.z : vWStWPos.x;
+          float wStStreak = wStNoise(vec2(wStStreakCoord * 1.85, vWStWPos.y * 0.22));
+          float wStStreakMask = smoothstep(0.54, 0.88, wStStreak) * wStVert;
+          diffuseColor.rgb *= (1.0 - wStStreakMask * (${streakBase} + ${streakWet} * uStoneWet));
+          float wStWetMask = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, wStN.y) + 0.20 * wStStreakMask), 0.0, 1.0);
+          diffuseColor.rgb *= mix(1.0, 0.78, wStWetMask);
+          float wStSnowNoise = wStNoise(vWStWPos.xz * 0.45) * 0.65 + wStNoise(vWStWPos.xz * 1.6) * 0.35;
+          float wStSnowEdge = smoothstep(0.58, 0.78, wStN.y + (wStSnowNoise - 0.5) * 0.18);
+          float wStSnowCov = clamp(uStoneSnow * wStSnowEdge, 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.91, 0.94, 0.98), wStSnowCov * 0.86);`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, ${wetRough}, wStWetMask * 0.92);
+          roughnessFactor = mix(roughnessFactor, 0.88, wStSnowCov * 0.85);`
+        );
+    };
+    targetMat.needsUpdate = true;
+  };
+  const patchWestBronzePatinaShader = (targetMat) => {
+    targetMat.customProgramCacheKey = () => 'cornell-west-bronze-v1';
+    targetMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uStoneWet = westStoneWeatherUniforms.uStoneWet;
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vWBrWPos;\nvarying vec3 vWBrWNorm;'
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vec4 wBrWp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            wBrWp = instanceMatrix * wBrWp;
+          #endif
+          wBrWp = modelMatrix * wBrWp;
+          vWBrWPos = wBrWp.xyz;
+          mat3 wBrNm = mat3(modelMatrix);
+          #ifdef USE_INSTANCING
+            wBrNm = wBrNm * mat3(instanceMatrix);
+          #endif
+          vWBrWNorm = normalize(wBrNm * objectNormal);`
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uStoneWet;
+          varying vec3 vWBrWPos;
+          varying vec3 vWBrWNorm;
+          float wBrHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+          float wBrNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(wBrHash(i), wBrHash(i + vec2(1.0, 0.0)), f.x), mix(wBrHash(i + vec2(0.0, 1.0)), wBrHash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec3 wBrN = normalize(vWBrWNorm);
+          vec3 wBrV = normalize(cameraPosition - vWBrWPos);
+          float wBrPatch = wBrNoise(vWBrWPos.xz * 1.45 + vec2(vWBrWPos.y * 0.9, -vWBrWPos.y * 0.7));
+          float wBrPatinaMask = smoothstep(0.28, 0.85, wBrN.y) * (0.55 + 0.45 * wBrPatch) * 0.38;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.56, 0.48), clamp(wBrPatinaMask, 0.0, 0.72));
+          float wBrFresnel = pow(1.0 - clamp(dot(wBrN, wBrV), 0.0, 1.0), 3.0);
+          diffuseColor.rgb += vec3(0.78, 0.58, 0.32) * wBrFresnel * 0.20 * (1.0 - wBrPatinaMask * 0.7);
+          float wBrWet = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, wBrN.y)), 0.0, 1.0);
+          diffuseColor.rgb *= mix(1.0, 0.82, wBrWet);`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.74, clamp(wBrPatinaMask, 0.0, 0.85));
+          roughnessFactor = max(0.14, roughnessFactor - 0.22 * wBrWet);`
+        );
+    };
+    targetMat.needsUpdate = true;
+  };
   const patchWestFacadeShader = (targetMat) => {
     targetMat.customProgramCacheKey = () => 'cornell-west-facade-v3';
     targetMat.onBeforeCompile = (sh) => {
@@ -1506,6 +1671,7 @@ if (isGlass > 0.01) {
       bumpScale: 0.035,
       roughness: 0.46,
       metalness: 0.68,
+      envMapIntensity: 1.32,
     }),
     gold: new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.28, metalness: 0.75 }),
     steel: new THREE.MeshStandardMaterial({ color: '#adb4bf', roughness: 0.32, metalness: 0.76 }),
@@ -1551,6 +1717,14 @@ if (isGlass > 0.01) {
   softenHalo(mat.lampHalo);
   patchWestFacadeShader(mat.glassDark);
   patchWestFacadeShader(mat.warmGlow);
+  patchWestStoneWeather(mat.limestone, 'limestone');
+  patchWestStoneWeather(mat.llenroc, 'llenroc');
+  patchWestStoneWeather(mat.medinaStone, 'medinaStone');
+  patchWestStoneWeather(mat.sandstoneRed, 'sandstoneRed');
+  patchWestStoneWeather(mat.concrete, 'concrete');
+  patchWestStoneWeather(mat.wood, 'wood', true);
+  patchWestStoneWeather(mat.walnut, 'walnut', true);
+  patchWestBronzePatinaShader(mat.bronze);
 
   const warmGlowSpriteTex = makeGlowSpriteTexture(
     'rgba(255,232,178,1)',
@@ -3006,8 +3180,14 @@ if (isGlass > 0.01) {
       shaft.receiveShadow = true;
       warMem.add(shaft);
 
-      // Limestone stringcourses at base+4.6, +12.6, +20.4
+      // Limestone stringcourses at base+4.6, +12.6, +20.4 with recessed dark-stone AO drip-edge reveals
       for (const bandOff of [4.6, 12.6, 20.4]) {
+        const drip = new THREE.Mesh(
+          new THREE.BoxGeometry(t.wx + 0.16, 0.12, t.wz + 0.16),
+          mat.shale
+        );
+        drip.position.set(t.x, base + bandOff - 0.25, t.z);
+        warMem.add(drip);
         const band = new THREE.Mesh(
           new THREE.BoxGeometry(t.wx + 0.35, 0.4, t.wz + 0.35),
           mat.limestone
@@ -3098,7 +3278,7 @@ if (isGlass > 0.01) {
         });
       }
 
-      // Pointed-arch ground entry & inscribed tower sign
+      // Pointed-arch ground entry with recessed walnut Gothic double doors, wrought-iron strap hinges & ring pulls
       const entryArch = new THREE.Mesh(towerEntryArchGeo, mat.limestone);
       entryArch.rotation.y = Math.PI / 2;
       entryArch.position.set(eastX + 0.05, base + 1.5, t.z);
@@ -3106,6 +3286,21 @@ if (isGlass > 0.01) {
       const entryDoor = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.6, 1.9), mat.walnut);
       entryDoor.position.set(eastX + 0.02, base + 1.3, t.z);
       warMem.add(entryDoor);
+      const entryStile = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.62, 0.1), mat.darkMetal);
+      entryStile.position.set(eastX + 0.12, base + 1.3, t.z);
+      warMem.add(entryStile);
+      const doorPullGeo = new THREE.TorusGeometry(0.055, 0.014, 6, 10);
+      for (const dSide of [-1, 1]) {
+        for (const hy of [0.55, 1.3, 2.05]) {
+          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.72), mat.darkMetal);
+          strap.position.set(eastX + 0.12, base + hy, t.z + dSide * 0.56);
+          warMem.add(strap);
+        }
+        const pull = new THREE.Mesh(doorPullGeo, mat.darkMetal);
+        pull.rotation.y = Math.PI / 2;
+        pull.position.set(eastX + 0.14, base + 1.18, t.z + dSide * 0.18);
+        warMem.add(pull);
+      }
 
       const tSignTex = getFittedSignTexture(t.label, '#cfc7b8', '#3a342b', 512, 88);
       const tSignMat = new THREE.MeshStandardMaterial({
@@ -3218,9 +3413,15 @@ if (isGlass > 0.01) {
       const coveStrip = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 3.2), cloisterUplightMat);
       coveStrip.position.set(-268.62, cBase + 4.88, bz);
       warMem.add(coveStrip);
+      // Transverse limestone vault-rib bands framing each hanging bronze lantern across the cloister ceiling underside
+      for (const ribOff of [-1.85, 1.85]) {
+        const vaultRib = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.16, 0.22), mat.limestone);
+        vaultRib.position.set(-269.18, cBase + 5.42, bz + ribOff);
+        warMem.add(vaultRib);
+      }
     }
 
-    // Continuous spandrel, cloister roof deck, limestone coping & crenellations
+    // Continuous spandrel, cloister roof deck, recessed AO drip-edge reveal, limestone coping & crenellations
     const spandrel = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.2, 31.6), mat.llenroc);
     spandrel.position.set(-268.35, cBase + 5.5, 52.2);
     spandrel.castShadow = true;
@@ -3229,6 +3430,10 @@ if (isGlass > 0.01) {
     const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.35, 31.4), mat.slateRoof);
     roofDeck.position.set(-269.2, cBase + 5.65, 52.2);
     warMem.add(roofDeck);
+
+    const copingDrip = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.10, 31.65), mat.shale);
+    copingDrip.position.set(-268.35, cBase + 6.06, 52.2);
+    warMem.add(copingDrip);
 
     const coping = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.2, 31.8), mat.limestone);
     coping.position.set(-268.35, cBase + 6.2, 52.2);
@@ -5651,12 +5856,37 @@ if (isGlass > 0.01) {
     suspBridge.position.set(midX, deckTopY, midZ);
     suspBridge.rotation.y = yaw;
 
-    // Timber-and-steel pedestrian deck surface (top at local y = 0.00 = -17.75m world)
-    const deckSurf = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.2, spanLen), mat.wood);
+    // Timber-and-steel pedestrian deck surface (top at local y = 0.00 = -17.75m world) with world-metric plank UVs
+    const deckGeo = scaleBoxUV(new THREE.BoxGeometry(3.4, 0.2, spanLen), 3.4, 0.2, spanLen, 2.2, mat.wood);
+    const deckSurf = new THREE.Mesh(deckGeo, mat.wood);
     deckSurf.position.set(0, -0.1, 0);
     deckSurf.castShadow = true;
     deckSurf.receiveShadow = true;
     suspBridge.add(deckSurf);
+    // Continuous walnut wheel-guard timber curbs & instanced transverse plank-seam cleats (zero z-fighting at y = 0.006)
+    for (const sx of [-1.58, 1.58]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, spanLen), mat.walnut);
+      curb.position.set(sx, 0.07, 0);
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      suspBridge.add(curb);
+    }
+    const plankZs = [];
+    for (let pz = -halfSpan + 0.4; pz <= halfSpan - 0.4; pz += 0.75) plankZs.push(pz);
+    const plankCleatInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(2.96, 0.012, 0.04),
+      mat.walnut,
+      plankZs.length
+    );
+    const pDummy = new THREE.Object3D();
+    for (let pi = 0; pi < plankZs.length; pi++) {
+      pDummy.position.set(0, 0.006, plankZs[pi]);
+      pDummy.rotation.set(0, 0, 0);
+      pDummy.updateMatrix();
+      plankCleatInst.setMatrixAt(pi, pDummy.matrix);
+    }
+    plankCleatInst.instanceMatrix.needsUpdate = true;
+    suspBridge.add(plankCleatInst);
     for (const sx of [-1.82, 1.82]) {
       const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.44, spanLen), mat.charcoal);
       stringer.position.set(sx, -0.18, 0);
@@ -5871,7 +6101,7 @@ if (isGlass > 0.01) {
       ancBlock.castShadow = true;
       ancBlock.receiveShadow = true;
       suspBridge.add(ancBlock);
-      const slopeCap = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.36, 3.6), mat.concrete);
+      const slopeCap = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.36, 3.7), mat.limestone);
       slopeCap.position.set(0, 0.68, az);
       slopeCap.rotation.x = dir * 0.22;
       suspBridge.add(slopeCap);
@@ -5908,6 +6138,12 @@ if (isGlass > 0.01) {
       apronDeck.position.y = -0.12;
       apronDeck.receiveShadow = true;
       apGroup.add(apronDeck);
+      // Weathered limestone coping caps along approach overlook rim walls
+      for (const sx of [-3.52, 3.52]) {
+        const sideCoping = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 4.72), mat.limestone);
+        sideCoping.position.set(sx, 0.04, 0);
+        apGroup.add(sideCoping);
+      }
 
       // Paired Llenroc stone gateway piers with limestone caps & dusk-responsive period globe lanterns (0 PointLights)
       for (const px of [-2.85, 2.85]) {
@@ -6484,9 +6720,13 @@ if (isGlass > 0.01) {
         const nightSeg = glow > 0.62 ? Math.min(1, (glow - 0.62) / 0.38) : 0;
         const alpha = dt > 0 ? Math.min(1, dt * 6) : 1;
         const lerpTo = (cur, target) => cur + (target - cur) * alpha;
+        const wetTarget = isRain ? 1 : 0;
+        const snowTarget = weatherStr === 'winter' ? 0.92 : (state && state.season === 'winter' ? 0.62 : 0.0);
         westWindowUniforms.uNightGlow.value = lerpTo(westWindowUniforms.uNightGlow.value, glow);
-        westWindowUniforms.uRainWet.value = lerpTo(westWindowUniforms.uRainWet.value, isRain ? 1 : 0);
+        westWindowUniforms.uRainWet.value = lerpTo(westWindowUniforms.uRainWet.value, wetTarget);
         westWindowUniforms.uDuskWarmth.value = lerpTo(westWindowUniforms.uDuskWarmth.value, duskWarmth);
+        westStoneWeatherUniforms.uStoneWet.value = lerpTo(westStoneWeatherUniforms.uStoneWet.value, wetTarget);
+        westStoneWeatherUniforms.uStoneSnow.value = lerpTo(westStoneWeatherUniforms.uStoneSnow.value, snowTarget);
         mat.lampHalo.color.copy(westLampHaloBase).lerp(westLampHaloDusk, duskWarmth * 0.65);
         mat.lampGlobe.emissive.copy(westLampGlobeBase).lerp(westLampGlobeDusk, duskWarmth * 0.65);
         warmGlowSpriteMat.color.copy(westSpriteBase).lerp(westSpriteDusk, duskWarmth * 0.65);

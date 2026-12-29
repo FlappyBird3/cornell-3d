@@ -352,7 +352,7 @@ function makeEngWoodMaps(w = 128, h = 128, repX = 2, repY = 2) {
 
 function patchEngGlassShader(mat, variant = 'cool') {
   const isAtrium = variant === 'atrium';
-  mat.customProgramCacheKey = () => 'cornell-eng-glass-v3-' + variant;
+  mat.customProgramCacheKey = () => 'cornell-eng-glass-v4-' + variant;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightGlow = engGlassUniforms.uNightGlow;
     shader.uniforms.uRainWet = engGlassUniforms.uRainWet;
@@ -396,13 +396,14 @@ function patchEngGlassShader(mat, variant = 'cool') {
         vec3 engB = cross(engN, engT);
         vec2 engTanPos = vec2(dot(vEngWPos, engT), dot(vEngWPos, engB));
 
-        // 1.85m mullion bay & 3.85m floor spandrel rhythm in tangent-basis coordinates (works on rotated walls)
+        // 1.85m mullion bay & 3.85m floor spandrel rhythm with anti-aliased smoothstep edges
         float engFloorF = fract(engTanPos.y / 3.85);
         float engBayF = fract(engTanPos.x / 1.85);
-        float engSpandrel = step(engFloorF, 0.13) + step(0.95, engFloorF);
-        float engMullion = step(engBayF, 0.042) + step(0.958, engBayF);
+        float engSpandrel = (1.0 - smoothstep(0.115, 0.145, engFloorF)) + smoothstep(0.935, 0.965, engFloorF);
+        float engMullion = (1.0 - smoothstep(0.032, 0.052, engBayF)) + smoothstep(0.948, 0.968, engBayF);
         float engFrame = clamp(engSpandrel + engMullion, 0.0, 1.0);
-        roughnessFactor = mix(mix(roughnessFactor, 0.04, uRainWet * 0.65), 0.62, engFrame);`
+        float engPaneRough = mix(0.12, 0.06, uRainWet);
+        roughnessFactor = mix(engPaneRough, 0.38, engFrame);`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -443,7 +444,8 @@ function patchEngGlassShader(mat, variant = 'cool') {
 
         float engPane = (1.0 - engFrame) * (1.0 - step(0.85, abs(engN.y)));
         vec3 engGlassCol = mix(diffuseColor.rgb * (0.56 + 0.52 * engRoomDepth), engSkyRefl, clamp(engFresnel * (0.58 + 0.24 * uRainWet) * (1.0 - 0.32 * uNightGlow), 0.0, 0.80));
-        diffuseColor.rgb = mix(engGlassCol, vec3(0.12, 0.14, 0.18), engFrame * 0.82);
+        vec3 engFrameCol = vec3(0.14, 0.17, 0.21) + vec3(0.24, 0.29, 0.36) * pow(1.0 - engNdotV, 2.5);
+        diffuseColor.rgb = mix(engGlassCol, engFrameCol, engFrame * 0.86);
         totalEmissiveRadiance += engSkyRefl * engFresnel * (0.36 + 0.28 * uRainWet) * (1.0 - 0.50 * uNightGlow) * (1.0 - engFrame * 0.82);
         totalEmissiveRadiance += engWarmInt * engPane * engOcc * engRoomDepth * (0.02 + ${isAtrium ? '0.68' : '0.56'} * uNightGlow);`
       );
@@ -493,6 +495,7 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
     roughnessMap: gatesMetalMaps.roughnessMap,
     roughness: 0.36,
     metalness: 0.78,
+    envMapIntensity: 1.30,
   });
 
   // Morphosis signature sunset-orange metallic underside soffit & atrium frit
@@ -571,6 +574,25 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   g.add(lowerDiagInst);
   // Floors 3-5 full-length upper glass volume cantilevering dramatically west over the plaza!
   addBox(g, 68, upperH, 34, shared.glassCool, 0, lowerH + upperH / 2 + 0.3, 0, true, true);
+  // Vertical end-cap dark-steel mullions on upper east/west glass faces matching lower core
+  const upperCapZs = [-15, -10, -5, 0, 5, 10, 15];
+  const upperCapInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.22, upperH, 0.20),
+    shared.steelDark,
+    upperCapZs.length * 2
+  );
+  const uCapDummy = new THREE.Object3D();
+  let uCapIdx = 0;
+  for (const cx of [-34.08, 34.08]) {
+    for (const cz of upperCapZs) {
+      uCapDummy.position.set(cx, lowerH + upperH / 2 + 0.3, cz);
+      uCapDummy.rotation.set(0, 0, 0);
+      uCapDummy.updateMatrix();
+      upperCapInst.setMatrixAt(uCapIdx++, uCapDummy.matrix);
+    }
+  }
+  upperCapInst.instanceMatrix.needsUpdate = true;
+  g.add(upperCapInst);
 
   // Horizontal black floor slab bands & warm glowing interior studio levels (strictly recessed inside glass)
   for (let floor = 0; floor < 5; floor++) {
@@ -844,6 +866,26 @@ function buildGatesHall(ctx, shared, nightEmissives, animatedRefs) {
   addBox(cantileverGroup, 1.5, 13.4, 5.4, exoskeletonMat, prowX, 6.6, 15.0, true, true);
   // Recessed panoramic student lounge curtain wall & warm interior studio glow
   addBox(cantileverGroup, 0.25, 8.4, 24.8, shared.glassAtrium, prowX + 0.9, 6.4, 0, false, false);
+  // Instanced 3D dark-steel vertical mullions (every 2.4m) + 2 horizontal transoms across upper west prow curtain wall
+  const prowMullionZs = [];
+  for (let mz = -12.0; mz <= 12.01; mz += 2.4) prowMullionZs.push(mz);
+  const prowMullionInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.14, 8.4, 0.12),
+    shared.steelDark,
+    prowMullionZs.length
+  );
+  const prowDummy = new THREE.Object3D();
+  for (let pi = 0; pi < prowMullionZs.length; pi++) {
+    prowDummy.position.set(prowX + 0.76, 6.4, prowMullionZs[pi]);
+    prowDummy.rotation.set(0, 0, 0);
+    prowDummy.updateMatrix();
+    prowMullionInst.setMatrixAt(pi, prowDummy.matrix);
+  }
+  prowMullionInst.instanceMatrix.needsUpdate = true;
+  cantileverGroup.add(prowMullionInst);
+  for (const ty of [4.6, 8.2]) {
+    addBox(cantileverGroup, 0.14, 0.14, 24.8, shared.steelDark, prowX + 0.76, ty, 0, false, false);
+  }
   addBox(cantileverGroup, 0.3, 2.2, 23.4, morphosisOrangeMat, prowX + 2.2, 4.2, 0, false, false);
   addBox(cantileverGroup, 0.3, 2.2, 23.4, coolGlassGlowMat, prowX + 2.2, 8.2, 0, false, false);
   // Exposed diagonal structural steel truss spanning the cantilevered west lounge window
@@ -3674,6 +3716,7 @@ export function buildRegion(ctx) {
       roughnessMap: metalMaps.roughnessMap,
       roughness: 0.52,
       metalness: 0.62,
+      envMapIntensity: 1.30,
     }),
     steelMid: new THREE.MeshStandardMaterial({
       color: PALETTE.steelMid,
@@ -3745,6 +3788,7 @@ export function buildRegion(ctx) {
       color: PALETTE.glassCool,
       roughness: 0.14,
       metalness: 0.35,
+      envMapIntensity: 1.35,
     }),
     glassAtrium: new THREE.MeshStandardMaterial({
       color: PALETTE.glassAtrium,
@@ -3752,6 +3796,7 @@ export function buildRegion(ctx) {
       opacity: 0.45,
       roughness: 0.12,
       metalness: 0.25,
+      envMapIntensity: 1.35,
     }),
     warmHalo: new THREE.MeshBasicMaterial({
       color: 0xffb563,
@@ -4184,11 +4229,12 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
     roughnessMap: bowersMetalMaps.roughnessMap,
     roughness: 0.32,
     metalness: 0.76,
+    envMapIntensity: 1.35,
   });
   const cedarTimberMat = new THREE.MeshStandardMaterial({
     color: 0xb57640,
     bumpMap: bowersWoodMaps.bumpMap,
-    bumpScale: 0.028,
+    bumpScale: 0.036,
     roughnessMap: bowersWoodMaps.roughnessMap,
     roughness: 0.74,
     metalness: 0.04,
@@ -4249,6 +4295,11 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
       champagneFinMat,
       (finCount + 1) * 2
     );
+    const fullBayMullionInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.14, wallH - 0.4, 0.16),
+      shared.steelDark,
+      finCount + 1
+    );
     const bDummy = new THREE.Object3D();
     let brIdx = 0;
     for (let i = 0; i <= finCount; i++) {
@@ -4265,13 +4316,21 @@ function buildBowersCISBuilding(ctx, shared, nightEmissives) {
         bDummy.updateMatrix();
         bracketInst.setMatrixAt(brIdx++, bDummy.matrix);
       }
-      // Crisp dark-steel vertical mullion behind every second fin
-      if (i % 2 === 0) {
-        addBox(eg, 0.14, wallH - 0.4, 0.16, shared.steelDark, lx, maxH + wallH / 2, 0.18, false, false);
-      }
+      // Crisp dark-steel vertical curtain-wall mullion behind every wave-fin bay
+      bDummy.position.set(lx, maxH + wallH / 2, 0.18);
+      bDummy.rotation.set(0, 0, 0);
+      bDummy.scale.set(1, 1, 1);
+      bDummy.updateMatrix();
+      fullBayMullionInst.setMatrixAt(i, bDummy.matrix);
     }
     bracketInst.instanceMatrix.needsUpdate = true;
+    fullBayMullionInst.instanceMatrix.needsUpdate = true;
     eg.add(bracketInst);
+    eg.add(fullBayMullionInst);
+
+    // Continuous upper/lower anodized transom drip-cap rails tying spider-glass rosettes to timber soffit & base
+    addBox(eg, len - 0.4, 0.11, 0.24, shared.steelDark, 0, maxH + 3.55, 0.22, false, false);
+    addBox(eg, len - 0.4, 0.11, 0.24, shared.steelDark, 0, maxH + 0.18, 0.22, false, false);
 
     // Secondary horizontal dark-steel atrium transom mullions & stainless spider-glass point-fixing rosettes
     const transomYs = [maxH + 1.25, maxH + 2.45];

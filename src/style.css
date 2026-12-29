@@ -2839,6 +2839,7 @@ kbd {
 .search-region-chip:focus-visible,
 .search-clear:focus-visible,
 .search-reset-btn:focus-visible,
+.photo-mood-btn:focus-visible,
 .photo-filter-btn:focus-visible,
 .photo-btn:focus-visible {
   outline: 2px solid var(--red-bright);
@@ -3009,6 +3010,54 @@ body.photo-mode #credit {
   border-top: 2px solid var(--red-bright);
   padding: 7px 10px;
   box-shadow: 0 12px 34px rgba(0,0,0,0.68);
+  box-sizing: border-box;
+}
+.photo-moods {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+}
+.photo-mood-cluster {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.14);
+}
+.photo-mood-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: rgba(255,255,255,0.78);
+  font-family: var(--font);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.photo-mood-btn:hover {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.36);
+  color: var(--white);
+}
+.photo-mood-btn.active {
+  background: var(--red);
+  border-color: var(--red-bright);
+  color: var(--white);
+  box-shadow: 0 0 10px rgba(179,27,27,0.48);
 }
 .photo-filters,
 .photo-sliders,
@@ -3208,7 +3257,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
 }
 #photo-toast {
   position: fixed;
-  bottom: 74px;
+  bottom: calc(114px + var(--safe-bottom));
   left: 50%;
   transform: translate(-50%, 6px);
   z-index: 55;
@@ -3253,6 +3302,8 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   #quick-hint-strip { gap: 4px; padding: 4px 5px; }
   .hint-chip { padding: 3px 6px; font-size: 9.5px; }
   #photo-bar { gap: 5px; padding: 6px 8px; }
+  .photo-moods { gap: 5px; padding-bottom: 5px; }
+  .photo-mood-btn { padding: 3px 6px; font-size: 9px; letter-spacing: 0.06em; }
   .photo-filters,
   .photo-sliders { padding-right: 6px; gap: 4px; }
   .photo-actions { gap: 4px; }
@@ -3260,7 +3311,7 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .photo-slider input[type="range"] { width: 54px; }
   .photo-filter-btn { padding: 5px 7px; font-size: 9.5px; }
   .photo-btn { padding: 6px 8px; font-size: 10px; letter-spacing: 0.06em; gap: 5px; }
-  #photo-toast { bottom: 114px; }
+  #photo-toast { bottom: calc(132px + var(--safe-bottom)); }
   #btn-camera-mode .qc-lbl,
   #btn-outfit-quick .qc-lbl { display: none; }
 }
@@ -3292,6 +3343,8 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .map-controls { top: auto; bottom: 44px; right: 10px; }
   .photo-filters,
   .photo-sliders { padding-right: 0; border-right: none; }
+  .photo-moods { gap: 4px; }
+  #photo-toast { bottom: calc(156px + var(--safe-bottom)); }
 }
 @media (max-width: 900px) {
   #btn-search,
@@ -3406,8 +3459,23 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
   .set-action { padding: 4px 8px; font-size: 10px; }
   .chat-messages { max-height: 124px; }
   #tour-card { bottom: 80px; padding: 9px 12px 10px; }
-  #photo-bar { bottom: calc(12px + var(--safe-bottom)); padding: 5px 8px; }
-  #photo-toast { bottom: 104px; }
+  #photo-bar { bottom: calc(10px + var(--safe-bottom)); gap: 4px; padding: 5px 8px; }
+  .photo-moods { gap: 4px; padding-bottom: 4px; }
+  .photo-mood-btn { min-height: 22px; padding: 2px 7px; }
+  .photo-filter-btn,
+  .photo-btn,
+  .photo-slider { min-height: 25px; }
+  #photo-toast { bottom: calc(118px + var(--safe-bottom)); }
+}
+@media (max-height: 580px) {
+  #photo-bar { bottom: calc(6px + var(--safe-bottom)); gap: 3px; padding: 4px 6px; max-height: calc(100vh - 12px); overflow-y: auto; overflow-x: hidden; }
+  .photo-moods { gap: 3px; padding-bottom: 3px; }
+  .photo-mood-btn { min-height: 22px; padding: 2px 6px; font-size: 8.5px; }
+  .photo-filter-btn,
+  .photo-btn,
+  .photo-slider { min-height: 23px; padding-top: 2px; padding-bottom: 2px; font-size: 9px; }
+  .photo-kbd { display: none; }
+  #photo-toast { bottom: calc(102px + var(--safe-bottom)); }
 }
 
 /* Cornell Campus Passport Toast & Modal */
@@ -3698,8 +3766,15 @@ body.photo-mode[data-photo-vignette="off"] #vignette {
 @media (max-width: 680px) {
   #passport-toast { bottom: 218px; width: min(252px, calc(100vw - 162px)); }
   body.flight-hud-active #passport-toast { bottom: 268px; }
-  .photo-filters { padding-right: 0; border-right: none; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.14); }
-  #photo-toast { bottom: 112px; }
+  #photo-bar { bottom: calc(10px + var(--safe-bottom)); max-width: calc(100vw - 12px); max-height: calc(100vh - 24px); overflow-y: auto; overflow-x: hidden; gap: 5px; padding: 6px 7px; }
+  .photo-moods { gap: 4px; padding-bottom: 5px; }
+  .photo-mood-btn { min-height: 30px; padding: 5px 7px; font-size: 9px; }
+  .photo-filter-btn,
+  .photo-btn { min-height: 30px; padding: 5px 7px; font-size: 9.5px; }
+  .photo-slider { min-height: 30px; }
+  .photo-kbd { display: none; }
+  .photo-filters { padding-right: 0; border-right: none; padding-bottom: 5px; border-bottom: 1px solid rgba(255,255,255,0.12); }
+  #photo-toast { bottom: calc(188px + var(--safe-bottom)); }
 }
 @media (max-width: 600px) {
   .passport-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

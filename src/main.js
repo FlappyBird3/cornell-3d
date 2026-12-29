@@ -283,6 +283,7 @@ async function init() {
       const res = fn(ctx);
       if (res?.group) {
         if (fn === buildStreetscape) {
+          weather._syncNightEmitters?.();
           optimizeStaticGroup(res.group, { shadowRadiusThreshold: 5.5, chunkSize: 240 });
           freezeStaticTransforms(res.group);
           streetscapeGroup = res.group;
@@ -298,6 +299,7 @@ async function init() {
     }
   }
   // Automatically detect every animated mesh across all 5 landmark regions, then batch all static landmark geometry
+  weather._syncNightEmitters?.();
   markAnimatedObjects(regionGroups, animatables);
   for (const rg of regionGroups) {
     optimizeStaticGroup(rg, { shadowRadiusThreshold: 5.5 });
@@ -779,6 +781,7 @@ async function init() {
           rainWetness: atmo.rainWetness,
           sunShaftStrength: atmo.sunShaftStrength,
           cloudDapple: atmo.cloudDapple ?? 1.0,
+          duskEmissiveCurve: weather.getState().duskEmissiveCurve ?? 0,
         },
         framePacing: getFramePacingStats(),
         optimizer: getOptimizerSummary(),
@@ -979,7 +982,8 @@ async function init() {
     if (isPostFxActive()) {
       const profile = weather.getPostFxProfile?.();
       if (profile) {
-        const gorgeFactor = weather.getExposureState?.()?.gorgeFactor || 0;
+        const expState = weather.getExposureState?.();
+        const gorgeFactor = expState ? expState.gorgeFactor : 0;
         bloomPass.strength = profile.bloomStrength * activeQuality.bloomScale;
         bloomPass.radius = profile.bloomRadius;
         bloomPass.threshold = profile.bloomThreshold + gorgeFactor * 0.05;

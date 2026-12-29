@@ -143,8 +143,14 @@ const COLLEGETOWN_ANCHORS = [
   [-92, 616],
 ];
 const QUAD_ANCHORS = [
-  [10, -135],
-  [560, -75],
+  [10, -135],    // Arts Quad
+  [560, -75],    // Ag Quad
+  [135, 355],    // Engineering Quad
+  [-145, 50],    // Libe Slope open lawn
+];
+const GARDEN_ANCHORS = [
+  [795, -370],   // Cornell Botanic Gardens
+  [855, -320],   // Beebe Meadow
 ];
 const CAMPUS_MURMUR_ANCHORS = [
   [-28, 124], // Ho Plaza
@@ -278,6 +284,7 @@ export class AudioEngine {
     this.leafRustleGain = null;
     this.leafRustleFilter = null;
     this._lastLeafRustleTarget = 0;
+    this._lastQuadBreezeTarget = 0;
     this.cricketBedGain = null;
     this.cricketBedFilter = null;
     this._lastCricketBedTarget = 0;
@@ -323,6 +330,7 @@ export class AudioEngine {
         lake: 0,
         collegetown: 0,
         quad: 0,
+        garden: 0,
         passingBus: 0,
         birdChorus: 0,
         crickets: 0,
@@ -564,6 +572,19 @@ export class AudioEngine {
     cricketSrc.connect(this.cricketBedFilter).connect(this.cricketBedGain).connect(this.masterGain);
     cricketSrc.start();
 
+    // 4e-iii. Spatial open-quad & Botanic Garden breeze swell (460-780 Hz bandpass from shared _noiseBuf)
+    const quadBreezeSrc = this.ctx.createBufferSource();
+    quadBreezeSrc.buffer = buf;
+    quadBreezeSrc.loop = true;
+    this.quadBreezeFilter = this.ctx.createBiquadFilter();
+    this.quadBreezeFilter.type = 'bandpass';
+    this.quadBreezeFilter.frequency.value = 580;
+    this.quadBreezeFilter.Q.value = 0.7;
+    this.quadBreezeGain = this.ctx.createGain();
+    this.quadBreezeGain.gain.value = 0;
+    quadBreezeSrc.connect(this.quadBreezeFilter).connect(this.quadBreezeGain).connect(this.masterGain);
+    quadBreezeSrc.start();
+
     // 4f. Passing TCAT bus diesel hum: shared noise -> lowpass (90-210 Hz) -> makeup -> passingBusGain (<= 0.028)
     // The narrow lowpass removes most of the white-noise energy, so a fixed makeup gain keeps the hum audible.
     this.passingBusSrc = this.ctx.createBufferSource();
@@ -781,6 +802,7 @@ export class AudioEngine {
         if (this.townGain) this._smoothParam(this.townGain.gain, 0, now, 0.04);
         if (this.murmurGain) this._smoothParam(this.murmurGain.gain, 0, now, 0.04);
         if (this.leafRustleGain) this._smoothParam(this.leafRustleGain.gain, 0, now, 0.04);
+        if (this.quadBreezeGain) this._smoothParam(this.quadBreezeGain.gain, 0, now, 0.04);
         if (this.cricketBedGain) this._smoothParam(this.cricketBedGain.gain, 0, now, 0.04);
         if (this.rainGain) this._smoothParam(this.rainGain.gain, 0, now, 0.04);
         if (this.rainPatterGain) this._smoothParam(this.rainPatterGain.gain, 0, now, 0.04);
@@ -801,6 +823,9 @@ export class AudioEngine {
         }
         if (this.leafRustleGain) {
           this._smoothParam(this.leafRustleGain.gain, this._lastLeafRustleTarget, now, 0.18);
+        }
+        if (this.quadBreezeGain) {
+          this._smoothParam(this.quadBreezeGain.gain, this._lastQuadBreezeTarget, now, 0.18);
         }
         if (this.cricketBedGain) {
           this._smoothParam(this.cricketBedGain.gain, this._lastCricketBedTarget, now, 0.18);
@@ -1205,6 +1230,45 @@ export class AudioEngine {
     return (t - now) + hold;
   }
 
+  playRecordChime(isImprovement = true) {
+    if (!this._ensure()) return;
+    const c = this.ctx;
+    const now = c.currentTime;
+    const notes = isImprovement
+      ? [1567.98, 2093.0, 2637.02] // crisp high-register G6-C7-E7 bronze bell shimmer
+      : [1318.51, 1567.98];        // gentle E6-G6 first-record bell accent
+    const baseVol = isImprovement ? 0.055 : 0.042;
+    for (let i = 0; i < notes.length; i++) {
+      const f = notes[i];
+      const t0 = now + i * 0.068;
+      const decay = i === notes.length - 1 ? 0.58 : 0.36;
+
+      // Primary bell fundamental
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t0);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(baseVol, t0 + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+      osc.connect(g).connect(this.masterGain);
+      osc.start(t0);
+      osc.stop(t0 + decay + 0.03);
+
+      // Bronze bell overtone partial (~2.756x)
+      const over = c.createOscillator();
+      over.type = 'sine';
+      over.frequency.setValueAtTime(f * 2.756, t0);
+      const og = c.createGain();
+      og.gain.setValueAtTime(0.0001, t0);
+      og.gain.exponentialRampToValueAtTime(baseVol * 0.28, t0 + 0.004);
+      og.gain.exponentialRampToValueAtTime(0.0001, t0 + decay * 0.42);
+      over.connect(og).connect(this.masterGain);
+      over.start(t0);
+      over.stop(t0 + decay * 0.45 + 0.02);
+    }
+  }
+
   _playSparkle(freq, t0, decay, vol, dest) {
     const osc = this.ctx.createOscillator();
     osc.frequency.setValueAtTime(freq, t0);
@@ -1580,7 +1644,7 @@ export class AudioEngine {
         this._smoothParam(this.townFilter.frequency, townFreq, nowCtx, 0.35);
       }
 
-      // Arts Quad & Ag Quad lush lawn proximity (radius 155m)
+      // Arts, Ag, Engineering Quads & Libe Slope open-lawn proximity (radius 155m)
       let quadMinDist = Infinity;
       for (let i = 0; i < QUAD_ANCHORS.length; i++) {
         const d = Math.hypot(playerPos.x - QUAD_ANCHORS[i][0], playerPos.z - QUAD_ANCHORS[i][1]);
@@ -1590,6 +1654,38 @@ export class AudioEngine {
       if (quadMinDist < 155) {
         const horiz = 1 - quadMinDist / 155;
         quadWeight = horiz * horiz * zoneAltAtten;
+      }
+
+      // Cornell Botanic Gardens & Beebe Meadow proximity (radius 165m)
+      let gardenMinDist = Infinity;
+      for (let i = 0; i < GARDEN_ANCHORS.length; i++) {
+        const d = Math.hypot(playerPos.x - GARDEN_ANCHORS[i][0], playerPos.z - GARDEN_ANCHORS[i][1]);
+        if (d < gardenMinDist) gardenMinDist = d;
+      }
+      let gardenWeight = 0;
+      if (gardenMinDist < 165) {
+        const horiz = 1 - gardenMinDist / 165;
+        gardenWeight = horiz * horiz * zoneAltAtten;
+      }
+
+      // Spatial open-quad & Botanic Garden organic breeze swells (attenuated in winter, heavy rain, high altitude & mute)
+      if (this.quadBreezeGain) {
+        const weatherType = cornell?.weather?.weather || 'clear';
+        const rainAtten = weatherType === 'rain' ? 0.18 : Math.max(0.18, 1 - this._rainLevel * 2.2);
+        const seasonAtten = season === 'winter' ? 0.32 : (season === 'autumn' ? 1.05 : 1.0);
+        const openWeight = Math.max(quadWeight, gardenWeight);
+        const swellA = 0.5 + 0.5 * Math.sin(this._breezePhase * 0.52 + 0.9);
+        const swellB = 0.5 + 0.5 * Math.sin(this._breezePhase * 1.13 + 2.1);
+        const gust = 0.42 + 0.58 * swellA * (0.68 + 0.32 * swellB);
+        const targetBreeze = this.enabled
+          ? Math.min(0.010, 0.0092 * openWeight * seasonAtten * rainAtten * gust)
+          : 0;
+        this._lastQuadBreezeTarget = targetBreeze;
+        this._smoothParam(this.quadBreezeGain.gain, targetBreeze, nowCtx, 0.45);
+        if (this.quadBreezeFilter) {
+          const breezeFreq = 460 + 320 * (0.5 * swellA + 0.5 * swellB);
+          this._smoothParam(this.quadBreezeFilter.frequency, breezeFreq, nowCtx, 0.4);
+        }
       }
 
       // Subtle daytime distant student-chatter / campus-life murmur near Ho Plaza & Arts Quad
@@ -1644,24 +1740,38 @@ export class AudioEngine {
         }
       }
 
-      // Acoustic character: warm, darkened stone-canyon slapback in the gorges, crisp dry air on open quads
+      // Acoustic character: warm stone-canyon slapback in gorges, lush airy bloom in Botanic Gardens, crisp dry air on open quads
       const gorgeFactor = cornell?.weather?.getExposureState?.()?.gorgeFactor || 0;
       const gorgeAcoustics = Math.min(1, Math.max(gorgeWeight, gorgeFactor));
-      const quadAcoustics = Math.min(1, quadWeight * (1 - gorgeAcoustics));
+      const gardenAcoustics = Math.min(1, gardenWeight * (1 - gorgeAcoustics));
+      const quadAcoustics = Math.min(1, quadWeight * (1 - gorgeAcoustics) * (1 - gardenAcoustics * 0.7));
       const echoWet = this.enabled ? Math.min(0.14, 0.13 * gorgeAcoustics) : 0;
       if (this.acousticLowShelf) {
-        this._smoothParam(this.acousticLowShelf.gain, 2.4 * gorgeAcoustics - 1.0 * quadAcoustics, nowCtx, 0.45);
-        this._smoothParam(this.acousticHighShelf.gain, -2.8 * gorgeAcoustics + 1.8 * quadAcoustics, nowCtx, 0.45);
+        this._smoothParam(
+          this.acousticLowShelf.gain,
+          2.4 * gorgeAcoustics - 1.0 * quadAcoustics + 0.8 * gardenAcoustics,
+          nowCtx,
+          0.45
+        );
+        this._smoothParam(
+          this.acousticHighShelf.gain,
+          -2.8 * gorgeAcoustics + 1.8 * quadAcoustics + 1.5 * gardenAcoustics,
+          nowCtx,
+          0.45
+        );
         this._smoothParam(this.gorgeEchoWet.gain, echoWet, nowCtx, 0.45);
       }
 
       const st = this._soundscapeState;
-      st.acousticProfile = gorgeAcoustics > 0.35 ? 'gorge' : (quadAcoustics > 0.35 ? 'open-quad' : 'campus');
+      st.acousticProfile = gorgeAcoustics > 0.35
+        ? 'gorge'
+        : (gardenAcoustics > 0.35 ? 'garden' : (quadAcoustics > 0.35 ? 'open-quad' : 'campus'));
       st.gorgeEchoWet = echoWet;
       st.weights.gorge = gorgeWeight;
       st.weights.lake = effectiveLakeWeight;
       st.weights.collegetown = townWeight;
       st.weights.quad = quadWeight;
+      st.weights.garden = gardenWeight;
       st.enabled = this.enabled;
       st.season = season;
 
@@ -1671,29 +1781,33 @@ export class AudioEngine {
       if (effectiveLakeWeight > maxW) { maxW = effectiveLakeWeight; activeZone = 'lake'; }
       if (townWeight > maxW) { maxW = townWeight; activeZone = 'collegetown'; }
       if (quadWeight > maxW) { maxW = quadWeight; activeZone = 'quad'; }
+      if (gardenWeight > maxW) { maxW = gardenWeight; activeZone = 'garden'; }
       st.activeZone = activeZone;
     }
 
     this._updatePassingBus(playerPos, dt, nowCtx, cornell?.player?.mode === 'tcat');
 
-    // 2. Soft throttled campus ambient life (spring songbirds, Arts/Ag Quad chorus, sparser autumn birds, silent in winter)
+    // 2. Soft throttled campus ambient life (spring songbirds, Arts/Ag Quad & Botanic Garden chorus, sparser autumn birds, silent in winter)
     this._lifeTimer -= dt;
     if (this._lifeTimer <= 0) {
       const grounded = cornell?.player ? cornell.player.grounded : true;
       const weatherType = cornell?.weather?.weather || 'clear';
-      const { birdChorus, crickets, quad } = this._soundscapeState.weights;
+      const { birdChorus, crickets, quad, garden } = this._soundscapeState.weights;
       const total = weatherType === 'winter' ? 0 : birdChorus + crickets;
+      const inGarden = grounded && birdChorus > 0.25 && garden > 0.25 && (season === 'spring' || season === 'autumn');
       const inLushQuad = grounded && birdChorus > 0.3 && quad > 0.2;
-      const interval = inLushQuad
-        ? (1.9 + Math.random() * 1.5)
-        : (season === 'spring'
-          ? (2.8 + Math.random() * 2.6)
-          : (season === 'autumn' ? (5.0 + Math.random() * 4.2) : (3.5 + Math.random() * 3.0)));
+      const interval = inGarden
+        ? (season === 'spring' ? (1.45 + Math.random() * 1.15) : (2.9 + Math.random() * 2.2))
+        : (inLushQuad
+          ? (1.9 + Math.random() * 1.5)
+          : (season === 'spring'
+            ? (2.8 + Math.random() * 2.6)
+            : (season === 'autumn' ? (5.0 + Math.random() * 4.2) : (3.5 + Math.random() * 3.0))));
       this._lifeTimer = interval / (1 + 0.7 * this._dawnChorus);
       if (grounded && total > 0.03) {
         // Dusk and dawn overlap: each voice is picked in proportion to its current weight
         if (Math.random() * total < crickets) this._playCricketTrill(crickets);
-        else this._playBirdChirp(season, quad, birdChorus / DAY_BIRD_LEVEL, this._dawnChorus);
+        else this._playBirdChirp(season, Math.max(quad, garden), birdChorus / DAY_BIRD_LEVEL, this._dawnChorus);
       }
     }
 

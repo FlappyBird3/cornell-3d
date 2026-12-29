@@ -389,7 +389,7 @@ function makeClockFaceTexture(ctx) {
 }
 
 function makeChevronCopperSpireTextures() {
-  if (typeof document === 'undefined') return { map: null, bumpMap: null };
+  if (typeof document === 'undefined') return { map: null, bumpMap: null, roughnessMap: null };
   const S = 256;
   const c = document.createElement('canvas');
   c.width = S;
@@ -399,12 +399,18 @@ function makeChevronCopperSpireTextures() {
   cb.width = S;
   cb.height = S;
   const bg = cb.getContext('2d');
+  const cr = document.createElement('canvas');
+  cr.width = S;
+  cr.height = S;
+  const rg = cr.getContext('2d');
 
   // Weathered lead-coated copper pewter-slate base (2025 restored McGraw Tower roof)
   g.fillStyle = '#535c63';
   g.fillRect(0, 0, S, S);
   bg.fillStyle = 'rgb(168,168,168)';
   bg.fillRect(0, 0, S, S);
+  rg.fillStyle = 'rgb(154,154,154)';
+  rg.fillRect(0, 0, S, S);
 
   // Subtle horizontal standing-lock sheet bands
   for (let y = 0; y < S; y += 32) {
@@ -414,6 +420,8 @@ function makeChevronCopperSpireTextures() {
     g.fillRect(0, y, S, 2);
     bg.fillStyle = 'rgb(112,112,112)';
     bg.fillRect(0, y, S, 2);
+    rg.fillStyle = 'rgb(212,212,212)';
+    rg.fillRect(0, y, S, 2);
   }
 
   // Historic chevron-ribbed standing seams
@@ -452,6 +460,23 @@ function makeChevronCopperSpireTextures() {
       bg.lineTo(x + 32, y + 34.5);
       bg.lineTo(x + 64, y + 2.5);
       bg.stroke();
+
+      // Smoother metallic sheen on raised chevron ribs, rougher in recessed seam grooves
+      rg.strokeStyle = 'rgb(96,96,96)';
+      rg.lineWidth = 3;
+      rg.beginPath();
+      rg.moveTo(x, y);
+      rg.lineTo(x + 32, y + 32);
+      rg.lineTo(x + 64, y);
+      rg.stroke();
+
+      rg.strokeStyle = 'rgb(220,220,220)';
+      rg.lineWidth = 2;
+      rg.beginPath();
+      rg.moveTo(x, y + 2.5);
+      rg.lineTo(x + 32, y + 34.5);
+      rg.lineTo(x + 64, y + 2.5);
+      rg.stroke();
     }
   }
 
@@ -468,7 +493,14 @@ function makeChevronCopperSpireTextures() {
   bumpMap.repeat.set(3, 3);
   bumpMap.anisotropy = 4;
   bumpMap.colorSpace = THREE.NoColorSpace;
-  return { map, bumpMap };
+
+  const roughnessMap = new THREE.CanvasTexture(cr);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  roughnessMap.anisotropy = 4;
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  return { map, bumpMap, roughnessMap };
 }
 
 function makeCornellBannerTexture(variant = 'red') {
@@ -1596,7 +1628,7 @@ function makeWeatheredLimestoneTexture() {
   return { map, bumpMap, roughnessMap };
 }
 
-function makePatinaMetalTexture(baseHex, patinaHex, streakStrength = 0.4) {
+function makePatinaMetalTexture(baseHex, patinaHex, streakStrength = 0.4, standingSeams = true) {
   if (typeof document === 'undefined') return null;
   const W = 256;
   const H = 256;
@@ -1620,19 +1652,34 @@ function makePatinaMetalTexture(baseHex, patinaHex, streakStrength = 0.4) {
   rg.fillStyle = 'rgb(112,112,112)';
   rg.fillRect(0, 0, W, H);
 
-  let seed = (baseHex.charCodeAt(1) * 131 + patinaHex.charCodeAt(2) * 37 + Math.round(streakStrength * 100)) & 0xffff;
+  let seed = (baseHex.charCodeAt(1) * 131 + patinaHex.charCodeAt(2) * 37 + Math.round(streakStrength * 100) + (standingSeams ? 0 : 73)) & 0xffff;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return (seed & 0xffff) / 0xffff;
   };
-  // Subtle standing-seam / cast-metal ribs
-  for (let x = 0; x < W; x += 32) {
-    g.fillStyle = 'rgba(0,0,0,0.12)';
-    g.fillRect(x, 0, 2, H);
-    bg.fillStyle = 'rgb(218,218,218)';
-    bg.fillRect(x, 0, 2, H);
-    rg.fillStyle = 'rgb(168,168,168)';
-    rg.fillRect(x, 0, 2, H);
+  if (standingSeams) {
+    // Subtle standing-seam roof ribs (copper roofs/domes)
+    for (let x = 0; x < W; x += 32) {
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.fillRect(x, 0, 2, H);
+      bg.fillStyle = 'rgb(218,218,218)';
+      bg.fillRect(x, 0, 2, H);
+      rg.fillStyle = 'rgb(168,168,168)';
+      rg.fillRect(x, 0, 2, H);
+    }
+  } else {
+    // Fine foundry-cast stipple & hammered micro-pitting for sculptural / architectural bronze
+    for (let i = 0; i < 420; i++) {
+      const px = Math.floor(rand() * W);
+      const py = Math.floor(rand() * H);
+      const pr = 1 + Math.floor(rand() * 3);
+      g.fillStyle = i % 3 === 0 ? 'rgba(255,236,204,0.045)' : 'rgba(14,10,6,0.055)';
+      g.fillRect(px, py, pr, pr);
+      bg.fillStyle = i % 2 ? 'rgba(176,176,176,0.22)' : 'rgba(122,122,122,0.22)';
+      bg.fillRect(px, py, pr, pr);
+      rg.fillStyle = i % 2 ? 'rgba(148,148,148,0.20)' : 'rgba(92,92,92,0.18)';
+      rg.fillRect(px, py, pr, pr);
+    }
   }
   // Vertical verdigris / oxidation runoff streaks (rougher where patinated, shinier on burnished ridges)
   const count = Math.round(80 + streakStrength * 110);
@@ -2218,11 +2265,11 @@ export function buildRegion(ctx) {
   const boardConcreteTex = makeBoardConcreteTexture();
   const victorianBrickTex = makeVictorianBrickTexture();
   const weatheredLimestoneTex = makeWeatheredLimestoneTexture();
-  const copperPatinaTex = makePatinaMetalTexture('#4c8d79', '#88c7b2', 0.58);
-  const statueBronzeTex = makePatinaMetalTexture('#7d6244', '#588c7a', 0.44);
-  const bronzeTex = makePatinaMetalTexture('#4f3e2d', '#54786b', 0.3);
-  const bellBronzeTex = makePatinaMetalTexture('#9a7440', '#6d8a74', 0.24);
-  const darkBronzeTex = makePatinaMetalTexture('#2d2a26', '#466157', 0.22);
+  const copperPatinaTex = makePatinaMetalTexture('#4c8d79', '#88c7b2', 0.58, true);
+  const statueBronzeTex = makePatinaMetalTexture('#7d6244', '#588c7a', 0.44, false);
+  const bronzeTex = makePatinaMetalTexture('#4f3e2d', '#54786b', 0.3, false);
+  const bellBronzeTex = makePatinaMetalTexture('#9a7440', '#6d8a74', 0.24, false);
+  const darkBronzeTex = makePatinaMetalTexture('#2d2a26', '#466157', 0.22, false);
   const terracottaTex = makeTerracottaTileTexture();
   const woodGrainTex = makeWoodGrainTexture();
   const slateRoofBump = makeSlateRoofBumpTexture();
@@ -2290,15 +2337,15 @@ export function buildRegion(ctx) {
           `#include <map_fragment>
           vec3 stN = normalize(vStWNorm);
           float stMacro = stNoise(vStWPos.xz * 0.125 + vec2(vStWPos.y * 0.11, -vStWPos.y * 0.09));
-          diffuseColor.rgb *= (0.94 + 0.12 * stMacro);
+          diffuseColor.rgb *= (0.925 + 0.15 * stMacro);
           float stDampNoise = stNoise(vStWPos.xz * 0.35 + vec2(0.0, vStWPos.y * 0.25));
           float stDampBand = (1.0 - smoothstep(0.0, 1.15, mod(vStWPos.y + stDampNoise * 1.6, 5.2))) * (1.0 - abs(stN.y));
-          diffuseColor.rgb *= (1.0 - 0.09 * stDampBand * (0.55 + 0.45 * uStoneWet));
+          diffuseColor.rgb *= (1.0 - 0.11 * stDampBand * (0.58 + 0.42 * uStoneWet));
           float stVert = smoothstep(0.35, 0.85, 1.0 - abs(stN.y));
           float stStreakCoord = (abs(stN.x) > abs(stN.z)) ? vStWPos.z : vStWPos.x;
           float stStreak = stNoise(vec2(stStreakCoord * 1.85, vStWPos.y * 0.22));
-          float stStreakMask = smoothstep(0.54, 0.88, stStreak) * stVert;
-          diffuseColor.rgb *= (1.0 - stStreakMask * (0.04 + 0.10 * uStoneWet));
+          float stStreakMask = smoothstep(0.52, 0.88, stStreak) * stVert;
+          diffuseColor.rgb *= (1.0 - stStreakMask * (0.055 + 0.11 * uStoneWet));
           float stWetMask = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, stN.y) + 0.20 * stStreakMask), 0.0, 1.0);
           diffuseColor.rgb *= mix(1.0, 0.78, stWetMask);
           float stSnowNoise = stNoise(vStWPos.xz * 0.45) * 0.65 + stNoise(vStWPos.xz * 1.6) * 0.35;
@@ -2311,6 +2358,72 @@ export function buildRegion(ctx) {
           `#include <roughnessmap_fragment>
           roughnessFactor = mix(roughnessFactor, 0.35, stWetMask * 0.92);
           roughnessFactor = mix(roughnessFactor, 0.88, stSnowCov * 0.85);`
+        );
+    };
+    mat.needsUpdate = true;
+  };
+  const patchBronzePatinaShader = (mat, opts = {}) => {
+    const key = opts.key || 'bronze';
+    const patinaStrength = (opts.patinaStrength ?? 0.42).toFixed(3);
+    const burnishStrength = (opts.burnishStrength ?? 0.18).toFixed(3);
+    mat.customProgramCacheKey = () => 'cornell-central-bronze-v1-' + key;
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uStoneWet = stoneWeatherUniforms.uStoneWet;
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vBrWPos;\nvarying vec3 vBrWNorm;'
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vec4 brWp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            brWp = instanceMatrix * brWp;
+          #endif
+          brWp = modelMatrix * brWp;
+          vBrWPos = brWp.xyz;
+          mat3 brNm = mat3(modelMatrix);
+          #ifdef USE_INSTANCING
+            brNm = brNm * mat3(instanceMatrix);
+          #endif
+          vBrWNorm = normalize(brNm * objectNormal);`
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uStoneWet;
+          varying vec3 vBrWPos;
+          varying vec3 vBrWNorm;
+          float brHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+          float brNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(brHash(i), brHash(i + vec2(1.0, 0.0)), f.x), mix(brHash(i + vec2(0.0, 1.0)), brHash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          vec3 brN = normalize(vBrWNorm);
+          vec3 brV = normalize(cameraPosition - vBrWPos);
+          float brPatch = brNoise(vBrWPos.xz * 1.45 + vec2(vBrWPos.y * 0.9, -vBrWPos.y * 0.7));
+          float brPatinaMask = smoothstep(0.28, 0.85, brN.y) * (0.55 + 0.45 * brPatch) * ${patinaStrength};
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.56, 0.48), clamp(brPatinaMask, 0.0, 0.72));
+          float brFresnel = pow(1.0 - clamp(dot(brN, brV), 0.0, 1.0), 3.0);
+          diffuseColor.rgb += vec3(0.78, 0.58, 0.32) * brFresnel * ${burnishStrength} * (1.0 - brPatinaMask * 0.7);
+          float brWet = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, brN.y)), 0.0, 1.0);
+          diffuseColor.rgb *= mix(1.0, 0.82, brWet);`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.74, clamp(brPatinaMask, 0.0, 0.85));
+          roughnessFactor = max(0.14, roughnessFactor - 0.22 * brWet);`
         );
     };
     mat.needsUpdate = true;
@@ -2514,6 +2627,7 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       color: 0xffffff,
       roughness: 0.52,
       metalness: 0.58,
+      envMapIntensity: 1.25,
     }),
     benchWood: new THREE.MeshStandardMaterial({
       color: 0x7a5233,
@@ -2540,6 +2654,7 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       color: 0xffffff,
       roughness: 0.48,
       metalness: 0.72,
+      envMapIntensity: 1.32,
     }),
     statueBronze: new THREE.MeshStandardMaterial({
       map: statueBronzeTex ? statueBronzeTex.map : undefined,
@@ -2549,11 +2664,16 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       color: 0xffffff,
       roughness: 0.56,
       metalness: 0.56,
+      envMapIntensity: 1.35,
     }),
     polishedBronze: new THREE.MeshStandardMaterial({
-      color: 0xc99c5b,
-      roughness: 0.28,
-      metalness: 0.85,
+      bumpMap: statueBronzeTex ? statueBronzeTex.bumpMap : undefined,
+      roughnessMap: statueBronzeTex ? statueBronzeTex.roughnessMap : undefined,
+      bumpScale: 0.018,
+      color: 0xba8d4c,
+      roughness: 0.30,
+      metalness: 0.82,
+      envMapIntensity: 1.38,
     }),
     bellBronze: new THREE.MeshStandardMaterial({
       map: bellBronzeTex ? bellBronzeTex.map : undefined,
@@ -2563,6 +2683,7 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       color: 0xffffff,
       roughness: 0.44,
       metalness: 0.72,
+      envMapIntensity: 1.38,
     }),
     granite: new THREE.MeshStandardMaterial({
       map: weatheredLimestoneTex ? weatheredLimestoneTex.map : undefined,
@@ -2639,6 +2760,10 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
   patchStoneWeather(mats.granite, 'granite');
   patchStoneWeather(mats.roofSlate, 'roofSlate');
   patchStoneWeather(mats.roofTerracotta, 'roofTerracotta');
+  patchBronzePatinaShader(mats.statueBronze, { key: 'statue', patinaStrength: 0.48, burnishStrength: 0.22 });
+  patchBronzePatinaShader(mats.bronze, { key: 'bronze', patinaStrength: 0.36, burnishStrength: 0.20 });
+  patchBronzePatinaShader(mats.bellBronze, { key: 'bell', patinaStrength: 0.24, burnishStrength: 0.24 });
+  patchBronzePatinaShader(mats.darkBronze, { key: 'dark', patinaStrength: 0.18, burnishStrength: 0.12 });
   patchHeroWindowShader(mats.glassDark, {
     variant: 'dark',
     roomTint: 'vec3(0.95, 0.76, 0.48)',
@@ -3022,9 +3147,16 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     addBox(tower, 8.0, 0.35, 8.0, mats.stoneBuff, 0, 44.85, 0);
     addBox(tower, 8.4, 0.75, 8.4, mats.stoneTrim, 0, 45.35, 0);
 
-    // 21-bell Cornell Chimes on a dark-iron two-tier bell frame inside the open belfry
+    // 21-bell Cornell Chimes on a weathered dark-oak timber two-tier bell frame inside the open belfry
     const FRAME = 2.1;
-    const frameMat = mats.jetBlack;
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: 0x463120,
+      bumpMap: woodGrainTex ? woodGrainTex.bumpMap : undefined,
+      roughnessMap: woodGrainTex ? woodGrainTex.roughnessMap : undefined,
+      bumpScale: 0.04,
+      roughness: 0.84,
+      metalness: 0.05,
+    });
     for (const px of [-FRAME, FRAME]) {
       for (const pz of [-FRAME, FRAME]) {
         addBox(tower, 0.17, 4.5, 0.17, frameMat, px, 42.35, pz);
@@ -3137,10 +3269,12 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     const mcgrawSpireMat = new THREE.MeshStandardMaterial({
       map: spireTex.map || undefined,
       bumpMap: spireTex.bumpMap || undefined,
+      roughnessMap: spireTex.roughnessMap || undefined,
       bumpScale: 0.08,
       color: 0xffffff,
       roughness: 0.56,
       metalness: 0.42,
+      envMapIntensity: 1.25,
     });
     const spire = new THREE.Mesh(new THREE.ConeGeometry(5.75, 8.8, 4), mcgrawSpireMat);
     spire.position.set(0, 45.7 + 8.8 / 2, 0);
@@ -3157,6 +3291,7 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       [3.55, 3.55],
     ]) {
       addBox(tower, 0.92, 0.85, 0.92, mats.stoneTrim, px, 46.12, pz);
+      addBox(tower, 0.96, 0.08, 0.96, mats.stoneAO, px, 46.52, pz, false, false);
       addBox(tower, 1.04, 0.18, 1.04, mats.limestone, px, 46.62, pz);
       const pinCap = new THREE.Mesh(pinnacleCapGeo, mats.stoneTrim);
       pinCap.position.set(px, 47.52, pz);
@@ -3897,11 +4032,18 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       addShared(plaza, makeDrapedPlaneGeo(ctx.getHeight, 18.0, 0.5, 18, 1, -11.2, bz, PAVE + 0.015), mats.stoneTrim, 0, 0, 0, false, true);
     }
 
-    // Bronze harp-and-figures sculpture on its limestone pedestal (about 10 ft overall)
+    // Bronze harp-and-figures sculpture on its stepped granite & limestone pedestal (about 10 ft overall)
     const sculpture = new THREE.Group();
     sculpture.position.set(-13.5, paveY(-13.5, 5.8), 5.8);
+    addBox(sculpture, 2.06, 0.28, 2.06, mats.granite, 0, 0.02, 0);
     addBox(sculpture, 1.7, 1.1, 1.7, mats.limestone, 0, 0.35, 0);
     addBox(sculpture, 1.86, 0.1, 1.86, mats.stoneTrim, 0, 0.95, 0);
+    // Raised burnished bronze dedication plaque on the east (+X) pedestal face
+    addBox(sculpture, 0.05, 0.32, 0.84, mats.polishedBronze, 0.86, 0.54, 0, false, false);
+    const vowelsPlaqueMat = makeSignMaterial(ctx, 'SONG OF THE VOWELS · LIPCHITZ', '#3b2c1d', '#e8d5a8', 512, 144);
+    const vowelsPlaque = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.78), vowelsPlaqueMat);
+    vowelsPlaque.position.set(0.885, 0.54, 0);
+    sculpture.add(vowelsPlaque);
     const bronze = new THREE.Group();
     bronze.position.y = 1.0;
     const harpTop = new THREE.Vector3(-0.15, 2.1, 0);
@@ -3926,12 +4068,12 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     }
     const stringGeo = new THREE.CylinderGeometry(0.018, 0.018, 1.3, 5);
     for (let i = -2; i <= 2; i++) {
-      addShared(bronze, stringGeo, mats.bronze, i * 0.13, 1.2, 0, false, false).rotation.z = 0.12;
+      addShared(bronze, stringGeo, mats.polishedBronze, i * 0.13, 1.2, 0, false, false).rotation.z = 0.12;
     }
     const figureGeo = new THREE.SphereGeometry(0.3, 10, 8);
     figureGeo.scale(0.8, 1.7, 0.7);
-    addShared(bronze, figureGeo, mats.bronze, -0.18, 0.5, 0);
-    addShared(bronze, figureGeo, mats.bronze, 0.18, 1.05, 0);
+    addShared(bronze, figureGeo, mats.statueBronze, -0.18, 0.5, 0);
+    addShared(bronze, figureGeo, mats.statueBronze, 0.18, 1.05, 0);
     sculpture.add(bronze);
     plaza.add(sculpture);
 
@@ -5566,15 +5708,47 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       });
     }
 
-    // Victorian Gothic stone entrance porch with pitched slate gable cleanly below Rose Window, recessed double doors & iron lanterns
+    // Victorian Gothic stone entrance porch with pitched slate gable cleanly below Rose Window, recessed Gothic oak double doors & iron lanterns
+    const gothicOakMat = new THREE.MeshStandardMaterial({
+      color: 0x3e2818,
+      bumpMap: woodGrainTex ? woodGrainTex.bumpMap : undefined,
+      roughnessMap: woodGrainTex ? woodGrainTex.roughnessMap : undefined,
+      bumpScale: 0.045,
+      roughness: 0.82,
+      metalness: 0.05,
+    });
     addBox(sage, 2.8, 3.8, 5.2, mats.stoneTrim, -15.2, 2.35, 0);
     const sagePorchRoof = makeGableRoof(5.5, 3.1, 1.45, mats.roofSlate);
     sagePorchRoof.rotation.y = Math.PI / 2;
     sagePorchRoof.position.set(-15.2, 4.25, 0);
     sage.add(sagePorchRoof);
-    addBox(sage, 0.36, 2.25, 2.68, mats.darkBronze, -16.52, 1.82, 0, false, false);
-    addBox(sage, 0.14, 2.25, 0.14, mats.stoneTrim, -16.66, 1.82, 0, false, false);
-    const sageDoorTymp = new THREE.Mesh(new THREE.CircleGeometry(1.34, 14, 0, Math.PI), mats.darkBronze);
+    // Dark-oak gable bargeboards and angled knee-brackets under west porch eaves
+    const bargeSlope = Math.atan2(1.45, 2.75);
+    const bargeLen = Math.hypot(2.75, 1.45) + 0.08;
+    for (const side of [-1, 1]) {
+      const barge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, bargeLen), gothicOakMat);
+      barge.position.set(-16.74, 4.25 + 0.725, side * 1.375);
+      barge.rotation.x = side * bargeSlope;
+      sage.add(barge);
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.72, 0.14), gothicOakMat);
+      bracket.position.set(-16.58, 3.92, side * 2.48);
+      bracket.rotation.x = side * 0.62;
+      sage.add(bracket);
+    }
+    addBox(sage, 0.36, 2.25, 2.68, gothicOakMat, -16.52, 1.82, 0, false, false);
+    addBox(sage, 0.14, 2.25, 0.14, mats.darkBronze, -16.66, 1.82, 0, false, false);
+    // Wrought-iron horizontal strap hinges and ring pulls on Gothic oak doors
+    const ringPullGeo = new THREE.TorusGeometry(0.065, 0.016, 6, 12);
+    for (const side of [-1, 1]) {
+      for (const hy of [1.18, 1.82, 2.46]) {
+        addBox(sage, 0.04, 0.075, 0.88, mats.darkBronze, -16.71, hy, side * 0.84, false, false);
+      }
+      const pull = new THREE.Mesh(ringPullGeo, mats.darkBronze);
+      pull.position.set(-16.72, 1.72, side * 0.24);
+      pull.rotation.y = Math.PI / 2;
+      sage.add(pull);
+    }
+    const sageDoorTymp = new THREE.Mesh(new THREE.CircleGeometry(1.34, 14, 0, Math.PI), gothicOakMat);
     sageDoorTymp.position.set(-16.64, 2.94, 0);
     sageDoorTymp.rotation.y = -Math.PI / 2;
     sage.add(sageDoorTymp);
@@ -6420,9 +6594,31 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     oculusGlass.rotation.x = -Math.PI / 2;
     oculusGlass.position.set(0, 7.06, 0);
     milstein.add(oculusGlass);
+    // Dedicated reflective architectural glass for Milstein dome entry, studio fascia reveal & skylights
+    const milsteinGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x4e6c84,
+      emissive: 0xffc878,
+      emissiveIntensity: 0.04,
+      roughness: 0.12,
+      metalness: 0.45,
+      envMapIntensity: 1.38,
+    });
+    patchHeroWindowShader(milsteinGlassMat, {
+      variant: 'milstein',
+      roomTint: 'vec3(0.96, 0.80, 0.56)',
+      baseGlow: 0.06,
+      nightBoost: 0.54,
+      reflStrength: 0.68,
+    });
+    nightEmissiveMats.push({ mat: milsteinGlassMat, day: 0.04, sunset: 0.34, night: 0.62 });
+
     // Recessed dark-bronze & glass auditorium entry facing Sibley Hall (+Z)
     addBox(milstein, 5.4, 3.2, 1.4, mats.darkBronze, 0, 1.65, 10.2);
-    addBox(milstein, 4.4, 2.7, 0.4, mats.glassDark, 0, 1.6, 10.82, false, false);
+    addBox(milstein, 4.4, 2.7, 0.4, milsteinGlassMat, 0, 1.6, 10.82, false, false);
+    for (const mx of [-1.1, 0, 1.1]) {
+      addBox(milstein, 0.08, 2.7, 0.09, mats.darkBronze, mx, 1.6, 11.03, false, false);
+    }
+    addBox(milstein, 4.4, 0.09, 0.09, mats.darkBronze, 0, 2.48, 11.03, false, false);
     addBox(milstein, 6.2, 0.28, 2.2, mats.concrete, 0, 3.35, 10.7);
 
     // Grounded circular concrete plaza seating apron around Milstein dome (sunk cleanly into terrain)
@@ -6454,13 +6650,37 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
     const milsteinEaveY = milsteinMaxH + 2 * 3.65;
     const roofLocalY = milsteinEaveY - dy;
     const sedumMat = new THREE.MeshStandardMaterial({ color: 0x5c734b, roughness: 0.9, metalness: 0.02 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xc8ced6, roughness: 0.38, metalness: 0.5 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xc8ced6, roughness: 0.34, metalness: 0.62, envMapIntensity: 1.30 });
     const omaRoof = new THREE.Group();
     omaRoof.position.set(86.5 - dx, roofLocalY, -356.5 - dz);
     omaRoof.rotation.y = 0.0413;
     // Silver-gray steel fascia perimeter cap & sedum green roof deck over studio plate
     addBox(omaRoof, 49.0, 0.42, 38.5, steelMat, 0, 0.21, 0);
     addBox(omaRoof, 46.8, 0.16, 36.2, sedumMat, 0, 0.48, 0, false, true);
+    // Recessed 1.8m cantilevered studio curtain-wall fascia reveal + instanced dark-bronze mullions
+    addBox(omaRoof, 48.64, 1.8, 38.14, milsteinGlassMat, 0, -0.92, 0, false, false);
+    const omaMullionCoords = [];
+    for (let rx = -24.5; rx <= 24.51; rx += 3.5) {
+      omaMullionCoords.push([rx, -0.92, 19.11, 0], [rx, -0.92, -19.11, 0]);
+    }
+    for (let rz = -19.25; rz <= 19.26; rz += 3.5) {
+      omaMullionCoords.push([24.36, -0.92, rz, Math.PI / 2], [-24.36, -0.92, rz, Math.PI / 2]);
+    }
+    const omaMullionInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.09, 1.82, 0.12),
+      mats.darkBronze,
+      omaMullionCoords.length
+    );
+    const omaMtx = new THREE.Object3D();
+    for (let mi = 0; mi < omaMullionCoords.length; mi++) {
+      const [mx, my, mz, mr] = omaMullionCoords[mi];
+      omaMtx.position.set(mx, my, mz);
+      omaMtx.rotation.set(0, mr, 0);
+      omaMtx.updateMatrix();
+      omaMullionInst.setMatrixAt(mi, omaMtx.matrix);
+    }
+    omaMullionInst.instanceMatrix.needsUpdate = true;
+    omaRoof.add(omaMullionInst);
     // Rhythmic vertical steel perimeter truss ribs around the 49m x 38.5m fascia
     for (let rx = -24.5; rx <= 24.51; rx += 3.5) {
       addBox(omaRoof, 0.18, 0.62, 0.22, steelMat, rx, 0.18, 19.3, false, false);
@@ -6490,11 +6710,13 @@ totalEmissiveRadiance += warmRoomCol * roomLuma * (${baseGlow} + uNightGlow * ${
       for (let sz = -13.5; sz <= 13.5; sz += 9.0) {
         addBox(omaRoof, 2.65, 0.24, 2.65, mats.darkBronze, sx, 0.62, sz);
         addBox(omaRoof, 2.35, 0.36, 2.35, mats.crispWhite, sx, 0.84, sz);
-        const skyPane = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.12, 2.02), mats.warmWindow);
+        const skyPane = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.12, 2.02), milsteinGlassMat);
         skyPane.position.set(sx, 1.08, sz);
         skyPane.rotation.x = 0.14;
         omaRoof.add(skyPane);
         addBox(omaRoof, 2.12, 0.08, 0.1, mats.darkBronze, sx, 1.12, sz, false, false);
+        const zMullion = addBox(omaRoof, 0.1, 0.08, 2.12, mats.darkBronze, sx, 1.12, sz, false, false);
+        zMullion.rotation.x = 0.14;
       }
     }
     milstein.add(omaRoof);

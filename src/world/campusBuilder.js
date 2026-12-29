@@ -3344,6 +3344,12 @@ export class CampusBuilder {
     };
     this._currentWeather = 'clear';
     this._currentNightIntensity = 0;
+    this._tmpColorA = new THREE.Color();
+    this._tmpColorB = new THREE.Color();
+    this._tmpColorC = new THREE.Color();
+    this._tmpVecA = new THREE.Vector3();
+    this._tmpVecB = new THREE.Vector3();
+    this._tmpVecC = new THREE.Vector3();
     this._plinthMat = null;
     this.foliageMesh = null;
     this.foliageMat = null;
@@ -3355,11 +3361,15 @@ export class CampusBuilder {
     this._buildTrees();
   }
 
-  _getFacadeMaterial(wallHex, trimHex, windowStyle, interiorPalette = 'academic') {
+  _getFacadeMaterial(wallHex, trimHex, windowStyle, interiorPalette = 'academic', nightOccupancy = null) {
     const paletteKey = (interiorPalette === 'historic' || interiorPalette === 'library' || interiorPalette === 'academic' || interiorPalette === 'lab' || interiorPalette === 'dorm' || interiorPalette === 'studio')
       ? interiorPalette
       : 'academic';
-    const matKey = `${wallHex}|${trimHex}|${windowStyle}|${paletteKey}`;
+    const occNum = Number.isFinite(nightOccupancy)
+      ? Math.round(Math.max(0.25, Math.min(0.92, nightOccupancy)) * 20) / 20
+      : null;
+    const occSuffix = occNum !== null ? `|o${Math.round(occNum * 100)}` : '';
+    const matKey = `${wallHex}|${trimHex}|${windowStyle}|${paletteKey}${occSuffix}`;
     if (this.facadeCache.has(matKey)) return this.facadeCache.get(matKey);
     const texKey = `${wallHex}|${trimHex}|${windowStyle}`;
     let textures = this._facadeTexCache.get(texKey);
@@ -3389,14 +3399,15 @@ export class CampusBuilder {
     if (isCurtain) {
       mat.userData.keepPBR = true;
     }
-    this._patchFacadeInteriorShader(mat, windowStyle, paletteKey);
+    mat.userData.keepShaderHook = true;
+    this._patchFacadeInteriorShader(mat, windowStyle, paletteKey, occNum);
     this.facadeCache.set(matKey, mat);
     this.windowMaterials.push(mat);
     return mat;
   }
 
   // GPU interior-mapping parallax room depth, grazing-angle Fresnel sky reflection & masonry micro-weathering
-  _patchFacadeInteriorShader(mat, windowStyle, interiorPalette = 'academic') {
+  _patchFacadeInteriorShader(mat, windowStyle, interiorPalette = 'academic', nightOccupancy = null) {
     let styleGroup = 'classical';
     let gridX = '3.0';
     let gridY = '3.0';
@@ -3420,19 +3431,22 @@ export class CampusBuilder {
         ceil: 'vec3(0.72, 0.62, 0.49)',
         floor: 'vec3(0.20, 0.13, 0.08)',
         lamp: 'vec3(1.00, 0.70, 0.30)',
-        lampVar: '0.12',
         shelfProb: '0.18',
         shelfStrength: '0.78',
         trofferW: '0.20',
         trofferD: '0.20',
-        blindThresh: '0.58',
-        blindMax: '0.40',
+        blindProb: '0.26',
+        curtainProb: '0.24',
+        blindMax: '0.44',
         blindCol: 'vec3(0.82, 0.75, 0.64)',
+        curtainCol: 'vec3(0.80, 0.70, 0.56)',
         blindNightMix: '0.44',
-        blindDim: '0.32',
-        litLow: '0.10',
-        litHigh: '0.46',
-        baseGlow: '0.42',
+        blindDim: '0.30',
+        unoccGlow: '0.08',
+        defaultOcc: 0.86,
+        warmCut: '0.45',
+        neutralCut: '0.80',
+        coolCut: '0.90',
         clerestory: '0.0',
       },
       historic: {
@@ -3440,19 +3454,22 @@ export class CampusBuilder {
         ceil: 'vec3(0.79, 0.73, 0.64)',
         floor: 'vec3(0.28, 0.20, 0.14)',
         lamp: 'vec3(1.00, 0.78, 0.44)',
-        lampVar: '0.16',
         shelfProb: '0.36',
         shelfStrength: '0.60',
         trofferW: '0.20',
         trofferD: '0.21',
-        blindThresh: '0.52',
-        blindMax: '0.44',
+        blindProb: '0.28',
+        curtainProb: '0.38',
+        blindMax: '0.48',
         blindCol: 'vec3(0.84, 0.79, 0.71)',
+        curtainCol: 'vec3(0.84, 0.75, 0.63)',
         blindNightMix: '0.48',
         blindDim: '0.34',
-        litLow: '0.22',
-        litHigh: '0.60',
-        baseGlow: '0.30',
+        unoccGlow: '0.05',
+        defaultOcc: 0.46,
+        warmCut: '0.48',
+        neutralCut: '0.75',
+        coolCut: '0.85',
         clerestory: '0.0',
       },
       dorm: {
@@ -3460,19 +3477,22 @@ export class CampusBuilder {
         ceil: 'vec3(0.88, 0.83, 0.76)',
         floor: 'vec3(0.34, 0.25, 0.18)',
         lamp: 'vec3(1.00, 0.80, 0.46)',
-        lampVar: '0.18',
         shelfProb: '0.48',
         shelfStrength: '0.50',
         trofferW: '0.19',
         trofferD: '0.20',
-        blindThresh: '0.44',
-        blindMax: '0.52',
+        blindProb: '0.32',
+        curtainProb: '0.42',
+        blindMax: '0.56',
         blindCol: 'vec3(0.93, 0.85, 0.73)',
+        curtainCol: 'vec3(0.91, 0.82, 0.70)',
         blindNightMix: '0.36',
-        blindDim: '0.20',
-        litLow: '0.22',
-        litHigh: '0.58',
-        baseGlow: '0.32',
+        blindDim: '0.22',
+        unoccGlow: '0.06',
+        defaultOcc: 0.66,
+        warmCut: '0.40',
+        neutralCut: '0.60',
+        coolCut: '0.75',
         clerestory: '0.0',
       },
       lab: {
@@ -3480,19 +3500,22 @@ export class CampusBuilder {
         ceil: 'vec3(0.94, 0.97, 1.00)',
         floor: 'vec3(0.36, 0.43, 0.47)',
         lamp: 'vec3(0.72, 0.95, 1.00)',
-        lampVar: '0.14',
         shelfProb: '0.56',
         shelfStrength: '0.45',
         trofferW: '0.34',
         trofferD: '0.32',
-        blindThresh: '0.74',
-        blindMax: '0.28',
+        blindProb: '0.28',
+        curtainProb: '0.06',
+        blindMax: '0.32',
         blindCol: 'vec3(0.84, 0.88, 0.90)',
+        curtainCol: 'vec3(0.82, 0.85, 0.88)',
         blindNightMix: '0.52',
         blindDim: '0.32',
-        litLow: '0.18',
-        litHigh: '0.54',
-        baseGlow: '0.34',
+        unoccGlow: '0.06',
+        defaultOcc: 0.58,
+        warmCut: '0.15',
+        neutralCut: '0.40',
+        coolCut: '0.90',
         clerestory: '0.0',
       },
       studio: {
@@ -3500,19 +3523,22 @@ export class CampusBuilder {
         ceil: 'vec3(0.95, 0.96, 0.97)',
         floor: 'vec3(0.46, 0.47, 0.48)',
         lamp: 'vec3(0.94, 0.97, 1.00)',
-        lampVar: '0.14',
         shelfProb: '0.52',
         shelfStrength: '0.46',
         trofferW: '0.28',
         trofferD: '0.28',
-        blindThresh: '0.72',
-        blindMax: '0.26',
+        blindProb: '0.26',
+        curtainProb: '0.08',
+        blindMax: '0.30',
         blindCol: 'vec3(0.90, 0.91, 0.90)',
+        curtainCol: 'vec3(0.88, 0.88, 0.86)',
         blindNightMix: '0.46',
         blindDim: '0.28',
-        litLow: '0.16',
-        litHigh: '0.52',
-        baseGlow: '0.36',
+        unoccGlow: '0.07',
+        defaultOcc: 0.78,
+        warmCut: '0.15',
+        neutralCut: '0.55',
+        coolCut: '0.90',
         clerestory: '0.58',
       },
       academic: {
@@ -3520,24 +3546,32 @@ export class CampusBuilder {
         ceil: 'vec3(0.86, 0.84, 0.81)',
         floor: 'vec3(0.34, 0.30, 0.26)',
         lamp: 'vec3(0.98, 0.86, 0.64)',
-        lampVar: '0.20',
         shelfProb: '0.40',
         shelfStrength: '0.55',
         trofferW: '0.21',
         trofferD: '0.22',
-        blindThresh: '0.50',
-        blindMax: '0.46',
+        blindProb: '0.42',
+        curtainProb: '0.16',
+        blindMax: '0.48',
         blindCol: 'vec3(0.84, 0.81, 0.75)',
+        curtainCol: 'vec3(0.84, 0.79, 0.71)',
         blindNightMix: '0.48',
-        blindDim: '0.35',
-        litLow: '0.24',
-        litHigh: '0.62',
-        baseGlow: '0.30',
+        blindDim: '0.34',
+        unoccGlow: '0.04',
+        defaultOcc: 0.42,
+        warmCut: '0.32',
+        neutralCut: '0.68',
+        coolCut: '0.86',
         clerestory: '0.0',
       },
     };
     const pKey = palettePresets[interiorPalette] ? interiorPalette : 'academic';
     const pal = palettePresets[pKey];
+    const occRate = Number.isFinite(nightOccupancy)
+      ? Math.max(0.25, Math.min(0.92, nightOccupancy))
+      : pal.defaultOcc;
+    const occRateStr = occRate.toFixed(2);
+    const occTag = Number.isFinite(nightOccupancy) ? `-o${Math.round(occRate * 100)}` : '';
     const enableIvy = windowStyle === 'gothic_lancet' || windowStyle === 'tudor_brick';
     const ivyGlsl = enableIvy
       ? `
@@ -3646,7 +3680,7 @@ export class CampusBuilder {
                diffuseColor.rgb = mix(diffuseColor.rgb, skyRefl, fresnel * 0.36);`;
 
     const porosityKey = isMetalClad ? 'm' : (isPorousStoneBrick ? 'p' : 's');
-    mat.customProgramCacheKey = () => `cornell-facade-interior-v5-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}`;
+    mat.customProgramCacheKey = () => `cornell-facade-interior-v6-${styleGroup}-${pKey}-${porosityKey}${enableIvy ? '-ivy' : ''}${enableRustication ? '-rust' : ''}${occTag}`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uNightGlow = this._facadeUniforms.uNightGlow;
       shader.uniforms.uRainWet = this._facadeUniforms.uRainWet;
@@ -3707,6 +3741,8 @@ export class CampusBuilder {
                float h1 = facadeHash21(cellId);
                float h2 = facadeHash21(cellId + vec2(17.3, 31.7));
                float h3 = facadeHash21(cellId + vec2(43.1, 11.9));
+               float h4 = facadeHash21(cellId + vec2(71.9, 19.3));
+               float h5 = facadeHash21(cellId + vec2(97.1, 53.7));
                float roomDepth = mix(0.55, 1.15, h1);
 
                float tX = rDir.x > 0.0005 ? (1.0 - cellUv.x) / rDir.x : (rDir.x < -0.0005 ? -cellUv.x / rDir.x : 1e4);
@@ -3794,24 +3830,63 @@ export class CampusBuilder {
                float roomAO = mix(0.96, 0.54, depthNorm * 0.75) * mix(0.72, 1.0, smoothstep(0.0, 0.14, cellUv.y));
                roomCol *= roomAO;
 
-               // Per-window Venetian blind drop with palette-tuned drop & warm/cool bounce
-               float blindDrop = h2 > ${pal.blindThresh} ? mix(0.12, ${pal.blindMax}, fract(h2 * 3.7)) : 0.0;
-               float inBlind = step(1.0 - blindDrop, cellUv.y);
-               if (inBlind > 0.5) {
-                 float slat = mix(0.72, 0.94, 0.5 + 0.5 * sin(cellUv.y * 130.0));
-                 vec3 blindCol = ${pal.blindCol} * slat;
-                 roomCol = mix(roomCol, blindCol, mix(0.78, ${pal.blindNightMix}, uNightGlow * 0.6));
+               // Deterministic staggered per-window dusk/night occupancy keyed to uNightGlow + floor-band bias
+               float occRand = fract(h1 * 0.67 + h2 * 0.33);
+               float groundBias = 1.0 - smoothstep(0.0, 1.35, roomUvFull.y);
+               float effOccRate = clamp(${occRateStr} + 0.18 * groundBias, 0.22, 0.95);
+               float willLight = step(occRand, effOccRate);
+               float stagger = clamp(occRand / max(effOccRate, 0.01), 0.0, 1.0);
+               float occThresh = mix(0.05, 0.82, stagger) * mix(1.0, 0.52, groundBias);
+               float isOccupied = willLight * smoothstep(occThresh, occThresh + 0.18, uNightGlow);
+
+               // Per-cell window treatments: varied-drop Venetian blinds, parted pleated curtains, or open window
+               float inBlind = 0.0;
+               float inCurtain = 0.0;
+               float curtainBleed = 0.0;
+               if (h5 < ${pal.blindProb}) {
+                 float blindDrop = mix(0.14, ${pal.blindMax}, fract(h2 * 3.7));
+                 inBlind = step(1.0 - blindDrop, cellUv.y);
+                 if (inBlind > 0.5) {
+                   float slat = mix(0.72, 0.94, 0.5 + 0.5 * sin(cellUv.y * 130.0));
+                   vec3 blindCol = ${pal.blindCol} * slat;
+                   roomCol = mix(roomCol, blindCol, mix(0.78, ${pal.blindNightMix}, uNightGlow * 0.6 * isOccupied));
+                 }
+               } else if (h5 < (${pal.blindProb} + ${pal.curtainProb})) {
+                 float curtW = mix(0.14, 0.33, fract(h2 * 5.3));
+                 float curtEdge = curtW + 0.032 * sin(cellUv.y * 3.14159);
+                 inCurtain = clamp(step(cellUv.x, curtEdge) + step(1.0 - curtEdge, cellUv.x), 0.0, 1.0);
+                 if (inCurtain > 0.5) {
+                   float pleat = 0.74 + 0.26 * sin(cellUv.x * 58.0 + h1 * 12.0);
+                   vec3 curtCol = mix(${pal.curtainCol}, vec3(0.88, 0.78, 0.66), h3 * 0.50) * pleat;
+                   roomCol = mix(roomCol, curtCol, mix(0.82, 0.62, isOccupied * uNightGlow * 0.7));
+                   curtainBleed = isOccupied * mix(0.28, 0.58, pleat);
+                 }
                }
 
                // Studio upper-band north-lit clerestory skylight glow (0.0 for non-studio palettes)
                float clerestory = smoothstep(0.68, 0.88, cellUv.y) * ${pal.clerestory};
                roomCol = mix(roomCol, vec3(0.95, 0.98, 1.00), clerestory * 0.55);
 
-               vec3 lampTint = mix(${pal.lamp}, (h3 > 0.58 ? vec3(0.84, 0.92, 1.0) : vec3(1.0, 0.76, 0.42)), ${pal.lampVar});
-               float roomLit = smoothstep(${pal.litLow}, ${pal.litHigh}, h1);
+               // 4-tier occupied lamp spectrum: warm incandescent (2700K), neutral study (3600K), cool monitor/lab (5600K), dim bedside (2400K)
+               vec3 occLampTint = h4 < ${pal.warmCut}
+                 ? vec3(1.00, 0.74, 0.42)
+                 : (h4 < ${pal.neutralCut}
+                   ? vec3(1.00, 0.89, 0.74)
+                   : (h4 < ${pal.coolCut}
+                     ? vec3(0.76, 0.90, 1.00)
+                     : vec3(1.00, 0.66, 0.32)));
+               float tierGain = h4 < ${pal.warmCut}
+                 ? 1.06
+                 : (h4 < ${pal.neutralCut}
+                   ? 1.00
+                   : (h4 < ${pal.coolCut} ? 0.94 : 0.46));
                float lampCoreBoost = smoothstep(0.55, 0.98, luminaire);
-               float glowScale = (${pal.baseGlow} + 0.78 * roomLit + 0.52 * luminaire + 0.38 * lampCoreBoost + 0.36 * deskLamp + 0.55 * clerestory) * (1.0 - ${pal.blindDim} * inBlind);
-               facadeGlassEmissive = min(roomCol * lampTint * glowScale, vec3(1.18)) * uNightGlow;${glassFresnelGlsl}
+               float unoccFallback = ${pal.unoccGlow} * (0.76 + 0.48 * h3);
+               float occIntensity = (0.64 + 0.46 * h3 + 0.50 * luminaire + 0.36 * lampCoreBoost + 0.42 * deskLamp + 0.55 * clerestory) * tierGain;
+               float treatmentDim = (1.0 - ${pal.blindDim} * inBlind) * (1.0 - 0.32 * inCurtain);
+               vec3 unoccCol = roomCol * vec3(0.56, 0.66, 0.82) * unoccFallback;
+               vec3 occCol = roomCol * occLampTint * occIntensity * treatmentDim + occLampTint * vec3(1.0, 0.84, 0.62) * (curtainBleed * 0.42);
+               facadeGlassEmissive = min(mix(unoccCol, occCol, isOccupied), vec3(1.22)) * clamp(uNightGlow, 0.0, 1.25);${glassFresnelGlsl}
              } else {
                // Non-glass masonry micro-weathering: rustication, cornice/sill contact AO, sunlit bounce tint & rain porosity
                vec3 wN = normalize(vFacadeWorldNormal);
@@ -3873,7 +3948,8 @@ export class CampusBuilder {
             `#include <emissivemap_fragment>
              if (isFacadeGlass) {
                float emMask = clamp(max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b)) * 1.35, 0.0, 1.0);
-               totalEmissiveRadiance = mix(totalEmissiveRadiance, facadeGlassEmissive * (0.38 + 0.85 * emMask), clamp(uNightGlow, 0.0, 1.0));
+               float glassGlowMix = smoothstep(0.0, 0.12, uNightGlow);
+               totalEmissiveRadiance = mix(totalEmissiveRadiance, facadeGlassEmissive * (0.28 + 0.92 * emMask), glassGlowMix);
                totalEmissiveRadiance += facadeFresnelSky;
              } else {
                totalEmissiveRadiance += facadeWetWallSheen;
@@ -4839,6 +4915,8 @@ export class CampusBuilder {
       polygonOffsetUnits: 1,
     });
     plinthMat.userData.keepPBR = true;
+    plinthMat.userData.keepShaderHook = true;
+    this._patchPlinthAo(plinthMat);
     this._plinthMat = plinthMat;
     const quoinInstances = [];
     const _qX = new THREE.Vector3();
@@ -4911,7 +4989,9 @@ export class CampusBuilder {
     };
     const getTrimMat = (hex) => {
       if (!trimMatCache.has(hex)) {
-        trimMatCache.set(hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72, metalness: 0.06 }));
+        const trimM = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72, metalness: 0.06 });
+        this._patchTrimWeather(trimM);
+        trimMatCache.set(hex, trimM);
       }
       return trimMatCache.get(hex);
     };
@@ -4962,10 +5042,28 @@ export class CampusBuilder {
       const wallBottom = maxH - 0.45;
       const plinthTop = wallBottom + 0.03;
       const plinthH = Math.max(3.0, plinthTop - baseY);
+      const plinthBaseY = plinthTop - plinthH;
       const plinthGeo = new THREE.ExtrudeGeometry(shape, { depth: plinthH, bevelEnabled: false });
       plinthGeo.rotateX(-Math.PI / 2);
+      const plinthPos = plinthGeo.attributes.position;
+      const plinthAoColors = new Float32Array(plinthPos.count * 3);
+      const fallbackTerrainY = Number.isFinite(minH) ? minH : (plinthTop - 0.5);
+      for (let vi = 0; vi < plinthPos.count; vi++) {
+        const vx = plinthPos.getX(vi);
+        const vy = plinthPos.getY(vi);
+        const vz = plinthPos.getZ(vi);
+        const worldY = plinthBaseY + vy;
+        const rawTH = this.terrain.getHeight(vx, vz);
+        const localTH = Number.isFinite(rawTH) ? rawTH : fallbackTerrainY;
+        const hAbove = worldY - localTH;
+        const dBelow = plinthTop - worldY;
+        plinthAoColors[vi * 3] = Number.isFinite(hAbove) ? Math.max(-50, Math.min(50, hAbove)) : 1.0;
+        plinthAoColors[vi * 3 + 1] = Number.isFinite(dBelow) ? Math.max(-50, Math.min(50, dBelow)) : 1.0;
+        plinthAoColors[vi * 3 + 2] = 1.0;
+      }
+      plinthGeo.setAttribute('color', new THREE.BufferAttribute(plinthAoColors, 3));
       const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
-      plinthMesh.position.y = plinthTop - plinthH;
+      plinthMesh.position.y = plinthBaseY;
       plinthMesh.receiveShadow = true;
       this.group.add(plinthMesh);
 
@@ -5010,7 +5108,7 @@ export class CampusBuilder {
           ? 1.15
           : (isPitchedEave ? 1.08 : (roofStyle === 'flat_parapet' ? 0.85 : 0.95)));
       const wallGeo = createWallRingGeometry(b.p, wallBottom, wallTotalH, styleUV[0], styleUV[1], { tintRgb, uOffset, weathering, mossyPlinth, eaveAOStrength });
-      const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle, interiorPalette);
+      const wallMat = this._getFacadeMaterial(wallColor, trimColor, windowStyle, interiorPalette, spec.nightOccupancy);
       const wallMesh = new THREE.Mesh(wallGeo, wallMat);
       wallMesh.castShadow = true;
       wallMesh.receiveShadow = true;
@@ -7620,6 +7718,122 @@ export class CampusBuilder {
     };
   }
 
+  // Winter snow-ledge accumulation, frost lips & rain darkening/sheen on cornices, parapets, and coping caps
+  _patchTrimWeather(mat) {
+    mat.userData.keepShaderHook = true;
+    mat.customProgramCacheKey = () => 'cornell-trim-weather-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
+      shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;
+      shader.vertexShader =
+        'varying vec3 vTrimWorldPos;\nvarying vec3 vTrimWorldNormal;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vTrimWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vTrimWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+      shader.fragmentShader =
+        'uniform float uSnowAmount;\nuniform float uRainWet;\nvarying vec3 vTrimWorldPos;\nvarying vec3 vTrimWorldNormal;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             float trimSnowCov = 0.0;
+             if (uSnowAmount > 0.001) {
+               float tN1 = sin(vTrimWorldPos.x * 0.27 + vTrimWorldPos.z * 0.21) * cos(vTrimWorldPos.z * 0.23 - vTrimWorldPos.x * 0.19);
+               float tN2 = sin(vTrimWorldPos.x * 0.68 - vTrimWorldPos.z * 0.59) * 0.5 + 0.5;
+               float tDrift = clamp(0.55 + 0.28 * tN1 + 0.18 * (tN2 - 0.5), 0.15, 1.0);
+               float upward = smoothstep(0.52, 0.88, vTrimWorldNormal.y);
+               float frostLip = smoothstep(0.14, 0.56, vTrimWorldNormal.y) * (1.0 - upward) * (0.45 + 0.35 * tN2);
+               trimSnowCov = clamp((upward * mix(0.76, 1.0, tDrift) + frostLip * 0.38) * uSnowAmount, 0.0, 0.96);
+               vec3 trimSnowCol = vec3(0.933, 0.957, 0.984);
+               diffuseColor.rgb = mix(diffuseColor.rgb, trimSnowCol, trimSnowCov);
+               diffuseColor.rgb += vec3(0.035, 0.045, 0.060) * frostLip * uSnowAmount;
+             }
+             if (uRainWet > 0.001) {
+               diffuseColor.rgb *= mix(1.0, 0.78, uRainWet * (1.0 - trimSnowCov));
+             }`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             if (trimSnowCov > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.86, trimSnowCov);
+             }
+             if (uRainWet > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.30, uRainWet * 0.65 * (1.0 - trimSnowCov));
+             }`
+          );
+    };
+  }
+
+  // Crisp ground-contact AO band, upper drip-shadow crease, rain capillary splash & winter snow-bank seam on building plinths
+  _patchPlinthAo(mat) {
+    mat.userData.keepPBR = true;
+    mat.userData.keepShaderHook = true;
+    mat.customProgramCacheKey = () => 'cornell-plinth-ao-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uSnowAmount = this._roofWeatherUniforms.uSnowAmount;
+      shader.uniforms.uRainWet = this._roofWeatherUniforms.uRainWet;
+      shader.vertexShader =
+        `#ifndef USE_COLOR
+         attribute vec3 color;
+         #endif
+         varying vec2 vPlinthAo;
+         varying vec3 vPlinthWorldPos;
+         varying vec3 vPlinthWorldNormal;\n` +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           vPlinthAo = color.rg;
+           vPlinthWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+           vPlinthWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+        );
+      shader.fragmentShader =
+        `uniform float uSnowAmount;
+         uniform float uRainWet;
+         varying vec2 vPlinthAo;
+         varying vec3 vPlinthWorldPos;
+         varying vec3 vPlinthWorldNormal;\n` +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             float pSide = 1.0 - smoothstep(0.65, 0.92, abs(vPlinthWorldNormal.y));
+             float pNoise = sin(vPlinthWorldPos.x * 1.85 + vPlinthWorldPos.z * 2.05) * 0.5 + 0.5;
+             float hGround = max(vPlinthAo.x, 0.0);
+             float dTop = max(vPlinthAo.y, 0.0);
+             float contactBand = (1.0 - smoothstep(0.0, 0.65 + 0.08 * pNoise, hGround)) * pSide;
+             vec3 earthMossTint = mix(vec3(0.56, 0.59, 0.54), vec3(0.68, 0.67, 0.62), smoothstep(0.0, 0.65, hGround));
+             diffuseColor.rgb *= mix(vec3(1.0), earthMossTint, contactBand);
+             float dripCrease = (1.0 - smoothstep(0.0, 0.35, dTop)) * pSide;
+             diffuseColor.rgb *= mix(1.0, 0.72, dripCrease);
+             float plinthSplash = 0.0;
+             if (uRainWet > 0.001) {
+               plinthSplash = (1.0 - smoothstep(0.0, 0.90 + 0.14 * pNoise, hGround)) * pSide * uRainWet;
+               diffuseColor.rgb *= mix(1.0, 0.68, plinthSplash);
+             }
+             float plinthSnowSeam = 0.0;
+             if (uSnowAmount > 0.001) {
+               float sDrift = sin(vPlinthWorldPos.x * 0.41 - vPlinthWorldPos.z * 0.37) * 0.5 + 0.5;
+               plinthSnowSeam = (1.0 - smoothstep(0.0, 0.45 + 0.12 * sDrift, hGround)) * pSide * uSnowAmount * mix(0.55, 0.85, sDrift);
+               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.91, 0.94, 0.98), plinthSnowSeam);
+             }`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+             if (plinthSplash > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.22, plinthSplash * 0.75);
+             }
+             if (plinthSnowSeam > 0.001) {
+               roughnessFactor = mix(roughnessFactor, 0.86, plinthSnowSeam);
+             }`
+          );
+    };
+  }
+
   // Sways instanced crowns in the vertex shader using the same wind uniforms as the quad grass
   _patchCanopyWind(mat) {
     const wind = this.terrain.getWindUniforms?.() || { uTime: { value: 0 }, uWindStrength: { value: 1.0 } };
@@ -7650,97 +7864,100 @@ export class CampusBuilder {
 
   _syncFacadeSkyUniforms() {
     if (!this._facadeUniforms) return;
-    const intensity = this._currentNightIntensity || 0;
+    const raw = Math.max(0, Math.min(1.4, this._currentNightIntensity || 0));
     const weather = this._currentWeather || 'clear';
-    const isDay = intensity <= 0.15;
-    const isSunset = intensity > 0.15 && intensity < 0.90;
-    if (isDay) {
-      if (weather === 'rain') {
-        this._facadeUniforms.uSkyTop.value.set('#4f6073');
-        this._facadeUniforms.uSkyHorizon.value.set('#8d9ca9');
-        this._facadeUniforms.uSunDir.value.set(-0.44, 0.54, -0.71).normalize();
-        this._facadeUniforms.uSunGlint.value = 0.06;
-      } else if (weather === 'winter') {
-        this._facadeUniforms.uSkyTop.value.set('#5a81b0');
-        this._facadeUniforms.uSkyHorizon.value.set('#dce8f5');
-        this._facadeUniforms.uSunDir.value.set(-0.50, 0.44, -0.74).normalize();
-        this._facadeUniforms.uSunGlint.value = 0.28;
-      } else {
-        this._facadeUniforms.uSkyTop.value.set('#3b74b8');
-        this._facadeUniforms.uSkyHorizon.value.set('#cbe0f4');
-        this._facadeUniforms.uSunDir.value.set(-0.46, 0.58, -0.67).normalize();
-        this._facadeUniforms.uSunGlint.value = 0.34;
-      }
-    } else if (isSunset) {
-      if (weather === 'rain') {
-        this._facadeUniforms.uSkyTop.value.set('#343c50');
-        this._facadeUniforms.uSkyHorizon.value.set('#7c7270');
-        this._facadeUniforms.uSunDir.value.set(-0.68, 0.18, -0.71).normalize();
-        this._facadeUniforms.uSunGlint.value = 0.05;
-      } else if (weather === 'winter') {
-        this._facadeUniforms.uSkyTop.value.set('#46507d');
-        this._facadeUniforms.uSkyHorizon.value.set('#e69c6e');
-        this._facadeUniforms.uSunDir.value.set(-0.68, 0.18, -0.71).normalize();
-        this._facadeUniforms.uSunGlint.value = 0.44;
-      } else {
-        this._facadeUniforms.uSkyTop.value.set('#3e4678');
-        this._facadeUniforms.uSkyHorizon.value.set('#f09a58');
-        this._facadeUniforms.uSunDir.value.set(-0.68, 0.19, -0.71).normalize();
-        this._facadeUniforms.uSunGlint.value = 0.48;
-      }
-    } else {
-      this._facadeUniforms.uSkyTop.value.set('#0a1426');
-      this._facadeUniforms.uSkyHorizon.value.set('#1b2e49');
-      this._facadeUniforms.uSunDir.value.set(-0.45, 0.48, -0.75).normalize();
-      this._facadeUniforms.uSunGlint.value = 0.0;
+    const ss = (e0, e1, x) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+    const duskT = ss(0.05, 0.45, raw);
+    const nightT = ss(0.55, 1.05, raw);
+
+    let dayTop = '#3b74b8', dayHor = '#cbe0f4', dayGlint = 0.34;
+    let sunTop = '#3e4678', sunHor = '#f09a58', sunGlint = 0.48;
+    let dayDx = -0.46, dayDy = 0.58, dayDz = -0.67;
+    let sunDx = -0.68, sunDy = 0.19, sunDz = -0.71;
+    if (weather === 'rain') {
+      dayTop = '#4f6073'; dayHor = '#8d9ca9'; dayGlint = 0.06;
+      dayDx = -0.44; dayDy = 0.54; dayDz = -0.71;
+      sunTop = '#343c50'; sunHor = '#7c7270'; sunGlint = 0.05;
+      sunDx = -0.68; sunDy = 0.18; sunDz = -0.71;
+    } else if (weather === 'winter') {
+      dayTop = '#5a81b0'; dayHor = '#dce8f5'; dayGlint = 0.28;
+      dayDx = -0.50; dayDy = 0.44; dayDz = -0.74;
+      sunTop = '#46507d'; sunHor = '#e69c6e'; sunGlint = 0.44;
+      sunDx = -0.68; sunDy = 0.18; sunDz = -0.71;
     }
+
+    this._tmpColorA.set(dayTop);
+    this._tmpColorB.set(sunTop);
+    this._tmpColorC.set('#0a1426');
+    this._facadeUniforms.uSkyTop.value.copy(this._tmpColorA).lerp(this._tmpColorB, duskT).lerp(this._tmpColorC, nightT);
+
+    this._tmpColorA.set(dayHor);
+    this._tmpColorB.set(sunHor);
+    this._tmpColorC.set('#1b2e49');
+    this._facadeUniforms.uSkyHorizon.value.copy(this._tmpColorA).lerp(this._tmpColorB, duskT).lerp(this._tmpColorC, nightT);
+
+    this._tmpVecA.set(dayDx, dayDy, dayDz).normalize();
+    this._tmpVecB.set(sunDx, sunDy, sunDz).normalize();
+    this._tmpVecC.set(-0.45, 0.48, -0.75).normalize();
+    this._facadeUniforms.uSunDir.value.copy(this._tmpVecA).lerp(this._tmpVecB, duskT).lerp(this._tmpVecC, nightT).normalize();
+
+    const glint = (dayGlint + (sunGlint - dayGlint) * duskT) * (1 - nightT);
+    this._facadeUniforms.uSunGlint.value = glint;
   }
 
   setNightGlow(intensity) {
-    this._currentNightIntensity = Number(intensity) || 0;
-    const isDay = intensity <= 0.15;
-    const isSunset = intensity > 0.15 && intensity < 0.90;
-    const facadeTint = isSunset ? '#ffbd63' : '#ffe4b8';
-    const facadeIntensity = isDay ? 0 : (isSunset ? intensity * 1.68 : intensity * 1.32);
+    const raw = Math.max(0, Math.min(1.4, Number(intensity) || 0));
+    this._currentNightIntensity = raw;
+    const ss = (e0, e1, x) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+    const duskBlend = ss(0.05, 0.45, raw);
+    const nightBlend = ss(0.55, 1.05, raw);
+    const uNight = raw * ss(0.02, 0.18, raw);
+
+    this._tmpColorA.set('#ffbd63');
+    this._tmpColorB.set('#ffe4b8');
+    this._tmpColorA.lerp(this._tmpColorB, nightBlend);
+    const facadeIntensity = duskBlend * raw * (1.68 + (1.32 - 1.68) * nightBlend);
 
     if (this._facadeUniforms) {
-      this._facadeUniforms.uNightGlow.value = isDay ? 0.0 : Math.max(0, Math.min(1.4, intensity));
+      this._facadeUniforms.uNightGlow.value = uNight;
       this._syncFacadeSkyUniforms();
     }
 
     for (const m of this.windowMaterials) {
-      if (!isDay) m.emissive.set(facadeTint);
+      m.emissive.copy(this._tmpColorA);
       m.emissiveIntensity = facadeIntensity;
     }
     if (this._detailMats) {
       if (this._detailMats.doorGlass) {
-        this._detailMats.doorGlass.emissiveIntensity = isDay ? 0 : (isSunset ? 0.42 : 0.68);
+        this._detailMats.doorGlass.emissiveIntensity = 0.42 * duskBlend + (0.68 - 0.42) * nightBlend;
       }
       if (this._detailMats.sconceGlow) {
-        this._detailMats.sconceGlow.emissiveIntensity = isDay ? 0 : (isSunset ? 1.25 : 1.85);
+        this._detailMats.sconceGlow.emissiveIntensity = 1.25 * duskBlend + (1.85 - 1.25) * nightBlend;
       }
       if (this._detailMats.skylightGlass) {
-        this._detailMats.skylightGlass.emissiveIntensity = isDay ? 0 : (isSunset ? 0.48 : 0.72);
+        this._detailMats.skylightGlass.emissiveIntensity = 0.48 * duskBlend + (0.72 - 0.48) * nightBlend;
       }
       if (this._detailMats.vestibuleInterior) {
-        const duskT = Math.max(0, Math.min(1, (intensity - 0.15) / 0.75));
-        const nightT = Math.max(0, Math.min(1, (intensity - 0.90) / 0.50));
-        this._detailMats.vestibuleInterior.emissive.set(isSunset ? '#ffb152' : '#ffc978');
-        this._detailMats.vestibuleInterior.emissiveIntensity = isDay
-          ? 0.10
-          : (isSunset ? (0.55 + 0.35 * duskT) : (1.15 + 0.35 * nightT));
+        this._tmpColorA.set('#ffb152');
+        this._tmpColorB.set('#ffc978');
+        this._detailMats.vestibuleInterior.emissive.copy(this._tmpColorA).lerp(this._tmpColorB, nightBlend);
+        this._detailMats.vestibuleInterior.emissiveIntensity = 0.10 + 0.80 * duskBlend + 0.60 * nightBlend;
       }
       if (this._detailMats.thresholdGlow) {
-        const duskT = Math.max(0, Math.min(1, (intensity - 0.15) / 0.75));
-        const nightT = Math.max(0, Math.min(1, (intensity - 0.90) / 0.50));
-        this._detailMats.thresholdGlow.emissive.set(isSunset ? '#ffae4c' : '#ffcb7d');
-        this._detailMats.thresholdGlow.emissiveIntensity = isDay
-          ? 0.06
-          : (isSunset ? (0.60 + 0.35 * duskT) : (1.20 + 0.35 * nightT));
+        this._tmpColorA.set('#ffae4c');
+        this._tmpColorB.set('#ffcb7d');
+        this._detailMats.thresholdGlow.emissive.copy(this._tmpColorA).lerp(this._tmpColorB, nightBlend);
+        this._detailMats.thresholdGlow.emissiveIntensity = 0.06 + 0.89 * duskBlend + 0.60 * nightBlend;
       }
     }
     if (this._bespokeGlassMat) {
-      this._bespokeGlassMat.emissiveIntensity = isDay ? 0 : (isSunset ? 0.32 : 0.48);
+      this._bespokeGlassMat.emissiveIntensity = 0.32 * duskBlend + (0.48 - 0.32) * nightBlend;
     }
   }
 

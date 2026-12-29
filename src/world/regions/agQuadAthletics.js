@@ -483,11 +483,75 @@ function makeAgSurfaceMaps(kind, w = 128, h = 128, repX = 3, repY = 3) {
   return { bumpMap, roughnessMap };
 }
 
+function patchAgBronzePatinaShader(mat) {
+  mat.customProgramCacheKey = () => 'cornell-ag-bronze-v1';
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uStoneWet = agStoneWeatherUniforms.uStoneWet;
+    sh.vertexShader = sh.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vAgBrWPos;\nvarying vec3 vAgBrWNorm;'
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 agBrWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          agBrWp = instanceMatrix * agBrWp;
+        #endif
+        agBrWp = modelMatrix * agBrWp;
+        vAgBrWPos = agBrWp.xyz;
+        mat3 agBrNm = mat3(modelMatrix);
+        #ifdef USE_INSTANCING
+          agBrNm = agBrNm * mat3(instanceMatrix);
+        #endif
+        vAgBrWNorm = normalize(agBrNm * objectNormal);`
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uStoneWet;
+        varying vec3 vAgBrWPos;
+        varying vec3 vAgBrWNorm;
+        float agBrHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        }
+        float agBrNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(agBrHash(i), agBrHash(i + vec2(1.0, 0.0)), f.x), mix(agBrHash(i + vec2(0.0, 1.0)), agBrHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 agBrN = normalize(vAgBrWNorm);
+        vec3 agBrV = normalize(cameraPosition - vAgBrWPos);
+        float agBrPatch = agBrNoise(vAgBrWPos.xz * 1.45 + vec2(vAgBrWPos.y * 0.9, -vAgBrWPos.y * 0.7));
+        float agBrPatina = smoothstep(0.28, 0.85, agBrN.y) * (0.55 + 0.45 * agBrPatch) * 0.36;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.56, 0.48), clamp(agBrPatina, 0.0, 0.72));
+        float agBrFresnel = pow(1.0 - clamp(dot(agBrN, agBrV), 0.0, 1.0), 3.0);
+        diffuseColor.rgb += vec3(0.78, 0.58, 0.32) * agBrFresnel * 0.20 * (1.0 - agBrPatina * 0.7);
+        float agBrWet = clamp(uStoneWet * (0.65 + 0.35 * smoothstep(-0.1, 0.85, agBrN.y)), 0.0, 1.0);
+        diffuseColor.rgb *= mix(1.0, 0.82, agBrWet);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.74, clamp(agBrPatina, 0.0, 0.85));
+        roughnessFactor = max(0.14, roughnessFactor - 0.22 * agBrWet);`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
 function patchAgGlassShader(mat, variant = 'mullion') {
   const isGreenhouse = variant === 'greenhouse';
   const isBiotech = variant === 'biotech';
   const hasTexMask = variant === 'mullion' || variant === 'arched';
-  mat.customProgramCacheKey = () => 'cornell-ag-glass-v2-' + variant;
+  mat.customProgramCacheKey = () => 'cornell-ag-glass-v3-' + variant;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNightGlow = agGlassUniforms.uNightGlow;
     shader.uniforms.uRainWet = agGlassUniforms.uRainWet;
@@ -525,7 +589,13 @@ function patchAgGlassShader(mat, variant = 'mullion') {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.05, uRainWet * 0.65);`
+        ${hasTexMask ? `
+        float agRoughGlassMask = smoothstep(0.28, 0.56, 1.0 - diffuseColor.r);
+        float agPaneR = mix(0.10, 0.04, uRainWet);
+        roughnessFactor = mix(0.58, agPaneR, agRoughGlassMask);
+        ` : `
+        roughnessFactor = mix(roughnessFactor, 0.05, uRainWet * 0.65);
+        `}`
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -995,8 +1065,14 @@ export function buildRegion(ctx) {
       roughnessMap: metalMaps.roughnessMap,
       roughness: 0.44,
       metalness: 0.74,
+      envMapIntensity: 1.30,
     }),
-    darkBronzeSpandrel: new THREE.MeshStandardMaterial({ color: 0x383a3c, roughness: 0.52, metalness: 0.48 }),
+    darkBronzeSpandrel: new THREE.MeshStandardMaterial({
+      color: 0x383a3c,
+      roughness: 0.42,
+      metalness: 0.62,
+      envMapIntensity: 1.25,
+    }),
     arcadeVoid: new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.92, metalness: 0.05 }),
     wood: new THREE.MeshStandardMaterial({
       color: 0x7b5233,
@@ -1038,6 +1114,7 @@ export function buildRegion(ctx) {
       emissiveIntensity: 0.12,
       roughness: 0.24,
       metalness: 0.34,
+      envMapIntensity: 1.35,
     }),
     archedGlass: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -1047,6 +1124,7 @@ export function buildRegion(ctx) {
       emissiveIntensity: 0.12,
       roughness: 0.26,
       metalness: 0.32,
+      envMapIntensity: 1.35,
     }),
     warmLamp: new THREE.MeshStandardMaterial({
       color: 0xfff4d4,
@@ -1091,6 +1169,7 @@ export function buildRegion(ctx) {
   patchStoneWeather(mats.buffBrick, 'buffBrick');
   patchStoneWeather(mats.slateRoof, 'slateRoof');
   patchStoneWeather(mats.spanishTile, 'spanishTile');
+  patchAgBronzePatinaShader(mats.bronze);
   patchAgGlassShader(mats.mullionGlass, 'mullion');
   patchAgGlassShader(mats.archedGlass, 'arched');
   patchAgGlassShader(mats.nightWindow, 'night');
@@ -1698,13 +1777,16 @@ export function buildRegion(ctx) {
     arcSegments
   );
   const instDummy = new THREE.Object3D();
+  const benchSlatMatrices = [];
   let colIdx = 0;
 
   for (let s = 0; s < arcSegments; s++) {
     const theta = -arcSpan / 2 + ((s + 0.5) / arcSegments) * arcSpan;
     const segAngle = arcSpan / arcSegments;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
     const segGroup = new THREE.Group();
-    segGroup.position.set(arcCenterX + Math.cos(theta) * baseRadius, 0, Math.sin(theta) * baseRadius);
+    segGroup.position.set(arcCenterX + cosT * baseRadius, 0, sinT * baseRadius);
     segGroup.rotation.y = -theta;
 
     // Sweeping Crescent profile: tallest at midfield (s=6..7), tapering gracefully toward N/S ends
@@ -1714,18 +1796,28 @@ export function buildRegion(ctx) {
       const r = baseRadius + t * 2.55;
       const chordW = r * segAngle + 0.35;
       const tierH = 1.55 + t * 1.92 + 2.5 * (1 - t / 9);
-      placeMesh(
+      placeScaledBox(
         segGroup,
-        new THREE.BoxGeometry(2.62, tierH, chordW),
+        2.62,
+        tierH,
+        chordW,
         t % 2 === 0 ? mats.concrete : mats.limestone,
         t * 2.55,
         tierH / 2 - 0.1,
-        0
+        0,
+        2.4
       );
-      // Carnelian Red bench accent + crisp concrete seat-tread nosings & expansion joints
+      // Carnelian Red bench accent + weathered timber bench slats + crisp concrete seat-tread nosings & expansion joints
       placeMesh(segGroup, new THREE.BoxGeometry(0.18, 0.12, chordW + 0.04), mats.creamStone, t * 2.55 - 1.24, tierH - 0.14, 0, false);
       if (t % 2 === 1) {
         placeMesh(segGroup, new THREE.BoxGeometry(0.55, 0.22, chordW * 0.92), mats.carnelian, t * 2.55 - 0.8, tierH + 0.02, 0, false);
+      } else {
+        const rBench = baseRadius + t * 2.55 - 0.8;
+        instDummy.position.set(arcCenterX + cosT * rBench, tierH - 0.02, sinT * rBench);
+        instDummy.rotation.set(0, -theta, 0);
+        instDummy.scale.set(1, 1, chordW * 0.92);
+        instDummy.updateMatrix();
+        benchSlatMatrices.push(instDummy.matrix.clone());
       }
       if (t % 3 === 0) {
         placeMesh(segGroup, new THREE.BoxGeometry(2.68, tierH + 0.04, 0.08), mats.darkConcrete, t * 2.55, tierH / 2 - 0.1, chordW * 0.5 - 0.04, false);
@@ -1737,8 +1829,6 @@ export function buildRegion(ctx) {
     const outerW = outerR * segAngle + 0.45;
     const wallH = 16.8 + centerNorm * 5.2;
     const wallX = 10 * 2.55 + 0.8;
-    const cosT = Math.cos(theta);
-    const sinT = Math.sin(theta);
 
     // Sample outside grade along exterior face so plinth and arcade align with Crescent Drive / east terrace
     const sampleR = baseRadius + wallX + 2.2;
@@ -1778,18 +1868,20 @@ export function buildRegion(ctx) {
     placeMesh(segGroup, new THREE.BoxGeometry(0.65, 0.42, 0.55), mats.creamStone, wallX + 1.02, archBaseY + archRectH, -(archW * 0.5 + 0.22), false);
     placeMesh(segGroup, new THREE.BoxGeometry(0.65, 0.42, 0.55), mats.creamStone, wallX + 1.02, archBaseY + archRectH, archW * 0.5 + 0.22, false);
     placeMesh(segGroup, new THREE.BoxGeometry(0.7, 0.85, 0.72), mats.creamStone, wallX + 1.04, archBaseY + archRectH + archR + 0.12, 0, false);
-    // Classical limestone mid-cornice dividing main arcade from upper colonnade loggia
+    // Classical limestone mid-cornice dividing main arcade from upper colonnade loggia + recessed shadow drip reveal
+    placeMesh(segGroup, new THREE.BoxGeometry(2.58, 0.12, outerW + 0.08), mats.arcadeVoid, wallX + 0.06, wallH - 0.22, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.8, 0.85, outerW + 0.1), mats.creamStone, wallX, wallH + 0.25, 0);
     // Vertical stone buttress pier between arcade bays
     placeMesh(segGroup, new THREE.BoxGeometry(3.0, wallH + 1.1, 1.35), mats.warmStone, wallX + 0.2, wallH / 2 + 0.35, outerW / 2 - 0.35);
     // Upper Carnelian Red frieze band facing the field
     placeMesh(segGroup, new THREE.BoxGeometry(0.4, 1.35, outerW), mats.carnelian, wallX - 1.15, wallH - 1.2, 0, false);
 
-    // Upper classical Roman colonnade loggia: recessed dark gallery backing + soffit shadow + continuous entablature frieze
+    // Upper classical Roman colonnade loggia: recessed dark gallery backing + soffit shadow + continuous entablature frieze & cornice drip reveal
     const loggiaBaseY = wallH + 0.68;
     placeMesh(segGroup, new THREE.BoxGeometry(0.9, loggiaH, outerW * 0.96), mats.arcadeVoid, wallX - 0.35, loggiaBaseY + loggiaH * 0.5, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.25, 0.14, outerW * 0.96), mats.arcadeVoid, wallX + 0.18, loggiaBaseY + loggiaH - 0.04, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.65, 0.92, outerW + 0.16), mats.creamStone, wallX + 0.05, loggiaBaseY + loggiaH + 0.46, 0);
+    placeMesh(segGroup, new THREE.BoxGeometry(2.82, 0.10, outerW + 0.18), mats.darkConcrete, wallX + 0.08, loggiaBaseY + loggiaH + 0.88, 0, false);
     placeMesh(segGroup, new THREE.BoxGeometry(2.95, 0.36, outerW + 0.24), mats.limestone, wallX + 0.05, loggiaBaseY + loggiaH + 1.06, 0);
 
     // Helper to convert segment-local (lx, ly, lz) into stadium-local world coordinates
@@ -1857,6 +1949,16 @@ export function buildRegion(ctx) {
   archivoltInst.instanceMatrix.needsUpdate = true;
   pilasterBaseInst.instanceMatrix.needsUpdate = true;
   pilasterCapInst.instanceMatrix.needsUpdate = true;
+  if (benchSlatMatrices.length > 0) {
+    const benchSlatInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.46, 0.12, 1.0),
+      mats.wood,
+      benchSlatMatrices.length
+    );
+    benchSlatMatrices.forEach((m, idx) => benchSlatInst.setMatrixAt(idx, m));
+    benchSlatInst.instanceMatrix.needsUpdate = true;
+    stadium.add(benchSlatInst);
+  }
   arcadeLanterns.instanceMatrix.needsUpdate = true;
   stadium.add(loggiaColShafts, loggiaColBases, loggiaColCaps, archivoltInst, pilasterBaseInst, pilasterCapInst);
   stadium.add(arcadeLanterns);
@@ -3424,6 +3526,12 @@ export function buildRegion(ctx) {
   for (const rx of [-2.8, 2.8]) {
     placeMesh(porte, new THREE.BoxGeometry(0.2, 0.22, 13.0), mats.steel, rx, 6.0, 0, false);
   }
+  // Crisp 3D dark-bronze vertical mullions along porte-cochère glazed canopy edges
+  for (const mx of [-4.92, 4.92]) {
+    for (let mz = -6.4; mz <= 6.41; mz += 1.6) {
+      placeMesh(porte, new THREE.BoxGeometry(0.09, 0.68, 0.09), mats.darkBronzeSpandrel, mx, 5.58, mz, false);
+    }
+  }
 
   // Instanced warm wood-slat underside soffit beneath porte-cochère canopy
   const slatCount = 34;
@@ -3592,6 +3700,11 @@ export function buildRegion(ctx) {
       placeMesh(porte, new THREE.BoxGeometry(0.12, 0.04, 0.04), mats.bronze, 4.20, hy, dz - Math.sign(dz) * 0.26, false);
     }
   }
+  // Crisp 3D dark-bronze vertical mullions & transom bar along west arrival lobby glazing
+  for (const lz of [-3.4, -2.55, -1.7, 1.7, 2.55, 3.4]) {
+    placeMesh(porte, new THREE.BoxGeometry(0.09, 3.1, 0.09), mats.darkBronzeSpandrel, 4.34, 2.0, lz, false);
+  }
+  placeMesh(porte, new THREE.BoxGeometry(0.1, 0.11, 7.2), mats.darkBronzeSpandrel, 4.34, 3.55, 0, false);
 
   // Grounded bronze-trimmed valet podium beside the drop-off lane
   const valG = pGy(1.85, -4.4);
